@@ -21,6 +21,8 @@ const apiError = (kind: ApiError['kind'], status?: number, reason?: 'not-in-runt
     reason,
   });
 
+const noStale = () => undefined;
+
 describe('retryOnceOnServerFailure', () => {
   it.each([
     ['a server error', apiError('server', 500), true],
@@ -29,6 +31,7 @@ describe('retryOnceOnServerFailure', () => {
     ['a timeout', apiError('timeout'), true],
     ['a file Git could not read', new PatchUnavailableError('a.ts', 'git-timeout'), true],
     ['a commit not found', apiError('not-found', 404), false],
+    ['changed read settings (the manifest is read again)', apiError('conflict', 409), false],
     ['a refusal', apiError('forbidden', 403), false],
     ['a validation error', apiError('validation', 400), false],
     [
@@ -44,12 +47,13 @@ describe('retryOnceOnServerFailure', () => {
 });
 
 describe('cache identity', () => {
-  it('keys a patch by repository, commit and path', () => {
-    expect(commitChangesKeys.patch('repo-1', FAKE_SHA, 'src/a.ts', false)).toEqual([
+  it('keys a patch by repository, read key, commit and path', () => {
+    expect(commitChangesKeys.patch('repo-1', 'k'.repeat(32), FAKE_SHA, 'src/a.ts', false)).toEqual([
       'git',
       'changes',
       'patch',
       'repo-1',
+      'k'.repeat(32),
       FAKE_SHA,
       'src/a.ts',
       'batched',
@@ -71,16 +75,34 @@ describe('cache identity', () => {
     const client = new QueryClient();
 
     await client.fetchQuery(
-      patchQueryOptions(createPatchReader(api, 'spec-1', first), file, false),
+      patchQueryOptions(createPatchReader(api, 'spec-1', first, noStale), file, false),
     );
     await client.fetchQuery(
-      patchQueryOptions(createPatchReader(api, 'spec-1', first), file, false),
+      patchQueryOptions(createPatchReader(api, 'spec-1', first, noStale), file, false),
     );
     await client.fetchQuery(
-      patchQueryOptions(createPatchReader(api, 'spec-2', second), file, false),
+      patchQueryOptions(createPatchReader(api, 'spec-2', second, noStale), file, false),
     );
 
     expect(api.calls).toHaveLength(2);
+  });
+
+  it('never shares a patch between two read keys of one repository', async () => {
+    const file = fakeChangedFile('src/a.ts');
+    const before = fakeManifest([file], 'repo-1', '1'.repeat(32));
+    const after = fakeManifest([file], 'repo-1', '2'.repeat(32));
+    const client = new QueryClient();
+
+    const first = createFakeCommitChangesApi({ commits: { [FAKE_SHA]: before } });
+    await client.fetchQuery(
+      patchQueryOptions(createPatchReader(first, 'spec-1', before, noStale), file, false),
+    );
+    const second = createFakeCommitChangesApi({ commits: { [FAKE_SHA]: after } });
+    await client.fetchQuery(
+      patchQueryOptions(createPatchReader(second, 'spec-1', after, noStale), file, false),
+    );
+
+    expect([first.calls.length, second.calls.length]).toEqual([1, 1]);
   });
 
   it('names a commit source as its tab instance', () => {

@@ -5,6 +5,7 @@ import {
   type CommitChangedFile,
   type CommitFilePatch,
 } from '@nevo/specflow-contracts/documents';
+import { isApiError } from '../../../../api';
 import type { CommitChangesApi } from '../api';
 
 /** Reads asked for within this window join one patches request. */
@@ -36,17 +37,43 @@ export class PatchUnavailableError extends Error {
 export interface PatchReader {
   /** The repository the manifest was read in: part of every patch's cache identity. */
   readonly repository: string;
+  /** The manifest's read key: sent with every request and part of every patch's cache identity. */
+  readonly readKey: string;
   readonly sha: string;
   read(file: CommitChangedFile, full: boolean, signal?: AbortSignal): Promise<FilePatch>;
 }
 
-/** One reader (and one batcher) per `(repository, specId, sha)`. */
+/**
+ * One reader (and one batcher) per manifest. When the Runtime refuses a request because the
+ * repository's read key is no longer the manifest's (`COMMIT_READ_STALE`: its local diff settings
+ * changed), `onStale` is called once, to read the manifest again: its new key makes a new reader,
+ * so a manifest and the patches shown with it are always read under the same settings.
+ */
 export function createPatchReader(
   api: CommitChangesApi,
   specId: string,
   manifest: CommitChanges,
+  onStale: () => void,
 ): PatchReader {
-  const { sha, repository } = manifest;
+  const { sha, repository, readKey } = manifest;
+  let stale = false;
+  const request = async (
+    files: { path: string; previousPath?: string }[],
+    full: boolean,
+    signal?: AbortSignal,
+  ) => {
+    try {
+      return await api.patches(specId, sha, { readKey, files, ...(full ? { full } : {}) }, signal);
+    } catch (error) {
+      if (!stale && isApiError(error) && error.code === 'COMMIT_READ_STALE') {
+        stale = true;
+        onStale();
+      }
+
+      throw error;
+    }
+  };
+
   // The Engine reads a rename or copy without its previous path as a created file: every request
   // names a file as the manifest does.
   const previousPaths = new Map<string, string>();
@@ -68,8 +95,7 @@ export function createPatchReader(
     name: `commit-patches:${repository}:${sha}`,
     // One file's cancellation never aborts the request the other files share: the batch is not
     // bound to a query's signal, and what it reads lands in the cache.
-    fetcher: async (paths, signal) =>
-      (await api.patches(specId, sha, { files: paths.map(named) }, signal)).files,
+    fetcher: async (paths, signal) => (await request(paths.map(named), false, signal)).files,
     // A path the answer leaves out is not a change of this commit: `missing`, never undefined.
     resolver: (files, path) =>
       files.find((file) => file.path === path) ?? { path, state: 'missing' },
@@ -89,18 +115,14 @@ export function createPatchReader(
 
   return {
     repository,
+    readKey,
     sha,
     read: async (file, full, signal) => {
       if (!full) {
         return settle(await batcher.fetch(file.path));
       }
 
-      const answer = await api.patches(
-        specId,
-        sha,
-        { files: [named(file.path)], full: true },
-        signal,
-      );
+      const answer = await request([named(file.path)], true, signal);
 
       return settle(answer.files[0] ?? { path: file.path, state: 'missing' });
     },

@@ -48,8 +48,13 @@ export function useFileHydration(input: FileHydrationInput): FileHydration {
   const { commitChangesApi } = useAppServices();
   const queryClient = useQueryClient();
   const reader = useMemo(
-    () => createPatchReader(commitChangesApi, source.specId, manifest),
-    [commitChangesApi, source.specId, manifest],
+    () =>
+      createPatchReader(commitChangesApi, source.specId, manifest, () => {
+        void queryClient.invalidateQueries({
+          queryKey: commitChangesKeys.manifest(source.specId, manifest.sha),
+        });
+      }),
+    [commitChangesApi, queryClient, source.specId, manifest],
   );
   const [watcher] = useState(() => new ViewportWatcher());
   const preload = useMemo(
@@ -57,7 +62,13 @@ export function useFileHydration(input: FileHydrationInput): FileHydration {
       new BackgroundPreload({
         unread: (file) => {
           const state = queryClient.getQueryState(
-            commitChangesKeys.patch(reader.repository, reader.sha, file.path, false),
+            commitChangesKeys.patch(
+              reader.repository,
+              reader.readKey,
+              reader.sha,
+              file.path,
+              false,
+            ),
           );
 
           return (

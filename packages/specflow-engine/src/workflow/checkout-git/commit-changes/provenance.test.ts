@@ -81,17 +81,19 @@ describe('request boundary', () => {
     }
   });
 
-  it('takes 1 to 15 unique files, and full only with one', () => {
+  it('takes 1 to 15 unique files, full only with one, and a read key', () => {
+    const readKey = 'c'.repeat(32);
     const files = (count: number) =>
       Array.from({ length: count }, (_, index) => ({ path: `f${index}` }));
-    expect(() => assertPatchesRequest({ files: files(15) })).not.toThrow();
-    expect(() => assertPatchesRequest({ files: files(1), full: true })).not.toThrow();
+    expect(() => assertPatchesRequest({ readKey, files: files(15) })).not.toThrow();
+    expect(() => assertPatchesRequest({ readKey, files: files(1), full: true })).not.toThrow();
     for (const request of [
-      { files: [] },
-      { files: files(16) },
-      { files: [{ path: 'a' }, { path: 'a', previousPath: 'b' }] },
-      { files: [{ path: '' }] },
-      { files: files(2), full: true as const },
+      { readKey, files: [] },
+      { readKey, files: files(16) },
+      { readKey, files: [{ path: 'a' }, { path: 'a', previousPath: 'b' }] },
+      { readKey, files: [{ path: '' }] },
+      { readKey, files: files(2), full: true as const },
+      { readKey: 'not-a-key', files: files(1) },
     ]) {
       expect(() => assertPatchesRequest(request)).toThrow(
         expect.objectContaining({ code: 'DOCUMENT_OPERATION_INVALID' }),

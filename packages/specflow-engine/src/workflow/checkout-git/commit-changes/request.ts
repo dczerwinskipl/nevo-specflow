@@ -7,6 +7,7 @@ import { DocumentError } from '../../../specs/document-rules/errors';
 
 const COMMIT_SHA = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
 const PATH_MAX = 4096;
+const READ_KEY = /^[0-9a-f]{32}$/u;
 
 function refuse(message: string): never {
   throw new DocumentError('DOCUMENT_OPERATION_INVALID', message);
@@ -27,9 +28,13 @@ function isPath(value: unknown): value is string {
 
 /**
  * A patches request: 1 to 15 files with unique paths, each a non-empty path (and `previousPath`),
- * and `full` only with exactly one file.
+ * `full` only with exactly one file, and the manifest's `readKey`.
  */
 export function assertPatchesRequest(request: CommitPatchesRequest): void {
+  if (typeof request.readKey !== 'string' || !READ_KEY.test(request.readKey)) {
+    refuse('A patches request carries the read key of its manifest.');
+  }
+
   const files = request.files;
   if (!Array.isArray(files) || files.length === 0 || files.length > COMMIT_PATCHES_BATCH_MAX) {
     refuse(`A patches request names 1 to ${COMMIT_PATCHES_BATCH_MAX} files.`);

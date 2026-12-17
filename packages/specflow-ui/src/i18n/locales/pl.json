@@ -4962,6 +4962,7 @@
       "unavailableGitOff": "Git jest wyłączony w tym projekcie.",
       "unavailableCheckout": "Checkout tej specyfikacji jest niedostępny.",
       "unavailableTimeout": "Git nie odpowiedział na czas.",
+      "unavailableGitVersion": "Podgląd zmian wymaga Gita 2.41 lub nowszego na maszynie Runtime. Zaktualizuj tam Gita i spróbuj ponownie.",
       "unavailableOther": "Runtime nie mógł odczytać repozytorium Git.",
       "deniedTitle": "Nie możesz przeglądać tych zmian",
       "deniedDescription": "Przeglądanie plików repozytorium wymaga dostępu do plików tego projektu.",

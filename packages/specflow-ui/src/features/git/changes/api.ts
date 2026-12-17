@@ -43,7 +43,7 @@ export function createRuntimeCommitChangesApi(transport: ApiTransport): CommitCh
 
 /**
  * Why the Runtime could not read the repository (`details.cause` of `SPEC_SOURCE_UNAVAILABLE`:
- * `git-off`, `checkout-unavailable`, `git-timeout`, …), when it said so. An open vocabulary: a
+ * `git-off`, `checkout-unavailable`, `git-version-unsupported`, `git-timeout`, …), when it said so. An open vocabulary: a
  * caller shows one generic text for a cause it does not know.
  */
 export function sourceUnavailableCause(error: unknown): string | undefined {

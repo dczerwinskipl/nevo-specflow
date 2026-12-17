@@ -4,7 +4,7 @@ import { GitCapabilityError } from '../../../git/errors';
 import { sha256Hex } from '../../../hash';
 import { createLocalGitClient } from '../../../version-control/git/client';
 import { isSpecFlowRecord } from '../../agent/history/records';
-import { DIFF_OPTIONS, comparedTrees, readCommitParent, readGit } from './git';
+import { diffTreeOf, readCommitParent, readGit, readSettingsKey } from './git';
 import {
   parseBlobContents,
   parseDiffTree,
@@ -23,16 +23,7 @@ async function readDiffTree(
   sha: string,
   parent: string | null,
 ): Promise<DiffTreeChange[]> {
-  return parseDiffTree(
-    await readGit(root, [
-      'diff-tree',
-      '-z',
-      '--raw',
-      '--numstat',
-      ...DIFF_OPTIONS,
-      ...comparedTrees(sha, parent),
-    ]),
-  );
+  return parseDiffTree(await readGit(root, diffTreeOf(sha, parent, ['-z', '--raw', '--numstat'])));
 }
 
 /**
@@ -53,14 +44,15 @@ function objectOf(mode: string | undefined): CommitChangedFile['object'] {
  * every changed file with its status, line counts, modes, what it holds, the sizes of binary blobs,
  * symbolic link targets and gitlink ids, and whether it is a SpecFlow record of the Specification
  * folder `directory` (`isSpecFlowRecord`). `COMMIT_NOT_FOUND` when the repository has no such
- * commit. Reads only.
+ * commit. Reads only. `readKey` is taken before the changes are read, so a setting changed during
+ * the read makes the next patches request stale rather than leaving it unnoticed.
  */
 export async function readCommitManifest(
   root: string,
   sha: string,
   directory: string,
 ): Promise<CommitChanges> {
-  const parent = await readCommitParent(root, sha);
+  const [parent, readKey] = await Promise.all([readCommitParent(root, sha), readSettingsKey(root)]);
   const [repository, changes] = await Promise.all([
     repositoryIdentity(root),
     readDiffTree(root, sha, parent),
@@ -157,6 +149,7 @@ export async function readCommitManifest(
 
   return {
     repository,
+    readKey,
     sha,
     parent,
     totals: {

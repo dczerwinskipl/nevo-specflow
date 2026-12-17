@@ -5,6 +5,8 @@ import { dirname, join } from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { ATTR_SOURCE_MIN_GIT, supportsAttrSource } from '../../src/git/attr-source';
+import { readSettingsKey } from '../../src/workflow/checkout-git/commit-changes/git';
 import { readCommitManifest } from '../../src/workflow/checkout-git/commit-changes/manifest';
 import { readCommitFilePatches } from '../../src/workflow/checkout-git/commit-changes/patches';
 
@@ -12,7 +14,17 @@ import { readCommitFilePatches } from '../../src/workflow/checkout-git/commit-ch
  * The Git reads of an attempt commit's changes over one tiny repository: a root commit, then one
  * commit with every kind of change. Provenance is not part of these reads (it is checked before
  * them, `provenance.test.ts`).
+ *
+ * The reads need `git --attr-source` (Git 2.41 or newer); on an older Git the Engine refuses them
+ * before reading (`git-version-unsupported`), so this file is skipped there.
  */
+const supported = await supportsAttrSource(process.cwd());
+if (!supported) {
+  console.warn(
+    `commit-changes.test.ts skipped: the reads need Git ${ATTR_SOURCE_MIN_GIT} or newer.`,
+  );
+}
+
 const DIRECTORY = 'specs/active/demo';
 let root = '';
 let first = '';
@@ -65,7 +77,7 @@ afterAll(async () => {
   await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 250 });
 });
 
-describe('readCommitManifest', () => {
+describe.skipIf(!supported)('readCommitManifest', () => {
   it('lists every change of a commit against its first parent', async () => {
     const manifest = await readCommitManifest(root, second, DIRECTORY);
 
@@ -116,9 +128,11 @@ describe('readCommitManifest', () => {
   });
 });
 
-describe('readCommitFilePatches', () => {
+describe.skipIf(!supported)('readCommitFilePatches', () => {
   it('reads a batch: a rename, a type change, a missing file and a large file in full', async () => {
+    const readKey = await readSettingsKey(root);
     const batch = await readCommitFilePatches(root, second, {
+      readKey,
       files: [
         { path: 'mod.txt' },
         { path: 'żółw new.txt', previousPath: 'old name.txt' },
@@ -147,13 +161,93 @@ describe('readCommitFilePatches', () => {
     expect(batch.files[5]).toEqual({ path: 'unchanged-or-absent.txt', state: 'missing' });
 
     const full = await readCommitFilePatches(root, second, {
+      readKey,
       files: [{ path: 'big.txt' }],
       full: true,
     });
     expect(full.files[0]).toMatchObject({ path: 'big.txt', state: 'patch' });
 
     await expect(
-      readCommitFilePatches(root, 'f'.repeat(40), { files: [{ path: 'mod.txt' }] }),
+      readCommitFilePatches(root, 'f'.repeat(40), { readKey, files: [{ path: 'mod.txt' }] }),
     ).rejects.toMatchObject({ code: 'COMMIT_NOT_FOUND' });
   });
 });
+
+describe.skipIf(!supported)('attributes and local settings', () => {
+  it("reads a commit the same in any checkout state, with the attributes of the commit's tree", async () => {
+    const before = await read(second);
+    expect(modOf(before.manifest)).toMatchObject({
+      binary: false,
+      additions: 1,
+      deletions: 1,
+    });
+
+    // Attributes of the checkout (staged, then in the working tree) and of the user's config.
+    await write('.gitattributes', '*.txt -diff\n');
+    git(['add', '.gitattributes']);
+    await write('.gitattributes', '*.txt binary\n');
+    await write('.git/user-attributes', '*.txt -diff\n');
+    git(['config', 'core.attributesFile', join(root, '.git/user-attributes')]);
+    try {
+      expect(await read(second)).toEqual(before);
+
+      // Attributes the commit itself declares apply to it.
+      await write('mod.txt', 'a\nB\nC\n');
+      git(['commit', '-q', '-m', 'third', '--', '.gitattributes', 'mod.txt']);
+      const third = await readCommitManifest(root, git(['rev-parse', 'HEAD']), DIRECTORY);
+      expect(third.files.find((file) => file.path === 'mod.txt')).toMatchObject({ binary: true });
+    } finally {
+      git(['config', '--unset', 'core.attributesFile']);
+      await rm(join(root, '.git/user-attributes'), { force: true });
+    }
+    // Five reads and a commit: about 20 Git processes, several seconds on a Windows host.
+  }, 60_000);
+
+  it('gives a new read key when info/attributes or a diff driver setting changes', async () => {
+    const info = join(root, '.git/info/attributes');
+    const before = await read(second);
+    expect(modOf(before.manifest)).toMatchObject({ binary: false });
+
+    try {
+      // `$GIT_DIR/info/attributes`: Git has no option to skip it.
+      await write('.git/info/attributes', 'mod.txt diff=demo\n');
+      const named = await read(second);
+      expect(named.manifest.readKey).not.toBe(before.manifest.readKey);
+      await expectStale(before.manifest.readKey);
+
+      // A setting of the driver an attribute names.
+      git(['config', 'diff.demo.binary', 'true']);
+      const binary = await read(second);
+      expect(modOf(binary.manifest)).toMatchObject({ binary: true, additions: 0 });
+      expect(binary.manifest.readKey).not.toBe(named.manifest.readKey);
+      await expectStale(named.manifest.readKey);
+    } finally {
+      git(['config', '--unset', 'diff.demo.binary']);
+      await rm(info, { force: true });
+    }
+
+    // Back to the settings of the first read: its key, and its answers.
+    expect(await read(second)).toEqual(before);
+  }, 60_000);
+});
+
+/** The manifest of `sha` and the patch of `mod.txt` read with the manifest's key. */
+async function read(sha: string) {
+  const manifest = await readCommitManifest(root, sha, DIRECTORY);
+  const patches = await readCommitFilePatches(root, sha, {
+    readKey: manifest.readKey,
+    files: [{ path: 'mod.txt' }],
+  });
+
+  return { manifest, patches };
+}
+
+function modOf(manifest: Awaited<ReturnType<typeof readCommitManifest>>) {
+  return manifest.files.find((file) => file.path === 'mod.txt');
+}
+
+async function expectStale(readKey: string): Promise<void> {
+  await expect(
+    readCommitFilePatches(root, second, { readKey, files: [{ path: 'mod.txt' }] }),
+  ).rejects.toMatchObject({ code: 'COMMIT_READ_STALE' });
+}

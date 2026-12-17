@@ -4,6 +4,7 @@ import type {
   CommitFilePatch,
   CommitPatchesRequest,
 } from '@nevo/specflow-contracts/documents';
+import { ApiError } from '../../../api';
 import type { CommitChangesApi } from './api';
 
 /** One patches request the fake answered: the paths in request order, and whether it was full. */
@@ -27,6 +28,7 @@ export interface FakeCommitChangesOptions {
 }
 
 export const FAKE_SHA = 'a'.repeat(40);
+export const FAKE_READ_KEY = '0'.repeat(32);
 
 /** A changed text file of the fake commit. */
 export function fakeChangedFile(
@@ -45,10 +47,15 @@ export function fakeChangedFile(
   };
 }
 
-/** The manifest of {@link FAKE_SHA} with these files, read in `repository`. */
-export function fakeManifest(files: CommitChangedFile[], repository = 'repo-1'): CommitChanges {
+/** The manifest of {@link FAKE_SHA} with these files, read in `repository` under `readKey`. */
+export function fakeManifest(
+  files: CommitChangedFile[],
+  repository = 'repo-1',
+  readKey = FAKE_READ_KEY,
+): CommitChanges {
   return {
     repository,
+    readKey,
     sha: FAKE_SHA,
     parent: 'b'.repeat(40),
     totals: {
@@ -80,7 +87,8 @@ const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, 
 
 /**
  * A `CommitChangesApi` over fixed manifests, for stories and tests: it records every patches
- * request (`calls`) so a test can assert batching and order.
+ * request (`calls`) so a test can assert batching and order. Like the Runtime, it refuses a patches
+ * request whose `readKey` is not the current manifest's (`COMMIT_READ_STALE`).
  */
 export function createFakeCommitChangesApi(options: FakeCommitChangesOptions): CommitChangesApi & {
   readonly calls: FakePatchesCall[];
@@ -115,6 +123,17 @@ export function createFakeCommitChangesApi(options: FakeCommitChangesOptions): C
         full: request.full === true,
       });
       await delay();
+      if (request.readKey !== manifestOf(sha).readKey) {
+        throw new ApiError({
+          kind: 'conflict',
+          operation: 'git.changes.patches',
+          outcome: 'not-applied',
+          retryable: false,
+          status: 409,
+          code: 'COMMIT_READ_STALE',
+        });
+      }
+
       const files = manifestOf(sha).files;
 
       return {

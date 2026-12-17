@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CommitChangesApi } from '../api';
 import {
   createFakeCommitChangesApi,
+  FAKE_READ_KEY,
   FAKE_SHA as SHA,
   fakeChangedFile as changedFile,
   fakeManifest as manifestOf,
@@ -16,12 +17,16 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+const noStale = () => {
+  throw new Error('not stale');
+};
+
 describe('createPatchReader', () => {
   const files = Array.from({ length: 20 }, (_, index) => changedFile(`src/f${index}.ts`));
 
   it('joins reads within 20 ms into one request', async () => {
     const api = createFakeCommitChangesApi({ commits: { [SHA]: manifestOf(files) } });
-    const reader = createPatchReader(api, 'spec-1', manifestOf(files));
+    const reader = createPatchReader(api, 'spec-1', manifestOf(files), noStale);
 
     const first = reader.read(files[0]!, false);
     await vi.advanceTimersByTimeAsync(10);
@@ -36,7 +41,7 @@ describe('createPatchReader', () => {
 
   it('sends a full batch of 15 at once and the rest in the next window', async () => {
     const api = createFakeCommitChangesApi({ commits: { [SHA]: manifestOf(files) } });
-    const reader = createPatchReader(api, 'spec-1', manifestOf(files));
+    const reader = createPatchReader(api, 'spec-1', manifestOf(files), noStale);
 
     const reads = files.map((file) => reader.read(file, false));
     expect(api.calls.map((call) => call.paths.length)).toEqual([15]);
@@ -48,7 +53,7 @@ describe('createPatchReader', () => {
   it('names a rename or copy by its previous path too', async () => {
     const renamed = changedFile('src/New.cs', { status: 'R', previousPath: 'src/Old.cs' });
     const api = createFakeCommitChangesApi({ commits: { [SHA]: manifestOf([renamed]) } });
-    const reader = createPatchReader(api, 'spec-1', manifestOf([renamed]));
+    const reader = createPatchReader(api, 'spec-1', manifestOf([renamed]), noStale);
 
     const read = reader.read(renamed, false);
     await vi.advanceTimersByTimeAsync(20);
@@ -65,7 +70,7 @@ describe('createPatchReader', () => {
       manifest: (...args) => fake.manifest(...args),
       patches: async (...args) => ({ ...(await fake.patches(...args)), files: [] }),
     };
-    const reader = createPatchReader(api, 'spec-1', manifestOf(files));
+    const reader = createPatchReader(api, 'spec-1', manifestOf(files), noStale);
 
     const read = reader.read(files[0]!, false);
     await vi.advanceTimersByTimeAsync(20);
@@ -81,7 +86,7 @@ describe('createPatchReader', () => {
           ? { path, state: 'unavailable', cause: 'git-timeout' }
           : { path, state: 'patch', patch: '', bytes: 0 },
     });
-    const reader = createPatchReader(api, 'spec-1', manifestOf(files));
+    const reader = createPatchReader(api, 'spec-1', manifestOf(files), noStale);
 
     const ok = reader.read(files[0]!, false);
     const failed = reader.read(files[1]!, false);
@@ -94,10 +99,35 @@ describe('createPatchReader', () => {
 
   it('reads Load diff alone, in full, without waiting for a window', async () => {
     const api = createFakeCommitChangesApi({ commits: { [SHA]: manifestOf(files) } });
-    const reader = createPatchReader(api, 'spec-1', manifestOf(files));
+    const reader = createPatchReader(api, 'spec-1', manifestOf(files), noStale);
 
     await reader.read(files[3]!, true);
 
     expect(api.calls).toEqual([{ paths: ['src/f3.ts'], previousPaths: [undefined], full: true }]);
+  });
+
+  it('sends the manifest read key, and on its refusal asks for the manifest again once', async () => {
+    const stale = vi.fn();
+    const current = manifestOf(files, 'repo-1', '1'.repeat(32));
+    const fake = createFakeCommitChangesApi({ commits: { [SHA]: current } });
+    const patches = vi.fn<CommitChangesApi['patches']>((...args) => fake.patches(...args));
+    const api: CommitChangesApi = { manifest: () => Promise.resolve(current), patches };
+    // Read under the old key: the Runtime's settings changed since.
+    const reader = createPatchReader(api, 'spec-1', manifestOf(files), stale);
+    expect(reader.readKey).toBe(FAKE_READ_KEY);
+
+    const batched = reader.read(files[0]!, false);
+    const rejection = expect(batched).rejects.toMatchObject({ code: 'COMMIT_READ_STALE' });
+    await vi.advanceTimersByTimeAsync(20);
+    await rejection;
+    await expect(reader.read(files[1]!, true)).rejects.toMatchObject({
+      code: 'COMMIT_READ_STALE',
+    });
+
+    expect(patches.mock.calls.map(([, , request]) => request.readKey)).toEqual([
+      FAKE_READ_KEY,
+      FAKE_READ_KEY,
+    ]);
+    expect(stale).toHaveBeenCalledTimes(1);
   });
 });

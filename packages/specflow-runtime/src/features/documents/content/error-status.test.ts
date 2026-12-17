@@ -45,6 +45,7 @@ describe('statusForDocumentError', () => {
       MANUAL_COMMIT_MESSAGE_INVALID: 400,
       MANUAL_COMMIT_RECOVERY_REQUIRED: 503,
       COMMIT_NOT_FOUND: 404,
+      COMMIT_READ_STALE: 409,
     };
     for (const code of DOCUMENT_ERROR_CODES) {
       expect(statusForDocumentError(code)).toBe(table[code]);

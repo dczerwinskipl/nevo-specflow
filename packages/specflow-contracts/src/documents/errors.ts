@@ -48,6 +48,7 @@ export const DOCUMENT_ERROR_CODES = [
   'MANUAL_COMMIT_STALE',
   'MANUAL_COMMIT_MESSAGE_INVALID',
   'MANUAL_COMMIT_RECOVERY_REQUIRED',
+  'COMMIT_NOT_FOUND',
 ] as const;
 
 export type DocumentErrorCode = (typeof DOCUMENT_ERROR_CODES)[number];

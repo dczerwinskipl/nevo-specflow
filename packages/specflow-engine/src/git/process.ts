@@ -9,6 +9,8 @@ import {
 import { GitCapabilityError } from './errors';
 
 const MAX_OUTPUT_BYTES = 1024 * 1024;
+/** The `GitCapabilityError.reason` of a read whose output passed `maxOutputBytes`. */
+export const OUTPUT_LIMIT_REASON = 'output-limit';
 const TIMEOUT_MS = 10000;
 /** After SIGTERM (git removes its lock files on it) the group is killed outright. */
 const ESCALATION_MS = 1500;
@@ -22,6 +24,11 @@ export interface GitCommandResult {
 export interface GitReadOptions extends GitProcessInput {
   /** Deadline of this one process (default 10 s). */
   readonly timeoutMs?: number;
+  /**
+   * Most bytes of stdout and stderr together (default 1 MiB). Past it the process ends and the read
+   * fails with `GIT_OPERATION_FAILED`, reason `output-limit`.
+   */
+  readonly maxOutputBytes?: number;
 }
 
 /**
@@ -39,7 +46,7 @@ export async function executeGit(
   return new Promise((resolve, reject) => {
     const child = spawnLocalGit(cwd, args, options);
     let done = false;
-    const output = new BoundedGitOutput(MAX_OUTPUT_BYTES);
+    const output = new BoundedGitOutput(options.maxOutputBytes ?? MAX_OUTPUT_BYTES);
 
     const fail = (error: GitCapabilityError): void => {
       if (done) {
@@ -66,7 +73,13 @@ export async function executeGit(
 
     const collect = (channel: 'stdout' | 'stderr', data: Buffer): void => {
       if (!output.write(channel, data)) {
-        fail(new GitCapabilityError('GIT_OPERATION_FAILED', 'Git output exceeds safety limit.'));
+        fail(
+          new GitCapabilityError(
+            'GIT_OPERATION_FAILED',
+            'Git output exceeds safety limit.',
+            OUTPUT_LIMIT_REASON,
+          ),
+        );
 
         return;
       }

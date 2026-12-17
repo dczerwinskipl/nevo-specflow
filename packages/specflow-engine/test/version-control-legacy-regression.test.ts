@@ -141,17 +141,18 @@ describe('VC06 legacy real-Git regression coverage through WorktreePort', () => 
     expect(await readFile(workspaceRegistryPath(engine.context), 'utf8')).toBe(before);
   });
 
-  it('fails closed on invalid policy and workstation-local Git overrides', async () => {
+  it('fails closed on invalid policy and honours a workstation-local Git override', async () => {
     const { root, worktrees } = await fixture();
     const projectPath = join(root, '.nevo/config.yaml');
     await writeFile(projectPath, 'runtime: {}\ngit:\n  enabled: yes\n');
     await expect(worktrees.availability()).rejects.toMatchObject({ code: 'GIT_POLICY_INVALID' });
 
     await writeFile(projectPath, 'runtime: {}\ngit:\n  enabled: true\n');
+    // Local overrides project for `git.enabled` (docs/architecture/runtime/configuration.md).
     await mkdir(join(root, '.nevo/local'), { recursive: true });
     await writeFile(join(root, '.nevo/local/config.yaml'), 'git:\n  enabled: false\n');
     await expect(worktrees.plan(request(root))).rejects.toMatchObject({
-      code: 'GIT_POLICY_INVALID',
+      code: 'GIT_DISABLED',
     });
   });
 

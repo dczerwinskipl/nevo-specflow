@@ -1743,7 +1743,8 @@
       "emptyArchive": "No archived sessions",
       "failed": "Couldn’t load sessions.",
       "forbiddenSpecification": "You don’t have access to this specification’s sessions.",
-      "statusUnknown": "SpecFlow has not confirmed that {{provider}} can run it; open the session to check",
+      "statusUnknown": "Unverified availability",
+      "statusUnavailable": "Unavailable",
       "statusAttention": "Requires attention",
       "statusActive": "Active",
       "statusAuthentication": "{{provider}}: sign-in required",
@@ -2014,6 +2015,7 @@
     "ready": "Ready",
     "busy": "Working",
     "requiresAttention": "Response required",
+    "unknown": "Unverified availability",
     "unavailable": "Session provider is unavailable.",
     "reconnecting": "Reconnecting…",
     "error": "Connection lost",
@@ -3852,11 +3854,13 @@
       "unknown": {
         "title": "Nothing can be saved in this checkout right now.",
         "body": "SpecFlow cannot tell whether an agent is still running. Check its outcome in",
-        "sessionTurn": "SpecFlow cannot tell whether a session’s agent turn is still running in this checkout. Check it in its session."
+        "sessionTurn": "SpecFlow cannot tell whether a session’s agent turn is still running in this checkout. Check it in its session.",
+        "redacted": "SpecFlow cannot tell whether an agent of another specification or session is still running here."
       },
       "working": {
         "body": "Another agent is working in this checkout. Until it stops, starting, finishing or returning a step here is refused; this page updates by itself when it stops. Agents in other specifications' worktrees do not block this page. It works on",
-        "sessionTurn": "A session’s agent turn is running in this checkout. Until it ends, starting, finishing or returning a step here is refused; this page updates by itself when it ends."
+        "sessionTurn": "A session’s agent turn is running in this checkout. Until it ends, starting, finishing or returning a step here is refused; this page updates by itself when it ends.",
+        "redacted": "Held by another specification or session. Until it stops, starting, finishing or returning a step here is refused; this page updates by itself when it stops."
       }
     },
     "attemptHistory": {
@@ -4537,6 +4541,7 @@
       "commit": "Commit",
       "failed": "The repository could not be read.",
       "viewChanges": "View changes",
+      "openRepository": "Open repository",
       "uncommitted_few": "{{count}} uncommitted files",
       "uncommitted_many": "{{count}} uncommitted files",
       "byAgent_one": "{{count}} by the agent",
@@ -4614,6 +4619,24 @@
       "newCommits_other": "{{count}} new commits in {{integration}}",
       "update": "Update branch",
       "updating": "Updating…",
+      "progress": {
+        "label": "Branch update progress",
+        "checking": {
+          "title": "Checking the branch",
+          "running": "Comparing the branch with {{integration}} again",
+          "done": "Nothing changed since the preview"
+        },
+        "merging": {
+          "title": "Merging {{integration}}",
+          "running": "Git is merging {{integration}} into the branch",
+          "done": "Merged without conflicts"
+        },
+        "committing": {
+          "title": "Committing the merge",
+          "running": "Creating the merge commit",
+          "done": "Merge commit created"
+        }
+      },
       "blockerUncommitted_one": "{{count}} uncommitted file. Commit or stash it first.",
       "blockerUncommitted_few": "{{count}} uncommitted files. Commit or stash them first.",
       "blockerUncommitted_many": "{{count}} uncommitted files. Commit or stash them first.",
@@ -4835,8 +4858,10 @@
     },
     "panel": {
       "dedicatedWorktree": "Dedicated worktree",
+      "mainFolder": "Main folder",
       "currentBranch": "Current branch",
       "integrationBranch": "Integration branch",
+      "specificationBranch": "Specification branch",
       "integrationNotSet": "Not set",
       "branchStatus": "Branch status",
       "workingTree": "Working tree",

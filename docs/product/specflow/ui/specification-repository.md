@@ -11,7 +11,8 @@ read_when:
   - changing the branch update flow, its conflicts, dialogs, recovery or the branch commit history
 summary: >
   The Repository page of one Specification: its sections (Repository & checkout, Branch status,
-  Working tree, Pull requests) and the branch commit history column, and the branch update flow
+  Working tree, Pull requests), the branch commit history behind the header's history control, and
+  the branch update flow
   shown in Branch status: the preview and its blockers, Update branch and Update from start point,
   conflicts with Resolve with agent or Resolve locally, the Engine's checks and the owner's review,
   Continue, Abort, Stop agent & abort, recovery and the result.
@@ -29,6 +30,14 @@ checkout and is where the owner updates its branch from the integration branch. 
 operation itself are in [ADR 0038](../../../architecture/decisions/0038-specification-branch-update.md);
 this page describes what the screen shows and offers.
 
+The page is reached from the Specification's navigation (**Repository**) and from the Overview's
+Repository block (**Open repository**) whenever the Specification has a Git checkout: the
+workspace read's `checkout` (Git on), or a repository projection where a Runtime has one. Without a
+checkout (Git off) neither is offered. The page reads its own Git facts (the branch update status,
+the checkout's Git state and the history), so a Runtime without a repository projection does not
+hide it; a failed workspace read still shows its error with Retry. Where the Changes page is not
+available (no repository projection), the page offers no View changes or Open changes link.
+
 ## Layout
 
 One flat panel of sections with headings and separators, not cards:
@@ -38,11 +47,26 @@ One flat panel of sections with headings and separators, not cards:
 | Repository & checkout | The repository, the checkout (dedicated worktree or the main folder), the current branch and the integration branch.        |
 | Branch status         | Ahead and behind with Update branch beside them, the comparison line ("Compared with local `main`"), and the branch update. |
 | Working tree          | Clean, uncommitted changes (with View changes) or a merge in progress.                                                      |
-| Pull requests         | Linked pull requests, with neutral icons; no remote state is read (#419).                                                   |
+| Pull requests         | Linked pull requests, with neutral icons; no remote state is read (#419). Only where a source knows pull requests.          |
 
-From 928 px of content width the page has two columns: the sections (560–760 px) and, 48 px apart,
-the commit history (320 px). Below that the history is a collapsed section after Pull requests.
-The page works down to 375 px; long dialogs scroll their body and keep their actions visible.
+The sections keep one reading column. The commit history is not part of the page: the header's
+history control (the clock, as on the Overview) shows it the way the Overview shows its Activity
+history. Where the workspace splits, it is a side panel the control shows or hides; it starts open
+when the branch has commits, and the owner's choice is kept for the visit. On narrower layouts
+(down to 375 px) the control opens it as a stacked screen with Back. Long dialogs scroll their body
+and keep their actions visible.
+
+Repository & checkout keeps what is registered apart from what Git shows. **Current branch** is
+read live with Git (the branch update preview, else the checkout's Git state) and is "Unknown"
+until one answers; neither the registration nor an open update's recorded branch stands in for it.
+**Specification branch** is the branch Create made for the worktree, as registered, named only
+when it differs from the current branch. **Integration branch** is the one the branch status
+compares with, else the configured one.
+
+A fact without a source is left out rather than shown as unknown. In project mode the repository's
+name has none, so the checkout line (Dedicated worktree or Main folder) stands alone as the title;
+the Working tree names no sync status; and Pull requests is not shown, as no source knows pull
+requests. A Runtime with a repository projection (the demo) shows them as before.
 
 Facts always match the operation: while an update is open the Working tree says Merge in progress
 and Branch status shows the update instead of the preview.
@@ -66,6 +90,12 @@ commit; nothing is pushed; conflicts wait for the owner. The dialog lists the co
 need confirming: other Specifications in the same checkout, Project Home files under `.nevo/` and
 the runs that stop because their workflow changed, and stashes that may not apply cleanly
 afterwards. If the branch changed since the preview, the dialog says so and offers Refresh.
+
+While the update runs, the dialog shows its steps as Create shows its own: **Checking the branch**
+(the Engine compares the branch with `main` again before it reserves the update, often the longest
+part), **Merging `main`** and **Committing the merge**, each with a spinner while it runs and a
+check once done. The steps come from the update's status, read every half second only while the
+request is in flight. A merge that stops in conflicts closes the dialog and shows them.
 
 ### Update from start point
 
@@ -142,9 +172,12 @@ dismissed and clears once a new update or a branch change follows.
 
 ## Commit history
 
-**Commits on this branch (N)** lists `main..HEAD`, read only, 50 entries and then Show more, on a
-timeline grouped by day. Each entry shows the Git author apart from the agent and model and the
-Task recorded for it (the Task links to the Task page when it exists). Merge commits are shown; an
+**Commits on this branch (N)**, the history panel, lists `main..HEAD`, read only, 50 entries and
+then Show more, on a timeline grouped by day. Each entry shows the Git author apart from the agent
+and model and the Task recorded for it (the Task links to the Task page when it exists). An agent
+attempt's commit (`Nevo-Action: attempt-commit`) has the agent mark and "Agent: Claude Code · Opus
+4.7": its trailers record only the model, so the tool is the provider whose catalogue lists that
+model, and the model alone is named when no single provider lists it. Merge commits are shown; an
 update merge is titled "Update from `main`" and names each resolver Session with its agent. The
 heading line states only the Git fact "Not in `main`'s history": after a squash merge, earlier
 commits may already be in `main` by content.

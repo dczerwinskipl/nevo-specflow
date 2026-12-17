@@ -13,6 +13,7 @@ export function CheckoutRepository({
   pullRequest,
   commitEmphasis,
   commitHeld,
+  onOpenRepository,
 }: {
   readonly specId: string;
   readonly title: string;
@@ -21,6 +22,8 @@ export function CheckoutRepository({
   readonly commitEmphasis?: 'primary' | 'secondary';
   /** Why Commit waits (`RepositoryBlock`): an interrupted attempt's own commit is pending or failed. */
   readonly commitHeld?: string | undefined;
+  /** The link to the Repository screen (`RepositoryBlock`). */
+  readonly onOpenRepository?: () => void;
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -33,6 +36,7 @@ export function CheckoutRepository({
         {...(pullRequest ? { pullRequest } : {})}
         {...(commitEmphasis ? { commitEmphasis } : {})}
         {...(commitHeld ? { commitHeld } : {})}
+        {...(onOpenRepository ? { onOpenRepository } : {})}
       />
       <CommitPanel
         specId={specId}

@@ -8,6 +8,11 @@ export type ModelTitle = (
 export interface AgentTitleCatalogue {
   readonly provider?: ((providerId: string) => string | undefined) | undefined;
   readonly model?: ModelTitle | undefined;
+  /**
+   * The one provider that lists a model id, for a record that names only the model (an attempt
+   * commit's `Nevo-Model`); `undefined` when none or more than one lists it.
+   */
+  readonly providerOf?: ((modelId: string) => string | undefined) | undefined;
 }
 
 /** What an agent is named from ({@link agentDisplayName}). */

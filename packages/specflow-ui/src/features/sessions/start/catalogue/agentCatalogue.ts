@@ -34,5 +34,12 @@ export function useAgentCatalogue(specId: string | undefined): AgentTitleCatalog
   return {
     provider: (providerId) => items?.find((provider) => provider.providerId === providerId)?.title,
     model: (providerId, modelId) => catalogueModelTitle(items, providerId, modelId),
+    providerOf: (modelId) => {
+      const listing = items?.filter((provider) =>
+        provider.models.some((model) => model.modelId === modelId),
+      );
+
+      return listing?.length === 1 ? listing[0]!.providerId : undefined;
+    },
   };
 }

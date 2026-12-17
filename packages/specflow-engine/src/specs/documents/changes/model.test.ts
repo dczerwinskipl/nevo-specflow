@@ -179,6 +179,7 @@ describe('fingerprint', () => {
       expectedAuthoringRevision: 'm',
     },
     { action: 'accept-initial', documentId: 'a', expectedRevision: 'r' },
+    { action: 'retype', documentId: 'a', type: 'notes', expectedRegistryRevision: 'r' },
   ];
 
   it('is a stable sha256 and differs between actions', () => {

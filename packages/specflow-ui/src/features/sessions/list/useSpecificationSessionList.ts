@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useAppServices } from '../../../app/useAppServices';
 import { asApiError } from '../../../api';
@@ -52,7 +52,7 @@ export function useSpecificationSessionList(
   /** Only the Sessions of this Task (the Sessions page's Task filter). */
   taskId?: string,
 ): SpecificationSessionListState {
-  const { sessionAssociationsApi } = useAppServices();
+  const { sessionAssociationsApi, managedSessionsApi } = useAppServices();
   const query = useInfiniteQuery({
     enabled: !disabled,
     queryKey: sessionAssociationKeys.list(specId, collection, taskId),
@@ -61,8 +61,56 @@ export function useSpecificationSessionList(
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last: SessionListLoad) => last.nextCursor,
   });
-  const { data, fetchNextPage, refetch } = query;
+  const { data, dataUpdatedAt, fetchNextPage, refetch } = query;
   const rows = useMemo(() => data?.pages.flatMap((page) => page.items) ?? [], [data]);
+  const unknownProvidersKey = useMemo(
+    () =>
+      [...new Set(rows.filter((row) => row.readiness === 'unknown').map((row) => row.providerId))]
+        .sort()
+        .join(','),
+    [rows],
+  );
+  // One catalogue read settles all unverified rows together once provider discovery finishes;
+  // keyed on each list read (`dataUpdatedAt`) so a failed check can retry on a later list read,
+  // while `autoRefetchedScopeRef` bounds automatic refetch to at most once per scope even if the
+  // list still reports `unknown` after discovery (preventing a refetch loop).
+  const recheckedReadRef = useRef<{ scope: string; updatedAt: number } | undefined>(undefined);
+  const autoRefetchedScopeRef = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const scope = `${specId}:${collection}:${taskId ?? ''}`;
+    if (!unknownProvidersKey) {
+      recheckedReadRef.current = undefined;
+      autoRefetchedScopeRef.current = undefined;
+
+      return;
+    }
+
+    if (
+      autoRefetchedScopeRef.current === scope ||
+      (recheckedReadRef.current?.scope === scope &&
+        recheckedReadRef.current.updatedAt === dataUpdatedAt)
+    ) {
+      return;
+    }
+
+    const unknownIds = new Set(unknownProvidersKey.split(','));
+    recheckedReadRef.current = { scope, updatedAt: dataUpdatedAt };
+    const controller = new AbortController();
+    void managedSessionsApi
+      .providers({ specId }, controller.signal)
+      .then((result) => {
+        if (
+          !controller.signal.aborted &&
+          result.items.some((p) => unknownIds.has(p.providerId) && p.readiness !== 'unknown')
+        ) {
+          autoRefetchedScopeRef.current = scope;
+          void refetch();
+        }
+      })
+      .catch(() => undefined);
+
+    return () => controller.abort();
+  }, [unknownProvidersKey, dataUpdatedAt, managedSessionsApi, refetch, specId, collection, taskId]);
   const loadMore = useCallback(async (): Promise<SessionListLoadOutcome> => {
     const before = data?.pages.length ?? 0;
     const result = await fetchNextPage({ cancelRefetch: false });

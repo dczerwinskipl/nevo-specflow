@@ -8,7 +8,7 @@ import { useSessionFacts } from './useSessionFacts';
 const STRONG = 'font-medium text-content-primary';
 
 /** What an agent attempt works on (a Specification, or a Task with `taskId`), with its title. */
-type AttemptSubject = CheckoutHold['subject'];
+type AttemptSubject = Extract<CheckoutHold, { readonly subject: unknown }>['subject'];
 
 /** The subject an agent attempt works on, as a link to its page where a router exists. */
 export function SubjectLink({ subject }: { readonly subject: AttemptSubject }) {
@@ -63,6 +63,25 @@ export function AttemptSessionLine({
   );
 }
 
+function HoldSessionLine({
+  specId,
+  sessionId,
+}: {
+  readonly specId: string;
+  readonly sessionId: string;
+}) {
+  const { t } = useTranslation();
+  const { title } = useSessionFacts(specId, sessionId);
+
+  return (
+    <>
+      {' '}
+      {t('workflowExecution.checkoutHold.session')}{' '}
+      <SessionLink sessionId={sessionId} title={title} />
+    </>
+  );
+}
+
 /**
  * Another subject's agent holds this subject's checkout (`checkoutHold`, workflow-execution.md "Every
  * other subject"). While its outcome is unknown nothing can be saved in the checkout: an attention alert that
@@ -78,26 +97,24 @@ export function CheckoutHoldNote({
   readonly hasAction: boolean;
 }) {
   const { t } = useTranslation();
-  const { title } = useSessionFacts(hold.subject.specId, hold.sessionId);
-  const session = (
-    <>
-      {' '}
-      {t('workflowExecution.checkoutHold.session')}{' '}
-      <SessionLink sessionId={hold.sessionId} title={title} />
-    </>
-  );
+  const identified = 'subject' in hold ? hold : undefined;
+  const session = identified ? (
+    <HoldSessionLine specId={identified.subject.specId} sessionId={identified.sessionId} />
+  ) : null;
   // A Session's own Turn: its claim names the Session only, never which Specification it works on.
-  const turn = hold.sessionTurn === true;
+  const turn = identified?.sessionTurn === true;
   if (hold.kind === 'agent-outcome-unknown') {
     return (
       <InlineNote tone="attention" role="alert" data-checkout-hold={hold.kind}>
         <span className={STRONG}>{t('workflowExecution.checkoutHold.unknown.title')}</span>{' '}
-        {turn ? (
+        {!identified ? (
+          t('workflowExecution.checkoutHold.unknown.redacted')
+        ) : turn ? (
           t('workflowExecution.checkoutHold.unknown.sessionTurn')
         ) : (
           <>
             {t('workflowExecution.checkoutHold.unknown.body')}{' '}
-            <SubjectLink subject={hold.subject} />.
+            <SubjectLink subject={identified.subject} />.
           </>
         )}
         {session}
@@ -107,11 +124,14 @@ export function CheckoutHoldNote({
 
   return hasAction ? (
     <InlineNote tone="info" role="status" data-checkout-hold={hold.kind}>
-      {turn ? (
+      {!identified ? (
+        t('workflowExecution.checkoutHold.working.redacted')
+      ) : turn ? (
         t('workflowExecution.checkoutHold.working.sessionTurn')
       ) : (
         <>
-          {t('workflowExecution.checkoutHold.working.body')} <SubjectLink subject={hold.subject} />.
+          {t('workflowExecution.checkoutHold.working.body')}{' '}
+          <SubjectLink subject={identified.subject} />.
         </>
       )}
       {session}

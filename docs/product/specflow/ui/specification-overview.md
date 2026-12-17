@@ -409,8 +409,9 @@ Runtime stops), and its documents, Sessions and history are the demo data
   and at most three rows, open notes first (latest change first), else the most recently closed.
   Rows are the Notes page's simplified rows, the title held to two lines. No actions, no disclosure:
   notes are neither attention items nor gates.
-- **Repository** reads the checkout's Git state (`GET /api/specs/:specId/git`); the Repository and
-  Changes pages are not implemented in project mode and are hidden. Under "N uncommitted files" one
+- **Repository** reads the checkout's Git state (`GET /api/specs/:specId/git`); its header's
+  **Open repository** opens the [Repository page](specification-repository.md). The Changes page
+  needs a repository projection, which project mode does not have, and is hidden there. Under "N uncommitted files" one
   quieter line says whose they are, only the kinds there are: "15 by the agent · 2 saved by
   SpecFlow · 3 changed outside SpecFlow" (ADR 0029 kinds `attempt`, `saved`, `outside`). The agent's
   files are the ones the take-over dialog lists; "1 uncommitted file · 1 saved by SpecFlow" after a

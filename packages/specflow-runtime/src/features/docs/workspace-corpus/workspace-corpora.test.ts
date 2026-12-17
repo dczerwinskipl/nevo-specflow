@@ -491,7 +491,7 @@ describe('workspace documentation instances', () => {
     }
   });
 
-  it('inherits Project Home local docs.search.semantic unless the checkout prohibits it, and ignores worktree local config', async () => {
+  it('inherits Project Home local docs.search.semantic over the checkout project config, and ignores worktree local config', async () => {
     const home = checkout('home-local-sem');
     const omitted = checkout('wt-omitted');
     const prohibited = checkout('wt-prohibited');
@@ -523,11 +523,9 @@ describe('workspace documentation instances', () => {
       const omittedResult = await h.docs.search('omitted', request);
       expect(omittedResult).toMatchObject({ kind: 'ok', value: { result: { mode: 'hybrid' } } });
 
+      // Local overrides project (configuration.md): the checkout's `semantic: false` yields.
       const prohibitedResult = await h.docs.search('prohibited', request);
-      expect(prohibitedResult).toMatchObject({
-        kind: 'ok',
-        value: { result: { mode: 'lexical', reason: { code: 'semantic-disabled' } } },
-      });
+      expect(prohibitedResult).toMatchObject({ kind: 'ok', value: { result: { mode: 'hybrid' } } });
     } finally {
       h.open();
       await h.corpora.close();

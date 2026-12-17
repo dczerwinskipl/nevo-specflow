@@ -95,7 +95,7 @@ export function AgentBlocker({
   let attempt:
     | {
         readonly body: string;
-        readonly subject: CheckoutHold['subject'];
+        readonly subject: Extract<CheckoutHold, { readonly subject: unknown }>['subject'];
         readonly sessionId: string;
       }
     | undefined;
@@ -164,12 +164,17 @@ export function AgentBlocker({
 
     if (option.holder) {
       const unknown = option.holder.kind === 'agent-outcome-unknown';
-      attempt = {
-        body: unknown ? 'bodyHeldUnknown' : 'bodyHeld',
-        subject: option.holder.subject,
-        sessionId: option.holder.sessionId,
-      };
-      hint = unknown ? 'hintUnknown' : undefined;
+      if (!('subject' in option.holder)) {
+        body = unknown ? 'bodyHolderUnknown' : 'body';
+        hint = unknown ? 'hintHolderUnknown' : undefined;
+      } else {
+        attempt = {
+          body: unknown ? 'bodyHeldUnknown' : 'bodyHeld',
+          subject: option.holder.subject,
+          sessionId: option.holder.sessionId,
+        };
+        hint = unknown ? 'hintUnknown' : undefined;
+      }
     }
   } else if (option.reason === 'agent-limit') {
     key = 'agentLimit';

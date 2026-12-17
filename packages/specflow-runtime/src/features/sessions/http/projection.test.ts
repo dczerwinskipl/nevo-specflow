@@ -91,6 +91,21 @@ it('exposes required external login without replacing an unresolved active Turn'
   expect(unresolved.project().session.readiness).toBe('requiresAttention');
   expect(unresolved.snapshot.activeTurn.state).toBe('unknown');
 });
+it('distinguishes unverified provider readiness (unknown) from confirmed unavailable', () => {
+  const unverified = fixture();
+  unverified.provider.readiness = 'unknown';
+  expect(unverified.project().session).toMatchObject({
+    readiness: 'unknown',
+    capabilities: { start: false },
+  });
+
+  const unavailable = fixture();
+  unavailable.provider.readiness = 'unavailable';
+  expect(unavailable.project().session).toMatchObject({
+    readiness: 'unavailable',
+    capabilities: { start: false },
+  });
+});
 it.each(['active', 'waitingForUser', 'unknown'] as const)(
   'blocks Start while the active Turn is %s',
   (state) => {

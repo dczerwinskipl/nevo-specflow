@@ -119,6 +119,33 @@ describe('Workspace response mapping', () => {
     expect(unavailable.hasGit).toBeUndefined();
   });
 
+  it('makes the Repository a destination from a registered checkout while the repository section is not implemented', async () => {
+    const dto = await createWorkspaceIntegrationApi().getSpecificationWorkspace('api-integration');
+    const notProjected = {
+      ...dto,
+      sections: {
+        ...dto.sections,
+        repository: { state: 'unavailable' as const, reason: 'not_implemented' as const },
+      },
+    };
+    const checkout = {
+      kind: 'linked' as const,
+      createdBranch: 'spec/nevo-2',
+      integrationBranch: { branch: 'develop', source: 'configured' as const },
+    };
+    const mapped = mapWorkspaceResponse({ ...notProjected, checkout });
+    expect(mapped.hasCheckout).toBe(true);
+    expect(mapped.checkout).toEqual(checkout);
+    // Not a repository projection: Changes stays unavailable, nothing claims the current branch.
+    expect(mapped.hasGit).toBe(false);
+    expect(mapped.repoContext).toBeUndefined();
+
+    // Git off: no checkout, no Repository.
+    const off = mapWorkspaceResponse(notProjected);
+    expect(off.hasCheckout).toBe(false);
+    expect(off).not.toHaveProperty('checkout');
+  });
+
   it('retains explicit forbidden availability instead of treating it as an unknown Git state', async () => {
     const dto = await createWorkspaceIntegrationApi().getSpecificationWorkspace('api-integration');
     const mapped = mapWorkspaceResponse({

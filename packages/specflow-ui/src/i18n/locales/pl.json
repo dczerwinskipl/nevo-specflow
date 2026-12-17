@@ -1743,7 +1743,8 @@
       "emptyArchive": "Brak zarchiwizowanych sesji",
       "failed": "Nie udało się wczytać sesji.",
       "forbiddenSpecification": "Nie masz dostępu do sesji tej specyfikacji.",
-      "statusUnknown": "SpecFlow nie potwierdził, że {{provider}} może ją prowadzić; otwórz sesję, aby to sprawdzić",
+      "statusUnknown": "Niezweryfikowana dostępność",
+      "statusUnavailable": "Niedostępna",
       "statusAttention": "Wymaga uwagi",
       "statusActive": "Aktywna",
       "statusAuthentication": "{{provider}}: wymagane ponowne logowanie",
@@ -2014,6 +2015,7 @@
     "ready": "Gotowa",
     "busy": "Praca trwa",
     "requiresAttention": "Wymagana odpowiedź",
+    "unknown": "Niezweryfikowana dostępność",
     "unavailable": "Dostawca sesji jest niedostępny.",
     "reconnecting": "Ponowne łączenie…",
     "error": "Utracono połączenie",
@@ -3852,11 +3854,13 @@
       "unknown": {
         "title": "Nic nie może się teraz zapisać w tym checkoucie.",
         "body": "SpecFlow nie wie, czy agent nadal działa. Sprawdź jego wynik w:",
-        "sessionTurn": "SpecFlow nie wie, czy tura agenta sesji nadal działa w tym checkoucie. Sprawdź to w jej sesji."
+        "sessionTurn": "SpecFlow nie wie, czy tura agenta sesji nadal działa w tym checkoucie. Sprawdź to w jej sesji.",
+        "redacted": "SpecFlow nie wie, czy agent innej specyfikacji lub sesji nadal tu działa."
       },
       "working": {
         "body": "W tym checkoucie pracuje inny agent. Dopóki się nie zatrzyma, rozpoczęcie, zakończenie i cofnięcie kroku tutaj jest odrzucane; ta strona odświeży się sama, gdy agent się zatrzyma. Agenci we własnych worktree innych specyfikacji nie blokują tej strony. Pracuje nad:",
-        "sessionTurn": "W tym checkoucie trwa tura agenta sesji. Dopóki się nie skończy, rozpoczęcie, zakończenie i cofnięcie kroku tutaj jest odrzucane; ta strona odświeży się sama, gdy tura się skończy."
+        "sessionTurn": "W tym checkoucie trwa tura agenta sesji. Dopóki się nie skończy, rozpoczęcie, zakończenie i cofnięcie kroku tutaj jest odrzucane; ta strona odświeży się sama, gdy tura się skończy.",
+        "redacted": "Wstrzymane przez inną specyfikację lub sesję. Dopóki się nie zatrzyma, rozpoczęcie, zakończenie i cofnięcie kroku tutaj jest odrzucane; ta strona odświeży się sama, gdy się zatrzyma."
       }
     },
     "attemptHistory": {
@@ -4539,6 +4543,7 @@
       "commit": "Commit",
       "failed": "Nie udało się odczytać repozytorium.",
       "viewChanges": "Zobacz zmiany",
+      "openRepository": "Otwórz repozytorium",
       "byAgent_one": "{{count}} od agenta",
       "byAgent_few": "{{count}} od agenta",
       "byAgent_many": "{{count}} od agenta",
@@ -4614,6 +4619,24 @@
       "newCommits_other": "{{count}} nowego commita w {{integration}}",
       "update": "Aktualizuj gałąź",
       "updating": "Aktualizowanie…",
+      "progress": {
+        "label": "Postęp aktualizacji gałęzi",
+        "checking": {
+          "title": "Sprawdzanie gałęzi",
+          "running": "Porównujemy gałąź z {{integration}} jeszcze raz",
+          "done": "Nic się nie zmieniło od podglądu"
+        },
+        "merging": {
+          "title": "Scalanie {{integration}}",
+          "running": "Scalamy {{integration}} z gałęzią",
+          "done": "Scalono bez konfliktów"
+        },
+        "committing": {
+          "title": "Zapisywanie scalenia w commicie",
+          "running": "Tworzymy commit scalenia",
+          "done": "Commit scalenia utworzony"
+        }
+      },
       "blockerUncommitted_one": "{{count}} niezacommitowany plik. Najpierw go zacommituj lub odłóż.",
       "blockerUncommitted_few": "{{count}} niezacommitowane pliki. Najpierw je zacommituj lub odłóż.",
       "blockerUncommitted_many": "{{count}} niezacommitowanych plików. Najpierw je zacommituj lub odłóż.",
@@ -4835,8 +4858,10 @@
     },
     "panel": {
       "dedicatedWorktree": "Dedykowane worktree",
+      "mainFolder": "Folder główny",
       "currentBranch": "Bieżąca gałąź",
       "integrationBranch": "Gałąź integracyjna",
+      "specificationBranch": "Gałąź specyfikacji",
       "integrationNotSet": "Nie ustawiono",
       "branchStatus": "Stan gałęzi",
       "workingTree": "Drzewo robocze",

@@ -119,6 +119,7 @@ export {
   readCanonicalSpecDocument,
   readCanonicalSpecSources,
   type CanonicalDocumentRead,
+  type CanonicalSpecCheckout,
   type CanonicalSpecSource,
   type CanonicalSpecSourceReadOptions,
 } from './specs/canonical-source';

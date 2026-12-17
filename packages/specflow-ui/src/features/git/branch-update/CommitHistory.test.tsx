@@ -14,7 +14,7 @@ import {
   fakeBranchUpdateApi,
   refusal,
 } from './BranchUpdate.stories-support';
-import { useCommitHistorySection } from './CommitHistory';
+import { commitKind, useCommitHistorySection } from './CommitHistory';
 
 afterEach(cleanup);
 
@@ -63,6 +63,20 @@ function renderHistory(commits: BranchUpdateApi['commits']) {
 const stale = () => refusal(409, { error: 'Stale', code: 'BRANCH_UPDATE_STALE' });
 
 describe('commit history', () => {
+  it("reads an attempt commit as the agent's, named from its model alone", async () => {
+    const attempt: BranchCommit = {
+      ...commit(1, '2026-12-16T10:00:00Z'),
+      specflow: { action: 'attempt-commit', agent: { model: 'claude-opus-4-7' }, resolvers: [] },
+    };
+    expect(commitKind(attempt)).toBe('agent');
+    expect(
+      commitKind({ ...attempt, specflow: { kind: 'specification-create', resolvers: [] } }),
+    ).toBe('record');
+    renderHistory(() => Promise.resolve(page([attempt])));
+
+    expect(await screen.findByText('Agent: Claude Code · Opus 4.7')).toBeTruthy();
+  });
+
   it('says the commits could not be read and reads them again on Check again', async () => {
     let fail = true;
     renderHistory(() =>

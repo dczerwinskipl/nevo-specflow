@@ -4609,6 +4609,24 @@
       "newCommits_other": "{{count}} new commits in {{integration}}",
       "update": "Update branch",
       "updating": "Updating…",
+      "progress": {
+        "label": "Branch update progress",
+        "checking": {
+          "title": "Checking the branch",
+          "running": "Comparing the branch with {{integration}} again",
+          "done": "Nothing changed since the preview"
+        },
+        "merging": {
+          "title": "Merging {{integration}}",
+          "running": "Git is merging {{integration}} into the branch",
+          "done": "Merged without conflicts"
+        },
+        "committing": {
+          "title": "Committing the merge",
+          "running": "Creating the merge commit",
+          "done": "Merge commit created"
+        }
+      },
       "blockerUncommitted_one": "{{count}} uncommitted file. Commit or stash it first.",
       "blockerUncommitted_few": "{{count}} uncommitted files. Commit or stash them first.",
       "blockerUncommitted_many": "{{count}} uncommitted files. Commit or stash them first.",

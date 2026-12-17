@@ -1,16 +1,9 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../i18n';
 import { RepositoryView, type RepositoryViewProps } from './RepositoryView';
 
-beforeAll(() => {
-  globalThis.ResizeObserver ??= class {
-    observe = () => undefined;
-    unobserve = () => undefined;
-    disconnect = () => undefined;
-  };
-});
 afterEach(cleanup);
 
 function renderView(props: RepositoryViewProps) {

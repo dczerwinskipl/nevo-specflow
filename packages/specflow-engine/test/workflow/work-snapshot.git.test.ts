@@ -61,7 +61,9 @@ import {
   useAttemptProject,
 } from '../support/agent-attempt-project';
 import { commitStaged, git } from '../support/git-project';
+import { useSlowGitTestTimeouts } from '../support/platform';
 
+useSlowGitTestTimeouts();
 useAttemptProject('specflow-work-snapshot-');
 
 async function approvedTask(spec: Spec) {

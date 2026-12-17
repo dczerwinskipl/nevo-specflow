@@ -50,6 +50,7 @@ export function SpecificationAggregatePage({
   ownSource = false,
   sectionGate = true,
   headerActions,
+  secondary,
   hideMobilePageTitle = false,
 }: {
   loading?: ReactNode;
@@ -72,6 +73,11 @@ export function SpecificationAggregatePage({
   headerActions?: (
     data?: SpecificationWorkspaceData,
   ) => readonly WorkspaceHeaderAction[] | undefined;
+  /**
+   * The screen's declarative `AppWorkspace.Secondary` (the Repository's commit history), beside
+   * the content on split layouts. The screen owns its `AppWorkspaceProvider` and its header toggle.
+   */
+  secondary?: ReactNode;
   /** Keep the semantic `<h1>` for focus/a11y while hiding the visual duplicate on mobile where WorkspaceHeader shows the title. */
   hideMobilePageTitle?: boolean;
   children: (data: SpecificationWorkspaceData) => ReactNode;
@@ -193,6 +199,7 @@ export function SpecificationAggregatePage({
           </AppWorkspaceBody>
         </AppContent>
       </AppWorkspace.Primary>
+      {secondary}
     </AppWorkspace>
   );
 }

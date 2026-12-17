@@ -2,7 +2,11 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { BranchUpdateErrorBody, BranchUpdateStatusView } from '@nevo/specflow-contracts/specs';
+import type {
+  BranchUpdateErrorBody,
+  BranchUpdateOperation,
+  BranchUpdateStatusView,
+} from '@nevo/specflow-contracts/specs';
 import type { SessionSnapshot } from '@nevo/specflow-contracts/sessions';
 import { TestServicesRouterContext } from '../../../../test-support/app/TestServicesRouterContext';
 import { stubLayoutApis } from '../../../../test-support/app/stubLayoutApis';
@@ -89,6 +93,71 @@ describe('BranchUpdatePanel', () => {
       name: 'update',
       input: { base: 'git', previewFingerprint: '1'.repeat(64) },
     });
+  });
+
+  it('shows the stage of the update while its request is in flight', async () => {
+    stubLayoutApis();
+    const preview = branchUpdateScenarios.behind();
+    const api = fakeBranchUpdateApi(preview);
+    const engine: { stage?: BranchUpdateOperation['stage'] } = {};
+    let answer: (() => void) | undefined;
+    let sentId = '';
+    const services = branchUpdateServices({
+      ...api,
+      // The Engine reserves the update after its checks; the status names it from then on.
+      status: () =>
+        Promise.resolve(
+          engine.stage === undefined
+            ? preview
+            : {
+                kind: 'operation',
+                operation: operationOf({ operationId: sentId, stage: engine.stage }),
+                canUpdate: true,
+              },
+        ),
+      update: (_specId, input) => {
+        sentId = input.operationId;
+
+        return new Promise((resolve) => {
+          answer = () =>
+            resolve({
+              kind: 'operation',
+              operation: operationOf({ operationId: sentId, stage: 'completed', conflicts: [] }),
+            });
+        });
+      },
+    });
+    render(
+      <QueryClientProvider client={createSpecFlowQueryClient()}>
+        <TestServicesRouterContext services={services}>
+          <LocalizationProvider instance={createSpecFlowI18n('en')}>
+            <BranchUpdatePanel
+              specId={SPEC_ID}
+              sessions={[]}
+              onOpenSession={() => undefined}
+              onOpenDocuments={() => undefined}
+            />
+          </LocalizationProvider>
+        </TestServicesRouterContext>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await button('Update branch'));
+    const dialog = within(await screen.findByRole('dialog'));
+    fireEvent.click(dialog.getByRole('button', { name: 'Update branch' }));
+
+    const steps = within(await dialog.findByRole('group', { name: 'Branch update progress' }));
+    expect(steps.getByText('Comparing the branch with main again')).toBeTruthy();
+    engine.stage = 'commit-initiated';
+    expect(await steps.findByText('Creating the merge commit', {}, { timeout: 3000 })).toBeTruthy();
+    expect(steps.getByText('Merged without conflicts')).toBeTruthy();
+
+    // Completed: the status shows the preview again while the request still answers.
+    engine.stage = undefined;
+    expect(await steps.findByText('Merge commit created', {}, { timeout: 3000 })).toBeTruthy();
+    expect(steps.queryByText('Comparing the branch with main again')).toBeNull();
+
+    act(() => answer?.());
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('holds a stale preview until it is read again, then updates with a new id', async () => {

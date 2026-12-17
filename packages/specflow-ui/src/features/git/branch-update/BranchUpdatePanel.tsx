@@ -35,11 +35,13 @@ import {
 import {
   TRANSIENT_STAGES,
   useBranchUpdateCommands,
+  useBranchUpdateProgress,
   useBranchUpdateStatus,
   useContinueReadiness,
   useIncomingCommits,
 } from './queries';
 import { ResolveWithAgentDialog, type ResolverSessionOption } from './ResolveWithAgentDialog';
+import { UpdateProgress } from './UpdateProgress';
 
 type Dialog = 'preview' | 'start-point' | 'resolve' | 'abort' | 'stop-and-abort';
 type Operation = Extract<BranchUpdateStatusView, { kind: 'operation' }>['operation'];
@@ -207,6 +209,12 @@ export function BranchUpdatePanel({
   }
 
   const integration = operation?.integration.branch ?? lastRelation.current.integration;
+  // The Update branch request in flight, followed through the status until it answers.
+  const updating = commands.update.isPending ? commands.update.variables?.operationId : undefined;
+  const updateStage = useBranchUpdateProgress(specId, updating, updating !== undefined);
+  const progress = (
+    <UpdateProgress stage={updateStage} integration={preview?.integration?.branch ?? integration} />
+  );
 
   // The note on how the last update ended belongs to the preview read right after it: a new
   // update, or a branch that changed since (another update, a commit), clears it.
@@ -611,6 +619,7 @@ export function BranchUpdatePanel({
           open={dialog === 'preview'}
           preview={preview}
           pending={commands.update.isPending}
+          progress={progress}
           stale={stale}
           onCancel={() => setDialog(undefined)}
           onConfirm={() => update('git')}
@@ -623,6 +632,7 @@ export function BranchUpdatePanel({
           preview={preview}
           startPoint={startPoint}
           pending={commands.update.isPending}
+          progress={progress}
           stale={stale}
           onCancel={() => setDialog(undefined)}
           onConfirm={(consent) => update('start-point', consent)}

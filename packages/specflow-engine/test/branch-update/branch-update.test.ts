@@ -684,6 +684,31 @@ describe('branch update against real Git', () => {
     expect(git(f.work, 'show', 'HEAD:b.txt')).toBe('b work');
     expect(git(f.work, 'ls-tree', '--name-only', 'HEAD')).not.toContain('a2.txt');
   }, 150000);
+
+  it('updates in one request a checkout whose Create the update records first', async () => {
+    const f = await fixture({ 'shared.txt': 'base\n' });
+    await put(f.work, { 'branch.txt': 'branch\n' });
+    await put(f.root, { 'main.txt': 'main 1\n' });
+    // A worktree registered before `createdFor` was recorded: the update's write path records it.
+    const registryFile = workspaceRegistryPath(f.engine.context);
+    const registry = JSON.parse(await readFile(registryFile, 'utf8')) as {
+      workspaces: { createdFor?: string }[];
+    };
+    for (const workspace of registry.workspaces) {
+      delete workspace.createdFor;
+    }
+
+    await writeFile(registryFile, JSON.stringify(registry));
+
+    // An unchanged checkout reads the same preview, and the update's own registry write never
+    // makes the preview the owner confirmed stale.
+    const first = await previewBranchUpdate(f.engine, f.specId);
+    expect((await previewBranchUpdate(f.engine, f.specId)).fingerprint).toBe(first.fingerprint);
+    const { result } = await start(f);
+    expect(result).toMatchObject({ kind: 'operation', operation: { stage: 'completed' } });
+    const recorded = JSON.parse(await readFile(registryFile, 'utf8')) as typeof registry;
+    expect(recorded.workspaces.map((workspace) => workspace.createdFor)).toContain(f.specId);
+  }, 150000);
 });
 
 /**

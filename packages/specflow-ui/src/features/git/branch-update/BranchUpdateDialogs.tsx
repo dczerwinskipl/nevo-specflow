@@ -191,6 +191,7 @@ export function BranchUpdatePreviewDialog({
   open,
   preview,
   pending,
+  progress,
   stale,
   onCancel,
   onConfirm,
@@ -199,6 +200,8 @@ export function BranchUpdatePreviewDialog({
   readonly open: boolean;
   readonly preview: BranchUpdatePreview;
   readonly pending: boolean;
+  /** What the update request does now, shown at the top while it is pending. */
+  readonly progress?: ReactNode;
   /** The branch or the integration branch moved since this preview was read. */
   readonly stale: boolean;
   readonly onCancel: () => void;
@@ -234,6 +237,7 @@ export function BranchUpdatePreviewDialog({
         </>
       }
     >
+      {pending ? progress : null}
       {stale ? <StaleNote onRefresh={onRefresh} /> : null}
       <p className="text-content-secondary">
         {t('git.branchUpdate.newCommits', { count: preview.relation?.behind ?? 0, integration })} ·{' '}
@@ -303,6 +307,7 @@ export function StartPointDialog({
   preview,
   startPoint,
   pending,
+  progress,
   stale,
   onCancel,
   onConfirm,
@@ -312,6 +317,8 @@ export function StartPointDialog({
   readonly preview: BranchUpdatePreview;
   readonly startPoint: StartPoint;
   readonly pending: boolean;
+  /** What the update request does now, shown at the top while it is pending. */
+  readonly progress?: ReactNode;
   /** The branch or the integration branch moved since this preview was read. */
   readonly stale: boolean;
   readonly onCancel: () => void;
@@ -367,6 +374,7 @@ export function StartPointDialog({
         </>
       }
     >
+      {pending ? progress : null}
       {stale ? <StaleNote onRefresh={onRefresh} /> : null}
       <BothSidesFigures
         normal={preview.relation?.bothSides.count ?? 0}

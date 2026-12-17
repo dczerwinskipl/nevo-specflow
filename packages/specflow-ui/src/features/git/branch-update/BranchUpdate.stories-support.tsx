@@ -23,7 +23,7 @@ import type { RepoContext } from '../../specs/read-model';
 import { RepositoryView } from '../views/RepositoryView';
 import type { BranchCommit, BranchUpdateAbortReport, BranchUpdateApi } from './api';
 import { BranchUpdatePanel } from './BranchUpdatePanel';
-import { useCommitHistorySection } from './CommitHistory';
+import { CommitHistoryPanel } from './CommitHistoryPanel';
 import { useMergeWorkingTree } from './queries';
 
 /*
@@ -200,10 +200,11 @@ const commit = (
 
 const BRANCH_COMMITS: readonly BranchCommit[] = [
   commit(1, 'feat(identity): enterprise SAML sign-in', {
-    kind: 'attempt-commit',
+    // An attempt commit's trailers as the Engine writes them: the action and the model alone.
+    action: 'attempt-commit',
     // A Task of the shared Specification fixture, so the app shell story names it too.
     task: { taskId: 'TASK-04' },
-    agent: { provider: 'claude', model: 'claude-opus-4-7' },
+    agent: { model: 'claude-opus-4-7' },
     resolvers: [],
   }),
   commit(2, 'Update the sign-in flow diagram'),
@@ -243,9 +244,9 @@ const LONG_COMMITS: readonly BranchCommit[] = [
     1,
     'feat(identity): validate every enterprise tenant SAML configuration before the first sign-in attempt reaches the provider',
     {
-      kind: 'attempt-commit',
+      action: 'attempt-commit',
       task: { taskId: 'TASK-03' },
-      agent: { provider: 'claude', model: LONG_MODEL },
+      agent: { model: LONG_MODEL },
       resolvers: [],
     },
   ),
@@ -803,7 +804,10 @@ export function branchUpdateServices(
   });
 }
 
-/** The Repository screen as the route composes it, without the router's page frame. */
+/**
+ * The Repository screen as the route composes it, without the router's page frame; `historyOpen`
+ * shows the commit history panel's content under it (the route shows it in its Secondary).
+ */
 export function RepositoryScreenFixture({
   historyOpen = false,
   longNames = false,
@@ -828,17 +832,6 @@ export function RepositoryScreenFixture({
         },
       }
     : REPO;
-  const history = useCommitHistorySection({
-    specId: SPEC_ID,
-    taskTitle: (taskId) =>
-      taskId === 'TASK-04'
-        ? 'Enterprise sign-in'
-        : taskId === 'TASK-03'
-          ? 'Validate every enterprise tenant SAML configuration before the first sign-in attempt'
-          : undefined,
-    sessionTitle: (sessionId) => (sessionId === RESOLVER_SESSION ? sessionTitle : undefined),
-    onOpenTask: () => undefined,
-  });
   const workingTree = useMergeWorkingTree(SPEC_ID);
 
   return (
@@ -868,9 +861,12 @@ export function RepositoryScreenFixture({
           />
         }
         {...(workingTree ? { workingTree } : {})}
-        {...(history ? { history } : {})}
-        historyOpen={historyOpen}
       />
+      {historyOpen ? (
+        <div className="max-w-content-standard border-t border-divider-section">
+          <CommitHistoryPanel specId={SPEC_ID} />
+        </div>
+      ) : null}
     </div>
   );
 }

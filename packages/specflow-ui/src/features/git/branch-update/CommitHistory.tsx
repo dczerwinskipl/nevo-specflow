@@ -29,7 +29,10 @@ const COMMIT_MARK: Record<CommitKind, { readonly icon: LucideIcon; readonly tone
     update: { icon: GitMerge, tone: 'info' },
   };
 
-/** What a commit is, from its SpecFlow record only: an update, an agent attempt, another record. */
+/**
+ * What a commit is, from its SpecFlow record only: an update, an agent attempt (`Nevo-Action:
+ * attempt-commit`, whose trailers name the model alone), another record.
+ */
 export function commitKind(commit: BranchCommit): CommitKind {
   const record = commit.specflow;
 
@@ -37,28 +40,36 @@ export function commitKind(commit: BranchCommit): CommitKind {
     ? 'owner'
     : record.action === 'branch-update' || record.kind === 'branch-update'
       ? 'update'
-      : record.agent?.provider
+      : record.action === 'attempt-commit' || record.agent?.provider
         ? 'agent'
         : 'record';
 }
 
-/** One agent as every screen names it: its mark and "Agent: Claude Code · Opus 4.7". */
+/**
+ * One agent as every screen names it: its mark and "Agent: Claude Code · Opus 4.7". A record that
+ * names only the model (an attempt commit) takes the provider the catalogue lists it under, else
+ * shows the model alone with the generic agent mark.
+ */
 function AgentLine({
   provider,
   model,
   specId,
 }: {
-  readonly provider: string;
+  readonly provider: string | undefined;
   readonly model: string | undefined;
   readonly specId: string;
 }) {
   const { t } = useTranslation();
   const catalogue = useAgentCatalogue(specId);
-  const agent = agentDisplayName({ provider, model, catalogue });
+  const providerId = provider ?? (model !== undefined ? catalogue.providerOf?.(model) : undefined);
+  const agent = agentDisplayName({ provider: providerId, model, catalogue });
+  if (!agent) {
+    return null;
+  }
 
   return (
     <div className="flex min-w-0 items-center gap-2 text-body-sm">
-      <SessionProviderIcon providerId={provider} />
+      <SessionProviderIcon {...(providerId ? { providerId } : {})} />
       <span className="min-w-0 truncate text-content-secondary" title={agent}>
         {t('git.history.byAgent', { agent })}
       </span>
@@ -162,7 +173,7 @@ export function CommitHistoryList({
                           {commit.subject}
                         </Typography>
                       ) : null}
-                      {kind === 'agent' && record?.agent?.provider ? (
+                      {kind === 'agent' && record?.agent ? (
                         <AgentLine
                           specId={specId}
                           provider={record.agent.provider}

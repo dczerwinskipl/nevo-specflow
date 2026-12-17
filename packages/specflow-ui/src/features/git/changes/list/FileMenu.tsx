@@ -8,7 +8,7 @@ import {
   useState,
   type CSSProperties,
   type KeyboardEvent,
-  type PointerEvent,
+  type MouseEvent,
   type ReactNode,
 } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -40,9 +40,10 @@ const FileMenuContext = createContext<OpenFileMenu | null>(null);
 
 /**
  * ONE file menu for the whole list (`OverflowMenu`'s look: it expands over the pressed ⋯). Each
- * header's ⋯ is a plain button that opens it for its file: a mounted menu listens on the document
- * for every key, which thousands of headers cannot afford, and a plain button opens on the same
- * press with mouse, touch and keyboard alike. On close, focus returns to the pressed ⋯.
+ * header's ⋯ is a plain button that opens it for its file on click: a mounted menu listens on the
+ * document for every key, which thousands of headers cannot afford, and a plain button is never
+ * swapped for a trigger on its first press, so the first click or tap opens the menu. On close,
+ * focus returns to the pressed ⋯.
  */
 export function FileMenuProvider({
   list,
@@ -152,22 +153,19 @@ export function FileMenuProvider({
   );
 }
 
-/** A header's ⋯: opens the list's file menu for its file on press, Enter, Space or ↓. */
+/**
+ * A header's ⋯: opens the list's file menu for its file on click, a button's own activation (a
+ * mouse click, a tap once the browser tells it from a scroll, Enter, Space, an assistive
+ * technology's click), and on ↓ as a menu button does.
+ */
 export function FileMenuButton({ file }: { readonly file: CommitChangedFile }) {
   const { t } = useTranslation();
   const openMenu = useContext(FileMenuContext);
   const handlers = useMemo(
     () => ({
-      // As a menu trigger does: on the press itself, keeping focus where it was until the menu
-      // takes it (no focus change between pointerdown and click).
-      onPointerDown: (event: PointerEvent<HTMLButtonElement>) => {
-        if (event.button === 0 && !event.ctrlKey && openMenu) {
-          event.preventDefault();
-          openMenu(file, event.currentTarget);
-        }
-      },
+      onClick: (event: MouseEvent<HTMLButtonElement>) => openMenu?.(file, event.currentTarget),
       onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => {
-        if ((event.key === 'Enter' || event.key === ' ' || event.key === 'ArrowDown') && openMenu) {
+        if (event.key === 'ArrowDown' && openMenu) {
           event.preventDefault();
           openMenu(file, event.currentTarget);
         }

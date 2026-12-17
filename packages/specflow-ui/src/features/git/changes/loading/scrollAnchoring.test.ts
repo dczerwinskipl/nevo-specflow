@@ -90,6 +90,18 @@ describe('ScrollAnchoring', () => {
     expect(scroller.scrollTop).toBe(1000 + 200 - 50);
   });
 
+  it('counts a card under the toolbar, above the list’s top, as above', () => {
+    const { scroller, anchoring, sections } = list(2);
+    anchoring.covered = () => 44;
+    const [underToolbar, read] = sections as unknown as [Element, Element];
+    // A file brought under the 44 px toolbar: the card before it ends behind the toolbar.
+    report?.([sized(underToolbar, 824, 220), sized(read, 1044, 280)]);
+
+    report?.([sized(underToolbar, 824, 120), sized(read, 944, 280)]);
+
+    expect(scroller.scrollTop).toBe(900);
+  });
+
   it('takes a card shrinking above the viewport back too', () => {
     const { scroller, sections } = list(1);
     report?.([sized(sections[0]!, 200, 400)]);

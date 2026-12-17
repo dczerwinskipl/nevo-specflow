@@ -18,10 +18,17 @@ export interface ChangesStackParams {
   readonly identity: ChangesIdentity;
   /** See `ChangesViewerProps.onOpenCurrentVersion`. */
   readonly onOpenCurrentVersion?: (path: string) => void;
+  /**
+   * Opens the viewer at this repository-relative file, as Jump to file does (a history's file
+   * row). Not part of the tab's identity: the same commit opened again activates its tab as it was.
+   */
+  readonly initialPath?: string;
 }
 
 interface ChangesScreenData extends ChangesStackParams {
   readonly chrome: ChangesChrome;
+  /** The entry's own params: one open, the same object when its screen mounts again. */
+  readonly opened: ChangesStackParams;
 }
 
 /**
@@ -102,7 +109,10 @@ export const changesStack = defineSecondaryStack<
     const chrome = useChangesChrome();
 
     return useMemo(
-      (): SecondaryData<ChangesScreenData> => ({ status: 'ready', data: { ...params, chrome } }),
+      (): SecondaryData<ChangesScreenData> => ({
+        status: 'ready',
+        data: { ...params, chrome, opened: params },
+      }),
       [params, chrome],
     );
   },
@@ -119,6 +129,8 @@ export const changesStack = defineSecondaryStack<
           source={data.source}
           identity={data.identity}
           onOpenCurrentVersion={data.onOpenCurrentVersion}
+          initialPath={data.initialPath}
+          openKey={data.opened}
           chrome={data.chrome}
         />
       ),

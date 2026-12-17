@@ -1309,7 +1309,9 @@ demo has no checkout), and nothing offers it without a sha.
   returns to Now.
 - **Task history and Activity history:** the attempt's "Committed · 05f9d80" row has **View changes
   ›** at the end of the line, as the hand-off record's commit row. The viewer is pushed onto the history's stack, opened wide;
-  Back returns to the history. The history's changed-files rows do not each open the viewer.
+  Back returns to the history. In the same attempt's "N changed files" row, each file that is not
+  a registered document opens the viewer at that file (its name is the link); a document still
+  opens the document. Back returns focus to the file's name.
 - **Session:** the hand-off record's commit row (above, [Continue from the agent's
   Session](#continue-from-the-agents-session)), Session Context's Changes section
   ([Full Session](full-session.md#context)) and the Result preview's commit line open the commit's
@@ -1577,7 +1579,8 @@ Specification's NOW and the Session's workflow notice (no navigation through the
   continued from an earlier step keeps that step's title, "Gather requirements · attempt 1", which
   would misname this step); what it changed as compact rows, collapsed by default, each only when it
   has any: "N changed files" (the registered documents first, as links where they open, then the
-  other files; each by file name with its folder relative to the Specification, never the repeated
+  other files, as links to the commit's changes at that file where **View changes** is offered;
+  each by file name with its folder relative to the Specification, never the repeated
   `specs/active/<slug>/` prefix) and "N tasks" (Task titles as links, the first four, then "N more
   tasks"); then its commit as one row, "Committed · cac3c46", with **View changes ›** at its end
   ([The attempt's changes](#the-attempts-changes)). A failed commit shows the Now block's

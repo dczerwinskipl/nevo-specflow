@@ -16,15 +16,22 @@ export function PathLine({
   path,
   directory,
   onOpen,
+  focusKey,
 }: {
   readonly path: string;
   readonly directory: string | undefined;
   readonly onOpen?: (() => void) | undefined;
+  /** Lets Back return focus to its action after the screen it opened was replaced or remounted. */
+  readonly focusKey?: string | undefined;
 }) {
   const { name, folder } = pathParts(path, directory);
 
   return (
-    <li className="flex min-h-6 min-w-0 items-center gap-2" title={path}>
+    <li
+      className="flex min-h-6 min-w-0 items-center gap-2"
+      title={path}
+      data-focus-key={onOpen ? focusKey : undefined}
+    >
       {onOpen ? (
         <TextAction
           className="inline-flex min-h-6 max-w-full shrink-0 items-center [overflow-wrap:anywhere]"
@@ -151,10 +158,17 @@ function TaskList({
   );
 }
 
+/** Opens the attempt's commit in the Changes viewer at one of its files. */
+export interface ViewAttemptFile {
+  /** The commit it opens (with the path, the row's focus identity). */
+  readonly sha: string;
+  readonly onOpen: (path: string) => void;
+}
+
 /**
  * What an agent attempt changed, as compact rows collapsed by default (workflow-execution.md,
  * "Activity history"): "N changed files" (its registered documents first, they open, then the other
- * files) and the Tasks it produced (by title), each row only when it has any. The two rows say
+ * files, which open the commit's changes at that file where the host offers the viewer) and the Tasks it produced (by title), each row only when it has any. The two rows say
  * different things: a new Task's documents and files are changed files too. SpecFlow's own records
  * (`state`) stay in the read model for diagnosis and are never shown here.
  */
@@ -162,11 +176,14 @@ export function AttemptChanges({
   changes,
   specId,
   openDocument,
+  viewFile,
 }: {
   readonly changes: AgentAttemptChanges;
   readonly specId: string;
   /** Opens a registered document by its checkout-relative path; false: it cannot open here. */
   readonly openDocument?: ((path: string) => boolean) | undefined;
+  /** Opens a committed attempt's changes at a file; absent: the other files only name themselves. */
+  readonly viewFile?: ViewAttemptFile | undefined;
 }) {
   const { t } = useTranslation();
   const { directory, documents, tasks, files } = changes;
@@ -184,7 +201,7 @@ export function AttemptChanges({
             count: documents.length + files.length,
           })}
         >
-          {/* The registered documents first (they open), then every other file. */}
+          {/* The registered documents first (they open), then every other file (its changes). */}
           <ul className="grid text-body-sm">
             {documents.map((path) => (
               <PathLine
@@ -195,7 +212,13 @@ export function AttemptChanges({
               />
             ))}
             {files.map((path) => (
-              <PathLine key={path} path={path} directory={directory} />
+              <PathLine
+                key={path}
+                path={path}
+                directory={directory}
+                onOpen={viewFile ? () => viewFile.onOpen(path) : undefined}
+                focusKey={viewFile ? `view-changes:${viewFile.sha}:${path}` : undefined}
+              />
             ))}
           </ul>
         </ChangeRow>

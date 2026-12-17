@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -73,6 +74,18 @@ export interface ChangesViewerProps {
    */
   readonly onOpenCurrentVersion?: ((path: string) => void) | undefined;
   /**
+   * Opens the viewer at this file once its manifest is read, as Jump to file does (changes-viewer.md,
+   * "Where the viewer opens"): its card expanded and read first, its header under the toolbar with
+   * focus. A path the commit does not change is ignored: the viewer opens at its top.
+   */
+  readonly initialPath?: string | undefined;
+  /**
+   * The open `initialPath` belongs to (a stack entry's params): the viewer goes to the file once per
+   * open, not again when the same entry mounts again (its tab shown again, Back to it) or its
+   * manifest is read again. Without it, once per mount.
+   */
+  readonly openKey?: object | undefined;
+  /**
    * The screen's header and floating row on a stacked layout (`changesStack`): the files pill and
    * the diff actions are shown there instead of a toolbar in the list.
    */
@@ -142,6 +155,8 @@ export function ChangesViewer({
   source,
   identity,
   onOpenCurrentVersion,
+  initialPath,
+  openKey,
   chrome,
 }: ChangesViewerProps) {
   const [viewer, setViewer] = useState<HTMLDivElement | null>(null);
@@ -235,6 +250,8 @@ export function ChangesViewer({
         mode={splitOffered && preferences.split ? 'split' : 'unified'}
         wrap={wrap}
         onOpenCurrentVersion={onOpenCurrentVersion}
+        initialPath={initialPath}
+        openKey={openKey}
       />
     );
   }
@@ -458,6 +475,12 @@ function revealCard({ viewer, scroller, covered }: ScrollFrame, path: string) {
   });
 }
 
+/**
+ * The opens whose initial file was shown (`ChangesViewerProps.openKey`). Weak: an open is
+ * forgotten with its stack entry.
+ */
+const shownOpens = new WeakSet<object>();
+
 function LoadedList({
   source,
   manifest,
@@ -466,6 +489,8 @@ function LoadedList({
   mode,
   wrap,
   onOpenCurrentVersion,
+  initialPath,
+  openKey,
 }: {
   readonly source: ChangesSource;
   readonly manifest: CommitChanges;
@@ -474,6 +499,8 @@ function LoadedList({
   readonly mode: DiffPresentation['mode'];
   readonly wrap: boolean;
   readonly onOpenCurrentVersion?: ((path: string) => void) | undefined;
+  readonly initialPath?: string | undefined;
+  readonly openKey?: object | undefined;
 }) {
   const { t } = useTranslation();
   const { viewer, scroller, covered } = frame;
@@ -490,7 +517,15 @@ function LoadedList({
     [model, recordsOpen],
   );
   const hydration = useFileHydration({ source, manifest, files, expanded, loaded, root: scroller });
-  const anchoring = useScrollAnchoring(scroller);
+  // Cards above the list's top (under the toolbar or the floating row) keep what is read in place.
+  const coveredTop = useCallback(
+    () =>
+      viewer && scroller
+        ? listTop(viewer, scroller, covered()) - scroller.getBoundingClientRect().top
+        : 0,
+    [viewer, scroller, covered],
+  );
+  const anchoring = useScrollAnchoring(scroller, coveredTop);
   const pathFit = usePathFit(content, frame.width, frame.narrow, files.length);
   // A large commit mounts its first screen of cards at once and the rest while the browser is
   // idle; many expanded bodies (Expand all) mount the same way, nearest to the top first.
@@ -596,6 +631,27 @@ function LoadedList({
     hydration.request(file, loaded.has(file.path));
     reveal(file.path, opening ? [...model.code, ...model.records] : files);
   };
+
+  // Opened at a file (a history's file row): that file, as Jump to file chooses it, once the list
+  // can scroll; once per open, so a manifest read again or the entry shown again stays where it is.
+  const [mountKey] = useState(() => ({}));
+  const open = openKey ?? mountKey;
+  const goToInitialFile = useEffectEvent(() => {
+    if (!initialPath || shownOpens.has(open)) {
+      return;
+    }
+
+    shownOpens.add(open);
+    const file = manifest.files.find((candidate) => candidate.path === initialPath);
+    if (file) {
+      choose(file);
+    }
+  });
+  useEffect(() => {
+    if (viewer && scroller) {
+      goToInitialFile();
+    }
+  }, [viewer, scroller]);
 
   const jumpFiles: JumpFiles = useMemo(
     () => ({ model, totals: manifest.totals }),

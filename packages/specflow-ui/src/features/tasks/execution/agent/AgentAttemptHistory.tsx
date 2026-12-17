@@ -21,6 +21,7 @@ import { SessionLink } from '../../../sessions';
 import { AttemptCommitNote, commitReason, type AttemptCommitView } from './AttemptCommitNote';
 import { AttemptChanges, CommittedRow } from './AttemptChanges';
 import { historyItemChanges, type OpenCommitChanges } from '../changes/commitChanges';
+import { useChangesViewerOffered } from '../changes/ViewChangesAction';
 import { SessionProviderIcon } from '../../../sessions';
 import { committedFacts } from './useAttemptCommit';
 import { useAgentAttemptCommands } from './useAgentAttemptCommands';
@@ -494,6 +495,15 @@ export function AgentAttemptHistory({
   const { work } = agent;
   const commit = commitOf(item);
   const changesTarget = onViewChanges ? historyItemChanges(subject.specId, item) : undefined;
+  // Its changed files open the commit's changes at that file where View changes is offered.
+  const viewerOffered = useChangesViewerOffered();
+  const viewFile =
+    changesTarget && onViewChanges && viewerOffered
+      ? {
+          sha: changesTarget.source.sha,
+          onOpen: (path: string) => onViewChanges({ ...changesTarget, initialPath: path }),
+        }
+      : undefined;
   const outcome = attemptOutcome(t, item, items, viewer);
   const stoppedAt = [...agent.events].reverse().find((event) => event.kind === 'turn-ended')?.at;
   const stopped =
@@ -532,7 +542,12 @@ export function AgentAttemptHistory({
         <DecisionLine confirmation={item.confirmation} withDay={!groupedByDay} />
       ) : null}
       {changes ? (
-        <AttemptChanges changes={changes} specId={subject.specId} openDocument={openDocument} />
+        <AttemptChanges
+          changes={changes}
+          specId={subject.specId}
+          openDocument={openDocument}
+          viewFile={viewFile}
+        />
       ) : null}
       {commit?.state === 'committed' ? (
         <CommittedRow

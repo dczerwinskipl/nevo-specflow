@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../../i18n';
 import { productIcons } from '../../../../shared/product-icons';
-import { SpecificationStateProvider } from '../../../specs/SpecificationStateProvider';
+import { SupportSectionStateProvider } from '../../authoring/supportSectionState';
 import { AttemptChanges, changeRowIcons } from './AttemptChanges';
 
 afterEach(cleanup);
@@ -82,9 +82,9 @@ describe('the changed files of a committed attempt', () => {
 
   it('come back open after Back remounted the history, its opener found again in its row', () => {
     const view = (shown: boolean) => (
-      <SpecificationStateProvider>
+      <SupportSectionStateProvider>
         {shown ? history({ openDocument: () => true, viewFile: () => undefined }) : null}
-      </SpecificationStateProvider>
+      </SupportSectionStateProvider>
     );
     const { rerender } = render(view(true));
     fireEvent.click(screen.getByText('2 changed files'));

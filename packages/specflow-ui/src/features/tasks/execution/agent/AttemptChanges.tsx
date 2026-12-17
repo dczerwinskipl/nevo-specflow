@@ -6,7 +6,7 @@ import type { AgentAttemptChanges } from '@nevo/specflow-contracts/workflow';
 import { TextAction } from '../../../../shared/actions';
 import { productIcons } from '../../../../shared/product-icons';
 import { pathParts } from '../../../../shared/paths/pathParts';
-import { useAttemptChangeRowExpanded } from '../../../specs';
+import { useSupportSectionChoice } from '../../authoring/supportSectionState';
 import { ViewChangesAction, useChangesViewerOffered } from '../changes/ViewChangesAction';
 
 /** A Task list opens with this many titles; the rest wait behind "N more tasks". */
@@ -131,12 +131,12 @@ function RememberedChangeRow({
   readonly rowKey: string;
   readonly children: ReactNode;
 }) {
-  const [expanded, setExpanded] = useAttemptChangeRowExpanded(rowKey);
+  const [expanded, setExpanded] = useSupportSectionChoice(rowKey);
 
   return (
     <ChangeRowDisclosure
       {...row}
-      isExpanded={expanded}
+      isExpanded={expanded ?? false}
       onExpandedChange={setExpanded}
       focusKey={rowKey}
     />

@@ -74,8 +74,7 @@ histories by [Manual workflow execution](workflow-execution.md#the-attempts-chan
   is expanded, its patch read first, its header scrolled under the toolbar and focused. This happens
   once per open: the same viewer shown again (its tab activated, Back to it) or its manifest read
   again stays where the owner left it. A file the commit does not change opens the viewer at its
-  top. The file is not part of the tab's identity: opening another file of a commit whose tab is
-  already open activates that tab as it is.
+  top.
 - **Open current version** in a file's ⋯ menu opens the file in the Session's file viewer. It is
   offered only from a Session host, and never for a deleted file.
 

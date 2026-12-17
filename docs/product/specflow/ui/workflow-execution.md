@@ -1311,7 +1311,9 @@ demo has no checkout), and nothing offers it without a sha.
   ›** at the end of the line, as the hand-off record's commit row. The viewer is pushed onto the history's stack, opened wide;
   Back returns to the history. In the same attempt's "N changed files" row, each file that is not
   a registered document opens the viewer at that file (its name is the link); a document still
-  opens the document. Back returns focus to the file's name.
+  opens the document. The attempt's change rows stay open or closed for the visit, so Back returns
+  focus to the file or document that opened the screen, or to "N changed files" when it is no
+  longer listed.
 - **Session:** the hand-off record's commit row (above, [Continue from the agent's
   Session](#continue-from-the-agents-session)), Session Context's Changes section
   ([Full Session](full-session.md#context)) and the Result preview's commit line open the commit's

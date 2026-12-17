@@ -69,7 +69,7 @@ describe('the agent attempt in the history', () => {
     const files = screen.getByRole('button', { name: '5 changed files' });
     expect(files.getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(files);
-    fireEvent.click(screen.getByRole('button', { name: 'task.md' }));
+    fireEvent.click(screen.getByRole('button', { name: 'task.md tasks/t-04' }));
     expect(openDocument).toHaveBeenCalledWith('specs/active/single-sign-on/tasks/t-04/task.md');
     // A document by name and its folder relative to the Specification, never the full path.
     expect(screen.getAllByText('tasks/t-04').length).toBe(2);

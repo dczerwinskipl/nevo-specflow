@@ -13,4 +13,5 @@ export { specificationWorkSections } from './extensions/specificationWorkSection
 export type { SpecificationWorkSectionContext } from './extensions/specificationWorkSections';
 export { SpecificationAggregatePage } from './pages/SpecificationAggregatePage';
 export { useDocumentsSummaryExpanded } from './SpecificationStateProvider';
+export { useAttemptChangeRowExpanded } from './SpecificationStateProvider';
 export { useCommitHistoryPanelChoice } from './SpecificationStateProvider';

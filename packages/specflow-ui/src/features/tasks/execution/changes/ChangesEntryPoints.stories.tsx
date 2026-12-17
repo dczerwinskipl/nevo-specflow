@@ -184,7 +184,7 @@ export const TaskHistoryFileOpensChanges: Story = {
     await userEvent.click(
       await canvas.findByRole('button', { name: /changed files/ }, { timeout: 10000 }),
     );
-    await userEvent.click(await canvas.findByRole('button', { name: 'refresh.test.ts' }));
+    await userEvent.click(await canvas.findByRole('button', { name: 'refresh.test.ts src/auth' }));
     const viewer = await viewerShown(canvasElement);
     await waitFor(() =>
       expect(canvasElement.ownerDocument.activeElement).toBe(

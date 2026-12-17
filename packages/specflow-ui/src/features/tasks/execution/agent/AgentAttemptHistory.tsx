@@ -499,10 +499,7 @@ export function AgentAttemptHistory({
   const viewerOffered = useChangesViewerOffered();
   const viewFile =
     changesTarget && onViewChanges && viewerOffered
-      ? {
-          sha: changesTarget.source.sha,
-          onOpen: (path: string) => onViewChanges({ ...changesTarget, initialPath: path }),
-        }
+      ? (path: string) => onViewChanges({ ...changesTarget, initialPath: path })
       : undefined;
   const outcome = attemptOutcome(t, item, items, viewer);
   const stoppedAt = [...agent.events].reverse().find((event) => event.kind === 'turn-ended')?.at;
@@ -547,6 +544,7 @@ export function AgentAttemptHistory({
           specId={subject.specId}
           openDocument={openDocument}
           viewFile={viewFile}
+          attemptId={agent.attemptId}
         />
       ) : null}
       {commit?.state === 'committed' ? (

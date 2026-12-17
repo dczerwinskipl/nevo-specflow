@@ -20,7 +20,7 @@ export interface ChangesStackParams {
   readonly onOpenCurrentVersion?: (path: string) => void;
   /**
    * Opens the viewer at this repository-relative file, as Jump to file does (a history's file
-   * row). Not part of the tab's identity: the same commit opened again activates its tab as it was.
+   * row). Not part of the instance id: it identifies the commit only.
    */
   readonly initialPath?: string;
 }

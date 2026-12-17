@@ -117,7 +117,9 @@ export type CommitChanges = Static<typeof CommitChangesSchema>;
  * `POST /api/specs/:specId/git/commits/:sha/patches` (reads; never writes): the unified patches of
  * 1 to 15 files of the commit, each named as its manifest names it (`previousPath` for a rename or
  * copy). `full` reads one file's patch past the 256 KiB threshold (Load diff); it needs exactly one
- * file. Paths are unique.
+ * file. Paths are unique. A file is read exactly as named: a renamed file named without its
+ * `previousPath` reads as created; a `previousPath` the commit does not pair with `path` reads as
+ * `missing`.
  */
 export const CommitPatchesRequestSchema = Type.Object(
   {
@@ -148,7 +150,15 @@ export type CommitPatchesRequest = Static<typeof CommitPatchesRequestSchema>;
  *   message for a cause it does not know). Asking again may help.
  *
  * A type change (a file that became a symbolic link, for example) is Git's deletion and creation of
- * the path, both in one `patch`.
+ * the path, both in one `patch`. A file is read exactly as named: a renamed file named without its
+ * `previousPath` reads as created; a `previousPath` the commit does not pair with `path` reads as
+ * `missing`.
+ *
+ * Known limits: the caps count Git's whole output for the file's paths, including parts then left
+ * out (a copy's modified source, the files of a directory that replaced the file), so a small patch
+ * can rarely be `too-large`. A path containing `\` from a commit made outside Windows reads as
+ * `missing` on Git for Windows; a path that is not UTF-8 (replacement characters in the manifest)
+ * cannot be requested back.
  */
 export const CommitFilePatchSchema = Type.Union([
   Type.Object(

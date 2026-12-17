@@ -209,4 +209,24 @@ describe('filePatchOf', () => {
     expect(filePatchOf(modified, 'src.txt', 'old.txt')).toBeUndefined();
     expect(() => filePatchOf('fatal: x\n', 'src.txt', undefined)).toThrow(/no file patch/u);
   });
+
+  it('never takes an ambiguous header for a rename or copy', () => {
+    // `q/x b/q` modified: its header also reads as a rename of `q/x b/q b/q/x` to `q`.
+    const ambiguous = section(
+      'a/q/x b/q',
+      'b/q/x b/q',
+      '--- a/q/x b/q\n+++ b/q/x b/q\n@@ -1 +1 @@\n-a\n+b\n',
+    );
+    expect(filePatchOf(ambiguous, 'q', 'q/x b/q b/q/x')).toBeUndefined();
+    expect(filePatchOf(ambiguous, 'q/x b/q', undefined)).toBe(ambiguous);
+    // A rename is matched by its own lines, never as the plain change of its new path.
+    const renamed = section(
+      'a/old',
+      'b/new',
+      'similarity index 90%\nrename from old\nrename to new\n',
+    );
+    expect(filePatchOf(renamed, 'new', 'old')).toBe(renamed);
+    expect(filePatchOf(renamed, 'new', undefined)).toBeUndefined();
+    expect(filePatchOf(copy, 'copy.txt', 'other.txt')).toBeUndefined();
+  });
 });

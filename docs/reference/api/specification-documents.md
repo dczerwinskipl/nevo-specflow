@@ -97,7 +97,14 @@ headers. See [document read and revision semantics](../../architecture/runtime/d
     `git-timeout`, `output-limit`, `git-output-unexpected`, `repository-unavailable`,
     `git-unavailable` or `git-failed`.
   - Each file is answered on its own. `patch` carries Git's text with its `diff --git` header and
-    its size; `missing` means the commit does not change the file.
+    its size; `missing` means the commit does not change the file. A file is read exactly as
+    named: a renamed file named without its `previousPath` reads as created, and a `previousPath`
+    the commit does not pair with `path` reads as `missing`.
+  - Known limits: the 256 KiB and 16 MiB caps count Git's whole output for the file's paths,
+    including parts that are then left out (a copy's modified source, the files of a directory
+    that replaced the file), so a small patch can rarely be `too-large`. A path containing `\`,
+    from a commit made outside Windows, reads as `missing` on Git for Windows, and a path that is
+    not UTF-8 (shown with replacement characters in the manifest) cannot be requested back.
   - `too-large` names its `limit` and `limitBytes`, never the patch's size: the read stops at the
     limit, so `limitBytes` is a lower bound and a client says "more than `limitBytes`". The limit
     is `threshold` for a patch over 256 KiB unless `full` asks for it, or `hard` for a full read

@@ -311,8 +311,8 @@ export function quoteGitName(name: string): string {
 }
 
 /**
- * The patch of one file from `git diff-tree -p` limited to its paths: the sections whose header
- * names exactly its paths (`a/<previousPath or path> b/<path>`). A type change is two such sections
+ * The patch of one file from `git diff-tree -p` limited to its paths: the sections that name exactly
+ * its paths (`namesFile`). A type change is two such sections
  * (the deletion and the creation), kept together; sections of other changes the pathspec matched
  * (a copy's modified source, the files of a directory that replaced the file) are left out.
  * `undefined`: the commit changes no such file.
@@ -336,10 +336,45 @@ export function filePatchOf(
     unexpected('no file patch');
   }
 
-  const expected = `diff --git ${quoteGitName(`a/${previousPath ?? path}`)} ${quoteGitName(`b/${path}`)}\n`;
   const sections = starts
     .map((start, index) => output.slice(start, starts[index + 1]))
-    .filter((section) => section.startsWith(expected));
+    .filter((section) => namesFile(section, path, previousPath));
 
   return sections.length === 0 ? undefined : sections.join('');
+}
+
+/**
+ * Whether a file patch section is the change of `path` (from `previousPath`). The `diff --git` line
+ * alone is ambiguous (`a/q/x b/q b/q/x b/q` splits two ways), so a rename or copy is matched by its
+ * `rename`/`copy` `from` and `to` lines, which name one path each; a change without them only by a
+ * header of the same path on both sides, which splits one way.
+ */
+function namesFile(section: string, path: string, previousPath: string | undefined): boolean {
+  const lines = extendedHeaderOf(section);
+  const moved = lines.filter((line) => /^(?:rename|copy) (?:from|to) /u.test(line));
+  if (previousPath === undefined) {
+    return (
+      moved.length === 0 &&
+      lines[0] === `diff --git ${quoteGitName(`a/${path}`)} ${quoteGitName(`b/${path}`)}`
+    );
+  }
+
+  return (['rename', 'copy'] as const).some(
+    (kind) =>
+      moved.length === 2 &&
+      moved.includes(`${kind} from ${quoteGitName(previousPath)}`) &&
+      moved.includes(`${kind} to ${quoteGitName(path)}`),
+  );
+}
+
+/** The lines of a file patch section before its content (`---`, a hunk or `Binary files`). */
+function extendedHeaderOf(section: string): string[] {
+  const lines = section.split('\n');
+  const end = lines.findIndex(
+    (line, index) =>
+      index > 0 &&
+      (line.startsWith('--- ') || line.startsWith('@@ ') || line.startsWith('Binary files ')),
+  );
+
+  return end < 0 ? lines : lines.slice(0, end);
 }

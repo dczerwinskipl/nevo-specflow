@@ -1,21 +1,9 @@
-import { Icon, InformationList, Typography, type IconName } from '@nevo/ui';
+import { Icon, InformationList, Typography } from '@nevo/ui';
 import { useChangesEntryPreview } from '../../../../shared/changes-entry';
 import { OperationalRow } from '../../../../shared/operational-list';
 import { productIcons } from '../../../../shared/product-icons';
 import { FeedbackLink } from '../feedback/FeedbackParts';
-
-/**
- * How the hand-off reads: `done` (the step finished as expected), `blocking` (a review requested
- * changes, a return, an agent's error: what the next attempt must act on, in the attention tone) or
- * `waiting` (the agent's result waits for the owner, in the info tone).
- */
-export type HandoffTone = 'done' | 'blocking' | 'waiting';
-
-const ICONS: Record<HandoffTone, { readonly name: IconName; readonly className: string }> = {
-  done: { name: 'circle-check', className: 'text-status-success' },
-  blocking: { name: 'circle-alert', className: 'text-status-attention' },
-  waiting: { name: 'clock', className: 'text-status-info' },
-};
+import { HANDOFF_MARKS, type HandoffTone } from './handoffMarks';
 
 /**
  * The last hand-off of a workflow (or the agent's result waiting for the owner): its outcome as the
@@ -45,7 +33,7 @@ export function LastHandoff({
   /** Opens the hand-off's feedback in the Feedback view; absent: the hand-off left none. */
   readonly onOpenFeedback?: (() => void) | undefined;
 }) {
-  const icon = ICONS[tone];
+  const icon = HANDOFF_MARKS[tone];
   // #418's "View changes" (owner decision O1) while it is a presentation mock: no application
   // provides `commitAction`; the line ends in the commit's short id ("Work committed · 3ca401a").
   const { commitAction } = useChangesEntryPreview();

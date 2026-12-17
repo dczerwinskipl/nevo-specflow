@@ -1,7 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { TooltipProvider, useTheme } from '@nevo/ui';
+import { useTheme } from '@nevo/ui';
 import { useEffect } from 'react';
-import { StoryLocalization } from '../../i18n/StoryLocalization';
 import {
   NARROW_VIEWPORT,
   WIDE_VIEWPORT,
@@ -17,7 +16,6 @@ import {
   STRESS_SHA,
   UNAVAILABLE_SHA,
 } from './fixtures.stories-support';
-import { HandoffGallery as Gallery } from './HandoffRecord.stories-support';
 import { SessionHost, TaskHost } from './hosts.stories-support';
 import type { Autopilot } from './viewerState.stories-support';
 
@@ -85,9 +83,9 @@ function autopilotOf(args: Args): Autopilot {
     open:
       args.host === 'task'
         ? (args.entry ?? 'history')
-        : args.step === 'context'
-          ? 'context'
-          : 'session-conversation',
+        : // The production hand-off record (#418 T6) has no View changes until T7 wires it: the
+          // Session's viewer opens from Context's Changes row, the same tab.
+          'context',
     ...later,
   };
 }
@@ -325,29 +323,5 @@ export const LastCompletedOpensChanges: Story = {
   globals: { ...WIDE_VIEWPORT, theme: 'dark' },
 };
 
-/* ------------------------------------------------------------------------------------------------
- * 12, 13. The hand-off record's gallery: every state of §11.3 and every commit variant of §11.2.
- * ---------------------------------------------------------------------------------------------- */
-
-function GalleryStory({ locale, theme }: { locale: 'en' | 'pl'; theme?: 'dark' | 'light' }) {
-  return (
-    <StoryLocalization locale={locale}>
-      <TooltipProvider>
-        <ThemeOverride theme={theme} />
-        <Gallery />
-      </TooltipProvider>
-    </StoryLocalization>
-  );
-}
-
-export const HandoffGallery: StoryObj<typeof GalleryStory> = {
-  render: (args) => <GalleryStory {...args} />,
-  args: { locale: 'en' },
-  globals: { ...WIDE_VIEWPORT, theme: 'dark' },
-};
-
-export const HandoffGalleryPhone: StoryObj<typeof GalleryStory> = {
-  render: (args) => <GalleryStory {...args} />,
-  args: { locale: 'pl' },
-  globals: { ...NARROW_VIEWPORT, theme: 'dark' },
-};
+// 12, 13. The hand-off record's gallery moved to the production record's own stories (#418 T6):
+// features/tasks/contributions/session-conversation/handoff/HandoffRecord.stories.tsx.

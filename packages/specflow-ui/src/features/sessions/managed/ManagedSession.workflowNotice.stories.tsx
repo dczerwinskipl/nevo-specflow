@@ -1294,12 +1294,17 @@ export const OtherSession: Story = {
   globals: WIDE_VIEWPORT,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const said = await canvas.findByText('Ta próba trwa w innej sesji.');
+    const said = await canvas.findByText('Trwa w innej sesji');
     await expect(said).toBeVisible();
     // In the transcript, not on the Composer's notice surface.
-    await expect(said.closest('[data-workflow-history-entry]')).not.toBeNull();
+    const entry = said.closest<HTMLElement>('[data-workflow-history-entry]');
+    await expect(entry).not.toBeNull();
     await expect(said.closest('[data-composer-notice]')).toBeNull();
-    await expect(canvas.getByRole('button', { name: 'Otwórz sesję' })).toBeVisible();
+    // The attempt did not end: its row leads to the Session it goes on in.
+    await expect(entry).not.toHaveTextContent(/zakończona/);
+    await expect(
+      within(entry!).getByRole('button', { name: /^Trwa w innej sesji Claude/ }),
+    ).toBeVisible();
     await expect(canvas.queryByRole('button', { name: 'Wznów agenta' })).toBeNull();
   },
 };
@@ -1534,12 +1539,8 @@ export const NextManual: Story = {
     await expect(await within(entry).findByText('Przekazano do: Review')).toBeVisible();
     // Nobody started Review yet: no recipient, never the step's default agent.
     await expect(entry).not.toHaveTextContent(/Reviewer|Claude|sesj/);
-    // Nothing to do here: the record leads on, the Specification first, its Task a link.
-    await expect(
-      within(entry)
-        .getAllByRole('button')
-        .map((button) => button.textContent),
-    ).toEqual(['Otwórz specyfikację', 'Otwórz zadanie']);
+    // Nothing to do here: the record's ⋯ leads on, the Specification first, then its Task.
+    await expect(await recordMenu(entry)).toEqual(['Otwórz specyfikację', 'Otwórz zadanie']);
   },
 };
 
@@ -1718,9 +1719,13 @@ export const NextActive: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const entry = await canvas.findByRole('region', { name: 'Implementation, próba 2' });
-    await expect(await within(entry).findByText('Przekazano do: Review')).toBeVisible();
-    await expect(within(entry).getByText(/^Reviewer · Claude/)).toBeVisible();
-    await expect(within(entry).getByRole('button', { name: 'Otwórz sesję' })).toBeVisible();
+    await expect(await handedOffTo(entry, 'Review')).toBeVisible();
+    // The agent that runs it, never its role (O9).
+    await expect(within(entry).getByText(/^Claude/)).toBeVisible();
+    await expect(entry).not.toHaveTextContent('Reviewer');
+    await expect(
+      within(entry).getByRole('button', { name: /^Przekazano do: Review Claude/ }),
+    ).toBeVisible();
   },
 };
 
@@ -1738,8 +1743,10 @@ export const Completed: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const entry = await canvas.findByRole('region', { name: 'Implementation, próba 2' });
-    await expect(await within(entry).findByText('Przekazano do: Review')).toBeVisible();
-    await expect(within(entry).getByRole('button', { name: 'Otwórz sesję' })).toBeVisible();
+    await expect(await handedOffTo(entry, 'Review')).toBeVisible();
+    await expect(
+      within(entry).getByRole('button', { name: /^Przekazano do: Review Claude/ }),
+    ).toBeVisible();
     await expect(entry).not.toHaveTextContent('Workflow zadania zakończony');
   },
 };
@@ -1757,7 +1764,7 @@ export const OtherSessionLaterMessage: Story = {
   globals: WIDE_VIEWPORT,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const said = await canvas.findByText('Ta próba trwa w innej sesji.');
+    const said = await canvas.findByText('Trwa w innej sesji');
     const later = canvas.getByText(/Czy wymiana tokenów obsługuje/);
     await expect(
       said.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -1784,13 +1791,20 @@ export const EarlierAttemptHere: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const implementation = await canvas.findByRole('region', { name: 'Implementation, próba 2' });
-    await expect(await within(implementation).findByText('Przekazano do: Review')).toBeVisible();
-    await expect(within(implementation).getByText('Reviewer · W tej sesji')).toBeVisible();
-    await expect(within(implementation).queryByRole('button')).toBeNull();
+    await expect(await handedOffTo(implementation, 'Review')).toBeVisible();
+    await expect(within(implementation).getByText('W tej sesji')).toBeVisible();
+    // Only the ⋯: the row of this Session opens nothing.
+    await expect(
+      within(implementation)
+        .getAllByRole('button')
+        .map((button) => button.getAttribute('aria-label')),
+    ).toEqual(['Więcej akcji']);
     const review = canvas.getByRole('region', { name: 'Review, próba 1' });
     await expect(within(review).getByTitle('Review · Approved')).toBeVisible();
     await expect(within(review).getByText('Workflow zadania zakończony')).toBeVisible();
-    await expect(within(review).getByRole('button', { name: 'Otwórz zadanie' })).toBeVisible();
+    // The Specification is the way on; the Task is in ⋯.
+    await expect(within(review).getByRole('button', { name: 'Specyfikacja' })).toBeVisible();
+    await expect(await recordMenu(review)).toEqual(['Otwórz zadanie']);
     await expect(
       canvasElement.querySelectorAll('[data-workflow-history-entry]:not(:empty)'),
     ).toHaveLength(2);
@@ -1812,10 +1826,10 @@ export const EarlierAttemptHandedElsewhere: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const implementation = await canvas.findByRole('region', { name: 'Implementation, próba 2' });
-    await expect(await within(implementation).findByText('Przekazano do: Review')).toBeVisible();
-    await expect(within(implementation).getByText(/^Reviewer · Claude/)).toBeVisible();
+    await expect(await handedOffTo(implementation, 'Review')).toBeVisible();
+    await expect(within(implementation).getByText(/^Claude/)).toBeVisible();
     await expect(
-      within(implementation).getByRole('button', { name: 'Otwórz sesję' }),
+      within(implementation).getByRole('button', { name: /^Przekazano do: Review Claude/ }),
     ).toBeVisible();
     await expect(canvas.getByRole('region', { name: 'Review, próba 2' })).toBeVisible();
   },
@@ -1834,7 +1848,11 @@ export const EarlierAttemptHandedToOwner: Story = {
     const canvas = within(canvasElement);
     const implementation = await canvas.findByRole('region', { name: 'Implementation, próba 2' });
     await expect(await within(implementation).findByText('Przekazano Tobie: Review')).toBeVisible();
-    await expect(within(implementation).queryByRole('button')).toBeNull();
+    await expect(
+      within(implementation)
+        .getAllByRole('button')
+        .map((button) => button.getAttribute('aria-label')),
+    ).toEqual(['Więcej akcji']);
   },
 };
 
@@ -1854,11 +1872,13 @@ export const ReworkElsewhere: Story = {
     const canvas = within(canvasElement);
     const review = await canvas.findByRole('region', { name: 'Review, próba 1' });
     await expect(await within(review).findByTitle('Review · Changes requested')).toBeVisible();
-    await expect(within(review).getByText('Przekazano do: Implementation')).toBeVisible();
-    await expect(within(review).getByText(/^Implementer · Claude/)).toBeVisible();
-    await expect(within(review).getByRole('button', { name: 'Otwórz sesję' })).toBeVisible();
+    await expect(await handedOffTo(review, 'Implementation')).toBeVisible();
+    await expect(within(review).getByText(/^Claude/)).toBeVisible();
+    await expect(
+      within(review).getByRole('button', { name: /^Przekazano do: Implementation Claude/ }),
+    ).toBeVisible();
     const implementation = canvas.getByRole('region', { name: 'Implementation, próba 2' });
-    await expect(within(implementation).getByText('Reviewer · W tej sesji')).toBeVisible();
+    await expect(within(implementation).getByText('W tej sesji')).toBeVisible();
   },
 };
 
@@ -1876,8 +1896,10 @@ export const Stale: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const entry = await canvas.findByRole('region', { name: 'Implementation, próba 2' });
-    await expect(await within(entry).findByText('Przekazano do: Review')).toBeVisible();
-    await expect(within(entry).getByRole('button', { name: 'Otwórz sesję' })).toBeVisible();
+    await expect(await handedOffTo(entry, 'Review')).toBeVisible();
+    await expect(
+      within(entry).getByRole('button', { name: /^Przekazano do: Review Claude/ }),
+    ).toBeVisible();
     await expect(entry).not.toHaveTextContent(/próba 3|Implementation \(/);
   },
 };
@@ -1902,6 +1924,27 @@ export const StaleAfterReturn: Story = {
     await expect(canvas.queryByRole('button', { name: 'Uruchom w nowej sesji' })).toBeNull();
   },
 };
+
+/**
+ * The hand-off record's "what's next" row as it reads ("Przekazano do: Review"), its label and the
+ * step in one line.
+ */
+const handedOffTo = (entry: HTMLElement, step: string) =>
+  within(entry).findByText(
+    (_content, element) =>
+      element?.textContent === `Przekazano do: ${step}` &&
+      Array.from(element.children).every((child) => child.textContent !== element.textContent),
+  );
+
+/** Opens a hand-off record's ⋯ menu: its items' names. */
+async function recordMenu(entry: HTMLElement): Promise<string[]> {
+  await userEvent.click(within(entry).getByRole('button', { name: 'Więcej akcji' }));
+  const items = await within(document.body).findAllByRole('menuitem');
+  const names = items.map((item) => item.textContent ?? '');
+  await userEvent.keyboard('{Escape}');
+
+  return names;
+}
 
 /** The notice's buttons, in order, as the owner reads them. */
 const noticeButtons = async (canvasElement: HTMLElement) => {

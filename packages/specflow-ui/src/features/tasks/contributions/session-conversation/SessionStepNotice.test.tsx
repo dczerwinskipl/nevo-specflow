@@ -17,6 +17,7 @@ import type {
 import { createSpecFlowQueryClient } from '../../../../app/queryClient';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../../i18n';
 import { createSpecFlowAppServices } from '../../../../services';
+import { storyCommitChangesApi } from '../../../git/changes/ChangesViewer.stories-support';
 import { TestServicesRouterContext } from '../../../../../test-support/app/TestServicesRouterContext';
 import { stubLayoutApis } from '../../../../../test-support/app/stubLayoutApis';
 import { installWorkspaceWidth } from '../../../../test-support/workspaceWidth.test-support';
@@ -126,6 +127,8 @@ function renderNotice(
     readonly history?: WorkflowExecutionApi['history'];
     /** The Session's step attempts (`stepAttempts`): by default Implementation 2, ended here. */
     readonly attempts?: readonly SessionStepAttempt[];
+    /** The project Runtime, which offers the Changes viewer (the demo's by default). */
+    readonly projectRuntime?: boolean;
   } = {},
 ) {
   const attempts = options.attempts ?? [sessionAttempt()];
@@ -143,6 +146,12 @@ function renderNotice(
   const confirming = projection.position.kind === 'awaiting-confirmation';
   const services = createSpecFlowAppServices({
     taskAuthoringApi: fakeTaskAuthoringApi({ taskActions }),
+    ...(options.projectRuntime
+      ? {
+          runtimeInfoApi: { getInfo: () => Promise.resolve({ dataMode: 'project' as const }) },
+          commitChangesApi: storyCommitChangesApi({ delayMs: 0 }),
+        }
+      : {}),
     ...(confirming
       ? { taskApi: { ...defaults.taskApi, getTask: () => Promise.resolve(resultTask()) } }
       : {}),
@@ -855,6 +864,39 @@ describe('after this Session’s attempt ended', () => {
 
     await screen.findByTitle('Implementation · Done');
     expect(screen.getByText('Implementer or manually')).toBeTruthy();
+  });
+
+  it('leads the ways on with View changes of the attempt’s commit, only when it committed', async () => {
+    const sha = '02f8a1c9d3e4b5a6978877665544332211009988';
+    const committed = (commit: object) =>
+      historyOf({
+        ...implementDone(),
+        agent: { work: { documents: [], mixed: [], tasks: [], declared: [], commit } },
+      } as unknown as HistoryItem);
+    renderNotice(finished(), {
+      projectRuntime: true,
+      history: committed({ state: 'committed', runs: 1, sha }),
+    });
+
+    const viewChanges = await screen.findByRole('button', { name: 'View changes' });
+    expect(buttons()).toEqual([
+      'Review',
+      'View changes',
+      'Open the Specification',
+      'Open the Task',
+      'Run in a new session',
+    ]);
+    fireEvent.click(viewChanges);
+    await waitFor(() => expect(screen.getByTestId('tabs').textContent).toBe('Changes · 02f8a1c'));
+
+    cleanup();
+    renderNotice(finished(), {
+      projectRuntime: true,
+      history: committed({ state: 'pending', runs: 1 }),
+    });
+    await screen.findByRole('button', { name: 'Run in a new session' });
+    await settle();
+    expect(screen.queryByRole('button', { name: 'View changes' })).toBeNull();
   });
 
   it('leaves a step only the owner does to the step: no Run with agent, only the hand-off', async () => {

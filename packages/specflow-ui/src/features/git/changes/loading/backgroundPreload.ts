@@ -17,8 +17,9 @@ export interface BackgroundPreloadDeps {
  * next background chunk; and a new set of wanted files is taken up by the running loop, never
  * restarting it.
  *
- * The owner (one per list) starts it while it is shown and stops it when it is not. A file that
- * failed is not read again in the background: only its Retry reads it.
+ * The owner (one per list) starts it while it is shown and stops it when it is not. The background
+ * never reads a file that failed again; its card does when it is mounted again (expanded again)
+ * and comes near the viewport, and its Retry does at once.
  */
 export class BackgroundPreload {
   private wanted: readonly CommitChangedFile[] = [];

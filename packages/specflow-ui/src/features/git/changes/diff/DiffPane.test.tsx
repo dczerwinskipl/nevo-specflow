@@ -13,7 +13,7 @@ const patch = [
   '@@ -1,2 +1,2 @@',
   ' namespace Identity;',
   '-    options.UseInbox();',
-  '+    options.UseOutbox();',
+  '+    options.UseOutbox(); // see docs/outbox.md',
   '',
 ].join('\n');
 
@@ -58,14 +58,20 @@ describe('DiffPane', () => {
 
     expect(region.dataset.diffTheme).toBe('light');
     expect(region.style.containIntrinsicBlockSize).toBe('auto 120px');
-    expect(region.textContent).toContain('options.UseOutbox();');
-    expect(region.textContent).not.toContain(ZWSP);
+    expect(region.textContent?.replaceAll(ZWSP, '')).toContain('options.UseOutbox();');
   });
 
-  it('wraps with break opportunities in the text and a hanging indent per line', () => {
+  it('adds the break opportunities after highlighting: the comment stays one comment', () => {
+    const region = renderDiff(false);
+
+    const comment = region.querySelector('.hljs-comment');
+    expect(comment?.textContent).toBe(`// see docs/${ZWSP}outbox.${ZWSP}md`);
+    expect(region.textContent).toContain(`options.${ZWSP}UseOutbox(`);
+  });
+
+  it('hangs each wrapped line at its own indentation', () => {
     const region = renderDiff(true);
 
-    expect(region.textContent).toContain(`options.${ZWSP}UseOutbox(`);
     const hangs = [...region.querySelectorAll<HTMLElement>('.diff-line-content-item')].map((item) =>
       item.style.getPropertyValue('--nevo-diff-hang'),
     );

@@ -6,7 +6,17 @@ import './diffView.css';
 import { cn, useTheme } from '@nevo/ui';
 import { languageOf } from './language';
 import { useCodeColumns, useHangingIndent } from './useWrapLayout';
-import { fittingWordLength, withBreakOpportunities, wordLengths, ZWSP } from './wrapBreaks';
+import {
+  fittingWordLength,
+  installBreakOpportunities,
+  lineNumberDigits,
+  withLongWordBreaks,
+  wordLengths,
+  ZWSP,
+} from './wrapBreaks';
+
+// Break opportunities are written by the renderer, after highlighting, in every diff.
+installBreakOpportunities();
 
 export interface DiffPaneProps {
   readonly path: string;
@@ -21,14 +31,14 @@ export interface DiffPaneProps {
   /** The scroll region's accessible name ("Diff of src/Identity.Api/Program.cs"). */
   readonly label: string;
   /**
-   * The height the diff is expected to take, in px (the skeleton's): what the browser lays out
-   * while the diff is far from the viewport and was never rendered. Once rendered, the browser
-   * keeps its measured height instead.
+   * The height the diff is expected to take, in px (`expectedDiffHeight`, not capped like the
+   * skeleton): what the browser lays out while the diff is far from the viewport and was never
+   * rendered. Once rendered, the browser keeps its measured height instead.
    */
   readonly estimatedHeight: number;
 }
 
-/** What is copied from a diff is the code: without the wrap's break opportunities. */
+/** What is copied from a diff is the code: without the break opportunities. */
 function copyWithoutBreaks(event: ClipboardEvent<HTMLDivElement>) {
   const text = window.getSelection()?.toString() ?? '';
   if (text.includes(ZWSP)) {
@@ -56,12 +66,13 @@ export function DiffPane({
   const { resolvedTheme } = useTheme();
   const theme = resolvedTheme === 'light' ? 'light' : 'dark';
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
-  const columns = useCodeColumns(wrap ? root : null);
+  const digits = useMemo(() => lineNumberDigits(patch), [patch]);
+  const columns = useCodeColumns(wrap ? root : null, { digits, mode, narrow });
   const lengths = useMemo(() => (wrap ? wordLengths(patch) : []), [patch, wrap]);
   // The text changes only when the line's width passes the length of a word of the patch.
   const fitting = fittingWordLength(lengths, columns);
   const text = useMemo(
-    () => (wrap ? withBreakOpportunities(patch, fitting) : patch),
+    () => (wrap ? withLongWordBreaks(patch, fitting) : patch),
     [patch, wrap, fitting],
   );
   const data = useMemo(() => {
@@ -73,7 +84,7 @@ export function DiffPane({
       hunks: [text],
     };
   }, [path, previousPath, text]);
-  useHangingIndent(wrap ? root : null, `${mode}:${text}`);
+  useHangingIndent(wrap ? root : null, mode, text);
 
   return (
     <div
@@ -89,7 +100,7 @@ export function DiffPane({
       )}
       style={{ containIntrinsicBlockSize: `auto ${String(Math.round(estimatedHeight))}px` }}
       data-diff-theme={theme}
-      onCopy={wrap ? copyWithoutBreaks : undefined}
+      onCopy={copyWithoutBreaks}
     >
       <DiffView
         key={`${mode}:${wrap ? 'wrap' : 'nowrap'}`}

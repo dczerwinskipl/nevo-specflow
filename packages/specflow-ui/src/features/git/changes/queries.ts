@@ -57,6 +57,8 @@ export function useCommitManifest(source: ChangesSource) {
   });
 }
 
+const PATCH_GC_TIME_MS = 5 * 60_000;
+
 /**
  * One file's patch, batched or full. Every reader of a file (its card, the background preload, an
  * explicit request) shares this query, so a file is read once however many ask.
@@ -68,6 +70,9 @@ export function patchQueryOptions(reader: PatchReader, file: CommitChangedFile, 
     // read is the file's own request and is cancelled with its query.
     queryFn: ({ signal }) => reader.read(file, full, full ? signal : undefined),
     staleTime: Infinity,
+    // Kept while its card is mounted; 5 min after the viewer closes it goes, which bounds the
+    // memory of a large commit ("life of the page" would keep every patch ever read).
+    gcTime: PATCH_GC_TIME_MS,
     retry: retryOnceOnServerFailure,
   });
 }

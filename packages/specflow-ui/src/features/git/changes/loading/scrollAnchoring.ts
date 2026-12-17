@@ -1,81 +1,125 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 
-/** The attribute that marks a file card of the list: the fallback anchor of its rows. */
-export const CHANGES_CARD_ATTRIBUTE = 'data-changes-card';
-/**
- * The attribute that marks a sticky element of the list (a card's header): it stays at the
- * viewport's top while content moves under it, so it is never an anchor; the row under it is.
- */
-export const CHANGES_STICKY_ATTRIBUTE = 'data-changes-sticky';
-
-interface Anchor {
-  /** What is read at the viewport's top: a diff row, a skeleton line, a card header. */
-  readonly element: Element;
-  /** Its card: the anchor when the element itself was replaced (a skeleton by its diff). */
-  readonly card: Element | null;
-  readonly elementTop: number;
-  readonly cardTop: number | undefined;
+interface CardChange {
+  readonly card: Element;
+  readonly before: number;
+  readonly after: number;
 }
 
 /**
- * Keeps what the reader looks at in place while content above it changes height (a skeleton
- * replaced by its diff, a far diff rendered by `content-visibility`). CSS scroll anchoring
- * (`overflow-anchor`) does this in most engines but not in Safari; this does it everywhere and is a
- * no-op where the engine already did: it compares the anchor's position with the one recorded at
- * the last scroll and corrects `scrollTop` by the difference only.
+ * Keeps what the reader looks at in place while cards above it change height (a skeleton
+ * replaced by its diff, a far diff rendered by `content-visibility`), in every engine alike.
  *
- * Constant work per change: one `ResizeObserver` on the list's content (any card's height change
- * changes it), and the anchor found with one hit test at the viewport's top, under any sticky
- * header.
+ * One `ResizeObserver` watches every card. For each change it reports, the card's height before
+ * (the last size it reported) and after (the entry's `borderBoxSize`) are known without reading
+ * the layout; a card that lay wholly above the viewport's top before the change moved what the
+ * reader looks at by its difference, and `scrollTop` is corrected by the sum. Nothing is read on
+ * scroll, and the work of one report is proportional to the cards that changed.
+ *
+ * It replaces the engine's own scroll anchoring on the list (`overflow-anchor: none` while
+ * connected): the two never correct the same change twice, and Safari, which has none, behaves as
+ * every other engine.
  */
-export function createScrollAnchoring(scroller: HTMLElement, content: Element): () => void {
-  let anchor: Anchor | undefined;
+export class ScrollAnchoring {
+  private scroller: HTMLElement | undefined;
+  private observer: ResizeObserver | undefined;
+  private readonly heights = new Map<Element, number>();
+  private readonly cards = new Set<Element>();
 
-  const topOf = (element: Element) =>
-    element.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+  /** Anchors within `scroller`, replacing an earlier one. */
+  connect(scroller: HTMLElement): void {
+    this.disconnect();
+    this.scroller = scroller;
+    scroller.style.overflowAnchor = 'none';
+    this.observer = new ResizeObserver((entries) => this.correct(entries));
+    for (const card of this.cards) {
+      this.observer.observe(card);
+    }
+  }
 
-  const record = () => {
-    const box = scroller.getBoundingClientRect();
-    const hit = scroller.ownerDocument
-      .elementsFromPoint(box.left + box.width / 2, box.top + 1)
-      .find((element) => !element.closest(`[${CHANGES_STICKY_ATTRIBUTE}]`));
-    const card = hit?.closest(`[${CHANGES_CARD_ATTRIBUTE}]`) ?? null;
-    anchor =
-      hit && card && content.contains(card)
-        ? { element: hit, card, elementTop: topOf(hit), cardTop: topOf(card) }
-        : undefined;
+  disconnect(): void {
+    this.observer?.disconnect();
+    this.observer = undefined;
+    this.heights.clear();
+    if (this.scroller) {
+      this.scroller.style.overflowAnchor = '';
+      this.scroller = undefined;
+    }
+  }
+
+  /** Watches a card of the list (its ref); the returned call stops. */
+  watch = (card: Element): (() => void) => {
+    this.cards.add(card);
+    this.observer?.observe(card);
+
+    return () => {
+      this.cards.delete(card);
+      this.heights.delete(card);
+      this.observer?.unobserve(card);
+    };
   };
 
-  const compensate = () => {
+  private correct(entries: readonly ResizeObserverEntry[]) {
+    const scroller = this.scroller;
+    if (!scroller) {
+      return;
+    }
+
+    const changes: CardChange[] = [];
+    for (const entry of entries) {
+      const after = entry.borderBoxSize[0]?.blockSize ?? entry.contentRect.height;
+      const before = this.heights.get(entry.target);
+      this.heights.set(entry.target, after);
+      // A card's first report is its arrival, not a change of its height.
+      if (before !== undefined && before !== after && entry.target.isConnected) {
+        changes.push({ card: entry.target, before, after });
+      }
+    }
+
+    if (changes.length === 0) {
+      return;
+    }
+
+    // In document order: a card's top now includes the changes of the cards before it.
+    changes.sort((a, b) =>
+      a.card.compareDocumentPosition(b.card) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1,
+    );
+    const scrollTop = scroller.scrollTop;
+    const scrollerTop = scroller.getBoundingClientRect().top;
+    let movedBefore = 0;
     let shift = 0;
-    if (anchor?.element.isConnected) {
-      shift = topOf(anchor.element) - anchor.elementTop;
-    } else if (anchor?.card?.isConnected && anchor.cardTop !== undefined) {
-      shift = topOf(anchor.card) - anchor.cardTop;
+    for (const { card, before, after } of changes) {
+      // The card's top in the list before any of these changes, in scroll coordinates.
+      const top = card.getBoundingClientRect().top - scrollerTop + scrollTop - movedBefore;
+      if (top + before <= scrollTop) {
+        shift += after - before;
+      }
+
+      movedBefore += after - before;
     }
 
-    if (Math.abs(shift) >= 1) {
-      scroller.scrollTop += shift;
+    if (shift !== 0) {
+      scroller.scrollTop = scrollTop + shift;
     }
-
-    record();
-  };
-
-  const observer = new ResizeObserver(compensate);
-  observer.observe(content);
-  scroller.addEventListener('scroll', record, { passive: true });
-  record();
-
-  return () => {
-    observer.disconnect();
-    scroller.removeEventListener('scroll', record);
-  };
+  }
 }
 
-/** {@link createScrollAnchoring} for as long as both elements are mounted. */
-export function useScrollAnchoring(scroller: HTMLElement | null, content: Element | null): void {
-  useEffect(
-    () => (scroller && content ? createScrollAnchoring(scroller, content) : undefined),
-    [scroller, content],
-  );
+/**
+ * {@link ScrollAnchoring} of the list while its scroll container is mounted. Each card passes
+ * `watch` as (part of) its ref.
+ */
+export function useScrollAnchoring(scroller: HTMLElement | null): ScrollAnchoring {
+  const [anchoring] = useState(() => new ScrollAnchoring());
+
+  useEffect(() => {
+    if (!scroller) {
+      return undefined;
+    }
+
+    anchoring.connect(scroller);
+
+    return () => anchoring.disconnect();
+  }, [anchoring, scroller]);
+
+  return anchoring;
 }

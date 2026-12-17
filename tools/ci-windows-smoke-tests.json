@@ -56,6 +56,12 @@
       "dir": "packages/ai-semantic-search",
       "file": "src/indexing/vector-store/file-store/writer-lock.test.ts",
       "tests": ["lets exactly one of two processes that found the same stale lock take it over"]
+    },
+    {
+      "package": "@nevo/specflow-engine",
+      "dir": "packages/specflow-engine",
+      "file": "test/git/commit-changes.test.ts",
+      "tests": ["reads the patch of a path containing a backslash, made outside Windows"]
     }
   ]
 }

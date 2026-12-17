@@ -9,7 +9,14 @@ import {
 import { GitCapabilityError } from '../../../git/errors';
 import { OUTPUT_LIMIT_REASON } from '../../../git/process';
 import { DocumentError } from '../../../specs/document-rules/errors';
-import { diffTreeOf, gitFailureCause, readCommitParent, readGit, readSettingsKey } from './git';
+import {
+  diffTreeOf,
+  gitFailureCause,
+  literalPathspec,
+  readCommitParent,
+  readGit,
+  readSettingsKey,
+} from './git';
 import { filePatchOf } from './parse';
 
 /** Patch processes one request runs at a time. */
@@ -67,7 +74,7 @@ export async function readCommitFilePatches(
           [
             ...diffTreeOf(sha, parent, ['-p', '-U3']),
             '--',
-            ...(previousPath !== undefined ? [previousPath, path] : [path]),
+            ...(previousPath !== undefined ? [previousPath, path] : [path]).map(literalPathspec),
           ],
           { maxOutputBytes: limit, timeoutMs: full ? FULL_PATCH_TIMEOUT_MS : PATCH_TIMEOUT_MS },
         );

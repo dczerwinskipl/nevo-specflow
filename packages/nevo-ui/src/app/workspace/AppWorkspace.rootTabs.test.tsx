@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AppShell } from '../shell/AppShell';
-import { AppWorkspace } from './AppWorkspace';
+import { AppWorkspace, AppWorkspaceBody } from './AppWorkspace';
 import { defineSecondaryStack } from './SecondaryStack';
 import {
   AppWorkspaceProvider,
@@ -67,12 +67,13 @@ function listStack(id: string, label: string) {
           const stack = useSecondaryStack<Pages>();
 
           return (
-            <div data-testid={`scroller-${data}`} style={{ overflowY: 'auto' }}>
+            // The body registers its scroller with the workspace scroll memory as `body`.
+            <AppWorkspaceBody data-testid={`scroller-${data}`}>
               <p>{`${data} list`}</p>
               <button type="button" onClick={() => void stack.navTo('detail')}>
                 {`Open ${data} detail`}
               </button>
-            </div>
+            </AppWorkspaceBody>
           );
         },
       },
@@ -99,9 +100,7 @@ function Host() {
         </button>
       </AppWorkspace.Primary>
       <AppWorkspace.Secondary header={<WorkspaceHeader title="Context" />}>
-        <div data-testid="scroller-Context" style={{ overflowY: 'auto' }}>
-          Context content
-        </div>
+        <AppWorkspaceBody data-testid="scroller-Context">Context content</AppWorkspaceBody>
       </AppWorkspace.Secondary>
     </AppWorkspace>
   );

@@ -4,7 +4,11 @@ import { useRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { defineSecondaryStack } from './SecondaryStack';
-import { useSecondaryScrollMemory } from './secondaryScrollMemory';
+import { SCROLL_MEMORY_PANEL_ATTRIBUTE, useSecondaryScrollRegistry } from './secondaryScrollMemory';
+import {
+  ScrollMemoryRegistryContext,
+  useWorkspaceScrollMemory,
+} from '../../components/layout/ScrollArea/scrollMemoryRegistration';
 import {
   AppWorkspaceProvider,
   useRegisterPinnedSecondaryTab,
@@ -48,13 +52,22 @@ function PinnedContext({ title }: { title: string | null }) {
   return null;
 }
 
+function Scroller() {
+  const ref = useRef<HTMLDivElement>(null);
+  useWorkspaceScrollMemory(ref, 'list');
+
+  return <div ref={ref} data-testid="scroller" style={{ overflowY: 'auto' }} />;
+}
+
 function ScrollPanel() {
   const ref = useRef<HTMLDivElement>(null);
-  useSecondaryScrollMemory(ref, 'context-panel');
+  const registry = useSecondaryScrollRegistry(ref, 'context-panel');
 
   return (
-    <div ref={ref}>
-      <div data-testid="scroller" style={{ overflowY: 'auto' }} />
+    <div ref={ref} {...{ [SCROLL_MEMORY_PANEL_ATTRIBUTE]: '' }}>
+      <ScrollMemoryRegistryContext.Provider value={registry}>
+        <Scroller />
+      </ScrollMemoryRegistryContext.Provider>
     </div>
   );
 }

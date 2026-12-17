@@ -7,11 +7,17 @@ import { AppShell } from '../shell/AppShell';
 import { AppWorkspace } from './AppWorkspace';
 import { defineSecondaryStack } from './SecondaryStack';
 import {
+  SCROLL_MEMORY_PANEL_ATTRIBUTE,
   SecondaryScrollMemoryContext,
   createSecondaryScrollMemory,
   secondaryScrollKey,
-  useSecondaryScrollMemory,
+  useSecondaryScrollRegistry,
+  type SecondaryScrollMemory,
 } from './secondaryScrollMemory';
+import {
+  ScrollMemoryRegistryContext,
+  useWorkspaceScrollMemory,
+} from '../../components/layout/ScrollArea/scrollMemoryRegistration';
 import {
   AppWorkspaceProvider,
   useSecondaryLeaveGuard,
@@ -220,32 +226,60 @@ describe('root tabs: leaving the visible tab asks its leave guard', () => {
 });
 
 describe('root tabs: scroll memory', () => {
-  // jsdom has no layout: give every element a 1000px content in a 100px viewport.
+  // jsdom has no layout: every element reports `contentHeight` of content in a 100px viewport.
+  let contentHeight = 1000;
+  // A controllable ResizeObserver: `resize()` reports a layout change to every live observer.
+  let observers: (() => void)[] = [];
+  const resize = () => act(() => observers.forEach((notify) => notify()));
   beforeEach(() => {
-    vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(1000);
+    contentHeight = 1000;
+    observers = [];
+    vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(() => contentHeight);
     vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(100);
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        private readonly notify: () => void;
+        constructor(callback: () => void) {
+          this.notify = () => callback();
+          observers.push(this.notify);
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {
+          observers = observers.filter((notify) => notify !== this.notify);
+        }
+      },
+    );
   });
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  function Panel({ memoryKey }: { memoryKey: string }) {
+  function Panel({ memoryKey, children }: { memoryKey: string; children: ReactNode }) {
     const ref = useRef<HTMLDivElement>(null);
-    useSecondaryScrollMemory(ref, memoryKey);
+    const registry = useSecondaryScrollRegistry(ref, memoryKey);
 
     return (
-      <div ref={ref}>
-        <div data-testid="outer" style={{ overflowY: 'auto' }}>
-          <div data-testid="inner" style={{ overflowY: 'scroll' }} />
-        </div>
+      <div ref={ref} {...{ [SCROLL_MEMORY_PANEL_ATTRIBUTE]: '' }}>
+        <ScrollMemoryRegistryContext.Provider value={registry}>
+          {children}
+        </ScrollMemoryRegistryContext.Provider>
       </div>
     );
   }
 
-  function withMemory(children: ReactNode, memory = createSecondaryScrollMemory()) {
+  function Scroller({ id, ready }: { id: string | undefined; ready?: boolean }) {
+    const ref = useRef<HTMLDivElement>(null);
+    useWorkspaceScrollMemory(ref, id, { ready });
+
+    return <div ref={ref} data-testid={id ?? 'unregistered'} style={{ overflowY: 'auto' }} />;
+  }
+
+  function shown(memory: SecondaryScrollMemory, children: ReactNode, tab = 'tab') {
     return (
       <SecondaryScrollMemoryContext.Provider value={memory}>
-        {children}
+        <Panel memoryKey={secondaryScrollKey(tab, 1)}>{children}</Panel>
       </SecondaryScrollMemoryContext.Provider>
     );
   }
@@ -256,60 +290,219 @@ describe('root tabs: scroll memory', () => {
     fireEvent.scroll(element);
   };
 
-  it('restores each scroll container offset when the same (tab, entry) panel is shown again', async () => {
+  const top = (testId: string) => screen.getByTestId(testId).scrollTop;
+  const recalled = (memory: SecondaryScrollMemory, id: string) =>
+    memory.recall(secondaryScrollKey('tab', 1), id);
+
+  it('restores each registered container by its id when the same (tab, entry) is shown again', () => {
     const memory = createSecondaryScrollMemory();
-    const first = render(withMemory(<Panel memoryKey={secondaryScrollKey('tab', 1)} />, memory));
-    scrollTo('outer', 200);
-    scrollTo('inner', 40);
+    const both = (
+      <>
+        <Scroller id="list" />
+        <Scroller id="aside" />
+      </>
+    );
+    const first = render(shown(memory, both));
+    scrollTo('list', 200);
+    scrollTo('aside', 40);
     first.unmount();
 
-    render(withMemory(<Panel memoryKey={secondaryScrollKey('tab', 1)} />, memory));
-    expect(screen.getByTestId('outer').scrollTop).toBe(200);
-    expect(screen.getByTestId('inner').scrollTop).toBe(40);
+    render(shown(memory, both));
+    expect(top('list')).toBe(200);
+    expect(top('aside')).toBe(40);
+  });
+
+  it('a container inserted or removed before another still restores the right one', () => {
+    const memory = createSecondaryScrollMemory();
+    const first = render(
+      shown(
+        memory,
+        <>
+          <Scroller id="filters" />
+          <Scroller id="list" />
+        </>,
+      ),
+    );
+    scrollTo('list', 300);
+    first.unmount();
+
+    // A scroller appears before the list (matching by position restored the list's offset into it).
+    const inserted = render(
+      shown(
+        memory,
+        <>
+          <Scroller id="banner" />
+          <Scroller id="filters" />
+          <Scroller id="list" />
+        </>,
+      ),
+    );
+    expect(top('banner')).toBe(0);
+    expect(top('filters')).toBe(0);
+    expect(top('list')).toBe(300);
+    inserted.unmount();
+
+    // The ones before it are gone.
+    render(shown(memory, <Scroller id="list" />));
+    expect(top('list')).toBe(300);
   });
 
   it('keeps entries and tabs apart, and forgets a popped entry or a closed tab', () => {
     const memory = createSecondaryScrollMemory();
-    const first = render(withMemory(<Panel memoryKey={secondaryScrollKey('tab', 1)} />, memory));
-    scrollTo('outer', 200);
+    const first = render(shown(memory, <Scroller id="list" />, 'tab'));
+    scrollTo('list', 200);
     first.unmount();
 
-    const other = render(withMemory(<Panel memoryKey={secondaryScrollKey('tab', 2)} />, memory));
-    expect(screen.getByTestId('outer').scrollTop).toBe(0); // A different entry of the same tab.
+    const other = render(shown(memory, <Scroller id="list" />, 'other'));
+    expect(top('list')).toBe(0);
     other.unmount();
 
     memory.forget('tab', 1);
-    render(withMemory(<Panel memoryKey={secondaryScrollKey('tab', 1)} />, memory));
-    expect(screen.getByTestId('outer').scrollTop).toBe(0);
+    render(shown(memory, <Scroller id="list" />, 'tab'));
+    expect(top('list')).toBe(0);
   });
 
   it('forgetting a tab drops every entry of it and nothing of another tab', () => {
     const memory = createSecondaryScrollMemory();
-    memory.remember(secondaryScrollKey('one', 1), 0, 10);
-    memory.remember(secondaryScrollKey('one', 2), 0, 20);
-    memory.remember(secondaryScrollKey('other', 1), 0, 30);
+    memory.remember(secondaryScrollKey('one', 1), 'body', 10);
+    memory.remember(secondaryScrollKey('one', 2), 'body', 20);
+    memory.remember(secondaryScrollKey('other', 1), 'body', 30);
 
     memory.forgetTab('one');
 
-    expect(memory.recall(secondaryScrollKey('one', 1))).toBeUndefined();
-    expect(memory.recall(secondaryScrollKey('one', 2))).toBeUndefined();
-    expect(memory.recall(secondaryScrollKey('other', 1))?.get(0)).toBe(30);
+    expect(memory.recall(secondaryScrollKey('one', 1), 'body')).toBeUndefined();
+    expect(memory.recall(secondaryScrollKey('one', 2), 'body')).toBeUndefined();
+    expect(memory.recall(secondaryScrollKey('other', 1), 'body')).toBe(30);
   });
 
   it('scrolling back to the top forgets the offset', () => {
     const memory = createSecondaryScrollMemory();
-    const first = render(withMemory(<Panel memoryKey={secondaryScrollKey('tab', 1)} />, memory));
-    scrollTo('outer', 200);
-    scrollTo('outer', 0);
+    const first = render(shown(memory, <Scroller id="list" />));
+    scrollTo('list', 200);
+    scrollTo('list', 0);
     first.unmount();
 
-    render(withMemory(<Panel memoryKey={secondaryScrollKey('tab', 1)} />, memory));
-    expect(screen.getByTestId('outer').scrollTop).toBe(0);
+    render(shown(memory, <Scroller id="list" />));
+    expect(top('list')).toBe(0);
+  });
+
+  it('a container registered late is restored when it registers', () => {
+    const memory = createSecondaryScrollMemory();
+    const first = render(shown(memory, <Scroller id="list" />));
+    scrollTo('list', 250);
+    first.unmount();
+
+    // The screen shows its loading state first; the list mounts once the data arrives.
+    const view = render(shown(memory, null));
+    view.rerender(shown(memory, <Scroller id="list" />));
+    expect(top('list')).toBe(250);
+  });
+
+  it('waits until the content can hold the offset, however long that takes, then restores it', () => {
+    const memory = createSecondaryScrollMemory();
+    const first = render(shown(memory, <Scroller id="list" />));
+    scrollTo('list', 600);
+    first.unmount();
+
+    contentHeight = 300; // The first page only: 200px reachable.
+    render(shown(memory, <Scroller id="list" />));
+    expect(top('list')).toBe(0);
+    // A scroll while waiting (a clamp) is not the reader's offset.
+    fireEvent.scroll(screen.getByTestId('list'));
+    expect(recalled(memory, 'list')).toBe(600);
+
+    contentHeight = 500; // Still short: keeps waiting.
+    resize();
+    expect(top('list')).toBe(0);
+
+    contentHeight = 1000;
+    resize();
+    expect(top('list')).toBe(600);
+  });
+
+  it('a registration that declares its content not ready waits for it', () => {
+    const memory = createSecondaryScrollMemory();
+    const first = render(shown(memory, <Scroller id="list" />));
+    scrollTo('list', 400);
+    first.unmount();
+
+    const view = render(shown(memory, <Scroller id="list" ready={false} />));
+    expect(top('list')).toBe(0); // Tall enough already, but not complete.
+
+    view.rerender(shown(memory, <Scroller id="list" ready />));
+    expect(top('list')).toBe(400);
+  });
+
+  it('a user gesture cancels a waiting restore', () => {
+    const memory = createSecondaryScrollMemory();
+    const first = render(shown(memory, <Scroller id="list" />));
+    scrollTo('list', 600);
+    first.unmount();
+
+    contentHeight = 300;
+    const view = render(shown(memory, <Scroller id="list" />));
+    fireEvent.wheel(screen.getByTestId('list'));
+
+    contentHeight = 1000;
+    resize();
+    view.rerender(shown(memory, <Scroller id="list" ready={false} />));
+    view.rerender(shown(memory, <Scroller id="list" ready />));
+    expect(top('list')).toBe(0);
+    // The reader's own scroll is recorded again.
+    scrollTo('list', 50);
+    expect(recalled(memory, 'list')).toBe(50);
+  });
+
+  it('never inspects styles on a scroll, of a registered container or any other', () => {
+    const memory = createSecondaryScrollMemory();
+    render(
+      shown(
+        memory,
+        <>
+          <Scroller id={undefined} />
+          <Scroller id="list" />
+        </>,
+      ),
+    );
+    const computed = vi.spyOn(window, 'getComputedStyle');
+
+    scrollTo('unregistered', 120);
+    scrollTo('list', 80);
+
+    expect(computed).not.toHaveBeenCalled();
+    expect(recalled(memory, 'list')).toBe(80);
+  });
+
+  it('a duplicate id warns and the last registration wins', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const memory = createSecondaryScrollMemory();
+    render(
+      shown(
+        memory,
+        <>
+          <Scroller id="list" />
+          <Scroller id="list" />
+        </>,
+      ),
+    );
+    expect(warn).toHaveBeenCalledTimes(1);
+    const [first, last] = screen.getAllByTestId('list');
+    first!.scrollTop = 100;
+    fireEvent.scroll(first!);
+    expect(recalled(memory, 'list')).toBeUndefined();
+    last!.scrollTop = 70;
+    fireEvent.scroll(last!);
+    expect(recalled(memory, 'list')).toBe(70);
   });
 
   it('is inert without a provider', () => {
-    render(<Panel memoryKey="x" />);
-    scrollTo('outer', 50);
-    expect(screen.getByTestId('outer').scrollTop).toBe(50);
+    render(
+      <Panel memoryKey="x">
+        <Scroller id="list" />
+      </Panel>,
+    );
+    scrollTo('list', 50);
+    expect(top('list')).toBe(50);
+    expect(screen.getByTestId('list').hasAttribute('data-scroll-memory')).toBe(false);
   });
 });

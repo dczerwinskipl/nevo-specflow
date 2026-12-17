@@ -143,7 +143,11 @@ function ResultScreen({ data }: { readonly data: ResultPreviewData }) {
   if (!confirmation) {
     return (
       <AppContent className="h-full w-full" data-result-preview="">
-        <ScrollArea className="min-h-0 w-full flex-1" contentClassName="grid gap-5 px-4 pt-4 pb-6">
+        <ScrollArea
+          className="min-h-0 w-full flex-1"
+          contentClassName="grid gap-5 px-4 pt-4 pb-6"
+          scrollMemoryId="result"
+        >
           <Typography
             as="h2"
             variant="title-sm"
@@ -168,7 +172,11 @@ function ResultScreen({ data }: { readonly data: ResultPreviewData }) {
 
   return (
     <AppContent className="h-full w-full" data-result-preview="">
-      <ScrollArea className="min-h-0 w-full flex-1" contentClassName="grid gap-5 px-4 pt-4 pb-6">
+      <ScrollArea
+        className="min-h-0 w-full flex-1"
+        contentClassName="grid gap-5 px-4 pt-4 pb-6"
+        scrollMemoryId="result"
+      >
         {/* The step is the title: the result itself is the hand-off's row below, said once. */}
         <div className="grid gap-1">
           <Typography

@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
+import { expectScrollMemoryCoverage, secondaryScrollMemoryPanel } from '@nevo/ui/testing';
 import {
   NARROW_VIEWPORT,
   WIDE_VIEWPORT,
@@ -90,6 +91,8 @@ export const SessionOpensChanges: Story = {
   play: async ({ canvasElement }) => {
     await pressViewChanges(canvasElement);
     await viewerShown(canvasElement);
+    // Every vertical scroller of the tab is remembered by the workspace or opted out.
+    expectScrollMemoryCoverage(secondaryScrollMemoryPanel(canvasElement.ownerDocument));
     const tabs = () => within(canvasElement).getAllByRole('tab', { name: /Changes · 37ca67b/ });
     await waitFor(() => expect(tabs()).toHaveLength(1));
     await pressViewChanges(canvasElement);
@@ -165,8 +168,11 @@ export const TaskHistoryPush: Story = {
       },
       { timeout: 10000 },
     );
+    // The history (which restores its own position) and then the viewer pushed over it.
+    expectScrollMemoryCoverage(secondaryScrollMemoryPanel(canvasElement.ownerDocument));
     await userEvent.click(history);
     await viewerShown(canvasElement);
+    expectScrollMemoryCoverage(secondaryScrollMemoryPanel(canvasElement.ownerDocument));
   },
 };
 

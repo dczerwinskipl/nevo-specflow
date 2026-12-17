@@ -52,6 +52,8 @@ export function ToolDetailCode({
     <ScrollArea
       className={cn('min-w-0 overflow-hidden', codeSurfaceClassName)}
       direction={wrap ? 'vertical' : 'both'}
+      // A nested block: its offset is not worth remembering.
+      scrollMemoryId={false}
       startEdge="hidden"
       indicatorColor="var(--color-canvas)"
       style={{ '--scroll-edge-size': '3rem' } as CSSProperties}

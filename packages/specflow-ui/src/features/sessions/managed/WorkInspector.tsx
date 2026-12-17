@@ -25,6 +25,7 @@ import {
   defineSecondaryStack,
   useSecondaryDetailHeaderHosted,
   useSecondaryStack,
+  useWorkspaceScrollMemory,
   WorkspaceHeaderIdentity,
   type IconGlyph,
   type WorkspaceHeaderAction,
@@ -672,6 +673,9 @@ function Work({ data }: { data: Data }) {
 
     return saved?.armed ? saved : undefined;
   });
+  // The workspace remembers the Work list (the tab shown again), except on the mount that restores
+  // its reading position itself (Back from a Work's detail, above): two restores would fight.
+  useWorkspaceScrollMemory(viewport, 'work', { restore: reading === undefined });
   useEffect(() => {
     if (!reading || focus || !tailLoaded || !scrollReady) {
       return undefined;
@@ -883,6 +887,7 @@ function Actions({ data, params }: { data: Data; params: ActionsParams }) {
           centring — see `Work`'s comment for why). */}
       <ScrollArea
         viewportRef={viewport}
+        scrollMemoryId="actions"
         className="min-h-0 w-full flex-1"
         // `pt-5` under the detail header row: the 20px section rhythm between it and the first section.
         contentClassName={cn('flex min-h-full flex-col px-4 pb-4', headerHosted ? 'pt-5' : 'pt-4')}

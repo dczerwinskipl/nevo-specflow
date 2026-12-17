@@ -28,6 +28,7 @@ export default defineConfig({
           import.meta.dirname,
           'src/design-system/themePreference.ts',
         ),
+        'testing/index': resolve(import.meta.dirname, 'src/testing/index.ts'),
         styles: resolve(import.meta.dirname, 'src/design-system.css'),
       },
       formats: ['es'],

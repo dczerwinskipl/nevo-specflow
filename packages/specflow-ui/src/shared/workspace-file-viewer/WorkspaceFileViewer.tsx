@@ -532,7 +532,7 @@ export function WorkspaceFileViewer({
           <Spinner size="md" label={t('common.loading')} />
         </div>
       ) : state.status === 'error' ? (
-        <ScrollArea className="min-h-0 flex-1">
+        <ScrollArea className="min-h-0 flex-1" scrollMemoryId="file">
           <div
             className="max-w-content-narrow p-6"
             data-workspace-file-error={state.code ?? 'error'}
@@ -564,7 +564,7 @@ export function WorkspaceFileViewer({
           </div>
         </ScrollArea>
       ) : file!.tooLarge || file!.kind === 'binary' ? (
-        <ScrollArea className="min-h-0 flex-1">
+        <ScrollArea className="min-h-0 flex-1" scrollMemoryId="file">
           <div className="grid max-w-content-narrow gap-4 p-6">
             <Typography as="p" variant="body-md" className="text-content-secondary">
               {file!.tooLarge
@@ -603,7 +603,7 @@ export function WorkspaceFileViewer({
         </ScrollArea>
       ) : file!.kind === 'image' ? (
         imageError ? (
-          <ScrollArea className="min-h-0 flex-1">
+          <ScrollArea className="min-h-0 flex-1" scrollMemoryId="file">
             <div className="max-w-content-narrow p-6" data-workspace-file-error="IMAGE_LOAD_FAILED">
               <InlineNote tone="attention">
                 <span className="grid gap-1">
@@ -627,7 +627,12 @@ export function WorkspaceFileViewer({
             />
           </div>
         ) : (
-          <ScrollArea direction="both" className="min-h-0 flex-1" contentClassName="p-6">
+          <ScrollArea
+            direction="both"
+            className="min-h-0 flex-1"
+            contentClassName="p-6"
+            scrollMemoryId="file"
+          >
             <img
               src={rawUrl}
               alt={file!.name}
@@ -641,7 +646,7 @@ export function WorkspaceFileViewer({
           </ScrollArea>
         )
       ) : isMarkdown && markdownMode === 'rendered' ? (
-        <ScrollArea className="min-h-0 flex-1">
+        <ScrollArea className="min-h-0 flex-1" scrollMemoryId="file">
           <div className="max-w-content-standard p-6">
             {frontmatter ? (
               <DocumentProperties properties={frontmatter.properties} anchored={false} />
@@ -656,6 +661,7 @@ export function WorkspaceFileViewer({
         </ScrollArea>
       ) : (
         <ScrollArea
+          scrollMemoryId="file"
           className={cn('min-h-0 min-w-0 flex-1 overflow-hidden', codeSurfaceClassName)}
           direction={wrapLines ? 'vertical' : 'both'}
           startEdge="hidden"

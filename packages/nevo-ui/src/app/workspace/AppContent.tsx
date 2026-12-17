@@ -2,12 +2,14 @@ import {
   createContext,
   useContext,
   useMemo,
+  useRef,
   type HTMLAttributes,
   type PropsWithChildren,
 } from 'react';
 import { tv } from 'tailwind-variants/lite';
 import { cn } from '../../lib';
 import { ScrollArea } from '../../components/layout/ScrollArea';
+import { useWorkspaceScrollMemory } from '../../components/layout/ScrollArea/scrollMemoryRegistration';
 
 /**
  * The body's padding. Its inline part is exposed as `--app-body-padding-inline` for content that
@@ -138,6 +140,8 @@ export function AppWorkspaceBody({
   tabIndex = 0,
   padding = 'md',
   scroll = 'native',
+  scrollMemoryId = 'body',
+  scrollMemoryReady,
   ...props
 }: PropsWithChildren<
   HTMLAttributes<HTMLDivElement> & {
@@ -149,9 +153,23 @@ export function AppWorkspaceBody({
     contentClassName?: string;
     padding?: 'none' | 'sm' | 'md';
     scroll?: 'native' | 'area';
+    /**
+     * The id the body's scroller is remembered under in a Secondary tab panel (default `body`), or
+     * `false` for a screen that restores the body's position itself. Only while the body owns
+     * its scroll; on a stacked layout the host's page scroll is not remembered.
+     */
+    scrollMemoryId?: string | false;
+    /** See `useWorkspaceScrollMemory`'s `ready`: the content is complete (default `true`). */
+    scrollMemoryReady?: boolean;
   }
 >) {
   const ancestorOwnsScroll = useContext(AppContentScrollContext) !== null;
+  const nativeRef = useRef<HTMLDivElement>(null);
+  useWorkspaceScrollMemory(
+    nativeRef,
+    scroll === 'native' && !ancestorOwnsScroll ? scrollMemoryId : undefined,
+    { ready: scrollMemoryReady },
+  );
 
   if (scroll === 'area' && !ancestorOwnsScroll) {
     return (
@@ -159,6 +177,8 @@ export function AppWorkspaceBody({
         {...props}
         className={cn('min-h-0 flex-1 w-full', className)}
         contentClassName={cn(bodyPadding[padding], contentClassName)}
+        scrollMemoryId={scrollMemoryId}
+        scrollMemoryReady={scrollMemoryReady}
         tabIndex={tabIndex}
       >
         {children}
@@ -176,6 +196,7 @@ export function AppWorkspaceBody({
       )}
       tabIndex={ancestorOwnsScroll ? undefined : tabIndex}
       {...props}
+      ref={nativeRef}
     >
       {children}
     </div>

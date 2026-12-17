@@ -7843,9 +7843,10 @@
       "read_when": [
         "implementing or consuming the archetype catalogue, document tree, document read or document operations",
         "reading document revisions and raw content",
-        "mapping document error codes in the UI"
+        "mapping document error codes in the UI",
+        "reading the changed files and patches of an agent attempt commit"
       ],
-      "summary": "Specification and Task document routes for tree browsing, exact-revision reads, document writes, asynchronous operations and Git commit status.",
+      "summary": "Specification and Task document routes for tree browsing, exact-revision reads, document writes, asynchronous operations, Git commit status and the changes of agent attempt commits.",
       "related": [
         "architecture.runtime.specification-documents",
         "product.specflow.specification-documents",

@@ -1301,9 +1301,10 @@ demo has no checkout), and nothing offers it without a sha.
   the Last hand-off's commit line and the commit line of the agent's result waiting for
   confirmation.
 - **Specification Now:** the Last hand-off's commit line, the commit line of the agent's result
-  waiting for confirmation, and Last completed for the Specification's own results. A Task's result
-  in the Specification's Last completed has no View changes: the workspace's recent results carry no
-  commit, and the Specification Now does not read each Task's history for one.
+  waiting for confirmation, and Last completed for the Specification's own results and its Tasks'.
+  The commit comes with the workspace's recent results, so no history is read for it; a Task's
+  result opens the viewer with the Task's title in its identity ("Task: ‹title›"). A result whose
+  commit could not be read offers no View changes.
 - From Now the viewer replaces the Secondary, as the [Feedback view](#feedback) does; Back or Close
   returns to Now.
 - **Task history and Activity history:** the attempt's "Committed · 05f9d80" row has **View changes

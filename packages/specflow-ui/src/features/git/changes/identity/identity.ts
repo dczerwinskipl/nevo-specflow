@@ -11,7 +11,7 @@ export interface ChangesIdentity {
   readonly attempt: number;
   /** The attempt was suspended or interrupted and committed its work in progress. */
   readonly workInProgress?: boolean;
-  /** The Task's title, where the host does not name it (Activity history of a Task attempt). */
+  /** The Task's title, where the host does not name it (a Task's result in the Specification's Now). */
   readonly subject?: string;
 }
 

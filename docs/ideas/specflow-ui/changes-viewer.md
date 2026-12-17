@@ -22,8 +22,8 @@ summary: >
   Proposal: what remains open after the Changes viewer of an attempt commit shipped (#418): future
   sources (branch range, uncommitted working tree, a Session's commits, a Turn), the deferred
   hidden-context expansion and per-file history links, design-system gaps (root tab description,
-  app navigation collapse), the commit-wording cleanup, Task results in the Specification's Now
-  without a commit, and the known limitations of scroll anchoring, patch caching and Windows paths.
+  app navigation collapse), the commit-wording cleanup, and the known limitations of scroll
+  anchoring, patch caching and Windows paths.
 related:
   - ideas.specflow-ui
   - product.specflow.ui.changes-viewer
@@ -77,13 +77,6 @@ the commit read serves only attempt commits of the Specification.
   history's "Committed · 3f9a1c7" ("Zacommitowane"), Now's "Work committed" ("Praca zatwierdzona")
   and the attempt notice's "Praca zacommitowana". The hand-off record adds no fourth (its row shows
   the sha alone). One wording is to be picked in a later cleanup.
-- **Task results in the Specification's Now.** Last completed on the Specification Overview offers
-  View changes only for the Specification's own results: the workspace's `RecentResult` carries no
-  commit, and reading each Task's history for it is not worth the cost. A commit sha on
-  `RecentResult` would close the gap.
-- **Identity's Task line.** The viewer can end its identity with "Task: <title>" where the host
-  does not name the subject (a Task attempt opened from the Activity history), but no host passes
-  it yet.
 
 ## Known limitations
 

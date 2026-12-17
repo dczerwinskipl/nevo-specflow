@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SessionStepAttempt } from '@nevo/specflow-contracts/sessions';
+import type { RecentResult } from '@nevo/specflow-contracts/specs/workspace';
 import type { WorkflowHistory } from '@nevo/specflow-contracts/workflow';
 import {
   AppShell,
@@ -22,7 +23,8 @@ import { storyCommitChangesApi } from '../../../git/changes/ChangesViewer.storie
 import { PROGRAM_SHA, TASK_SHA } from '../../../git/changes/fixtures.stories-support';
 import { CommittedRow } from '../agent/AttemptChanges';
 import { SessionChangesSection } from '../../contributions/session-context/SessionChangesSection';
-import { commitChangesOf } from './commitChanges';
+import { NowLastCompleted } from '../now/NowLastCompleted';
+import { commitChangesOf, recentResultChanges } from './commitChanges';
 
 const SHA = 'c0ffee'.padEnd(40, '0');
 
@@ -46,11 +48,14 @@ afterEach(() => {
 function Providers({
   mode,
   history,
+  onHistory,
   children,
 }: {
   readonly mode: 'project' | 'demo';
   /** An `Error` is a history the Runtime cannot read. */
   readonly history?: WorkflowHistory | Error;
+  /** Called on every workflow history request. */
+  readonly onHistory?: () => void;
   readonly children: ReactNode;
 }) {
   const defaults = createSpecFlowAppServices();
@@ -59,12 +64,15 @@ function Providers({
     commitChangesApi: storyCommitChangesApi({ delayMs: 0 }),
     workflowExecutionApi: {
       ...defaults.workflowExecutionApi,
-      history: () =>
-        history instanceof Error
+      history: () => {
+        onHistory?.();
+
+        return history instanceof Error
           ? Promise.reject(history)
           : history
             ? Promise.resolve(history)
-            : new Promise<WorkflowHistory>(() => undefined),
+            : new Promise<WorkflowHistory>(() => undefined);
+      },
     },
   });
 
@@ -131,6 +139,67 @@ describe('commitChangesOf', () => {
       commitChangesOf({ ...base, commit: { state: 'committed', sha: SHA, suspended: {} } })
         ?.identity.workInProgress,
     ).toBeUndefined();
+  });
+});
+
+/** A Task's agent result in the Specification's Now, with the attempt commit the workspace carries. */
+const taskResult = (commit?: RecentResult['commit']): RecentResult => ({
+  subject: { kind: 'task', taskId: 'task-1', taskTitle: 'Sign-in API' },
+  step: { id: 'implement', title: 'Implementation' },
+  attempt: 2,
+  sequence: 3,
+  at: '2026-12-16T09:00:00Z',
+  transition: { id: 'done', label: 'Ready for review' },
+  target: { kind: 'step', step: { id: 'review', title: 'Review' } },
+  actor: { provider: 'claude' },
+  ...(commit ? { commit } : {}),
+  hasFeedback: false,
+});
+
+describe('recentResultChanges', () => {
+  it("names a Task result's Task, its work in progress, and nothing without a commit", () => {
+    expect(recentResultChanges('spec-1', taskResult())).toBeUndefined();
+    expect(recentResultChanges('spec-1', taskResult({ sha: SHA, workInProgress: true }))).toEqual({
+      source: { kind: 'commit', specId: 'spec-1', sha: SHA },
+      identity: {
+        step: 'Implementation',
+        attempt: 2,
+        workInProgress: true,
+        subject: 'Sign-in API',
+      },
+    });
+    // The Specification's own result: the host names no Task.
+    expect(
+      recentResultChanges('spec-1', {
+        ...taskResult({ sha: SHA }),
+        subject: { kind: 'specification' },
+      })?.identity,
+    ).toEqual({ step: 'Implementation', attempt: 2 });
+  });
+});
+
+describe("Last completed in the Specification's Now", () => {
+  it("offers View changes for a Task's committed result, read from no history", async () => {
+    const onHistory = vi.fn();
+    const onViewChanges = vi.fn();
+    render(
+      <Providers mode="project" onHistory={onHistory}>
+        <NowLastCompleted
+          items={[taskResult({ sha: SHA })]}
+          specId="spec-1"
+          showSubject
+          changesOf={(item) => recentResultChanges('spec-1', item)}
+          onViewChanges={onViewChanges}
+        />
+      </Providers>,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: 'View changes' }));
+    expect(onViewChanges).toHaveBeenCalledWith({
+      source: { kind: 'commit', specId: 'spec-1', sha: SHA },
+      identity: { step: 'Implementation', attempt: 2, subject: 'Sign-in API' },
+    });
+    expect(onHistory).not.toHaveBeenCalled();
   });
 });
 

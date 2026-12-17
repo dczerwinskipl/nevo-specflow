@@ -122,6 +122,27 @@ describe('recentResultsOf', () => {
     });
   });
 
+  it("names an agent attempt's id from its binding, so its journal can be looked up", () => {
+    const agent = {
+      class: 'agent',
+      details: { provider: 'claude', sessionId: 'session-1' },
+    } as const;
+    const { items } = recentResultsOf([
+      {
+        subject: { kind: 'specification' },
+        run: runOf(finished('implement', 1, 1, '2026-12-01T10:00:00.000Z'), {
+          ...finished('review', 1, 2, '2026-12-01T11:00:00.000Z', 'approved'),
+          actor: agent,
+          hostData: { kind: 'agent-attempt', attemptId: 'attempt-review-1' },
+        }),
+        definition,
+      },
+    ]);
+
+    expect(items.map((item) => item.attemptId)).toEqual(['attempt-review-1', undefined]);
+    expect(items[1]).not.toHaveProperty('attemptId');
+  });
+
   it('interleaves the Specification and its Tasks, resolving equal times deterministically', () => {
     const at = '2026-12-02T10:00:00.000Z';
     const specification: RecentResultRun = {

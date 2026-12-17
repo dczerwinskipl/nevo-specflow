@@ -33,8 +33,12 @@ subject (Specification, or Task with id and title), step (id and title), attempt
 `at`, the transition (id, label, recorded `result`), its `target` (the step with its title or the
 end; for a rejected result the attempt's own step), the decided confirmation (state, time,
 actor), the actor (agent provider, model, their titles and effort, or the person's `actorId`), an
-agent attempt's `sessionId` (omitted when the caller may not view the Session) and `hasFeedback`.
-Which records count and their order are stated in the composition document below.
+agent attempt's `sessionId` (omitted when the caller may not view the Session), an agent attempt's
+`commit` and `hasFeedback`. `commit` is the attempt commit its journal records (`sha`, and
+`workInProgress: true` when the attempt was suspended or interrupted and the commit holds its
+unfinished work), which `GET .../git/commits/:sha` opens; it is absent for a person's result, an
+attempt without a committed attempt commit, and when the attempt's journal could not be read. Which
+records count and their order are stated in the composition document below.
 
 ## Sessions section
 

@@ -1,3 +1,4 @@
+import type { RecentResult } from '@nevo/specflow-contracts/specs/workspace';
 import type { WorkflowHistory } from '@nevo/specflow-contracts/workflow';
 import type { ChangesStackParams } from '../../../git';
 
@@ -48,6 +49,31 @@ export function commitChangesOf(attempt: CommittedAttempt): CommitChangesTarget 
       step: attempt.stepTitle,
       attempt: attempt.attempt,
       ...(unfinished?.work === 'commit' ? { workInProgress: true } : {}),
+    },
+  };
+}
+
+/**
+ * The target of a recent result (the Specification's Now, Last completed), from the attempt commit
+ * the workspace carries with it: no history is read. A Task's result names its Task in the viewer's
+ * identity ("Task: ‹title›"), where the Specification's Now opens it.
+ */
+export function recentResultChanges(
+  specId: string,
+  item: RecentResult,
+): CommitChangesTarget | undefined {
+  const { commit } = item;
+  if (!commit) {
+    return undefined;
+  }
+
+  return {
+    source: { kind: 'commit', specId, sha: commit.sha },
+    identity: {
+      step: item.step.title || item.step.id,
+      attempt: item.attempt,
+      ...(commit.workInProgress ? { workInProgress: true } : {}),
+      ...(item.subject.kind === 'task' ? { subject: item.subject.taskTitle } : {}),
     },
   };
 }

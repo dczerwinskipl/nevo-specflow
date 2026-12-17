@@ -233,7 +233,8 @@ export function StepContinueNotice({
           // Waits for the owner's decision, as a result to confirm does.
           mark: 'waiting',
           result: t('workflowExecution.attemptHistory.event.suspension-held'),
-          lines: [t('workflowExecution.suspension.title', { result: suspension.result })],
+          // Row 1 says a suspension is proposed: the line names only what it proposes.
+          lines: [suspension.result],
           // Secondary left, primary right.
           actions: canManage ? (
             <>
@@ -320,9 +321,10 @@ export function StepContinueNotice({
       mark: 'blocking',
       result: t('workflowExecution.sessionNotice.blocked.title'),
       lines: [continueRefusedSummary(t, refusal, stepTitle)],
-      actions: (
+      // A viewer gets the rows and the ⋯, no empty band where the actions would be.
+      actions: canManage ? (
         <>
-          {canManage && ownRefusal(refusal) !== 'session-gone' ? (
+          {ownRefusal(refusal) !== 'session-gone' ? (
             <Button
               size="sm"
               variant="secondary"
@@ -338,7 +340,7 @@ export function StepContinueNotice({
           {/* Resuming is refused: Switch agent… is the notice's one primary. */}
           <RowCommands commands={switchCommand(true)} primary stale={false} subject={stepTitle} />
         </>
-      ),
+      ) : undefined,
       details: {
         trigger: t('workflowExecution.sessionNotice.blocked.details'),
         content: <ContinueRefused refusal={refusal} specId={specId} step={stepTitle} compact />,

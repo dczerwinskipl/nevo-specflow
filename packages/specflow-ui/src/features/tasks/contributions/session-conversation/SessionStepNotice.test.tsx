@@ -466,6 +466,35 @@ describe('Continue refused', () => {
     expect(resume()).toBeNull();
   });
 
+  it('names a proposed suspension once, with what it proposes under it', async () => {
+    renderNotice(attempt('suspension-held'));
+
+    expect(await screen.findByTitle('Implementation · Suspension proposed')).toBeTruthy();
+    expect(screen.getByText('The Specification needs a change')).toBeTruthy();
+    expect(screen.queryByText(/proposes to suspend this step/)).toBeNull();
+    expect(
+      screen
+        .getAllByRole('button', { name: /^(Reject|Confirm and suspend)$/ })
+        .map((b) => b.textContent),
+    ).toEqual(['Reject', 'Confirm and suspend']);
+  });
+
+  it('gives a viewer the reason and the ⋯, with no band for actions', async () => {
+    const { composer } = renderNotice(attempt('continue-refused'), { canManage: false });
+
+    expect(await screen.findByTitle('Implementation · The agent cannot resume')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Check again' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Switch agent…' })).toBeNull();
+    // Only the row's ⋯ and the details' disclosure: no actions row under the row.
+    expect(
+      within(composer())
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['', 'Blocker details']);
+    const section = composer().querySelector('[data-step-notice="continue"]')!;
+    expect(section.querySelector(':scope > .justify-end')).toBeNull();
+  });
+
   it('after a refused resume: Resume agent leads when Switch agent… cannot run', async () => {
     renderNotice(attempt('resume-refused-no-switch'));
 

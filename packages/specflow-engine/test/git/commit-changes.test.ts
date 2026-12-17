@@ -196,7 +196,8 @@ describe.skipIf(!supported)('readCommitFilePatches', () => {
     expect(batch.files[0]).toMatchObject({ path: 'a\\b.txt', state: 'patch' });
     expect(batch.files[0]!.state === 'patch' && batch.files[0]!.patch).toContain('+two');
     expect(batch.files[1]).toEqual({ path: 'a/b.txt', state: 'missing' });
-  });
+    // A dozen Git processes: about 5 s on Windows, like the reads below.
+  }, 60_000);
 });
 
 describe.skipIf(!supported)('attributes and local settings', () => {

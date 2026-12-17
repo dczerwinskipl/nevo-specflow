@@ -77,8 +77,14 @@ histories by [Manual workflow execution](workflow-execution.md#the-attempts-chan
   identity, Jump to file and the list always add up.
 - **One toolbar row:** Jump to file, then Split view (only while the viewer is at least 1 100 px
   wide), Wrap lines, Collapse all / Expand all (one button whose label and icon say what it does)
-  and Full width. Icon actions carry their words as accessible name and tooltip; toggles show their
-  pressed state; coarse pointers get 44 px targets.
+  and Full width, all ghost icon buttons. Icon actions carry their words as accessible name and
+  tooltip; a toggle that is on shows the accent tint, as the workspace header's toggles do; coarse
+  pointers get 44 px targets and the toolbar 8 px above and below them.
+- **Inset and rhythm:** the identity, the toolbar, the file headers' chevrons and the SpecFlow
+  records group start on one 16 px inset, the body inset of the sibling screens; the identity has
+  their 16 px above it. The diff itself runs edge to edge.
+- **Separation:** the toolbar is part of the surface, with no border or band of its own. Only once
+  content scrolls under it does it become an opaque bar with the scroll edge's shadow below it.
 - **Layout:** in a wide pane the identity and the actions share the one sticky toolbar row. Only
   when they do not fit on one line does the identity take a row of its own above the toolbar, and
   that row scrolls away. Where Jump to file is a bottom sheet (below 640 px or a coarse pointer) it
@@ -96,7 +102,7 @@ Sections are separated by a hairline, never drawn as cards. The viewer has one v
 diff scrolls sideways on its own with its line numbers pinned.
 
 - **File header** (sticky under the toolbar while its file is on screen; 40 px, 48 px on two
-  lines): the disclosure chevron, the status letter (A, M, D, R, C, T in their tones, the word as
+  lines, the chevron centred on both): the disclosure chevron, the status letter (A, M, D, R, C, T in their tones, the word as
   tooltip and spoken name), the path, trailing `+N −M` (a zero side left out), then the per-file
   actions on the same row. From 640 px: one line, the folder muted and the file name strong, then
   **Copy path** and ⋯. Below 640 px: the folder on a line of its own above the name, and only ⋯.

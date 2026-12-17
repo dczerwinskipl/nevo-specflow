@@ -2,11 +2,11 @@ import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Columns2, ListChevronsDownUp, ListChevronsUpDown } from 'lucide-react';
 import { IconButton, cn, type IconGlyph } from '@nevo/ui';
-import { CHANGES_TOOLBAR_HEIGHT } from '../list/FileSection';
 import { useElementWidth } from '../useElementSize';
+import { CHANGES_TOOLBAR_HEIGHT, useScrolledUnder } from './toolbarFrame';
 
 /** The toolbar's inline padding and the gap between the identity and the actions, in px. */
-const ROW_CHROME = 24 + 16;
+const ROW_CHROME = 32 + 16;
 
 /** The identity's row classes, in a row of its own and inside the toolbar. */
 const FACTS_ROW = 'flex min-w-0 items-center gap-x-3 gap-y-0.5 text-body-sm text-content-secondary';
@@ -25,12 +25,14 @@ function Toggle({
   return (
     <IconButton
       size="sm"
-      variant={pressed ? 'secondary' : 'ghost'}
+      variant="ghost"
       icon={icon}
       aria-label={label}
       title={label}
       aria-pressed={pressed}
-      className="pointer-coarse:size-11"
+      // The DS toggle's "on" (`WorkspaceHeader`'s icon toggles): the accent as a tint and the icon
+      // in the accent, on the same ghost button as Collapse all beside it.
+      className="pointer-coarse:size-11 aria-pressed:bg-action-primary/15 aria-pressed:text-action-primary aria-pressed:hover:bg-action-primary/20"
       onClick={onPress}
     />
   );
@@ -130,6 +132,9 @@ export function ChangesHead({
   const { t } = useTranslation();
   const [measured, setMeasured] = useState<HTMLElement | null>(null);
   const [actionsElement, setActionsElement] = useState<HTMLElement | null>(null);
+  const [toolbarElement, setToolbarElement] = useState<HTMLElement | null>(null);
+  const [below, setBelow] = useState<HTMLElement | null>(null);
+  const scrolledUnder = useScrolledUnder(toolbarElement, below);
   const factsWidth = useElementWidth(measured);
   const actionsWidth = useElementWidth(actionsElement);
   const oneRow =
@@ -148,20 +153,36 @@ export function ChangesHead({
         </div>
       </div>
       {oneRow ? null : (
-        <div className={cn(FACTS_ROW, 'flex-wrap px-4 py-1')} data-changes-identity="">
+        // The body's inset and top padding of the sibling screens (`AppWorkspaceBody` md: 16 px);
+        // the toolbar's own 8 px (6 px with a mouse) follow it.
+        <div className={cn(FACTS_ROW, 'flex-wrap px-4 pt-4')} data-changes-identity="">
           {facts}
         </div>
       )}
       {toolbar ? (
         <div
-          className="sticky top-0 z-10 flex min-w-0 items-center gap-4 border-b border-border-subtle bg-workspace-material px-3"
+          ref={setToolbarElement}
+          className={cn(
+            'sticky top-0 z-10 flex min-w-0 items-center gap-4 px-4',
+            // Part of the surface until content scrolls under it; then the bar a docked bar is
+            // (opaque, the surface's material) with the scroll edge's shadow below it.
+            scrolledUnder && 'workspace-docked-bar',
+          )}
           style={{ height: CHANGES_TOOLBAR_HEIGHT }}
           role="toolbar"
           aria-label={t('git.changes.toolbar')}
           data-changes-toolbar={oneRow ? 'one-row' : 'two-rows'}
+          data-scrolled-under={scrolledUnder ? 'true' : undefined}
         >
+          <span
+            aria-hidden="true"
+            className={cn(
+              'pointer-events-none absolute inset-x-0 top-full h-5 bg-linear-to-b from-scroll-edge-indicator to-transparent opacity-0 transition-opacity',
+              scrolledUnder && 'opacity-100',
+            )}
+          />
           {oneRow ? (
-            <div className={cn(FACTS_ROW, 'pl-1')} data-changes-identity="">
+            <div className={FACTS_ROW} data-changes-identity="">
               {facts}
             </div>
           ) : null}
@@ -174,6 +195,7 @@ export function ChangesHead({
           </div>
         </div>
       ) : null}
+      {toolbar ? <div ref={setBelow} aria-hidden="true" className="h-0" /> : null}
     </>
   );
 }

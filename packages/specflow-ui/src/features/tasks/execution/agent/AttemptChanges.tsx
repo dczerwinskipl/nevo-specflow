@@ -219,8 +219,9 @@ export function AttemptChanges({
 }
 
 /**
- * A committed attempt as one quiet row: "Committed · 05f9d80", and "View changes ›" on its own line
- * when the host opens the Changes viewer (only with a sha, only in the project Runtime).
+ * A committed attempt as one quiet row: "Committed · 05f9d80", and "View changes ›" at the end of
+ * that line when the host opens the Changes viewer (only with a sha, only in the project Runtime),
+ * as the hand-off record's commit row.
  */
 export function CommittedRow({
   sha,
@@ -261,9 +262,14 @@ export function CommittedRow({
           </>
         ) : null}
       </span>
-      {/* On its own line from the row's start, as the history's other links (View feedback). */}
+      {/* At the end of the commit line; the target-size height of the history's inline actions. */}
       {sha && action ? (
-        <ViewChangesAction sha={sha} onOpen={action} className="basis-full" />
+        <ViewChangesAction
+          sha={sha}
+          onOpen={action}
+          className="ml-auto shrink-0"
+          actionClassName="min-h-6"
+        />
       ) : null}
     </Typography>
   );

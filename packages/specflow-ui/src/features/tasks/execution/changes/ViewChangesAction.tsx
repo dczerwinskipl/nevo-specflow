@@ -19,11 +19,15 @@ export function ViewChangesAction({
   sha,
   onOpen,
   className,
+  actionClassName,
 }: {
   /** The commit it opens (its focus identity). */
   readonly sha: string;
   readonly onOpen: () => void;
+  /** Places the action in its row. */
   readonly className?: string;
+  /** Sizes the text action itself, as a history line's other inline actions (`min-h-6`). */
+  readonly actionClassName?: string;
 }) {
   const { t } = useTranslation();
   const offered = useChangesViewerOffered();
@@ -33,7 +37,12 @@ export function ViewChangesAction({
 
   return (
     <span className={className} data-focus-key={`view-changes:${sha}`}>
-      <TextAction chevron="navigate" onClick={onOpen} data-view-changes={sha}>
+      <TextAction
+        chevron="navigate"
+        className={actionClassName}
+        onClick={onOpen}
+        data-view-changes={sha}
+      >
         {t('git.changes.viewChanges')}
       </TextAction>
     </span>

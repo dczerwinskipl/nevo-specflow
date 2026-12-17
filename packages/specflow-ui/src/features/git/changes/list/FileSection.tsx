@@ -1,0 +1,288 @@
+import { useCallback, useId, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Copy } from 'lucide-react';
+import type { CommitChangedFile } from '@nevo/specflow-contracts/documents';
+import { Icon, IconButton, MenuItem, MenuNote, MenuSeparator, OverflowMenu, cn } from '@nevo/ui';
+import { copyText } from '../../../../shared/clipboard/copyText';
+import { textMeasurer } from '../../../../shared/text-measure/measureText';
+import type { FileHydration } from '../loading/useFileHydration';
+import { useElementWidth } from '../useElementSize';
+import { FileBody, type DiffPresentation } from './FileBody';
+import { Counts, StatusLetter } from './fileParts';
+import { folderOf, nameOf, shortenFolder, shortenName } from './pathShortening';
+
+/** The sticky toolbar's height: a sticky file header sits right under it. */
+export const CHANGES_TOOLBAR_HEIGHT = 44;
+
+/** A file header's disclosure button: Jump to file and Alt+↓/↑ focus it. */
+export const CHANGES_FILE_TOGGLE_SELECTOR = '[data-changes-file-toggle]';
+
+/** Space between the folder and the file name on one line, in px. */
+const FOLDER_GAP = 6;
+
+/** The folder and the name a header shows in its width; the full path stays available elsewhere. */
+function useFittedPath(
+  path: string,
+  oneLine: boolean,
+  box: HTMLElement | null,
+  folderElement: HTMLElement | null,
+  nameElement: HTMLElement | null,
+) {
+  const width = useElementWidth(box);
+  const folder = folderOf(path);
+  const name = nameOf(path);
+
+  return useMemo(() => {
+    const folderWidth = folderElement ? textMeasurer(folderElement) : null;
+    const nameWidth = nameElement ? textMeasurer(nameElement) : null;
+    if (width === 0 || !nameWidth || (folder && !folderWidth)) {
+      return { folder, name };
+    }
+
+    const measureFolder = folderWidth ?? (() => 0);
+    if (!oneLine) {
+      return {
+        folder: shortenFolder(folder, (text) => measureFolder(text) <= width),
+        name: shortenName(name, (text) => nameWidth(text) <= width),
+      };
+    }
+
+    const wholeName = nameWidth(name);
+    const fitted = shortenFolder(
+      folder,
+      (text) => measureFolder(text) + FOLDER_GAP + wholeName <= width,
+    );
+    if (!folder || measureFolder(fitted) + FOLDER_GAP + wholeName <= width) {
+      return { folder: fitted, name };
+    }
+
+    const rest = width - measureFolder('…/') - FOLDER_GAP;
+
+    return { folder: '…/', name: shortenName(name, (text) => nameWidth(text) <= rest) };
+  }, [width, folder, name, oneLine, folderElement, nameElement]);
+}
+
+function FileActions({
+  file,
+  narrow,
+  onOpenCurrentVersion,
+}: {
+  readonly file: CommitChangedFile;
+  readonly narrow: boolean;
+  readonly onOpenCurrentVersion?: ((path: string) => void) | undefined;
+}) {
+  const { t } = useTranslation();
+  const pathNoteId = useId();
+  const copyPath = () => void copyText(file.path);
+
+  return (
+    <span className="flex shrink-0 items-center">
+      {narrow ? null : (
+        <IconButton
+          size="sm"
+          variant="ghost"
+          icon={Copy}
+          aria-label={t('git.changes.copyPath')}
+          title={t('git.changes.copyPath')}
+          onClick={copyPath}
+        />
+      )}
+      <OverflowMenu
+        size="sm"
+        label={nameOf(file.path)}
+        triggerLabel={t('git.changes.fileActions')}
+        title={t('git.changes.fileActions')}
+      >
+        <MenuNote id={pathNoteId} className="font-mono text-body-sm [overflow-wrap:anywhere]">
+          {file.path}
+        </MenuNote>
+        <MenuSeparator />
+        <MenuItem leadingIcon={Copy} onSelect={copyPath}>
+          {t('git.changes.copyPath')}
+        </MenuItem>
+        {onOpenCurrentVersion && file.status !== 'D' ? (
+          <MenuItem leadingIcon="open-full" onSelect={() => onOpenCurrentVersion(file.path)}>
+            {t('git.changes.openCurrentVersion')}
+          </MenuItem>
+        ) : null}
+      </OverflowMenu>
+    </span>
+  );
+}
+
+function FileHeader({
+  file,
+  expanded,
+  narrow,
+  onToggle,
+  onOpenCurrentVersion,
+}: {
+  readonly file: CommitChangedFile;
+  readonly expanded: boolean;
+  readonly narrow: boolean;
+  readonly onToggle: () => void;
+  readonly onOpenCurrentVersion?: ((path: string) => void) | undefined;
+}) {
+  const [box, setBox] = useState<HTMLElement | null>(null);
+  const [folderElement, setFolderElement] = useState<HTMLElement | null>(null);
+  const [nameElement, setNameElement] = useState<HTMLElement | null>(null);
+  const fitted = useFittedPath(file.path, !narrow, box, folderElement, nameElement);
+  const folder = folderOf(file.path);
+  const changed = file.additions + file.deletions > 0;
+  // The toggle's name is its text: the status, the whole folder (a shortened one is shown, the
+  // whole one read) and the name; its counts follow in the row and `aria-expanded` its state.
+  const fullFolder = folder ? <span className="sr-only">{folder}</span> : null;
+  const chevron = (
+    <Icon
+      name="chevron-right"
+      size="sm"
+      aria-hidden="true"
+      className={cn('shrink-0 text-content-muted transition-transform', expanded && 'rotate-90')}
+    />
+  );
+  const twoLines = narrow && folder !== '';
+
+  return (
+    <div
+      className={cn(
+        'sticky z-[5] flex min-w-0 items-center gap-2 border-y border-border-subtle bg-workspace-material pr-1.5 pl-2',
+        // The whole row is the focus ring's frame (keyboard focus only), and it shows the
+        // selected-row surface for a moment after a jump (contract §6.3).
+        'has-[[data-changes-file-toggle]:focus-visible]:outline-2 has-[[data-changes-file-toggle]:focus-visible]:-outline-offset-2 has-[[data-changes-file-toggle]:focus-visible]:outline-focus-ring',
+        'transition-[background-color] duration-700 data-[jumped]:bg-surface-selected data-[jumped]:duration-0',
+        twoLines ? 'h-12' : 'h-10',
+      )}
+      style={{ top: CHANGES_TOOLBAR_HEIGHT }}
+      data-changes-file-header=""
+    >
+      <h3 className="flex min-w-0 flex-1 self-stretch">
+        <button
+          type="button"
+          data-changes-file-toggle={file.path}
+          aria-expanded={expanded}
+          title={file.path}
+          onClick={onToggle}
+          className="flex min-w-0 flex-1 items-center gap-2 rounded-control px-1 text-left outline-none hover:bg-surface-hover"
+        >
+          {twoLines ? (
+            <span className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2">
+              <span />
+              <span
+                ref={setFolderElement}
+                aria-hidden="true"
+                className="truncate font-mono text-body-sm leading-4 text-content-muted"
+              >
+                {fitted.folder}
+              </span>
+              <span className="flex items-center gap-2 text-body-sm">
+                {chevron}
+                <StatusLetter status={file.status} />
+              </span>
+              <span ref={setBox} className="flex min-w-0 items-center">
+                {fullFolder}
+                <span ref={setNameElement} className="truncate text-label-md text-content-primary">
+                  {fitted.name}
+                </span>
+              </span>
+            </span>
+          ) : (
+            <>
+              {chevron}
+              <span className="text-body-sm">
+                <StatusLetter status={file.status} />
+              </span>
+              <span
+                ref={setBox}
+                className="flex min-w-0 flex-1 items-baseline gap-1.5 overflow-hidden whitespace-nowrap"
+              >
+                {folder ? (
+                  <span
+                    ref={setFolderElement}
+                    aria-hidden="true"
+                    className="shrink-0 font-mono text-body-sm text-content-muted"
+                  >
+                    {fitted.folder}
+                  </span>
+                ) : null}
+                {fullFolder}
+                <span ref={setNameElement} className="shrink-0 text-label-md text-content-primary">
+                  {fitted.name}
+                </span>
+              </span>
+            </>
+          )}
+        </button>
+      </h3>
+      {changed ? (
+        <Counts additions={file.additions} deletions={file.deletions} className="text-body-sm" />
+      ) : null}
+      <FileActions file={file} narrow={narrow} onOpenCurrentVersion={onOpenCurrentVersion} />
+    </div>
+  );
+}
+
+export interface FileSectionProps {
+  readonly file: CommitChangedFile;
+  readonly expanded: boolean;
+  /** Load diff was pressed for this file. */
+  readonly loaded: boolean;
+  /** The viewer is under 640 px: two-line header, ⋯ only, one line-number column. */
+  readonly narrow: boolean;
+  readonly hydration: FileHydration;
+  readonly presentation: DiffPresentation;
+  readonly onToggle: (file: CommitChangedFile) => void;
+  readonly onLoadDiff: (file: CommitChangedFile) => void;
+  readonly onOpenCurrentVersion?: ((path: string) => void) | undefined;
+  /** The list's scroll anchoring watches the card (its ref). */
+  readonly watch?: ((card: Element) => () => void) | undefined;
+}
+
+/**
+ * One file of the list (contract §5): a section named by its path, its sticky header the
+ * disclosure, its body (only while expanded) the diff or one line in its place. A collapsed card
+ * renders its header alone and never mounts the renderer or reads its patch.
+ */
+export function FileSection({
+  file,
+  expanded,
+  loaded,
+  narrow,
+  hydration,
+  presentation,
+  onToggle,
+  onLoadDiff,
+  onOpenCurrentVersion,
+  watch,
+}: FileSectionProps) {
+  const watched = useCallback(
+    (card: HTMLElement | null) => (card && watch ? watch(card) : undefined),
+    [watch],
+  );
+
+  return (
+    <section
+      ref={watched}
+      aria-label={file.path}
+      className="-mt-px min-w-0"
+      data-changes-card={file.path}
+    >
+      <FileHeader
+        file={file}
+        expanded={expanded}
+        narrow={narrow}
+        onToggle={() => onToggle(file)}
+        onOpenCurrentVersion={onOpenCurrentVersion}
+      />
+      {expanded ? (
+        <FileBody
+          file={file}
+          loaded={loaded}
+          narrow={narrow}
+          hydration={hydration}
+          presentation={presentation}
+          onLoadDiff={() => onLoadDiff(file)}
+        />
+      ) : null}
+    </section>
+  );
+}

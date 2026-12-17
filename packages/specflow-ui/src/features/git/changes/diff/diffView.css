@@ -361,3 +361,13 @@
   color: var(--color-content-link);
   text-decoration: underline;
 }
+
+/* The scroll container is the keyboard's stop (DiffPane): its ring only on keyboard use. */
+.nevo-diff .diff-table-scroll-container {
+  outline: none;
+}
+
+.nevo-diff .diff-table-scroll-container:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}

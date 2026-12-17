@@ -1,0 +1,246 @@
+// @vitest-environment jsdom
+import { QueryClientProvider } from '@tanstack/react-query';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { CommitChangedFile } from '@nevo/specflow-contracts/documents';
+import { ThemeProvider } from '@nevo/ui';
+import { TestServicesRouterContext } from '../../../../test-support/app/TestServicesRouterContext';
+import { stubLayoutApis } from '../../../../test-support/app/stubLayoutApis';
+import { createSpecFlowQueryClient } from '../../../app/queryClient';
+import { LocalizationProvider, createSpecFlowI18n } from '../../../i18n';
+import { createSpecFlowAppServices } from '../../../services';
+import {
+  createFakeCommitChangesApi,
+  fakeChangedFile,
+  fakeManifest,
+  FAKE_SHA,
+} from './api.stories-support';
+import { ChangesViewer } from './ChangesViewer';
+import { identityOf, manifestOf, storyCommitChangesApi } from './ChangesViewer.stories-support';
+import {
+  NOT_FOUND_SHA,
+  UNAVAILABLE_SHA,
+  DENIED_SHA,
+  commitFixture,
+} from './fixtures.stories-support';
+import type { CommitChangesApi } from './api';
+
+/* The list's viewport watcher: every observed card body is near at once (jsdom has no layout). */
+class NearIntersectionObserver {
+  constructor(private readonly callback: IntersectionObserverCallback) {}
+  observe(target: Element) {
+    queueMicrotask(() =>
+      this.callback(
+        [{ isIntersecting: true, target } as unknown as IntersectionObserverEntry],
+        this as unknown as IntersectionObserver,
+      ),
+    );
+  }
+  unobserve() {
+    return undefined;
+  }
+  disconnect() {
+    return undefined;
+  }
+}
+
+/** The viewer's width as its `ResizeObserver` reads it. */
+let viewerWidth = 800;
+
+beforeEach(() => {
+  stubLayoutApis();
+  vi.stubGlobal('IntersectionObserver', NearIntersectionObserver);
+  vi.stubGlobal('requestAnimationFrame', (callback: () => void) => setTimeout(callback, 0));
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    const width = this.hasAttribute('data-changes-viewer') ? viewerWidth : 0;
+
+    return {
+      width,
+      height: 800,
+      top: 0,
+      left: 0,
+      right: width,
+      bottom: 800,
+      x: 0,
+      y: 0,
+    } as DOMRect;
+  });
+  // No layout, no hit test: the scroll anchoring finds no anchor.
+  document.elementsFromPoint = () => [];
+  // jsdom has no canvas: text is measured at 8 px a character.
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+    font: '',
+    measureText: (text: string) => ({ width: text.length * 8 }),
+  } as unknown as CanvasRenderingContext2D);
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  viewerWidth = 800;
+});
+
+function renderViewer(api: CommitChangesApi, sha = FAKE_SHA) {
+  const commit = commitFixture(sha);
+  render(
+    <QueryClientProvider client={createSpecFlowQueryClient()}>
+      <TestServicesRouterContext services={createSpecFlowAppServices({ commitChangesApi: api })}>
+        <LocalizationProvider instance={createSpecFlowI18n('en')}>
+          <ThemeProvider defaultPreference="light" storageKey="changes-viewer-test">
+            <ChangesViewer
+              source={{ kind: 'commit', specId: 'spec-1', sha }}
+              identity={commit ? identityOf(commit) : { step: 'Implementation', attempt: 2 }}
+            />
+          </ThemeProvider>
+        </LocalizationProvider>
+      </TestServicesRouterContext>
+    </QueryClientProvider>,
+  );
+}
+
+const toggle = (path: string) =>
+  document.querySelector<HTMLElement>(`[data-changes-file-toggle="${path}"]`);
+
+const expandedPaths = () =>
+  [...document.querySelectorAll<HTMLElement>('[data-changes-file-toggle]')]
+    .filter((element) => element.getAttribute('aria-expanded') === 'true')
+    .map((element) => element.dataset.changesFileToggle);
+
+function manyFiles(count: number): CommitChangedFile[] {
+  return Array.from({ length: count }, (_, index) =>
+    fakeChangedFile(`src/f${String(index).padStart(2, '0')}.ts`, { additions: 2, deletions: 1 }),
+  );
+}
+
+describe('the Changes viewer', () => {
+  it('expands every card of a small commit and keeps the records group closed and unread', async () => {
+    const record = fakeChangedFile('specs/active/x/specification.yaml', {
+      kind: 'specflow-record',
+    });
+    const api = createFakeCommitChangesApi({
+      commits: {
+        [FAKE_SHA]: fakeManifest([
+          fakeChangedFile('src/a.ts'),
+          fakeChangedFile('src/b.ts'),
+          record,
+        ]),
+      },
+    });
+    renderViewer(api);
+
+    await waitFor(() => expect(expandedPaths()).toEqual(['src/a.ts', 'src/b.ts']));
+    await waitFor(() => expect(api.calls.length).toBeGreaterThan(0));
+    expect(toggle(record.path)).toBeNull();
+    expect(api.calls.flatMap((call) => call.paths)).not.toContain(record.path);
+    expect(
+      screen.getByRole('button', { name: 'SpecFlow records' }).getAttribute('aria-expanded'),
+    ).toBe('false');
+  });
+
+  it('expands only the first card above 50 files', async () => {
+    const api = createFakeCommitChangesApi({
+      commits: { [FAKE_SHA]: fakeManifest(manyFiles(51)) },
+    });
+    renderViewer(api);
+
+    await waitFor(() => expect(expandedPaths()).toEqual(['src/f00.ts']));
+  });
+
+  it('opens a file chosen in Jump to file and reads it before the queued background', async () => {
+    const api = createFakeCommitChangesApi({
+      commits: { [FAKE_SHA]: fakeManifest(manyFiles(51)) },
+      delayMs: 30,
+    });
+    renderViewer(api);
+    await waitFor(() => expect(expandedPaths()).toEqual(['src/f00.ts']));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Jump to file' }));
+    const picker = within(await screen.findByRole('dialog'));
+    fireEvent.change(picker.getByRole('searchbox'), { target: { value: 'f42' } });
+    fireEvent.click(picker.getByRole('button', { name: /f42\.ts/ }));
+
+    await waitFor(() => expect(expandedPaths()).toContain('src/f42.ts'));
+    await waitFor(() => expect(api.calls.flatMap((call) => call.paths)).toContain('src/f42.ts'));
+    // The chosen file is not left behind the other cards: it is read in its own explicit request.
+    const call = api.calls.find((candidate) => candidate.paths.includes('src/f42.ts'));
+    expect(call?.paths.length).toBeLessThanOrEqual(2);
+  });
+
+  it('collapses and expands every card', async () => {
+    const api = createFakeCommitChangesApi({
+      commits: {
+        [FAKE_SHA]: fakeManifest([fakeChangedFile('src/a.ts'), fakeChangedFile('src/b.ts')]),
+      },
+    });
+    renderViewer(api);
+    await waitFor(() => expect(expandedPaths()).toHaveLength(2));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse all' }));
+    expect(expandedPaths()).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Expand all' }));
+    expect(expandedPaths()).toHaveLength(2);
+  });
+
+  it('offers Split view only from 1 100 px of its own width', async () => {
+    const api = createFakeCommitChangesApi({
+      commits: { [FAKE_SHA]: fakeManifest([fakeChangedFile('src/a.ts')]) },
+    });
+    renderViewer(api);
+    await waitFor(() => expect(expandedPaths()).toHaveLength(1));
+    expect(screen.queryByRole('button', { name: 'Split view' })).toBeNull();
+
+    cleanup();
+    viewerWidth = 1200;
+    renderViewer(api);
+    expect(await screen.findByRole('button', { name: 'Split view' })).toBeTruthy();
+  });
+
+  it.each([
+    [NOT_FOUND_SHA, 'This commit is not in the repository', false],
+    [UNAVAILABLE_SHA, 'The repository cannot be read right now', true],
+    [DENIED_SHA, 'You cannot view these changes', false],
+  ])('shows the commit state of %s', async (sha, title, retry) => {
+    renderViewer(storyCommitChangesApi({ delayMs: 0 }), sha);
+
+    expect(await screen.findByText(title, undefined, { timeout: 3000 })).toBeTruthy();
+    expect(screen.queryByRole('toolbar')).toBeNull();
+    expect(Boolean(screen.queryByRole('button', { name: 'Retry' }))).toBe(retry);
+  });
+
+  it('shows an empty commit as its state, the sha alone', async () => {
+    const api = createFakeCommitChangesApi({ commits: { [FAKE_SHA]: fakeManifest([]) } });
+    renderViewer(api);
+
+    expect(await screen.findByText('No files changed')).toBeTruthy();
+    expect(screen.queryByText(/^\d+ files? changed$/)).toBeNull();
+  });
+
+  it('opens the records group of a records-only commit with its cards collapsed', async () => {
+    const records = ['specs/active/x/specification.yaml', 'specs/active/x/tasks/index.yaml'];
+    const api = createFakeCommitChangesApi({
+      commits: {
+        [FAKE_SHA]: fakeManifest(
+          records.map((path) => fakeChangedFile(path, { kind: 'specflow-record' })),
+        ),
+      },
+    });
+    renderViewer(api);
+
+    expect(await screen.findByText('Only SpecFlow records changed.')).toBeTruthy();
+    expect(toggle(records[0]!)).not.toBeNull();
+    expect(expandedPaths()).toEqual([]);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(api.calls).toEqual([]);
+  });
+
+  it('turns the fixture commits into manifests that add up', () => {
+    const commit = commitFixture('37ca67b')!;
+    const manifest = manifestOf(commit);
+    expect(manifest.totals.files).toBe(5);
+    expect(manifest.totals.additions).toBe(14);
+    expect(manifest.totals.deletions).toBe(11);
+  });
+});

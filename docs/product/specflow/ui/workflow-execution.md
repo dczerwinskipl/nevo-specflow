@@ -911,18 +911,26 @@ notice reads the subject's workflow projection (the Task's when the Session was 
 step, else the Specification's) and offers what the Now block offers, with the same command and
 eligibility (`continuableAttemptOf`, shared with the Now block). It is a place for the action, not a
 repeat of the conversation: no stop time and no "the agent stopped" sentence, which the transcript
-already shows; only its state line names the cause in a few words. Each state is the same small composition: a title, quiet lines under it, the actions,
-and optional details folded away; at most one icon.
+already shows; only its state line names the cause in a few words. It is the step notice's card
+(see "The step notice uses the record's rows" below): one row, the hand-off record's row 1, with its
+mark, "<step> · <state>", quiet lines under it and ⋯; optional details folded away under the row;
+then the notice's own actions, secondary first and the primary last, at most two. The ⋯ holds the
+commands that do not lead (with their icon and, on a second line, why one waits), then, after a
+separator, **Open the Specification** and **Open the Task** (only the first for a Specification's
+attempt), which lead to the Now block, where the reasons, the kept work and Take over are. The
+marks: `stopped` (pause, attention tone, the Now row's mark for a stopped agent) while the attempt
+can be resumed; `blocking` when it did not start, its result was not accepted or the agent cannot
+resume; `waiting` while a suspension the agent proposed waits for the owner's decision. The state
+is a sentence when it names a stop cause, so it wraps rather than being cut.
 
 - **The agent can be resumed** (the projection's active attempt works in this Session, no Turn runs
-  in it): the step title; "Attempt 2 · Interrupted" (or "· Result not accepted", or "· Did not
+  in it): "Implementation · Attempt 2 · Interrupted" (or "· Result not accepted", or "· Did not
   start"), where the attempt's `turn.end` names why it stopped in a few words instead of
   "Interrupted" ("Attempt 2 · Claude reached its usage limit.", "· Stopped by you.", "· Codex
   reported an error."), followed by "Limit resets at <time>." while a reported reset is
-  ahead (the conversation's outcome event says the cause in full); "You can also resume with a message." while a Composer message would continue the
-  attempt; **Resume agent** (or **Retry start**) as the primary action and **Open the Task** as a
-  quiet text action (the Specification Overview or the Task, where the reasons, the kept work and
-  Take over are). Resume agent continues the attempt the owner was shown (`expected` step and
+  ahead (the conversation's outcome event says the cause in full); "You can also resume with a
+  message." while a Composer message would continue the attempt; these lines are under row 1.
+  **Resume agent** (or **Retry start**) is the one button. Resume agent continues the attempt the owner was shown (`expected` step and
   attempt) without a message; the Composer's send in that state is labelled **Resume with a
   message** and continues the same attempt with it. A Continue that went through stays in this
   Session; one whose answer names another Session opens that Session, unless the owner left
@@ -930,10 +938,10 @@ and optional details folded away; at most one icon.
 - **One continue at a time.** While Resume agent is being sent the Composer cannot send (the
   Session feed holds it until the answer); while the Composer's own send is in flight, kept for a
   retry, or its outcome is unknown, Resume agent is disabled.
-- **The agent cannot resume** (Continue refused, before or after the click): the title "The agent
-  cannot resume", one line ("2 files changed since it stopped.", "Its session no longer exists.",
-  or the Now block's one-line reason), **Check again** and **Open the Task**, and **Blocker
-  details** folding only what the line above does not say: the changed files and how to resolve
+- **The agent cannot resume** (Continue refused, before or after the click): "Implementation · The
+  agent cannot resume", one line under it ("2 files changed since it stopped.", "Its session no
+  longer exists.", or the Now block's one-line reason), **Blocker details** under that line, and
+  **Check again** and **Switch agent…** as the actions. Blocker details folds only what the line above does not say: the changed files and how to resolve
   them ("…then resume the agent"; no repeated headline, no second icon). The details scroll inside
   a capped height (30% of the viewport), so a long file list never pushes the Composer off a short
   screen (a phone with its keyboard open, landscape). No Resume agent while a refusal is shown.
@@ -945,8 +953,12 @@ and optional details folded away; at most one icon.
   primary and a ⋯. Resume agent leads, with Switch agent… in the ⋯; while the limit that stopped
   the attempt is still exhausted, Switch agent… leads and Resume agent stays in the ⋯, disabled,
   with its reason on the item's second line ("Usage limit · 14:20"). While the agent cannot resume,
-  Check again stays a visible button beside Open the Task, and Switch agent… is the primary. The
-  dialog opens over the Session.
+  Check again stays a visible button (left of it, none when the Session no longer exists), and
+  Switch agent… is the primary. The dialog opens over the Session.
+- **A suspension the agent proposed** waits for the owner (#328): "Implementation · Suspension
+  proposed" in the `waiting` mark, "The agent proposes to suspend this step: <result>." under it,
+  **What Confirm and Reject do** folded under that, and **Reject** and the proposed Confirm
+  (**Confirm and suspend**, or its stash or discard form) as the actions, the Now block's own.
 - **The Composer while the agent cannot resume.** A message would try to resume the same attempt,
   so the Composer sends no new message then: typing stays possible (the draft is kept), Send is
   disabled, and the empty field reads "Resume is blocked — see above." instead of its usual
@@ -960,8 +972,8 @@ and optional details folded away; at most one icon.
   attempt here, the Runtime does not route it to the step), and the Composer's placeholder says so. It is not polled: the
   projection is read again when the owner comes back to the tab (below), so it gives way once the
   step ends or comes back here.
-- **View-only** (the Session's `manage` capability is off): the step title and its state with Open
-  the Task; no Resume agent, Check again or "resume with a message" line. The Session's own
+- **View-only** (the Session's `manage` capability is off): the row and its ⋯ with the two routes;
+  no Resume agent, Check again or "resume with a message" line. The Session's own
   view-only line explains why.
 - **Nothing** while the agent works or waits for the owner (the Session's own question or
   permission prompt answers it), while it is stopping, while its outcome is unknown (the Session's

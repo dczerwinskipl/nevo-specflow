@@ -19,6 +19,7 @@ import {
   agentActor,
   agentAttemptProjection,
   finishedAttemptProjection,
+  pinStoryClock,
 } from '../../tasks/execution/agent/agentAttempt.stories-support';
 import { SESSION_ID, agentOptions } from '../../tasks/execution/agent/agentStart.stories-support';
 import {
@@ -26,7 +27,10 @@ import {
   resultAttemptHistory,
   resultTask,
 } from '../../tasks/contributions/session-conversation/resultPreview.stories-support';
-import type { SessionWorkflowNoticeContext } from '../extensions/sessionWorkflowNotices';
+import type {
+  ComposerBusyReason,
+  SessionWorkflowNoticeContext,
+} from '../extensions/sessionWorkflowNotices';
 import {
   SessionWorkflowHistoryEntries,
   SessionWorkflowNotices,
@@ -39,11 +43,11 @@ import {
 
 /**
  * `SpecFlow/Workflow/Step notice`: every variant of the workflow notice above the agent Session's
- * Composer once the Session's attempt is over (workflow-execution.md "Continue from the agent's
- * Session"), each on the Composer's notice surface in the Composer's column, after the hand-off
- * record the conversation shows once nothing is left to do here (the same family: one card, the same
- * rows). Every variant is the Task's Implementation (attempt 2) of this Session; each reads its own
- * projection and history.
+ * Composer (workflow-execution.md "Continue from the agent's Session"): once the Session's attempt
+ * is over, and (`continue-*`) while it is open here and its agent stopped. Each is on the Composer's
+ * notice surface in the Composer's column, after the hand-off record the conversation shows once
+ * nothing is left to do here (the same family: one card, the same rows). Every variant is the
+ * Task's Implementation (attempt 2) of this Session; each reads its own projection and history.
  */
 
 type HistoryItem = WorkflowHistory['items'][number];
@@ -259,6 +263,11 @@ interface Variant {
   readonly canManage?: boolean;
   /** `record`: the hand-off record in the conversation (nothing left to do here). */
   readonly place?: 'notice' | 'record';
+  /** The Composer's state beside a Continue notice (an open attempt whose agent stopped here). */
+  readonly composer?: {
+    readonly messageContinuesAttempt?: boolean;
+    readonly busy?: ComposerBusyReason;
+  };
 }
 
 const committed = historyOf(implementationDone('committed'));
@@ -366,6 +375,78 @@ const variants: readonly Variant[] = [
     history: resultAttemptHistory(),
     canManage: false,
   },
+  // The Continue notice: the attempt is still open here and its agent stopped.
+  {
+    id: 'continue-stopped',
+    name: 'Agent stopped: Resume agent, or a message',
+    projection: agentAttemptProjection('stopped'),
+    history: committed,
+    composer: { messageContinuesAttempt: true },
+  },
+  {
+    id: 'continue-limit',
+    name: 'Agent stopped at the provider’s usage limit',
+    projection: agentAttemptProjection('stopped-limit'),
+    history: committed,
+    composer: { messageContinuesAttempt: true },
+  },
+  {
+    id: 'continue-composer-waiting',
+    name: 'Agent stopped: Resume waits for the Composer’s kept message',
+    projection: agentAttemptProjection('stopped'),
+    history: committed,
+    composer: { messageContinuesAttempt: true, busy: 'pending-message' },
+  },
+  {
+    id: 'continue-missing',
+    name: 'Agent never started: Retry start',
+    projection: agentAttemptProjection('session-missing'),
+    history: committed,
+  },
+  {
+    id: 'continue-result-refused',
+    name: 'Agent stopped: its result was not accepted',
+    projection: agentAttemptProjection('refused'),
+    history: committed,
+    composer: { messageContinuesAttempt: true },
+  },
+  {
+    id: 'continue-resume-refused',
+    name: 'Provider refused to resume: Switch agent… leads',
+    projection: agentAttemptProjection('resume-refused'),
+    history: committed,
+  },
+  {
+    id: 'continue-resume-refused-no-switch',
+    name: 'Provider refused to resume, Switch agent… cannot run: Resume agent leads',
+    projection: agentAttemptProjection('resume-refused-no-switch'),
+    history: committed,
+  },
+  {
+    id: 'continue-blocked',
+    name: 'The agent cannot resume: files changed since it stopped',
+    projection: agentAttemptProjection('continue-refused'),
+    history: committed,
+  },
+  {
+    id: 'continue-session-gone',
+    name: 'The agent cannot resume: its session no longer exists',
+    projection: agentAttemptProjection('session-gone'),
+    history: committed,
+  },
+  {
+    id: 'continue-suspension',
+    name: 'The agent proposes to suspend the step',
+    projection: agentAttemptProjection('suspension-held'),
+    history: committed,
+  },
+  {
+    id: 'continue-viewer',
+    name: 'Agent stopped, as a viewer',
+    projection: agentAttemptProjection('stopped'),
+    history: committed,
+    canManage: false,
+  },
 ];
 
 /** One variant: its own query cache and services (each reads the same Task's projection). */
@@ -411,8 +492,9 @@ function VariantFrame({ variant }: { readonly variant: Variant }) {
       },
     ],
     refreshAttempts: () => undefined,
-    messageContinuesAttempt: false,
-    composerBusy: false,
+    messageContinuesAttempt: variant.composer?.messageContinuesAttempt ?? false,
+    composerBusy: variant.composer?.busy !== undefined,
+    ...(variant.composer?.busy ? { composerBusyReason: variant.composer.busy } : {}),
     canManage: variant.canManage ?? true,
     holdComposer: () => () => undefined,
     blockComposer: () => () => undefined,
@@ -461,6 +543,8 @@ const meta = {
   component: Gallery,
   render: (_args: StoryArgs) => <Gallery />,
   parameters: { layout: 'fullscreen' },
+  // The usage limit's reset reads the same in every run.
+  beforeEach: pinStoryClock,
   decorators: [
     (Story, { args }) => (
       <Environment locale={args.locale}>

@@ -379,7 +379,8 @@ RESULT                        Copy    the original output, verbatim, no gutter
   Composer while there is something to do here, else flat in the conversation at the end of the
   Turn that finished the attempt ([Continue from the agent's Session](workflow-execution.md#continue-from-the-agents-session)):
   **Resume agent** (or **Retry start**) when this Session's attempt stopped, why the agent cannot
-  resume (with Check again, **Switch agent…** and the details folded away), or, once the attempt is over, its
+  resume (with Check again, **Switch agent…** and the details folded away), both on the hand-off
+  record's row family, or, once the attempt is over, its
   outcome, the next step (its name opens the step's preview in the existing secondary tabs) and
   **Run agent**; in the conversation, each attempt's hand-off record (up to three rows: what
   happened, with Open the Specification and Open the Task in its ⋯; the commit with **View

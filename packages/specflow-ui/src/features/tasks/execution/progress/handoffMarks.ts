@@ -12,9 +12,10 @@ export type HandoffTone = 'done' | 'blocking' | 'waiting';
 /**
  * The marks of an attempt's hand-off record in the Session conversation: the tones above, plus
  * `ended` (the attempt ended without a result) and `continues` (the attempt did not end: it goes on
- * in another Session).
+ * in another Session). The step notice above the Composer adds `stopped`: the attempt is open and
+ * its agent stopped, waiting for the owner to resume it.
  */
-export type HandoffMark = HandoffTone | 'ended' | 'continues';
+export type HandoffMark = HandoffTone | 'ended' | 'continues' | 'stopped';
 
 export const HANDOFF_MARKS: Record<
   HandoffMark,
@@ -27,4 +28,6 @@ export const HANDOFF_MARKS: Record<
   ended: { name: CircleMinus, className: 'text-content-muted' },
   // Not over: the work moves on elsewhere, said in the info tone, never as ended.
   continues: { name: CircleArrowRight, className: 'text-status-info' },
+  // The Now block's mark for the same stopped attempt, so both places read alike.
+  stopped: { name: 'circle-pause', className: 'text-status-attention' },
 };

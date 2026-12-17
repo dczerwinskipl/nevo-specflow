@@ -1160,7 +1160,12 @@ export const Default: Story = {
     await expect(notice).toHaveTextContent('Próba 2 · Przerwana');
     await expect(notice).toHaveTextContent('Możesz też wznowić wiadomością.');
     await expect(within(notice).getByRole('button', { name: 'Wznów agenta' })).toBeEnabled();
-    await expect(within(notice).getByRole('button', { name: 'Otwórz zadanie' })).toBeVisible();
+    // The ways to the subject are in the summary row's ⋯, after Switch agent….
+    await expect(await recordMenu(notice)).toEqual([
+      'Zmień agenta…',
+      'Otwórz specyfikację',
+      'Otwórz zadanie',
+    ]);
   },
 };
 
@@ -1209,7 +1214,6 @@ export const ContinueRefused: Story = {
     await expect(notice).toHaveTextContent('Od zatrzymania zmieniły się 2 pliki.');
     await expect(within(notice).queryByRole('button', { name: 'Wznów agenta' })).toBeNull();
     await expect(within(notice).getByRole('button', { name: 'Sprawdź ponownie' })).toBeVisible();
-    await expect(within(notice).getByRole('button', { name: 'Otwórz zadanie' })).toBeVisible();
     await expect(within(notice).getByRole('button', { name: 'Szczegóły blokady' })).toBeVisible();
     // A message would try to resume the agent too: the Composer says why it does not send one.
     await expect(

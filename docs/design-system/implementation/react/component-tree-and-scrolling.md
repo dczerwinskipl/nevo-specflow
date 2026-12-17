@@ -201,8 +201,12 @@ remembered and opens at the top.
   the last registration wins.
 - **Screens that restore their own position** (a reading position, an editor anchor, an entry-based
   history position) opt the container out, so it is never restored twice. A screen that restores it
-  only on some mounts registers with `{ restore: false }` on those mounts: the workspace still
-  records the offset.
+  only on some mounts (a list brought to a focused entry, a file opened at a line) registers with
+  `{ restore: false }` or opts out on those mounts.
+- **Once per id.** Only the first registration of an id with ready content in a panel mount
+  restores; a later one under the same id (another view of the screen, such as source versus
+  rendered, or a re-registration) opens where it is and only records. One view's offset never jumps
+  into another.
 - **Readiness.** The restore follows the content: it is applied as soon as the registered container
   can hold the offset, watching the container and its children grow (`ResizeObserver`). Content that
   arrives in pieces declares `ready: false` (`scrollMemoryReady` on `ScrollArea` and
@@ -211,5 +215,6 @@ remembered and opens at the top.
 - **Coverage.** Stories of Secondary screens call `expectScrollMemoryCoverage(panel)` from
   `@nevo/ui/testing` once the screen shows overflowing content (`secondaryScrollMemoryPanel()` finds
   the panel): every vertical scroller with overflowing content must be registered or opted out. This
-  test-only scan is the prevention for a forgotten registration.
+  test-only scan is the prevention for a forgotten registration; ESLint keeps `@nevo/ui/testing` out
+  of production code.
   `SecondaryScrollMemory.contract.stories.tsx` is the reference.

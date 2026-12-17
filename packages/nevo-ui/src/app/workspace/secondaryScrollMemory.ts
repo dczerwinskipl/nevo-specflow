@@ -111,8 +111,10 @@ export function createSecondaryScrollRegistry(
   key: string,
 ): SecondaryScrollRegistry {
   const entries = new Map<string, Entry>();
-  // Ids whose restore is over in this panel mount (applied, given up): a registration again (new
-  // readiness) only records.
+  // Ids whose restore is decided in this panel mount: the first registration of an id with ready
+  // content restores (or finds nothing to restore, or leaves it to the screen); every later one
+  // (another view under the same id, a re-registration) only records, so an offset left by one
+  // view never jumps into the next.
   const settled = new Set<string>();
   let cancelled = false;
 
@@ -121,10 +123,7 @@ export function createSecondaryScrollRegistry(
     let resizeObserver: ResizeObserver | undefined;
     let mutationObserver: MutationObserver | undefined;
     // The safety net (see `RESTORE_TIMEOUT_MS`); cleared as soon as the restore ends otherwise.
-    const timeout = setTimeout(() => {
-      settled.add(entry.id);
-      finish();
-    }, RESTORE_TIMEOUT_MS);
+    const timeout = setTimeout(() => finish(), RESTORE_TIMEOUT_MS);
 
     const finish = () => {
       entry.pending = undefined;
@@ -141,7 +140,6 @@ export function createSecondaryScrollRegistry(
       // The content can hold the offset: put it back.
       if (element.scrollHeight - element.clientHeight >= top - 0.5) {
         element.scrollTop = top;
-        settled.add(entry.id);
         finish();
       }
     };
@@ -206,7 +204,12 @@ export function createSecondaryScrollRegistry(
       element.addEventListener('scroll', onScroll, { passive: true });
 
       const wanted = memory.recall(key, id);
-      if (restore && wanted !== undefined && !cancelled && !settled.has(id)) {
+      const first = !settled.has(id);
+      if (ready) {
+        settled.add(id);
+      }
+
+      if (restore && first && wanted !== undefined && !cancelled) {
         if (ready) {
           restoreInto(entry, wanted);
         } else {

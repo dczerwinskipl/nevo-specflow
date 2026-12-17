@@ -673,9 +673,14 @@ function Work({ data }: { data: Data }) {
 
     return saved?.armed ? saved : undefined;
   });
-  // The workspace remembers the Work list (the tab shown again), except on the mount that restores
-  // its reading position itself (Back from a Work's detail, above): two restores would fight.
-  useWorkspaceScrollMemory(viewport, 'work', { restore: reading === undefined });
+  // The Work the tab was (re)shown for, as it was at mount: `clearFocus` drops it at once.
+  const [focusAtMount] = useState(() => focus);
+  // The workspace remembers the Work list (the tab shown again), except on a mount that places the
+  // list itself: Back from a Work's detail (`reading`) or a Work brought to the top (`focus`,
+  // `showAtTop` above). Two restores would fight.
+  useWorkspaceScrollMemory(viewport, 'work', {
+    restore: reading === undefined && !focusAtMount,
+  });
   useEffect(() => {
     if (!reading || focus || !tailLoaded || !scrollReady) {
       return undefined;

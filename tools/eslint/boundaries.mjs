@@ -26,13 +26,27 @@ export const figmaCaptureBoundaries = [
   ]),
 ];
 
+const nevoUiProductPattern = {
+  regex: '^@nevo/specflow(?:-|/|$)',
+  message: 'Reusable Nevo UI must not depend on any SpecFlow product package.',
+};
+const nevoUiTestSources = [
+  'src/**/*.{test,stories}.{ts,tsx}',
+  'src/**/*.stories-support.{ts,tsx}',
+  'src/**/*.test-support.{ts,tsx}',
+];
+
 export const nevoUiBoundaries = [
   restrict([
+    nevoUiProductPattern,
     {
-      regex: '^@nevo/specflow(?:-|/|$)',
-      message: 'Reusable Nevo UI must not depend on any SpecFlow product package.',
+      // `src/testing` (`@nevo/ui/testing`): test-only helpers such as the scroll memory coverage
+      // scan. Only tests, stories and the helpers themselves import it.
+      regex: String.raw`^(?:\.{1,2}/)+(?:.*/)?testing(?:/|$)`,
+      message: 'src/testing holds test-only helpers; production code must not import it.',
     },
   ]),
+  restrict([nevoUiProductPattern], [...nevoUiTestSources, 'src/testing/**/*.{ts,tsx}']),
 ];
 
 const neutralFoundationPattern = {

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useRef, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AppShell } from '../shell/AppShell';
@@ -269,9 +270,17 @@ describe('root tabs: scroll memory', () => {
     );
   }
 
-  function Scroller({ id, ready }: { id: string | undefined; ready?: boolean }) {
+  function Scroller({
+    id,
+    ready,
+    restore,
+  }: {
+    id: string | undefined;
+    ready?: boolean;
+    restore?: boolean;
+  }) {
     const ref = useRef<HTMLDivElement>(null);
-    useWorkspaceScrollMemory(ref, id, { ready });
+    useWorkspaceScrollMemory(ref, id, { ready, restore });
 
     return <div ref={ref} data-testid={id ?? 'unregistered'} style={{ overflowY: 'auto' }} />;
   }
@@ -493,6 +502,37 @@ describe('root tabs: scroll memory', () => {
     last!.scrollTop = 70;
     fireEvent.scroll(last!);
     expect(recalled(memory, 'list')).toBe(70);
+  });
+
+  it('another view under the same id in the same panel mount opens at the top', () => {
+    const memory = createSecondaryScrollMemory();
+    // A file shown as source, then rendered: two views, one id.
+    const view = render(shown(memory, <Scroller key="source" id="file" />));
+    scrollTo('file', 300);
+
+    view.rerender(shown(memory, <Scroller key="rendered" id="file" />));
+    expect(top('file')).toBe(0);
+  });
+
+  it('a registration with restore off records but never restores', () => {
+    const memory = createSecondaryScrollMemory();
+    const first = render(shown(memory, <Scroller id="list" />));
+    scrollTo('list', 300);
+    first.unmount();
+
+    // The screen restores this mount itself.
+    render(shown(memory, <Scroller id="list" restore={false} />));
+    expect(top('list')).toBe(0);
+    scrollTo('list', 120);
+    expect(recalled(memory, 'list')).toBe(120);
+  });
+
+  it('a container outside the panel (a portal) is not registered', () => {
+    const memory = createSecondaryScrollMemory();
+    render(shown(memory, createPortal(<Scroller id="dialog" />, document.body)));
+    scrollTo('dialog', 90);
+    expect(screen.getByTestId('dialog').hasAttribute('data-scroll-memory')).toBe(false);
+    expect(recalled(memory, 'dialog')).toBeUndefined();
   });
 
   it('is inert without a provider', () => {

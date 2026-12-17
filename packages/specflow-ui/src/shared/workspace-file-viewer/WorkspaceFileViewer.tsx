@@ -661,7 +661,9 @@ export function WorkspaceFileViewer({
         </ScrollArea>
       ) : (
         <ScrollArea
-          scrollMemoryId="file"
+          // Opened at a line, the code reveals that line itself on every mount (`codeSetup`), so
+          // the workspace does not restore it as well.
+          scrollMemoryId={line === undefined ? 'file' : false}
           className={cn('min-h-0 min-w-0 flex-1 overflow-hidden', codeSurfaceClassName)}
           direction={wrapLines ? 'vertical' : 'both'}
           startEdge="hidden"

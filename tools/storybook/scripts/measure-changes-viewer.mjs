@@ -127,8 +127,13 @@ async function serve(root) {
   return { url: `http://127.0.0.1:${server.address().port}`, close: () => server.close() };
 }
 
-/** Records every long task of the page, from its start. */
+/**
+ * Records every long task of the page, from its start. Turns off Storybook's highlight helper,
+ * which reads the computed style of every element of the page after each DOM change of the story:
+ * with thousands of cards it costs more than the viewer itself.
+ */
 function observeLongTasks() {
+  globalThis.__STORYBOOK_HIGHLIGHT_INITIALIZED = true;
   window.__longTasks = [];
   new PerformanceObserver((list) => {
     for (const entry of list.getEntries()) {
@@ -255,8 +260,24 @@ function scrollToEnd(budgetMs) {
   })();
 }
 
+/**
+ * Presses the viewer's Expand all or Collapse all. Found by its name in the page rather than by a
+ * Playwright role locator, whose accessible-name pass over thousands of headers is a long task of
+ * its own.
+ */
 async function toggleAll(page, name) {
-  await page.getByRole('button', { name, exact: true }).first().click();
+  const pressed = await page.evaluate((wanted) => {
+    const button = [...document.querySelectorAll('[data-changes-viewer] button')].find(
+      (candidate) =>
+        (candidate.getAttribute('aria-label') ?? candidate.textContent?.trim()) === wanted,
+    );
+    button?.click();
+
+    return button !== undefined;
+  }, name);
+  if (!pressed) {
+    throw new Error(`No ${name} button in the viewer`);
+  }
 }
 
 async function runOnce(browser, base, files, delayMs, scrollBudgetMs) {
@@ -273,9 +294,7 @@ async function runOnce(browser, base, files, delayMs, scrollBudgetMs) {
     timeout: 5 * 60_000,
   });
   // The commit opens with its first card expanded (or all, when small): start from none.
-  if (await page.getByRole('button', { name: 'Collapse all', exact: true }).count()) {
-    await toggleAll(page, 'Collapse all');
-  }
+  await toggleAll(page, 'Collapse all');
 
   await quiet(page);
 

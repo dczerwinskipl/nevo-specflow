@@ -1136,14 +1136,14 @@ describe('after this Session’s attempt ended', () => {
     // The work commit of the attempt, from its history.
     expect(await within(screenOf).findByText('Work committed · 3f9c2a1')).toBeTruthy();
     expect(within(screenOf).getByText('token-exchange.ts')).toBeTruthy();
-    expect(within(screenOf).queryByRole('button', { name: 'token-exchange.ts' })).toBeNull();
+    expect(within(screenOf).queryByRole('button', { name: /^token-exchange\.ts/ })).toBeNull();
     expect(within(screenOf).getByText('Confirming moves to Review.')).toBeTruthy();
     expect(screenOf.querySelector('[data-result-reject-leads]')?.textContent).toBe(
       'Rejecting returns Implementation to ready to start, with your feedback as its hand-off.',
     );
     expect(within(screenOf).getByRole('button', { name: /View feedback|feedback/i })).toBeTruthy();
     // The Task's registered document opens over the preview, as from the Task's Now block.
-    fireEvent.click(await within(screenOf).findByRole('button', { name: 'backend.md' }));
+    fireEvent.click(await within(screenOf).findByRole('button', { name: /^backend\.md/ }));
     await waitFor(() => expect(document.querySelector('[data-result-preview]')).toBeNull());
   });
 

@@ -7,6 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ComponentProps,
   type KeyboardEvent,
 } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -414,19 +415,23 @@ export function JumpToFileSheet({
 }
 
 /**
- * The phone's trigger of the changed files (changes-viewer.md, "On a phone"): "6 files" between the
- * list icon and a chevron, drawn as the Documents switcher is (a small ghost button), in the
- * stacked header and again in the floating navigation row.
+ * The trigger of Jump to file (changes-viewer.md, "Jump to file"): "6 files" between the list icon
+ * and a chevron, drawn as the Documents switcher is (a small ghost button): in a pane's toolbar,
+ * and on a phone in the stacked header and again in the floating navigation row. Other button
+ * props (a popover trigger's) pass through.
  */
 export function FilesPill({
   fileCount,
   expanded,
   onOpen,
-}: {
+  onClick,
+  ...props
+}: Omit<ComponentProps<typeof Button>, 'children'> & {
   /** `undefined` while the manifest loads: the pill is disabled and reads "Files". */
   readonly fileCount: number | undefined;
   readonly expanded: boolean;
-  readonly onOpen: () => void;
+  /** Absent where a popover trigger opens it (its `onClick`). */
+  readonly onOpen?: () => void;
 }) {
   const { t } = useTranslation();
 
@@ -446,8 +451,12 @@ export function FilesPill({
           ? t('git.changes.files')
           : t('git.changes.filesPillLabel', { count: fileCount })
       }
-      onClick={onOpen}
       data-changes-files-pill=""
+      {...props}
+      onClick={(event) => {
+        onClick?.(event);
+        onOpen?.();
+      }}
     >
       {fileCount === undefined
         ? t('git.changes.files')
@@ -470,8 +479,9 @@ export interface JumpToFileProps {
 
 /**
  * Jump to file in the viewer's own toolbar, in a pane (changes-viewer.md, "Jump to file"): the
- * commit's files grouped by folder, the records last, with a search from nine files on; a popover
- * from 640 px, the bottom sheet below or on a coarse pointer.
+ * files pill opens the commit's files grouped by folder, the records last, with a search from nine
+ * files on; a popover from 640 px (its end on the pill's), the bottom sheet below or on a coarse
+ * pointer.
  */
 export function JumpToFile({ files, currentFile, sheet, viewerWidth, onChoose }: JumpToFileProps) {
   const { t } = useTranslation();
@@ -488,20 +498,20 @@ export function JumpToFile({ files, currentFile, sheet, viewerWidth, onChoose }:
 
   const popoverWidth = useMemo(() => Math.max(360, Math.min(720, viewerWidth - 24)), [viewerWidth]);
   const fileCount = files?.totals.files ?? 0;
+  // The popover stays over the viewer: anchored at the pill's end, it shifts to stay inside it.
+  const [triggerElement, setTriggerElement] = useState<HTMLButtonElement | null>(null);
+  const viewer = triggerElement?.closest<HTMLElement>('[data-changes-viewer]') ?? undefined;
 
+  // The files pill, as on a phone; its tooltip names the keyboard moves between files.
   const trigger = (
-    <Button
-      variant="secondary"
-      size="sm"
-      leadingIcon="list"
-      trailingIcon="chevron-down"
-      disabled={!files}
+    <FilesPill
+      ref={setTriggerElement}
+      fileCount={files?.totals.files}
+      expanded={open}
       title={t('git.changes.jumpToFileHint')}
-      onClick={sheet ? () => setOpen(true) : undefined}
+      onOpen={sheet ? () => setOpen(true) : undefined}
       data-changes-jump=""
-    >
-      {t('git.changes.jumpToFile')}
-    </Button>
+    />
   );
 
   if (sheet) {
@@ -525,7 +535,8 @@ export function JumpToFile({ files, currentFile, sheet, viewerWidth, onChoose }:
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
       <PopoverContent
-        align="start"
+        align="end"
+        collisionBoundary={viewer}
         aria-label={t('git.changes.jumpToFile')}
         className="flex max-h-[60vh] w-[var(--changes-jump-width)] max-w-[calc(100vw-1.5rem)] flex-col p-0"
         style={{ ['--changes-jump-width' as string]: `${popoverWidth}px` }}

@@ -63,7 +63,7 @@ export const ProgramCs: Story = {
     const root = await viewer(canvasElement);
     const view = within(root);
     await expect(view.getAllByText('Implementation · attempt 2').length).toBeGreaterThan(0);
-    await expect(view.getAllByText('5 files changed').length).toBeGreaterThan(0);
+    await expect(view.getByRole('button', { name: '5 files, jump to file' })).toBeVisible();
     await waitFor(() => expect(root.querySelectorAll('.diff-line').length).toBeGreaterThan(0));
     await expect(headers(root)).toEqual([true, true, true]);
     await expect(
@@ -84,7 +84,7 @@ export const LargeCommit: Story = {
     const root = await viewer(canvasElement);
     const view = within(root);
     await expect(headers(root).filter(Boolean)).toHaveLength(1);
-    await userEvent.click(view.getByRole('button', { name: 'Jump to file' }));
+    await userEvent.click(view.getByRole('button', { name: '140 files, jump to file' }));
     const picker = within(await within(document.body).findByRole('dialog'));
     await userEvent.type(picker.getByRole('searchbox'), 'Orders.Api/Program');
     await userEvent.click(await picker.findByRole('button', { name: /Program\.cs/ }));

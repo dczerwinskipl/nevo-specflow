@@ -1,8 +1,14 @@
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Columns2, ListChevronsDownUp, ListChevronsUpDown } from 'lucide-react';
+import { Columns2, Copy, ListChevronsDownUp, ListChevronsUpDown } from 'lucide-react';
+import type { CommitChanges } from '@nevo/specflow-contracts/documents';
 import {
+  Icon,
   IconButton,
+  MenuItem,
+  MenuSeparator,
+  OverflowMenu,
+  Skeleton,
   Tooltip,
   TooltipContent,
   TooltipProvider,
@@ -10,14 +16,25 @@ import {
   cn,
   type IconGlyph,
 } from '@nevo/ui';
+import { copyText } from '../../../../shared/clipboard/copyText';
+import { shortSha, type ChangesIdentity } from '../identity/identity';
+import { Counts } from '../list/fileParts';
 import { useElementWidth } from '../useElementSize';
 import { CHANGES_TOOLBAR_HEIGHT, useScrolledUnder } from './toolbarFrame';
 
-/** The toolbar's inline padding and the gap between the identity and the actions, in px. */
-const ROW_CHROME = 32 + 16;
-
-/** The identity's row classes, in a row of its own and inside the toolbar. */
+/** The identity's row classes, in a row of its own (a phone, a commit-level state). */
 const FACTS_ROW = 'flex min-w-0 items-center gap-x-3 gap-y-0.5 text-body-sm text-content-secondary';
+
+/** The toolbar's inline padding (16 px each side), in px. */
+const TOOLBAR_PADDING = 32;
+/** The gap between the title and the controls, and between the controls' parts, in px. */
+const TITLE_GAP = 16;
+const PART_GAP = 4;
+/**
+ * The title's least width before the diff actions leave the row for ⋯ (about 15 characters): a
+ * longer title truncates in the row first.
+ */
+const TITLE_MIN = 120;
 
 /**
  * One icon action, drawn as the Documents screen draws its tool buttons (Contents, Guidance, Edit):
@@ -77,7 +94,7 @@ export interface ChangesToolbarActionsProps {
   readonly onFullWidth: () => void;
 }
 
-/** The diff-wide actions after Jump to file: Split, Wrap, Collapse all, Full width. */
+/** The diff-wide actions: Split (where offered), Wrap and Collapse all / Expand all. */
 export function ChangesToolbarActions({
   splitOffered,
   split,
@@ -86,9 +103,6 @@ export function ChangesToolbarActions({
   onWrap,
   anyExpanded,
   onToggleAll,
-  fullWidthOffered,
-  fullWidth,
-  onFullWidth,
 }: ChangesToolbarActionsProps) {
   const { t } = useTranslation();
   const toggleAllLabel = anyExpanded ? t('git.changes.collapseAll') : t('git.changes.expandAll');
@@ -116,101 +130,231 @@ export function ChangesToolbarActions({
         disabled={!onToggleAll}
         onPress={onToggleAll}
       />
-      {fullWidthOffered ? (
-        <ToolbarIconAction
-          icon="fullscreen"
-          label={t('git.changes.fullWidth')}
-          pressed={fullWidth}
-          onPress={onFullWidth}
-        />
-      ) : null}
     </span>
   );
 }
 
 /**
- * The identity and the sticky toolbar (changes-viewer.md, "Identity and toolbar"): in a wide
- * pane the identity's facts and the actions share ONE sticky toolbar row; only when they do not fit
- * on one line does the identity take a row of its own above the toolbar, which then scrolls away.
- * A phone has no toolbar in the list: its controls are in the screen's header and floating row
- * (`StackedControls`), and the identity is the list's first row.
+ * The identity in a row of its own (changes-viewer.md, "Identity and toolbar"): on a phone, where
+ * the controls are in the screen's header and floating row (`StackedControls`), and in a
+ * commit-level state, which has no toolbar. Here the copyable sha stays in view.
  */
-export function ChangesHead({
-  facts,
-  jump = null,
-  actions = null,
-  width,
-  toolbar = true,
+export function ChangesHead({ facts }: { readonly facts: ReactNode }) {
+  return (
+    // The body's inset and top padding of the sibling screens (`AppWorkspaceBody` md: 16 px).
+    <div className={cn(FACTS_ROW, 'flex-wrap px-4 pt-4')} data-changes-identity="">
+      {facts}
+    </div>
+  );
+}
+
+/** A toggle in ⋯: its state as a check, spoken as checked. */
+function MenuToggle({
+  icon,
+  label,
+  checked,
+  onSelect,
 }: {
-  /** The identity's facts (rendered twice: once hidden to measure their one-line width). */
-  readonly facts: ReactNode;
-  readonly jump?: ReactNode;
-  readonly actions?: ReactNode;
-  /** The viewer's width. */
+  readonly icon: IconGlyph;
+  readonly label: string;
+  readonly checked: boolean;
+  readonly onSelect: () => void;
+}) {
+  return (
+    <MenuItem
+      role="menuitemcheckbox"
+      aria-checked={checked}
+      leadingIcon={icon}
+      shortcut={checked ? <Icon name="check" size="sm" aria-hidden="true" /> : null}
+      onSelect={onSelect}
+    >
+      {label}
+    </MenuItem>
+  );
+}
+
+/**
+ * The pane's one compact toolbar row (changes-viewer.md, "Identity and toolbar"), sticky at the
+ * viewer's top: the attempt on the left (it truncates); on the right the files pill (Jump to file),
+ * the commit's `+N −M`, a separator, the diff actions, Full width where the workspace splits and ⋯
+ * with Copy commit id. The sha itself is not repeated: the tab names the commit, and ⋯ names it
+ * over its items. When the viewer is too narrow for the diff actions beside a readable title, they
+ * move into ⋯: the row never wraps.
+ */
+export function ChangesToolbar({
+  identity,
+  sha,
+  totals,
+  jump,
+  actions,
+  width,
+}: {
+  readonly identity: ChangesIdentity;
+  readonly sha: string;
+  /** `undefined` while the manifest loads: the counts are a skeleton. */
+  readonly totals: CommitChanges['totals'] | undefined;
+  /** The files pill with its picker (`JumpToFile`). */
+  readonly jump: ReactNode;
+  readonly actions: ChangesToolbarActionsProps;
+  /** The viewer's width: what the row has to fit in. */
   readonly width: number;
-  /** False on a phone and in a commit-level state: the identity alone, no toolbar. */
-  readonly toolbar?: boolean;
 }) {
   const { t } = useTranslation();
-  const [measured, setMeasured] = useState<HTMLElement | null>(null);
-  const [actionsElement, setActionsElement] = useState<HTMLElement | null>(null);
   const [toolbarElement, setToolbarElement] = useState<HTMLElement | null>(null);
   const [below, setBelow] = useState<HTMLElement | null>(null);
+  const [filesElement, setFilesElement] = useState<HTMLElement | null>(null);
+  const [tailElement, setTailElement] = useState<HTMLElement | null>(null);
+  const [measuredActions, setMeasuredActions] = useState<HTMLElement | null>(null);
   const scrolledUnder = useScrolledUnder(toolbarElement, below);
-  const factsWidth = useElementWidth(measured);
-  const actionsWidth = useElementWidth(actionsElement);
-  const oneRow =
-    toolbar && width > 0 && factsWidth > 0 && factsWidth + actionsWidth + ROW_CHROME <= width;
+  const filesWidth = useElementWidth(filesElement);
+  const tailWidth = useElementWidth(tailElement);
+  const actionsWidth = useElementWidth(measuredActions);
+  const title = t('git.changes.attemptTitle', { step: identity.step, attempt: identity.attempt });
+  // The diff actions stay in the row while the title keeps its least width beside everything else.
+  const actionsInline =
+    width <= 0 ||
+    filesWidth +
+      tailWidth +
+      actionsWidth +
+      3 * PART_GAP +
+      TITLE_GAP +
+      TOOLBAR_PADDING +
+      TITLE_MIN <=
+      width;
+  const toggleAllLabel = actions.anyExpanded
+    ? t('git.changes.collapseAll')
+    : t('git.changes.expandAll');
+  const separator = (
+    <span aria-hidden="true" className="mx-1 h-4 w-px shrink-0 bg-border-default" />
+  );
+  const inlineActions = (
+    <>
+      {separator}
+      <ChangesToolbarActions {...actions} />
+    </>
+  );
 
   return (
     <>
-      {/* The facts' one-line width, whatever the layout shows. */}
-      <div aria-hidden="true" inert className="invisible absolute top-0 left-0 h-0 overflow-hidden">
-        <div ref={setMeasured} className={cn(FACTS_ROW, 'w-max whitespace-nowrap')}>
-          {facts}
+      <div
+        ref={setToolbarElement}
+        className={cn(
+          'sticky top-0 z-10 flex min-w-0 items-center px-4',
+          // Part of the surface until content scrolls under it; then the bar a docked bar is
+          // (opaque, the surface's material) with the scroll edge's shadow below it.
+          scrolledUnder && 'workspace-docked-bar',
+        )}
+        style={{ height: CHANGES_TOOLBAR_HEIGHT, gap: TITLE_GAP }}
+        role="toolbar"
+        aria-label={t('git.changes.toolbar')}
+        data-changes-toolbar=""
+        data-changes-actions={actionsInline ? 'inline' : 'menu'}
+        data-scrolled-under={scrolledUnder ? 'true' : undefined}
+      >
+        <span
+          aria-hidden="true"
+          className={cn(
+            'pointer-events-none absolute inset-x-0 top-full h-5 bg-linear-to-b from-scroll-edge-indicator to-transparent opacity-0 transition-opacity',
+            scrolledUnder && 'opacity-100',
+          )}
+        />
+        {/* The diff actions' width, whether the row shows them or ⋯ holds them. */}
+        <span
+          aria-hidden="true"
+          inert
+          className="invisible absolute top-0 left-0 h-0 overflow-hidden"
+        >
+          <span ref={setMeasuredActions} className="flex w-max items-center">
+            {inlineActions}
+          </span>
+        </span>
+        <div
+          className="flex min-w-0 flex-1 items-center gap-2 text-body-sm text-content-secondary"
+          data-changes-identity=""
+        >
+          <span className="min-w-0 truncate text-label-md text-content-primary" title={title}>
+            {title}
+          </span>
+          {identity.workInProgress ? (
+            <span
+              className="inline-flex shrink-0 text-status-attention"
+              title={t('git.changes.workInProgress')}
+            >
+              <Icon name="triangle-alert" size="sm" aria-hidden="true" />
+              <span className="sr-only">{t('git.changes.workInProgress')}</span>
+            </span>
+          ) : null}
+          {identity.subject ? (
+            <span className="min-w-0 shrink-[2] truncate" title={identity.subject}>
+              {t('git.changes.subject', { title: identity.subject })}
+            </span>
+          ) : null}
+        </div>
+        <div className="flex shrink-0 items-center" style={{ gap: PART_GAP }}>
+          <span
+            ref={setFilesElement}
+            className="flex items-center gap-2 text-body-sm"
+            data-changes-files=""
+          >
+            {jump}
+            {totals ? (
+              totals.additions + totals.deletions > 0 ? (
+                <Counts additions={totals.additions} deletions={totals.deletions} />
+              ) : null
+            ) : (
+              <Skeleton className="h-3 w-14" />
+            )}
+          </span>
+          {actionsInline ? inlineActions : null}
+          <span ref={setTailElement} className="flex items-center gap-0.5">
+            {actions.fullWidthOffered ? (
+              <ToolbarIconAction
+                icon="fullscreen"
+                label={t('git.changes.fullWidth')}
+                pressed={actions.fullWidth}
+                onPress={actions.onFullWidth}
+              />
+            ) : null}
+            <OverflowMenu
+              size="sm"
+              label={`${title} · ${shortSha(sha)}`}
+              triggerLabel={t('common.moreActions')}
+              title={t('common.moreActions')}
+            >
+              {actionsInline ? null : (
+                <>
+                  {actions.splitOffered ? (
+                    <MenuToggle
+                      icon={Columns2}
+                      label={t('git.changes.splitView')}
+                      checked={actions.split}
+                      onSelect={actions.onSplit}
+                    />
+                  ) : null}
+                  <MenuToggle
+                    icon="wrap"
+                    label={t('git.changes.wrapLines')}
+                    checked={actions.wrap}
+                    onSelect={actions.onWrap}
+                  />
+                  <MenuItem
+                    leadingIcon={actions.anyExpanded ? ListChevronsDownUp : ListChevronsUpDown}
+                    disabled={!actions.onToggleAll}
+                    onSelect={actions.onToggleAll}
+                  >
+                    {toggleAllLabel}
+                  </MenuItem>
+                  <MenuSeparator />
+                </>
+              )}
+              <MenuItem leadingIcon={Copy} onSelect={() => void copyText(sha)}>
+                {t('git.changes.copySha')}
+              </MenuItem>
+            </OverflowMenu>
+          </span>
         </div>
       </div>
-      {oneRow ? null : (
-        // The body's inset and top padding of the sibling screens (`AppWorkspaceBody` md: 16 px);
-        // the toolbar's own 6 px around its controls follow it.
-        <div className={cn(FACTS_ROW, 'flex-wrap px-4 pt-4')} data-changes-identity="">
-          {facts}
-        </div>
-      )}
-      {toolbar ? (
-        <div
-          ref={setToolbarElement}
-          className={cn(
-            'sticky top-0 z-10 flex min-w-0 items-center gap-4 px-4',
-            // Part of the surface until content scrolls under it; then the bar a docked bar is
-            // (opaque, the surface's material) with the scroll edge's shadow below it.
-            scrolledUnder && 'workspace-docked-bar',
-          )}
-          style={{ height: CHANGES_TOOLBAR_HEIGHT }}
-          role="toolbar"
-          aria-label={t('git.changes.toolbar')}
-          data-changes-toolbar={oneRow ? 'one-row' : 'two-rows'}
-          data-scrolled-under={scrolledUnder ? 'true' : undefined}
-        >
-          <span
-            aria-hidden="true"
-            className={cn(
-              'pointer-events-none absolute inset-x-0 top-full h-5 bg-linear-to-b from-scroll-edge-indicator to-transparent opacity-0 transition-opacity',
-              scrolledUnder && 'opacity-100',
-            )}
-          />
-          {oneRow ? (
-            <div className={FACTS_ROW} data-changes-identity="">
-              {facts}
-            </div>
-          ) : null}
-          <div ref={setActionsElement} className="ml-auto flex min-w-0 shrink-0 items-center gap-1">
-            {jump}
-            {actions}
-          </div>
-        </div>
-      ) : null}
-      {toolbar ? <div ref={setBelow} aria-hidden="true" className="h-0" /> : null}
+      <div ref={setBelow} aria-hidden="true" className="h-0" />
     </>
   );
 }

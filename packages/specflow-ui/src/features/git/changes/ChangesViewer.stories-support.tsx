@@ -197,13 +197,15 @@ export interface StoryPatchesCall {
  */
 export function storyCommitChangesApi(
   options: StoryApiOptions = {},
-): CommitChangesApi & { readonly calls: StoryPatchesCall[] } {
+): CommitChangesApi & { readonly calls: StoryPatchesCall[]; readonly inFlight: () => number } {
   const calls: StoryPatchesCall[] = [];
+  let inFlight = 0;
   const reads = new Map<string, number>();
   const delay = options.delayMs ?? 150;
 
   return {
     calls,
+    inFlight: () => inFlight,
     manifest: async (_specId, sha) => {
       if (options.holdManifest) {
         return never();
@@ -228,7 +230,13 @@ export function storyCommitChangesApi(
         return never();
       }
 
-      await wait(delay);
+      inFlight += 1;
+      try {
+        await wait(delay);
+      } finally {
+        inFlight -= 1;
+      }
+
       const commit = commitFixture(sha);
 
       return {
@@ -262,6 +270,8 @@ export interface ChangesStoryArgs {
   readonly locale: 'en' | 'pl';
   readonly holdManifest?: boolean;
   readonly holdPatches?: boolean;
+  /** How long the story's Runtime takes to answer a manifest or patches request, in ms (150). */
+  readonly delayMs?: number;
   /**
    * Overrides the theme once rendered: a screenshot run shows a story in the other theme (the
    * story's own globals win over the URL's).
@@ -366,9 +376,20 @@ export function ChangesViewerFixture(args: ChangesStoryArgs) {
       storyCommitChangesApi({
         ...(args.holdManifest ? { holdManifest: true } : {}),
         ...(args.holdPatches ? { holdPatches: true } : {}),
+        // A URL's args arrive as text (the benchmark's `args=delayMs:0`).
+        ...(args.delayMs !== undefined ? { delayMs: Number(args.delayMs) } : {}),
       }),
-    [args.holdManifest, args.holdPatches],
+    [args.holdManifest, args.holdPatches, args.delayMs],
   );
+  // The benchmark (tools/storybook/scripts/measure-changes-viewer.mjs) reads the patches requests.
+  useEffect(() => {
+    const page = window as Window & { __changesViewerStoryApi?: typeof api };
+    page.__changesViewerStoryApi = api;
+
+    return () => {
+      delete page.__changesViewerStoryApi;
+    };
+  }, [api]);
 
   return (
     <StoryProviders args={args} api={api}>

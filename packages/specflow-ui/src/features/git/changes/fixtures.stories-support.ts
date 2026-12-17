@@ -450,16 +450,19 @@ const LAYERS = [
   'Tests/HandlerTests.cs',
 ] as const;
 
-function largeCommit(): CommitFixture {
-  const patches: Record<string, string> = {};
-  const files: ChangedFile[] = [];
+/** The 140 files, each path under `root` (the huge commit repeats them under 36 roots). */
+function largeCommitFiles(
+  root = '',
+  patches: Record<string, string> = {},
+  files: ChangedFile[] = [],
+): { files: ChangedFile[]; patches: Record<string, string> } {
   MODULES.forEach((module, m) => {
     LAYERS.forEach((layer, l) => {
       // Only three modules keep their Program.cs in this layout; the others host in a shared Api.
-      const path = `src/Modules/${module}/NEvo.${module}.${layer}`;
+      const path = `${root}src/Modules/${module}/NEvo.${module}.${layer}`;
       const isProgram = layer === 'Api/Program.cs';
       if (isProgram && !['Identity', 'Orders', 'Payments'].includes(module)) {
-        const endpoints = `src/Modules/${module}/NEvo.${module}.Api/Module.cs`;
+        const endpoints = `${root}src/Modules/${module}/NEvo.${module}.Api/Module.cs`;
         files.push(
           changed(
             { path: endpoints, status: 'M', kind: 'code' },
@@ -514,8 +517,32 @@ function largeCommit(): CommitFixture {
     });
   });
 
-  return { sha: LARGE_SHA, stepTitle: 'Implementation', attempt: 3, files, patches };
+  return { files, patches };
 }
+
+function largeCommit(): CommitFixture {
+  return { sha: LARGE_SHA, stepTitle: 'Implementation', attempt: 3, ...largeCommitFiles() };
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * 3b. A 5 040-file commit: the 140 files under 36 roots. The benchmark's commit
+ * (tools/benchmarks/changes-viewer), built on its first lookup only.
+ * ---------------------------------------------------------------------------------------------- */
+
+export const HUGE_SHA = '5040c0de1a2b3c4d5e6f708192a3b4c5d6e7f809';
+const HUGE_ROOTS = 36;
+
+function hugeCommit(): CommitFixture {
+  const patches: Record<string, string> = {};
+  const files: ChangedFile[] = [];
+  for (let root = 1; root <= HUGE_ROOTS; root += 1) {
+    largeCommitFiles(`services/service-${String(root).padStart(2, '0')}/`, patches, files);
+  }
+
+  return { sha: HUGE_SHA, stepTitle: 'Implementation', attempt: 4, files, patches };
+}
+
+let huge: CommitFixture | undefined;
 
 /* ------------------------------------------------------------------------------------------------
  * 4. The states commit: one file per file state of changes-viewer.md, "States".
@@ -904,5 +931,11 @@ for (const commit of [
 
 /** A commit by its full or abbreviated sha. */
 export function commitFixture(sha: string): CommitFixture | undefined {
+  if (sha.length >= 7 && HUGE_SHA.startsWith(sha)) {
+    huge ??= hugeCommit();
+
+    return huge;
+  }
+
   return Object.values(commits).find((commit) => commit.sha.startsWith(sha));
 }

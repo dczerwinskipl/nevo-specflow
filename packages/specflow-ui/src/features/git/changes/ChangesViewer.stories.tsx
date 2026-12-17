@@ -4,6 +4,7 @@ import { ChangesViewerFixture } from './ChangesViewer.stories-support';
 import {
   DENIED_SHA,
   EMPTY_SHA,
+  HUGE_SHA,
   LARGE_SHA,
   NOT_FOUND_SHA,
   PROGRAM_SHA,
@@ -28,6 +29,7 @@ const meta = {
   argTypes: {
     locale: { control: 'inline-radio', options: ['en', 'pl'] },
     theme: { control: 'inline-radio', options: [undefined, 'dark', 'light'] },
+    delayMs: { control: 'number' },
   },
   globals: { viewport: { value: 'desktop1440', isRotated: false } },
 } satisfies Meta<typeof ChangesViewerFixture>;
@@ -125,6 +127,14 @@ export const LargeCommit: Story = {
     root.scrollTop = 0;
     await waitFor(() => expect(root.scrollTop).toBe(0));
   },
+};
+
+/**
+ * 5 040 files (the 140 under 36 roots): the benchmark's commit
+ * (tools/benchmarks/changes-viewer). No play and no tags: the test runs and Chromatic skip it.
+ */
+export const HugeCommit: Story = {
+  args: { sha: HUGE_SHA },
 };
 
 export const LargeCommitPhone: Story = {

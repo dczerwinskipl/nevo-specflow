@@ -324,6 +324,11 @@ function sessionAttempt(overrides: Partial<SessionStepAttempt> = {}): SessionSte
 
 const resume = () => screen.queryByRole('button', { name: 'Resume agent' });
 
+/** Opens the ⋯ of the notice above the Composer, on its summary row. */
+function openNoticeMenu() {
+  fireEvent.keyDown(screen.getByRole('button', { name: 'More actions' }), { key: 'Enter' });
+}
+
 /** The innermost element whose whole text, across its child elements, is `text`. */
 const wholeText = (text: string) => (_content: string, element: Element | null) =>
   element?.textContent === text &&
@@ -341,7 +346,7 @@ describe('the Session of a step whose agent stopped', () => {
     const start = vi.fn(() => Promise.resolve(continued(SESSION_ID)));
     const { pushed } = renderNotice(attempt('stopped'), { startAgentExecution: start });
 
-    expect(await screen.findByText('Attempt 2 · Interrupted')).toBeTruthy();
+    expect(await screen.findByTitle('Implementation · Attempt 2 · Interrupted')).toBeTruthy();
     expect(screen.getByText('You can also resume with a message.')).toBeTruthy();
     fireEvent.click(resume()!);
 
@@ -409,9 +414,14 @@ describe('the Session of a step whose agent stopped', () => {
   it('opens Switch agent… from the notice’s ⋯ over the Session, interrupting the shown attempt', async () => {
     renderNotice(attempt('stopped'));
 
-    const resume = await screen.findByRole('button', { name: 'Resume agent' });
-    const trigger = resume.parentElement!.querySelector<HTMLElement>('button[aria-label]')!;
-    fireEvent.pointerDown(trigger, { button: 0, pointerType: 'mouse' });
+    await screen.findByRole('button', { name: 'Resume agent' });
+    openNoticeMenu();
+    // The command first, then the ways to the subject.
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+      'Switch agent…',
+      'Open the Specification',
+      'Open the Task',
+    ]);
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Switch agent…' }));
 
     expect(
@@ -426,15 +436,21 @@ describe('the Session of a step whose agent stopped', () => {
     renderNotice(attempt('session-missing'));
 
     expect(await screen.findByRole('button', { name: 'Retry start' })).toBeTruthy();
-    expect(screen.getByText('Attempt 2 · Did not start')).toBeTruthy();
+    expect(screen.getByTitle('Implementation · Attempt 2 · Did not start')).toBeTruthy();
   });
 
   it('offers no action to a caller who may only view the Session', async () => {
     const { read } = renderNotice(attempt('stopped'), { canManage: false });
 
     await read();
-    expect(await screen.findByText('Attempt 2 · Interrupted')).toBeTruthy();
+    expect(await screen.findByTitle('Implementation · Attempt 2 · Interrupted')).toBeTruthy();
     expect(resume()).toBeNull();
+    // The rows and the ways to the subject, nothing that acts on the attempt.
+    openNoticeMenu();
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+      'Open the Specification',
+      'Open the Task',
+    ]);
     expect(screen.queryByText('You can also resume with a message.')).toBeNull();
   });
 });
@@ -443,7 +459,7 @@ describe('Continue refused', () => {
   it('says why in one line, with the full reason behind Blocker details, and no Resume agent', async () => {
     renderNotice(attempt('continue-refused'));
 
-    expect(await screen.findByText('The agent cannot resume')).toBeTruthy();
+    expect(await screen.findByTitle('Implementation · The agent cannot resume')).toBeTruthy();
     expect(screen.getByText('2 files changed since it stopped.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Check again' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Blocker details' })).toBeTruthy();
@@ -457,8 +473,7 @@ describe('Continue refused', () => {
     expect(lead.className.split(' ')).toContain('bg-action-primary');
     expect(lead.hasAttribute('disabled')).toBe(false);
     expect(screen.queryByRole('button', { name: 'Switch agent…' })).toBeNull();
-    const trigger = lead.parentElement!.querySelector<HTMLElement>('button[aria-label]')!;
-    fireEvent.pointerDown(trigger, { button: 0, pointerType: 'mouse' });
+    openNoticeMenu();
     const item = await screen.findByRole('menuitem', { name: /Switch agent/ });
     expect(item.getAttribute('aria-disabled')).toBe('true');
   });
@@ -470,8 +485,7 @@ describe('Continue refused', () => {
     const lead = await screen.findByRole('button', { name: 'Switch agent…' });
     expect(lead.className.split(' ')).toContain('bg-action-primary');
     expect(resume()).toBeNull();
-    const trigger = lead.parentElement!.querySelector<HTMLElement>('button[aria-label]')!;
-    fireEvent.pointerDown(trigger, { button: 0, pointerType: 'mouse' });
+    openNoticeMenu();
     const item = await screen.findByRole('menuitem', { name: /Resume agent/ });
     expect(item.getAttribute('aria-disabled')).not.toBe('true');
     expect(item.textContent).toContain('Provider refused to resume');

@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
-import { Button, Spinner, cn, useSecondaryNavigation, useWorkspaceCapabilities } from '@nevo/ui';
+import { Button, Spinner, useSecondaryNavigation, useWorkspaceCapabilities } from '@nevo/ui';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import type { SessionWorkflowNoticeContext } from '../../../sessions';
 import { changesStack } from '../../../git';
@@ -22,7 +22,6 @@ import {
   HandoffCommitRow,
   HandoffCommitStateRow,
   HandoffNextRow,
-  HandoffRows,
   HandoffSkeletonRow,
   HandoffSummaryRow,
   type HandoffMenuRoute,
@@ -31,6 +30,7 @@ import { nextStepOffer, whoLine, type NextStepStart } from './nextStep';
 import { nextStepPreviewStack, type NextStepPreviewRoot } from './NextStepPreview';
 import { NextStepStartButtons } from './NextStepStartButtons';
 import { resultPreviewStack, type ResultPreviewRoot } from './ResultPreview';
+import { StepNoticeCard } from './StepNoticeCard';
 import {
   openSubjectLabel,
   sessionAttemptEnd,
@@ -181,7 +181,7 @@ export function StepOutcomeNotice({
   const { sessionId, specId, collection, step: session, canManage } = context;
   const { taskId } = session;
   const navigation = useSecondaryNavigation();
-  const { supportsSplit, measured } = useWorkspaceCapabilities();
+  const { supportsSplit } = useWorkspaceCapabilities();
   const openSpecification = useShowStep(specId, undefined, collection);
   const openTask = useShowStep(specId, taskId, collection);
   const subject: WorkflowSubjectRef = taskId === undefined ? { specId } : { specId, taskId };
@@ -246,37 +246,27 @@ export function StepOutcomeNotice({
       actions && parts.subjectAction
         ? fullMenu.filter((route) => route !== subjectRoute)
         : fullMenu;
-    // Where the workspace does not split (a phone whatever its width, or a desktop workspace
-    // under 840 px) the actions share one row at equal widths; else they keep their own width at
-    // the end edge. Until the shell has measured, they keep their own width.
-    const under = measured && !supportsSplit;
 
     return (
-      <section aria-label={label} className="grid px-4 py-1" data-step-notice={end}>
-        <HandoffRows>
-          <HandoffSummaryRow
-            {...parts.summary}
-            menu={menu}
-            taskId={taskId}
-            onOpenSpecification={openSpecification}
-            onOpenTask={openTask}
-          />
-          {parts.commitRow}
-          {parts.next}
-        </HandoffRows>
-        {actions ? (
-          <div
-            className={cn(
-              'flex flex-wrap justify-end gap-2 pt-1 pb-2',
-              // Secondary left, primary right; stacked at full width only when they do not fit.
-              under && '[&>*]:min-w-fit [&>*]:flex-1 [&>*]:basis-0',
-            )}
-          >
-            {actions}
-          </div>
-        ) : null}
-        {parts.alert ? <div className="pb-3">{parts.alert}</div> : null}
-      </section>
+      <StepNoticeCard
+        label={label}
+        kind={end}
+        rows={
+          <>
+            <HandoffSummaryRow
+              {...parts.summary}
+              menu={menu}
+              taskId={taskId}
+              onOpenSpecification={openSpecification}
+              onOpenTask={openTask}
+            />
+            {parts.commitRow}
+            {parts.next}
+          </>
+        }
+        actions={actions}
+        alert={parts.alert}
+      />
     );
   };
 

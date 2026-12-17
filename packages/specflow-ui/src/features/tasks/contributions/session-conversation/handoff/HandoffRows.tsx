@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import {
   Icon,
   MenuItem,
+  MenuSeparator,
   OverflowMenu,
   Skeleton,
   Spinner,
@@ -13,6 +14,7 @@ import {
 import { NavigationRow } from '../../../../../shared/navigation-row';
 import { productIcons } from '../../../../../shared/product-icons';
 import { HANDOFF_MARKS, type HandoffMark } from '../../../execution/progress/handoffMarks';
+import type { RowCommand } from '../../../execution/now/TaskWorkRow';
 import { openSubjectLabel } from '../sessionStepState';
 import type { HandoffModel } from './deriveHandoff';
 
@@ -68,13 +70,16 @@ export type HandoffMenuRoute = HandoffModel['menu'][number];
 
 /**
  * Row 1, what happened: its mark, "<step> · <result>", an optional secondary line and ⋯ with the
- * subject's routes (none: no ⋯).
+ * notice's less important commands, then, after a separator, the subject's routes (none of
+ * either: no ⋯). The commands keep the Now row's ⋯ conventions: their icon, and why one waits.
  */
 export function HandoffSummaryRow({
   mark,
   step,
   result,
   secondary,
+  wrapResult = false,
+  commands = [],
   menu,
   taskId,
   onOpenSpecification,
@@ -84,6 +89,12 @@ export function HandoffSummaryRow({
   readonly step: string;
   readonly result: string;
   readonly secondary?: ReactNode;
+  /**
+   * The result is a sentence (why an agent stopped): it wraps rather than being cut where it alone
+   * is wider than the row.
+   */
+  readonly wrapResult?: boolean;
+  readonly commands?: readonly RowCommand[];
   readonly menu: readonly HandoffMenuRoute[];
   readonly taskId: string | undefined;
   readonly onOpenSpecification: () => void;
@@ -100,10 +111,22 @@ export function HandoffSummaryRow({
       leading={<Icon name={icon.name} size="md" aria-hidden="true" className={icon.className} />}
       leadingAlign={secondary ? 'first-line' : 'center'}
       trailing={
-        menu.length > 0 ? (
+        menu.length > 0 || commands.length > 0 ? (
           // The ⋯ sits on the trailing track, centred on it like the chevrons below.
           <span className="relative -mx-2 flex justify-center self-start">
             <OverflowMenu size="sm" label={title} triggerLabel={moreActions} title={moreActions}>
+              {commands.map((command) => (
+                <MenuItem
+                  key={command.id}
+                  {...(command.icon ? { leadingIcon: command.icon } : {})}
+                  {...(command.hint ? { description: command.hint } : {})}
+                  disabled={command.disabled === true || command.busy === true}
+                  onSelect={command.onPress}
+                >
+                  {command.label}
+                </MenuItem>
+              ))}
+              {commands.length > 0 && menu.length > 0 ? <MenuSeparator /> : null}
               {menu.map((route) => (
                 <MenuItem
                   key={route}
@@ -126,7 +149,9 @@ export function HandoffSummaryRow({
         {/* When both do not fit, "· result" goes to a second line; neither is cut unless it
             alone is wider than the row. */}
         <span className="min-w-0 max-w-full truncate">{step}</span>{' '}
-        <span className="min-w-0 max-w-full truncate">{`· ${result}`}</span>
+        <span
+          className={cn('min-w-0 max-w-full', wrapResult ? '[overflow-wrap:anywhere]' : 'truncate')}
+        >{`· ${result}`}</span>
       </Typography>
       {secondary ? (
         <Typography

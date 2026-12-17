@@ -27,6 +27,12 @@ const WBR = '<wbr>';
  * (`//`, `/*`, `</`, `/>`).
  */
 const BREAK_AFTER = /::(?!\s)|\.(?![\s.\d])|,(?!\s)|\((?!\s)|(?<!<)\/(?![\s/*>])/g;
+/**
+ * {@link BREAK_AFTER} on the renderer's escaped text, where `<` and `>` are `&lt;` and `&gt;`. No
+ * entity of the escaping (`&amp;`, `&lt;`, `&gt;`, `&quot;`, `&#39;`) holds one of the punctuation
+ * marks, so it finds the same opportunities in one pass over the HTML.
+ */
+const ESCAPED_BREAK_AFTER = /::(?!\s)|\.(?![\s.\d])|,(?!\s)|\((?!\s)|(?<!&lt;)\/(?![\s/*]|&gt;)/g;
 const INSIDE_WORD = /[a-z0-9](?=[A-Z])|[-_](?=[A-Za-z0-9])/g;
 const WHITESPACE = /\s/;
 
@@ -40,14 +46,7 @@ export function punctuationBreaks(text: string): number[] {
  * punctuation opportunity. The text itself is escaped unchanged.
  */
 export function breakTemplateContent(content: string): string {
-  let html = '';
-  let start = 0;
-  for (const offset of punctuationBreaks(content)) {
-    html += defaultTransform(content.slice(start, offset)) + WBR;
-    start = offset;
-  }
-
-  return html + defaultTransform(content.slice(start));
+  return defaultTransform(content).replace(ESCAPED_BREAK_AFTER, `$&${WBR}`);
 }
 
 let installed = false;
@@ -197,8 +196,9 @@ function codeTextNodes(template: HTMLElement): Text[] {
  * Gives one rendered line (the renderer's template element, whose HTML the renderer sets and
  * React never reconciles) the in-word opportunities of {@link longRunBreaks} for `fitting`, as
  * `<wbr>` elements between its text nodes, replacing those it had. Its text is left as it is.
+ * Returns whether the line got any.
  */
-export function applyLongRunBreaks(template: HTMLElement, fitting: number): void {
+export function applyLongRunBreaks(template: HTMLElement, fitting: number): boolean {
   const previous = template.querySelectorAll(`wbr[${RUN_BREAK}]`);
   if (previous.length > 0) {
     previous.forEach((element) => element.remove());
@@ -208,7 +208,7 @@ export function applyLongRunBreaks(template: HTMLElement, fitting: number): void
   const nodes = codeTextNodes(template);
   const offsets = longRunBreaks(nodes.map((node) => node.data).join(''), fitting);
   if (offsets.length === 0) {
-    return;
+    return false;
   }
 
   let nodeStart = 0;
@@ -232,6 +232,8 @@ export function applyLongRunBreaks(template: HTMLElement, fitting: number): void
 
     nodeStart = nodeEnd;
   }
+
+  return true;
 }
 
 /**

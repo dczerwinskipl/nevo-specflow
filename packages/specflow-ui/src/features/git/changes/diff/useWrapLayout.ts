@@ -86,14 +86,45 @@ export function useCodeColumns(
 /** A rendered line's code: the renderer's template element, whose HTML React never reconciles. */
 const LINE_TEMPLATE = '[data-template]';
 
+interface LineBreaks {
+  /** The renderer's template element of the line, and its first node then. */
+  readonly template: HTMLElement;
+  readonly first: Node | null;
+  readonly fitting: number;
+  /** Whether the line got any in-word opportunity. */
+  readonly broken: boolean;
+}
+
 /**
- * The `fitting` each rendered line got its in-word opportunities for, with the line's first node
- * then: the renderer replaces a line's HTML (and so its first node) when it renders it anew.
+ * The in-word opportunities each rendered line got: for which `fitting`, and in which of the
+ * renderer's HTML (it replaces a line's HTML, and so its first node, when it renders it anew).
  */
-const brokenFor = new WeakMap<
-  HTMLElement,
-  { readonly fitting: number; readonly first: Node | null }
->();
+const lineBreaks = new WeakMap<HTMLElement, LineBreaks>();
+
+/**
+ * Gives a rendered line its in-word opportunities for `fitting` unless it has them. A line whose
+ * whole length plus 2 fits has no run longer than a continuation line (a run plus its hanging
+ * indent is never longer): it is skipped without reading its HTML.
+ */
+function breakLine(item: HTMLElement, text: string, fitting: number): void {
+  const previous = lineBreaks.get(item);
+  if (text.length + 2 <= fitting && !previous?.broken) {
+    return;
+  }
+
+  const template = item.querySelector<HTMLElement>(LINE_TEMPLATE);
+  if (
+    !template ||
+    (previous?.template === template &&
+      previous.first === template.firstChild &&
+      previous.fitting === fitting)
+  ) {
+    return;
+  }
+
+  const broken = applyLongRunBreaks(template, fitting);
+  lineBreaks.set(item, { template, first: template.firstChild, fitting, broken });
+}
 
 /**
  * Lays out the wrapped lines of a diff, reading and writing only the lines' text and attributes
@@ -123,17 +154,13 @@ export function useWrappedLines(
     const layOut = () => {
       frame = undefined;
       for (const item of root.querySelectorAll<HTMLElement>(CONTENT_ITEM)) {
-        const value = String(leadingColumns(item.querySelector(CODE_TEXT)?.textContent ?? '') + 2);
+        const text = item.querySelector(CODE_TEXT)?.textContent ?? '';
+        const value = String(leadingColumns(text) + 2);
         if (item.style.getPropertyValue(HANG_PROPERTY) !== value) {
           item.style.setProperty(HANG_PROPERTY, value);
         }
 
-        const template = item.querySelector<HTMLElement>(LINE_TEMPLATE);
-        const broken = template && brokenFor.get(template);
-        if (template && (broken?.fitting !== fitting || broken.first !== template.firstChild)) {
-          applyLongRunBreaks(template, fitting);
-          brokenFor.set(template, { fitting, first: template.firstChild });
-        }
+        breakLine(item, text, fitting);
       }
 
       // Its own changes to the lines call for no other pass.

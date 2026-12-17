@@ -52,6 +52,23 @@ describe('breakTemplateContent', () => {
     // Characters of the file are text, whatever they are.
     expect(breakTemplateContent('x​.y')).toBe('x​.<wbr>y');
   });
+
+  it.each([
+    'options.UseOutbox(settings, cancellation)',
+    'a</b> c/>d e/&f g.&h i("j\'k") l::<m> n/"o" p,<q',
+    '1.5 ...args // c /* d */ </div> <a/> x/>y',
+  ])('finds the opportunities of the text in its escaped HTML: %s', (text) => {
+    const escape = (part: string) =>
+      part
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#39;');
+    const expected = shown(text, punctuationBreaks(text)).split('|').map(escape).join('<wbr>');
+
+    expect(breakTemplateContent(text)).toBe(expected);
+  });
 });
 
 describe('longRunBreaks', () => {

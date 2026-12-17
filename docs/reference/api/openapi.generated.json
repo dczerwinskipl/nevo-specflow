@@ -61681,6 +61681,681 @@
         }
       }
     },
+    "/api/specs/{specId}/git/commits/{sha}/changes": {
+      "get": {
+        "operationId": "getSpecsBySpecIdGitCommitsByShaChanges",
+        "summary": "Read the changed files of an agent attempt commit",
+        "tags": [
+          "Documents"
+        ],
+        "description": "Read the manifest of an agent attempt commit of the Specification under spec.view: every file the commit changes compared with its first parent (the empty tree for a root commit), with its status letter, previous path of a rename or copy, line counts, binary flag, modes, object kind (file, symlink, submodule), binary sizes, symlink targets and submodule ids, and kind (code or SpecFlow record); totals over every file, and an opaque repository identity for client caches. No patch content. sha is the full 40 or 64 character commit id; only a commit an agent attempt of this Specification or one of its Tasks recorded is readable, any other is 404 COMMIT_NOT_FOUND, as is a commit object no longer in the repository. Git off, an unavailable checkout or an unreadable repository is 503 SPEC_SOURCE_UNAVAILABLE. Reads Git; never writes.",
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/SpecId"
+            },
+            "in": "path",
+            "name": "specId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+            },
+            "in": "path",
+            "name": "sha",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "repository",
+                    "sha",
+                    "parent",
+                    "totals",
+                    "files"
+                  ],
+                  "properties": {
+                    "repository": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "sha": {
+                      "type": "string",
+                      "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+                    },
+                    "parent": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "totals": {
+                      "type": "object",
+                      "required": [
+                        "files",
+                        "additions",
+                        "deletions"
+                      ],
+                      "properties": {
+                        "files": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "additions": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "deletions": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "files": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "path",
+                          "status",
+                          "additions",
+                          "deletions",
+                          "binary",
+                          "object",
+                          "kind"
+                        ],
+                        "properties": {
+                          "path": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 4096
+                          },
+                          "previousPath": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 4096
+                          },
+                          "status": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "A"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "M"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "D"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "R"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "C"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "T"
+                                ]
+                              }
+                            ]
+                          },
+                          "additions": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "deletions": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "binary": {
+                            "type": "boolean"
+                          },
+                          "oldMode": {
+                            "type": "string",
+                            "pattern": "^[0-7]{6}$"
+                          },
+                          "newMode": {
+                            "type": "string",
+                            "pattern": "^[0-7]{6}$"
+                          },
+                          "object": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "file"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "symlink"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "submodule"
+                                ]
+                              }
+                            ]
+                          },
+                          "oldSize": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "newSize": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "submodule": {
+                            "type": "object",
+                            "properties": {
+                              "old": {
+                                "type": "string",
+                                "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+                              },
+                              "new": {
+                                "type": "string",
+                                "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "symlink": {
+                            "type": "object",
+                            "properties": {
+                              "oldTarget": {
+                                "type": "string"
+                              },
+                              "newTarget": {
+                                "type": "string"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "kind": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "code"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "specflow-record"
+                                ]
+                              }
+                            ]
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match the route schema: the request error with `code` `FST_ERR_VALIDATION`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state of the resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request or the addressed content is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/specs/{specId}/git/commits/{sha}/patches": {
+      "post": {
+        "operationId": "postSpecsBySpecIdGitCommitsByShaPatches",
+        "summary": "Read the patches of files of an agent attempt commit",
+        "tags": [
+          "Documents"
+        ],
+        "description": "Read the unified patches (Git's text with its diff --git header, 3 context lines) of 1 to 15 files of an agent attempt commit of the Specification under spec.view, each named by its manifest path and, for a rename or copy, its previous path; answered in the request's order. A POST because a batch of long paths does not fit a URL: it reads Git and never writes. A patch over 256 KiB is too-large (threshold) unless full asks for it; full reads exactly one file, up to the 16 MiB hard cap (too-large, hard). A file the commit does not change is missing. Duplicate paths or full with more than one file are 400 DOCUMENT_OPERATION_INVALID; a body over 128 KiB is 413 DOCUMENT_TOO_LARGE. The commit refusals are those of the changes read (404 COMMIT_NOT_FOUND, 503 SPEC_SOURCE_UNAVAILABLE).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "files"
+                ],
+                "properties": {
+                  "files": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "path"
+                      ],
+                      "properties": {
+                        "path": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 4096
+                        },
+                        "previousPath": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 4096
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "minItems": 1,
+                    "maxItems": 15
+                  },
+                  "full": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/SpecId"
+            },
+            "in": "path",
+            "name": "specId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+            },
+            "in": "path",
+            "name": "sha",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "sha",
+                    "files"
+                  ],
+                  "properties": {
+                    "sha": {
+                      "type": "string",
+                      "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+                    },
+                    "files": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "required": [
+                              "path",
+                              "state",
+                              "patch",
+                              "bytes"
+                            ],
+                            "properties": {
+                              "path": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 4096
+                              },
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "patch"
+                                ]
+                              },
+                              "patch": {
+                                "type": "string"
+                              },
+                              "bytes": {
+                                "type": "integer",
+                                "minimum": 0
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "required": [
+                              "path",
+                              "state",
+                              "limit",
+                              "limitBytes"
+                            ],
+                            "properties": {
+                              "path": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 4096
+                              },
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "too-large"
+                                ]
+                              },
+                              "limit": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "threshold"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "hard"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "limitBytes": {
+                                "type": "integer",
+                                "minimum": 0
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "required": [
+                              "path",
+                              "state"
+                            ],
+                            "properties": {
+                              "path": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 4096
+                              },
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "missing"
+                                ]
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        ]
+                      },
+                      "maxItems": 15
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match the route schema: the request error with `code` `FST_ERR_VALIDATION`, or `FST_ERR_CTP_INVALID_JSON_BODY` or `FST_ERR_CTP_EMPTY_JSON_BODY` for a malformed or empty JSON body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state of the resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request or the addressed content is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/specs/{specId}/notes": {
       "get": {
         "operationId": "getSpecsBySpecIdNotes",

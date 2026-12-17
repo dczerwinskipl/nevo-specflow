@@ -11,7 +11,8 @@ read_when:
   - changing the branch update flow, its conflicts, dialogs, recovery or the branch commit history
 summary: >
   The Repository page of one Specification: its sections (Repository & checkout, Branch status,
-  Working tree, Pull requests) and the branch commit history column, and the branch update flow
+  Working tree, Pull requests), the branch commit history behind the header's history control, and
+  the branch update flow
   shown in Branch status: the preview and its blockers, Update branch and Update from start point,
   conflicts with Resolve with agent or Resolve locally, the Engine's checks and the owner's review,
   Continue, Abort, Stop agent & abort, recovery and the result.
@@ -48,9 +49,12 @@ One flat panel of sections with headings and separators, not cards:
 | Working tree          | Clean, uncommitted changes (with View changes) or a merge in progress.                                                      |
 | Pull requests         | Linked pull requests, with neutral icons; no remote state is read (#419). Only where a source knows pull requests.          |
 
-From 928 px of content width the page has two columns: the sections (560–760 px) and, 48 px apart,
-the commit history (320 px). Below that the history is a collapsed section after Pull requests.
-The page works down to 375 px; long dialogs scroll their body and keep their actions visible.
+The sections keep one reading column. The commit history is not part of the page: the header's
+history control (the clock, as on the Overview) shows it the way the Overview shows its Activity
+history. Where the workspace splits, it is a side panel the control shows or hides; it starts open
+when the branch has commits, and the owner's choice is kept for the visit. On narrower layouts
+(down to 375 px) the control opens it as a stacked screen with Back. Long dialogs scroll their body
+and keep their actions visible.
 
 Repository & checkout keeps what is registered apart from what Git shows. **Current branch** is
 read live with Git (the branch update preview, else the checkout's Git state) and is "Unknown"
@@ -162,9 +166,12 @@ dismissed and clears once a new update or a branch change follows.
 
 ## Commit history
 
-**Commits on this branch (N)** lists `main..HEAD`, read only, 50 entries and then Show more, on a
-timeline grouped by day. Each entry shows the Git author apart from the agent and model and the
-Task recorded for it (the Task links to the Task page when it exists). Merge commits are shown; an
+**Commits on this branch (N)**, the history panel, lists `main..HEAD`, read only, 50 entries and
+then Show more, on a timeline grouped by day. Each entry shows the Git author apart from the agent
+and model and the Task recorded for it (the Task links to the Task page when it exists). An agent
+attempt's commit (`Nevo-Action: attempt-commit`) has the agent mark and "Agent: Claude Code · Opus
+4.7": its trailers record only the model, so the tool is the provider whose catalogue lists that
+model, and the model alone is named when no single provider lists it. Merge commits are shown; an
 update merge is titled "Update from `main`" and names each resolver Session with its agent. The
 heading line states only the Git fact "Not in `main`'s history": after a squash merge, earlier
 commits may already be in `main` by content.

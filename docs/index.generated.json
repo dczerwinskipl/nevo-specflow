@@ -7351,7 +7351,7 @@
         "changing the Repository page of a Specification at /specs/:specId/repository",
         "changing the branch update flow, its conflicts, dialogs, recovery or the branch commit history"
       ],
-      "summary": "The Repository page of one Specification: its sections (Repository & checkout, Branch status, Working tree, Pull requests) and the branch commit history column, and the branch update flow shown in Branch status: the preview and its blockers, Update branch and Update from start point, conflicts with Resolve with agent or Resolve locally, the Engine's checks and the owner's review, Continue, Abort, Stop agent & abort, recovery and the result.",
+      "summary": "The Repository page of one Specification: its sections (Repository & checkout, Branch status, Working tree, Pull requests), the branch commit history behind the header's history control, and the branch update flow shown in Branch status: the preview and its blockers, Update branch and Update from start point, conflicts with Resolve with agent or Resolve locally, the Engine's checks and the owner's review, Continue, Abort, Stop agent & abort, recovery and the result.",
       "related": [
         "adr.0038-specification-branch-update",
         "reference.cli.specflow-specification-commands",

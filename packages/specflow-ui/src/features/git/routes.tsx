@@ -1,11 +1,15 @@
 import { createRoute } from '@tanstack/react-router';
+import { AppWorkspaceProvider } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import { SpecificationAggregatePage } from '../specs';
 import { specificationRoute } from '../specs/routes';
 import { parseSpecificationCollection } from '../../app/router/search';
 
 import { BranchUpdatePanel } from './branch-update/BranchUpdatePanel';
-import { useCommitHistorySection } from './branch-update/CommitHistory';
+import {
+  CommitHistoryLinksProvider,
+  useCommitHistoryPanel,
+} from './branch-update/CommitHistoryPanel';
 import { useBranchUpdateStatus, useMergeWorkingTree } from './branch-update/queries';
 import { useCheckoutGitState } from './read-model';
 import { ChangesView } from './views/ChangesView';
@@ -38,7 +42,31 @@ export const changesRoute = createRoute({
 
 function RepositoryRouteScreen() {
   const { specId } = repositoryRoute.useParams();
+  const { collection } = repositoryRoute.useSearch();
+  const navigate = repositoryRoute.useNavigate();
+
+  return (
+    <AppWorkspaceProvider scopeKey={specId}>
+      <CommitHistoryLinksProvider
+        value={{
+          onOpenTask: (taskSpecId, taskId) =>
+            void navigate({
+              to: '/specs/$specId/tasks/$taskId',
+              params: { specId: taskSpecId, taskId },
+              search: { collection },
+            }),
+        }}
+      >
+        <RepositoryPage specId={specId} />
+      </CommitHistoryLinksProvider>
+    </AppWorkspaceProvider>
+  );
+}
+
+/** The Repository page with its commit history behind the header's history control. */
+function RepositoryPage({ specId }: { readonly specId: string }) {
   const { t } = useTranslation();
+  const history = useCommitHistoryPanel(specId);
 
   return (
     <SpecificationAggregatePage
@@ -49,13 +77,15 @@ function RepositoryRouteScreen() {
       // the history): a workspace without a repository projection (the Engine) does not gate it.
       sectionGate={false}
       loadingShape="summary"
+      headerActions={() => [history.action]}
+      secondary={history.secondary}
     >
       {(data) => <RepositoryScreen specId={specId} data={data} />}
     </SpecificationAggregatePage>
   );
 }
 
-/** The Repository screen with the branch update (#264) and the branch's commit history. */
+/** The Repository screen's content with the branch update (#264). */
 function RepositoryScreen({
   specId,
   data,
@@ -75,7 +105,6 @@ function RepositoryScreen({
             params: { specId },
             search: { collection, source },
           });
-  const tasks = data.taskGroups.flatMap((group) => group.tasks);
   // Current Git facts come from reads this screen makes anyway, never from the registration.
   const status = useBranchUpdateStatus(specId).data;
   const git = useCheckoutGitState(specId).state;
@@ -93,17 +122,6 @@ function RepositoryScreen({
           ...(git.incomplete ? { incomplete: true } : {}),
         }
       : undefined);
-  const history = useCommitHistorySection({
-    specId,
-    taskTitle: (taskId) => tasks.find((task) => task.id === taskId)?.title,
-    sessionTitle: (sessionId) => data.sessions.find((session) => session.id === sessionId)?.title,
-    onOpenTask: (taskSpecId, taskId) =>
-      void navigate({
-        to: '/specs/$specId/tasks/$taskId',
-        params: { specId: taskSpecId, taskId },
-        search: { collection },
-      }),
-  });
 
   return (
     <RepositoryView
@@ -144,7 +162,6 @@ function RepositoryScreen({
         />
       }
       {...(workingTree ? { workingTree } : {})}
-      {...(history ? { history } : {})}
     />
   );
 }

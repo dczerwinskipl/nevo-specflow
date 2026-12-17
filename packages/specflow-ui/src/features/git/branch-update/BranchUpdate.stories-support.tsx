@@ -23,7 +23,7 @@ import type { RepoContext } from '../../specs/read-model';
 import { RepositoryView } from '../views/RepositoryView';
 import type { BranchCommit, BranchUpdateAbortReport, BranchUpdateApi } from './api';
 import { BranchUpdatePanel } from './BranchUpdatePanel';
-import { useCommitHistorySection } from './CommitHistory';
+import { CommitHistoryPanel } from './CommitHistoryPanel';
 import { useMergeWorkingTree } from './queries';
 
 /*
@@ -804,7 +804,10 @@ export function branchUpdateServices(
   });
 }
 
-/** The Repository screen as the route composes it, without the router's page frame. */
+/**
+ * The Repository screen as the route composes it, without the router's page frame; `historyOpen`
+ * shows the commit history panel's content under it (the route shows it in its Secondary).
+ */
 export function RepositoryScreenFixture({
   historyOpen = false,
   longNames = false,
@@ -829,17 +832,6 @@ export function RepositoryScreenFixture({
         },
       }
     : REPO;
-  const history = useCommitHistorySection({
-    specId: SPEC_ID,
-    taskTitle: (taskId) =>
-      taskId === 'TASK-04'
-        ? 'Enterprise sign-in'
-        : taskId === 'TASK-03'
-          ? 'Validate every enterprise tenant SAML configuration before the first sign-in attempt'
-          : undefined,
-    sessionTitle: (sessionId) => (sessionId === RESOLVER_SESSION ? sessionTitle : undefined),
-    onOpenTask: () => undefined,
-  });
   const workingTree = useMergeWorkingTree(SPEC_ID);
 
   return (
@@ -869,9 +861,12 @@ export function RepositoryScreenFixture({
           />
         }
         {...(workingTree ? { workingTree } : {})}
-        {...(history ? { history } : {})}
-        historyOpen={historyOpen}
       />
+      {historyOpen ? (
+        <div className="max-w-content-standard border-t border-divider-section">
+          <CommitHistoryPanel specId={SPEC_ID} />
+        </div>
+      ) : null}
     </div>
   );
 }

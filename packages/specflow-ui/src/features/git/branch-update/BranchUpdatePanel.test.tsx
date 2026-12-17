@@ -151,6 +151,11 @@ describe('BranchUpdatePanel', () => {
     expect(await steps.findByText('Creating the merge commit', {}, { timeout: 3000 })).toBeTruthy();
     expect(steps.getByText('Merged without conflicts')).toBeTruthy();
 
+    // Completed: the status shows the preview again while the request still answers.
+    engine.stage = undefined;
+    expect(await steps.findByText('Merge commit created', {}, { timeout: 3000 })).toBeTruthy();
+    expect(steps.queryByText('Comparing the branch with main again')).toBeNull();
+
     act(() => answer?.());
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });

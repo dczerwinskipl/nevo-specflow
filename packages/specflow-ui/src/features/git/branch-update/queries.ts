@@ -85,7 +85,8 @@ export function useBranchUpdateStatus(specId: string) {
  * The stage of the update `operationId` while its request is in flight (`active`): the status read
  * again every half second, apart from the screen's status so the dialog keeps its preview. It names
  * the operation once the Engine reserved it; before that the Engine is still checking the branch.
- * Not read at all while no request is in flight.
+ * Once it was seen, a status without it (the update completed, the request still answering) says
+ * `completed`, never "checking" again. Not read at all while no request is in flight.
  */
 export function useBranchUpdateProgress(
   specId: string,
@@ -102,10 +103,16 @@ export function useBranchUpdateProgress(
     gcTime: 0,
   });
   const data = progress.data;
+  const seen = useRef<{ operationId?: string; stage?: string }>({});
+  if (data?.kind === 'operation' && data.operation.operationId === operationId) {
+    seen.current = { operationId, stage: data.operation.stage };
+  }
 
-  return data?.kind === 'operation' && data.operation.operationId === operationId
-    ? data.operation.stage
-    : undefined;
+  return seen.current.operationId !== operationId || seen.current.stage === undefined
+    ? undefined
+    : data?.kind === 'operation'
+      ? seen.current.stage
+      : 'completed';
 }
 
 /**

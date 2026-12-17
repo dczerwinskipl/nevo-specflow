@@ -15,31 +15,38 @@ import type { CommitChangesApi } from '../api';
 import { fakeChangedFile, fakeManifest, FAKE_SHA } from '../api.stories-support';
 import { useFileHydration, useFilePatch, type FileHydration } from './useFileHydration';
 
-/* An IntersectionObserver the test drives: `bringNear(path)` tells the list a card came near. */
-let observer: { callback: IntersectionObserverCallback; observed: Set<Element> } | undefined;
+/*
+ * The IntersectionObservers the test drives (the renderer window's enter and leave observers):
+ * `bringNear(path)` tells the list a card came near.
+ */
+let observers: { callback: IntersectionObserverCallback; observed: Set<Element> }[] = [];
 
 class TestIntersectionObserver {
+  private readonly own: { callback: IntersectionObserverCallback; observed: Set<Element> };
   constructor(callback: IntersectionObserverCallback) {
-    observer = { callback, observed: new Set() };
+    this.own = { callback, observed: new Set() };
+    observers.push(this.own);
   }
   observe(element: Element) {
-    observer?.observed.add(element);
+    this.own.observed.add(element);
   }
   unobserve(element: Element) {
-    observer?.observed.delete(element);
+    this.own.observed.delete(element);
   }
   disconnect() {
-    observer?.observed.clear();
+    this.own.observed.clear();
   }
 }
 
 function bringNear(path: string) {
   const target = document.querySelector(`[data-path="${path}"]`)!;
   act(() => {
-    observer?.callback(
-      [{ isIntersecting: true, target } as unknown as IntersectionObserverEntry],
-      observer as unknown as IntersectionObserver,
-    );
+    for (const observer of observers.filter((candidate) => candidate.observed.has(target))) {
+      observer.callback(
+        [{ isIntersecting: true, target } as unknown as IntersectionObserverEntry],
+        observer as unknown as IntersectionObserver,
+      );
+    }
   });
 }
 
@@ -135,7 +142,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   focusManager.setFocused(undefined);
-  observer = undefined;
+  observers = [];
   hydration = undefined;
 });
 

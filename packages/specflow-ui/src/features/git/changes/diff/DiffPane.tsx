@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { DiffModeEnum, DiffView } from '@git-diff-view/react';
 import { highlighter } from '@git-diff-view/lowlight';
 import '@git-diff-view/react/styles/diff-view-pure.css';
@@ -34,6 +34,21 @@ export interface DiffPaneProps {
    * rendered. Once rendered, the browser keeps its measured height instead.
    */
   readonly estimatedHeight: number;
+  /** Where the diff keeps its height and horizontal scroll while it is not rendered. */
+  readonly memory?: DiffMemory | undefined;
+}
+
+/**
+ * What a diff leaves behind when the list unmounts it far from the viewport (the list's renderer
+ * window): its height, for the placeholder that stands for it, and where its lines were scrolled
+ * sideways, given back when it is rendered again.
+ */
+export interface DiffMemory {
+  /** Records the rendered diff's height; the returned call stops. */
+  readonly measure: (root: HTMLElement) => () => void;
+  /** The scrollers' positions it had when it was last unmounted, if any. */
+  readonly takeScroll: () => readonly number[] | undefined;
+  readonly keepScroll: (lefts: readonly number[]) => void;
 }
 
 /** The renderer's horizontal scroll container: one in unified mode, one per side in split. */
@@ -63,6 +78,63 @@ function observeScrollers(): ResizeObserver {
   });
 
   return scrollerObserver;
+}
+
+/** How many frames a restored scroll position may wait for its lines to be laid out. */
+const RESTORE_FRAMES = 10;
+
+/**
+ * Hands the diff's height and horizontal scroll to `memory` while it is rendered, and gives a diff
+ * rendered again the scroll it had. The positions are followed as they change (a scroll event), so
+ * nothing is read from a diff that is being removed.
+ */
+function useDiffMemory(root: HTMLElement | null, memory: DiffMemory | undefined) {
+  useLayoutEffect(() => {
+    if (!root || !memory) {
+      return undefined;
+    }
+
+    const stop = memory.measure(root);
+    const scrollers = () => [...root.querySelectorAll<HTMLElement>(SCROLLER)];
+    let lefts = memory.takeScroll() ?? [];
+    let frame: number | undefined;
+    // The lines may be laid out a frame or two later (highlighting): try until they are.
+    const restore = (left: number) => {
+      const wanted = lefts;
+      let pending = false;
+      scrollers().forEach((scroller, index) => {
+        const target = wanted[index] ?? 0;
+        if (target > 0 && Math.abs(scroller.scrollLeft - target) > 1) {
+          scroller.scrollLeft = target;
+          pending ||= Math.abs(scroller.scrollLeft - target) > 1;
+        }
+      });
+      frame = pending && left > 0 ? requestAnimationFrame(() => restore(left - 1)) : undefined;
+    };
+
+    if (lefts.length > 0) {
+      restore(RESTORE_FRAMES);
+    }
+
+    const onScroll = (event: Event) => {
+      const all = scrollers();
+      if (all.includes(event.target as HTMLElement)) {
+        lefts = all.map((scroller) => scroller.scrollLeft);
+      }
+    };
+
+    root.addEventListener('scroll', onScroll, { capture: true, passive: true });
+
+    return () => {
+      root.removeEventListener('scroll', onScroll, { capture: true });
+      if (frame !== undefined) {
+        cancelAnimationFrame(frame);
+      }
+
+      memory.keepScroll(lefts);
+      stop();
+    };
+  }, [root, memory]);
 }
 
 /**
@@ -117,6 +189,7 @@ export function DiffPane({
   narrow,
   label,
   estimatedHeight,
+  memory,
 }: DiffPaneProps) {
   const { resolvedTheme } = useTheme();
   const theme = resolvedTheme === 'light' ? 'light' : 'dark';
@@ -138,6 +211,7 @@ export function DiffPane({
   }, [path, previousPath, patch]);
   useWrappedLines(wrap ? root : null, mode, patch, fitting);
   useFocusableScrollers(root, `${mode}:${String(wrap)}:${patch}`);
+  useDiffMemory(root, memory);
 
   return (
     <div

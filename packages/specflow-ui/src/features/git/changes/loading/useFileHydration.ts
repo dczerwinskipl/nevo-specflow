@@ -7,7 +7,7 @@ import type { ChangesSource } from '../source';
 import { BackgroundPreload } from './backgroundPreload';
 import { patchNeed, type PatchNeed } from './patchNeed';
 import { createPatchReader, type PatchReader } from './patchReader';
-import { ViewportWatcher } from './viewportWatcher';
+import { RendererWindow } from './rendererWindow';
 
 export interface FileHydrationInput {
   readonly source: ChangesSource;
@@ -21,14 +21,14 @@ export interface FileHydrationInput {
   readonly expanded: ReadonlySet<string>;
   /** Files whose Load diff the owner pressed. */
   readonly loaded: ReadonlySet<string>;
-  /** The list's scroll container: the viewport of the "near" priority. */
+  /** The list's scroll container: the viewport of the "near" priority and of the rendered diffs. */
   readonly root: Element | null;
 }
 
 /**
  * How a list reads its files' patches, in three priorities:
  * 1. `request`: an explicit ask (expand, Jump to file, Load diff, Retry) reads at once;
- * 2. an expanded card within the viewport or one viewport below it reads when it gets there
+ * 2. an expanded card within one viewport above or below the viewport reads when it gets there
  *    ({@link useFilePatch});
  * 3. the remaining expanded cards are preloaded in the background, in list order.
  *
@@ -38,7 +38,8 @@ export interface FileHydrationInput {
  */
 export interface FileHydration {
   readonly reader: PatchReader;
-  readonly watcher: ViewportWatcher;
+  /** Which expanded cards render their diff (near the viewport), with what far ones keep. */
+  readonly window: RendererWindow;
   /** Priority 1. `full`: Load diff (the file alone, past the size threshold). */
   readonly request: (file: CommitChangedFile, full?: boolean) => void;
 }
@@ -56,7 +57,7 @@ export function useFileHydration(input: FileHydrationInput): FileHydration {
       }),
     [commitChangesApi, queryClient, source.specId, manifest],
   );
-  const [watcher] = useState(() => new ViewportWatcher());
+  const [rendererWindow] = useState(() => new RendererWindow());
   const preload = useMemo(
     () =>
       new BackgroundPreload({
@@ -94,10 +95,10 @@ export function useFileHydration(input: FileHydrationInput): FileHydration {
       return undefined;
     }
 
-    watcher.connect(root);
+    rendererWindow.connect(root);
 
-    return () => watcher.disconnect();
-  }, [watcher, root]);
+    return () => rendererWindow.disconnect();
+  }, [rendererWindow, root]);
 
   useEffect(() => {
     preload.start();
@@ -119,26 +120,39 @@ export function useFileHydration(input: FileHydrationInput): FileHydration {
     [queryClient, reader],
   );
 
-  return useMemo(() => ({ reader, watcher, request }), [reader, watcher, request]);
+  return useMemo(
+    () => ({ reader, window: rendererWindow, request }),
+    [reader, rendererWindow, request],
+  );
 }
 
 /**
  * The patch of one expanded card. Mounted with the card's body (a collapsed card has none): it
- * reads once the body comes near the viewport, unless an explicit request or the background
- * preload read it first. `ref` goes on the body element.
+ * reads once the body first comes near the viewport, unless an explicit request or the background
+ * preload read it first. `near`: the body is within the list's window of rendered diffs now (it
+ * turns false again once the body went far); the patch stays in its query either way. `ref` goes
+ * on the body element.
  */
 export function useFilePatch(hydration: FileHydration, file: CommitChangedFile, loaded: boolean) {
   const need: PatchNeed = patchNeed(file, loaded);
   const [near, setNear] = useState(false);
-  const { watcher } = hydration;
+  const [reached, setReached] = useState(false);
+  const { window: rendererWindow } = hydration;
   const ref = useCallback(
     (element: Element | null) =>
-      element ? watcher.watch(element, () => setNear(true)) : undefined,
-    [watcher],
+      element
+        ? rendererWindow.watch(element, (rendered) => {
+            setNear(rendered);
+            if (rendered) {
+              setReached(true);
+            }
+          })
+        : undefined,
+    [rendererWindow],
   );
   const query = useQuery({
     ...patchQueryOptions(hydration.reader, file, need === 'full'),
-    enabled: near && (need === 'batch' || need === 'full'),
+    enabled: reached && (need === 'batch' || need === 'full'),
   });
 
   return { need, query, ref, near };

@@ -29,6 +29,7 @@ import { sessionStoreCheckoutQuiescence } from '@nevo/specflow-runtime';
 import { Command, InvalidArgumentError } from 'commander';
 
 import { createDocumentsCommand, type DocumentsCommandContext } from '../documents/command';
+import { createBranchCommand } from './branch';
 import { engineAt } from '../engine-at';
 import { reportingRefusals } from '../documents/report';
 import {
@@ -642,6 +643,9 @@ export function createSpecsCommand(context: SpecsCommandContext): Command {
         }
       }
     });
+  specs.addCommand(
+    createBranchCommand({ cwd: context.cwd, stdout: context.stdout, stderr: stderrOf(context) }),
+  );
   specs.addCommand(
     createDocumentsCommand({
       cwd: context.cwd,

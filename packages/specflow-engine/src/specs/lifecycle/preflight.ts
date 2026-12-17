@@ -81,7 +81,7 @@ const TARGET_MISSING =
  * read without fetching or writing anything. `ownBranch` is the Specification's branch (the Close
  * evidence, else the branch Create recorded for the workspace).
  */
-async function targetMissingBlocker(
+export async function targetMissingBlocker(
   registry: WorkspaceRegistry,
   source: WorkspaceRegistration,
   policy: GitWorktreePolicy,

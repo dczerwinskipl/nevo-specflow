@@ -14,6 +14,7 @@ import {
   type FirstStepStarter,
 } from './create/first-step';
 import { specsCloseEndpoint, type ReleaseWorkspace, type RunningSessions } from './close/endpoint';
+import { specsBranchUpdateEndpoint } from './branch-update/endpoint';
 import { specsOverviewEndpoint } from './overview/endpoint';
 import type { SpecsOverviewRepository } from './overview/repository/read-repository';
 import {
@@ -27,7 +28,7 @@ import type {
   SpecificationWorkspaceRepository,
   WorkspaceContributions,
 } from './workspace/repository';
-import type { SessionReferenceOwner } from '../sessions';
+import type { SessionCoordinator, SessionReferenceOwner } from '../sessions';
 import type { RequestAuthorization } from '../auth';
 import type { OperationEventsStreamOptions, OperationProgressRegistry } from '../operations';
 
@@ -50,6 +51,11 @@ export interface SpecsFeatureDependencies {
   readonly releaseWorkspace?: ReleaseWorkspace;
   /** The Sessions whose Turn runs in a workspace now; Close refuses to remove such a checkout. */
   readonly runningSessions?: RunningSessions;
+  /**
+   * The Session coordinator of branch update's Resolve with agent and Stop agent & abort (#264).
+   * Absent (or answering `undefined`): this Runtime runs no agent Session for an update.
+   */
+  readonly branchUpdateSessions?: () => SessionCoordinator | undefined;
   /**
    * The agent start of Create's first-step intents (agent step execution). Absent: this Runtime
    * runs no agent and a Create with `firstStep` is refused.
@@ -78,7 +84,10 @@ export function createSpecsFeature(options: CreateSpecsFeatureOptions = {}): Run
    * The refused agent start of the first step the Specification's Create asked for, if any (the
    * workflow projection and the Activity history say it); undefined without an agent start.
    */
-  firstStepNotStarted(specId: string): Promise<FirstStepNotStarted | undefined>;
+  firstStepNotStarted(
+    specId: string,
+    authz?: RequestAuthorization,
+  ): Promise<FirstStepNotStarted | undefined>;
 } {
   // Demo data is available only through an explicit injected repository.
   // Production composition supplies the Engine; absent Engine is an unavailable
@@ -110,7 +119,7 @@ export function createSpecsFeature(options: CreateSpecsFeatureOptions = {}): Run
       : undefined);
 
   return {
-    firstStepNotStarted: async (specId) => firstStep?.notStartedOf(specId),
+    firstStepNotStarted: async (specId, authz) => firstStep?.notStartedOf(specId, authz),
     authorizationResources: [SpecCapabilities, ProjectGitCapabilities],
     register(app) {
       app.register(specsCreateEndpoint, {
@@ -154,6 +163,12 @@ export function createSpecsFeature(options: CreateSpecsFeatureOptions = {}): Run
           : {}),
         ...(options.dependencies?.runningSessions
           ? { runningSessions: options.dependencies.runningSessions }
+          : {}),
+      });
+      app.register(specsBranchUpdateEndpoint, {
+        engine: options.dependencies?.engine,
+        ...(options.dependencies?.branchUpdateSessions
+          ? { sessions: options.dependencies.branchUpdateSessions }
           : {}),
       });
       app.register(specsOverviewEndpoint, {

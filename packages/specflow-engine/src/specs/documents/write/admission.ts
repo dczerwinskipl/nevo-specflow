@@ -25,7 +25,12 @@ import { findManifestBaseline, assertManifestNotDirty } from './manifest-dirty';
 import { nodeDocumentFileOps } from './file-effects';
 import { assertPlanFitsWindows, type WindowsPathBoundOptions } from './path-bound';
 import { planRemovesAnAliasedEntry } from './physical-aliases';
-import { readContainerSnapshot, type ContainerSnapshot } from './snapshot';
+import {
+  readContainerSnapshot,
+  readTargetMetadataSnapshot,
+  type ContainerSnapshot,
+} from './snapshot';
+import { getProjectCatalogue } from '../../../definitions/process-catalogue';
 import { BUSY_RETRY_AFTER_MS } from './reservation-guard';
 import {
   asPlannerRequest,
@@ -40,10 +45,12 @@ export interface DocumentAdmissionOptions {
   readonly read?: DocumentReadOptions;
   readonly windows?: WindowsPathBoundOptions;
   /**
-   * Planner seam: the catalogue revision a template create is compared with. Admission itself
-   * resolves the project catalogue and uses its revision.
+   * Planner seam: the catalogue revision a template create or retype is compared with. Admission
+   * itself resolves the project catalogue and uses its revision.
    */
   readonly currentCatalogueRevision?: string;
+  /** Active project document type ids (resolved automatically for `retype` when omitted). */
+  readonly validDocumentTypes?: ReadonlySet<string>;
   /** Renders template entries of a create; supplied by the composition. */
   readonly templates?: TemplateResolver;
   /** The commit port (defaults to the Engine's own). */
@@ -85,9 +92,13 @@ export async function admitDocumentChange(
   options: DocumentAdmissionOptions = {},
 ): Promise<AdmittedDocumentChange> {
   const request = asPlannerRequest(written);
-  const observed = await readContainerSnapshot(engine, target, options.read, (snapshot) =>
-    pathsNeedingContentHash(snapshot, request),
-  ).catch((error: unknown) => {
+  const observeSnapshot =
+    request.action === 'retype'
+      ? readTargetMetadataSnapshot(engine, target, request.documentId, options.read)
+      : readContainerSnapshot(engine, target, options.read, (snapshot) =>
+          pathsNeedingContentHash(snapshot, request),
+        );
+  const observed = await observeSnapshot.catch((error: unknown) => {
     if (error instanceof FileChangedDuringOpen) {
       throw documentChangeError(
         'busy-source-changed',
@@ -106,6 +117,16 @@ export async function admitDocumentChange(
   // A template entry is rendered from the project catalogue of the Project Home before planning.
   let planned = request;
   let catalogueRevision = options.currentCatalogueRevision;
+  let validDocumentTypes = options.validDocumentTypes;
+  if (
+    request.action === 'retype' &&
+    (catalogueRevision === undefined || validDocumentTypes === undefined)
+  ) {
+    const project = await getProjectCatalogue(engine);
+    catalogueRevision ??= project.catalogue.revision;
+    validDocumentTypes ??= new Set(project.catalogue.documentTypes.map((entry) => entry.id));
+  }
+
   if (namesTemplates(written)) {
     // Templates belong to the Specification archetypes; a Task document is created from its content.
     if (options.templates === undefined || !isLoadedSpecification(loaded)) {
@@ -121,6 +142,7 @@ export async function admitDocumentChange(
     ...(options.operationId ? { operationId: options.operationId } : {}),
     folderRevision: (folder) => folderRevisionOf(folder, snapshot.files, snapshot.manifest),
     ...(catalogueRevision !== undefined ? { currentCatalogueRevision: catalogueRevision } : {}),
+    ...(validDocumentTypes !== undefined ? { validDocumentTypes } : {}),
   });
   assertPlanFitsWindows(loaded.workspaceRoot, result.plan, options.windows);
   // A Task attempt's step decides whether it may change the Task's scope (`task.md`).
@@ -209,6 +231,7 @@ function pathsNeedingContentHash(
   switch (request.action) {
     case 'save':
     case 'classify':
+    case 'retype':
     case 'authoring':
     case 'accept-initial':
       return document(request.documentId);

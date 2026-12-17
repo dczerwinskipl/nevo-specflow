@@ -125,6 +125,8 @@ describe('message catalogues', () => {
       'sessions.context.sessionDetails.cacheReadTokens',
       'sessions.context.sessionDetails.cacheWriteTokens',
       'sessions.context.sessionDetails.reasoningTokens',
+      // "Agent: {{agent}}": "Agent" is the same word in Polish (the owner's copy of the history).
+      'git.history.byAgent',
     ]);
     const identical = plKeys.filter(
       (key) =>

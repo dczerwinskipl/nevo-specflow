@@ -30,6 +30,8 @@ import {
 } from './path-facts';
 import {
   DOCUMENT_COMMIT_DEADLINE_MS,
+  type CommitObjectRequest,
+  type ConcludeMergeRequest,
   type CommitPort,
   type EffectivePaths,
   type EngineCommitResult,
@@ -39,14 +41,15 @@ import {
 } from './port';
 
 const ENGINE_NAME = 'Nevo SpecFlow Engine';
-const ENGINE_EMAIL = 'engine@nevo.invalid';
+/** The committer e-mail of every Engine commit: only its commits' trailers are SpecFlow records. */
+export const ENGINE_EMAIL = 'engine@nevo.invalid';
 const OPERATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
 const OBJECT_ID = /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/iu;
-const TRAILER_KEY = /^Nevo-[A-Za-z]+$/u;
+const TRAILER_KEY = /^Nevo-[A-Za-z]+(?:-[A-Za-z]+)*$/u;
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f\u007f]+/gu;
 /** Git state files whose presence means another Git operation owns the checkout. */
-const BUSY_STATE = [
+export const BUSY_STATE = [
   'MERGE_HEAD',
   'CHERRY_PICK_HEAD',
   'REVERT_HEAD',
@@ -98,6 +101,43 @@ async function readIgnoreCase(root: string, run: GitReader): Promise<boolean> {
   const result = await run(root, ['config', '--bool', '--get', 'core.ignorecase']);
 
   return result.exitCode === 0 && result.stdout.trim() === 'true';
+}
+
+/** HEAD's commit as one Git process reads it. */
+export interface HeadCommit {
+  readonly sha: string;
+  readonly parents: readonly string[];
+  readonly tree: string;
+  /** The committer e-mail. */
+  readonly committer: string;
+  /** Its `Nevo-Operation` trailer values, lower case. */
+  readonly operations: readonly string[];
+}
+
+/** HEAD's parents, tree, committer e-mail and `Nevo-Operation` values; `undefined` without HEAD. */
+export async function readHeadCommit(
+  root: string,
+  read: GitReader = (at, args) => executeGit(at, args),
+): Promise<HeadCommit | undefined> {
+  const shown = await read(root, [
+    'log',
+    '-1',
+    '--format=%H%x1f%P%x1f%T%x1f%ce%x1f%(trailers:key=Nevo-Operation,valueonly=true,unfold=true,separator=%x1d)',
+    'HEAD',
+  ]);
+  if (shown.exitCode !== 0) {
+    return undefined;
+  }
+
+  const [sha, parents, tree, committer, operations] = shown.stdout.trim().split('\x1f');
+
+  return {
+    sha: sha ?? '',
+    parents: (parents ?? '').split(' ').filter(Boolean),
+    tree: tree ?? '',
+    committer: committer ?? '',
+    operations: (operations ?? '').split('\x1d').map((value) => value.trim().toLowerCase()),
+  };
 }
 
 /** Internal Engine composition; the mutating commit never leaves the Engine package. */
@@ -753,6 +793,183 @@ export function createGitCommitPort(
     );
   };
 
+  const commitIdentity = [
+    '-c',
+    'user.name=' + ENGINE_NAME,
+    '-c',
+    'user.email=' + ENGINE_EMAIL,
+  ] as const;
+
+  /** HEAD's parents, tree, committer e-mail and `Nevo-Operation` values (one Git process). */
+  const headCommit = async (root: string): Promise<HeadCommit> => {
+    const head = await readHeadCommit(root, plainRead);
+    if (head === undefined) {
+      throw inspectionFailed('log');
+    }
+
+    return head;
+  };
+
+  const concludeMergeSerialized = async (
+    request: ConcludeMergeRequest,
+  ): Promise<EngineCommitResult> => {
+    const { root } = request;
+    if (
+      !OPERATION_ID.test(request.operationId) ||
+      ![request.parentHead, request.mergeHead, request.tree].every((id) => OBJECT_ID.test(id)) ||
+      request.trailerLines.some((line) => !TRAILER_KEY.test(line.split(':')[0] ?? ''))
+    ) {
+      throw new GitCapabilityError('COMMIT_BLOCKED', 'Invalid Engine commit request.', 'invalid');
+    }
+
+    const asCommit = {
+      root,
+      expectedBranch: request.expectedBranch,
+      paths: [],
+      operationId: request.operationId,
+      kind: request.kind,
+      subject: request.subject,
+    } satisfies EngineCommitRequest;
+    const check = async (): Promise<void> => {
+      await ops.assertAttachedToExpected(asCommit);
+      if ((await ops.head(root)) !== request.parentHead) {
+        throw blocked('head-changed');
+      }
+
+      const merging = await plainRead(root, ['rev-parse', '--verify', '--quiet', 'MERGE_HEAD']);
+      if (merging.exitCode !== 0 || merging.stdout.trim() !== request.mergeHead) {
+        throw blocked('merge-head-changed');
+      }
+
+      const unmerged = await plainRead(root, ['ls-files', '--unmerged', '-z']);
+      if (unmerged.exitCode !== 0) {
+        throw blocked('index-unreadable');
+      }
+
+      if (unmerged.stdout.length > 0) {
+        throw blocked('unmerged-paths');
+      }
+
+      const gitPaths = await resolveGitPaths(root, ['index.lock'], plainRead);
+      if (!(await indexUnlocked(gitPaths.get('index.lock')!))) {
+        throw blocked('index-locked');
+      }
+
+      const tree = await plainRead(root, ['write-tree']);
+      if (tree.exitCode !== 0 || tree.stdout.trim() !== request.tree) {
+        throw blocked('index-changed');
+      }
+    };
+
+    await check();
+    const hooks = await disabledIntegrationHooksDirectory(engine);
+    const author = await userAuthor(root, plainRead);
+    await testHooks?.afterPreflight?.();
+    await check();
+    await testHooks?.afterRecheck?.();
+    let committed: { readonly exitCode: number; readonly stderr: string };
+    try {
+      committed = await withLockRetry(() =>
+        runMutation(root, [
+          '-c',
+          'core.hooksPath=' + hooks,
+          '-c',
+          'commit.gpgSign=false',
+          ...commitIdentity,
+          'commit',
+          '--no-verify',
+          '--no-gpg-sign',
+          '--cleanup=verbatim',
+          ...(author ? ['--author=' + author] : []),
+          ...mergeMessageArguments(request),
+        ]),
+      );
+    } catch (error) {
+      if (!(
+        error instanceof GitCapabilityError &&
+        error.code === 'GIT_OPERATION_UNCERTAIN' &&
+        error.reason === MUTATION_TERMINATED
+      )) {
+        throw error;
+      }
+
+      committed = { exitCode: -1, stderr: '' };
+    }
+
+    const head = await headCommit(root);
+    const ours =
+      head.committer === ENGINE_EMAIL &&
+      head.operations.includes(request.operationId.toLowerCase());
+    if (ours) {
+      if (
+        head.parents.length !== 2 ||
+        head.parents[0] !== request.parentHead ||
+        head.parents[1] !== request.mergeHead ||
+        head.tree !== request.tree
+      ) {
+        throw new GitCapabilityError(
+          'GIT_OPERATION_UNCERTAIN',
+          'The Engine merge commit does not have the expected parents and tree.',
+          'unexpected-commit-content',
+        );
+      }
+
+      return { sha: head.sha, parentHead: request.parentHead };
+    }
+
+    if (head.sha === request.parentHead && committed.exitCode > 0) {
+      throw failed('commit-exit-' + String(committed.exitCode));
+    }
+
+    throw new GitCapabilityError(
+      'GIT_OPERATION_UNCERTAIN',
+      'The Engine merge commit cannot be found where it was made.',
+      'commit-not-found',
+    );
+  };
+
+  const writeCommitObject = async (request: CommitObjectRequest): Promise<string> => {
+    if (
+      !OPERATION_ID.test(request.operationId) ||
+      !OBJECT_ID.test(request.tree) ||
+      request.parents.length === 0 ||
+      !request.parents.every((id) => OBJECT_ID.test(id)) ||
+      Object.keys(request.trailers ?? {}).some((key) => !TRAILER_KEY.test(key))
+    ) {
+      throw new GitCapabilityError('COMMIT_BLOCKED', 'Invalid Engine commit request.', 'invalid');
+    }
+
+    const author = await userAuthor(request.root, plainRead);
+    const match = author ? /^(.*) <(.*)>$/u.exec(author) : null;
+    const trailers = [
+      'Nevo-Operation: ' + request.operationId,
+      'Nevo-Kind: ' + request.kind,
+      ...Object.entries(request.trailers ?? {}).map(
+        ([key, value]) => key + ': ' + value.replace(CONTROL, ' ').trim().slice(0, 200),
+      ),
+    ].join('\n');
+    const message = commitSubjectForGit(request.subject, 200) + '\n\n' + trailers + '\n';
+    const written = await runMutation(
+      request.root,
+      ['commit-tree', request.tree, ...request.parents.flatMap((id) => ['-p', id]), '-F', '-'],
+      {
+        stdin: message,
+        env: {
+          GIT_AUTHOR_NAME: match?.[1] ?? ENGINE_NAME,
+          GIT_AUTHOR_EMAIL: match?.[2] ?? ENGINE_EMAIL,
+          GIT_COMMITTER_NAME: ENGINE_NAME,
+          GIT_COMMITTER_EMAIL: ENGINE_EMAIL,
+        },
+      },
+    );
+    const sha = written.stdout.trim();
+    if (written.exitCode !== 0 || !OBJECT_ID.test(sha)) {
+      throw failed('commit-tree-exit-' + String(written.exitCode));
+    }
+
+    return sha;
+  };
+
   return {
     preflight: ops.preflight,
     findByOperation: ops.findByOperation,
@@ -767,6 +984,9 @@ export function createGitCommitPort(
     // Commits in one checkout run one at a time inside this process (they all move the same HEAD);
     // another process is covered by the lost-race retries below.
     commit: (request) => serializePerCheckout(request.root, () => commitSerialized(request)),
+    concludeMerge: (request) =>
+      serializePerCheckout(request.root, () => concludeMergeSerialized(request)),
+    writeCommitObject,
   };
 }
 
@@ -789,7 +1009,7 @@ async function resetPaths(
  * Runs `run` with the arguments that make Git read `paths` from a file (NUL separated, plain
  * paths because of `--literal-pathspecs`) and removes the file afterwards.
  */
-async function withPathspecFile<T>(
+export async function withPathspecFile<T>(
   paths: readonly string[],
   run: (fileArguments: readonly string[]) => Promise<T>,
 ): Promise<T> {
@@ -897,6 +1117,32 @@ function messageArguments(request: EngineCommitRequest): string[] {
   const body = request.body ? text(request.body, 100) : '';
 
   return ['-m', text(request.subject, 200), ...(body ? ['-m', body] : []), '-m', trailers];
+}
+
+/**
+ * The message of a merge commit the Engine concludes: the subject, the Engine's multi-line body
+ * (cleaned and neutralised) and the trailer block, its lines in the given order.
+ */
+function mergeMessageArguments(request: ConcludeMergeRequest): string[] {
+  const value = (text: string): string => text.replace(CONTROL, ' ').trim().slice(0, 200);
+  const trailers = [
+    'Nevo-Operation: ' + request.operationId,
+    'Nevo-Kind: ' + request.kind,
+    ...request.trailerLines.map((line) => {
+      const colon = line.indexOf(':');
+
+      return line.slice(0, colon) + ': ' + value(line.slice(colon + 1));
+    }),
+  ].join('\n');
+  const body = request.body ? commitBodyForGit(request.body) : '';
+
+  return [
+    '-m',
+    commitSubjectForGit(request.subject, 200),
+    ...(body ? ['-m', body] : []),
+    '-m',
+    trailers,
+  ];
 }
 
 /** The user's configured identity as `Name <email>`, or undefined (the Engine authors then). */

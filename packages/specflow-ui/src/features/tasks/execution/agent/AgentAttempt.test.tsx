@@ -1265,7 +1265,7 @@ describe('taking over an agent that stopped', () => {
     expect(document.body.textContent).toContain(
       'Kept so far: task.md, screens.md and 3 changed files',
     );
-    expect(screen.getByText(/Take over to finish the step yourself/)).toBeTruthy();
+    expect(screen.getByText('The agent stopped without proposing a result.')).toBeTruthy();
     expect(actions(container)).toEqual(['Resume agent']);
     expect(rowMenu(container)).toContain('Take over…');
   });

@@ -633,4 +633,68 @@ describe('a tree operation the Engine could not write (503 DOCUMENT_WRITE_FAILED
     expect(done).toHaveBeenCalledTimes(1);
     expect(view.result.current.ops.state.unknown).toBe(false);
   });
+
+  it('preserves dirty draft text and tabs across a retype operation', async () => {
+    mocks.operateDocument.mockResolvedValue({
+      operationId: '00000000-0000-4000-8000-000000000001',
+      revision: 'tree-2',
+      documents: [{ id: 'notes', path: 'notes.md', revision: 'r1', type: 'architecture' }],
+      removedDocumentIds: [],
+      folders: [],
+      commit: { state: 'not-applicable' },
+    });
+
+    const { view, store, cache } = setup();
+    cache.setQueryData(documentTreeKeys.tree('s'), {
+      revision: 'r1',
+      registryRevision: 'a'.repeat(64),
+      documents: [
+        {
+          id: 'notes',
+          path: 'notes.md',
+          classification: 'registered',
+          type: 'notes',
+          kind: 'text',
+          mediaType: 'text/markdown',
+          size: 10,
+          revision: 'r1',
+          protected: false,
+          editable: true,
+          satisfiesRequirement: false,
+          actions: {
+            rename: { available: true },
+            move: { available: true },
+            delete: { available: true },
+            classify: { available: false },
+            retype: { available: true },
+          },
+        },
+      ],
+    });
+
+    store.set('s', 'notes', {
+      content: 'unsaved editor text',
+      baseline: 'original',
+      revision: 'r1',
+      editing: true,
+    });
+
+    await act(() =>
+      view.result.current.treeOps.operate({
+        action: 'retype',
+        kind: 'document',
+        documentId: 'notes',
+        type: 'architecture',
+        expectedRegistryRevision: 'a'.repeat(64),
+      }),
+    );
+
+    expect(store.get('s', 'notes')).toMatchObject({
+      content: 'unsaved editor text',
+      baseline: 'original',
+      revision: 'r1',
+      editing: true,
+    });
+    expect(mocks.removeTabs).not.toHaveBeenCalled();
+  });
 });

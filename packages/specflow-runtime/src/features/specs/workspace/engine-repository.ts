@@ -12,9 +12,12 @@ const notImplemented = {
 /**
  * Workspace identity of a specification read from its Engine-verified canonical manifest.
  *
- * The Engine owns the manifest (key, title, task list, creation date) and its provenance; it does not yet
- * own a verified projection of Git state, so Repository and Changes are `not_implemented` rather
- * than guessed. Tasks, documents, Sessions, activity and the `startSession` action come from owner
+ * The Engine owns the manifest (key, title, task list, creation date) and its provenance; it does
+ * not yet own a verified projection of Git state, so Repository and Changes are `not_implemented`
+ * rather than guessed. The `checkout` is what the registry and the Git policy say about the
+ * checkout the Specification is in (from the same canonical read, no Git process): it makes the
+ * Repository screen reachable, and never stands in for the current branch or working tree. Tasks,
+ * documents, Sessions, activity and the `startSession` action come from owner
  * contributions. The description is the overview's first paragraph as plain text, read as a bounded
  * prefix within the same canonical read; any overview problem is `''`, never a failed read, and the
  * `revision` stays the manifest's (an overview-only change does not change it). An unknown `specId`
@@ -27,6 +30,7 @@ export function createEngineWorkspaceRepository(
     async readSpecification(specId) {
       const sources = await readCanonicalSpecSources(engine, (candidate) => candidate === specId, {
         overviewPrefixBytes: OVERVIEW_SUMMARY_PREFIX_BYTES,
+        checkout: true,
       });
       const source = sources.find((item) => item.specId === specId);
       if (!source) {
@@ -47,6 +51,7 @@ export function createEngineWorkspaceRepository(
       return {
         revision: source.sourceRevision,
         workspaceId: source.workspaceId,
+        ...(source.checkout ? { checkout: source.checkout } : {}),
         specification: {
           id: source.specId,
           // The human key Create gave it (`nevo-2`): the Overview and the location name it.

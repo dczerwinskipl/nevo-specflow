@@ -58,6 +58,11 @@ export type WorkspaceRegistration =
        * another branch or detached now). Absent on workspaces created before it was recorded.
        */
       readonly branch?: string;
+      /**
+       * The Specification whose Create made this workspace (a fact of its creation). Absent on
+       * workspaces created before it was recorded.
+       */
+      readonly createdFor?: string;
     };
 
 export interface SpecWorkspaceBinding {

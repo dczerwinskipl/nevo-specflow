@@ -9,6 +9,7 @@ import { CheckoutRepository } from '../../repository/CheckoutRepository';
  * uncommitted files keep a run with an agent waiting, NOW leads with Commit changes… (the checkout
  * blocker), so Commit here is secondary (F7). While an agent attempt's own commit runs (an
  * interrupted attempt's work in progress included, ADR 0036 O5), Commit waits for it and says why.
+ * Its header links to the Repository screen (branch status, update, history).
  */
 export function RepositorySection({ specId, data, actions }: SpecificationWorkSectionContext) {
   const linked = data.repoContext?.linkedPr;
@@ -22,6 +23,7 @@ export function RepositorySection({ specId, data, actions }: SpecificationWorkSe
       specId={specId}
       title={data.title}
       commitEmphasis={nowLeads ? 'secondary' : 'primary'}
+      onOpenRepository={actions.openRepository}
       {...(pending
         ? { commitHeld: t('git.repository.attemptPending', { attempt: pending.attempt }) }
         : {})}

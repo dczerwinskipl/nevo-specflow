@@ -1,0 +1,301 @@
+import {
+  BranchUpdateError,
+  continueBranchUpdate,
+  readBranchUpdateOccupants,
+  readBranchUpdateStatus,
+  type SpecFlowEngine,
+} from '@nevo/specflow-engine';
+import Fastify from 'fastify';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { RUNTIME_FASTIFY_OPTIONS } from '../../../server/app';
+import { registerRuntimeErrorHandler } from '../../../server/error-handler';
+import { registerSharedContracts } from '../../../server/shared-contracts';
+import { AuthorizationForbiddenError } from '../../auth/authorization/errors';
+import type { RequestAuthorization } from '../../auth/authorization/request-authorization';
+import type { SessionCoordinator } from '../../sessions';
+import { specsBranchUpdateEndpoint } from './endpoint';
+import type { BranchUpdateResolver } from './resolver';
+
+// Only the Engine operations are replaced: the routes' capability and refusal mapping are under test.
+vi.mock('@nevo/specflow-engine', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@nevo/specflow-engine')>()),
+  continueBranchUpdate: vi.fn(),
+  readBranchUpdateOccupants: vi.fn(),
+  readBranchUpdateStatus: vi.fn(),
+  resumeBranchUpdates: vi.fn(() => Promise.resolve([])),
+}));
+
+const PROJECT = 'project-1';
+const SPEC = '00000000-0000-4000-8000-000000000001';
+const OPERATION = '00000000-0000-4000-8000-000000000002';
+const OTHER_SPEC = '00000000-0000-4000-8000-000000000003';
+const SESSION = 'session-1';
+const REQUEST = '00000000-0000-4000-8000-000000000004';
+const occupant = (specId: string) => ({ specId, directory: 'specs/active/' + specId });
+const engine = { context: { project: { projectId: PROJECT } } } as unknown as SpecFlowEngine;
+
+interface Check {
+  readonly capability: string;
+  readonly scope: Readonly<Record<string, string>>;
+}
+
+/** Records every capability check; `refuse` names the one that is forbidden. */
+function authz(refuse?: (check: Check) => boolean) {
+  const checks: Check[] = [];
+  const require = vi.fn((check: Check) => {
+    checks.push(check);
+    if (refuse?.(check) === true) {
+      throw new AuthorizationForbiddenError();
+    }
+  });
+
+  return { checks, require: require as unknown as RequestAuthorization['require'] };
+}
+
+function resolverMock() {
+  const resolveWithAgent = vi.fn(() => Promise.reject(new Error('not expected')));
+  const stopAndAbort = vi.fn(
+    async (request: { readonly authorizeHolder?: (id: string) => Promise<void> }) => {
+      await request.authorizeHolder?.(SESSION);
+
+      throw new BranchUpdateError('BRANCH_UPDATE_NOT_FOUND', 'There is no such open update.');
+    },
+  );
+  const resolver = {
+    resolveWithAgent,
+    stopAndAbort,
+    assertNotStopping: () => undefined,
+  } as unknown as BranchUpdateResolver;
+
+  return { resolver, resolveWithAgent };
+}
+
+const coordinator = {
+  // The store-derived identity of a Session of this Specification.
+  store: {
+    call: () => Promise.resolve({ projectId: PROJECT, sessionId: SESSION, specId: SPEC }),
+  },
+} as unknown as SessionCoordinator;
+
+function appWithEngine(
+  require: RequestAuthorization['require'],
+  resolver: BranchUpdateResolver = resolverMock().resolver,
+  can: RequestAuthorization['can'] = () => true,
+) {
+  const app = Fastify({ ajv: RUNTIME_FASTIFY_OPTIONS.ajv });
+  registerSharedContracts(app);
+  registerRuntimeErrorHandler(app);
+  app.decorateRequest('authz', {
+    getter: () =>
+      ({
+        requireAccess: () => undefined,
+        requireCapabilityInAnyScope: () => undefined,
+        require,
+        can,
+        readContext: () => ({ subject: 'owner' }),
+      }) as unknown as RequestAuthorization,
+  });
+  void app.register(specsBranchUpdateEndpoint, {
+    engine,
+    resolver,
+    sessions: () => coordinator,
+  });
+
+  return app;
+}
+
+afterEach(() => {
+  vi.mocked(continueBranchUpdate).mockReset();
+  vi.mocked(readBranchUpdateStatus).mockReset();
+  vi.mocked(readBranchUpdateOccupants).mockReset();
+});
+
+describe('branch update routes', () => {
+  it('read with spec.view and change with spec.update-branch at the Specification scope', async () => {
+    const { checks, require } = authz();
+    vi.mocked(readBranchUpdateStatus).mockRejectedValue(
+      new BranchUpdateError('BRANCH_UPDATE_GIT_OFF', 'Git is off for this project.'),
+    );
+    vi.mocked(readBranchUpdateOccupants).mockResolvedValue([occupant(SPEC)]);
+    vi.mocked(continueBranchUpdate).mockRejectedValue(
+      new BranchUpdateError('BRANCH_UPDATE_NOT_FOUND', 'There is no such open update.'),
+    );
+    const app = appWithEngine(require);
+    try {
+      const read = await app.inject({ method: 'GET', url: `/api/specs/${SPEC}/branch-update` });
+      expect(read.statusCode).toBe(422);
+      expect(checks.map((check) => [check.capability, check.scope])).toEqual([
+        ['spec.view', { projectId: PROJECT, specId: SPEC }],
+      ]);
+      checks.length = 0;
+      const change = await app.inject({
+        method: 'POST',
+        url: `/api/specs/${SPEC}/branch-update/${OPERATION}/continue`,
+        payload: { reviewFingerprint: 'f'.repeat(64) },
+      });
+      expect(change.statusCode).toBe(404);
+      expect(checks.map((check) => check.capability)).toEqual(['spec.update-branch']);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('tell a reader whether they may change the branch', async () => {
+    const { require } = authz();
+    vi.mocked(readBranchUpdateStatus).mockResolvedValue({
+      kind: 'preview',
+      preview: {
+        specId: SPEC,
+        workspaceId: 'workspace-1',
+        checkout: 'linked',
+        branch: 'feature/x',
+        head: 'a'.repeat(40),
+        integration: { branch: 'main', source: 'configured', commit: 'b'.repeat(40) },
+        relation: {
+          ahead: 1,
+          behind: 1,
+          upToDate: false,
+          bothSides: { count: 0, paths: [] },
+        },
+        startPoint: { status: 'unavailable', reason: 'not-created-checkout' },
+        blockers: [],
+        consequences: [],
+        fingerprint: 'f'.repeat(64),
+      },
+    } as unknown as Awaited<ReturnType<typeof readBranchUpdateStatus>>);
+    const asked: unknown[] = [];
+    const app = appWithEngine(require, undefined, (check) => {
+      asked.push(check);
+
+      return false;
+    });
+    try {
+      const read = await app.inject({ method: 'GET', url: `/api/specs/${SPEC}/branch-update` });
+      expect(read.json()).toMatchObject({ canUpdate: false });
+      expect(asked).toMatchObject([
+        { capability: 'spec.update-branch', scope: { projectId: PROJECT, specId: SPEC } },
+      ]);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('refuse a change of a shared checkout without spec.update-branch on every Specification in it', async () => {
+    const { checks, require } = authz((check) => check.scope.specId === OTHER_SPEC);
+    vi.mocked(readBranchUpdateOccupants).mockResolvedValue([occupant(SPEC), occupant(OTHER_SPEC)]);
+    const app = appWithEngine(require);
+    try {
+      const response = await app.inject({
+        method: 'POST',
+        url: `/api/specs/${SPEC}/branch-update/${OPERATION}/continue`,
+        payload: { reviewFingerprint: 'f'.repeat(64) },
+      });
+      expect(response.statusCode).toBe(403);
+      expect(checks.at(-1)).toMatchObject({
+        capability: 'spec.update-branch',
+        scope: { specId: OTHER_SPEC },
+      });
+      expect(continueBranchUpdate).not.toHaveBeenCalled();
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('refuse Resolve with agent in a new Session without project-wide session.execute-write', async () => {
+    const { checks, require } = authz((check) => check.capability === 'session.execute-write');
+    vi.mocked(readBranchUpdateOccupants).mockResolvedValue([occupant(SPEC)]);
+    const { resolver, resolveWithAgent } = resolverMock();
+    const app = appWithEngine(require, resolver);
+    try {
+      const response = await app.inject({
+        method: 'POST',
+        url: `/api/specs/${SPEC}/branch-update/${OPERATION}/resolver`,
+        payload: { requestId: REQUEST, session: { kind: 'fresh' }, provider: 'codex' },
+      });
+      expect(response.statusCode).toBe(403);
+      expect(checks.map((check) => check.capability)).toEqual([
+        'spec.update-branch',
+        'spec.start-session',
+        'session.create',
+        'session.execute-write',
+      ]);
+      // Never at the Specification's scope.
+      expect(checks.at(-1)!.scope).toEqual({ projectId: PROJECT });
+      expect(resolveWithAgent).not.toHaveBeenCalled();
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('refuse Resolve with agent in a chosen Session without session.manage on it', async () => {
+    const { checks, require } = authz((check) => check.capability === 'session.manage');
+    vi.mocked(readBranchUpdateOccupants).mockResolvedValue([occupant(SPEC)]);
+    const { resolver, resolveWithAgent } = resolverMock();
+    const app = appWithEngine(require, resolver);
+    try {
+      const response = await app.inject({
+        method: 'POST',
+        url: `/api/specs/${SPEC}/branch-update/${OPERATION}/resolver`,
+        payload: { requestId: REQUEST, session: { kind: 'reuse', sessionId: SESSION } },
+      });
+      expect(response.statusCode).toBe(403);
+      expect(checks.at(-1)).toMatchObject({
+        capability: 'session.manage',
+        scope: { projectId: PROJECT, specId: SPEC, sessionId: SESSION },
+      });
+      expect(resolveWithAgent).not.toHaveBeenCalled();
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("refuse Stop agent & abort without session.manage on the agent's Session", async () => {
+    const { checks, require } = authz((check) => check.capability === 'session.manage');
+    vi.mocked(readBranchUpdateOccupants).mockResolvedValue([occupant(SPEC)]);
+    const app = appWithEngine(require);
+    try {
+      const response = await app.inject({
+        method: 'POST',
+        url: `/api/specs/${SPEC}/branch-update/${OPERATION}/stop-and-abort`,
+        payload: { requestId: REQUEST },
+      });
+      expect(response.statusCode).toBe(403);
+      expect(checks.at(-1)).toMatchObject({
+        capability: 'session.manage',
+        scope: { sessionId: SESSION },
+      });
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('answer a refusal with its code, message, reason and the details that name it', async () => {
+    vi.mocked(readBranchUpdateOccupants).mockResolvedValue([occupant(SPEC)]);
+    vi.mocked(continueBranchUpdate).mockRejectedValue(
+      new BranchUpdateError('BRANCH_UPDATE_CONTINUE_BLOCKED', 'Markers remain in 1 file.', {
+        reason: 'markers-remaining',
+        paths: ['src/a.ts'],
+        internal: 'never sent',
+      }),
+    );
+    const app = appWithEngine(() => undefined);
+    try {
+      const response = await app.inject({
+        method: 'POST',
+        url: `/api/specs/${SPEC}/branch-update/${OPERATION}/continue`,
+        payload: { reviewFingerprint: 'f'.repeat(64) },
+      });
+      expect(response.statusCode).toBe(409);
+      expect(response.json()).toEqual({
+        error: 'BRANCH_UPDATE_CONTINUE_BLOCKED',
+        code: 'BRANCH_UPDATE_CONTINUE_BLOCKED',
+        message: 'Markers remain in 1 file.',
+        reason: 'markers-remaining',
+        paths: ['src/a.ts'],
+      });
+    } finally {
+      await app.close();
+    }
+  });
+});

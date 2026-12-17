@@ -113,7 +113,10 @@ function renderNotice(
     readonly sessionId?: string;
     readonly runningTurnId?: string;
     readonly collection?: 'current' | 'archive';
+    readonly messageContinuesAttempt?: boolean;
     readonly composerBusy?: boolean;
+    readonly composerBusyReason?:
+      'sending' | 'pending-message' | 'pending-unreadable' | 'unknown-turn';
     readonly canManage?: boolean;
     readonly checkAgentExecution?: WorkflowExecutionApi['checkAgentExecution'];
     readonly confirmResult?: WorkflowExecutionApi['confirmResult'];
@@ -168,8 +171,9 @@ function renderNotice(
     attempts,
     refreshAttempts,
     ...(runningTurnId ? { runningTurnId } : {}),
-    messageContinuesAttempt: true,
+    messageContinuesAttempt: options.messageContinuesAttempt ?? true,
     composerBusy: options.composerBusy ?? false,
+    ...(options.composerBusyReason ? { composerBusyReason: options.composerBusyReason } : {}),
     canManage: options.canManage ?? true,
     holdComposer,
     blockComposer,
@@ -341,13 +345,31 @@ describe('the Session of a step whose agent stopped', () => {
     await waitFor(() => expect(release).toHaveBeenCalledOnce());
   });
 
-  it('waits while the Composer sends its own message to the attempt', async () => {
-    renderNotice(attempt('stopped'), { composerBusy: true });
+  it('waits while the Composer sends its own message to the attempt and explains why', async () => {
+    renderNotice(attempt('stopped'), { composerBusy: true, composerBusyReason: 'sending' });
 
     const button = await screen.findByRole('button', { name: 'Resume agent' });
     expect(button).toHaveProperty('disabled', true);
     // Not the action to take while it waits: no strong primary fill.
     expect(button.className.split(' ')).not.toContain('bg-action-primary');
+    expect(screen.getByText('Sending message in the composer…')).toBeTruthy();
+  });
+
+  it('explains why Resume waits when a pending message is kept for retry in the Composer', async () => {
+    renderNotice(attempt('stopped'), {
+      composerBusy: true,
+      composerBusyReason: 'pending-message',
+      messageContinuesAttempt: false,
+    });
+
+    const button = await screen.findByRole('button', { name: 'Resume agent' });
+    expect(button).toHaveProperty('disabled', true);
+    expect(button.className.split(' ')).not.toContain('bg-action-primary');
+    expect(
+      screen.getByText(
+        'Retry sending or check the Session below before resuming without that message.',
+      ),
+    ).toBeTruthy();
   });
 
   it('opens the Session the answer names when it is another one', async () => {

@@ -685,6 +685,51 @@ export function createDocumentsCommand(context: DocumentsCommandContext): Comman
     },
   );
 
+  writing(
+    documents
+      .command('retype')
+      .description('Change the document type of an existing registered document')
+      .argument('<spec-id>', 'Specification UUID')
+      .argument('<document-id>', 'Document id')
+      .requiredOption('--type <type-id>', 'Document type id from the active project catalogue')
+      .requiredOption(
+        '--expected-registry-revision <revision>',
+        'Registry revision you read (from tree or read)',
+      )
+      .option(
+        '--catalogue-revision <revision>',
+        'Catalogue revision used to choose the replacement type',
+      ),
+  ).action(
+    async (
+      specId: string,
+      documentId: string,
+      options: WriteOptions & {
+        type: string;
+        expectedRegistryRevision: string;
+        catalogueRevision?: string;
+      },
+    ) => {
+      if (context.broker !== undefined) {
+        throw new Error(
+          'Changing the document type is not available in agent broker mode; ask the owner.',
+        );
+      }
+
+      await run(options, (session) =>
+        write(session, options, specId, {
+          action: 'retype',
+          documentId,
+          type: options.type,
+          expectedRegistryRevision: options.expectedRegistryRevision,
+          ...(options.catalogueRevision !== undefined
+            ? { catalogueRevision: options.catalogueRevision }
+            : {}),
+        }),
+      );
+    },
+  );
+
   common(
     documents
       .command('status')

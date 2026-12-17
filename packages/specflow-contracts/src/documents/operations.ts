@@ -160,6 +160,7 @@ export const DOCUMENT_OPERATION_ACTIONS = [
   'move',
   'delete',
   'classify',
+  'retype',
   'authoring',
   /** Accept a document's initial content as it is: its registry entry drops `baselineRevision`. */
   'accept-initial',
@@ -175,6 +176,10 @@ export const DocumentOperationInputSchema = Type.Object(
     action: DocumentOperationActionSchema,
     state: Type.Optional(DocumentAuthoringStateSchema),
     expectedAuthoringRevision: Type.Optional(Type.String({ pattern: '^[a-f0-9]{64}$' })),
+    /** `retype` only: sha256 of the container registry bytes (`specification.yaml` or `task.yaml`). */
+    expectedRegistryRevision: Type.Optional(Type.String({ pattern: '^[a-f0-9]{64}$' })),
+    /** `retype` only: catalogue revision used to choose the replacement type. */
+    catalogueRevision: Type.Optional(Type.String({ minLength: 1 })),
     kind: DocumentOperationTargetKindSchema,
     /** Document target, by id. */
     documentId: Type.Optional(IdSchema),
@@ -182,14 +187,15 @@ export const DocumentOperationInputSchema = Type.Object(
     path: Type.Optional(Type.String()),
     name: Type.Optional(Type.String({ minLength: 1 })),
     targetFolder: Type.Optional(Type.String()),
-    /** `classify` only. */
+    /** `classify` and `retype` only. */
     type: Type.Optional(CatalogueIdSchema),
     /**
      * Document: its revision. Folder: the FOLDER revision, a sha256 over the sorted
      * `path:revision` of the files under it and their registry entries (commit state excluded; the
      * tree revision also changes with commit state and is not used for a folder).
+     * Required for every action except `retype`, which uses `expectedRegistryRevision`.
      */
-    expectedRevision: Type.String({ minLength: 1 }),
+    expectedRevision: Type.Optional(Type.String({ minLength: 1 })),
   },
   { additionalProperties: false },
 );
@@ -218,6 +224,7 @@ export const DOCUMENT_OPERATION_STATUS_ACTIONS = [
   'move',
   'delete',
   'classify',
+  'retype',
   'authoring',
   'accept-initial',
   /** The commit of writes of the Specification execution store (`.execution/**`, `tasks/**`). */

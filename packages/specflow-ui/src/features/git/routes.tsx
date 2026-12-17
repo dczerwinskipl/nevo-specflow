@@ -1,11 +1,21 @@
 import { createRoute } from '@tanstack/react-router';
+import { AppWorkspaceProvider } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
-import { SpecificationAggregatePage } from '../specs';
+import { SpecificationAggregatePage, useCommitHistoryPanelChoice } from '../specs';
 import { specificationRoute } from '../specs/routes';
 import { parseSpecificationCollection } from '../../app/router/search';
 
+import { BranchUpdatePanel } from './branch-update/BranchUpdatePanel';
+import {
+  CommitHistoryLinksProvider,
+  useCommitHistoryPanel,
+} from './branch-update/CommitHistoryPanel';
+import { useBranchUpdateStatus, useMergeWorkingTree } from './branch-update/queries';
+import { useCheckoutGitState } from './read-model';
 import { ChangesView } from './views/ChangesView';
+import { liveCurrentBranch } from './views/currentBranch';
 import { RepositoryView } from './views/RepositoryView';
+import type { SpecificationWorkspaceData } from '../specs/read-model';
 
 function parseChangesSource(source: unknown): 'base' | 'uncommitted' | 'mr' {
   return source === 'mr' || source === 'uncommitted' ? source : 'base';
@@ -34,29 +44,128 @@ function RepositoryRouteScreen() {
   const { specId } = repositoryRoute.useParams();
   const { collection } = repositoryRoute.useSearch();
   const navigate = repositoryRoute.useNavigate();
+  const panelChoice = useCommitHistoryPanelChoice(specId);
+
+  return (
+    <AppWorkspaceProvider scopeKey={specId}>
+      <CommitHistoryLinksProvider
+        value={{
+          panelChoice,
+          onOpenTask: (taskSpecId, taskId) =>
+            void navigate({
+              to: '/specs/$specId/tasks/$taskId',
+              params: { specId: taskSpecId, taskId },
+              search: { collection },
+            }),
+        }}
+      >
+        {/* Keyed: another Specification starts from its own panel default, as the Overview does. */}
+        <RepositoryPage key={specId} specId={specId} />
+      </CommitHistoryLinksProvider>
+    </AppWorkspaceProvider>
+  );
+}
+
+/** The Repository page with its commit history behind the header's history control. */
+function RepositoryPage({ specId }: { readonly specId: string }) {
   const { t } = useTranslation();
+  const history = useCommitHistoryPanel(specId);
 
   return (
     <SpecificationAggregatePage
       specId={specId}
       title={t('specification.repositoryHeading')}
       section="repository"
+      // The screen reads its own Git sources (the branch update status, the checkout's Git state,
+      // the history): a workspace without a repository projection (the Engine) does not gate it.
+      sectionGate={false}
       loadingShape="summary"
+      headerActions={() => [history.action]}
+      secondary={history.secondary}
     >
-      {(data) => (
-        <RepositoryView
-          showHeading={false}
-          repoContext={data.repoContext}
-          onGoToChanges={() =>
+      {(data) => <RepositoryScreen specId={specId} data={data} />}
+    </SpecificationAggregatePage>
+  );
+}
+
+/** The Repository screen's content with the branch update (#264). */
+function RepositoryScreen({
+  specId,
+  data,
+}: {
+  readonly specId: string;
+  readonly data: SpecificationWorkspaceData;
+}) {
+  const { collection } = repositoryRoute.useSearch();
+  const navigate = repositoryRoute.useNavigate();
+  // Only where the Changes page has a source (the repository projection), as in the navigation.
+  const goToChanges =
+    data.hasGit === false
+      ? undefined
+      : (source: 'base' | 'uncommitted') =>
+          void navigate({
+            to: '/specs/$specId/changes',
+            params: { specId },
+            search: { collection, source },
+          });
+  // Current Git facts come from reads this screen makes anyway, never from the registration.
+  const status = useBranchUpdateStatus(specId).data;
+  const git = useCheckoutGitState(specId).state;
+  const currentBranch = liveCurrentBranch(status, git);
+  const integrationBranch =
+    status?.kind === 'operation'
+      ? status.operation.integration.branch
+      : status?.preview.integration?.branch;
+  const workingTree =
+    useMergeWorkingTree(specId) ??
+    (git
+      ? {
+          state: git.files.length > 0 || git.incomplete ? ('dirty' as const) : ('clean' as const),
+          count: git.files.length,
+          ...(git.incomplete ? { incomplete: true } : {}),
+        }
+      : undefined);
+
+  return (
+    <RepositoryView
+      showHeading={false}
+      repoContext={data.repoContext}
+      {...(data.checkout ? { checkout: data.checkout } : {})}
+      {...(currentBranch ? { currentBranch } : {})}
+      {...(integrationBranch ? { integrationBranch } : {})}
+      onGoToChanges={goToChanges ? () => goToChanges('base') : undefined}
+      branchStatus={
+        <BranchUpdatePanel
+          key={specId}
+          specId={specId}
+          sessions={data.sessions.map((session) => ({
+            id: session.id,
+            title: session.title,
+            providerId: session.providerId,
+            modelId: session.modelId,
+            effort: session.effort,
+            status: session.navigationStatus,
+            lastActivityAt: session.lastActivityAt,
+          }))}
+          onOpenSession={(sessionId) =>
             void navigate({
-              to: '/specs/$specId/changes',
+              to: '/sessions/$sessionId',
+              params: { sessionId },
+              search: { collection },
+            })
+          }
+          onViewChanges={goToChanges ? () => goToChanges('uncommitted') : undefined}
+          onOpenDocuments={() =>
+            void navigate({
+              to: '/specs/$specId/documents',
               params: { specId },
-              search: { collection, source: 'base' },
+              search: { collection },
             })
           }
         />
-      )}
-    </SpecificationAggregatePage>
+      }
+      {...(workingTree ? { workingTree } : {})}
+    />
   );
 }
 

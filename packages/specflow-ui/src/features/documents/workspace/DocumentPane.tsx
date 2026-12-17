@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { DocumentAuthoringRecovery } from '../authoring/DocumentAuthoringRecovery';
+import { DocumentTypeRecovery } from '../type/DocumentTypeRecovery';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { isHttpClientError } from '@nevo/http-client';
@@ -309,6 +310,7 @@ function DocumentCompactNavigation({
 function DocumentPaneScreen({ data }: { data: DocumentScreenData }) {
   return (
     <>
+      <DocumentTypeRecovery />
       <DocumentAuthoringRecovery />
       <DocumentPane data={data} />
     </>

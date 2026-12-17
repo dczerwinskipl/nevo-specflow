@@ -43,7 +43,29 @@ nevo-specflow specs close-recover <operation-id> --preview
 nevo-specflow specs close-recover <operation-id> --confirmed-stopped
 nevo-specflow specs close-reconcile-scratch <operation-id> --confirmed-git-stopped --yes
 nevo-specflow specs recover <operation-id> --confirmed-stopped [--confirmed-git-stopped]
+nevo-specflow specs branch status <spec-id> [--json]
+nevo-specflow specs branch update <spec-id> [--fingerprint <hash>] [--confirm] [--start-point --confirm-integrated <sha>] [--operation-id <uuid>]
+nevo-specflow specs branch continue <spec-id> [--include <path>]... [--accept <path>]... (--fingerprint <hash> | --confirm) [--operation-id <uuid>]
+nevo-specflow specs branch abort <spec-id> [--confirm] [--operation-id <uuid>]
+nevo-specflow specs branch recover <spec-id> [--release] [--confirmed-stopped] [--operation-id <uuid>]
 ```
+
+`specs branch` updates a Specification's branch from its integration branch (`readBranchUpdateStatus`,
+`updateBranch`, `continueBranchUpdate`, `abortBranchUpdate`, `recoverBranchUpdate`). `status` is a
+read: it shows the open update or the preview, with the checkout's queued document changes named
+(`update` commits them first) and failed document commits as a blocker; blockers
+(what, why, what to do), consequences (`--confirm` confirms the ones that need it, including the
+workflow runs a Project Home update stops) and the fingerprint. `update` without `--fingerprint`
+uses the preview as it is now; `--start-point --confirm-integrated <sha>` merges from the branch's
+start point, confirming that the integration branch already contains that start commit. A merge
+with conflicts stops: resolve them, then `continue` (`--include` adds a changed path outside the
+conflicts; `--confirm` takes the checkout as it is now, `--fingerprint` the reviewed state) or
+`abort` (`--confirm` discards resolution edits). A binary, delete/modify or rename conflict has no
+markers to show it resolved: keep it as Git left it in the working tree with `--accept <path>`
+(repeatable; recorded in the merge commit), or stage the version to keep with Git. `recover` checks the open update again from Git
+evidence; `--release` ends a `recovery-required` update without any Git effect, and
+`--confirmed-stopped` confirms that the process that ran it has stopped where that cannot be proven. Without `--operation-id` the commands act on the
+Specification's open update. An agent never runs `specs branch`: the broker refuses every one.
 
 `specs close-reconcile-scratch` is the operator step after a Worktree Close archived the linked
 Specification but kept a conflicting integration scratch checkout: once the operator removed the
@@ -502,3 +524,12 @@ Declares the saved content of registered Specification text only; Tasks are refu
 validators from the current document/tree JSON. Save retains the declaration. An agent Turn
 uses the Runtime broker, its trusted actor and derived operation identity; this never opens a
 parallel writer around the claim. An uncertain retry repeats the exact body and operation ID.
+
+## Change registered document type (#278)
+
+`specs documents retype <spec-id> <document-id> --type <type-id> --expected-registry-revision <registry-revision> [--catalogue-revision <catalogue-revision>] [--task <task-id>] [--operation-id <uuid>] [--json]`
+
+Changes the registered type of an existing Specification or Task document while keeping its
+identity, path, bytes, baseline and authoring declaration. Protected `overview` and `task.md`
+documents cannot be retyped, and system-owned types (`overview`, `task`) cannot be assigned.
+Fails closed in agent broker mode.

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { authoringOf } from '@nevo/specflow-engine';
 import type { Action, DocumentContent, DocumentTree } from '@nevo/specflow-contracts/documents';
 import {
@@ -83,6 +84,7 @@ export function demoTree(documents: DemoSpecDocuments): DocumentTree {
         ...(document.actions.acceptInitial
           ? { acceptInitial: write(document.actions.acceptInitial) }
           : {}),
+        ...(document.actions.retype ? { retype: write(document.actions.retype) } : {}),
         rename: write(document.actions.rename),
         move: write(document.actions.move),
         delete: write(document.actions.delete),
@@ -172,6 +174,7 @@ export function demoContent(
     mediaType: observed.mediaType,
     size: observed.size,
     revision: observed.revision,
+    registryRevision: createHash('sha256').update(manifestBytes(documents)).digest('hex'),
     editable: documents.location === 'active' && isEditable(observed),
     ...(text !== undefined ? { content: text } : {}),
   };

@@ -202,6 +202,7 @@ export const SessionInfoSchema = Type.Object(
       Type.Literal('ready'),
       Type.Literal('busy'),
       Type.Literal('requiresAttention'),
+      Type.Literal('unknown'),
       Type.Literal('unavailable'),
       Type.Literal('authenticationRequired'),
     ]),

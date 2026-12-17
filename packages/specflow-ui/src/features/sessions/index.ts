@@ -59,6 +59,18 @@ export {
 export { selectLimitWindows, type LimitsReading } from './limits/limitWindows';
 export { ModelEffortPicker } from './managed/ModelEffortPicker';
 export { startCatalogueFromProviders } from './start/catalogue/fromProviderDescriptors';
+// The provider catalogue as titles ("Claude Code", "Opus 4.7"), for every screen that names an agent.
+export { useAgentCatalogue } from './start/catalogue/agentCatalogue';
+// The agent of a new Session and a continued Session, as every start dialog shows them (Run with
+// agent, Create with an agent, Resolve with agent).
+export {
+  AgentSession,
+  ContinuedSession,
+  SessionLink,
+  type AgentCatalogue,
+  type FreshChoice,
+  type SessionMode,
+} from './start/choice/AgentSession';
 export {
   agentCanStart,
   startableAgents,
@@ -74,7 +86,10 @@ export { agentStatusText } from './start/diagnostics/agentStatus';
 // (full-session.md "Composer"): the workflow's owner contributes them.
 export {
   sessionWorkflowNotices,
+  type ComposerBusyReason,
   type SessionWorkflowHistoryContext,
   type SessionWorkflowNoticeContext,
   type SessionWorkflowNoticeContribution,
 } from './extensions/sessionWorkflowNotices';
+/** Why a Turn that did not complete ended, as the Session's conversation words it. */
+export { outcomeCause } from './managed/outcomeReason';

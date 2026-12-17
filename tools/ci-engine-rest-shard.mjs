@@ -112,6 +112,10 @@ const known = {
   'parallel-agent-attempts.git': 122,
   'document-close-flush': 109,
   'checkout-git.git': 108,
+  // Measured on the Windows runner (run 49957336958, PR #427): left at the default weight they put
+  // shard 2/8 past its 40-minute limit (main run 49939065642 finished it 57 seconds under).
+  'work-snapshot.git': 725,
+  'create-admission-pinned': 373,
 };
 function weight(file) {
   const base = file.slice(file.lastIndexOf('/') + 1).replace(/\.test\.ts$/, '');

@@ -10,5 +10,7 @@ export const SpecCapabilities = defineResource({
     CloseSpecification: 'close-specification',
     /** Associate a new Session with this Specification; implies no Session capability. */
     StartSession: 'start-session',
+    /** Update the Specification's branch from its integration branch, resolve, continue, abort. */
+    UpdateBranch: 'update-branch',
   },
 });

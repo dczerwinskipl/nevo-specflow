@@ -103,6 +103,14 @@ export interface ClassifyRequest {
   readonly expectedRevision: string;
 }
 
+export interface RetypeRequest {
+  readonly action: 'retype';
+  readonly documentId: string;
+  readonly type: string;
+  readonly expectedRegistryRevision: string;
+  readonly catalogueRevision?: string;
+}
+
 export interface AuthoringRequest {
   readonly action: 'authoring';
   readonly documentId: string;
@@ -129,6 +137,7 @@ export type DocumentChangeRequest =
   | CreateRequest
   | FolderRequest
   | StructuralRequest
+  | RetypeRequest
   | AuthoringRequest
   | AcceptInitialRequest;
 
@@ -143,8 +152,43 @@ function invalid(message: string): Error {
  */
 export function normalizeDocumentOperationInput(
   input: DocumentOperationInput,
-): StructuralRequest | AuthoringRequest | AcceptInitialRequest {
+): StructuralRequest | RetypeRequest | AuthoringRequest | AcceptInitialRequest {
   const target = targetOf(input);
+  if (input.action === 'retype') {
+    if (
+      target.kind !== 'document' ||
+      input.type === undefined ||
+      input.expectedRegistryRevision === undefined ||
+      input.name !== undefined ||
+      input.targetFolder !== undefined ||
+      input.state !== undefined ||
+      input.expectedAuthoringRevision !== undefined ||
+      input.expectedRevision !== undefined
+    ) {
+      throw invalid('Retype requires a document, type and registry revision only.');
+    }
+
+    return {
+      action: 'retype',
+      documentId: target.documentId,
+      type: input.type,
+      expectedRegistryRevision: input.expectedRegistryRevision,
+      ...(input.catalogueRevision !== undefined
+        ? { catalogueRevision: input.catalogueRevision }
+        : {}),
+    };
+  }
+
+  if (input.expectedRegistryRevision !== undefined || input.catalogueRevision !== undefined) {
+    throw invalid('Registry or catalogue revision fields do not apply to this action.');
+  }
+
+  if (input.expectedRevision === undefined) {
+    throw invalid('"expectedRevision" is required for this action.');
+  }
+
+  const expectedRevision = input.expectedRevision;
+
   if (input.action === 'authoring') {
     if (
       target.kind !== 'document' ||
@@ -161,7 +205,7 @@ export function normalizeDocumentOperationInput(
       action: 'authoring',
       documentId: target.documentId,
       state: input.state,
-      expectedRevision: input.expectedRevision,
+      expectedRevision,
       expectedAuthoringRevision: input.expectedAuthoringRevision,
     };
   }
@@ -183,7 +227,7 @@ export function normalizeDocumentOperationInput(
     return {
       action: 'accept-initial',
       documentId: target.documentId,
-      expectedRevision: input.expectedRevision,
+      expectedRevision,
     };
   }
 
@@ -206,7 +250,7 @@ export function normalizeDocumentOperationInput(
         action: 'rename',
         target,
         name: input.name,
-        expectedRevision: input.expectedRevision,
+        expectedRevision,
       };
     case 'move':
       unexpected('name', 'type');
@@ -218,12 +262,12 @@ export function normalizeDocumentOperationInput(
         action: 'move',
         target,
         targetFolder: input.targetFolder,
-        expectedRevision: input.expectedRevision,
+        expectedRevision,
       };
     case 'delete':
       unexpected('name', 'targetFolder', 'type');
 
-      return { action: 'delete', target, expectedRevision: input.expectedRevision };
+      return { action: 'delete', target, expectedRevision };
     case 'classify':
       unexpected('name', 'targetFolder');
       if (target.kind !== 'document') {
@@ -238,7 +282,7 @@ export function normalizeDocumentOperationInput(
         action: 'classify',
         documentId: target.documentId,
         type: input.type,
-        expectedRevision: input.expectedRevision,
+        expectedRevision,
       };
     default: {
       const exhaustive: never = input.action;

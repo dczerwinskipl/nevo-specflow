@@ -615,8 +615,8 @@ function carriedDelivered(
 
 /**
  * A Turn is briefed with exactly the context it was bound with: the Task context digest recorded on
- * the Turn. A context that changed since (a document or a referenced file edited before the Turn was
- * dispatched) is refused; Continue binds a new Turn briefed with the current context.
+ * the Turn. A context that changed since (a document or a legacy pre-#414 digest) is refused;
+ * Continue binds a new Turn briefed with the current context, preserving the attempt and Session.
  */
 function assertBriefedContext(turn: AgentTurnBinding, contextDigest: string | undefined): void {
   if (turn.contextDigest !== contextDigest) {

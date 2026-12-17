@@ -1,0 +1,495 @@
+import {
+  continueBranchUpdate,
+  readBranchCommits,
+  readBranchUpdateOccupants,
+  readBranchUpdateStatus,
+  readContinueReadiness,
+  recoverBranchUpdate,
+  resumeBranchUpdates,
+  updateBranch,
+  abortBranchUpdate,
+  type SpecFlowEngine,
+} from '@nevo/specflow-engine';
+import {
+  AuthenticationRequiredErrorResponseSchema,
+  AuthorizationForbiddenErrorResponseSchema,
+} from '@nevo/specflow-contracts/authorization';
+import {
+  BranchCommitPageSchema,
+  BranchCommitsQuerySchema,
+  BranchUpdateAbortReportSchema,
+  BranchUpdateAbortRequestSchema,
+  BranchUpdateContinueRequestSchema,
+  BranchUpdateErrorSchema,
+  BranchUpdateOperationParamsSchema,
+  BranchUpdateOperationSchema,
+  BranchUpdateReadinessQuerySchema,
+  BranchUpdateRecoverRequestSchema,
+  BranchUpdateRequestSchema,
+  BranchUpdateResolverRequestSchema,
+  BranchUpdateResolverResultSchema,
+  BranchUpdateResultSchema,
+  BranchUpdateSpecParamsSchema,
+  BranchUpdateStatusSchema,
+  BranchUpdateStopAndAbortRequestSchema,
+  ContinueReadinessSchema,
+  SpecCapabilities,
+} from '@nevo/specflow-contracts/specs';
+import { SessionCapabilities } from '@nevo/specflow-contracts/sessions';
+import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
+import type { FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastify';
+
+import { requireCapability } from '../../auth';
+import {
+  authorizeSessionCapability,
+  authorizeSessionWrite,
+  requireStartSession,
+  type SessionCoordinator,
+} from '../../sessions';
+import { contractRef } from '../../../server/shared-contracts';
+import { specScope } from '../scope';
+import { branchUpdateRefusal } from './errors';
+import {
+  createBranchUpdateResolver,
+  engineBranchUpdatePort,
+  type BranchUpdateResolver,
+} from './resolver';
+
+export interface SpecsBranchUpdateEndpointOptions {
+  readonly engine?: SpecFlowEngine;
+  /** The Session coordinator Resolve with agent and Stop agent & abort use; absent: no agents. */
+  readonly sessions?: () => SessionCoordinator | undefined;
+  /** Replaces the resolver (tests). */
+  readonly resolver?: BranchUpdateResolver;
+}
+
+const errors = {
+  400: contractRef(BranchUpdateErrorSchema),
+  401: contractRef(AuthenticationRequiredErrorResponseSchema),
+  403: contractRef(AuthorizationForbiddenErrorResponseSchema),
+  404: contractRef(BranchUpdateErrorSchema),
+  409: contractRef(BranchUpdateErrorSchema),
+  422: contractRef(BranchUpdateErrorSchema),
+  503: contractRef(BranchUpdateErrorSchema),
+} as const;
+
+const tags = ['Specifications'];
+const BASE = '/api/specs/:specId/branch-update';
+const OPERATION = `${BASE}/:operationId`;
+const REFUSALS =
+  ' Refusals carry a machine-readable `code` (`BRANCH_UPDATE_*`), the message (what, why and what to do) and `reason` where a refusal has several; preconditions name `blockers`.';
+
+/**
+ * Update a Specification branch from its integration branch (#264): status and preview, the update,
+ * the readiness read and Continue, Abort, Recover, Resolve with agent, Stop agent & abort, and the
+ * branch's commit list. The reads need `spec.view`; every change needs `spec.update-branch` on
+ * every Specification of the checkout (an update of a shared checkout changes each one's branch).
+ * Resolve with agent also needs what starting a write Turn needs (`session.execute-write`, never
+ * Specification-scoped, with `spec.start-session` and `session.create` for a new Session or
+ * `session.manage` on a chosen one); Stop agent & abort needs `session.manage` on the Session whose
+ * Turn it stops.
+ */
+export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateEndpointOptions> = (
+  app,
+  options,
+  done,
+) => {
+  const typed = app.withTypeProvider<TypeBoxTypeProvider>();
+  const engine = options.engine;
+  // Read per request, never at registration: a plugin must register with any Engine it is given.
+  const projectId = () => engine?.context.project.projectId;
+  const specIdOf = (request: FastifyRequest) => (request.params as { specId: string }).specId;
+  const viewHandler = requireCapability({
+    resource: SpecCapabilities,
+    capability: SpecCapabilities.capabilities.View,
+    scope: (request) => specScope(projectId(), specIdOf(request)),
+  });
+  const preHandler = requireCapability({
+    resource: SpecCapabilities,
+    capability: SpecCapabilities.capabilities.UpdateBranch,
+    scope: (request) => specScope(projectId(), specIdOf(request)),
+  });
+  const resolver =
+    options.resolver ??
+    (engine
+      ? createBranchUpdateResolver({
+          port: engineBranchUpdatePort(engine),
+          sessions: () => options.sessions?.(),
+        })
+      : undefined);
+  const principal = (request: FastifyRequest) => request.authz.readContext().subject;
+
+  /** `spec.update-branch` on the other Specifications of the checkout too (the route checked one). */
+  async function authorizeCheckout(
+    request: FastifyRequest,
+    current: SpecFlowEngine,
+    specId: string,
+  ): Promise<void> {
+    for (const occupant of await readBranchUpdateOccupants(current, specId)) {
+      if (occupant.specId !== specId) {
+        request.authz.require({
+          resource: SpecCapabilities,
+          capability: SpecCapabilities.capabilities.UpdateBranch,
+          scope: specScope(projectId(), occupant.specId),
+        });
+      }
+    }
+  }
+
+  /**
+   * What starting the resolver's write Turn needs, as the Session routes check it: a new Session
+   * needs `spec.start-session` and `session.create`, a chosen one `session.manage`; either way
+   * `session.execute-write`, never at the Specification's scope.
+   */
+  async function authorizeResolverSession(
+    request: FastifyRequest,
+    specId: string,
+    session: { readonly kind: 'fresh' } | { readonly kind: 'reuse'; readonly sessionId: string },
+  ): Promise<void> {
+    const coordinator = options.sessions?.();
+    const project = projectId();
+    if (!coordinator || project === undefined) {
+      // No Sessions: the resolver refuses before anything runs.
+      return;
+    }
+
+    if (session.kind === 'reuse') {
+      const identity = await authorizeSessionCapability(
+        request,
+        coordinator,
+        session.sessionId,
+        SessionCapabilities.capabilities.Manage,
+      );
+      authorizeSessionWrite(request, identity);
+
+      return;
+    }
+
+    requireStartSession(request.authz, project, specId);
+    authorizeSessionWrite(request, { projectId: project });
+  }
+
+  /** Runs `action` with the Engine, answering a refusal with its status and body. */
+  async function answer<T>(
+    reply: FastifyReply,
+    action: (engine: SpecFlowEngine, resolver: BranchUpdateResolver) => Promise<T>,
+  ): Promise<void> {
+    reply.header('Cache-Control', 'no-store');
+    if (!engine || !resolver) {
+      await reply.code(503).send({ code: 'ENGINE_UNAVAILABLE', error: 'ENGINE_UNAVAILABLE' });
+
+      return;
+    }
+
+    let result: T;
+    try {
+      result = await action(engine, resolver);
+    } catch (error) {
+      const refusal = branchUpdateRefusal(error);
+      if (!refusal) {
+        throw error;
+      }
+
+      await reply.code(refusal.status).send(refusal.body);
+
+      return;
+    }
+
+    await reply.code(200).send(result);
+  }
+
+  // Updates a crash left in a stage the Engine was changing Git in are decided from Git evidence
+  // once the server listens; `conflicts` and `recovery-required` wait for the owner.
+  if (engine) {
+    app.addHook('onListen', (hookDone) => {
+      void resumeBranchUpdates(engine).catch((error: unknown) => {
+        app.log.warn({ err: error }, 'Interrupted branch updates were not resumed.');
+      });
+      hookDone();
+    });
+  }
+
+  typed.get(
+    BASE,
+    {
+      preHandler: viewHandler,
+      schema: {
+        tags,
+        summary: 'Read the branch update status of a Specification',
+        description:
+          "The open update of the Specification's checkout with what Git shows against it (and, waiting in conflicts, the readiness with nothing included), or the preview: the branch against its integration branch, blockers (what, why, what to do), consequences (with the workflow runs a Project Home update stops), the start-point option and the fingerprint the update sends back, and whether the caller may change the branch (`canUpdate`). A pure read: queued document changes of the checkout are named (`documents-pending`, committed by the update first), and failed document commits are the `document-commits-failed` blocker; nothing is committed here." +
+          REFUSALS,
+        params: BranchUpdateSpecParamsSchema,
+        response: { 200: BranchUpdateStatusSchema, ...errors },
+      },
+    },
+    (request, reply) =>
+      answer(reply, async (current) => ({
+        ...(await readBranchUpdateStatus(current, request.params.specId)),
+        canUpdate: request.authz.can({
+          resource: SpecCapabilities,
+          capability: SpecCapabilities.capabilities.UpdateBranch,
+          scope: specScope(projectId(), request.params.specId),
+        }),
+      })),
+  );
+
+  typed.post(
+    BASE,
+    {
+      preHandler,
+      schema: {
+        tags,
+        summary: 'Update the branch of a Specification from its integration branch',
+        description:
+          'Rechecks the preview the owner saw (`previewFingerprint`; a change refuses BRANCH_UPDATE_STALE with the new preview), merges, and commits a clean merge in the same request; a merge with conflicts stops in `conflicts` and waits for Continue or Abort. Consequences that need a confirmation need `confirmConsequences`; `base: start-point` needs `confirmStartPointIntegrated` naming the start commit. The same `operationId` replays the same update.' +
+          REFUSALS,
+        params: BranchUpdateSpecParamsSchema,
+        body: BranchUpdateRequestSchema,
+        response: { 200: BranchUpdateResultSchema, ...errors },
+      },
+    },
+    (request, reply) =>
+      answer(reply, async (current) => {
+        await authorizeCheckout(request, current, request.params.specId);
+
+        return updateBranch(
+          current,
+          {
+            specId: request.params.specId,
+            operationId: request.body.operationId,
+            base: request.body.base ?? 'git',
+            previewFingerprint: request.body.previewFingerprint,
+            ...(request.body.confirmConsequences !== undefined
+              ? { confirmConsequences: request.body.confirmConsequences }
+              : {}),
+            ...(request.body.confirmStartPointIntegrated !== undefined
+              ? { confirmStartPointIntegrated: request.body.confirmStartPointIntegrated }
+              : {}),
+          },
+          {},
+          { flushDocumentCommits: true },
+        );
+      }),
+  );
+
+  typed.get(
+    `${OPERATION}/readiness`,
+    {
+      preHandler: viewHandler,
+      schema: {
+        tags,
+        summary: 'Read the readiness of a branch update to continue',
+        description:
+          'What the Engine checks before Continue with the given `include` paths: markers left, conflicts waiting for a choice (with `accept` paths kept as Git left them), changed paths outside the conflicts, a running agent Turn, and the `reviewFingerprint` Continue sends back. It says the merge CAN be concluded, never that it was resolved correctly.' +
+          REFUSALS,
+        params: BranchUpdateOperationParamsSchema,
+        querystring: BranchUpdateReadinessQuerySchema,
+        response: { 200: ContinueReadinessSchema, ...errors },
+      },
+    },
+    (request, reply) =>
+      answer(reply, (current) => {
+        const { include, accept } = request.query;
+        const list = (value: string | string[]) => (typeof value === 'string' ? [value] : value);
+
+        return readContinueReadiness(current, {
+          ...request.params,
+          ...(include !== undefined ? { include: list(include) } : {}),
+          ...(accept !== undefined ? { acceptedAsIs: list(accept) } : {}),
+        });
+      }),
+  );
+
+  typed.post(
+    `${OPERATION}/continue`,
+    {
+      preHandler,
+      schema: {
+        tags,
+        summary: 'Continue a branch update after its conflicts are resolved',
+        description:
+          'The owner confirms the reviewed result with its `reviewFingerprint`; the Engine stages exactly the conflicts and the included paths and commits the merge. Binary, delete/modify and rename conflicts Git left unresolved need their version staged, or `acceptedAsIs` (recorded in the commit). Refused (BRANCH_UPDATE_CONTINUE_BLOCKED) with `turn-running`, `markers-remaining`, `choice-required`, `outside-changes`, `index-changed`, `unmerged-remaining` or `review-stale`.' +
+          REFUSALS,
+        params: BranchUpdateOperationParamsSchema,
+        body: BranchUpdateContinueRequestSchema,
+        response: { 200: BranchUpdateOperationSchema, ...errors },
+      },
+    },
+    (request, reply) =>
+      answer(reply, async (current, resolve) => {
+        await authorizeCheckout(request, current, request.params.specId);
+        resolve.assertNotStopping(request.params.operationId);
+
+        return continueBranchUpdate(current, {
+          ...request.params,
+          reviewFingerprint: request.body.reviewFingerprint,
+          ...(request.body.include !== undefined ? { include: request.body.include } : {}),
+          ...(request.body.acceptedAsIs !== undefined
+            ? { acceptedAsIs: request.body.acceptedAsIs }
+            : {}),
+        });
+      }),
+  );
+
+  typed.post(
+    `${OPERATION}/abort`,
+    {
+      preHandler,
+      schema: {
+        tags,
+        summary: 'Abort a branch update',
+        description:
+          "Runs `git merge --abort` while no agent Turn holds the checkout; resolution edits need `confirmDestructive`. Reports what it verified and the files it left (never deleted). Git refusing the abort keeps the update in conflicts (`abort-refused`, with Git's message and the paths)." +
+          REFUSALS,
+        params: BranchUpdateOperationParamsSchema,
+        body: BranchUpdateAbortRequestSchema,
+        response: { 200: BranchUpdateAbortReportSchema, ...errors },
+      },
+    },
+    (request, reply) =>
+      answer(reply, async (current, resolve) => {
+        await authorizeCheckout(request, current, request.params.specId);
+        resolve.assertNotStopping(request.params.operationId);
+
+        return abortBranchUpdate(current, {
+          ...request.params,
+          ...(request.body.confirmDestructive !== undefined
+            ? { confirmDestructive: request.body.confirmDestructive }
+            : {}),
+        });
+      }),
+  );
+
+  typed.post(
+    `${OPERATION}/recover`,
+    {
+      preHandler,
+      schema: {
+        tags,
+        summary: 'Check a branch update again from Git evidence',
+        description:
+          'Decides the stage from what Git shows (a crash, a merge committed or aborted with plain Git). `release` ends a recovery-required update without any Git effect; `confirmStopped` asserts that the process that ran a stage is gone where that cannot be proven.' +
+          REFUSALS,
+        params: BranchUpdateOperationParamsSchema,
+        body: BranchUpdateRecoverRequestSchema,
+        response: { 200: BranchUpdateOperationSchema, ...errors },
+      },
+    },
+    (request, reply) =>
+      answer(reply, async (current, resolve) => {
+        await authorizeCheckout(request, current, request.params.specId);
+        resolve.assertNotStopping(request.params.operationId);
+
+        return recoverBranchUpdate(current, {
+          ...request.params,
+          ...(request.body.release !== undefined ? { release: request.body.release } : {}),
+          ...(request.body.confirmStopped !== undefined
+            ? { confirmStopped: request.body.confirmStopped }
+            : {}),
+        });
+      }),
+  );
+
+  typed.post(
+    `${OPERATION}/resolver`,
+    {
+      preHandler,
+      schema: {
+        tags,
+        summary: 'Resolve the conflicts of a branch update with an agent',
+        description:
+          "A new or an existing Session of this Specification becomes the update's resolver and runs a Turn bound to it, with SpecFlow's brief (the conflicts and their kinds, what to do, what never to do, how to report) and the owner's note. Provider, model and effort as for an agent step; a new Session needs a provider. The Turn's provider and model are recorded on the update when it is admitted. The owner concludes the update (Continue or Abort)." +
+          REFUSALS,
+        params: BranchUpdateOperationParamsSchema,
+        body: BranchUpdateResolverRequestSchema,
+        response: { 200: BranchUpdateResolverResultSchema, ...errors },
+      },
+    },
+    (request, reply) =>
+      answer(reply, async (current, resolve) => {
+        await authorizeCheckout(request, current, request.params.specId);
+        await authorizeResolverSession(request, request.params.specId, request.body.session);
+
+        return resolve.resolveWithAgent({
+          ...request.params,
+          principal: principal(request),
+          requestId: request.body.requestId,
+          session: request.body.session,
+          ...(request.body.provider !== undefined ? { provider: request.body.provider } : {}),
+          ...(request.body.model !== undefined ? { model: request.body.model } : {}),
+          ...(request.body.effort !== undefined ? { effort: request.body.effort } : {}),
+          ...(request.body.message !== undefined ? { message: request.body.message } : {}),
+        });
+      }),
+  );
+
+  typed.post(
+    `${OPERATION}/stop-and-abort`,
+    {
+      preHandler,
+      schema: {
+        tags,
+        summary: "Stop the resolver agent's Turn and abort the branch update",
+        description:
+          "Stops the agent's Turn in the checkout, waits for positive evidence that it ended and released the checkout, then aborts (resolution edits need `confirmDestructive`). Without that evidence it refuses BRANCH_UPDATE_ABORT_BLOCKED (`turn-not-stopped`, `turn-outcome-unknown`) and the update stays open: check the Turn's outcome in its Session, then abort. While it stops, every other change of the update is refused (`stopping`)." +
+          REFUSALS,
+        params: BranchUpdateOperationParamsSchema,
+        body: BranchUpdateStopAndAbortRequestSchema,
+        response: { 200: BranchUpdateAbortReportSchema, ...errors },
+      },
+    },
+    (request, reply) =>
+      answer(reply, async (current, resolve) => {
+        await authorizeCheckout(request, current, request.params.specId);
+
+        return resolve.stopAndAbort({
+          ...request.params,
+          principal: principal(request),
+          requestId: request.body.requestId,
+          ...(request.body.confirmDestructive !== undefined
+            ? { confirmDestructive: request.body.confirmDestructive }
+            : {}),
+          authorizeHolder: async (sessionId) => {
+            const coordinator = options.sessions?.();
+            if (coordinator) {
+              await authorizeSessionCapability(
+                request,
+                coordinator,
+                sessionId,
+                SessionCapabilities.capabilities.Manage,
+              );
+            }
+          },
+        });
+      }),
+  );
+
+  typed.get(
+    '/api/specs/:specId/branch/commits',
+    {
+      preHandler: viewHandler,
+      schema: {
+        tags,
+        summary: "List the commits of a Specification's branch",
+        description:
+          "`range=branch`: the branch's own commits since it left its integration branch; `range=incoming`: what an update would bring in. Newest first, paged with `cursor`; each Engine commit carries its SpecFlow record (kind, attempt, Task, agent, resolver Sessions)." +
+          REFUSALS,
+        params: BranchUpdateSpecParamsSchema,
+        querystring: BranchCommitsQuerySchema,
+        response: { 200: BranchCommitPageSchema, ...errors },
+      },
+    },
+    (request, reply) =>
+      answer(reply, (current) =>
+        readBranchCommits(current, {
+          specId: request.params.specId,
+          range: request.query.range,
+          ...(request.query.limit !== undefined ? { limit: Number(request.query.limit) } : {}),
+          ...(request.query.cursor !== undefined ? { cursor: request.query.cursor } : {}),
+        }),
+      ),
+  );
+
+  done();
+};

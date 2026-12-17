@@ -19,7 +19,7 @@ import { WorkflowRefusalAlert } from '../WorkflowRefusalAlert';
 import { workflowRefusalOf } from '../refusal';
 import { TextAction } from '../../../../shared/actions';
 import { KeptDocuments } from './KeptDocuments';
-import { SessionLink } from './AgentSession';
+import { SessionLink } from '../../../sessions';
 import { useCheckContinueAgain } from './useCheckContinueAgain';
 import {
   agentStageOf,
@@ -949,7 +949,6 @@ function useAgentAttemptNowParts({
           {t('workflowExecution.agentAttempt.refused.title', { result })}
         </span>
         <RefusalReasons refusal={proposal.refusal} />
-        <span className="mt-1 block">{t('workflowExecution.agentAttempt.refused.next')}</span>
       </InlineNote>
     ) : proposal?.state === 'pending' ? (
       <InlineNote tone="info" icon="loader">
@@ -960,9 +959,8 @@ function useAgentAttemptNowParts({
         {/* Why it stopped, from the Session's record of its Turn; the generic line without one. */}
         <span className={STRONG}>
           {stopped ? stopped.text : t('workflowExecution.agentAttempt.noResult.title')}
-        </span>{' '}
-        {stopped?.reset ? `${stopped.reset} ` : null}
-        {t('workflowExecution.agentAttempt.noResult.body')}
+        </span>
+        {stopped?.reset ? ` ${stopped.reset}` : null}
       </InlineNote>
     );
     const continuing = commands.continueAttempt.isPending;

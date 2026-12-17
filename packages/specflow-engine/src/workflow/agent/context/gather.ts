@@ -150,7 +150,7 @@ export async function resolveAgentProfile(
   if (!fact) {
     throw new WorkflowError(
       'WORKFLOW_NOT_CONFIGURED',
-      `${where} is not a file in the Specification's checkout (it is missing, a folder, a symbolic link or outside the repository), so the agent cannot read it. The Specification's branch may be older than the project's definitions. Bring the file into the branch with Git (for example by merging the integration branch), add it if no branch has it yet, or correct or remove "profile" in the agent archetype definition "${profile.archetype}".`,
+      `${where} is not a file in the Specification's checkout (it is missing, a folder, a symbolic link or outside the repository), so the agent cannot read it. The Specification's branch may be older than the project's definitions. Update the branch from its integration branch (Update branch on the Repository page, or \`nevo-specflow specs branch update\`), add the file if no branch has it yet, or correct or remove "profile" in the agent archetype definition "${profile.archetype}".`,
     );
   }
 
@@ -237,11 +237,9 @@ async function resolveEntries(
       }
 
       case 'path': {
-        // A file is pinned by its digest, a folder or a glob by the digest of its file list.
-        const file = await source.checkoutFile(specId, entry.path, budget);
-        facts.push(
-          file || (await references.path(specId, entry.path)) ? found(entry, file) : { entry },
-        );
+        // Repository references are validated for existence and path safety without hashing contents.
+        const exists = await references.path(specId, entry.path);
+        facts.push(exists ? found(entry, undefined) : { entry });
         break;
       }
     }

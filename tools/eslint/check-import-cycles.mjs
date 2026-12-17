@@ -19,7 +19,10 @@ const src = path.join(root, 'packages', 'specflow-engine', 'src');
  * the Create or the documents slice (a kind depends on the core, never the reverse).
  */
 const FORBIDDEN_EDGES = [
-  { from: 'specs/durable/', to: ['specs/create/', 'specs/documents/', 'specs/manual-commit/'] },
+  {
+    from: 'specs/durable/',
+    to: ['specs/create/', 'specs/documents/', 'specs/manual-commit/', 'specs/branch-update/'],
+  },
   // The uncommitted-changes ledger is data: it knows no Git (callers pass the probe of "equals HEAD")
   // and no application object, so every capability can use it without a dependency on another.
   {
@@ -245,6 +248,7 @@ const GATED = [
   'specs/manual-commit/',
   'specs/create/',
   'specs/lifecycle/',
+  'specs/branch-update/',
   'specs/model.ts',
   'specs/scaffold.ts',
   'version-control/commits/',

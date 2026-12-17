@@ -395,6 +395,72 @@ describe('writes', () => {
     expect(calls.writes[0]?.request).toMatchObject({ ...expected, expectedRevision: 'r' });
   });
 
+  it('maps retype to a registry-concurrency request and supports --task', async () => {
+    const { api, calls } = stubApi();
+    const regRev = 'a'.repeat(64);
+    expect(
+      (
+        await run(api, [
+          'retype',
+          SPEC,
+          'notes',
+          '--type',
+          'behaviour',
+          '--task',
+          'task-1',
+          '--expected-registry-revision',
+          regRev,
+          '--catalogue-revision',
+          'cat-v1',
+        ])
+      ).exit,
+    ).toBe(0);
+    expect(calls.writes[0]?.taskId).toBe('task-1');
+    expect(calls.writes[0]?.request).toEqual({
+      action: 'retype',
+      documentId: 'notes',
+      type: 'behaviour',
+      expectedRegistryRevision: regRev,
+      catalogueRevision: 'cat-v1',
+    });
+  });
+
+  it('fails closed for retype in agent broker mode', async () => {
+    const { api, calls } = stubApi();
+    const out: string[] = [];
+    const err: string[] = [];
+    const program = createProgram({
+      cwd: '.',
+      stdout: (line) => out.push(line),
+      stderr: (line) => err.push(line),
+      documentsApi: api,
+      environment: {
+        NEVO_AGENT_BROKER: 'http://127.0.0.1:9999',
+        NEVO_AGENT_CAPABILITY: 'nvcap_test',
+      },
+      agentBroker: {
+        send: () => Promise.reject(new Error('broker should not be called')),
+      },
+    });
+
+    await expect(
+      program.parseAsync([
+        'node',
+        'nevo-specflow',
+        'specs',
+        'documents',
+        'retype',
+        SPEC,
+        'notes',
+        '--type',
+        'behaviour',
+        '--expected-registry-revision',
+        'a'.repeat(64),
+      ]),
+    ).rejects.toThrow();
+    expect(calls.writes).toEqual([]);
+  });
+
   it('waits only with --wait and reports the settled commit', async () => {
     const { api, calls } = stubApi();
     const result = await run(api, ['folder', SPEC, 'docs', '--wait', '--json']);

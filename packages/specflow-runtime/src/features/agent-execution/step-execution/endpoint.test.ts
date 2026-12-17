@@ -295,7 +295,7 @@ describe('agent step execution routes', () => {
 
           return Promise.resolve(result);
         },
-      } as AgentStepExecution,
+      } satisfies Partial<AgentStepExecution> as unknown as AgentStepExecution,
       progress: { registry },
     });
     const requestId = randomUUID();
@@ -316,6 +316,64 @@ describe('agent step execution routes', () => {
       { id: 'opening-session', status: 'skipped' },
       { id: 'starting-agent', status: 'done' },
     ]);
+    await app.close();
+  });
+
+  it('passes request.authz to interruptCheck so successor checkout holds are authorized (#257)', async () => {
+    let seenAuthz: unknown;
+    const app = Fastify({
+      ajv: { customOptions: { ...RUNTIME_FASTIFY_OPTIONS.ajv?.customOptions, coerceTypes: true } },
+    });
+    registerSharedContracts(app);
+    registerRuntimeErrorHandler(app);
+    app.decorateRequest('authz', {
+      getter: () => createRequestAuthorization({ mode: 'subject', subject: alice }, policy),
+    });
+    app.register(agentStepExecutionEndpoint, {
+      agentStepExecution: {
+        interruptCheck: (_input, authz) => {
+          seenAuthz = authz;
+
+          return Promise.resolve({
+            interrupt: {
+              kind: 'available',
+              work: 'none',
+              paths: [],
+              count: 0,
+              digest: 'a'.repeat(64),
+            },
+            successor: {
+              step: 'review',
+              agent: {
+                kind: 'unavailable',
+                reason: 'checkout-busy',
+                detail:
+                  "An agent is working in this checkout; wait until it stops. Agents in other Specifications' worktrees do not block this one.",
+                holder: { kind: 'agent-working', redacted: true },
+              },
+            },
+          });
+        },
+      } satisfies Partial<AgentStepExecution> as unknown as AgentStepExecution,
+    });
+
+    const response = await app.inject({
+      method: 'GET',
+      url: `/api/specs/${SPEC}/workflow/agent-execution/interrupt/check?step=implement&attempt=1`,
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(seenAuthz).toBeDefined();
+    expect(response.json()).toMatchObject({
+      successor: {
+        step: 'review',
+        agent: {
+          kind: 'unavailable',
+          reason: 'checkout-busy',
+          holder: { kind: 'agent-working', redacted: true },
+        },
+      },
+    });
     await app.close();
   });
 });

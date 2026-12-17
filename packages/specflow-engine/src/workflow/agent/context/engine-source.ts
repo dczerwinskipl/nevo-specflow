@@ -2,27 +2,21 @@ import { posix } from 'node:path';
 
 import type { SpecFlowEngine } from '../../../application';
 import { getProjectCatalogue } from '../../../definitions/process-catalogue';
-import { sha256Hex } from '../../../hash';
-import { canonicalJson } from '../../../specs/definitions/resolved-catalogue';
 import { resolveSpecification } from '../../../specs/discovery';
 import { deriveDocumentTitle } from '../../../specs/documents/document-title';
 import { readRegisteredDocumentSummaries } from '../../../specs/documents/summaries';
 import { readTaskDocuments } from '../../../specs/documents/task-document-reader';
 import { WorkflowError } from '../../errors';
-import { checkoutFilesOf } from '../../checkout-paths';
-import { AGENT_CONTEXT_DOCUMENTS_MAX, AGENT_CONTEXT_FOLDER_FILES_MAX } from '../../limits';
-import type { ContextDocument } from '../../operations/agent-step-context';
-import { engineNamespacesOf } from '../boundary/engine-facts';
 import { isCheckoutRelative } from '../../checkout-paths';
-import { checkoutSpelling, fileFact, isEngineStatePath } from './file-fact';
+import { AGENT_CONTEXT_DOCUMENTS_MAX } from '../../limits';
+import type { ContextDocument } from '../../operations/agent-step-context';
+import { checkoutSpelling, fileFact } from './file-fact';
 import type { AgentContextSource } from './gather';
 import { readJournal, readSettledJournal } from '../../../specs/durable';
 import { AGENT_ATTEMPT_JOURNAL_KIND } from '../journal/model';
 import type { PriorAttemptCommit, PriorInterruption } from '../../operations/prior-work';
 import { attemptCommitOf, priorInterruptionOf } from './attempt-commits';
 import { SPECIFICATION_ROOT } from '../../../specs/repository';
-
-const GLOB_CHARACTERS = /[*?[\]{}]/u;
 
 /** The production {@link AgentContextSource}: the Specification's checkout and the project catalogue. */
 export function engineAgentContextSource(engine: SpecFlowEngine): AgentContextSource {
@@ -198,49 +192,8 @@ export function engineAgentContextSource(engine: SpecFlowEngine): AgentContextSo
       }
 
       const { workspaceRoot } = await specificationFolder(specId);
-      if (section !== undefined) {
-        return fileFact(workspaceRoot, path, budget, section);
-      }
 
-      const single = GLOB_CHARACTERS.test(path)
-        ? undefined
-        : await fileFact(workspaceRoot, path, budget);
-      if (single) {
-        return single;
-      }
-
-      const listed = await checkoutFilesOf(workspaceRoot, path);
-      if (!listed) {
-        return undefined;
-      }
-
-      const namespaces = engineNamespacesOf(engine, workspaceRoot);
-      const files = listed.filter((file) => !isEngineStatePath(file, namespaces));
-
-      if (files.length > AGENT_CONTEXT_FOLDER_FILES_MAX) {
-        throw new WorkflowError(
-          'WORKFLOW_INPUT_INVALID',
-          `The agent context is over its budget: "${path}" names ${String(files.length)} files (at most ${String(AGENT_CONTEXT_FOLDER_FILES_MAX)} files).`,
-        );
-      }
-
-      const hashed: { path: string; sha256: string }[] = [];
-      let bytes = 0;
-      for (const file of files) {
-        const fact = await fileFact(workspaceRoot, file, budget);
-        if (!fact) {
-          continue;
-        }
-
-        if (fact.sha256 === undefined) {
-          return { bytes: fact.bytes, files: files.length };
-        }
-
-        hashed.push({ path: file, sha256: fact.sha256 });
-        bytes += fact.bytes;
-      }
-
-      return { bytes, files: hashed.length, sha256: sha256Hex(canonicalJson(hashed)) };
+      return fileFact(workspaceRoot, path, budget, section);
     },
   };
 }

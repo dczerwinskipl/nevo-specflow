@@ -164,10 +164,15 @@ export function sessionRowStatus(
         text: t('sessions.list.statusAuthentication', { provider: sessionProviderName(agent) }),
         textClassName: 'text-content-muted',
       };
-    case 'unavailable':
-      // Unconfirmed provider (not checked yet, or not running): says so and the way on.
+    case 'unknown':
+      // Unconfirmed provider (not checked yet or still checking).
       return {
-        text: t('sessions.list.statusUnknown', { provider: sessionProviderName(agent) }),
+        text: t('sessions.list.statusUnknown'),
+        textClassName: 'text-content-muted',
+      };
+    case 'unavailable':
+      return {
+        text: t('sessions.list.statusUnavailable'),
         textClassName: 'text-content-muted',
       };
     default: {

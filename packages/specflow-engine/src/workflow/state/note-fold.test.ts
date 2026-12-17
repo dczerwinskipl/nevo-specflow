@@ -363,4 +363,21 @@ describe('foldAgentNote', () => {
       expect.objectContaining({ code: 'WORKFLOW_STATE_CORRUPT' }) as Error,
     );
   });
+
+  it('clears prior done status when decide is recorded on a derived-reopened note', () => {
+    const history = [
+      event(1, resolve('task-created', 'api'), null),
+      event(2, { kind: 'decide', instruction: 'Handle directly.', route: { kind: 'in-place' } }, 1),
+    ];
+    const folded = foldAgentNote(note, history, tasksWith({ api: 'cancelled' }));
+    expect(folded.state).toMatchObject({
+      status: 'open',
+      storedStatus: 'open',
+      target: {},
+      decision: {
+        phase: 'awaiting-execution',
+        current: { instruction: 'Handle directly.', route: { kind: 'in-place' } },
+      },
+    });
+  });
 });

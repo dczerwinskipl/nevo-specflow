@@ -82,7 +82,13 @@ Authorization has five distinct concepts:
 The current feature-owned resources are:
 
 - `spec`: `spec.view`, `spec.create`, `spec.manage`, `spec.close-worktree`,
-  `spec.close-specification`, `spec.start-session`;
+  `spec.close-specification`, `spec.start-session`, `spec.update-branch` (the branch update of a
+  Specification from its integration branch, its conflict resolution with an agent, Continue,
+  Abort and Recover; granted wherever `spec.manage` is). The update's reads need `spec.view`; a
+  change needs `spec.update-branch` on every Specification of the checkout. Resolve with agent also
+  needs what a write Turn needs (`session.execute-write`, never Specification-scoped, with
+  `spec.start-session` and `session.create` for a new Session or `session.manage` on a chosen one),
+  and Stop agent & abort needs `session.manage` on the Session whose Turn it stops;
 - `session`: `session.view`, `session.create`, `session.manage`, `session.delete`,
   `session.execute-write`, `session.view-provider-limits`;
 - `settings`: `settings.view`, `settings.manage`;

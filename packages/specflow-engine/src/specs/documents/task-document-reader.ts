@@ -16,6 +16,7 @@ import { observe } from './observation';
 import { resolveReadOptions, type DocumentReadOptions } from './read-options';
 import {
   availabilityContextOf,
+  availabilityOf,
   registryEntryAvailability,
   type AvailabilityContext,
 } from './reads/action-availability';
@@ -41,7 +42,7 @@ export interface TaskDocumentListing {
    * Read with `actions` only, for a registered document with a (readable) file: whether accepting
    * its initial content is available now, with the reason when not (the document tree's rule).
    */
-  readonly actions?: { readonly acceptInitial: Action };
+  readonly actions?: { readonly acceptInitial: Action; readonly retype: Action };
   /** Absent for a registered document without a (readable) file. */
   readonly file?: {
     readonly kind: ContentKind;
@@ -143,6 +144,17 @@ export async function readTaskDocuments(
                 inSpecification(entry.path),
                 inSpecification(loaded.registryFile),
               ),
+              retype: entry.required
+                ? availabilityOf(
+                    availability,
+                    { kind: 'file', path: inSpecification(entry.path) },
+                    { kind: 'refused', reason: 'protected' },
+                  )
+                : registryEntryAvailability(
+                    availability,
+                    inSpecification(entry.path),
+                    inSpecification(loaded.registryFile),
+                  ),
             },
           }
         : {}),

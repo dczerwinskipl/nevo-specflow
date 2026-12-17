@@ -109,6 +109,7 @@ function parseRegistration(value: unknown): WorkspaceRegistration {
         ? { startedFrom: parseStartedFrom(value.startedFrom) }
         : {}),
       ...(value.branch !== undefined ? { branch: parseCreatedBranch(value.branch) } : {}),
+      ...(value.createdFor !== undefined ? { createdFor: parseCreatedFor(value.createdFor) } : {}),
     };
   }
 
@@ -136,6 +137,14 @@ export function isWorkspaceBranchName(value: unknown): value is string {
 function parseStartedFrom(value: unknown): string {
   if (!isWorkspaceBranchName(value)) {
     throw corrupt('Invalid workspace started-from branch.');
+  }
+
+  return value;
+}
+
+function parseCreatedFor(value: unknown): string {
+  if (!isIdentifier(value)) {
+    throw corrupt('Invalid workspace creator Specification.');
   }
 
   return value;

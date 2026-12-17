@@ -109,10 +109,10 @@ sequenceDiagram
    once, in the same section, in the start's admission hook: after the start's own checks
    (position, readiness, executors, entry gates), so a refusal never hashes it, and before anything
    is written. The start returns it, the Runtime renders the brief from it, and its Task context
-   digest is what the attempt (a new attempt) and the Turn record. A folder or glob reference's
-   digest leaves out SpecFlow's own state, which the Engine writes itself (any `.execution` folder
-   below `specs/`, and the Engine's namespaces: the Project Home's configuration folder and a local
-   state root inside the checkout), so the start's own run record never changes it. A reference to
+   digest is what the attempt (a new attempt) and the Turn record. Process context entries (Task and
+   Specification documents, project documents, sections and inline instructions) are pinned by their
+   content digest; repository `path` references (source files, directories, tests and globs) are
+   validated for existence and checkout path safety without hashing their contents. A reference to
    a section of a document is pinned by that section's bytes and briefed with its lines
    (`id#section`, `lines a-b`; see [context sections](../workflow/workflow-tasks.md#context-sections)),
    so an edit elsewhere in the file does not change the digest. A retried

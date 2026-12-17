@@ -414,7 +414,7 @@ export const specsCreateEndpoint: FastifyPluginCallback<SpecsCreateEndpointOptio
         // the registry overlay (also a recently failed run), else the journal idle time.
         if (result.status === 'completed') {
           // A Create with a first-step intent is complete once its agent start is settled.
-          const intent = await options.firstStep?.read(request.params.operationId);
+          const intent = await options.firstStep?.read(request.params.operationId, request.authz);
           if (!intent) {
             return reply.code(200).send(result);
           }
@@ -593,6 +593,7 @@ export const specsCreateEndpoint: FastifyPluginCallback<SpecsCreateEndpointOptio
                 firstStep: {
                   owner: options.firstStep,
                   principal: request.authz.readContext().subject,
+                  authz: request.authz,
                 },
               }
             : {}),

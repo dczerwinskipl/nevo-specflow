@@ -71,7 +71,12 @@ export function createEngineTaskDocumentSource(
         required: document.required,
         ...(document.contentState !== undefined ? { contentState: document.contentState } : {}),
         ...(document.actions
-          ? { actions: { acceptInitial: { ...document.actions.acceptInitial } } }
+          ? {
+              actions: {
+                acceptInitial: { ...document.actions.acceptInitial },
+                retype: { ...document.actions.retype },
+              },
+            }
           : {}),
         ...(document.file ? { file: { ...document.file } } : {}),
       })),

@@ -4,13 +4,11 @@ import { useTranslation } from 'react-i18next';
 import { Icon, Typography, cn } from '@nevo/ui';
 import type { ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
 import type { AgentLaunch, SessionReuseOption } from '@nevo/specflow-contracts/workflow';
-import {
-  AgentConfiguration,
-  offeredEffort,
-  SessionProviderIcon,
-  type ProviderLimitsSource,
-  type StartCatalogue,
-} from '../../../sessions';
+import { SessionProviderIcon } from '../../shared/SessionProviderIcon';
+import type { ProviderLimitsSource } from '../../limits/useProviderLimits';
+import type { StartCatalogue } from '../catalogue/startCatalogue';
+import { AgentConfiguration } from '../fields/AgentConfiguration';
+import { offeredEffort } from './providerDraft';
 import { agentDisplayName } from '../../../../shared/agents/agentDisplayName';
 import { productIcons } from '../../../../shared/product-icons';
 

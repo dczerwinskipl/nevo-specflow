@@ -85,6 +85,34 @@ function scaffold(specId: string, title: string): SpecificationScaffold {
 }
 
 describe('E2.T03 — canonical Specification binding and discovery (real Git)', () => {
+  it('describes the checkout from registration and policy, and omits it when the policy cannot be read', async () => {
+    const { root, engine } = await project();
+    const specId = randomUUID();
+    await persist(root, scaffold(specId, 'Checkout facts'));
+    const configPath = engine.context.project.projectConfigPath;
+    const read = async () =>
+      (await readCanonicalSpecSources(engine, (id) => id === specId, { checkout: true }))[0];
+
+    await writeFile(
+      configPath,
+      'runtime: {}\ngit:\n  enabled: true\n  integrationTargetBranch: develop\n',
+    );
+    expect(await read()).toMatchObject({
+      status: 'available',
+      checkout: { kind: 'primary', integrationBranch: { branch: 'develop', source: 'configured' } },
+    });
+
+    // Advisory: an unparsable or missing configuration never fails the read.
+    await writeFile(configPath, 'git: [\n');
+    const unparsable = await read();
+    expect(unparsable).toMatchObject({ status: 'available', specId });
+    expect(unparsable).not.toHaveProperty('checkout');
+    await rm(configPath);
+    const missing = await read();
+    expect(missing).toMatchObject({ status: 'available', specId });
+    expect(missing).not.toHaveProperty('checkout');
+  });
+
   it('C07: deduplicates primary and bound linked manifests, selecting linked content', async () => {
     const { root, engine } = await project();
     const linked = await linkedWorkspace(engine);

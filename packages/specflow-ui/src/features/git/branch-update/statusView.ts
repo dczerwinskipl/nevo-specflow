@@ -1,0 +1,115 @@
+import type {
+  BranchUpdateBlocker,
+  BranchUpdateOperation,
+  ContinueReadiness,
+} from '@nevo/specflow-contracts/specs';
+import type { BranchUpdateAbortReport, BranchCommit } from './api';
+
+export type ConflictKind = BranchUpdateOperation['conflicts'][number]['kind'];
+
+/**
+ * A conflicted file as the screen shows it, in the Engine's own readiness terms (`resolution`):
+ * `open` (markers left), `resolved`, `choice-required` (a binary, delete/modify or rename conflict
+ * as Git left it: no marker can show it resolved) and `accepted` (kept as Git left it).
+ */
+export interface ConflictFile {
+  readonly path: string;
+  readonly kind: ConflictKind;
+  readonly state: ContinueReadiness['conflicts'][number]['resolution'];
+  /** The working file exists: keeping it as Git left it keeps the file, else its deletion. */
+  readonly present: boolean;
+  /** The path one side renamed it from, when Git names a single source. */
+  readonly from?: string | undefined;
+}
+
+/** The agent resolving, as named and linked. */
+export interface ResolverView {
+  /** "Claude Code · Opus 4.7", from the agent recorded when its Turn ran. */
+  readonly agent: string | undefined;
+  readonly sessionId: string;
+  readonly sessionTitle: string;
+}
+
+/** The merge in progress and the owner's part in it. */
+export interface MergeView {
+  readonly operationId: string;
+  readonly conflicts: readonly ConflictFile[];
+  readonly readiness: ContinueReadiness | undefined;
+  /**
+   * `conflicts`: nothing resolved yet and no agent chosen; `resolving`: an agent's Turn holds the
+   * checkout; `review`: the owner checks and concludes.
+   */
+  readonly mode: 'conflicts' | 'resolving' | 'review';
+  readonly resolver?: ResolverView | undefined;
+  /** Stop agent sent and not confirmed yet, or not confirmed in time. */
+  readonly stop?: 'stopping' | 'failed' | undefined;
+  /** The owner stopped the agent in this screen. */
+  readonly stoppedByOwner?: boolean;
+  /** The agent's Turn ended without completing (a usage limit, its process ended): why. */
+  readonly agentStopped?: string | undefined;
+  /** Resolve locally chosen. */
+  readonly local: boolean;
+  readonly included: ReadonlySet<string>;
+  /** Conflicts the owner keeps as Git left them. */
+  readonly accepted: ReadonlySet<string>;
+  readonly reviewed: boolean;
+  /** The readiness shown is the one before the owner's last choice, still being read again. */
+  readonly rechecking?: boolean;
+  /** Abort is waiting for its request. */
+  readonly busy?: boolean;
+}
+
+/** What the Branch status section shows, beyond the ahead/behind counts. */
+export type BranchStatusView =
+  | { readonly kind: 'loading' }
+  | { readonly kind: 'up-to-date' }
+  | {
+      readonly kind: 'behind';
+      readonly bothSides: number;
+      readonly blockers: readonly BranchUpdateBlocker[];
+      /** Advanced is offered only when the start-point rule applies (ADR 0038 D11). */
+      readonly startPoint: boolean;
+    }
+  | {
+      readonly kind: 'refused';
+      readonly reason: 'not-configured' | 'missing-ref';
+      readonly candidates?: readonly string[];
+    }
+  | { readonly kind: 'working' }
+  | ({ readonly kind: 'merge' } & MergeView)
+  | {
+      readonly kind: 'recovery';
+      readonly operationId: string;
+      readonly checking: boolean;
+      /** Git shows the merge concluded or aborted with plain Git: Check again records it. */
+      readonly observed?: 'concluded-outside' | 'aborted-outside' | undefined;
+      /** The last Check again found the same: what to do is said, not only the button again. */
+      readonly stillUnresolved?: boolean;
+    };
+
+/** How the last update ended in this screen: merged, or the facts Abort verified. */
+export type BranchUpdateEnded =
+  | { readonly kind: 'completed' }
+  | { readonly kind: 'aborted'; readonly report: BranchUpdateAbortReport };
+
+/** What the section's actions do; each names the update it acts on. */
+export interface BranchStatusActions {
+  readonly onUpdate: () => void;
+  readonly onStartPoint: () => void;
+  readonly onLoadIncoming: () => void;
+  readonly incoming: readonly BranchCommit[] | undefined;
+  readonly onResolveWithAgent: () => void;
+  readonly onResolveLocally: () => void;
+  readonly onContinue: () => void;
+  readonly onAbort: () => void;
+  readonly onStopAgent: () => void;
+  readonly onStopAndAbort: () => void;
+  readonly onCheckAgain: () => void;
+  readonly onOpenSession: (sessionId: string) => void;
+  /** Absent where the Changes page is not available: no link offered. */
+  readonly onViewChanges?: (() => void) | undefined;
+  readonly onOpenDocuments: () => void;
+  readonly onInclude: (path: string, included: boolean) => void;
+  readonly onAccept: (path: string, accepted: boolean) => void;
+  readonly onReviewed: (reviewed: boolean) => void;
+}

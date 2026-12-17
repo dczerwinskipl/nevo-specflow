@@ -8,9 +8,10 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { useQuery, type UseQueryResult } from '@tanstack/react-query';
+import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
+import { useBlocker } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
-import type { DocumentContent } from '@nevo/specflow-contracts/documents';
+import type { DocumentContent, DocumentOperationInput } from '@nevo/specflow-contracts/documents';
 import {
   Alert,
   AppContent,
@@ -31,6 +32,12 @@ import { documentHeaderModel } from '../editor/documentHeaderModel';
 import { useDocumentDraftStore } from '../editor/DocumentDraftProvider';
 import { UnsavedChangesDialog } from '../editor/UnsavedChangesDialog';
 import { documentKeys } from '../read-model/queries';
+import { DocumentTypeRecovery } from '../type/DocumentTypeRecovery';
+import { DocumentTypeContext, useDocumentRetype } from '../type/useDocumentRetype';
+import { writeRetention } from '../writeRetention';
+import { sendRetained, type RequestAttempt } from '../../../shared/operations/retainedRequest';
+import { invalidateSpecificationWorkspace } from '../../specs/read-model';
+import { taskAuthoringKeys } from '../../tasks/read-model';
 
 const STACK_ID = 'task-document';
 const TAB_PREFIX = `${STACK_ID}:`;
@@ -70,7 +77,11 @@ export function TaskDocumentEditorHost({
   readonly children: ReactNode;
 }) {
   const navigation = useSecondaryNavigation();
-  const { documentApi } = useAppServices();
+  const { documentApi, taskAuthoringApi } = useAppServices();
+  const queryClient = useQueryClient();
+  const [retypeBusy, setRetypeBusy] = useState(false);
+  const retypeAttempt = useRef<RequestAttempt<DocumentOperationInput> | null>(null);
+  const lastRetypeDocumentId = useRef<string | undefined>(undefined);
   const scope = taskDocumentScope(specId, taskId);
   const active = navigation.tabs.activeTabId;
   const documentId = active?.startsWith(TAB_PREFIX) ? active.slice(TAB_PREFIX.length) : undefined;
@@ -80,18 +91,66 @@ export function TaskDocumentEditorHost({
     enabled: documentId !== undefined,
   });
   const document = documentId && query.data?.id === documentId ? query.data : undefined;
+  const refreshTaskDocuments = useCallback(
+    async (targetDocumentId?: string) => {
+      const targetId = targetDocumentId ?? lastRetypeDocumentId.current ?? documentId;
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: taskAuthoringKeys.all(specId) }),
+        queryClient.invalidateQueries({ queryKey: ['specifications', specId, 'task'] }),
+        queryClient.invalidateQueries({ queryKey: ['specifications', specId, 'task-list'] }),
+        queryClient.invalidateQueries({
+          queryKey: taskAuthoringKeys.specificationActions(specId),
+          exact: true,
+        }),
+        invalidateSpecificationWorkspace(queryClient, specId),
+        ...(targetId
+          ? [
+              queryClient.invalidateQueries({
+                queryKey: documentKeys.detail(scope, targetId).slice(0, 4),
+              }),
+            ]
+          : []),
+      ]);
+      onSaved?.();
+    },
+    [queryClient, specId, scope, documentId, onSaved],
+  );
+  useBlocker({
+    shouldBlockFn: () => retypeBusy,
+    enableBeforeUnload: retypeBusy,
+  });
+  const retype = useDocumentRetype({
+    busy: retypeBusy,
+    setBusy: setRetypeBusy,
+    operate: async (request) => {
+      lastRetypeDocumentId.current = request.documentId;
+      const result = await sendRetained(
+        retypeAttempt,
+        request,
+        (input) => taskAuthoringApi.operateDocument(specId, taskId, input),
+        'operationId',
+        (error) => writeRetention(error) === undefined,
+      );
+      await refreshTaskDocuments(request.documentId);
+
+      return result;
+    },
+    refresh: () => refreshTaskDocuments(lastRetypeDocumentId.current),
+  });
 
   return (
-    <RecordContext.Provider value={documentId ? { documentId, query } : null}>
-      <DocumentEditorProvider
-        specId={scope}
-        document={document}
-        readOnlyReason={writable ? undefined : 'archived'}
-        onSaved={onSaved}
-      >
-        {children}
-      </DocumentEditorProvider>
-    </RecordContext.Provider>
+    <DocumentTypeContext.Provider value={retype}>
+      <RecordContext.Provider value={documentId ? { documentId, query } : null}>
+        <DocumentEditorProvider
+          specId={scope}
+          document={document}
+          readOnlyReason={writable ? undefined : 'archived'}
+          onSaved={onSaved}
+        >
+          {children}
+        </DocumentEditorProvider>
+      </RecordContext.Provider>
+    </DocumentTypeContext.Provider>
   );
 }
 
@@ -130,6 +189,7 @@ function useTaskDocumentScreen(params: TaskDocumentParams): SecondaryData<Screen
 function useUnsavedGuard(name: string) {
   const { t } = useTranslation();
   const session = useDocumentEditor();
+  const retype = useContext(DocumentTypeContext);
   const store = useDocumentDraftStore();
   const [asking, setAsking] = useState<{ saveFailed: boolean } | null>(null);
   const answer = useRef<((decision: boolean) => void) | null>(null);
@@ -153,6 +213,10 @@ function useUnsavedGuard(name: string) {
     [store],
   );
   const guard = useCallback(() => {
+    if (retype?.locked) {
+      return false;
+    }
+
     if (!dirty) {
       return true;
     }
@@ -163,7 +227,7 @@ function useUnsavedGuard(name: string) {
       answer.current = resolve;
       setAsking({ saveFailed: false });
     });
-  }, [dirty]);
+  }, [dirty, retype?.locked]);
   useSecondaryLeaveGuard(guard);
   const settle = (decision: boolean) => {
     setAsking(null);
@@ -239,6 +303,7 @@ function TaskDocumentScreen({ data }: { data: ScreenData }) {
   return (
     <AppContent className="h-full w-full">
       <div className="flex h-full min-h-0 flex-col">
+        <DocumentTypeRecovery />
         <DocumentEditor />
       </div>
       {unsaved}

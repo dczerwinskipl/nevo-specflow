@@ -1,0 +1,578 @@
+// @vitest-environment jsdom
+import { QueryClientProvider } from '@tanstack/react-query';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type {
+  BranchUpdateErrorBody,
+  BranchUpdateOperation,
+  BranchUpdateStatusView,
+} from '@nevo/specflow-contracts/specs';
+import type { SessionSnapshot } from '@nevo/specflow-contracts/sessions';
+import { TestServicesRouterContext } from '../../../../test-support/app/TestServicesRouterContext';
+import { stubLayoutApis } from '../../../../test-support/app/stubLayoutApis';
+import { createSpecFlowQueryClient } from '../../../app/queryClient';
+import { LocalizationProvider, createSpecFlowI18n } from '../../../i18n';
+import {
+  SPEC_ID,
+  branchUpdateScenarios,
+  branchUpdateServices,
+  fakeBranchUpdateApi,
+  limitStoppedSession,
+  operationOf,
+  workingSession,
+  readinessOf,
+  type BranchUpdateCall,
+} from './BranchUpdate.stories-support';
+import { BranchUpdatePanel } from './BranchUpdatePanel';
+
+afterEach(cleanup);
+
+function renderPanel(
+  status: BranchUpdateStatusView,
+  refuse: Partial<Record<string, BranchUpdateErrorBody>> = {},
+  unreadable = false,
+  resolverSession?: SessionSnapshot | 'pending',
+  cancel?: (control: { endTurn?: () => void }) => void,
+  control: { endTurn?: () => void; stage?: (path: string) => void } = {},
+  changesAvailable = true,
+) {
+  stubLayoutApis();
+  const calls: BranchUpdateCall[] = [];
+  const api = fakeBranchUpdateApi(status, { refuse, calls, control });
+  const services = branchUpdateServices(
+    unreadable ? { ...api, status: () => Promise.reject(new Error('offline')) } : api,
+    resolverSession,
+    cancel ? () => cancel(control) : undefined,
+  );
+  render(
+    <QueryClientProvider client={createSpecFlowQueryClient()}>
+      <TestServicesRouterContext services={services}>
+        <LocalizationProvider instance={createSpecFlowI18n('en')}>
+          <BranchUpdatePanel
+            specId={SPEC_ID}
+            sessions={[
+              {
+                id: 'recent',
+                title: 'Resolve conflicts with main',
+                providerId: 'claude',
+                modelId: 'claude-opus-4-7',
+                effort: 'high',
+              },
+              {
+                id: 'session-busy',
+                title: 'Implementation',
+                providerId: 'claude',
+                modelId: 'claude-opus-4-7',
+                status: 'active',
+              },
+            ]}
+            onOpenSession={() => undefined}
+            onViewChanges={changesAvailable ? () => undefined : undefined}
+            onOpenDocuments={() => undefined}
+          />
+        </LocalizationProvider>
+      </TestServicesRouterContext>
+    </QueryClientProvider>,
+  );
+
+  return calls;
+}
+
+const button = (name: string | RegExp) => screen.findByRole('button', { name });
+
+describe('BranchUpdatePanel', () => {
+  it('updates after the preview is confirmed and shows the conflicts the merge stopped on', async () => {
+    const calls = renderPanel(branchUpdateScenarios.behind());
+    fireEvent.click(await button('Update branch'));
+    const dialog = within(await screen.findByRole('dialog'));
+    fireEvent.click(dialog.getByRole('button', { name: 'Update branch' }));
+
+    expect(await screen.findByText('6 merge conflicts')).toBeTruthy();
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({
+      name: 'update',
+      input: { base: 'git', previewFingerprint: '1'.repeat(64) },
+    });
+  });
+
+  it('shows the stage of the update while its request is in flight', async () => {
+    stubLayoutApis();
+    const preview = branchUpdateScenarios.behind();
+    const api = fakeBranchUpdateApi(preview);
+    const engine: { stage?: BranchUpdateOperation['stage'] } = {};
+    let answer: (() => void) | undefined;
+    let sentId = '';
+    const services = branchUpdateServices({
+      ...api,
+      // The Engine reserves the update after its checks; the status names it from then on.
+      status: () =>
+        Promise.resolve(
+          engine.stage === undefined
+            ? preview
+            : {
+                kind: 'operation',
+                operation: operationOf({ operationId: sentId, stage: engine.stage }),
+                canUpdate: true,
+              },
+        ),
+      update: (_specId, input) => {
+        sentId = input.operationId;
+
+        return new Promise((resolve) => {
+          answer = () =>
+            resolve({
+              kind: 'operation',
+              operation: operationOf({ operationId: sentId, stage: 'completed', conflicts: [] }),
+            });
+        });
+      },
+    });
+    render(
+      <QueryClientProvider client={createSpecFlowQueryClient()}>
+        <TestServicesRouterContext services={services}>
+          <LocalizationProvider instance={createSpecFlowI18n('en')}>
+            <BranchUpdatePanel
+              specId={SPEC_ID}
+              sessions={[]}
+              onOpenSession={() => undefined}
+              onOpenDocuments={() => undefined}
+            />
+          </LocalizationProvider>
+        </TestServicesRouterContext>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await button('Update branch'));
+    const dialog = within(await screen.findByRole('dialog'));
+    fireEvent.click(dialog.getByRole('button', { name: 'Update branch' }));
+
+    const steps = within(await dialog.findByRole('group', { name: 'Branch update progress' }));
+    expect(steps.getByText('Comparing the branch with main again')).toBeTruthy();
+    engine.stage = 'commit-initiated';
+    expect(await steps.findByText('Creating the merge commit', {}, { timeout: 3000 })).toBeTruthy();
+    expect(steps.getByText('Merged without conflicts')).toBeTruthy();
+
+    // Completed: the status shows the preview again while the request still answers.
+    engine.stage = undefined;
+    expect(await steps.findByText('Merge commit created', {}, { timeout: 3000 })).toBeTruthy();
+    expect(steps.queryByText('Comparing the branch with main again')).toBeNull();
+
+    act(() => answer?.());
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('holds a stale preview until it is read again, then updates with a new id', async () => {
+    const calls = renderPanel(branchUpdateScenarios.behind(), {
+      update: { error: 'Stale', code: 'BRANCH_UPDATE_STALE' },
+    });
+    fireEvent.click(await button('Update branch'));
+    const dialog = within(await screen.findByRole('dialog'));
+    fireEvent.click(dialog.getByRole('button', { name: 'Update branch' }));
+
+    expect(await dialog.findByText('The branch changed since this preview.')).toBeTruthy();
+    expect(dialog.getByRole<HTMLButtonElement>('button', { name: 'Update branch' }).disabled).toBe(
+      true,
+    );
+
+    fireEvent.click(dialog.getByRole('button', { name: 'Refresh' }));
+    await waitFor(() =>
+      expect(
+        dialog.getByRole<HTMLButtonElement>('button', { name: 'Update branch' }).disabled,
+      ).toBe(false),
+    );
+    fireEvent.click(dialog.getByRole('button', { name: 'Update branch' }));
+    expect(await screen.findByText('6 merge conflicts')).toBeTruthy();
+
+    const ids = calls.map((call) => (call.input as { operationId: string }).operationId);
+    expect(ids).toHaveLength(2);
+    expect(ids[0]).not.toBe(ids[1]);
+  });
+
+  it('continues only after the review is confirmed, and a new readiness resets it', async () => {
+    const calls = renderPanel(branchUpdateScenarios.ready());
+    const continueButton = async () => (await button('Continue')) as HTMLButtonElement;
+    const include = await screen.findByRole('checkbox', {
+      name: 'Include src/Persistence/OutboxWriter.cs in the merge commit',
+    });
+    const reviewed = () => screen.getByRole('checkbox', { name: 'I reviewed the resolved files' });
+
+    fireEvent.click(reviewed());
+    // Outside changes still open: Continue waits for them.
+    expect((await continueButton()).disabled).toBe(true);
+
+    // Including a file changes what is reviewed: the confirmation is asked again.
+    expect(reviewed().getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(include);
+    await waitFor(() => expect(reviewed().getAttribute('aria-checked')).toBe('false'));
+    expect((await continueButton()).disabled).toBe(true);
+
+    fireEvent.click(reviewed());
+    await waitFor(async () => expect((await continueButton()).disabled).toBe(false));
+    fireEvent.click(await continueButton());
+
+    expect(await screen.findByText('Updated with main.')).toBeTruthy();
+    expect(calls).toEqual([
+      {
+        name: 'continue',
+        input: {
+          reviewFingerprint: '5'.repeat(64),
+          include: ['src/Persistence/OutboxWriter.cs'],
+          acceptedAsIs: [],
+        },
+      },
+    ]);
+  });
+
+  it('drops an acceptance of a file staged since, so a refused Continue never blocks for good', async () => {
+    const control: { stage?: (path: string) => void } = {};
+    const calls = renderPanel(
+      branchUpdateScenarios['choose-version'](),
+      {
+        continue: {
+          error: 'The index changed while the merge commit was prepared.',
+          code: 'BRANCH_UPDATE_CONTINUE_BLOCKED',
+          reason: 'review-stale',
+        },
+      },
+      false,
+      undefined,
+      undefined,
+      control,
+    );
+    const continueButton = async () => (await button('Continue')) as HTMLButtonElement;
+    const paths = [
+      'docs/assets/sign-in-flow.png',
+      'src/Identity/LegacyTokenStore.cs',
+      'src/Identity/Providers/Saml/EnterpriseSamlProvider.cs',
+    ];
+    for (const path of paths) {
+      fireEvent.click(await screen.findByRole('checkbox', { name: `Keep ${path} as Git left it` }));
+    }
+
+    expect(await screen.findByText('Confirm your review to continue.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'I reviewed the resolved files' }));
+    await waitFor(async () => expect((await continueButton()).disabled).toBe(false));
+    // Meanwhile the image is staged in the editor; the Continue is refused and the status read again.
+    control.stage?.(paths[0]!);
+    fireEvent.click(await continueButton());
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('checkbox', { name: `Keep ${paths[0]!} as Git left it` }),
+      ).toBeNull(),
+    );
+
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'I reviewed the resolved files' }));
+    await waitFor(async () => expect((await continueButton()).disabled).toBe(false));
+    fireEvent.click(await continueButton());
+    expect(await screen.findByText('Updated with main.')).toBeTruthy();
+    expect(calls.at(-1)).toMatchObject({
+      name: 'continue',
+      input: { acceptedAsIs: paths.slice(1) },
+    });
+  });
+
+  it('continues past a binary, delete/modify or rename conflict only once its version is kept', async () => {
+    const calls = renderPanel(branchUpdateScenarios['choose-version']());
+    const continueButton = async () => (await button('Continue')) as HTMLButtonElement;
+    expect(
+      await screen.findByText('Choose a version of the 3 remaining files to continue.'),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'I reviewed the resolved files' }));
+    expect((await continueButton()).disabled).toBe(true);
+
+    for (const path of [
+      'docs/assets/sign-in-flow.png',
+      'src/Identity/LegacyTokenStore.cs',
+      'src/Identity/Providers/Saml/EnterpriseSamlProvider.cs',
+    ]) {
+      fireEvent.click(screen.getByRole('checkbox', { name: `Keep ${path} as Git left it` }));
+    }
+
+    // Keeping a version changes what was reviewed: once read again, the review is asked again.
+    expect(await screen.findByText('Confirm your review to continue.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'I reviewed the resolved files' }));
+    await waitFor(async () => expect((await continueButton()).disabled).toBe(false));
+    fireEvent.click(await continueButton());
+
+    expect(await screen.findByText('Updated with main.')).toBeTruthy();
+    expect(calls[0]).toMatchObject({
+      name: 'continue',
+      input: {
+        acceptedAsIs: [
+          'docs/assets/sign-in-flow.png',
+          'src/Identity/LegacyTokenStore.cs',
+          'src/Identity/Providers/Saml/EnterpriseSamlProvider.cs',
+        ],
+      },
+    });
+  });
+
+  it('confirms an abort that discards resolution edits and shows only what Abort verified', async () => {
+    const calls = renderPanel(branchUpdateScenarios['blocked-markers']());
+    fireEvent.click(await button('Abort…'));
+    const dialog = within(await screen.findByRole('alertdialog'));
+    expect(dialog.getByText('Work lost: 4 files')).toBeTruthy();
+    fireEvent.click(dialog.getByRole('button', { name: 'Abort update' }));
+
+    expect(await screen.findByText('Update aborted.')).toBeTruthy();
+    expect(
+      screen.getByText('The merge was discarded. The branch is back at a1a1a1a.'),
+    ).toBeTruthy();
+    expect(screen.getByText('1 new file was left in place:')).toBeTruthy();
+    expect(calls).toEqual([{ name: 'abort', input: { confirmDestructive: true } }]);
+
+    // The branch is behind again: Update branch is offered under the note, which can be dismissed.
+    expect(await button('Update branch')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    await waitFor(() => expect(screen.queryByText('Update aborted.')).toBeNull());
+  });
+
+  it('offers Abort after an interruption only once Check again confirms the merge', async () => {
+    const calls = renderPanel(branchUpdateScenarios.recovery());
+    expect(((await button('Abort…')) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(await button('Check again'));
+
+    await waitFor(async () =>
+      expect(((await button('Abort…')) as HTMLButtonElement).disabled).toBe(false),
+    );
+    expect(calls.map((call) => call.name)).toEqual(['recover']);
+  });
+
+  it('starts the resolver in an existing Session of the Specification', async () => {
+    const calls = renderPanel({
+      kind: 'operation',
+      canUpdate: true,
+      operation: operationOf(),
+      readiness: readinessOf(operationOf().conflicts, []),
+    });
+    fireEvent.click(await button('Resolve with agent'));
+    const dialog = within(await screen.findByRole('dialog'));
+    // A Session where a Turn runs now is shown with why, never as a choice.
+    expect(dialog.getByRole<HTMLButtonElement>('radio', { name: 'Implementation' }).disabled).toBe(
+      true,
+    );
+    expect(dialog.getByText(/Implementation.*A turn is running in this session now/u)).toBeTruthy();
+    fireEvent.click(dialog.getByRole('radio', { name: 'Resolve conflicts with main' }));
+    // Continuing a Session keeps its agent, model and effort, shown as Run with agent shows them.
+    expect(await dialog.findByText('Opus 4.7 · high')).toBeTruthy();
+    fireEvent.click(dialog.getByRole('button', { name: 'Start agent' }));
+
+    expect(await screen.findByRole('button', { name: 'Stop agent' })).toBeTruthy();
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({
+      name: 'resolver',
+      input: { session: { kind: 'reuse', sessionId: 'recent' } },
+    });
+  });
+
+  it('keeps a refused resolver start in its dialog, in the Engine words', async () => {
+    renderPanel(
+      {
+        kind: 'operation',
+        canUpdate: true,
+        operation: operationOf(),
+        readiness: readinessOf(operationOf().conflicts, []),
+      },
+      {
+        resolver: {
+          error: 'Busy',
+          code: 'BRANCH_UPDATE_BUSY',
+          message: 'An agent Turn is running in this checkout.',
+        },
+      },
+    );
+    fireEvent.click(await button('Resolve with agent'));
+    const dialog = within(await screen.findByRole('dialog'));
+    fireEvent.click(dialog.getByRole('radio', { name: 'Resolve conflicts with main' }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Start agent' }));
+
+    expect(await dialog.findByText('An agent Turn is running in this checkout.')).toBeTruthy();
+  });
+
+  it('binds the start-point assertion to the preview and asks for it again on every opening', async () => {
+    const calls = renderPanel(branchUpdateScenarios['behind-advanced']());
+    fireEvent.click(await button('Advanced'));
+    const openDialog = async () => {
+      fireEvent.click(await button('Update from start point…'));
+
+      return within(await screen.findByRole('dialog'));
+    };
+
+    let dialog = await openDialog();
+    const confirm = () =>
+      dialog.getByRole<HTMLButtonElement>('button', { name: 'Update from start point' });
+    expect(confirm().disabled).toBe(true);
+    fireEvent.click(dialog.getByRole('checkbox'));
+    expect(confirm().disabled).toBe(false);
+    fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    dialog = await openDialog();
+    expect(confirm().disabled).toBe(true);
+    fireEvent.click(dialog.getByRole('checkbox'));
+    fireEvent.click(confirm());
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]).toMatchObject({
+      name: 'update',
+      input: {
+        base: 'start-point',
+        previewFingerprint: '1'.repeat(64),
+        confirmStartPointIntegrated: expect.stringMatching(/^c3/u) as unknown,
+      },
+    });
+  });
+
+  it('keeps Abort open on confirmation-required, lists what the Engine named, then confirms', async () => {
+    const calls = renderPanel(branchUpdateScenarios.conflicts(), {
+      abort: {
+        error: 'Confirm',
+        code: 'BRANCH_UPDATE_ABORT_BLOCKED',
+        reason: 'confirmation-required',
+        resolved: ['src/Persistence/Inbox.cs'],
+        outside: [{ path: 'notes.md', change: 'modified' }],
+      },
+    });
+    fireEvent.click(await button('Abort…'));
+    let dialog = within(await screen.findByRole('alertdialog'));
+    fireEvent.click(dialog.getByRole('button', { name: 'Abort update' }));
+
+    dialog = within(await screen.findByRole('alertdialog'));
+    expect(await dialog.findByTitle('src/Persistence/Inbox.cs')).toBeTruthy();
+    expect(dialog.getByTitle('notes.md')).toBeTruthy();
+    fireEvent.click(dialog.getByRole('button', { name: 'Abort update' }));
+
+    expect(await screen.findByText('Update aborted.')).toBeTruthy();
+    expect(calls).toEqual([
+      { name: 'abort', input: { confirmDestructive: false } },
+      { name: 'abort', input: { confirmDestructive: true } },
+    ]);
+  });
+
+  it('sends Continue once however often it is pressed while it runs', async () => {
+    const calls = renderPanel(branchUpdateScenarios.ready());
+    fireEvent.click(
+      await screen.findByRole('checkbox', {
+        name: 'Include src/Persistence/OutboxWriter.cs in the merge commit',
+      }),
+    );
+    expect(await screen.findByText('Confirm your review to continue.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'I reviewed the resolved files' }));
+    const continueButton = (await button('Continue')) as HTMLButtonElement;
+    await waitFor(() => expect(continueButton.disabled).toBe(false));
+    fireEvent.click(continueButton);
+    fireEvent.click(continueButton);
+    expect(await screen.findByText('Updated with main.')).toBeTruthy();
+    expect(calls.filter((call) => call.name === 'continue')).toHaveLength(1);
+  });
+
+  it('stops the agent: every action waits while it stops, then the merge is kept for review', async () => {
+    renderPanel(branchUpdateScenarios.resolving(), {}, false, workingSession(), (control) =>
+      control.endTurn?.(),
+    );
+    fireEvent.click(await button('Stop agent'));
+    expect(((await button('Stop agent')) as HTMLButtonElement).disabled).toBe(true);
+    expect(
+      screen.getByRole<HTMLButtonElement>('button', { name: 'Stop agent & abort…' }).disabled,
+    ).toBe(true);
+    expect(screen.getByText('Stopping the agent. The actions return once it stops.')).toBeTruthy();
+
+    expect(await screen.findByText('You stopped the agent.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Continue' })).toBeTruthy();
+  });
+
+  it('says when the stop could not be confirmed and offers to stop again', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      renderPanel(branchUpdateScenarios.resolving(), {}, false, 'pending');
+      fireEvent.click(await button('Stop agent'));
+      await vi.advanceTimersByTimeAsync(31_000);
+      expect(await screen.findByText('Couldn’t confirm that the agent stopped.')).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Stop agent again' })).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('stops the agent and aborts in one confirmation', async () => {
+    const calls = renderPanel(branchUpdateScenarios.resolving());
+    fireEvent.click(await button('Stop agent & abort…'));
+    const dialog = within(await screen.findByRole('alertdialog'));
+    fireEvent.click(dialog.getByRole('button', { name: 'Stop agent & abort' }));
+
+    expect(await screen.findByText('Update aborted.')).toBeTruthy();
+    expect(calls).toEqual([
+      {
+        name: 'stopAndAbort',
+        input: { requestId: expect.any(String) as unknown, confirmDestructive: true },
+      },
+    ]);
+  });
+
+  it('shows the status without actions to a reader who may not change the branch', async () => {
+    renderPanel(branchUpdateScenarios['read-only']());
+
+    expect(await screen.findByText(/updating it needs the permission/u)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Update branch' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Advanced' })).toBeNull();
+  });
+
+  it('names uncommitted files with Open changes only where the Changes page is available', async () => {
+    renderPanel(branchUpdateScenarios['behind-blocked']());
+    expect(await button('Open changes')).toBeTruthy();
+    cleanup();
+
+    renderPanel(
+      branchUpdateScenarios['behind-blocked'](),
+      {},
+      false,
+      undefined,
+      undefined,
+      {},
+      false,
+    );
+    expect(
+      await screen.findByText(/3 uncommitted files\. Commit or stash them first\./u),
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Open changes' })).toBeNull();
+  });
+
+  it('says the status could not be read instead of checking forever', async () => {
+    renderPanel(branchUpdateScenarios.behind(), {}, true);
+
+    expect(await screen.findByText("Couldn't read the branch status.")).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Update branch' })).toBeNull();
+  });
+
+  it('says why the resolver stopped when its Session shows a usage limit', async () => {
+    renderPanel(
+      branchUpdateScenarios['agent-limit'](),
+      {},
+      false,
+      limitStoppedSession('2099-01-01T15:00:00.000Z'),
+    );
+
+    expect(await screen.findByText('The agent stopped.')).toBeTruthy();
+    expect(screen.getByText(/usage limit/i)).toBeTruthy();
+    expect(screen.queryByText('You stopped the agent.')).toBeNull();
+  });
+
+  it("names no stop reason from a Turn other than the resolver's on this update", async () => {
+    const open = branchUpdateScenarios['agent-limit']();
+    if (open.kind !== 'operation') {
+      throw new Error('An open update is expected.');
+    }
+
+    const later = {
+      ...open,
+      operation: {
+        ...open.operation,
+        resolvers: open.operation.resolvers.map((record) => ({ ...record, turnId: 'turn-later' })),
+      },
+    };
+    renderPanel(later, {}, false, limitStoppedSession('2099-01-01T15:00:00.000Z'));
+
+    expect(await button('Continue')).toBeTruthy();
+    // The Session's snapshot (the usage-limit outcome of another Turn) has answered by now.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.queryByText('The agent stopped.')).toBeNull();
+  });
+});

@@ -21,7 +21,8 @@ import type { ProjectIdSource } from '../../specs';
 /** At most this many associated Sessions; `hasMore` reports the rest (D12). */
 export const WORKSPACE_SESSION_LIMIT = 100;
 
-type Status = 'active' | 'attention' | 'quiet' | 'authenticationRequired' | 'unknown';
+type Status =
+  'active' | 'attention' | 'quiet' | 'authenticationRequired' | 'unavailable' | 'unknown';
 interface WorkspaceSessionItem {
   id: string;
   title?: string;
@@ -53,7 +54,9 @@ export function workspaceSessionStatus(readiness: SessionInfo['readiness']): Sta
       return 'quiet';
     case 'authenticationRequired':
       return 'authenticationRequired';
-    default:
+    case 'unavailable':
+      return 'unavailable';
+    case 'unknown':
       return 'unknown';
   }
 }

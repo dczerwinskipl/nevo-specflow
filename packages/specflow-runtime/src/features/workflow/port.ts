@@ -20,13 +20,15 @@ import type {
   WorkflowSubject,
 } from '@nevo/specflow-engine';
 
+import type { RequestAuthorization } from '../auth';
+
 /**
  * What the workflow routes need from the Engine, in the Engine's own shapes. The routes authorize,
  * derive the owner actor from the authenticated caller and map refusals; every workflow rule lives
  * behind this port. A port that fails throws the Engine's `WorkflowError`s.
  */
 export interface WorkflowPort {
-  actions(subject: WorkflowSubject): Promise<ActionProjection>;
+  actions(subject: WorkflowSubject, authz?: RequestAuthorization): Promise<ActionProjection>;
   start(input: {
     readonly subject: WorkflowSubject;
     readonly actor: OwnerActor;

@@ -9,6 +9,8 @@ import {
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
 
+import type { RequestAuthorization } from '../../auth';
+import { redactFirstStepNotStarted } from '../../agent-execution/step-execution/checkout-hold';
 import {
   FIRST_STEP_INTENT_RELATIVE_DIR,
   createFileFirstStepIntentStore,
@@ -30,6 +32,7 @@ export interface FirstStepStarter {
     readonly operationId: string;
     readonly specId: string;
     readonly principal: string;
+    readonly authz?: RequestAuthorization;
     readonly step: string;
     readonly provider: string;
     readonly model?: string;
@@ -42,6 +45,8 @@ export interface FirstStepStarter {
   refusal(
     error: unknown,
   ): { readonly code: string; readonly agent?: AgentOption; readonly detail?: string } | undefined;
+  /** Redacts a stored refusal for `authz` before returning it from a read path (#257). */
+  redact?(result: FirstStepNotStarted, authz?: RequestAuthorization): Promise<FirstStepNotStarted>;
   /**
    * Settles once the agents' providers answered their first readiness check (the catalogue a start
    * is judged against), so a start right after the Runtime started is not judged against a provider
@@ -69,14 +74,24 @@ export interface CreateFirstStep {
    * unexpected failure, the Runtime shutting down); the intent stays pending and the startup step
    * makes the start after the next Runtime start.
    */
-  settle(intent: StoredFirstStepIntent, specId: string): Promise<CreateFirstStepResult | undefined>;
+  settle(
+    intent: StoredFirstStepIntent,
+    specId: string,
+    authz?: RequestAuthorization,
+  ): Promise<CreateFirstStepResult | undefined>;
   /** The stored intent of an operation (inspection, operations list). */
-  read(operationId: string): Promise<StoredFirstStepIntent | undefined>;
+  read(
+    operationId: string,
+    authz?: RequestAuthorization,
+  ): Promise<StoredFirstStepIntent | undefined>;
   /**
    * The refused first-step start of the Specification's Create, when there was one (the Overview's
    * Now and Activity history say it); undefined when none was asked, it started or is not settled.
    */
-  notStartedOf(specId: string): Promise<FirstStepNotStarted | undefined>;
+  notStartedOf(
+    specId: string,
+    authz?: RequestAuthorization,
+  ): Promise<FirstStepNotStarted | undefined>;
   /**
    * Drops the intent of a Create that failed: always when its journal never existed, and when the
    * Create was definitely refused (`definite`); an uncertain outcome keeps it for the retry.
@@ -191,9 +206,26 @@ export function createFirstStep(options: {
    * failure, a shutdown); `retry`: a refusal that may pass (a provider not ready yet), recorded only
    * when it outlasts the retries.
    */
+  async function redactNotStarted(
+    result: FirstStepNotStarted,
+    authz?: RequestAuthorization,
+  ): Promise<FirstStepNotStarted> {
+    return options.starter.redact
+      ? options.starter.redact(result, authz)
+      : redactFirstStepNotStarted(result, { authz });
+  }
+
+  async function redactResult(
+    result: CreateFirstStepResult,
+    authz?: RequestAuthorization,
+  ): Promise<CreateFirstStepResult> {
+    return result.status === 'not-started' ? redactNotStarted(result, authz) : result;
+  }
+
   async function attempt(
     current: StoredFirstStepIntent,
     specId: string,
+    authz?: RequestAuthorization,
   ): Promise<
     | { readonly kind: 'settled' | 'retry'; readonly result: CreateFirstStepResult }
     | { readonly kind: 'pending' }
@@ -206,6 +238,7 @@ export function createFirstStep(options: {
         operationId: current.operationId,
         specId,
         principal: current.principal,
+        ...(authz ? { authz } : {}),
         step: step.id,
         provider: request.provider,
         ...(request.model !== undefined ? { model: request.model } : {}),
@@ -247,13 +280,14 @@ export function createFirstStep(options: {
   async function makeStart(
     intent: StoredFirstStepIntent,
     specId: string,
+    authz?: RequestAuthorization,
   ): Promise<CreateFirstStepResult | undefined> {
     const current = (await store.read(intent.operationId)) ?? intent;
     if (current.result) {
-      return current.result;
+      return redactResult(current.result, authz);
     }
 
-    let outcome = await attempt(current, specId);
+    let outcome = await attempt(current, specId, authz);
     for (const delay of retryDelays) {
       if (outcome.kind === 'settled' || stopped) {
         break;
@@ -264,7 +298,7 @@ export function createFirstStep(options: {
         break;
       }
 
-      outcome = await attempt(current, specId);
+      outcome = await attempt(current, specId, authz);
     }
 
     // A refusal that may pass but outlasted the retries is the answer now, with its reason; only
@@ -275,16 +309,18 @@ export function createFirstStep(options: {
 
     await store.write({ ...current, specId, result: outcome.result });
 
-    return outcome.result;
+    return redactResult(outcome.result, authz);
   }
 
-  const settle: CreateFirstStep['settle'] = (intent, specId) => {
+  const settle: CreateFirstStep['settle'] = (intent, specId, authz) => {
     const running = inFlight.get(intent.operationId);
     if (running) {
-      return running;
+      return running.then((result) => (result ? redactResult(result, authz) : undefined));
     }
 
-    const started = makeStart(intent, specId).finally(() => inFlight.delete(intent.operationId));
+    const started = makeStart(intent, specId, authz).finally(() =>
+      inFlight.delete(intent.operationId),
+    );
     inFlight.set(intent.operationId, started);
 
     return started;
@@ -349,13 +385,21 @@ export function createFirstStep(options: {
       return intent;
     },
     settle,
-    read: (operationId) => store.read(operationId),
-    async notStartedOf(specId) {
+    read: async (operationId, authz) => {
+      const intent = await store.read(operationId);
+      if (intent?.result?.status !== 'not-started') {
+        return intent;
+      }
+
+      return { ...intent, result: await redactNotStarted(intent.result, authz) };
+    },
+    async notStartedOf(specId, authz) {
       const refused = (await store.list()).flatMap((intent) =>
         intent.specId === specId && intent.result?.status === 'not-started' ? [intent.result] : [],
       );
+      const last = refused.at(-1);
 
-      return refused.at(-1);
+      return last ? redactNotStarted(last, authz) : undefined;
     },
     async forgetFailed(engine, operationId, definite) {
       const journal = await inspectPublicCreateOperation(engine, operationId).catch(

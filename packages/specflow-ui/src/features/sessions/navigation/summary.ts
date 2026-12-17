@@ -58,7 +58,8 @@ export function projectSessionNavigation(
       (item) =>
         !item.activityCode &&
         item.navigationStatus !== 'quiet' &&
-        item.navigationStatus !== 'authenticationRequired',
+        item.navigationStatus !== 'authenticationRequired' &&
+        item.navigationStatus !== 'unavailable',
     );
 
   return {

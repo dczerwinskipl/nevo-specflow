@@ -70,7 +70,15 @@ const readOperations: readonly (readonly [
 ])[] = [
   ['overview current', (engine) => readCanonicalSpecSources(engine)],
   ['overview archive', (engine) => readCanonicalSpecSources(engine, () => true)],
-  ['workspace', (engine, specId) => readCanonicalSpecSources(engine, (id) => id === specId)],
+  // As the workspace endpoint reads it: the overview prefix and the checkout's registration facts.
+  [
+    'workspace',
+    (engine, specId) =>
+      readCanonicalSpecSources(engine, (id) => id === specId, {
+        overviewPrefixBytes: 32 * 1024,
+        checkout: true,
+      }),
+  ],
   ['document manifest', (engine, specId) => readCanonicalSpecDocument(engine, specId, 'manifest')],
   ['document overview', (engine, specId) => readCanonicalSpecDocument(engine, specId, 'overview')],
   ['resolve specification', (engine, specId) => resolveSpecificationForRead(engine, specId)],

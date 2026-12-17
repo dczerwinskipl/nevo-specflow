@@ -193,4 +193,60 @@ describe('Specification aggregate resource boundary', () => {
     expect(html).toContain('Niedostępne na tym serwerze');
     expect(html).not.toContain('Content:');
   });
+
+  function renderRepository(client: ReturnType<typeof createSpecFlowQueryClient>, specId: string) {
+    return renderToStaticMarkup(
+      <QueryClientProvider client={client}>
+        <TestServicesRouterContext services={createSpecFlowAppServices()}>
+          <LocalizationProvider>
+            <AppShell navigation={<div>Nav</div>}>
+              <SpecificationAggregatePage
+                specId={specId}
+                title="Repository"
+                section="repository"
+                sectionGate={false}
+              >
+                {(data) => <span>Repository content: {data.title}</span>}
+              </SpecificationAggregatePage>
+            </AppShell>
+          </LocalizationProvider>
+        </TestServicesRouterContext>
+      </QueryClientProvider>,
+    );
+  }
+
+  it('without the section gate, renders a section the Runtime does not project', () => {
+    const specId = 'engine-repository';
+    const client = createSpecFlowQueryClient();
+    client.setQueryData(specificationKeys.detail(specId), {
+      ...createSpecificationWorkspaceFixture('working', specId),
+      sectionAvailability: { repository: 'unavailable' },
+      sectionUnavailableReason: { repository: 'not_implemented' },
+    });
+    const html = renderRepository(client, specId);
+    expect(html).toContain('Repository content:');
+    expect(html).not.toContain('Niedostępne na tym serwerze');
+  });
+
+  it('without the section gate, still says a failed cold read and offers Retry', () => {
+    const specId = 'engine-repository-cold';
+    const client = createSpecFlowQueryClient();
+    const query = client
+      .getQueryCache()
+      .build(client, { queryKey: specificationKeys.detail(specId) });
+    query.setState({
+      status: 'error',
+      error: new HttpClientError('unavailable', {
+        kind: 'http',
+        status: 503,
+        data: { error: 'specification_source_unavailable' },
+      }),
+      fetchStatus: 'idle',
+      errorUpdateCount: 1,
+    });
+    const html = renderRepository(client, specId);
+    expect(html).toContain('role="alert"');
+    expect(html).toContain('Spróbuj ponownie');
+    expect(html).not.toContain('Repository content:');
+  });
 });

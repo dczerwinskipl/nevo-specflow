@@ -1,4 +1,130 @@
+import { SessionCapabilities } from '@nevo/specflow-contracts/sessions';
+import { SpecCapabilities } from '@nevo/specflow-contracts/specs';
+import type { FirstStepNotStarted } from '@nevo/specflow-contracts/workflow';
 import type { AgentAttemptJournal, CheckoutHold, WorkflowSubject } from '@nevo/specflow-engine';
+
+import type { RequestAuthorization } from '../../auth';
+import { sessionScope, type SessionReferenceOwner } from '../../sessions';
+import { specScope } from '../../specs';
+import type { AgentRuntimeFacts } from './availability';
+
+export interface CheckoutHoldVisibility {
+  readonly authz?: RequestAuthorization;
+  readonly projectId?: string;
+  readonly sessionOwners?: SessionReferenceOwner;
+}
+
+/**
+ * Whether `authz` may see who holds the checkout (#257): `session.view` on a Session's own Turn,
+ * `spec.view` on another Specification's agent attempt. Fails closed when `authz` is absent.
+ */
+export async function canViewCheckoutHold(
+  hold: CheckoutHold,
+  visibility: CheckoutHoldVisibility = {},
+): Promise<boolean> {
+  if (!('subject' in hold)) {
+    return true;
+  }
+
+  const { authz } = visibility;
+  if (!authz) {
+    return false;
+  }
+
+  if (hold.sessionTurn === true) {
+    const owner = (await visibility.sessionOwners?.resolveMany([hold.sessionId]))?.get(
+      hold.sessionId,
+    );
+    if (owner?.sessionId !== hold.sessionId) {
+      return false;
+    }
+
+    return authz.can({
+      resource: SessionCapabilities,
+      capability: SessionCapabilities.capabilities.View,
+      scope: sessionScope(owner, SessionCapabilities.capabilities.View),
+    });
+  }
+
+  return authz.can({
+    resource: SpecCapabilities,
+    capability: SpecCapabilities.capabilities.View,
+    scope: specScope(visibility.projectId, hold.subject.specId),
+  });
+}
+
+/** Redact `hold` to `{ kind, redacted: true }` when the caller lacks view rights on its holder. */
+export async function redactCheckoutHold(
+  hold: CheckoutHold,
+  visibility: CheckoutHoldVisibility = {},
+): Promise<CheckoutHold> {
+  if (!('subject' in hold)) {
+    return hold;
+  }
+
+  return (await canViewCheckoutHold(hold, visibility)) ? hold : { kind: hold.kind, redacted: true };
+}
+
+/**
+ * Redact `busy` when its holder is hidden from `authz`: removes `holder` identifying fields and
+ * replaces `detail` with the generic un-named message so the title is never leaked in 409/check.
+ */
+export async function redactBusyWriter(
+  busy: AgentRuntimeFacts['busy'],
+  visibility: CheckoutHoldVisibility = {},
+): Promise<AgentRuntimeFacts['busy']> {
+  if (!busy?.holder || !('subject' in busy.holder)) {
+    return busy;
+  }
+
+  if (await canViewCheckoutHold(busy.holder, visibility)) {
+    return busy;
+  }
+
+  const unknown = busy.holder.kind === 'agent-outcome-unknown';
+
+  return {
+    detail: unknown
+      ? 'SpecFlow cannot tell whether an agent is still running; nothing can be saved in this checkout until that is known.'
+      : "An agent is working in this checkout; wait until it stops. Agents in other Specifications' worktrees do not block this one.",
+    holder: { kind: busy.holder.kind, redacted: true },
+  };
+}
+
+/**
+ * Redact a stored `FirstStepNotStarted` refusal when the caller lacks view rights on its
+ * `checkout-busy` holder (#257), replacing both `agent.holder`/`agent.detail` and top-level `detail`.
+ */
+export async function redactFirstStepNotStarted(
+  result: FirstStepNotStarted,
+  visibility: CheckoutHoldVisibility = {},
+): Promise<FirstStepNotStarted> {
+  if (
+    result.agent?.kind !== 'unavailable' ||
+    result.agent.reason !== 'checkout-busy' ||
+    !result.agent.holder
+  ) {
+    return result;
+  }
+
+  const busy = await redactBusyWriter(
+    { detail: result.agent.detail ?? result.detail ?? '', holder: result.agent.holder },
+    visibility,
+  );
+  if (!busy?.holder || 'subject' in busy.holder) {
+    return result;
+  }
+
+  return {
+    ...result,
+    agent: {
+      ...result.agent,
+      detail: busy.detail,
+      holder: busy.holder,
+    },
+    detail: busy.detail,
+  };
+}
 
 /** An execution claim as the hold reads it: its phase and the intent's owner and attempt. */
 export interface HoldingClaim {

@@ -798,14 +798,27 @@ export interface SpecificationLevelActions {
 /**
  * The agent holding the checkout the subject works in, working on another subject
  * (`ActionProjection.checkoutHold`). `sessionTurn` marks a Session's own Turn without an attempt,
- * named on the Specification's projection, its own included.
+ * named on the Specification's projection, its own included. When the caller lacks view rights on
+ * the holder (#257), Runtime replaces the identifying fields with `{ kind, redacted: true }`.
  */
-export interface CheckoutHold {
-  readonly kind: 'agent-working' | 'agent-outcome-unknown';
-  readonly subject: { readonly specId: string; readonly taskId?: string; readonly title: string };
-  readonly sessionId: string;
-  readonly sessionTurn?: true;
-}
+export type CheckoutHold =
+  | {
+      readonly kind: 'agent-working' | 'agent-outcome-unknown';
+      readonly subject: {
+        readonly specId: string;
+        readonly taskId?: string;
+        readonly title: string;
+      };
+      readonly sessionId: string;
+      readonly sessionTurn?: true;
+    }
+  | {
+      readonly kind: 'agent-working' | 'agent-outcome-unknown';
+      readonly redacted: true;
+    };
+
+/** A `CheckoutHold` whose holding subject and Session have not been redacted. */
+export type IdentifiedCheckoutHold = Extract<CheckoutHold, { readonly subject: unknown }>;
 
 /**
  * The ended agent attempt whose work a dirty checkout's paths are, by its journal's dirty set:

@@ -184,7 +184,7 @@ export const workflowEndpoint: FastifyPluginCallback<WorkflowRoutesOptions> = (
         },
       },
       refusing(async (request, reply) =>
-        reply.code(200).send(toWire(await port.actions(subjectOf(request)))),
+        reply.code(200).send(toWire(await port.actions(subjectOf(request), request.authz))),
       ),
     );
 

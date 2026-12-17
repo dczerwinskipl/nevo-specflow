@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
+import { subscribe, unsubscribe } from 'node:diagnostics_channel';
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -116,6 +117,8 @@ describe('Engine-backed specification workspace read', () => {
         const body = response.json<SpecificationWorkspaceResponse>();
         expect(Value.Check(SpecificationWorkspaceResponseSchema, body)).toBe(true);
         expect(body.workspaceId).toBe(engine.workspace.workspaceId);
+        // Git is off: no checkout is described, so the Repository is no destination.
+        expect(body).not.toHaveProperty('checkout');
         expect(body.specification).toEqual({
           id: created.specId,
           key: manifestKey,
@@ -276,10 +279,31 @@ describe('Engine-backed specification workspace read', () => {
         expect(inspected.json()).toMatchObject({ specId, status: 'completed' });
 
         // The specification lives in a linked worktree (explicit binding), yet opens like any other.
-        const workspace = await app.inject(`/api/specs/${specId}/workspace`);
+        const spawns: unknown[] = [];
+        const listener = (message: unknown): void => void spawns.push(message);
+        subscribe('nevo.specflow.engine.git-process', listener);
+        const workspace = await app
+          .inject(`/api/specs/${specId}/workspace`)
+          .finally(() => unsubscribe('nevo.specflow.engine.git-process', listener));
         expect(workspace.statusCode, workspace.body).toBe(200);
         const body = workspace.json<SpecificationWorkspaceResponse>();
         expect(Value.Check(SpecificationWorkspaceResponseSchema, body)).toBe(true);
+        // The checkout as registered and configured, read without Git; the repository section
+        // stays unprojected (no field claims the current branch).
+        expect(spawns).toEqual([]);
+        const registered = (await engine.readRegistry()).workspaces.find(
+          (item) => item.workspaceId === body.workspaceId,
+        );
+        expect(registered?.kind === 'linked' && registered.branch).toEqual(expect.any(String));
+        expect(body.checkout).toEqual({
+          kind: 'linked',
+          createdBranch: registered?.kind === 'linked' ? registered.branch : undefined,
+          integrationBranch: { branch: 'develop', source: 'configured' },
+        });
+        expect(body.sections.repository).toEqual({
+          state: 'unavailable',
+          reason: 'not_implemented',
+        });
         // The binding is the linked worktree's registry id, not the Runtime's primary workspace.
         expect(body.workspaceId).not.toBe(engine.workspace.workspaceId);
         expect(body.workspaceId).toBe(

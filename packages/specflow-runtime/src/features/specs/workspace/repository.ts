@@ -6,6 +6,7 @@ import type {
   ActiveWork,
   RecentResults,
   WorkspaceAttention,
+  WorkspaceCheckout,
 } from '@nevo/specflow-contracts/specs/workspace';
 import type { TaskOverview } from '@nevo/specflow-contracts/tasks';
 import type { RequestAuthorization } from '../../auth';
@@ -39,7 +40,8 @@ export interface WorkspaceSessionRecord {
   /** Absent for an untitled Session; the server never invents a title. */
   readonly title?: string;
   readonly taskIds: string[];
-  readonly status: 'active' | 'attention' | 'quiet' | 'authenticationRequired' | 'unknown';
+  readonly status:
+    'active' | 'attention' | 'quiet' | 'authenticationRequired' | 'unavailable' | 'unknown';
   readonly providerId: string;
   readonly providerTitle?: string;
   readonly modelId?: string;
@@ -84,6 +86,11 @@ export interface WorkspaceReadModel {
   readonly revision: string;
   /** The registered workspace the Specification is bound to. */
   readonly workspaceId: string;
+  /**
+   * The Git checkout as registered and configured (see the contract), while Git is on. Not a
+   * repository projection: `sections.repository` stays what its owner verified.
+   */
+  readonly checkout?: WorkspaceCheckout;
   readonly specification: {
     readonly id: string;
     readonly key?: string;

@@ -359,7 +359,9 @@ export function createSessionFeed(
       }
     }
 
-    const wasUnavailable = state.snapshot.session.readiness === 'unavailable';
+    const wasUnavailable =
+      state.snapshot.session.readiness === 'unavailable' ||
+      state.snapshot.session.readiness === 'unknown';
     const snapshot = applySessionEvent(state.snapshot, incoming);
     const activeTurnId =
       event.kind === 'turn'
@@ -389,7 +391,7 @@ export function createSessionFeed(
     if (
       (event.kind === 'turn' || !wasUnavailable) &&
       !snapshot.activeTurn &&
-      snapshot.session.readiness === 'unavailable' &&
+      (snapshot.session.readiness === 'unavailable' || snapshot.session.readiness === 'unknown') &&
       snapshot.session.capabilities.manage
     ) {
       void recheckProvider();
@@ -504,6 +506,15 @@ export function createSessionFeed(
         signalTelemetry({ kind: 'resync' });
         for (const turnId of changedTurns) {
           signalWork(turnId);
+        }
+
+        if (
+          !old &&
+          !snapshot.activeTurn &&
+          snapshot.session.readiness === 'unknown' &&
+          snapshot.session.capabilities.manage
+        ) {
+          void recheckProvider();
         }
 
         let restart = false;

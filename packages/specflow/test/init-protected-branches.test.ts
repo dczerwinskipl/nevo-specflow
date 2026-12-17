@@ -275,10 +275,12 @@ describe('init command', { timeout: 120_000 }, () => {
 
       expect(gitOut(root, 'symbolic-ref', '--short', 'HEAD')).toBe('nevo-specflow/definitions');
       expect(gitOut(root, 'rev-parse', 'main')).toBe(head);
-      expect(gitOut(root, 'rev-list', '--count', 'main..HEAD')).toBe('1');
-      expect(gitOut(root, 'show', '--name-only', '--format=', 'HEAD')).toContain(
+      // Two installs on the new branch (the definitions, then the agent profiles), none on main.
+      expect(gitOut(root, 'rev-list', '--count', 'main..HEAD')).toBe('2');
+      expect(gitOut(root, 'show', '--name-only', '--format=', 'HEAD~1')).toContain(
         '.nevo/definitions/',
       );
+      expect(gitOut(root, 'show', '--name-only', '--format=', 'HEAD')).toContain('.nevo/agents/');
       expect(ui.notes.find((note) => note.title === 'Default definitions')!.message).toContain(
         "Nevo does not commit the definitions on 'main'",
       );

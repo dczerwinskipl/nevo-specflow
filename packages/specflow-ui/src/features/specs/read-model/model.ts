@@ -4,6 +4,7 @@ import type {
   RecentResults,
   TaskOverview,
   WorkspaceAttention,
+  WorkspaceCheckout,
 } from '@nevo/specflow-contracts/specs/workspace';
 import type { DocumentContentState } from '@nevo/specflow-contracts/documents';
 import type { AgentStepOrigin } from '@nevo/specflow-contracts/sessions';
@@ -51,7 +52,7 @@ export interface SessionActivity {
 export interface SessionSummary {
   /** Effective Session readiness as the workspace section projects it. */
   readonly navigationStatus?:
-    'active' | 'attention' | 'quiet' | 'authenticationRequired' | 'unknown';
+    'active' | 'attention' | 'quiet' | 'authenticationRequired' | 'unavailable' | 'unknown';
   readonly id: string;
   readonly title: string;
   readonly meta?: string;
@@ -238,7 +239,21 @@ export interface SpecificationWorkspaceData {
   readonly overviewDocumentId?: string;
   readonly isEmpty?: boolean;
   readonly isPreparing?: boolean;
+  /**
+   * A verified repository projection exists (the Changes destination): `false` when the source
+   * does not project one, unknown while it is temporarily unavailable.
+   */
   readonly hasGit?: boolean;
+  /**
+   * The Specification has a Git checkout (the Repository destination): a registered checkout while
+   * Git is on, or a repository projection. Unknown while a temporarily unavailable source says nothing.
+   */
+  readonly hasCheckout?: boolean;
+  /**
+   * The checkout as registered and configured (what Create made, what is configured); never its
+   * current Git state, which the Repository screen reads with Git.
+   */
+  readonly checkout?: WorkspaceCheckout;
   /** Specification-owned entries only, not other features' Attention. */
   readonly attentionItems: readonly AttentionItem[];
   /** Facts provided by the owning Runtime feature sections. */

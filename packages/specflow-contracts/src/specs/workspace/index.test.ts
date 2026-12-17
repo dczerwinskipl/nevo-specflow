@@ -52,6 +52,45 @@ describe('Specification Workspace identity', () => {
   });
 });
 
+describe('Specification Workspace checkout', () => {
+  it('describes a registered checkout apart from the repository projection, and stays valid without one', () => {
+    const response = workspace();
+    const notProjected = {
+      ...response,
+      sections: {
+        ...response.sections,
+        repository: { state: 'unavailable', reason: 'not_implemented' },
+      },
+    };
+    for (const checkout of [
+      { kind: 'primary' },
+      { kind: 'primary', integrationBranch: { branch: 'develop', source: 'configured' } },
+      {
+        kind: 'linked',
+        createdBranch: 'spec/nevo-2',
+        integrationBranch: { branch: 'release', source: 'pinned' },
+      },
+    ]) {
+      expect(Value.Check(SpecificationWorkspaceResponseSchema, { ...notProjected, checkout })).toBe(
+        true,
+      );
+    }
+
+    expect(Value.Check(SpecificationWorkspaceResponseSchema, notProjected)).toBe(true);
+    for (const invalid of [
+      { kind: 'remote' },
+      // Registration facts only: no field claims the current branch.
+      { kind: 'linked', branch: 'spec/nevo-2' },
+      { kind: 'linked', createdBranch: '' },
+      { kind: 'primary', integrationBranch: { branch: 'develop', source: 'guessed' } },
+    ]) {
+      expect(
+        Value.Check(SpecificationWorkspaceResponseSchema, { ...notProjected, checkout: invalid }),
+      ).toBe(false);
+    }
+  });
+});
+
 describe('Specification Workspace Attention contract', () => {
   it('requires a complete Attention array even when an available source has no items', () => {
     const response = workspace();

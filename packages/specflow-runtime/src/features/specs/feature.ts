@@ -84,7 +84,10 @@ export function createSpecsFeature(options: CreateSpecsFeatureOptions = {}): Run
    * The refused agent start of the first step the Specification's Create asked for, if any (the
    * workflow projection and the Activity history say it); undefined without an agent start.
    */
-  firstStepNotStarted(specId: string): Promise<FirstStepNotStarted | undefined>;
+  firstStepNotStarted(
+    specId: string,
+    authz?: RequestAuthorization,
+  ): Promise<FirstStepNotStarted | undefined>;
 } {
   // Demo data is available only through an explicit injected repository.
   // Production composition supplies the Engine; absent Engine is an unavailable
@@ -116,7 +119,7 @@ export function createSpecsFeature(options: CreateSpecsFeatureOptions = {}): Run
       : undefined);
 
   return {
-    firstStepNotStarted: async (specId) => firstStep?.notStartedOf(specId),
+    firstStepNotStarted: async (specId, authz) => firstStep?.notStartedOf(specId, authz),
     authorizationResources: [SpecCapabilities, ProjectGitCapabilities],
     register(app) {
       app.register(specsCreateEndpoint, {

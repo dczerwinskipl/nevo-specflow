@@ -104,6 +104,15 @@ export function mapWorkspaceResponse(
   const repository =
     sections.repository.state === 'available' ? sections.repository.data : undefined;
   const changes = sections.changes.state === 'available' ? sections.changes.data : undefined;
+  // A temporarily unavailable repository is unknown, not absent.
+  // Forbidden or not-yet-implemented Git is not a usable navigation target.
+  const hasGit =
+    sections.repository.state === 'available'
+      ? true
+      : sections.repository.state === 'forbidden' ||
+          sections.repository.reason === 'not_implemented'
+        ? false
+        : undefined;
 
   return {
     id: specification.id,
@@ -113,15 +122,10 @@ export function mapWorkspaceResponse(
     intro: specification.summary,
     isEmpty: specification.preparationState === 'empty',
     isPreparing: specification.preparationState === 'preparing',
-    // A temporarily unavailable repository is unknown, not absent.
-    // Forbidden or not-yet-implemented Git is not a usable navigation target.
-    hasGit:
-      sections.repository.state === 'available'
-        ? true
-        : sections.repository.state === 'forbidden' ||
-            sections.repository.reason === 'not_implemented'
-          ? false
-          : undefined,
+    hasGit,
+    // The checkout's registration makes the Repository a destination without a Git projection.
+    hasCheckout: dto.checkout ? true : hasGit,
+    ...(dto.checkout ? { checkout: dto.checkout } : {}),
     sectionAvailability: {
       tasks: sections.tasks.state,
       documents: sections.documents.state,

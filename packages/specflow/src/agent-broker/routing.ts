@@ -73,6 +73,8 @@ export const REFUSED: ReadonlySet<string> = new Set([
   'specs documents rename',
   'specs documents resolve',
   'specs documents retry',
+  // Changing a registered document's type is the owner's (the command refuses in broker mode).
+  'specs documents retype',
   'specs recover',
   'specs resolve',
   'specs workspace close',

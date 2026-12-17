@@ -246,9 +246,11 @@ function ReviewChecks({
           <Typography as="h3" variant="label-md" className="text-content-primary">
             {t('git.branchUpdate.reviewHeading')}
           </Typography>
-          <TextAction className="text-body-sm" onClick={actions.onViewChanges}>
-            {t('git.repository.viewChanges')}
-          </TextAction>
+          {actions.onViewChanges ? (
+            <TextAction className="text-body-sm" onClick={actions.onViewChanges}>
+              {t('git.repository.viewChanges')}
+            </TextAction>
+          ) : null}
         </div>
         <p className="text-body-sm text-content-secondary">{t('git.branchUpdate.reviewHint')}</p>
         <CheckboxField

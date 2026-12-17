@@ -14,6 +14,7 @@ import {
 } from '@nevo/specflow-engine';
 
 import type { OperationProgressRegistry } from '../../operations';
+import type { RequestAuthorization } from '../../auth';
 import { createErrorCode, statusForCreateError } from './error-status';
 import type { CreateFirstStep } from './first-step';
 import { isRecoveryCode, startCreateProgress, type CreateProgress } from './progress';
@@ -34,7 +35,13 @@ export interface RunCreateInput {
    * The first-step intent owner and who asks (the principal the agent start runs as). Absent: this
    * Runtime runs no agent, and a request with `firstStep` is refused.
    */
-  readonly firstStep?: { readonly owner: CreateFirstStep; readonly principal: string } | undefined;
+  readonly firstStep?:
+    | {
+        readonly owner: CreateFirstStep;
+        readonly principal: string;
+        readonly authz?: RequestAuthorization;
+      }
+    | undefined;
   /**
    * The Runtime's record of accepted Creates and who asked: written before the Engine reserves
    * anything, so a Runtime that dies mid-Create resumes it at its next start. Absent (tests): the
@@ -170,7 +177,7 @@ export async function runCreate(input: RunCreateInput): Promise<RunCreateOutcome
       // The Specification exists; the agent start is the last step of the same operation. A refused
       // start never fails the Create: its result says why.
       progress?.startingAgent();
-      const started = await firstStep.owner.settle(intent, created.specId);
+      const started = await firstStep.owner.settle(intent, created.specId, firstStep.authz);
       if (!started) {
         // Not settled (it may pass, or the Runtime is stopping): the intent stays pending, the
         // operation stays in progress and the startup step makes the start after a restart.

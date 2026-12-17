@@ -48,7 +48,9 @@ export function SpecificationAggregatePage({
   loading,
   loadingShape = 'list',
   ownSource = false,
+  sectionGate = true,
   headerActions,
+  secondary,
   hideMobilePageTitle = false,
 }: {
   loading?: ReactNode;
@@ -58,6 +60,12 @@ export function SpecificationAggregatePage({
    * notice for data the screen does not show.
    */
   ownSource?: boolean;
+  /**
+   * `false`: the section's availability does not replace the content, which does not depend on
+   * the section's projection (the Repository reads its own Git sources). Read failures, Retry and
+   * the stale notice stay as for any section.
+   */
+  sectionGate?: boolean;
   loadingShape?: 'list' | 'summary';
   specId: string;
   title: string;
@@ -65,6 +73,11 @@ export function SpecificationAggregatePage({
   headerActions?: (
     data?: SpecificationWorkspaceData,
   ) => readonly WorkspaceHeaderAction[] | undefined;
+  /**
+   * The screen's declarative `AppWorkspace.Secondary` (the Repository's commit history), beside
+   * the content on split layouts. The screen owns its `AppWorkspaceProvider` and its header toggle.
+   */
+  secondary?: ReactNode;
   /** Keep the semantic `<h1>` for focus/a11y while hiding the visual duplicate on mobile where WorkspaceHeader shows the title. */
   hideMobilePageTitle?: boolean;
   children: (data: SpecificationWorkspaceData) => ReactNode;
@@ -74,7 +87,7 @@ export function SpecificationAggregatePage({
   const query = useSpecificationWorkspace(specId);
   const resolvedActions = headerActions?.(query.data);
   const availability =
-    section && !ownSource ? query.data?.sectionAvailability?.[section] : undefined;
+    section && !ownSource && sectionGate ? query.data?.sectionAvailability?.[section] : undefined;
   const accessDenied = query.errorStatus === 403;
   const sectionDenied = availability === 'forbidden';
   const deniedCopy = {
@@ -186,6 +199,7 @@ export function SpecificationAggregatePage({
           </AppWorkspaceBody>
         </AppContent>
       </AppWorkspace.Primary>
+      {secondary}
     </AppWorkspace>
   );
 }

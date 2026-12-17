@@ -23,7 +23,7 @@ summary: >
   sources (branch range, uncommitted working tree, a Session's commits, a Turn), the deferred
   hidden-context expansion and per-file history links, design-system gaps (root tab description,
   app navigation collapse), the commit-wording cleanup, and the known limitations of scroll
-  anchoring, patch caching and Windows paths.
+  anchoring, find in page and patch caching.
 related:
   - ideas.specflow-ui
   - product.specflow.ui.changes-viewer
@@ -78,13 +78,16 @@ the commit read serves only attempt commits of the Specification.
 
 ## Known limitations
 
-- **Scroll anchoring.** Only files lying wholly above the top of the viewport are corrected for. A
-  file straddling the viewport's top whose content above the reader's row changes height (its diff
-  arriving while the reader is inside it) moves what the reader looks at.
+- **Scroll anchoring.** A file across the viewport's top is corrected for by the line the reader
+  last scrolled to. When that line itself is replaced (the file's skeleton replaced by its diff
+  while the reader is inside the skeleton), the file is not corrected for and what the reader looks
+  at can move.
+- **Find in page.** A diff far from the viewport (more than about three screens) is not rendered,
+  so the browser's find in page does not find its lines. Its file header stays in the list, so
+  keyboard and screen-reader navigation to the following files is unchanged (owner decision,
+  2026-12-17).
 - **Patch cache lifetime.** A patch stays cached for five minutes after the viewer closes, not for
   the life of the page, which bounds the memory of large commits; reopening later reads it again.
-- **Windows paths.** A path containing `\`, from a commit made outside Windows, reads as `missing`
-  on Git for Windows, so its file shows "The diff of this file is not available." (see the
-  [commit changes read](../../reference/api/specification-documents.md)).
 - **Size wording.** File sizes are formatted in decimal units, so the 256 KiB threshold and the
-  16 MiB cap read "262.1 kB" and "16.8 MB".
+  16 MiB cap read "262.1 kB" and "16.8 MB". Kept for consistency with the design system's file
+  sizes (owner decision, 2026-12-17).

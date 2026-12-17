@@ -956,7 +956,7 @@ is a sentence when it names a stop cause, so it wraps rather than being cut.
   Check again stays a visible button (left of it, none when the Session no longer exists), and
   Switch agent… is the primary. The dialog opens over the Session.
 - **A suspension the agent proposed** waits for the owner (#328): "Implementation · Suspension
-  proposed" in the `waiting` mark, "The agent proposes to suspend this step: <result>." under it,
+  proposed" in the `waiting` mark, the proposed result as the workflow names it under it,
   **What Confirm and Reject do** folded under that, and **Reject** and the proposed Confirm
   (**Confirm and suspend**, or its stash or discard form) as the actions, the Now block's own.
 - **The Composer while the agent cannot resume.** A message would try to resume the same attempt,
@@ -972,8 +972,8 @@ is a sentence when it names a stop cause, so it wraps rather than being cut.
   attempt here, the Runtime does not route it to the step), and the Composer's placeholder says so. It is not polled: the
   projection is read again when the owner comes back to the tab (below), so it gives way once the
   step ends or comes back here.
-- **View-only** (the Session's `manage` capability is off): the row and its ⋯ with the two routes;
-  no Resume agent, Check again or "resume with a message" line. The Session's own
+- **View-only** (the Session's `manage` capability is off): the row and its ⋯ with the two routes,
+  and no actions row; no Resume agent, Check again, Switch agent… or "resume with a message" line. The Session's own
   view-only line explains why.
 - **Nothing** while the agent works or waits for the owner (the Session's own question or
   permission prompt answers it), while it is stopping, while its outcome is unknown (the Session's

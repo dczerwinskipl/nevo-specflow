@@ -24,16 +24,17 @@
 }
 
 /*
- * Light: the success hue is lighter than the danger hue against a white field, so the same mix
- * reads weaker; added rows take more of it to read as strong as removed rows (§7.1).
+ * Light (§7.1): pale, equally light rows in the status hues (GitHub's light diff reads like this),
+ * derived from the status tokens by lightness and chroma, so added and removed rows weigh the same;
+ * only the changed words take a stronger tint, and the gutter of a changed row a slightly stronger one.
  */
 .nevo-diff[data-diff-theme='light'] {
-  --nevo-diff-add: color-mix(in srgb, var(--color-status-success) 22%, transparent);
-  --nevo-diff-del: color-mix(in srgb, var(--color-status-danger) 11%, transparent);
-  --nevo-diff-add-word: color-mix(in srgb, var(--color-status-success) 40%, transparent);
-  --nevo-diff-del-word: color-mix(in srgb, var(--color-status-danger) 26%, transparent);
-  --nevo-diff-add-gutter: color-mix(in srgb, var(--color-status-success) 11%, transparent);
-  --nevo-diff-del-gutter: color-mix(in srgb, var(--color-status-danger) 6%, transparent);
+  --nevo-diff-add: oklch(from var(--color-status-success) 0.965 0.035 h);
+  --nevo-diff-del: oklch(from var(--color-status-danger) 0.965 0.025 h);
+  --nevo-diff-add-word: oklch(from var(--color-status-success) 0.88 0.08 h);
+  --nevo-diff-del-word: oklch(from var(--color-status-danger) 0.89 0.06 h);
+  --nevo-diff-add-gutter: oklch(from var(--color-status-success) 0.93 0.05 h);
+  --nevo-diff-del-gutter: oklch(from var(--color-status-danger) 0.93 0.04 h);
 }
 
 .nevo-diff .diff-tailwindcss-wrapper[data-theme] .diff-style-root {
@@ -106,17 +107,17 @@
 
 /*
  * Hunk headers (§7.3): one code-line-high row on the code surface, "@@ -28,7 +28,9 @@" and the
- * function context in muted mono at code-sm, a 1 px border-subtle line above except the first.
+ * function context in muted mono at body-sm, a 1 px border-subtle line above except the first.
  */
 .nevo-diff .diff-tailwindcss-wrapper [data-state='hunk'] td {
   height: var(--text-code-md--line-height);
   padding-block: 0;
   color: var(--color-content-muted);
-  font-size: var(--text-code-sm);
+  font-size: var(--text-body-sm);
 }
 
 .nevo-diff .diff-tailwindcss-wrapper [data-state='hunk'] .diff-line-hunk-content > div {
-  font-size: var(--text-code-sm);
+  font-size: var(--text-body-sm);
   line-height: var(--text-code-md--line-height);
 }
 

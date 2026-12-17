@@ -6,7 +6,7 @@
  * workflow history); the gallery renders every state of §11.3 from its facts directly.
  */
 import type { ReactNode } from 'react';
-import { User } from 'lucide-react';
+import { CircleMinus, User } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import type { WorkflowHistory } from '@nevo/specflow-contracts/workflow';
@@ -18,7 +18,6 @@ import {
   cn,
   fastColorTransitionClassName,
   type IconGlyph,
-  type IconName,
 } from '@nevo/ui';
 import type { HandoffRecordInput } from '../../shared/changes-entry';
 import { productIcons } from '../../shared/product-icons';
@@ -38,11 +37,12 @@ type Copy = ReturnType<typeof useCopy>;
 /** The hand-off marks of Now's Last hand-off, plus the quiet `ended` mark (§11.1). */
 export type HandoffMark = 'done' | 'blocking' | 'waiting' | 'ended';
 
-const MARKS: Record<HandoffMark, { readonly name: IconName; readonly className: string }> = {
+const MARKS: Record<HandoffMark, { readonly name: IconGlyph; readonly className: string }> = {
   done: { name: 'circle-check', className: 'text-status-success' },
   blocking: { name: 'circle-alert', className: 'text-status-attention' },
   waiting: { name: 'clock', className: 'text-status-info' },
-  ended: { name: 'circle', className: 'text-content-muted' },
+  // Ended without a result: a quiet minus, never an empty radio-like circle.
+  ended: { name: CircleMinus, className: 'text-content-muted' },
 };
 
 /** What a record says, row by row; a row with nothing to say is absent (§11.1). */
@@ -152,6 +152,9 @@ export function HandoffRecordView({
   const mark = MARKS[model.mark];
   const { commit, next } = model;
   const short = commit?.sha.slice(0, 7);
+  const cut = model.title.lastIndexOf(' · ');
+  const titleStep = cut > 0 ? model.title.slice(0, cut) : model.title;
+  const titleResult = cut > 0 ? model.title.slice(cut + 3) : undefined;
 
   return (
     <section aria-label={label} className="px-4 py-1" data-handoff-record={model.mark}>
@@ -162,10 +165,14 @@ export function HandoffRecordView({
             <Typography
               as="span"
               variant="label-md"
-              className="line-clamp-2 min-w-0 text-content-primary [overflow-wrap:anywhere]"
+              className="flex min-w-0 items-baseline text-content-primary"
               title={model.title}
             >
-              {model.title}
+              {/* A long step name gives way first; the result stays readable (§11.1). */}
+              <span className="min-w-0 truncate">{titleStep}</span>
+              {titleResult ? (
+                <span className="shrink-0 whitespace-pre">{` · ${titleResult}`}</span>
+              ) : null}
             </Typography>
           }
           {...(model.secondary
@@ -241,7 +248,14 @@ export function HandoffRecordView({
                   ),
                 }
               : {})}
-            trailing={chevron}
+            // With a note line, the chevron stays on the line of "View changes".
+            trailing={
+              commit.note ? (
+                <span className="relative flex h-5 items-center self-start pt-0.5">{chevron}</span>
+              ) : (
+                chevron
+              )
+            }
             ariaLabel={copy(`View changes of commit ${short}`, `Pokaż zmiany commita ${short}`)}
             {...(onViewChanges ? { onClick: () => onViewChanges(commit.sha) } : {})}
           />
@@ -296,12 +310,23 @@ export function HandoffEntryFrame({ children }: { readonly children: ReactNode }
  * Words.
  * ---------------------------------------------------------------------------------------------- */
 
+/** Secondary lines are phrases: no closing full stop, whatever the source text has. */
+const phrase = (text: string) => text.replace(/\.$/, '');
+
 export const handoffWords = (copy: Copy) => ({
   handedTo: (step: string) => copy(`Handed off to ${step}`, `Przekazano do: ${step}`),
   handedToYou: (step: string) => copy(`Handed back to you: ${step}`, `Przekazano Tobie: ${step}`),
   returnedTo: (step: string) => copy(`Returned to ${step}`, `Cofnięte do kroku ${step}`),
   waiting: copy('Waiting for your confirmation', 'Czeka na Twoje potwierdzenie'),
   rejected: copy('Result rejected', 'Wynik odrzucony'),
+  proposed: (result: string) => copy(`Proposed: ${result}`, `Proponowany wynik: ${result}`),
+  handedThenReturned: (step: string) =>
+    copy(`Handed off to ${step}, then returned`, `Przekazano do: ${step}, potem cofnięte`),
+  noResult: copy('Ended without a result', 'Zakończona bez wyniku'),
+  suspended: copy('Suspended before a result', 'Wstrzymana przed wynikiem'),
+  historyUnread: copy('History could not be read', 'Nie udało się odczytać historii'),
+  notInHistory: copy('This attempt is not in the history', 'Tej próby nie ma w historii'),
+  archived: copy('Specification archived', 'Specyfikacja zarchiwizowana'),
   byOwner: copy('Committed by you', 'Zapisane w commicie przez Ciebie'),
   wip: copy('Work in progress, not verified', 'Praca w toku, niezweryfikowana'),
   recordsOnly: copy('Only SpecFlow records', 'Tylko rekordy SpecFlow'),
@@ -376,9 +401,14 @@ export function deriveHandoff(
   const commit = commitOf(item, words);
   const base = { ...(commit ? { commit } : {}), menu };
 
-  // 17, 18: the history could not be read, or does not have the attempt.
+  // 17: the history could not be read, or does not have the attempt.
   if (!item) {
-    return { mark: 'ended', title: ended, menu };
+    return {
+      mark: 'ended',
+      title: ended,
+      secondary: input.history ? words.notInHistory : words.historyUnread,
+      menu,
+    };
   }
 
   const { outcome, transitionTarget: target } = item;
@@ -405,7 +435,7 @@ export function deriveHandoff(
       return {
         mark: 'ended',
         title: ended,
-        secondary: t('workflowExecution.sessionNotice.history.goesOnElsewhere'),
+        secondary: phrase(t('workflowExecution.sessionNotice.history.goesOnElsewhere')),
         next: {
           icon: productIcons.session.item,
           label: attempt.stepTitle,
@@ -418,18 +448,33 @@ export function deriveHandoff(
       };
     }
 
-    // 14: ended without a result.
-    return { mark: 'ended', title: ended, ...base };
+    // 14: ended without a result (suspended: its work-in-progress commit is row 2).
+    const work = item.agent?.work.commit;
+    const suspended = work?.suspended ?? work?.interrupted;
+
+    return {
+      mark: 'ended',
+      title: ended,
+      secondary: suspended ? words.suspended : words.noResult,
+      ...base,
+    };
   }
 
-  const title = `${attempt.stepTitle} · ${item.transitionLabel ?? outcome.transition}`;
+  const result = item.transitionLabel ?? outcome.transition;
+  const title = `${attempt.stepTitle} · ${result}`;
   // 9, 10: a result waiting for the owner's confirmation, or rejected.
   if (decision === 'pending') {
     return { mark: 'waiting', title, secondary: words.waiting, ...base };
   }
 
+  // 10: row 1 says what holds now, the rejected result is the secondary line.
   if (decision === 'rejected') {
-    return { mark: 'blocking', title, secondary: words.rejected, ...base };
+    return {
+      mark: 'blocking',
+      title: `${attempt.stepTitle} · ${words.rejected}`,
+      secondary: words.proposed(result),
+      ...base,
+    };
   }
 
   const mark: HandoffMark = isFailResult(outcome.result) ? 'blocking' : 'done';
@@ -441,11 +486,13 @@ export function deriveHandoff(
   if (target.kind === 'terminal') {
     const completed = target.outcome === 'completed';
     const forTask = taskId !== undefined;
-    const secondary = forTask
-      ? t(`workflowExecution.sessionNotice.next.${completed ? 'completedTask' : 'abandonedTask'}`)
-      : t(
-          `workflowExecution.sessionNotice.next.${completed ? 'completedSpecification' : 'abandonedSpecification'}`,
-        );
+    const secondary = phrase(
+      forTask
+        ? t(`workflowExecution.sessionNotice.next.${completed ? 'completedTask' : 'abandonedTask'}`)
+        : t(
+            `workflowExecution.sessionNotice.next.${completed ? 'completedSpecification' : 'abandonedSpecification'}`,
+          ),
+    );
 
     return {
       mark: completed ? mark : 'ended',
@@ -465,12 +512,12 @@ export function deriveHandoff(
 
   const handedTo = words.handedTo(target.stepTitle);
   const next = successorOf(items, item.sequence);
-  // 6: handed off, then the owner returned before the next step started.
+  // 6: handed off, then the owner returned before the next step started; row 1 says both.
   if (next?.kind === 'return') {
     return {
       mark: 'blocking',
       title,
-      secondary: handedTo,
+      secondary: words.handedThenReturned(target.stepTitle),
       ...base,
       next: { icon: 'undo', label: returnedTo(next.to) },
     };
@@ -510,7 +557,7 @@ export function deriveHandoff(
       next: {
         icon: productIcons.session.item,
         label: target.stepTitle,
-        secondary: t('workflowExecution.sessionNotice.history.inThisSession'),
+        secondary: phrase(t('workflowExecution.sessionNotice.history.inThisSession')),
       },
     };
   }
@@ -616,7 +663,7 @@ function galleryStates(t: TFunction, copy: Copy) {
         next: {
           icon: session,
           label: 'Review',
-          secondary: t('workflowExecution.sessionNotice.history.inThisSession'),
+          secondary: phrase(t('workflowExecution.sessionNotice.history.inThisSession')),
         },
         menu,
       },
@@ -648,7 +695,7 @@ function galleryStates(t: TFunction, copy: Copy) {
       model: {
         mark: 'blocking',
         title: done,
-        secondary: handed,
+        secondary: words.handedThenReturned('Review'),
         commit,
         next: { icon: 'undo', label: words.returnedTo('Implementation') },
         menu,
@@ -681,14 +728,20 @@ function galleryStates(t: TFunction, copy: Copy) {
     },
     {
       name: copy('Result rejected', 'Wynik odrzucony'),
-      model: { mark: 'blocking', title: done, secondary: words.rejected, commit, menu },
+      model: {
+        mark: 'blocking',
+        title: `Implementation · ${words.rejected}`,
+        secondary: words.proposed('Done'),
+        commit,
+        menu,
+      },
     },
     {
       name: copy('Completed the workflow', 'Workflow zakończony'),
       model: {
         mark: 'done',
         title: 'Review · Approved',
-        secondary: t('workflowExecution.sessionNotice.next.completedTask'),
+        secondary: phrase(t('workflowExecution.sessionNotice.next.completedTask')),
         commit,
         next: {
           icon: productIcons.specification.item,
@@ -703,8 +756,8 @@ function galleryStates(t: TFunction, copy: Copy) {
       name: copy('Abandoned the workflow', 'Workflow porzucony'),
       model: {
         mark: 'ended',
-        title: 'Implementation · Abandon',
-        secondary: t('workflowExecution.sessionNotice.next.abandonedTask'),
+        title: 'Implementation · Abandoned',
+        secondary: phrase(t('workflowExecution.sessionNotice.next.abandonedTask')),
         commit,
         next: {
           icon: productIcons.specification.item,
@@ -720,7 +773,7 @@ function galleryStates(t: TFunction, copy: Copy) {
       model: {
         mark: 'ended',
         title: ended('Implementation', 2),
-        secondary: t('workflowExecution.sessionNotice.history.goesOnElsewhere'),
+        secondary: phrase(t('workflowExecution.sessionNotice.history.goesOnElsewhere')),
         next: { icon: session, label: 'Implementation', secondary: agent, open: nothing },
         menu,
       },
@@ -730,7 +783,8 @@ function galleryStates(t: TFunction, copy: Copy) {
       model: {
         mark: 'ended',
         title: ended('Implementation', 2),
-        commit: { sha: SHA, note: words.wip, attention: true },
+        secondary: words.noResult,
+        commit,
         menu,
       },
     },
@@ -759,11 +813,21 @@ function galleryStates(t: TFunction, copy: Copy) {
         'History read failed or the attempt missing from it',
         'Nie udało się wczytać historii albo nie ma w niej próby',
       ),
-      model: { mark: 'ended', title: ended('Implementation', 2), menu },
+      model: {
+        mark: 'ended',
+        title: ended('Implementation', 2),
+        secondary: words.historyUnread,
+        menu,
+      },
     },
     {
       name: copy('Archived Specification', 'Zarchiwizowana specyfikacja'),
-      model: { mark: 'ended', title: ended('Implementation', 2), menu },
+      model: {
+        mark: 'ended',
+        title: ended('Implementation', 2),
+        secondary: words.archived,
+        menu,
+      },
     },
   ];
 
@@ -783,6 +847,7 @@ function galleryStates(t: TFunction, copy: Copy) {
       model: {
         mark: 'ended',
         title: ended('Implementation', 2),
+        secondary: words.suspended,
         commit: { sha: SHA, note: words.wip, attention: true },
         menu,
       },
@@ -792,6 +857,7 @@ function galleryStates(t: TFunction, copy: Copy) {
       model: {
         mark: 'ended',
         title: ended('Implementation', 2),
+        secondary: words.suspended,
         commit: { sha: SHA, note: words.recordsOnly },
         menu,
       },

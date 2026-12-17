@@ -104,9 +104,9 @@ Session's root tab for the commit; without a split (phone, desktop under 840 px)
 viewer over the conversation (Back "Back to <Session title>" / "Wróć do: <tytuł sesji>"); the
 Composer draft and the conversation scroll survive.
 
-The root tab's label is "Changes · <step> <attempt>" ("Changes · Implementation 2" / "Zmiany ·
-Implementation 2"), its tooltip "Changes of Implementation · attempt 2" / "Zmiany: Implementation ·
-próba 2". No sha (D7).
+The root tab's label is "Changes · <step>, attempt <n>" ("Changes · Implementation, attempt 2" /
+"Zmiany · Implementation, próba 2"), the attempt said in the same words as everywhere else. No sha
+(D7). (The tab strip has no tooltip today; a DS gap, not needed for the label.)
 
 ### 3.2 Session Context: the Changes section
 
@@ -155,9 +155,8 @@ summary block and the history a timeline, and neither is a conversation event.
 ### 4.1 Regions, top to bottom
 
 ```text
-┌ Zmiany · Implementation 2 ×                                                        ┐
-│ [commit] Implementation · próba 2                                     37ca67b ⧉    │  identity (scrolls away)
-│ Zmieniono 5 plików  +14 −11                                                        │
+┌ Zmiany · Implementation, próba 2 ×                                                 ┐
+│ 37ca67b ⧉   Zmieniono 5 plików  +14 −11                                            │  identity (scrolls away)
 ├────────────────────────────────────────────────────────────────────────────────────┤
 │ [☰ Przejdź do pliku ▾]                                       [⫼] [↩] [⇕] [⤢]       │  toolbar (sticky)
 ├────────────────────────────────────────────────────────────────────────────────────┤
@@ -173,20 +172,15 @@ summary block and the history a timeline, and neither is a conversation event.
 └────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-1. **Identity** (scrolls away; never sticky):
-   - where the workspace splits: row 1, Commit icon (`sm`, `content-secondary`), the source title
-     "Implementation · attempt 2" in `title-sm` (wraps, never truncated), and at the row's end the
-     short sha as `CopyableIdentifier` (mono, copies the full sha); row 2, `body-sm`
-     `content-secondary` "5 files changed" / "Zmieniono 5 plików", then `+14` in `status-success`
-     and `−11` in `status-danger` (accessible text "14 lines added, 11 removed"). A
-     work-in-progress commit adds on row 2 "Work in progress, not verified" / "Praca w toku,
-     niezweryfikowana" in the attention tone. Where the host does not already name the subject
-     (Activity history of a Task attempt), row 2 ends with "Task: <title>";
-   - without a split (phone, desktop under 840 px), and wherever the screen has its own header
-     with the title (pushed on Task history, replacing the Secondary from Now), the header carries the title
-     ("Implementation · attempt 2"), and the viewer starts with one row: sha ⧉, then "5 files
-     changed +14 −11" (and the work-in-progress words on a second line only when present). The
-     title is never shown twice.
+1. **Identity** (scrolls away; never sticky), **one row in every host**: the short sha as
+   `CopyableIdentifier` (mono, copies the full sha), then `body-sm` `content-secondary` "5 files
+   changed" / "Zmieniono 5 plików", `+14` in `status-success` and `−11` in `status-danger`
+   (accessible text "14 lines added, 11 removed"); no separator dot. The attempt's title is
+   already named by the host (the Session's header and the tab, or the stacked or pushed screen's
+   header), so the viewer never repeats it. A work-in-progress commit adds a second line "Work in
+   progress, not verified" / "Praca w toku, niezweryfikowana" in the attention tone. Where the host
+   does not already name the subject (Activity history of a Task attempt), the row ends with
+   "Task: <title>". An empty commit shows the sha only (its state says "No files changed").
 2. **Toolbar** (sticky at the top of the viewer's scroll), one row, every diff-wide action and
    nothing else: section 4.3.
 3. **File list**: one card per non-record file, in tree order (depth first, folders before files,
@@ -215,13 +209,13 @@ about 1 150 px: Split becomes available.
 Left to right; icon actions are ghost `IconButton sm` with their words as accessible name and
 tooltip, toggles show their pressed state; 44 px touch targets on coarse pointers.
 
-| Control                   | en / pl                                                              | Where                                            | Behaviour                                                                                                                                                                                           |
-| ------------------------- | -------------------------------------------------------------------- | ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Jump to file ▾ (button)   | "Jump to file" / "Przejdź do pliku"                                  | always; fills the free width on a phone          | opens the picker (section 6)                                                                                                                                                                        |
-| Split view (toggle)       | "Split view" / "Widok obok siebie"                                   | only while the viewer is ≥ 1 100 px              | unified ↔ split; remembered per device; when the viewer narrows below 1 100 px the control leaves and the diff shows unified, and the remembered Split comes back with the width                    |
-| Wrap lines (toggle)       | "Wrap lines" / "Zawijaj wiersze"                                     | always, also on a phone                          | section 7.4; remembered per device separately for narrow (< 840 px) and wide layouts (the Documents source editor's rule); default off on wide, on on narrow                                        |
-| Collapse all / Expand all | "Collapse all" / "Zwiń wszystkie", "Expand all" / "Rozwiń wszystkie" | always                                           | one button whose label and icon say what it does: Collapse all while any card is expanded, else Expand all; applies to the cards of open groups (the records' cards only while their group is open) |
-| Full width (toggle)       | "Full width" / "Pełna szerokość"                                     | only where the workspace splits (not on a phone) | section 4.4                                                                                                                                                                                         |
+| Control                   | en / pl                                                              | Where                                            | Behaviour                                                                                                                                                                                                                                                                |
+| ------------------------- | -------------------------------------------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Jump to file ▾ (button)   | "Jump to file" / "Przejdź do pliku"                                  | always; fills the free width on a phone          | opens the picker (section 6)                                                                                                                                                                                                                                             |
+| Split view (toggle)       | "Split view" / "Widok obok siebie"                                   | only while the viewer is ≥ 1 100 px              | unified ↔ split; remembered per device; when the viewer narrows below 1 100 px the control leaves and the diff shows unified, and the remembered Split comes back with the width                                                                                         |
+| Wrap lines (toggle)       | "Wrap lines" / "Zawijaj wiersze"                                     | always, also on a phone                          | section 7.4; remembered per device separately for narrow (< 840 px) and wide layouts (the Documents source editor's rule); default off on wide, on on narrow                                                                                                             |
+| Collapse all / Expand all | "Collapse all" / "Zwiń wszystkie", "Expand all" / "Rozwiń wszystkie" | always                                           | one button whose label and icon say what it does (fold-vertical / unfold-vertical, never a glyph that reads as Close): Collapse all while any card is expanded, else Expand all; applies to the cards of open groups (the records' cards only while their group is open) |
+| Full width (toggle)       | "Full width" / "Pełna szerokość"                                     | only where the workspace splits (not on a phone) | section 4.4                                                                                                                                                                                                                                                              |
 
 No ⋯ overflow in the toolbar: four controls fit at 330 px, three on a phone.
 
@@ -261,16 +255,21 @@ The header is one button (the card's disclosure, `aria-expanded`), except its tr
 - **Order:** chevron (▸ / ▾), status letter in a fixed 1-character column (A `status-success`, M
   `status-attention`, D `status-danger`, R and C `status-info`, T `content-secondary`; spoken
   "Added", "Modified", "Deleted", "Renamed", "Copied", "Type changed"), the path, then trailing
-  `+N −M` (mono `body-xs`, success and danger tones, spoken "4 lines added, 2 removed"), then the
+  `+N −M` (mono `body-sm`, success and danger tones, a zero side left out: "+11", spoken "11
+  lines added, 0 removed"; each status letter has its word as tooltip), then the
   per-file actions.
 - **Path, viewer ≥ 640 px, one line:** the folder ("src/Identity.Api/") in mono `body-sm`
-  `content-muted`, then the file name in `label-md` `content-primary`. When they do not fit, the
-  folder is shortened in the middle (first segment, "…", the longest tail that fits:
-  "examples/…/NEvo.ExampleApp.ServiceA.Api/"); when the name alone does not fit, the folder shows
-  only "…/" and the name is shortened in its middle keeping its extension.
-- **Path, viewer < 640 px, two lines at most:** line 1 the folder (muted, shortened in the middle
-  to one line); line 2 status letter, file name (shortened in the middle keeping its extension
-  when it does not fit), counts and actions. A file at the repository root has one line.
+  `content-muted`, then the file name in `label-md` `content-primary`.
+- **Path, viewer < 640 px, two lines at most:** line 1 the folder (mono `body-sm`, the smallest
+  text token, muted, so it reads smaller than the name); line 2 status letter, file name, counts
+  and actions. A file at the repository root has one line.
+- **Shortening, one rule** for the file header and the picker's folder headings (popover and
+  sheet), never inside a word: whole folders leave from the middle first
+  ("examples/…/NEvo.ExampleApp.Identity.Api/"), then the first folder too
+  ("…/NEvo.ExampleApp.Identity.Api/"); a last folder that alone does not fit loses words from its
+  left at a ".", "-" or "_" ("…/…Identity.Api/"). A name that does not fit is shortened in its
+  middle at word boundaries (camelCase, ".", "-", "_"), its extension kept
+  ("Messaging…Configuration.cs"), and the folder then shows only "…/".
 - **Full path:** the header's tooltip and accessible name ("Program.cs, src/Identity.Api, modified,
   4 lines added, 2 removed, collapsed"), Copy path, and the first line of the file's ⋯ menu, which
   shows it whole (wrapping at `/`).
@@ -306,8 +305,10 @@ file states). A collapsed card renders only its header and never mounts the rend
 ### 5.4 SpecFlow records group
 
 After the last card, the **grouped-list header band** (`OperationalGroupHeader`, the one group
-header of the Specifications, Tasks and Overview lists): disclosure chevron, "SpecFlow records" /
-"Rekordy SpecFlow", count "2". No tone. Open, its cards (`specification.yaml`, `.execution/**`,
+header of the Specifications, Tasks and Overview lists), full width with square corners, its
+chevron on the cards' chevron column and its label on their path column: disclosure chevron,
+"SpecFlow records" / "Rekordy SpecFlow", count "2" (the picker's records heading uses the same
+"label count" form). No tone. Open, its cards (`specification.yaml`, `.execution/**`,
 `tasks/index.yaml`, `tasks/<id>/task.yaml`) follow it in the same form as every other card. It
 never looks like a link and never navigates. Its files are never fetched while it is closed.
 
@@ -315,8 +316,9 @@ never looks like a link and never navigates. Its files are never fetched while i
 
 ### 6.1 Surface
 
-- Viewer ≥ 640 px: a `Popover` anchored to the button, 360 px wide (the viewer's width minus
-  24 px when narrower), at most 60 % of the viewport high, its list scrolling inside.
+- Viewer ≥ 640 px: a `Popover` anchored to the button, the viewer's width minus 24 px, at least
+  360 px and at most 720 px (long folder headings stay whole where there is room), at most 60 %
+  of the viewport high, its list scrolling inside.
 - Viewer < 640 px or a coarse pointer: a bottom sheet (`Drawer side="bottom"`), its heading the
   identity title (whole, wrapping) and "5 files changed", rows at 44 px.
 
@@ -325,10 +327,10 @@ never looks like a link and never navigates. Its files are never fetched while i
 - **Search** (`TreeSearchBar`, "Find a file" / "Znajdź plik") when the commit has more than 8
   files; focused on open with a fine pointer, not on a phone (the keyboard would cover the list).
   Case-insensitive substring of the full path, and of the old path of a rename.
-- **Grouped list**, in the list's order: a folder heading (mono `body-xs` `content-muted`, the
-  folder path shortened in the middle, full in its tooltip) and its files as rows: status letter,
+- **Grouped list**, in the list's order: a folder heading (mono `body-sm` `content-muted`, the
+  folder path shortened by the rule of 5.1, full in its tooltip) and its files as rows: status letter,
   file name (`body-md`), trailing `+N −M` (D10). The records follow under the heading "SpecFlow
-  records (2)"; their rows are listed even while the group is closed in the viewer.
+  records 2" (the group header's form); their rows are listed even while the group is closed in the viewer.
 - The row of the card currently at the top of the viewer is marked (`aria-current`, the selected
   row surface).
 - No match: `TreeSearchEmpty` "No files match “{{query}}”" / "Żaden plik nie pasuje do „{{query}}”",
@@ -339,7 +341,8 @@ never looks like a link and never navigates. Its files are never fetched while i
 
 Closes the picker, opens the records group when needed, expands the card if collapsed, scrolls so
 its header sits right under the toolbar, gives its patch the first place in the loading queue and
-moves focus to its header. Keyboard: Up / Down through rows (headings skipped), Enter chooses,
+moves focus to its header: the whole header row shows the selected-row surface for a moment, and
+the focus ring (around the whole row) shows for keyboard use only. Keyboard: Up / Down through rows (headings skipped), Enter chooses,
 Esc closes and returns focus to the button.
 
 ## 7. Renderer
@@ -352,8 +355,11 @@ Esc closes and returns focus to the button.
   `content-muted` italic; names in the text colour; Markdown as CodeView's). No colour of the
   library's palettes remains in either theme. The code surface is opaque under Glass.
 - Added and removed rows: dark, `status-success` 10 % and `status-danger` 10 % over the surface,
-  changed words 25 %; light, added 22 % and removed 11 %, changed words 40 % and 26 %. A `+`/`−`
-  marker column always shows, so colour never stands alone.
+  changed words 25 %. Light: pale rows of equal lightness in the two status hues (GitHub's light
+  diff is the reference feel), derived from the status tokens by lightness and chroma (rows
+  oklch L 0.965, changed words L 0.88–0.89, the changed rows' gutter L 0.93), so added and removed
+  rows weigh the same and only the changed words carry a stronger tint. A `+`/`−` marker column
+  always shows, so colour never stands alone.
 
 ### 7.2 Gutter
 
@@ -383,8 +389,8 @@ Esc closes and returns focus to the button.
   are never broken.
 - **On:** lines wrap at whitespace first; a token longer than the remaining line breaks after `.`,
   `/`, `,`, `(`, `-`, `_`, `::` or between the words of a camelCase name; anywhere only as a last
-  resort (a token longer than the whole line). Continuation lines have no number and keep the
-  row's tint.
+  resort (a token longer than the whole line). Continuation lines have no number, keep the
+  row's tint and hang: they start at the line's own indentation plus 2 ch.
 
 ## 8. Loading
 
@@ -413,16 +419,18 @@ The identity keeps its place in every state; skeletons have the final height.
 
 ### 9.1 Commit states
 
-| State                         | Shows (en)                                                                                                                                                     | pl                                                                                                                         |
-| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| Manifest loading              | title (from the host) and sha real; counts a skeleton; toolbar real but Jump to file disabled; 5 skeleton card headers                                         | —                                                                                                                          |
-| Commit not in the repository  | `EmptyState`: "This commit is not in the repository" / "Commit 37ca67b is not in this checkout any more, for example after a rewrite of the branch." No retry. | "Tego commita nie ma w repozytorium" / "Commita 37ca67b nie ma już w tym repozytorium, na przykład po przepisaniu gałęzi." |
-| Git or repository unavailable | `EmptyState`: "The repository cannot be read right now", the Runtime's reason; **Retry**                                                                       | "Nie można teraz odczytać repozytorium"; **Spróbuj ponownie**                                                              |
-| Not allowed                   | `EmptyState`: "You cannot view this repository's files."                                                                                                       | "Nie możesz przeglądać plików tego repozytorium."                                                                          |
-| Empty commit                  | `EmptyState` inline: "This commit changed no files."                                                                                                           | "Ten commit nie zmienił żadnych plików."                                                                                   |
-| Only SpecFlow records         | records group open; quiet line under the identity: "Only SpecFlow records changed."                                                                            | "Zmieniły się tylko rekordy SpecFlow."                                                                                     |
+| State                         | Shows (en)                                                                                                                                                                   | pl                                                                                                                         |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Manifest loading              | title (from the host) and sha real; counts a skeleton; toolbar real but Jump to file disabled; 5 skeleton card headers                                                       | —                                                                                                                          |
+| Commit not in the repository  | `EmptyState` (file-search): "This commit is not in the repository" / "Commit 37ca67b is not in this checkout any more, for example after a rewrite of the branch." No retry. | "Tego commita nie ma w repozytorium" / "Commita 37ca67b nie ma już w tym repozytorium, na przykład po przepisaniu gałęzi." |
+| Git or repository unavailable | `EmptyState` (triangle-alert): "The repository cannot be read right now" / the Runtime's reason; **Retry**                                                                   | "Nie można teraz odczytać repozytorium"; **Spróbuj ponownie**                                                              |
+| Not allowed                   | `EmptyState` (ban): "You cannot view these changes" / "Viewing repository files needs access to this project's files."                                                       | "Nie możesz przeglądać tych zmian" / "Przeglądanie plików repozytorium wymaga dostępu do plików tego projektu."            |
+| Empty commit                  | `EmptyState` (commit): "No files changed" / "Commit 37ca67b records the step without changing any file."                                                                     | "Brak zmienionych plików" / "Commit 37ca67b zapisuje krok bez zmiany żadnego pliku."                                       |
+| Only SpecFlow records         | records group open; quiet line under the identity: "Only SpecFlow records changed."                                                                                          | "Zmieniły się tylko rekordy SpecFlow."                                                                                     |
 
-In the error states the toolbar is not shown and the identity has the title and sha only.
+The four use one layout at one position (the pane's `EmptyState`: icon, title, one explanatory
+line, Retry only where a retry can help). In these states the toolbar is not shown and the
+identity has the sha only, so "0 files" is never said twice.
 
 ### 9.2 File states (inside the card, one muted `body-sm` line in place of the diff)
 
@@ -432,7 +440,7 @@ In the error states the toolbar is not shown and the identity has the title and 
 | Patch failed          | `InlineNote` danger "The diff of this file could not be loaded." **Retry** | "Nie udało się wczytać diffu tego pliku." **Spróbuj ponownie** |
 | Large file            | "This diff is large: 4 210 lines changed." **Load diff**                   | "Ten diff jest duży: zmieniono 4210 wierszy." **Wczytaj diff** |
 | Binary                | "Binary file, no text diff. 12 KB → 14 KB."                                | "Plik binarny, bez diffu tekstowego. 12 KB → 14 KB."           |
-| Renamed, content same | "Renamed without content changes."                                         | "Zmieniono nazwę bez zmian w treści."                          |
+| Renamed, content same | one line: "Renamed from src/Old/Name.cs, no content changes."              | "Poprzednio: src/Old/Name.cs, bez zmian w treści."             |
 | Mode only             | "Only the file mode changed: 100644 → 100755."                             | "Zmienił się tylko tryb pliku: 100644 → 100755."               |
 | Submodule             | "Submodule commit changed: a1b2c3d → e4f5a6b."                             | "Zmienił się commit submodułu: a1b2c3d → e4f5a6b."             |
 | Symbolic link         | "Symbolic link target changed: old → new."                                 | "Zmienił się cel dowiązania: old → new."                       |
@@ -489,8 +497,9 @@ secondary line, trailing track), separated by 1 px `border-subtle` dividers:
 
 1. **What happened** (always): the hand-off mark of Now's Last hand-off (`done` circle-check
    success, `blocking` circle-alert attention, `waiting` clock info) plus a quiet `ended` mark
-   (circle, `content-muted`; the registry has no circle-dot outside the notes dictionary) for an attempt that ended without a result; title "<step> ·
-   <result>" in `label-md` (the result as the definition names it; "done" is never said before the
+   (circle-minus, `content-muted`; never a bare circle, which reads as an unchecked option) for an attempt that ended without a result; title "<step> ·
+   <result>" in `label-md` on one line (where it does not fit, the step name is shortened at its
+   end and the result stays whole; the full title is the tooltip) (the result as the definition names it; "done" is never said before the
    workflow took it); a secondary line saying where the work went (11.3); and at the end the ⋯
    menu ("More actions" / "Więcej akcji"): **Open the Specification**, **Open the Task** (a Task's
    attempt), and nothing else. A viewer gets the same menu.
@@ -522,26 +531,26 @@ a placeholder. Row 1 is never omitted.
 Every state the record renders today, re-homed; nothing is dropped. "Now" is where today's record
 shows it.
 
-| #   | State (history facts)                                                | Today                                                                            | Row 1 mark · title · secondary                                                                             | Row 2                | Row 3                                                                                                 | ⋯                            |
-| --- | -------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | -------------------- | ----------------------------------------------------------------------------------------------------- | ---------------------------- |
-| 1   | Handed off, next step's agent ran in another Session                 | "Handed off to: Review", "Reviewer · Claude · Opus 5.5" + Open session           | done · "Implementation · Done" · "Handed off to Review"                                                    | commit               | chat icon, "Review", "Claude · Opus 5.5", › opens that Session                                        | Spec, Task                   |
-| 2   | Handed off, next step ran in this Session                            | "Handed off to: Review", "Reviewer · In this session"                            | done · … · "Handed off to Review"                                                                          | commit               | chat icon, "Review", "In this session", no chevron                                                    | Spec, Task                   |
-| 3   | Handed off, next step not started                                    | "Handed off to: Review" (latest: + Open the Specification button, Open the Task) | done · … · "Handed off to Review"                                                                          | commit               | omitted (the Composer notice offers the start when one is possible)                                   | Spec, Task                   |
-| 4   | Handed back to you (your own attempt of the next step)               | "Handed back to you: Review"                                                     | done · … · "Handed back to you: Review" / "Przekazano Tobie: Review"                                       | commit               | omitted                                                                                               | Spec, Task                   |
-| 5   | Handed off to another person                                         | "Handed off to: Review", their name                                              | done · … · "Handed off to Review"                                                                          | commit               | person icon, "Review", their name, no chevron                                                         | Spec, Task                   |
-| 6   | Handed off, then the owner returned before the next step started     | "Handed off to: Review", "Returned to Implementation"                            | blocking · … · "Handed off to Review"                                                                      | commit               | return icon (`undo-2`), "Returned to Implementation" / "Cofnięte do kroku Implementation", no chevron | Spec, Task                   |
-| 7   | Returned by the owner during the attempt                             | "Returned to Implementation"                                                     | blocking · "<step> · Attempt N ended" · "Returned to Implementation"                                       | commit               | omitted                                                                                               | Spec, Task                   |
-| 8   | A `fail` result handed off (changes requested)                       | as 1–5, result "Changes required"                                                | blocking · "Review · Changes required" · "Handed off to Implementation"                                    | commit               | as 1–5                                                                                                | Spec, Task                   |
-| 9   | Result waiting for your confirmation (an earlier attempt's record)   | "… · Done · Waiting for your confirmation"                                       | waiting · "<step> · <result>" · "Waiting for your confirmation" / "Czeka na Twoje potwierdzenie"           | commit               | omitted (Confirm and Reject are the Composer notice's and Now's)                                      | Spec, Task                   |
-| 10  | Result rejected                                                      | "… · Result rejected"                                                            | blocking · "<step> · <result>" · "Result rejected" / "Wynik odrzucony"                                     | commit               | omitted                                                                                               | Spec, Task                   |
-| 11  | Completed the workflow                                               | "Task workflow completed" + Open the Specification button, Open the Task link    | done · "<step> · <result>" · "Task workflow completed" (Specification: "Specification workflow completed") | commit               | Specification icon, the Specification's title, "Specification" / "Specyfikacja", › opens it           | Task (a Task's)              |
-| 12  | Abandoned the workflow                                               | "Task workflow abandoned" + routes                                               | ended · … · "Task workflow abandoned"                                                                      | commit               | as 11                                                                                                 | Task                         |
-| 13  | Attempt goes on in another Session                                   | "This attempt goes on in another session." + Open session                        | ended · "<step> · Attempt N ended" · "This attempt goes on in another session."                            | —                    | chat icon, "<step>", its agent ("Claude · Opus 5.5"), › opens that Session                            | Spec, Task                   |
-| 14  | Ended without a result (interrupted, abandoned, taken over, unknown) | "<step> · Attempt N ended"                                                       | ended · "<step> · Attempt N ended" · none                                                                  | commit (WIP variant) | omitted                                                                                               | Spec, Task                   |
-| 15  | Latest attempt handed off, nothing waits here                        | adds Open the Specification (button) and Open the Task (link)                    | as 1–5                                                                                                     | commit               | as 1–5                                                                                                | Spec, Task                   |
-| 16  | History not read yet                                                 | nothing                                                                          | nothing (a record never says less first and more later)                                                    | —                    | —                                                                                                     | —                            |
-| 17  | History read failed or the attempt missing from it                   | "<step> · Attempt N ended"                                                       | ended · "<step> · Attempt N ended" · none                                                                  | —                    | —                                                                                                     | Spec, Task                   |
-| 18  | Archived Specification (history not read)                            | "<step> · Attempt N ended"                                                       | as 17                                                                                                      | —                    | —                                                                                                     | Spec, Task (archived routes) |
+| #   | State (history facts)                                                | Today                                                                                                                                                                         | Row 1 mark · title · secondary                                                                             | Row 2                | Row 3                                                                                                 | ⋯                            |
+| --- | -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | -------------------- | ----------------------------------------------------------------------------------------------------- | ---------------------------- |
+| 1   | Handed off, next step's agent ran in another Session                 | "Handed off to: Review", "Reviewer · Claude · Opus 5.5" + Open session                                                                                                        | done · "Implementation · Done" · "Handed off to Review"                                                    | commit               | chat icon, "Review", "Claude · Opus 5.5", › opens that Session                                        | Spec, Task                   |
+| 2   | Handed off, next step ran in this Session                            | "Handed off to: Review", "Reviewer · In this session"                                                                                                                         | done · … · "Handed off to Review"                                                                          | commit               | chat icon, "Review", "In this session", no chevron                                                    | Spec, Task                   |
+| 3   | Handed off, next step not started                                    | "Handed off to: Review" (latest: + Open the Specification button, Open the Task)                                                                                              | done · … · "Handed off to Review"                                                                          | commit               | omitted (the Composer notice offers the start when one is possible)                                   | Spec, Task                   |
+| 4   | Handed back to you (your own attempt of the next step)               | "Handed back to you: Review"                                                                                                                                                  | done · … · "Handed back to you: Review" / "Przekazano Tobie: Review"                                       | commit               | omitted                                                                                               | Spec, Task                   |
+| 5   | Handed off to another person                                         | "Handed off to: Review", their name                                                                                                                                           | done · … · "Handed off to Review"                                                                          | commit               | person icon, "Review", their name, no chevron                                                         | Spec, Task                   |
+| 6   | Handed off, then the owner returned before the next step started     | blocking · … · "Handed off to Review, then returned" / "Przekazano do: Review, potem cofnięte"                                                                                | blocking · … · "Handed off to Review"                                                                      | commit               | return icon (`undo-2`), "Returned to Implementation" / "Cofnięte do kroku Implementation", no chevron | Spec, Task                   |
+| 7   | Returned by the owner during the attempt                             | "Returned to Implementation"                                                                                                                                                  | blocking · "<step> · Attempt N ended" · "Returned to Implementation"                                       | commit               | omitted                                                                                               | Spec, Task                   |
+| 8   | A `fail` result handed off (changes requested)                       | as 1–5, result "Changes required"                                                                                                                                             | blocking · "Review · Changes required" · "Handed off to Implementation"                                    | commit               | as 1–5                                                                                                | Spec, Task                   |
+| 9   | Result waiting for your confirmation (an earlier attempt's record)   | "… · Done · Waiting for your confirmation"                                                                                                                                    | waiting · "<step> · <result>" · "Waiting for your confirmation" / "Czeka na Twoje potwierdzenie"           | commit               | omitted (Confirm and Reject are the Composer notice's and Now's)                                      | Spec, Task                   |
+| 10  | Result rejected                                                      | blocking · "<step> · Result rejected" · "Proposed: <result>" / "Proponowany wynik: <result>"                                                                                  | blocking · "<step> · <result>" · "Result rejected" / "Wynik odrzucony"                                     | commit               | omitted                                                                                               | Spec, Task                   |
+| 11  | Completed the workflow                                               | "Task workflow completed" + Open the Specification button, Open the Task link                                                                                                 | done · "<step> · <result>" · "Task workflow completed" (Specification: "Specification workflow completed") | commit               | Specification icon, the Specification's title, "Specification" / "Specyfikacja", › opens it           | Task (a Task's)              |
+| 12  | Abandoned the workflow                                               | ended · "<step> · <result>" (e.g. "Abandoned") · "Task workflow abandoned"                                                                                                    | ended · … · "Task workflow abandoned"                                                                      | commit               | as 11                                                                                                 | Task                         |
+| 13  | Attempt goes on in another Session                                   | "This attempt goes on in another session." + Open session                                                                                                                     | ended · "<step> · Attempt N ended" · "This attempt goes on in another session."                            | —                    | chat icon, "<step>", its agent ("Claude · Opus 5.5"), › opens that Session                            | Spec, Task                   |
+| 14  | Ended without a result (interrupted, abandoned, taken over, unknown) | ended · "<step> · Attempt N ended" · "Ended without a result" / "Zakończona bez wyniku"; suspended: "Suspended before a result" / "Wstrzymana przed wynikiem"                 | ended · "<step> · Attempt N ended" · none                                                                  | commit (WIP variant) | omitted                                                                                               | Spec, Task                   |
+| 15  | Latest attempt handed off, nothing waits here                        | adds Open the Specification (button) and Open the Task (link)                                                                                                                 | as 1–5                                                                                                     | commit               | as 1–5                                                                                                | Spec, Task                   |
+| 16  | History not read yet                                                 | nothing                                                                                                                                                                       | nothing (a record never says less first and more later)                                                    | —                    | —                                                                                                     | —                            |
+| 17  | History read failed or the attempt missing from it                   | ended · "<step> · Attempt N ended" · "History could not be read" / "Nie udało się odczytać historii", or "This attempt is not in the history" / "Tej próby nie ma w historii" | ended · "<step> · Attempt N ended" · none                                                                  | —                    | —                                                                                                     | Spec, Task                   |
+| 18  | Archived Specification (history not read)                            | ended · "<step> · Attempt N ended" · "Specification archived" / "Specyfikacja zarchiwizowana"                                                                                 | as 17                                                                                                      | —                    | —                                                                                                     | Spec, Task (archived routes) |
 
 Notes:
 

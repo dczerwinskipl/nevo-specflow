@@ -66,6 +66,20 @@ function addBreakOpportunities(root: HTMLElement) {
 }
 
 /**
+ * Wrapped lines hang (§7.4): continuation lines start at the line's own indentation plus 2 ch.
+ * The first line keeps its place (a negative text-indent undoes the extra padding).
+ */
+function hangWrappedLines(root: HTMLElement) {
+  for (const item of root.querySelectorAll<HTMLElement>('.diff-line-content-item')) {
+    const code = item.querySelector('.diff-line-syntax-raw, .diff-line-content-raw');
+    const text = code?.textContent ?? '';
+    const indent = (/^[\t ]*/.exec(text)?.[0] ?? '').replace(/\t/g, '    ').length + 2;
+    item.style.paddingInlineStart = `calc(2em + ${indent}ch)`;
+    item.style.textIndent = `-${indent}ch`;
+  }
+}
+
+/**
  * One file's unified or split diff. Its own region scrolls sideways (the line numbers stay pinned);
  * the viewer's list scrolls vertically.
  */
@@ -99,8 +113,12 @@ export function DiffPane({
     }
 
     addBreakOpportunities(node);
+    hangWrappedLines(node);
     // Highlighting may replace the text after the first paint.
-    const frame = requestAnimationFrame(() => addBreakOpportunities(node));
+    const frame = requestAnimationFrame(() => {
+      addBreakOpportunities(node);
+      hangWrappedLines(node);
+    });
 
     return () => cancelAnimationFrame(frame);
   });

@@ -19,7 +19,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
-import { ChevronsDownUp, ChevronsUpDown, Columns2, Copy as CopyIcon } from 'lucide-react';
+import { Columns2, Copy as CopyIcon, FoldVertical, UnfoldVertical } from 'lucide-react';
 import {
   AppContent,
   Button,
@@ -170,7 +170,7 @@ function filesChanged(copy: Copy, count: number): string {
 
 /** The tab's label: "Changes · Implementation 2" (no sha, D7). */
 export function changesTabLabel(step: string, attempt: number): string {
-  return `${copyNow('Changes', 'Zmiany')} · ${step} ${attempt}`;
+  return `${copyNow('Changes', 'Zmiany')} · ${step}, ${copyNow('attempt', 'próba')} ${attempt}`;
 }
 
 /** "+6 −3": the counts in their tones, the words as the accessible name. */
@@ -194,8 +194,9 @@ function Counts({
       role="img"
       aria-label={countsWords(copy, additions, deletions)}
     >
-      <span className="text-status-success">+{additions}</span>
-      <span className="text-status-danger">−{deletions}</span>
+      {/* A zero side is left out ("+11", not "+11 −0"); the accessible words keep both. */}
+      {additions > 0 ? <span className="text-status-success">+{additions}</span> : null}
+      {deletions > 0 ? <span className="text-status-danger">−{deletions}</span> : null}
     </span>
   );
 }
@@ -292,6 +293,13 @@ function resolved(commit: CommitFixture, tab: TabState) {
 
 let canvas: HTMLCanvasElement | undefined;
 
+/** The last kind of input, for a ring that follows keyboard use only (a story starts as pointer). */
+let lastInput: 'keyboard' | 'pointer' = 'pointer';
+if (typeof document !== 'undefined') {
+  document.addEventListener('keydown', () => (lastInput = 'keyboard'), true);
+  document.addEventListener('pointerdown', () => (lastInput = 'pointer'), true);
+}
+
 function textWidth(text: string, element: HTMLElement | null): number {
   if (!element) {
     return text.length * 8;
@@ -309,36 +317,51 @@ function textWidth(text: string, element: HTMLElement | null): number {
   return context.measureText(text).width;
 }
 
-/** "examples/…/NEvo.ExampleApp.ServiceA.Api/": the first segment, "…" and the longest tail. */
+/**
+ * One rule for every folder shown on one line (file header, picker headings), never cutting a word
+ * (§5.1): whole folders leave from the middle ("examples/…/NEvo.ExampleApp.Identity.Api/"), then the
+ * first one too ("…/NEvo.ExampleApp.Identity.Api/"); a last folder that alone does not fit loses
+ * words from its left at a ".", "-" or "_" ("…/…Identity.Api/").
+ */
 export function shortenFolder(folder: string, fits: (text: string) => boolean): string {
   if (!folder || fits(folder)) {
     return folder;
   }
 
   const segments = folder.replace(/\/$/, '').split('/');
+  const tail = (keep: number) => segments.slice(segments.length - keep).join('/');
   for (let keep = segments.length - 2; keep >= 1; keep -= 1) {
-    const candidate = `${segments[0]}/…/${segments.slice(segments.length - keep).join('/')}/`;
+    const candidate = `${segments[0]}/…/${tail(keep)}/`;
     if (fits(candidate)) {
       return candidate;
     }
   }
 
-  // The last folder tells two same-named files apart: keep as much of its end as fits.
+  for (let keep = segments.length - 1; keep >= 1; keep -= 1) {
+    const candidate = `…/${tail(keep)}/`;
+    if (fits(candidate)) {
+      return candidate;
+    }
+  }
+
   const last = segments[segments.length - 1] ?? '';
-  const head = segments.length > 1 ? `${segments[0]}/` : '';
-  for (const lead of head ? [head, ''] : ['']) {
-    for (let keep = last.length - 1; keep >= 4; keep -= 1) {
-      const candidate = `${lead}…${last.slice(last.length - keep)}/`;
+  const prefix = segments.length > 1 ? '…/…' : '…';
+  for (let index = 0; index < last.length; index += 1) {
+    if ('.-_'.includes(last[index] ?? '') && index + 1 < last.length) {
+      const candidate = `${prefix}${last.slice(index + 1)}/`;
       if (fits(candidate)) {
         return candidate;
       }
     }
   }
 
-  return segments.length > 1 && fits(`${segments[0]}/…/`) ? `${segments[0]}/…/` : '…/';
+  return '…/';
 }
 
-/** "MessagingPip…Configuration.cs": the name shortened in its middle, its extension kept. */
+/**
+ * "Messaging…Configuration.cs": the name shortened in its middle at word boundaries (camelCase,
+ * ".", "-", "_"), its extension kept, never inside a word (§5.1).
+ */
 export function shortenName(name: string, fits: (text: string) => boolean): string {
   if (fits(name)) {
     return name;
@@ -347,15 +370,18 @@ export function shortenName(name: string, fits: (text: string) => boolean): stri
   const dot = name.lastIndexOf('.');
   const extension = dot > 0 ? name.slice(dot) : '';
   const stem = name.slice(0, name.length - extension.length);
-  for (let keep = stem.length - 1; keep >= 2; keep -= 1) {
-    const head = Math.ceil(keep / 2);
-    const candidate = `${stem.slice(0, head)}…${stem.slice(stem.length - (keep - head))}${extension}`;
-    if (fits(candidate)) {
-      return candidate;
+  const words = stem.match(/[A-Z]?[a-z0-9]+|[A-Z]+(?![a-z])|[._-]+[^._-]*/g) ?? [stem];
+  let best: string | undefined;
+  for (let head = 0; head <= words.length; head += 1) {
+    for (let tail = 0; head + tail < words.length; tail += 1) {
+      const candidate = `${words.slice(0, head).join('')}…${words.slice(words.length - tail).join('')}${extension}`;
+      if ((head > 0 || tail > 0) && fits(candidate) && candidate.length > (best?.length ?? 0)) {
+        best = candidate;
+      }
     }
   }
 
-  return `${stem.slice(0, 1)}…${extension}`;
+  return best ?? `…${extension}`;
 }
 
 function useWidthOf<T extends HTMLElement>(ref: RefObject<T | null>): number {
@@ -450,13 +476,10 @@ function Facts({
   root,
   commit,
   loading,
-  split,
 }: {
   readonly root: ChangesRoot;
   readonly commit: CommitFixture | undefined;
   readonly loading: boolean;
-  /** Where the workspace splits the facts are the identity's second row. */
-  readonly split: boolean;
 }) {
   const copy = useCopy();
   if (loading) {
@@ -468,12 +491,6 @@ function Facts({
   }
 
   const { additions, deletions } = totals(commit);
-  const wip = commit.workInProgress ? (
-    <span className="inline-flex items-center gap-1 text-status-attention">
-      <Icon name="triangle-alert" size="sm" aria-hidden="true" />
-      {copy('Work in progress, not verified', 'Praca w toku, niezweryfikowana')}
-    </span>
-  ) : null;
 
   return (
     <>
@@ -481,7 +498,6 @@ function Facts({
         {filesChanged(copy, commit.files.length)}
         {commit.files.length > 0 ? <Counts additions={additions} deletions={deletions} /> : null}
       </span>
-      {split && wip ? wip : null}
       {root.host === 'activity' && commit.taskTitle ? (
         <span className="min-w-0 [overflow-wrap:anywhere]">
           {copy('Task', 'Zadanie')}: {commit.taskTitle}
@@ -491,64 +507,35 @@ function Facts({
   );
 }
 
+/**
+ * The identity (§4.1): one row in every host, "37ca67b ⧉  5 files changed +14 −11". The attempt's
+ * title is already named by the host (the Session's header and the tab, or the pushed screen's
+ * header), so the viewer never repeats it; the work-in-progress words take a second line.
+ */
 function Identity({
   root,
   commit,
   loading,
-  split,
 }: {
   readonly root: ChangesRoot;
   readonly commit: CommitFixture | undefined;
   readonly loading: boolean;
-  readonly split: boolean;
 }) {
   const copy = useCopy();
-  const facts = <Facts root={root} commit={commit} loading={loading} split={split} />;
-
-  if (!split) {
-    // The stacked header carries the title (never shown twice): sha ⧉ · 5 files changed +14 −11.
-    return (
-      <div className="grid gap-0.5 px-4 py-1" data-changes-identity="narrow">
-        <div className="flex h-5 min-w-0 items-center gap-2 text-body-sm text-content-secondary">
-          <ShaCopy sha={root.sha} />
-          {loading || commit ? (
-            <span aria-hidden="true" className="text-content-muted">
-              ·
-            </span>
-          ) : null}
-          {facts}
-        </div>
-        {commit?.workInProgress ? (
-          <span className="inline-flex items-center gap-1 text-body-sm text-status-attention">
-            <Icon name="triangle-alert" size="sm" aria-hidden="true" />
-            {copy('Work in progress, not verified', 'Praca w toku, niezweryfikowana')}
-          </span>
-        ) : null}
-      </div>
-    );
-  }
 
   return (
-    <div className="grid gap-1 px-4 pt-3 pb-2.5" data-changes-identity="wide">
-      <div className="flex min-w-0 items-start gap-2">
-        <Typography
-          as="h2"
-          variant="title-sm"
-          className="flex min-w-0 flex-1 items-start gap-2 text-content-primary [overflow-wrap:anywhere]"
-        >
-          <span className="flex h-[1lh] shrink-0 items-center text-content-secondary">
-            <Icon name={productIcons.commit} size="sm" aria-hidden="true" />
-          </span>
-          <span className="min-w-0">{root.title}</span>
-        </Typography>
-        <span className="flex h-6 shrink-0 items-center text-body-sm text-content-secondary">
-          <ShaCopy sha={root.sha} />
-        </span>
+    <div className="grid gap-0.5 px-4 py-1" data-changes-identity="">
+      <div className="flex min-h-5 min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-body-sm text-content-secondary">
+        <ShaCopy sha={root.sha} />
+        {commit?.files.length === 0 ? null : (
+          <Facts root={root} commit={commit} loading={loading} />
+        )}
       </div>
-      {loading || commit ? (
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-body-sm text-content-secondary">
-          {facts}
-        </div>
+      {commit?.workInProgress ? (
+        <span className="inline-flex items-center gap-1 text-body-sm text-status-attention">
+          <Icon name="triangle-alert" size="sm" aria-hidden="true" />
+          {copy('Work in progress, not verified', 'Praca w toku, niezweryfikowana')}
+        </span>
       ) : null}
     </div>
   );
@@ -589,6 +576,8 @@ interface JumpProps {
   readonly title: string;
   readonly current: string | undefined;
   readonly sheet: boolean;
+  /** Viewer width in px; the popover is portaled, so it cannot read the viewer's CSS variable. */
+  readonly viewerWidth: number;
   readonly onChoose: (path: string) => void;
 }
 
@@ -698,7 +687,7 @@ function JumpList({
         <StatusLetter status={file.status} />
         <span className="min-w-0 flex-1 truncate text-content-primary">{nameOf(file.path)}</span>
         {file.additions + file.deletions > 0 ? (
-          <Counts additions={file.additions} deletions={file.deletions} className="text-body-xs" />
+          <Counts additions={file.additions} deletions={file.deletions} className="text-body-sm" />
         ) : null}
       </button>
     </li>
@@ -708,7 +697,7 @@ function JumpList({
     <li
       key={key}
       aria-hidden="true"
-      className="truncate px-2 pt-2 pb-1 font-mono text-body-xs text-content-muted"
+      className="truncate px-2 pt-2 pb-1 font-mono text-body-sm text-content-muted"
       title={title}
     >
       {text}
@@ -756,7 +745,8 @@ function JumpList({
                   heading(
                     'records',
                     <span className="font-sans">
-                      {copy('SpecFlow records', 'Rekordy SpecFlow')} ({recordCount})
+                      {copy('SpecFlow records', 'Rekordy SpecFlow')}{' '}
+                      <span className="text-content-muted">{recordCount}</span>
                     </span>,
                   ),
                   ...records.flatMap(([, files]) => files.map(row)),
@@ -769,7 +759,7 @@ function JumpList({
   );
 }
 
-function JumpToFile({ commit, model, title, current, sheet, onChoose }: JumpProps) {
+function JumpToFile({ commit, model, title, current, sheet, viewerWidth, onChoose }: JumpProps) {
   const copy = useCopy();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -862,7 +852,11 @@ function JumpToFile({ commit, model, title, current, sheet, onChoose }: JumpProp
       <PopoverContent
         align="start"
         aria-label={copy('Jump to file', 'Przejdź do pliku')}
-        className="w-[min(360px,calc(var(--changes-viewer-width,360px)-24px))] max-h-[60vh] p-0"
+        // As wide as the viewer allows (its width − 24 px, at least 360, at most 720 to stay readable).
+        className="max-h-[60vh] w-[var(--changes-jump-width)] p-0"
+        style={{
+          ['--changes-jump-width' as string]: `${Math.max(360, Math.min(720, viewerWidth - 24))}px`,
+        }}
         onOpenAutoFocus={(event) => {
           if (commit && commit.files.length <= 8) {
             event.preventDefault();
@@ -944,7 +938,7 @@ function FileActions({
         triggerLabel={copy('File actions', 'Akcje pliku')}
         title={copy('File actions', 'Akcje pliku')}
       >
-        <MenuNote id={noteId} className="font-mono text-body-xs">
+        <MenuNote id={noteId} className="font-mono text-body-sm">
           <SlashPath path={file.path} />
         </MenuNote>
         <MenuSeparator />
@@ -1008,13 +1002,17 @@ function FileHeader({
   );
   const counts =
     file.additions + file.deletions > 0 ? (
-      <Counts additions={file.additions} deletions={file.deletions} className="text-body-xs" />
+      <Counts additions={file.additions} deletions={file.deletions} className="text-body-sm" />
     ) : null;
 
   return (
     <div
       className={cn(
         'sticky z-[5] flex min-w-0 items-center gap-2 border-y border-border-subtle bg-workspace-material pr-1.5 pl-2',
+        // The whole row is the focus target's frame: a ring for keyboard focus only, and a short
+        // selected-row highlight after a jump (§6.3).
+        'has-[[data-changes-file-toggle]:not([data-pointer-jump]):focus-visible]:outline-2 has-[[data-changes-file-toggle]:not([data-pointer-jump]):focus-visible]:-outline-offset-2 has-[[data-changes-file-toggle]:not([data-pointer-jump]):focus-visible]:outline-focus-ring',
+        'transition-[background-color] duration-700 data-[jumped]:bg-surface-selected data-[jumped]:duration-0',
         narrow && folder ? 'h-12' : 'h-10',
       )}
       style={{ top: TOOLBAR_HEIGHT }}
@@ -1028,14 +1026,14 @@ function FileHeader({
           aria-label={accessible}
           title={file.path}
           onClick={onToggle}
-          className="flex min-w-0 flex-1 items-center gap-2 rounded-control px-1 text-left outline-none hover:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring"
+          className="flex min-w-0 flex-1 items-center gap-2 rounded-control px-1 text-left outline-none hover:bg-surface-hover focus-visible:outline-none!"
         >
           {narrow && folder ? (
             <span className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2">
               <span />
               <span
                 ref={folderRef}
-                className="truncate font-mono text-body-xs leading-4 text-content-muted"
+                className="truncate font-mono text-body-sm leading-4 text-content-muted"
               >
                 {fitted.folder}
               </span>
@@ -1157,9 +1155,14 @@ function CardBody({
           </BodyLine>
         );
       case 'rename-only':
+        // One line: where it came from, and that nothing else changed.
         return (
           <BodyLine>
-            {copy('Renamed without content changes.', 'Zmieniono nazwę bez zmian w treści.')}
+            {copy('Renamed from ', 'Poprzednio: ')}
+            <span className="font-mono">
+              <SlashPath path={file.previousPath ?? ''} />
+            </span>
+            {copy(', no content changes.', ', bez zmian w treści.')}
           </BodyLine>
         );
       case 'mode-only':
@@ -1246,7 +1249,7 @@ function CardBody({
 
   return (
     <>
-      {moved}
+      {file.special === 'rename-only' ? null : moved}
       {body}
     </>
   );
@@ -1340,9 +1343,16 @@ function CommitState({
 }) {
   const copy = useCopy();
   const short = sha.slice(0, 7);
-  const content =
+  // One layout for every commit-level state (§9.1): icon, title, one line, Retry where it helps.
+  const content: {
+    readonly icon: Parameters<typeof EmptyState>[0]['icon'];
+    readonly title: string;
+    readonly description: string;
+    readonly retry: boolean;
+  } =
     error === 'not-found'
       ? {
+          icon: 'file-search',
           title: copy('This commit is not in the repository', 'Tego commita nie ma w repozytorium'),
           description: copy(
             `Commit ${short} is not in this checkout any more, for example after a rewrite of the branch.`,
@@ -1352,30 +1362,43 @@ function CommitState({
         }
       : error === 'denied'
         ? {
-            title: copy(
-              'You cannot view this repository’s files.',
-              'Nie możesz przeglądać plików tego repozytorium.',
+            icon: 'ban',
+            title: copy('You cannot view these changes', 'Nie możesz przeglądać tych zmian'),
+            description: copy(
+              'Viewing repository files needs access to this project’s files.',
+              'Przeglądanie plików repozytorium wymaga dostępu do plików tego projektu.',
             ),
             retry: false,
           }
-        : {
-            title: copy(
-              'The repository cannot be read right now',
-              'Nie można teraz odczytać repozytorium',
-            ),
-            description: copy(
-              'Git did not answer: the checkout is locked by another Git process.',
-              'Git nie odpowiedział: checkout jest zablokowany przez inny proces Gita.',
-            ),
-            retry: true,
-          };
+        : error === 'empty'
+          ? {
+              icon: productIcons.commit,
+              title: copy('No files changed', 'Brak zmienionych plików'),
+              description: copy(
+                `Commit ${short} records the step without changing any file.`,
+                `Commit ${short} zapisuje krok bez zmiany żadnego pliku.`,
+              ),
+              retry: false,
+            }
+          : {
+              icon: 'triangle-alert',
+              title: copy(
+                'The repository cannot be read right now',
+                'Nie można teraz odczytać repozytorium',
+              ),
+              description: copy(
+                'Git did not answer: the checkout is locked by another Git process.',
+                'Git nie odpowiedział: checkout jest zablokowany przez inny proces Gita.',
+              ),
+              retry: true,
+            };
 
   return (
     <EmptyState
       variant="pane"
-      icon={productIcons.commit}
+      icon={content.icon}
       title={content.title}
-      {...(content.description ? { description: content.description } : {})}
+      description={content.description}
       {...(content.retry
         ? {
             actions: (
@@ -1482,8 +1505,18 @@ function useFullWidth(on: boolean, shown: boolean) {
  */
 let screenTitle: string | undefined;
 
+/**
+ * A long step name gives way first, at a word: the attempt ("· próba 2") stays readable where the
+ * stacked header truncates its end (§4.5). The full title is the tab's and the sheet's.
+ */
 export function showChangesTitle(title: string) {
-  screenTitle = title;
+  const cut = title.lastIndexOf(' · ');
+  const step = cut > 0 ? title.slice(0, cut) : title;
+  const attempt = cut > 0 ? title.slice(cut) : '';
+  const room = 28;
+  const at = step.lastIndexOf(' ', room);
+  screenTitle =
+    step.length <= room ? title : `${step.slice(0, at > 0 ? at : room).trim()}…${attempt}`;
 }
 
 function ChangesScreen({ data }: SecondaryScreenProps<ChangesData, Record<never, never>>) {
@@ -1543,9 +1576,19 @@ function ChangesScreen({ data }: SecondaryScreenProps<ChangesData, Record<never,
       node.scrollTop +=
         card.getBoundingClientRect().top - node.getBoundingClientRect().top - TOOLBAR_HEIGHT + 1;
       if (focus) {
-        card
-          .querySelector<HTMLElement>('[data-changes-file-toggle]')
-          ?.focus({ preventScroll: true });
+        const toggle = card.querySelector<HTMLElement>('[data-changes-file-toggle]');
+        const header = card.querySelector<HTMLElement>('[data-changes-file-header]');
+        // The ring follows keyboard use only; a pointer jump shows the highlight alone.
+        if (lastInput === 'pointer') {
+          toggle?.setAttribute('data-pointer-jump', '');
+          toggle?.addEventListener('blur', () => toggle.removeAttribute('data-pointer-jump'), {
+            once: true,
+          });
+        }
+
+        toggle?.focus({ preventScroll: true });
+        header?.setAttribute('data-jumped', '');
+        window.setTimeout(() => header?.removeAttribute('data-jumped'), 900);
       }
     });
   };
@@ -1671,6 +1714,7 @@ function ChangesScreen({ data }: SecondaryScreenProps<ChangesData, Record<never,
           title={data.title}
           current={current}
           sheet={sheet}
+          viewerWidth={width}
           onChoose={choose}
         />
         <span className={cn('flex shrink-0 items-center gap-0.5', !sheet && 'ml-auto')}>
@@ -1697,7 +1741,7 @@ function ChangesScreen({ data }: SecondaryScreenProps<ChangesData, Record<never,
           <IconButton
             size="sm"
             variant="ghost"
-            icon={anyExpanded ? ChevronsDownUp : ChevronsUpDown}
+            icon={anyExpanded ? FoldVertical : UnfoldVertical}
             aria-label={
               anyExpanded
                 ? copy('Collapse all', 'Zwiń wszystkie')
@@ -1774,22 +1818,17 @@ function ChangesScreen({ data }: SecondaryScreenProps<ChangesData, Record<never,
     }
 
     if (empty) {
-      return (
-        <div className="px-4 py-4">
-          <EmptyState
-            variant="inline"
-            title={copy('This commit changed no files.', 'Ten commit nie zmienił żadnych plików.')}
-          />
-        </div>
-      );
+      return <CommitState sha={sha} error="empty" onRetry={() => undefined} />;
     }
 
     return (
       <>
         {state.model.code.map(card)}
         {state.model.records.length > 0 ? (
-          <div className="px-2 pt-3 pb-2" data-changes-records="">
+          <div className="pt-3" data-changes-records="">
+            {/* Full width, its chevron and label on the cards' chevron and path columns. */}
             <OperationalGroupHeader
+              className="rounded-none pl-1"
               label={copy('SpecFlow records', 'Rekordy SpecFlow')}
               count={state.model.records.length}
               expanded={state.recordsOpen}
@@ -1818,17 +1857,10 @@ function ChangesScreen({ data }: SecondaryScreenProps<ChangesData, Record<never,
           setScroller(node);
         }}
         className="h-full min-h-0 w-full min-w-0 overflow-y-auto"
-        style={{ ['--changes-viewer-width' as string]: `${width}px` }}
         onKeyDown={onKeyDown}
         data-changes-viewer={narrow ? 'narrow' : splitOffered ? 'split-offered' : 'wide'}
       >
-        {/* A screen pushed on a history (or replacing the Secondary) has a header with the title. */}
-        <Identity
-          root={data}
-          commit={commit}
-          loading={manifest.isPending}
-          split={supportsSplit && host === 'session'}
-        />
+        <Identity root={data} commit={commit} loading={manifest.isPending} />
         {state?.model.onlyRecords ? (
           <Typography as="p" variant="body-sm" className="px-4 pb-2 text-content-muted">
             {copy('Only SpecFlow records changed.', 'Zmieniły się tylko rekordy SpecFlow.')}

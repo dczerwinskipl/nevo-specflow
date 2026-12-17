@@ -1,140 +1,99 @@
-import { highlighter } from '@git-diff-view/lowlight';
 import { describe, expect, it } from 'vitest';
 import { languageOf } from './language';
-import { codeColumns, leadingColumns } from './useWrapLayout';
+import { codeColumns } from './useWrapLayout';
 import {
-  breakAfterPunctuation,
-  breakLongRuns,
   breakTemplateContent,
   fittingRunWidth,
+  leadingColumns,
   lineNumberDigits,
-  withLongWordBreaks,
+  longRunBreaks,
+  punctuationBreaks,
   runWidths,
-  ZWSP,
 } from './wrapBreaks';
 
-const shown = (text: string) => text.replaceAll(ZWSP, '|');
+/** The text with a `|` at each offset. */
+function shown(text: string, offsets: readonly number[]): string {
+  let result = '';
+  let start = 0;
+  for (const offset of offsets) {
+    result += `${text.slice(start, offset)}|`;
+    start = offset;
+  }
 
-interface HastNode {
-  readonly type: string;
-  readonly value?: string;
-  readonly properties?: { readonly className?: readonly string[] };
-  readonly children?: readonly HastNode[];
+  return result + text.slice(start);
 }
 
-/** The highlighter's tokens of a line: runs of text by their class path, opportunities removed. */
-function tokens(line: string, language: string): [string, string][] {
-  const runs: [string, string][] = [];
-  const walk = (node: HastNode, classes: string) => {
-    if (node.type === 'text') {
-      const text = (node.value ?? '').replaceAll(ZWSP, '');
-      const last = runs.at(-1);
-      if (last?.[0] === classes) {
-        last[1] += text;
-      } else if (text) {
-        runs.push([classes, text]);
-      }
+const punctuated = (text: string) => shown(text, punctuationBreaks(text));
+const longRuns = (text: string, fitting: number) => shown(text, longRunBreaks(text, fitting));
 
-      return;
-    }
-
-    const own = node.properties?.className?.join(' ');
-    for (const child of node.children ?? []) {
-      walk(child, own ? `${classes}>${own}` : classes);
-    }
-  };
-
-  walk(highlighter.getAST(line, 'file', language), '');
-
-  return runs;
-}
-
-describe('break opportunities and highlighting', () => {
-  it.each([
-    ['typescript', '  // note: use options.UseOutbox(x, y) here', 'hljs-comment'],
-    ['typescript', '  /** Docs for a.b. */', 'hljs-comment'],
-    ['typescript', 'const x = 1.5 + .25 + obj.prop.call(a, b);', 'hljs-number'],
-    ['tsx', 'return <div className="a">{x}</div>;', 'hljs-tag'],
-    ['csharp', '    options.UseOutbox(settings); // done.', 'hljs-comment'],
-    ['xml', '<Project Sdk="Microsoft.NET.Sdk"><a href="x/y.z"/></Project>', 'hljs-tag'],
-    ['css', '.a > .b { width: calc(100% - 1.5rem); }', 'hljs-selector-class'],
-    ['yaml', 'key.name: value/x.y # c.', 'hljs-attr'],
-  ])('the highlighter reads %s as written: %s', (language, line, expected) => {
-    const patch = `diff --git a/f b/f\n@@ -1 +1 @@\n+${line}`;
-    const rendered = withLongWordBreaks(patch, 40).split('\n')[2]!.slice(1);
-
-    expect(tokens(rendered, language)).toEqual(tokens(line, language));
-    expect(JSON.stringify(tokens(line, language))).toContain(expected);
-  });
-});
-
-describe('breakAfterPunctuation', () => {
+describe('punctuationBreaks', () => {
   it('breaks after punctuation, never inside a name or before whitespace', () => {
-    expect(shown(breakAfterPunctuation('options.UseOutbox(settings, cancellation)'))).toBe(
+    expect(punctuated('options.UseOutbox(settings, cancellation)')).toBe(
       'options.|UseOutbox(|settings, cancellation)',
     );
-    expect(shown(breakAfterPunctuation('std::vector src/Identity.Api'))).toBe(
-      'std::|vector src/|Identity.|Api',
-    );
+    expect(punctuated('std::vector src/Identity.Api')).toBe('std::|vector src/|Identity.|Api');
   });
 
   it('breaks at the end of a token, where the next token continues the line', () => {
-    expect(shown(breakAfterPunctuation('obj.'))).toBe('obj.|');
+    expect(punctuated('obj.')).toBe('obj.|');
   });
 
   it('never splits a number, a spread, a comment or a tag delimiter', () => {
-    expect(shown(breakAfterPunctuation('1.5 ...args // c /* d */ </div> <a/>'))).toBe(
+    expect(punctuated('1.5 ...args // c /* d */ </div> <a/>')).toBe(
       '1.5 ...|args // c /* d */ </div> <a/>',
     );
   });
+});
 
-  it('is written into the escaped template of each token', () => {
-    expect(shown(breakTemplateContent('a.b("<x>")'))).toBe('a.|b(|&quot;&lt;x&gt;&quot;)');
+describe('breakTemplateContent', () => {
+  it('writes <wbr> into the escaped template of each token, the text unchanged', () => {
+    expect(breakTemplateContent('a.b("<x>")')).toBe('a.<wbr>b(<wbr>&quot;&lt;x&gt;&quot;)');
+    expect(breakTemplateContent('</div> <a/>')).toBe('&lt;/div&gt; &lt;a/&gt;');
+    // Characters of the file are text, whatever they are.
+    expect(breakTemplateContent('x​.y')).toBe('x​.<wbr>y');
   });
 });
 
-describe('breakLongRuns', () => {
+describe('longRunBreaks', () => {
   it('breaks a run longer than a continuation line between camelCase words and after - or _', () => {
-    expect(shown(breakLongRuns('MessagingOutboxConfiguration', 10))).toBe(
-      'Messaging|Outbox|Configuration',
-    );
-    expect(shown(breakLongRuns('very-long_name', 5))).toBe('very-|long_|name');
-    expect(shown(breakLongRuns('MessagingOutboxConfiguration a.b', 40))).toBe(
+    expect(longRuns('MessagingOutboxConfiguration', 10)).toBe('Messaging|Outbox|Configuration');
+    expect(longRuns('very-long_name', 5)).toBe('very-|long_|name');
+    expect(longRuns('MessagingOutboxConfiguration a.b', 40)).toBe(
       'MessagingOutboxConfiguration a.b',
     );
   });
 
   it('measures the run to the next opportunity, less the hanging indent', () => {
     const line = '        cqrs.AddHandlersFromAssemblyContaining<Program>();';
-    const fitting = fittingRunWidth(
-      runWidths(`@@ -1 +1 @@
-+${line}`),
-      45,
-    );
-    const broken = breakLongRuns(line, fitting);
+    const fitting = fittingRunWidth(runWidths(`@@ -1 +1 @@\n+${line}`), 45);
+    const offsets = longRunBreaks(line, fitting);
 
-    expect(shown(broken)).toBe('        cqrs.Add|Handlers|From|Assembly|Containing<Program>();');
+    expect(shown(line, offsets)).toBe(
+      '        cqrs.Add|Handlers|From|Assembly|Containing<Program>();',
+    );
     // Every piece between two opportunities fits a continuation line (45 less 8 + 2 of hang).
-    const pieces = breakAfterPunctuation(broken.trim()).split(ZWSP);
+    const all = [...new Set([...offsets, ...punctuationBreaks(line)])].sort((a, b) => a - b);
+    const pieces = shown(
+      line.trim(),
+      all.map((offset) => offset - 8),
+    ).split('|');
     expect(Math.max(...pieces.map((piece) => piece.length))).toBeLessThanOrEqual(35);
   });
 
   it('leaves a run that fits a continuation line alone', () => {
     const line = '    options.UseOutbox(settings);';
-    expect(
-      breakLongRuns(
-        line,
-        fittingRunWidth(
-          runWidths(`@@ -1 +1 @@
-+${line}`),
-          45,
-        ),
-      ),
-    ).toBe(line);
+    expect(longRunBreaks(line, fittingRunWidth(runWidths(`@@ -1 +1 @@\n+${line}`), 45))).toEqual(
+      [],
+    );
+  });
+
+  it('reads U+200B and U+E000 of the file as characters of their run', () => {
+    expect(longRuns('abcdEf​Gh x.y', 4)).toBe('abcd|Ef​Gh x.y');
+    expect(runWidths('@@ -1 +1 @@\n+ab c​d')).toEqual([5]);
   });
 });
 
-describe('withLongWordBreaks', () => {
+describe('runWidths', () => {
   const patch = [
     'diff --git a/src/a.ts b/src/a.ts',
     '--- a/src/a.ts',
@@ -149,23 +108,6 @@ describe('withLongWordBreaks', () => {
     '@@ -0,0 +1 @@',
     '+x.y',
   ].join('\n');
-
-  it('changes only the code lines, keeping their markers', () => {
-    expect(shown(withLongWordBreaks(patch, 8)).split('\n')).toEqual([
-      'diff --git a/src/a.ts b/src/a.ts',
-      '--- a/src/a.ts',
-      '+++ b/src/a.ts',
-      '@@ -1,2 +1,2 @@ function veryLongFunctionName(a, b)',
-      '-old.call|Something|Long(x)',
-      ' same.line',
-      '\\ No newline at end of file',
-      'diff --git a/src/a.ts b/src/a.ts',
-      '--- /dev/null',
-      '+++ b/src/a-very-long-file-name.ts',
-      '@@ -0,0 +1 @@',
-      '+x.y',
-    ]);
-  });
 
   it('measures the runs of the code lines only, with their hanging indent', () => {
     expect(runWidths(patch)).toEqual([3, 4, 6, 7, 20]);

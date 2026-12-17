@@ -1,16 +1,10 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
+import { applyLongRunBreaks, leadingColumns } from './wrapBreaks';
 
 const CONTENT_ITEM = '.diff-line-content-item';
 const CODE_TEXT = '.diff-line-syntax-raw, .diff-line-content-raw';
 /** The hanging indent of one wrapped line, in ch: read by `diffView.css`. */
 const HANG_PROPERTY = '--nevo-diff-hang';
-
-/** The columns of a line's leading whitespace (a tab counts 4). */
-export function leadingColumns(text: string): number {
-  const indent = /^[\t ]*/.exec(text)?.[0] ?? '';
-
-  return indent.replaceAll('\t', '    ').length;
-}
 
 export interface CodeColumnsInput {
   /** The diff's width in px. */
@@ -89,37 +83,70 @@ export function useCodeColumns(
   return columns;
 }
 
+/** A rendered line's code: the renderer's template element, whose HTML React never reconciles. */
+const LINE_TEMPLATE = '[data-template]';
+
 /**
- * Wrapped lines hang: a continuation line starts at its line's own indentation plus 2 ch. The
- * indentation differs per line and the renderer offers no per-line hook, so each rendered line
- * gets its indentation as a CSS property; the stylesheet does the layout. It reads the lines' text
- * only (never their layout), runs before the first paint of each text and mode, and again when
- * the renderer replaces lines (highlighting arrives after the first paint), at most once a frame.
+ * The `fitting` each rendered line got its in-word opportunities for, with the line's first node
+ * then: the renderer replaces a line's HTML (and so its first node) when it renders it anew.
  */
-export function useHangingIndent(root: HTMLElement | null, mode: string, text: string): void {
+const brokenFor = new WeakMap<
+  HTMLElement,
+  { readonly fitting: number; readonly first: Node | null }
+>();
+
+/**
+ * Lays out the wrapped lines of a diff, reading and writing only the lines' text and attributes
+ * (never their layout):
+ *
+ * - Wrapped lines hang: a continuation line starts at its line's own indentation plus 2 ch. The
+ *   indentation differs per line and the renderer offers no per-line hook, so each rendered line
+ *   gets its indentation as a CSS property; the stylesheet does the layout.
+ * - The runs longer than a continuation line get their in-word break opportunities
+ *   ({@link applyLongRunBreaks}) for `fitting`.
+ *
+ * It runs before the first paint of each patch, mode and `fitting`, and again when the renderer
+ * replaces lines (highlighting arrives after the first paint), at most once a frame.
+ */
+export function useWrappedLines(
+  root: HTMLElement | null,
+  mode: string,
+  patch: string,
+  fitting: number,
+): void {
   useLayoutEffect(() => {
     if (!root) {
       return undefined;
     }
 
     let frame: number | undefined;
-    const hang = () => {
+    const layOut = () => {
       frame = undefined;
       for (const item of root.querySelectorAll<HTMLElement>(CONTENT_ITEM)) {
         const value = String(leadingColumns(item.querySelector(CODE_TEXT)?.textContent ?? '') + 2);
         if (item.style.getPropertyValue(HANG_PROPERTY) !== value) {
           item.style.setProperty(HANG_PROPERTY, value);
         }
+
+        const template = item.querySelector<HTMLElement>(LINE_TEMPLATE);
+        const broken = template && brokenFor.get(template);
+        if (template && (broken?.fitting !== fitting || broken.first !== template.firstChild)) {
+          applyLongRunBreaks(template, fitting);
+          brokenFor.set(template, { fitting, first: template.firstChild });
+        }
       }
+
+      // Its own changes to the lines call for no other pass.
+      observer.takeRecords();
     };
 
     // Only lines added or replaced call for it; the property it sets is an attribute change, which
     // is not observed.
     const observer = new MutationObserver(() => {
-      frame ??= requestAnimationFrame(hang);
+      frame ??= requestAnimationFrame(layOut);
     });
     observer.observe(root, { childList: true, subtree: true });
-    hang();
+    layOut();
 
     return () => {
       observer.disconnect();
@@ -127,5 +154,5 @@ export function useHangingIndent(root: HTMLElement | null, mode: string, text: s
         cancelAnimationFrame(frame);
       }
     };
-  }, [root, mode, text]);
+  }, [root, mode, patch, fitting]);
 }

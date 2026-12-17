@@ -1,21 +1,19 @@
-import { useEffect, useMemo, useState, type ClipboardEvent } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { DiffModeEnum, DiffView } from '@git-diff-view/react';
 import { highlighter } from '@git-diff-view/lowlight';
 import '@git-diff-view/react/styles/diff-view-pure.css';
 import './diffView.css';
 import { cn, useTheme } from '@nevo/ui';
 import { languageOf } from './language';
-import { useCodeColumns, useHangingIndent } from './useWrapLayout';
+import { useCodeColumns, useWrappedLines } from './useWrapLayout';
 import {
   fittingRunWidth,
   installBreakOpportunities,
   lineNumberDigits,
-  withLongWordBreaks,
   runWidths,
-  ZWSP,
 } from './wrapBreaks';
 
-// Break opportunities are written by the renderer, after highlighting, in every diff.
+// Break opportunities are `<wbr>` elements the renderer writes after highlighting, in every diff.
 installBreakOpportunities();
 
 export interface DiffPaneProps {
@@ -36,15 +34,6 @@ export interface DiffPaneProps {
    * rendered. Once rendered, the browser keeps its measured height instead.
    */
   readonly estimatedHeight: number;
-}
-
-/** What is copied from a diff is the code: without the break opportunities. */
-function copyWithoutBreaks(event: ClipboardEvent<HTMLDivElement>) {
-  const text = window.getSelection()?.toString() ?? '';
-  if (text.includes(ZWSP)) {
-    event.preventDefault();
-    event.clipboardData.setData('text/plain', text.replaceAll(ZWSP, ''));
-  }
 }
 
 /**
@@ -105,23 +94,20 @@ export function DiffPane({
   const digits = useMemo(() => lineNumberDigits(patch), [patch]);
   const columns = useCodeColumns(wrap ? root : null, { digits, mode, narrow });
   const widths = useMemo(() => (wrap ? runWidths(patch) : []), [patch, wrap]);
-  // The text changes only when the line's width passes the width of a run of the patch.
+  // The in-word opportunities change only when the line's width passes the width of a run.
   const fitting = fittingRunWidth(widths, columns);
-  const text = useMemo(
-    () => (wrap ? withLongWordBreaks(patch, fitting) : patch),
-    [patch, wrap, fitting],
-  );
   const data = useMemo(() => {
     const fileLang = languageOf(path);
 
     return {
       oldFile: { fileName: previousPath ?? path, fileLang },
       newFile: { fileName: path, fileLang },
-      hunks: [text],
+      // The patch as read: break opportunities are only ever added to the rendered lines.
+      hunks: [patch],
     };
-  }, [path, previousPath, text]);
-  useHangingIndent(wrap ? root : null, mode, text);
-  useFocusableScrollers(root, `${mode}:${String(wrap)}:${text}`);
+  }, [path, previousPath, patch]);
+  useWrappedLines(wrap ? root : null, mode, patch, fitting);
+  useFocusableScrollers(root, `${mode}:${String(wrap)}:${patch}`);
 
   return (
     <div
@@ -135,7 +121,6 @@ export function DiffPane({
       )}
       style={{ containIntrinsicBlockSize: `auto ${String(Math.round(estimatedHeight))}px` }}
       data-diff-theme={theme}
-      onCopy={copyWithoutBreaks}
     >
       <DiffView
         key={`${mode}:${wrap ? 'wrap' : 'nowrap'}`}

@@ -18,7 +18,8 @@
  *
  * Options: --storybook <dir> (default tools/storybook/dist) or --url <running Storybook>,
  * --files 140,5040, --delays 0,150, --runs 1, --label <text>, --out <csv> (appended; default
- * tools/benchmarks/changes-viewer/results.csv), --scroll-budget-ms 300000, --headed.
+ * tools/benchmarks/changes-viewer/results.csv), --code <revision the Storybook was built from;
+ * default HEAD>, --scroll-budget-ms 300000, --headed.
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync, appendFileSync } from 'node:fs';
@@ -87,6 +88,7 @@ function options() {
     delays: list('delays', '0,150'),
     runs: Number(value('runs', '1')),
     label: value('label', 'local'),
+    code: value('code', undefined),
     out: resolve(value('out', join(repo, 'tools/benchmarks/changes-viewer/results.csv'))),
     scrollBudgetMs: Number(value('scroll-budget-ms', '300000')),
     headed: args.includes('--headed'),
@@ -333,9 +335,9 @@ async function main() {
   const server = opts.url
     ? { url: opts.url.replace(/\/$/, ''), close: () => undefined }
     : await serve(opts.storybook);
-  const commit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: repo })
-    .toString()
-    .trim();
+  const commit =
+    opts.code ??
+    execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: repo }).toString().trim();
   const browser = await chromium.launch({ headless: !opts.headed });
   console.log(
     `Chromium ${browser.version()}, ${cpus().length} CPUs (${cpus()[0]?.model ?? '?'}), ${process.platform}`,

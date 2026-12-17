@@ -9,6 +9,7 @@ import { useAgentTitles } from '../agent/modelTitles';
 import { useOpenSession } from '../agent/useOpenSession';
 import { isFailResult, personLabel, transitionLabel } from '../presentation';
 import { useViewer } from '../useViewer';
+import { useChangesEntryPreview } from '../../../../shared/changes-entry';
 import { NowFacts, NowRow, nowToneText } from './NowRows';
 
 /**
@@ -25,6 +26,7 @@ export function NowLastCompleted({
   taskHref,
   onOpenTask,
   onOpenFeedback,
+  commitOf,
 }: {
   readonly items: readonly RecentResult[];
   /** The Specification whose Sessions name the agents. */
@@ -35,6 +37,8 @@ export function NowLastCompleted({
   readonly onOpenTask?: (taskId: string) => void;
   /** View feedback of a result that has feedback. */
   readonly onOpenFeedback?: (item: RecentResult) => void;
+  /** The result's commit, for #418's View changes (only while that is a presentation mock). */
+  readonly commitOf?: (item: RecentResult) => string | undefined;
 }) {
   const { t, i18n } = useTranslation();
   const now = useNow();
@@ -42,6 +46,8 @@ export function NowLastCompleted({
   const titles = useAgentTitles(specId);
   const openSession = useOpenSession();
   const [expanded, setExpanded] = useState(false);
+  // #418's "View changes" while it is a presentation mock: absent in the application.
+  const { commitAction } = useChangesEntryPreview();
   if (items.length === 0) {
     return null;
   }
@@ -66,9 +72,12 @@ export function NowLastCompleted({
         : t('workflowExecution.nowGrammar.specification');
     const taskId = item.subject.kind === 'task' ? item.subject.taskId : undefined;
     // View result (its feedback) and the run's Session, each only when it exists.
+    const sha = commitAction ? commitOf?.(item) : undefined;
+    const changes = sha ? commitAction?.({ sha, placement: 'now' }) : undefined;
     const links =
-      (item.sessionId && openSession) || (item.hasFeedback && onOpenFeedback) ? (
+      changes || (item.sessionId && openSession) || (item.hasFeedback && onOpenFeedback) ? (
         <span className="flex flex-wrap justify-end gap-x-5 text-body-sm">
+          {changes}
           {item.hasFeedback && onOpenFeedback ? (
             <TextAction chevron="navigate" onClick={() => onOpenFeedback(item)}>
               {t('workflowExecution.nowGrammar.viewResult')}

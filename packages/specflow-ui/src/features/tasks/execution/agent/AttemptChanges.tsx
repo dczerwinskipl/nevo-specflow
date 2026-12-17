@@ -256,7 +256,8 @@ export function CommittedRow({
           </>
         ) : null}
       </span>
-      {action ? <span className="ml-auto">{action}</span> : null}
+      {/* On its own line from the row's start, as the history's other links (View feedback). */}
+      {action ? <span className="basis-full">{action}</span> : null}
     </Typography>
   );
 }

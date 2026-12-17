@@ -19,6 +19,18 @@
   color: var(--color-content-primary);
 }
 
+/*
+ * Light: the success hue is lighter than the danger hue against a white field, so the same mix
+ * reads weaker; added rows take more of it to read as strong as removed rows (and stronger than
+ * the grey hunk header and split filler rows).
+ */
+.nevo-diff[data-diff-theme='light'] {
+  --nevo-diff-add: color-mix(in srgb, var(--color-status-success) 22%, transparent);
+  --nevo-diff-del: color-mix(in srgb, var(--color-status-danger) 11%, transparent);
+  --nevo-diff-add-word: color-mix(in srgb, var(--color-status-success) 40%, transparent);
+  --nevo-diff-del-word: color-mix(in srgb, var(--color-status-danger) 26%, transparent);
+}
+
 .nevo-diff .diff-tailwindcss-wrapper[data-theme] .diff-style-root {
   --diff-border--: var(--color-border-subtle);
   --diff-plain-content--: transparent;
@@ -82,43 +94,167 @@
   color: var(--color-content-muted);
 }
 
-/* Syntax: CodeView's code highlight (codeLanguages.ts) in both themes. */
-.nevo-diff .diff-tailwindcss-wrapper[data-theme] .diff-line-syntax-raw .hljs,
-.nevo-diff .diff-tailwindcss-wrapper[data-theme] .diff-line-syntax-raw * {
+/*
+ * Syntax: CodeView's code highlight (codeLanguages.ts) in both themes. The prefix outweighs every
+ * selector of the library's light and dark palettes (up to 0,6,0, e.g. `.hljs-title.class_
+ * .inherited__`), so no library colour survives: every hljs class first falls back to the text
+ * colour, then the classes CodeView colours get its tokens.
+ */
+.nevo-diff.nevo-diff .diff-tailwindcss-wrapper[data-theme][data-theme] .diff-line-syntax-raw .hljs,
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  [class*='hljs-'] {
   color: inherit;
   background: transparent;
+  font-style: inherit;
+  font-weight: inherit;
+  text-decoration: none;
 }
 
-.nevo-diff .diff-tailwindcss-wrapper[data-theme] .diff-line-syntax-raw .hljs-keyword,
-.nevo-diff .diff-tailwindcss-wrapper[data-theme] .diff-line-syntax-raw .hljs-built_in,
-.nevo-diff .diff-tailwindcss-wrapper[data-theme] .diff-line-syntax-raw .hljs-type,
-.nevo-diff .diff-tailwindcss-wrapper[data-theme] .diff-line-syntax-raw .hljs-name,
-.nevo-diff .diff-tailwindcss-wrapper[data-theme] .diff-line-syntax-raw .hljs-selector-tag,
-.nevo-diff .diff-tailwindcss-wrapper[data-theme] .diff-line-syntax-raw .hljs-meta .hljs-keyword {
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-keyword,
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-built_in,
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-type,
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-name,
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-selector-tag,
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-meta
+  .hljs-keyword {
   color: var(--color-content-link);
 }
 
-.nevo-diff .diff-tailwindcss-wrapper[data-theme] .diff-line-syntax-raw .hljs-attr,
-.nevo-diff .diff-tailwindcss-wrapper[data-theme] .diff-line-syntax-raw .hljs-attribute,
-.nevo-diff .diff-tailwindcss-wrapper[data-theme] .diff-line-syntax-raw .hljs-property {
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-section {
+  color: var(--color-content-link);
+  font-weight: 600;
+}
+
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-attr,
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-attribute,
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-property,
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-bullet {
   color: var(--color-content-link-hover);
 }
 
-.nevo-diff .diff-tailwindcss-wrapper[data-theme] .diff-line-syntax-raw .hljs-string,
-.nevo-diff .diff-tailwindcss-wrapper[data-theme] .diff-line-syntax-raw .hljs-regexp,
-.nevo-diff .diff-tailwindcss-wrapper[data-theme] .diff-line-syntax-raw .hljs-template-string {
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-string,
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-regexp,
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-char,
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-template-tag,
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-meta
+  .hljs-string {
   color: var(--color-status-success);
 }
 
-.nevo-diff .diff-tailwindcss-wrapper[data-theme] .diff-line-syntax-raw .hljs-number,
-.nevo-diff .diff-tailwindcss-wrapper[data-theme] .diff-line-syntax-raw .hljs-literal,
-.nevo-diff .diff-tailwindcss-wrapper[data-theme] .diff-line-syntax-raw .hljs-symbol {
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-number,
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-literal,
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-symbol {
   color: var(--color-status-attention);
 }
 
-.nevo-diff .diff-tailwindcss-wrapper[data-theme] .diff-line-syntax-raw .hljs-comment,
-.nevo-diff .diff-tailwindcss-wrapper[data-theme] .diff-line-syntax-raw .hljs-quote,
-.nevo-diff .diff-tailwindcss-wrapper[data-theme] .diff-line-syntax-raw .hljs-doctag {
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-comment,
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-quote,
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-doctag {
   color: var(--color-content-muted);
   font-style: italic;
+}
+
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-meta {
+  color: var(--color-content-muted);
+}
+
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-code {
+  color: color-mix(in srgb, var(--color-content-link) 65%, var(--color-content-primary));
+  background: var(--color-surface-selected);
+}
+
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-emphasis {
+  font-style: italic;
+}
+
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-strong {
+  font-weight: 700;
+}
+
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-link {
+  color: var(--color-content-link);
+  text-decoration: underline;
 }

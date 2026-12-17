@@ -1,11 +1,11 @@
 /*
  * PRESENTATION MOCK ONLY (#418, D6): names the tree can tell apart at 240 px. A folder label that
  * does not fit is shortened in the MIDDLE, keeping its distinguishing tail ("NEvo.…Identity.Api");
- * a file name is never shortened: its `+N −M` gives way first. The tree rows truncate at the end
+ * a file name is never shortened: its `+N −M` gives way first, then the name wraps. The tree rows truncate at the end
  * and take no full-path tooltip for folders (DS gap, reported), so the mock measures the rendered
  * rows and passes them the shortened label, with the folder's path as the row's title.
  */
-import { useLayoutEffect, useState, type RefObject } from 'react';
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 
 export interface FitRow {
   /** The row's `data-tree-key`. */
@@ -24,9 +24,11 @@ export interface TreeFit {
   readonly labels: ReadonlyMap<string, string>;
   /** File rows whose counts give way to the name. */
   readonly bare: ReadonlySet<string>;
+  /** File rows whose name does not fit even without counts: it wraps, the row grows. */
+  readonly wrapped: ReadonlySet<string>;
 }
 
-const EMPTY: TreeFit = { labels: new Map(), bare: new Set() };
+const EMPTY: TreeFit = { labels: new Map(), bare: new Set(), wrapped: new Set() };
 const ELLIPSIS = '…';
 const MAJOR = new Set(['/', '.']);
 const MINOR = new Set(['-', '_']);
@@ -42,8 +44,8 @@ function measurer(font: string) {
 }
 
 /**
- * The label shortened in the middle to `available` px: the first segment when it is short
- * ("NEvo.", "specs/"), an ellipsis and the longest tail that fits, cut at a `/` or `.` boundary
+ * The label shortened in the middle to `available` px, one style at every level: the first
+ * segment when it is short ("NEvo", "specs"), an ellipsis and the longest tail that fits, cut at a `/` or `.` boundary
  * first, then at `-`/`_`, then the tail alone, then anywhere.
  */
 export function middleEllipsis(
@@ -56,14 +58,15 @@ export function middleEllipsis(
   }
 
   const first = [...label].findIndex((char) => MAJOR.has(char) || MINOR.has(char));
-  const head = first > 0 && first < 8 ? label.slice(0, first + 1) : '';
+  const head = first > 0 && first < 8 ? label.slice(0, first) : '';
   const rest = label.slice(head.length);
   const starts = (separators: ReadonlySet<string>) => {
     const found: number[] = [];
     for (let index = 1; index < rest.length; index += 1) {
       const char = rest[index - 1]!;
       if (separators.has(char)) {
-        // A path keeps its slash ("…/tasks/t-04"), a dotted name drops its dot ("…Identity.Api").
+        // A path keeps its slash ("specs…/tasks/t-04"), a dotted name drops its dot
+        // ("NEvo…Identity.Api").
         found.push(char === '/' ? index - 1 : index);
       }
     }
@@ -97,6 +100,7 @@ export function useTreeFit(
   const [fit, setFit] = useState<TreeFit>(EMPTY);
   const [width, setWidth] = useState(0);
   const [countsWidth] = useState(() => new Map<string, number>());
+  const fittedWidth = useRef(0);
 
   useLayoutEffect(() => {
     const node = container.current;
@@ -118,11 +122,29 @@ export function useTreeFit(
       return;
     }
 
+    // A new width fits again from the plain rows (counts shown, nothing wrapped).
+    if (fittedWidth.current !== width) {
+      fittedWidth.current = width;
+      if (fit !== EMPTY) {
+        setFit(EMPTY);
+
+        return;
+      }
+    }
+
     const labels = new Map<string, string>();
     const bare = new Set<string>();
+    const wrapped = new Set<string>();
     for (const row of rows) {
       const button = root.querySelector<HTMLElement>(`[data-tree-key="${CSS.escape(row.key)}"]`);
       const label = button?.querySelector<HTMLElement>('span[class~="truncate"]');
+      if (button && !label && fit.wrapped.has(row.key)) {
+        // Already wrapping at this width.
+        wrapped.add(row.key);
+        bare.add(row.key);
+        continue;
+      }
+
       if (!button || !label) {
         continue;
       }
@@ -139,18 +161,22 @@ export function useTreeFit(
         continue;
       }
 
-      if (!row.counts) {
-        continue;
-      }
-
       const counts = button.parentElement?.querySelector<HTMLElement>('[data-tree-counts]');
       if (counts) {
         // Shown: the counts and the gap before the status letter are what the name would gain.
         countsWidth.set(row.key, counts.getBoundingClientRect().width + 8);
       }
 
-      const room = counts ? available : available - (countsWidth.get(row.key) ?? 0) - 2;
-      if (measure(row.label) > room) {
+      const gain = row.counts ? (countsWidth.get(row.key) ?? 0) : 0;
+      const withCounts = counts ? available : available - gain - 2;
+      const without = counts ? available + gain : available;
+      const name = measure(row.label);
+      if (row.counts && name > withCounts) {
+        bare.add(row.key);
+      }
+
+      if (name > without) {
+        wrapped.add(row.key);
         bare.add(row.key);
       }
     }
@@ -159,9 +185,11 @@ export function useTreeFit(
       labels.size === fit.labels.size &&
       [...labels].every(([key, value]) => fit.labels.get(key) === value) &&
       bare.size === fit.bare.size &&
-      [...bare].every((key) => fit.bare.has(key));
+      [...bare].every((key) => fit.bare.has(key)) &&
+      wrapped.size === fit.wrapped.size &&
+      [...wrapped].every((key) => fit.wrapped.has(key));
     if (!same) {
-      setFit({ labels, bare });
+      setFit({ labels, bare, wrapped });
     }
   });
 

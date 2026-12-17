@@ -64,6 +64,7 @@ export function DiffPane({
         wrap && 'nevo-diff--wrap',
       )}
       data-changes-diff=""
+      data-diff-theme={resolvedTheme === 'light' ? 'light' : 'dark'}
     >
       <DiffView
         key={`${path}:${mode}:${wrap ? 'wrap' : 'nowrap'}`}

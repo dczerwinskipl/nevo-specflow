@@ -95,11 +95,15 @@ import {
 type Copy = ReturnType<typeof useCopy>;
 
 /** Where the viewer was opened from: decides "Open current version" and the subject line. */
-export type ChangesHost = 'session' | 'history' | 'now';
+/** `activity`: Activity history, which does not name the Task (the identity line does). */
+export type ChangesHost = 'session' | 'history' | 'now' | 'activity';
 
 export interface ChangesRoot {
   readonly sha: string;
   readonly host: ChangesHost;
+  /** The attempt's title as the entry point has it ("Implementation · attempt 2"), shown while
+   * the manifest loads or when the commit cannot be read. */
+  readonly title: string;
 }
 
 interface ChangesPages {
@@ -117,6 +121,12 @@ interface ChangesData extends ChangesRoot {
 
 const LARGE_LINES = 2000;
 const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1);
+/**
+ * A name that wraps: break opportunities after `.`, `-` and `_` and between the words of a
+ * camelCase name (anywhere as a last resort).
+ */
+const breakable = (name: string) =>
+  name.replace(/([._-])/g, '$1\u200b').replace(/([a-z])([A-Z])/g, '$1\u200b$2');
 const folderOf = (path: string) =>
   path.includes('/') ? path.slice(0, path.lastIndexOf('/') + 1) : '';
 const isLarge = (file: ChangedFile) =>
@@ -422,6 +432,7 @@ function ChangesTree({
       {folder.files.map((checkout) => {
         const file = fromCheckout(checkout);
         const bare = fit.bare.has(`${prefix}${fileKey(file.path)}`);
+        const wraps = fit.wrapped.has(`${prefix}${fileKey(file.path)}`);
         const moved = file.previousPath
           ? file.status === 'C'
             ? copy(`Copied from ${file.previousPath}`, `Skopiowany z ${file.previousPath}`)
@@ -431,7 +442,8 @@ function ChangesTree({
         return [
           <TreeDocumentRow
             key={file.path}
-            name={nameOf(file.path)}
+            name={wraps ? breakable(nameOf(file.path)) : nameOf(file.path)}
+            wrap={wraps}
             glyph={
               file.kind === 'document'
                 ? productIcons.document.item
@@ -450,7 +462,7 @@ function ChangesTree({
             menu={
               <span
                 aria-hidden="true"
-                className="flex shrink-0 items-center gap-2 pe-2 text-body-sm"
+                className="-ms-1 flex shrink-0 items-center gap-2 self-stretch ps-1 pe-2 text-body-sm"
                 data-change-summary=""
               >
                 {!bare && file.additions + file.deletions > 0 ? (
@@ -466,7 +478,7 @@ function ChangesTree({
             <li
               key={`${file.path}:moved`}
               aria-hidden="true"
-              className={cn(treeHintClassName, 'ml-tree-leaf-offset truncate')}
+              className={cn(treeHintClassName, 'ml-tree-leaf-offset [overflow-wrap:anywhere]')}
               title={moved}
             >
               {moved}
@@ -515,7 +527,15 @@ function ChangesTree({
       ) : null}
       <div
         ref={treeRef}
-        className={cn(treePaneBlockClassName, 'empty:hidden')}
+        className={cn(
+          treePaneBlockClassName,
+          'empty:hidden',
+          // The selected row is highlighted across its change summary too, as the commit dialog's
+          // tree highlights its whole row (DS gap: the tree row has no trailing slot).
+          '[&_button[aria-current=true]]:rounded-e-none',
+          '[&_button[aria-current=true]~[data-change-summary]]:rounded-e-control',
+          '[&_button[aria-current=true]~[data-change-summary]]:bg-surface-selected',
+        )}
         role="tree"
         aria-label={copy('Changed files', 'Zmienione pliki')}
         onKeyDown={onKeyDown}
@@ -553,18 +573,49 @@ function ChangesTree({
  * ---------------------------------------------------------------------------------------------- */
 
 function Identity({
+  root,
   commit,
-  host,
+  loading,
   controls,
 }: {
+  readonly root: ChangesRoot;
   readonly commit: CommitFixture | undefined;
-  readonly host: ChangesHost;
+  /** The manifest read is still running: only the facts it brings wait. */
+  readonly loading: boolean;
   readonly controls?: ReactNode;
 }) {
   const copy = useCopy();
   const additions = commit?.files.reduce((sum, file) => sum + file.additions, 0) ?? 0;
   const deletions = commit?.files.reduce((sum, file) => sum + file.deletions, 0) ?? 0;
-  const fixture = commit;
+  const title = commit
+    ? `${commit.stepTitle} · ${copy('attempt', 'próba')} ${commit.attempt}`
+    : root.title;
+  const facts: { key: string; node: ReactNode; className?: string }[] = commit
+    ? [
+        { key: 'files', node: filesWord(copy, commit.files.length) },
+        ...(commit.files.length > 0
+          ? [{ key: 'counts', node: <Counts additions={additions} deletions={deletions} /> }]
+          : []),
+        // The Task only where the host does not name it already (Activity history).
+        ...(root.host === 'activity' && commit.taskTitle
+          ? [{ key: 'task', node: `${copy('Task', 'Zadanie')}: ${commit.taskTitle}` }]
+          : []),
+        ...(commit.workInProgress
+          ? [
+              {
+                key: 'wip',
+                className: 'text-status-attention',
+                node: (
+                  <>
+                    <Icon name="triangle-alert" size="sm" aria-hidden="true" />
+                    {copy('Work in progress, not verified', 'Praca w toku, niezweryfikowana')}
+                  </>
+                ),
+              },
+            ]
+          : []),
+      ]
+    : [];
 
   return (
     <div className="grid min-w-0 gap-1" data-changes-identity="">
@@ -576,41 +627,26 @@ function Identity({
         <span className="flex h-[1lh] shrink-0 items-center text-content-secondary">
           <Icon name={productIcons.commit} size="sm" aria-hidden="true" />
         </span>
-        <span className="min-w-0">
-          {fixture ? `${fixture.stepTitle} · ${copy('attempt', 'próba')} ${fixture.attempt}` : ' '}
-        </span>
+        <span className="min-w-0">{title}</span>
       </Typography>
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1">
-        {fixture ? (
-          <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-body-sm text-content-muted">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-body-sm text-content-muted">
+          <MetaFact last={facts.length === 0 && !loading}>
             <CopyableIdentifier
-              value={fixture.sha}
-              displayValue={fixture.sha.slice(0, 7)}
+              value={commit?.sha ?? root.sha}
+              displayValue={root.sha.slice(0, 7)}
               copyLabel={copy('Copy commit id', 'Kopiuj identyfikator commita')}
               copiedLabel={copy('Commit id copied', 'Skopiowano identyfikator commita')}
               failedLabel={copy('Could not copy', 'Nie udało się skopiować')}
             />
-            <MetaPart>{filesWord(copy, fixture.files.length)}</MetaPart>
-            {fixture.files.length > 0 ? (
-              <MetaPart>
-                <Counts additions={additions} deletions={deletions} />
-              </MetaPart>
-            ) : null}
-            {host === 'history' && fixture.taskTitle ? (
-              <MetaPart>
-                {copy('Task', 'Zadanie')}: {fixture.taskTitle}
-              </MetaPart>
-            ) : null}
-            {fixture.workInProgress ? (
-              <MetaPart className="text-status-attention">
-                <Icon name="triangle-alert" size="sm" aria-hidden="true" />
-                {copy('Work in progress, not verified', 'Praca w toku, niezweryfikowana')}
-              </MetaPart>
-            ) : null}
-          </div>
-        ) : (
-          <Skeleton className="my-1 h-4 w-56" />
-        )}
+          </MetaFact>
+          {loading ? <Skeleton className="h-3 w-40" /> : null}
+          {facts.map((fact, index) => (
+            <MetaFact key={fact.key} last={index === facts.length - 1} className={fact.className}>
+              {fact.node}
+            </MetaFact>
+          ))}
+        </div>
         {controls}
       </div>
     </div>
@@ -618,24 +654,28 @@ function Identity({
 }
 
 /**
- * One fact of the identity's metadata line with the separator before it: a wrap carries the "·"
- * to the next line together with its fact instead of leaving it at the end of the line.
+ * One fact of the identity's metadata line with the separator AFTER it, held to the fact by a
+ * non-breaking space: a wrapped line never starts with "·" (it can only end a line).
  */
-function MetaPart({
+function MetaFact({
   children,
+  last,
   className,
 }: {
   readonly children: ReactNode;
-  readonly className?: string;
+  readonly last: boolean;
+  readonly className?: string | undefined;
 }) {
   return (
-    <span className={cn('inline-flex min-w-0 items-baseline gap-1.5', className)}>
-      <span aria-hidden="true" className="text-content-muted">
-        ·
-      </span>
-      <span className="inline-flex min-w-0 items-center gap-1 [overflow-wrap:anywhere]">
-        {children}
-      </span>
+    <span
+      className={cn('inline-flex min-w-0 items-center gap-1 [overflow-wrap:anywhere]', className)}
+    >
+      {children}
+      {last ? null : (
+        <span aria-hidden="true" className="text-content-muted">
+          {'\u00a0·'}
+        </span>
+      )}
     </span>
   );
 }
@@ -1014,8 +1054,17 @@ function useOpensWide(sha: string, store: ViewerStore): boolean {
   return widened;
 }
 
-/** The file screen's title: the file it shows (the stacked header takes no parameter title). */
+/**
+ * The stacked and pushed headers' titles: the commit ("Changes · 37ca67b") and the file it shows.
+ * DS gap (component map): a screen's header title cannot come from its params, so the mock keeps
+ * the titles of the viewer it shows last.
+ */
 let fileTitle: string | undefined;
+let rootTitle: string | undefined;
+
+export function showChangesTitle(sha: string) {
+  rootTitle = changesTitle(sha);
+}
 
 /** Unified / Split, with Split held back (still focusable) and its reason below 720 px. */
 function ModeControl({
@@ -1091,7 +1140,7 @@ function CommitState({
           title: copy('This commit is not in the repository', 'Tego commita nie ma w repozytorium'),
           description: copy(
             `Commit ${short} is not on any branch of this checkout any more, for example after a rewrite of the branch.`,
-            `Commita ${short} nie ma już w tym checkoutcie, na przykład po przepisaniu gałęzi.`,
+            `Commita ${short} nie ma już w tym repozytorium, na przykład po przepisaniu gałęzi.`,
           ),
           retry: false,
         }
@@ -1155,6 +1204,7 @@ function TreeSkeleton() {
 function ChangesScreen({ data }: SecondaryScreenProps<ChangesData, Record<never, never>>) {
   const copy = useCopy();
   const { sha, host, store } = data;
+  showChangesTitle(sha);
   const nav = useSecondaryStack<ChangesPages>();
   const hosted = useSecondaryDetailHeaderHosted();
   const manifest = useManifest(sha);
@@ -1229,9 +1279,14 @@ function ChangesScreen({ data }: SecondaryScreenProps<ChangesData, Record<never,
     step(event.key === 'ArrowDown' ? 1 : -1);
   };
 
+  // While the manifest loads the controls hold their place, unseen: the header keeps its height.
+  const holding = twoColumns && manifest.isPending;
   const controls =
-    twoColumns && commit && commit.files.length > 0 ? (
-      <div className="flex shrink-0 items-center gap-1">
+    (twoColumns && commit && commit.files.length > 0) || holding ? (
+      <div
+        className={cn('flex shrink-0 items-center gap-1', holding && 'invisible')}
+        {...(holding ? { 'aria-hidden': true, inert: true } : {})}
+      >
         <ModeControl store={store} splitAllowed={splitAllowed} />
         <IconButton
           size="sm"
@@ -1247,7 +1302,14 @@ function ChangesScreen({ data }: SecondaryScreenProps<ChangesData, Record<never,
       </div>
     ) : null;
 
-  const identity = <Identity commit={commit} host={host} controls={controls} />;
+  const identity = (
+    <Identity
+      root={{ sha, host, title: data.title }}
+      commit={commit}
+      loading={manifest.isPending}
+      controls={controls}
+    />
+  );
 
   const body = (() => {
     if (manifest.isError) {
@@ -1366,7 +1428,7 @@ function ChangesScreen({ data }: SecondaryScreenProps<ChangesData, Record<never,
 function ChangesDetailHeader({ data }: SecondaryScreenProps<ChangesData, Record<never, never>>) {
   const manifest = useManifest(data.sha);
 
-  return <Identity commit={manifest.data} host={data.host} />;
+  return <Identity root={data} commit={manifest.data} loading={manifest.isPending} />;
 }
 
 function FileScreen({ data, params }: SecondaryScreenProps<ChangesData, { path: string }>) {
@@ -1477,17 +1539,17 @@ export const changesStack = defineSecondaryStack<ChangesRoot, ChangesData, Chang
   initial: 'changes',
   instanceId: ({ sha }) => `commit:${sha}`,
   tabLabel: ({ sha }) => changesTitle(sha),
-  useData: ({ sha, host }) => {
+  useData: ({ sha, host, title }) => {
     const store = useViewerStore();
 
-    return { status: 'ready', data: { sha, host, store } };
+    return { status: 'ready', data: { sha, host, title, store } };
   },
   screens: {
     changes: {
       get title() {
-        return copyNow('Changes', 'Zmiany');
+        return rootTitle ?? copyNow('Changes', 'Zmiany');
       },
-      breadcrumbLabel: () => copyNow('Changes', 'Zmiany'),
+      breadcrumbLabel: () => rootTitle ?? copyNow('Changes', 'Zmiany'),
       detailHeader: ChangesDetailHeader,
       actions: ({ data }) => [wrapAction(data.store)],
       component: ChangesScreen,

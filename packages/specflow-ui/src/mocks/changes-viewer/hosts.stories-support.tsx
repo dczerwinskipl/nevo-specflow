@@ -39,10 +39,16 @@ import {
 } from '../../features/tasks/execution/agent/agentAttempt.stories-support';
 import { SESSION_ID } from '../../features/tasks/execution/agent/agentStart.stories-support';
 import { WorkflowExecutionFixture } from '../../features/tasks/execution/ProjectWorkflowExecution.stories-support';
-import { changesStack, type ChangesHost } from './ChangesViewer.stories-support';
+import {
+  changesStack,
+  changesTitle,
+  showChangesTitle,
+  type ChangesHost,
+} from './ChangesViewer.stories-support';
 import { commitFixture } from './fixtures.stories-support';
 import {
   MockChangesProvider,
+  copyNow,
   setAutopilot,
   takeAutopilot,
   useCopy,
@@ -66,7 +72,13 @@ function useOpenChanges(placement: CommitEntryPlacement | 'context', open?: Open
   return (sha: string) => {
     const host: ChangesHost =
       placement === 'history' ? 'history' : placement === 'now' ? 'now' : 'session';
-    const root = { sha, host };
+    // The entry point names its attempt: the identity's title before the manifest is read.
+    const attempt = commitFixture(sha);
+    const title = attempt
+      ? `${attempt.stepTitle} · ${copyNow('attempt', 'próba')} ${attempt.attempt}`
+      : changesTitle(sha);
+    const root = { sha, host, title };
+    showChangesTitle(sha);
     if (placement === 'history' && stack) {
       return void stack.navTo(changesStack, root);
     }
@@ -169,14 +181,31 @@ function AutopilotScope({ plan, children }: { plan: Autopilot; children: ReactNo
 const TASK_TITLE = 'Move every service to transactional messaging';
 const SPEC_TITLE = 'Single sign-on';
 
-function finishedSession(title: string): SessionSnapshot {
+/** The attempt the Session ran: the one that made the story's commit (one coherent story). */
+function attemptOf(sha: string) {
+  const commit = commitFixture(sha);
+  const title = commit?.stepTitle ?? 'Implementation';
+
+  return {
+    id: title.toLowerCase(),
+    title,
+    attempt: commit?.attempt ?? 1,
+    onlyRecords:
+      (commit?.files.length ?? 0) > 0 &&
+      commit!.files.every((file) => file.kind === 'specflow-record'),
+  };
+}
+
+function finishedSession(title: string, sha: string): SessionSnapshot {
   const served = normalRunSnapshot();
-  const answer =
-    '**Implemented.** Every service now uses transactional messaging: the legacy outbox is gone ' +
-    'from Identity, ServiceA and ServiceB, with retries configured per service.';
+  const step = attemptOf(sha);
+  const answer = step.onlyRecords
+    ? '**Broken down.** The plan is recorded in the Task; no code or documents changed.'
+    : '**Implemented.** Every service now uses transactional messaging: the legacy outbox is gone ' +
+      'from Identity, ServiceA and ServiceB, with retries configured per service.';
   const brief = [
-    '# Brief: Implementation',
-    `Subject: Task t-02 "${TASK_TITLE}". Attempt 2.`,
+    `# Brief: ${step.title}`,
+    `Subject: Task t-02 "${TASK_TITLE}". Attempt ${step.attempt}.`,
     '',
     'Purpose:',
     '<untrusted source="step.purpose">',
@@ -196,8 +225,8 @@ function finishedSession(title: string): SessionSnapshot {
               origin: {
                 ...entry.origin,
                 specId: SPEC,
-                step: { id: 'implement', title: 'Implementation' },
-                attempt: 2,
+                step: { id: step.id, title: step.title },
+                attempt: step.attempt,
               },
             }
           : entry,
@@ -207,18 +236,18 @@ function finishedSession(title: string): SessionSnapshot {
       title,
       agentAttempt: { attemptId: openAttemptId, open: false, input: 'live', messages: [] },
       agentStep: {
-        stepId: 'implement',
-        stepTitle: 'Implementation',
-        attempt: 2,
+        stepId: step.id,
+        stepTitle: step.title,
+        attempt: step.attempt,
         taskId: TASK,
         taskTitle: TASK_TITLE,
       },
       stepAttempts: [
         {
           attemptId: openAttemptId,
-          stepId: 'implement',
-          stepTitle: 'Implementation',
-          attempt: 2,
+          stepId: step.id,
+          stepTitle: step.title,
+          attempt: step.attempt,
           taskId: TASK,
           finishedTurnId: served.entries.at(-1)!.turnId,
         },
@@ -227,9 +256,10 @@ function finishedSession(title: string): SessionSnapshot {
   };
 }
 
-/** The Task's history: this Session's Implementation 2, committed, handed off to Review. */
+/** The Task's history: this Session's attempt, committed, handed off to Review. */
 function sessionHistory(sha: string) {
   const commit = commitFixture(sha);
+  const step = attemptOf(sha);
   const work = {
     documents: [],
     mixed: [],
@@ -266,9 +296,9 @@ function sessionHistory(sha: string) {
       {
         kind: 'attempt' as const,
         sequence: 2,
-        step: 'implement',
-        stepTitle: 'Implementation',
-        attempt: 2,
+        step: step.id,
+        stepTitle: step.title,
+        attempt: step.attempt,
         startedAt: '2026-12-16T08:00:00Z',
         endedAt: '2026-12-16T09:10:00Z',
         actor: {
@@ -337,8 +367,9 @@ function taskSessions(): SessionListPage {
     title,
     providerId: 'claude',
     providerTitle: 'Claude',
-    modelId: 'claude-opus-5-5',
-    modelTitle: 'Opus 5.5',
+    // The Task's history names the Implementation agent's model (Sonnet 5).
+    modelId: step === 'review' ? 'claude-opus-5-5' : 'claude-sonnet-5',
+    modelTitle: step === 'review' ? 'Opus 5.5' : 'Sonnet 5',
     readiness: 'ready',
     createdAt: at,
     updatedAt: at,
@@ -374,11 +405,74 @@ function taskServices(options: SpecFlowServicesOptions): SpecFlowServicesOptions
   };
 }
 
+/**
+ * The Task page: the committed attempt in Task history is the one its Last hand-off names
+ * (Implementation 2, Done, handed to Review), not an attempt still running.
+ */
+function taskPageServices(options: SpecFlowServicesOptions): SpecFlowServicesOptions {
+  const base = taskServices(options);
+  const api = base.workflowExecutionApi!;
+  type HistoryArgs = Parameters<typeof api.history>;
+
+  const tasks = base.taskApi!;
+  type TaskHistoryArgs = Parameters<NonNullable<typeof tasks.getHistory>>;
+  const readTaskHistory = (...args: TaskHistoryArgs) => tasks.getHistory!(...args);
+
+  return {
+    ...base,
+    taskApi: {
+      ...tasks,
+      getHistory: async (...args: TaskHistoryArgs) => {
+        const page = await readTaskHistory(...args);
+
+        return {
+          ...page,
+          items: page.items.map((entry) =>
+            entry.key.stepId === 'implement' && entry.key.attempt === 2 && !entry.completedAt
+              ? ({
+                  ...entry,
+                  completedAt: '2026-11-14T09:10:00Z',
+                  result: 'Done',
+                  transitionedTo: {
+                    kind: 'step',
+                    step: { ...entry.step, id: 'review', expectedWork: { summary: 'Review' } },
+                  },
+                  actor: { class: 'agent' },
+                } as unknown as typeof entry)
+              : entry,
+          ),
+        };
+      },
+    },
+    workflowExecutionApi: {
+      ...base.workflowExecutionApi!,
+      history: async (...args: HistoryArgs) => {
+        const read = await api.history(...args);
+
+        return {
+          ...read,
+          items: read.items.map((item) =>
+            item.kind === 'attempt' && item.step === 'implement' && item.attempt === 2
+              ? {
+                  ...item,
+                  endedAt: '2026-11-14T09:10:00Z',
+                  outcome: { kind: 'transition', transition: 'done', artifacts: [] },
+                  transitionLabel: 'Done',
+                  transitionTarget: { kind: 'step', step: 'review', stepTitle: 'Review' },
+                }
+              : item,
+          ),
+        };
+      },
+    },
+  };
+}
+
 /** The Session: the real app at `/sessions/:id`, its association, transcript and Task history. */
 function sessionServices(sha: string, title: string) {
   return (options: SpecFlowServicesOptions): SpecFlowServicesOptions => {
     const base = taskServices(options);
-    const transcript = transcriptApi(finishedSession(title));
+    const transcript = transcriptApi(finishedSession(title, sha));
 
     return {
       ...base,
@@ -424,7 +518,7 @@ export interface HostProps {
 
 /** The real Managed Session of the Task's Implementation, with the #418 entry points. */
 export function SessionHost({ locale, sha, autopilot = {}, seed, source }: HostProps) {
-  const [override] = useState(() => sessionServices(sha, copyTitle(locale)));
+  const [override] = useState(() => sessionServices(sha, copyTitle(locale, sha)));
 
   return (
     <MockChangesProvider {...(seed ? { seed } : {})} {...(source ? { source } : {})}>
@@ -444,8 +538,10 @@ export function SessionHost({ locale, sha, autopilot = {}, seed, source }: HostP
   );
 }
 
-function copyTitle(locale: 'en' | 'pl') {
-  return locale === 'pl' ? 'Implementation · próba 2' : 'Implementation · attempt 2';
+function copyTitle(locale: 'en' | 'pl', sha: string) {
+  const step = attemptOf(sha);
+
+  return `${step.title} · ${locale === 'pl' ? 'próba' : 'attempt'} ${step.attempt}`;
 }
 
 /* ------------------------------------------------------------------------------------------------
@@ -461,7 +557,7 @@ export function TaskHost({ locale, autopilot = {}, seed, source }: Omit<HostProp
             <WorkflowExecutionFixture
               scenario="finished-committed"
               locale={locale}
-              overrideServices={taskServices}
+              overrideServices={taskPageServices}
             />
           </div>
         </PreviewScope>

@@ -223,6 +223,19 @@ export function TaskNow({
                     items={results}
                     specId={specId}
                     showSubject={false}
+                    // #418's presentation mock only: the result's commit for its View changes.
+                    commitOf={(item) => {
+                      const attempt = history.data?.items.find(
+                        (entry) =>
+                          entry.kind === 'attempt' &&
+                          entry.step === item.step.id &&
+                          entry.attempt === item.attempt,
+                      );
+                      const commit =
+                        attempt?.kind === 'attempt' ? attempt.agent?.work?.commit : undefined;
+
+                      return commit?.state === 'committed' ? commit.sha : undefined;
+                    }}
                     {...(onOpenFeedback
                       ? {
                           onOpenFeedback: (item) =>

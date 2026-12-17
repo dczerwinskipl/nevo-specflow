@@ -360,8 +360,25 @@ function reviewProjection(): WorkflowActionProjection {
   };
 }
 
+/** When the Task's two Sessions were last active: the Session host's run (December) by default. */
+interface SessionTimes {
+  readonly implementation: string;
+  readonly review: string;
+}
+
+const sessionHostTimes: SessionTimes = {
+  implementation: '2026-12-16T09:10:00Z',
+  review: '2026-12-16T09:20:00Z',
+};
+
+/** The Task page's history ends Implementation 2 on 14 Nov, and Review starts right after. */
+const taskPageTimes: SessionTimes = {
+  implementation: '2026-11-14T09:10:00Z',
+  review: '2026-11-14T09:20:00Z',
+};
+
 /** The Task's Sessions, as the Task page and the Specification's Sessions list them. */
-function taskSessions(): SessionListPage {
+function taskSessions(times: SessionTimes): SessionListPage {
   const item = (sessionId: string, title: string, step: string, at: string): SessionListItem => ({
     sessionId,
     title,
@@ -385,14 +402,17 @@ function taskSessions(): SessionListPage {
 
   return {
     items: [
-      item('s-review-1', 'Review · attempt 1', 'review', '2026-12-16T09:20:00Z'),
-      item(fixtureSessionId, 'Implementation · attempt 2', 'implement', '2026-12-16T09:10:00Z'),
+      item('s-review-1', 'Review · attempt 1', 'review', times.review),
+      item(fixtureSessionId, 'Implementation · attempt 2', 'implement', times.implementation),
     ],
   };
 }
 
 /** The Task page: its Sessions and (no) notes listed instead of the fixture's failed reads. */
-function taskServices(options: SpecFlowServicesOptions): SpecFlowServicesOptions {
+function taskServices(
+  options: SpecFlowServicesOptions,
+  times: SessionTimes = sessionHostTimes,
+): SpecFlowServicesOptions {
   const defaults = createSpecFlowAppServices();
 
   return {
@@ -400,7 +420,7 @@ function taskServices(options: SpecFlowServicesOptions): SpecFlowServicesOptions
     agentNotesApi: options.agentNotesApi ?? createFixtureAgentNotesApi([]),
     sessionAssociationsApi: {
       ...(options.sessionAssociationsApi ?? defaults.sessionAssociationsApi),
-      list: () => Promise.resolve(taskSessions()),
+      list: () => Promise.resolve(taskSessions(times)),
     },
   };
 }
@@ -410,7 +430,7 @@ function taskServices(options: SpecFlowServicesOptions): SpecFlowServicesOptions
  * (Implementation 2, Done, handed to Review), not an attempt still running.
  */
 function taskPageServices(options: SpecFlowServicesOptions): SpecFlowServicesOptions {
-  const base = taskServices(options);
+  const base = taskServices(options, taskPageTimes);
   const api = base.workflowExecutionApi!;
   type HistoryArgs = Parameters<typeof api.history>;
 

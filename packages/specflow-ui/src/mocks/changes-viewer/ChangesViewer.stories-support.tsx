@@ -433,11 +433,12 @@ function ChangesTree({
         const file = fromCheckout(checkout);
         const bare = fit.bare.has(`${prefix}${fileKey(file.path)}`);
         const wraps = fit.wrapped.has(`${prefix}${fileKey(file.path)}`);
-        const moved = file.previousPath
+        const movedLead = file.previousPath
           ? file.status === 'C'
-            ? copy(`Copied from ${file.previousPath}`, `Skopiowany z ${file.previousPath}`)
-            : copy(`Renamed from ${file.previousPath}`, `Poprzednio: ${file.previousPath}`)
+            ? copy('Copied from', 'Skopiowany z')
+            : copy('Renamed from', 'Poprzednio:')
           : undefined;
+        const moved = movedLead ? `${movedLead} ${file.previousPath}` : undefined;
 
         return [
           <TreeDocumentRow
@@ -478,10 +479,10 @@ function ChangesTree({
             <li
               key={`${file.path}:moved`}
               aria-hidden="true"
-              className={cn(treeHintClassName, 'ml-tree-leaf-offset [overflow-wrap:anywhere]')}
+              className={cn(treeHintClassName, 'ml-tree-leaf-offset')}
               title={moved}
             >
-              {moved}
+              {movedLead} <FolderPath path={file.previousPath ?? ''} />
             </li>
           ) : null,
         ];

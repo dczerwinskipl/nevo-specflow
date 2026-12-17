@@ -72,6 +72,13 @@ Implement with Claude Code, review with Antigravity, or combine providers to fit
 
 <p align="center">
   <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/specflow-changes-dark.webp">
+    <img src="./assets/readme/specflow-changes.webp" alt="Changes viewer opened alongside the implementation Session, displaying collapsible file diffs for ExampleApp Program.cs" width="880">
+  </picture>
+</p>
+
+<p align="center">
+  <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/specflow-review-session-dark.webp">
     <img src="./assets/readme/specflow-review-session.webp" alt="Independent review session showing passing dotnet build, dotnet test, and docs check, a recorded note b191de32, and Review Approved" width="880">
   </picture>
@@ -79,18 +86,11 @@ Implement with Claude Code, review with Antigravity, or combine providers to fit
 
 In the review above, the reviewer approved the Task and logged an out-of-scope observation as Note `b191de32`, which surfaces in **Notes** for the owner to resolve or decide.
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/specflow-changes-dark.webp">
-    <img src="./assets/readme/specflow-changes.webp" alt="Changes viewer opened alongside the implementation Session, displaying collapsible file diffs for ExampleApp Program.cs" width="880">
-  </picture>
-</p>
-
 ## Stay in control
 
-When an agent hits an open question or spots an issue outside its Task, it records a **Note** (`issue` or `idea`) instead of expanding scope on its own. Escalated Notes appear under **Needs you** and block Specification completion until the owner decides.
+When an agent hits an open question or spots an issue outside its Task, it records a **Note** (`issue` or `idea`) instead of expanding scope on its own. Escalated Notes appear under **Needs you** and can block workflow gates such as Specification completion until the owner decides.
 
-If an agent run stops or is interrupted, you can stop, take over manually, or resume the attempt, including switching providers where supported, while keeping workflow state intact.
+If an agent run stops or is interrupted, you can stop, take over manually, or resume the attempt or start a new attempt with another supported provider while keeping workflow state intact.
 
 <p align="center">
   <picture>
@@ -146,12 +146,12 @@ Non-trivial changes start as a **Specification** with an archetype (`feature`, `
 
 ### Context management & transparency
 
-Every managed session lets you open **View brief sent** on the generated SpecFlow request to inspect what Nevo delivered to the agent. You can trace the exact context of a specific attempt, see which documents, references, and review feedback the agent received, and investigate context issues without guessing.
+Workflow-generated step requests let you open **View brief sent** to inspect what Nevo delivered to the agent. You can trace the exact context of a specific attempt, see which documents, references, and review feedback the agent received, and investigate context issues without guessing.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/specflow-brief-dark.webp">
-    <img src="./assets/readme/specflow-brief.webp" alt="Managed Session showing the generated SpecFlow request, View brief sent action, and the adjacent What the agent received pane displaying the raw full text sent to the agent" width="920">
+    <img src="./assets/readme/specflow-brief.webp" alt="Managed Session showing the generated SpecFlow request, View brief sent action, and the adjacent What the agent received pane displaying step purpose, agent profile, and handoff from the previous step" width="920">
   </picture>
 </p>
 
@@ -194,7 +194,7 @@ Agents do not share a single chat transcript. Each role produces recorded delive
 Alongside Specification documents, your repository's general documentation lives in one shared knowledge base for both people and agents:
 
 - **Built-in Documentation reader:** browse project docs, headings, and related links, distinguishing current rules from proposals.
-- **Keyword, semantic, and hybrid RAG retrieval:** search by keywords, enable configurable embeddings for semantic retrieval, and fall back cleanly to lexical search when embeddings are not configured.
+- **Hybrid search and retrieval for RAG workflows:** search by keywords, enable configurable embeddings for semantic retrieval, and fall back cleanly to lexical search when embeddings are not configured.
 - **Workspace-aware:** browse and search documentation in any authorized workspace, including uncommitted local changes.
 - **Section-level agent retrieval:** agents query the same documentation index through the CLI to retrieve relevant documents and specific sections without loading entire files.
 

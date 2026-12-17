@@ -35,9 +35,11 @@ export function useProgressiveCount(
     return whenIdle(() => setCount((current) => Math.min(total, Math.max(current, shown) + step)));
   }, [shown, total, step]);
 
+  // Not clamped to `total`: a caller may grow the list in the same update (Jump to file opening
+  // the records), and `shown` clamps to the total of the render that follows.
   const ensure = useCallback(
-    (wanted: number) => setCount((current) => Math.max(current, Math.min(total, wanted))),
-    [total],
+    (wanted: number) => setCount((current) => Math.max(current, wanted)),
+    [],
   );
 
   return [shown, ensure] as const;

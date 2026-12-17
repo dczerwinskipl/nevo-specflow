@@ -13,7 +13,7 @@ read_when:
 summary: >
   The Changes viewer of an agent attempt commit compared with its first parent: where it opens
   (Session root tab "Changes · sha7", pushed over Task and Activity history, replacing the
-  Secondary from Now), the identity and one-row toolbar, the phone controls (files pill and actions
+  Secondary from Now), the pane's one compact toolbar row (narrow panes move actions into ⋯), the phone controls (files pill and actions
   in the header and the floating row), the list of collapsible file diffs with hairline separation,
   Jump to file, the SpecFlow records group, Load diff for large files,
   commit and file states, progressive loading, cache identity, scroll anchoring and wrap rules.
@@ -73,25 +73,38 @@ histories by [Manual workflow execution](workflow-execution.md#the-attempts-chan
 
 ## Identity and toolbar
 
-- **Identity:** the attempt ("Implementation · attempt 2" / "Implementation · próba 2"), the short
-  sha as a copyable identifier (it copies the full sha), "5 files changed" and `+14 −11` in the
-  success and danger tones. A work-in-progress commit adds "Work in progress, not verified" in the
-  attention tone. The counts cover every file of the commit, SpecFlow records included, so the
-  identity, Jump to file and the list always add up.
-- **One toolbar row:** Jump to file, then Split view (only while the viewer is at least 1 100 px
-  wide), Wrap lines, Collapse all / Expand all (one button whose label and icon say what it does)
-  and Full width: the Documents screen's tool buttons (small ghost icon buttons, their words as
-  accessible name and tooltip, a toggle that is on on the selected surface as Contents and Guidance
-  are). The toolbar is 44 px on every pointer; touch targets reach 44 px by the design system's hit
-  area, as in the workspace header.
-- **Inset and rhythm:** the identity, the toolbar, the file headers' chevrons and the SpecFlow
-  records group start on one 16 px inset, the body inset of the sibling screens; the identity has
-  their 16 px above it. The diff itself runs edge to edge.
+In a pane (tablet and desktop alike) the viewer is headed by **one compact toolbar row**, sticky at
+its top, 44 px on every pointer:
+
+- **Left:** the attempt ("Implementation · attempt 2" / "Implementation · próba 2"); it truncates
+  first, with the whole title as its tooltip. A work-in-progress commit adds the attention icon
+  ("Work in progress, not verified" as its tooltip and spoken name); a host that does not name the
+  Task adds "Task: …", muted. Where no tab names the commit (the viewer is pushed onto a Task or
+  Activity history, replaces Now, or is a Session's only root tab, so the screen header reads just
+  "Changes"), the short sha follows the title, muted and monospaced; it truncates and disappears
+  before the title does.
+- **Right:** the **files pill** ("5 files" / "5 plików" with the list icon and a chevron, the same
+  control as on a phone), which opens [Jump to file](#jump-to-file); the commit's `+14 −11` in the
+  success and danger tones; a subtle separator; Split view (only while the viewer is at least
+  1 100 px wide), Wrap lines and Collapse all / Expand all; Full width where the workspace splits;
+  then **⋯**. The counts cover every file of the commit, SpecFlow records included, so the row,
+  Jump to file and the list always add up. The buttons are the Documents screen's tool buttons
+  (small ghost icon buttons, their words as accessible name and tooltip, a toggle that is on on
+  the selected surface); touch targets reach 44 px by the design system's hit area.
+- **⋯** holds **Copy commit id** (the full sha) and is headed by the attempt and the short sha. Under a
+  root-tab strip the row leaves the sha out: the viewer's tab already reads "Changes · 37ca67b".
+- **By the viewer's own width**, never the window's: the diff actions (Split, Wrap, Collapse all)
+  stay in the row while the title keeps at least 120 px beside everything else (from about 470 px
+  of viewer width with Full width shown, about 440 px without it). Below that they move into ⋯ as
+  its first items (Split and Wrap as checked items), and the row never wraps; the pill and the
+  counts always stay.
+- **Inset:** the row, the file headers' chevrons and the SpecFlow records group start on one 16 px
+  inset, the body inset of the sibling screens. The diff itself runs edge to edge.
 - **Separation:** the toolbar is part of the surface, with no border or band of its own. Only once
   content scrolls under it does it become an opaque bar with the scroll edge's shadow below it.
-- **Layout:** in a pane the identity and the actions share the one sticky toolbar row. Only when
-  they do not fit on one line does the identity take a row of its own above the toolbar, and that
-  row scrolls away.
+- **Identity in a row of its own:** on a phone (see [Phone layout](#phone-layout)) and in the
+  commit-level states, the attempt, the short sha as a copyable identifier, "5 files changed" and
+  `+14 −11` form the identity above the list, with no toolbar in it.
 - **Remembered per device:** Split view; Wrap lines separately for wide and narrow layouts (the
   Documents source editor's rule), off on wide and on on narrow by default. When the viewer narrows
   below 1 100 px Split leaves and the diff shows unified; the remembered Split comes back with the
@@ -149,9 +162,9 @@ into the floating navigation.
 
 ## Jump to file
 
-- In a pane, the toolbar's **Jump to file** button: from 640 px with a fine pointer a popover
-  anchored to the button, its list scrolling inside; below 640 px or with a coarse pointer a bottom
-  sheet. On a phone, the **files pill** opens the bottom sheet.
+- The **files pill** opens it. In a pane from 640 px with a fine pointer a popover anchored to the
+  pill's end and kept over the viewer, its list scrolling inside; below 640 px or with a coarse
+  pointer, and on a phone, a bottom sheet. The pill's tooltip names the keyboard moves.
 - The bottom sheet is titled "Changed files" ("Zmienione pliki") with "6 files · +183 −8" ("6
   plików · +183 −8") under the title; rows at 44 px.
 - **Find a file** when the commit has more than 8 files: a case-insensitive substring of the full
@@ -204,13 +217,13 @@ The identity keeps its place in every state.
 **Commit states** replace the list, in one layout (the pane's empty state: icon, title, one line,
 Retry only where it can help). The toolbar is not shown and the identity shows the sha alone.
 
-| State                        | Shows                                                                                                                     |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Manifest loading             | the identity with a skeleton for the counts; the controls with Jump to file disabled; five skeleton file headers          |
-| Commit not in the repository | "This commit is not in the repository", the sha "is not in this checkout any more, for example after a rewrite"; no Retry |
-| Repository unavailable       | "The repository cannot be read right now" and why (Git off, checkout unavailable, Git timed out, other); **Retry**        |
-| Not allowed                  | "You cannot view these changes": viewing repository files needs access to the project's files                             |
-| Empty commit                 | "No files changed": the commit records the step without changing any file                                                 |
+| State                        | Shows                                                                                                                       |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Manifest loading             | the toolbar row (a phone: the identity) with a skeleton for the counts, the files pill disabled; five skeleton file headers |
+| Commit not in the repository | "This commit is not in the repository", the sha "is not in this checkout any more, for example after a rewrite"; no Retry   |
+| Repository unavailable       | "The repository cannot be read right now" and why (Git off, checkout unavailable, Git timed out, other); **Retry**          |
+| Not allowed                  | "You cannot view these changes": viewing repository files needs access to the project's files                               |
+| Empty commit                 | "No files changed": the commit records the step without changing any file                                                   |
 
 **File states** are one muted line in place of the diff:
 

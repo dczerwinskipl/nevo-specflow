@@ -39,7 +39,12 @@ import { useCommitManifest } from './queries';
 import { sourceKey, type ChangesSource } from './source';
 import { CommitState, commitStateOf } from './states/CommitState';
 import { useChangesTabState, type ChangesTabState } from './state/changesTabState';
-import { ChangesHead, ChangesToolbarActions } from './toolbar/ChangesHead';
+import {
+  ChangesHead,
+  ChangesToolbar,
+  ChangesToolbarActions,
+  type ChangesToolbarActionsProps,
+} from './toolbar/ChangesHead';
 import { StackedControls, type ChangesChrome } from './toolbar/stackedChrome';
 import { CHANGES_TOOLBAR_HEIGHT_CLASS, listTop } from './toolbar/toolbarFrame';
 import {
@@ -116,10 +121,13 @@ interface ViewerFrame extends ScrollFrame {
    * list has its sticky toolbar and sticky file headers.
    */
   readonly stacked: ChangesChrome | null;
-  readonly toolbar: Omit<ChangesToolbarParts, 'anyExpanded' | 'onToggleAll'>;
+  readonly toolbar: Omit<ChangesToolbarActionsProps, 'anyExpanded' | 'onToggleAll'>;
+  /** The host's identity of the commit and its sha: the pane's toolbar names them. */
+  readonly identity: ChangesIdentity;
+  readonly sha: string;
+  /** The pane's header names only the screen (no tab names the commit): the toolbar shows the sha. */
+  readonly showSha: boolean;
 }
-
-type ChangesToolbarParts = Parameters<typeof ChangesToolbarActions>[0];
 
 const NOTHING_COVERED = () => 0;
 
@@ -169,6 +177,9 @@ export function ChangesViewer({
     narrow,
     sheet: narrow || coarse,
     stacked,
+    identity,
+    sha: source.sha,
+    showSha: chrome?.headerWithoutCommit ?? false,
     toolbar: {
       splitOffered,
       split: preferences.split,
@@ -196,7 +207,7 @@ export function ChangesViewer({
   if (manifest.isError) {
     content = (
       <>
-        <ChangesHead facts={facts()} width={width} toolbar={false} />
+        <ChangesHead facts={facts()} />
         <CommitState
           kind={commitStateOf(manifest.error)}
           sha={source.sha}
@@ -210,7 +221,7 @@ export function ChangesViewer({
   } else if (manifest.data.files.length === 0) {
     content = (
       <>
-        <ChangesHead facts={facts()} width={width} toolbar={false} />
+        <ChangesHead facts={facts()} />
         <CommitState kind="empty" sha={source.sha} onRetry={() => undefined} />
       </>
     );
@@ -248,33 +259,54 @@ export function ChangesViewer({
 }
 
 /**
- * The viewer's controls where its layout shows them: in a pane one sticky toolbar under the
- * identity; on a phone the files pill and the actions in the screen's header (or, under a tab
- * strip, the row right under it) and in the floating row, and the identity as the list's start.
+ * The viewer's controls where its layout shows them: in a pane one compact sticky toolbar row
+ * (the attempt, the files pill, the counts, the diff actions, ⋯); on a phone the files pill and the
+ * actions in the screen's header (or, under a tab strip, the row right under it) and in the
+ * floating row, and the identity as the list's start.
  */
 function ViewerHead({
   frame,
   facts,
+  totals,
   jump,
   pill,
   actions,
 }: {
   readonly frame: ViewerFrame;
+  /** The identity in a row of its own: a phone's. */
   readonly facts: ReactNode;
+  /** `undefined` while the manifest loads. */
+  readonly totals: CommitChanges['totals'] | undefined;
+  /** The pane's files pill with its picker. */
   readonly jump: ReactNode;
+  /** A phone's files pill. */
   readonly pill: ReactNode;
-  readonly actions: ReactNode;
+  readonly actions: ChangesToolbarActionsProps;
 }) {
   if (frame.stacked) {
     return (
       <>
-        <StackedControls chrome={frame.stacked} pill={pill} actions={actions} />
-        <ChangesHead facts={facts} width={frame.width} toolbar={false} />
+        <StackedControls
+          chrome={frame.stacked}
+          pill={pill}
+          actions={<ChangesToolbarActions {...actions} />}
+        />
+        <ChangesHead facts={facts} />
       </>
     );
   }
 
-  return <ChangesHead facts={facts} width={frame.width} jump={jump} actions={actions} />;
+  return (
+    <ChangesToolbar
+      identity={frame.identity}
+      sha={frame.sha}
+      showSha={frame.showSha}
+      totals={totals}
+      jump={jump}
+      actions={actions}
+      width={frame.width}
+    />
+  );
 }
 
 /** One placeholder of a file header's skeleton, in the viewer's skeleton fill. */
@@ -344,6 +376,7 @@ function LoadingList({ frame, facts }: { readonly frame: ViewerFrame; readonly f
       <ViewerHead
         frame={frame}
         facts={facts}
+        totals={undefined}
         jump={
           <JumpToFile
             files={undefined}
@@ -354,7 +387,7 @@ function LoadingList({ frame, facts }: { readonly frame: ViewerFrame; readonly f
           />
         }
         pill={<FilesPill fileCount={undefined} expanded={false} onOpen={() => undefined} />}
-        actions={<ChangesToolbarActions {...frame.toolbar} anyExpanded onToggleAll={undefined} />}
+        actions={{ ...frame.toolbar, anyExpanded: true, onToggleAll: undefined }}
       />
       <div aria-hidden="true" data-changes-loading="">
         {Array.from({ length: 5 }, (_, index) => (
@@ -645,13 +678,8 @@ function LoadedList({
             onOpen={() => setSheet({ open: true, current: cardAtTop(scrollFrame) })}
           />
         }
-        actions={
-          <ChangesToolbarActions
-            {...frame.toolbar}
-            anyExpanded={anyExpanded}
-            onToggleAll={toggleAll}
-          />
-        }
+        totals={manifest.totals}
+        actions={{ ...frame.toolbar, anyExpanded, onToggleAll: toggleAll }}
       />
       {frame.stacked ? (
         // One sheet for the pill in the header and the one in the floating row.

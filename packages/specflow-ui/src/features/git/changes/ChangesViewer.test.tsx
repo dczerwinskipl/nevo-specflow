@@ -174,7 +174,7 @@ describe('the Changes viewer', () => {
     renderViewer(api);
     await waitFor(() => expect(expandedPaths()).toEqual(['src/f00.ts']));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Jump to file' }));
+    fireEvent.click(screen.getByRole('button', { name: /files, jump to file/ }));
     const picker = within(await screen.findByRole('dialog'));
     fireEvent.change(picker.getByRole('searchbox'), { target: { value: 'f42' } });
     fireEvent.click(picker.getByRole('button', { name: /f42\.ts/ }));
@@ -207,6 +207,8 @@ describe('the Changes viewer', () => {
       floating,
       setHeader: () => undefined,
       setFloating: () => undefined,
+      headerWithoutCommit: false,
+      setHeaderWithoutCommit: () => undefined,
     };
     const api = createFakeCommitChangesApi({
       commits: { [FAKE_SHA]: fakeManifest(manyFiles(51)) },
@@ -263,7 +265,7 @@ describe('the Changes viewer', () => {
     await waitFor(() => expect(expandedPaths()).toHaveLength(3));
     expect(toggle(record.path)).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Jump to file' }));
+    fireEvent.click(screen.getByRole('button', { name: /files, jump to file/ }));
     const picker = within(await screen.findByRole('dialog'));
     fireEvent.click(picker.getByRole('button', { name: /specification\.yaml/ }));
 
@@ -284,6 +286,78 @@ describe('the Changes viewer', () => {
     expect(expandedPaths()).toEqual([]);
     fireEvent.click(screen.getByRole('button', { name: 'Expand all' }));
     expect(expandedPaths()).toHaveLength(2);
+  });
+
+  it('heads a pane with one toolbar row: the attempt, the files pill, the counts and the actions', async () => {
+    const api = createFakeCommitChangesApi({
+      commits: { [FAKE_SHA]: fakeManifest(manyFiles(6)) },
+    });
+    renderViewer(api);
+    await waitFor(() => expect(expandedPaths()).toHaveLength(6));
+
+    const toolbar = screen.getByRole('toolbar', { name: 'Diff actions' });
+    expect(toolbar.dataset.changesActions).toBe('inline');
+    // The identity is part of the row: no row of its own above it, no "6 files changed", no sha.
+    expect(document.querySelectorAll('[data-changes-identity]')).toHaveLength(1);
+    expect(toolbar.querySelector('[data-changes-identity]')).not.toBeNull();
+    expect(within(toolbar).queryByText(/files changed/)).toBeNull();
+    expect(within(toolbar).queryByText(FAKE_SHA.slice(0, 7))).toBeNull();
+    const view = within(toolbar);
+    expect(view.getByRole('button', { name: '6 files, jump to file' }).textContent).toBe('6 files');
+    expect(view.getByRole('img', { name: /12 lines added, 6 removed/ })).toBeTruthy();
+    expect(view.getByRole('button', { name: 'Wrap lines' })).toBeTruthy();
+    expect(view.getByRole('button', { name: 'Collapse all' })).toBeTruthy();
+
+    // The pill opens Jump to file.
+    fireEvent.click(view.getByRole('button', { name: '6 files, jump to file' }));
+    expect(
+      within(await screen.findByRole('dialog')).getAllByRole('button', { name: /f0\d\.ts/ }),
+    ).toHaveLength(6);
+  });
+
+  it('moves the diff actions into ⋯ when its own width is too narrow for them', async () => {
+    // jsdom lays nothing out: only the 16 px paddings, the gaps and the title's 120 px count.
+    viewerWidth = 150;
+    const api = createFakeCommitChangesApi({
+      commits: {
+        [FAKE_SHA]: fakeManifest([fakeChangedFile('src/a.ts'), fakeChangedFile('src/b.ts')]),
+      },
+    });
+    renderViewer(api);
+    await waitFor(() => expect(expandedPaths()).toHaveLength(2));
+
+    const toolbar = screen.getByRole('toolbar', { name: 'Diff actions' });
+    await waitFor(() => expect(toolbar.dataset.changesActions).toBe('menu'));
+    expect(within(toolbar).queryByRole('button', { name: 'Collapse all' })).toBeNull();
+    expect(within(toolbar).getByRole('button', { name: '2 files, jump to file' })).toBeTruthy();
+
+    fireEvent.keyDown(within(toolbar).getByRole('button', { name: 'More actions' }), {
+      key: 'Enter',
+    });
+    const menu = within(await screen.findByRole('menu'));
+    expect(menu.getByRole('menuitemcheckbox', { name: /Wrap lines/ })).toBeTruthy();
+    fireEvent.click(menu.getByRole('menuitem', { name: /Collapse all/ }));
+    expect(expandedPaths()).toEqual([]);
+  });
+
+  it('copies the commit id from ⋯', async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    const api = createFakeCommitChangesApi({
+      commits: { [FAKE_SHA]: fakeManifest([fakeChangedFile('src/a.ts')]) },
+    });
+    renderViewer(api);
+    await waitFor(() => expect(expandedPaths()).toHaveLength(1));
+    const toolbar = screen.getByRole('toolbar', { name: 'Diff actions' });
+
+    fireEvent.keyDown(within(toolbar).getByRole('button', { name: 'More actions' }), {
+      key: 'Enter',
+    });
+    fireEvent.click(
+      within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Copy commit id' }),
+    );
+
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(FAKE_SHA));
   });
 
   it('offers Split view only from 1 100 px of its own width', async () => {

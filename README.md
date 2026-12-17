@@ -73,28 +73,28 @@ Non-trivial changes start as a **Specification** with an archetype (`feature`, `
 
 Each step brief is assembled around three design goals: **completeness** for the task at hand, **relevance** to the current role and scope, and **efficiency** when continuing an existing session.
 
-Rather than forwarding raw chat transcripts, Nevo combines repository instructions, workflow rules, Specification and Task context, prior handoffs, and human decisions into a step brief—and tracks delivery history so continued sessions receive incremental updates instead of repeating unchanged sections. Agents can also search and read additional documentation on demand.
+Rather than forwarding raw chat transcripts, Nevo combines repository instructions, workflow rules, Specification and Task context, prior handoffs, and human decisions into a step brief, tracking delivery history so continued sessions receive incremental updates instead of repeating unchanged sections. Agents can also search and read additional documentation on demand.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/context-assembly-dark.webp">
-    <img src="./assets/readme/context-assembly.webp" alt="Context assembly and delivery diagram showing Instructions and Working knowledge feeding Context assembly, Session state feeding Context delivery, Agent retrieval on demand, and Recorded work feeding back into subsequent work" width="820">
+    <img src="./assets/readme/context-assembly.webp" alt="Context assembly and delivery diagram showing six context sources feeding Context assembly, Session state reading and updating Context delivery, Agent retrieval on demand, and Recorded work feeding back into subsequent work" width="820">
   </picture>
 </p>
 
 ## Agent collaboration
 
-Agents do not share a single chat transcript. They work through structured handoffs and recorded state managed by Nevo SpecFlow, from planning through implementation and review:
+Agents do not share a single chat transcript. Each role produces recorded deliverables and handoffs that Nevo SpecFlow carries into the next step's brief:
 
-- **Solution designer** writes architecture and design decisions → **Nevo-managed context**
-- **Task planner** defines Task scope, dependencies, and context references → **Nevo-managed context**
-- **Implementer** delivers code, tests, and execution results → **Nevo-managed context**
-- **Reviewer** verifies the work and returns findings and feedback → **Nevo-managed context**
+- **Solution designer** writes requirements, architecture, and design decisions, which feed into Task planning.
+- **Task planner** turns that design into scoped Tasks, dependencies, and context references for execution.
+- **Implementer** receives the Task brief, produces code, tests, and commits, and records deliverables and artifact references.
+- **Reviewer** verifies the recorded result and commits, returning approval or feedback that shapes the next implementation brief.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/how-agents-collaborate-dark.webp">
-    <img src="./assets/readme/how-agents-collaborate.webp" alt="Sequence diagram showing Nevo SpecFlow orchestrating step briefs, implementation results, review handoffs, and feedback loops between Claude Code and Antigravity" width="840">
+    <img src="./assets/readme/how-agents-collaborate.webp" alt="Sequence diagram showing Nevo SpecFlow orchestrating step briefs, implementation results, review handoffs, feedback loops, and re-review approval between Claude Code and Antigravity" width="840">
   </picture>
 </p>
 

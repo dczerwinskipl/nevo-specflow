@@ -23,7 +23,7 @@ Manage Specifications, Tasks, documents, agent sessions, decisions, and code cha
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/specflow-hero-dark.webp">
-    <img src="./assets/readme/specflow-hero.webp" alt="Nevo SpecFlow Specification overview for Single sign-on showing Waiting for tasks, items under Needs you, an active agent session, and Repository status" width="960">
+    <img src="./assets/readme/specflow-hero.webp" alt="Nevo SpecFlow product showcase: Single sign-on Specification overview on desktop alongside an active Claude session on mobile" width="960">
   </picture>
 </p>
 

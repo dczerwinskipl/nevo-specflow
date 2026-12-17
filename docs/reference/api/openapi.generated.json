@@ -61688,7 +61688,7 @@
         "tags": [
           "Documents"
         ],
-        "description": "Read the manifest of an agent attempt commit of the Specification under spec.view: every file the commit changes compared with its first parent (the empty tree for a root commit), with its status letter, previous path of a rename or copy, line counts, binary flag, modes, object kind (file, symlink, submodule), binary sizes, symlink targets and submodule ids, and kind (code or SpecFlow record); totals over every file, and an opaque repository identity for client caches. No patch content. sha is the full 40 or 64 character commit id; only a commit an agent attempt of this Specification or one of its Tasks recorded is readable, any other is 404 COMMIT_NOT_FOUND, as is a commit object no longer in the repository. Git off, an unavailable checkout or an unreadable repository is 503 SPEC_SOURCE_UNAVAILABLE. Reads Git; never writes.",
+        "description": "Read the manifest of an agent attempt commit of the Specification under spec.view: every file the commit changes compared with its first parent (the empty tree for a root commit), with its status letter, previous path of a rename or copy, line counts, binary flag, modes, object kind (file, symlink, submodule), binary sizes, symlink targets and submodule ids, and kind (code or SpecFlow record); totals over every file, and an opaque repository identity for client caches. No patch content. sha is the full 40 or 64 character commit id; only a commit an agent attempt of this Specification or one of its Tasks recorded is readable, any other is 404 COMMIT_NOT_FOUND, as is a commit object no longer in the repository. Git off, an unavailable checkout or an unreadable repository is 503 SPEC_SOURCE_UNAVAILABLE, with details.cause: git-off, checkout-unavailable, git-timeout, output-limit, git-output-unexpected, repository-unavailable, git-unavailable or git-failed. Reads Git; never writes.",
         "parameters": [
           {
             "schema": {
@@ -61902,10 +61902,18 @@
                             "type": "object",
                             "properties": {
                               "oldTarget": {
-                                "type": "string"
+                                "type": "string",
+                                "maxLength": 4096
                               },
                               "newTarget": {
-                                "type": "string"
+                                "type": "string",
+                                "maxLength": 4096
+                              },
+                              "truncated": {
+                                "type": "boolean",
+                                "enum": [
+                                  true
+                                ]
                               }
                             },
                             "additionalProperties": false
@@ -62052,7 +62060,7 @@
         "tags": [
           "Documents"
         ],
-        "description": "Read the unified patches (Git's text with its diff --git header, 3 context lines) of 1 to 15 files of an agent attempt commit of the Specification under spec.view, each named by its manifest path and, for a rename or copy, its previous path; answered in the request's order. A POST because a batch of long paths does not fit a URL: it reads Git and never writes. A patch over 256 KiB is too-large (threshold) unless full asks for it; full reads exactly one file, up to the 16 MiB hard cap (too-large, hard). A file the commit does not change is missing. Duplicate paths or full with more than one file are 400 DOCUMENT_OPERATION_INVALID; a body over 128 KiB is 413 DOCUMENT_TOO_LARGE. The commit refusals are those of the changes read (404 COMMIT_NOT_FOUND, 503 SPEC_SOURCE_UNAVAILABLE).",
+        "description": "Read the unified patches (Git's text with its diff --git header, 3 context lines) of 1 to 15 files of an agent attempt commit of the Specification under spec.view, each named by its manifest path and, for a rename or copy, its previous path; answered in the request's order. A POST because a batch of long paths does not fit a URL: it reads Git and never writes. Each file is answered on its own: patch (the text and its size), missing (the commit does not change it), too-large or unavailable. too-large names its limit and limitBytes, a lower bound and never the size (a client says more than limitBytes): a patch over 256 KiB is threshold unless full asks for it; full reads exactly one file, up to the 16 MiB hard cap, and a hard patch is never sent. unavailable is a file whose patch could not be read, with its cause (git-timeout, output-limit, git-output-unexpected, repository-unavailable, git-unavailable, git-failed); the other files of the batch are unaffected and asking again may help. Duplicate paths or full with more than one file are 400 DOCUMENT_OPERATION_INVALID; a body over 1 MiB is 413 DOCUMENT_TOO_LARGE; a body that is not JSON is 415. The commit refusals are those of the changes read: 404 COMMIT_NOT_FOUND, and 503 SPEC_SOURCE_UNAVAILABLE with details.cause (git-off, checkout-unavailable or one of the Git causes above).",
         "requestBody": {
           "required": true,
           "content": {
@@ -62236,6 +62244,33 @@
                               }
                             },
                             "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "required": [
+                              "path",
+                              "state",
+                              "cause"
+                            ],
+                            "properties": {
+                              "path": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 4096
+                              },
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "unavailable"
+                                ]
+                              },
+                              "cause": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 100
+                              }
+                            },
+                            "additionalProperties": false
                           }
                         ]
                       },
@@ -62299,6 +62334,16 @@
           },
           "413": {
             "description": "The request or the addressed content is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported media type.",
             "content": {
               "application/json": {
                 "schema": {

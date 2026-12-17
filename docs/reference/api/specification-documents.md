@@ -93,14 +93,23 @@ headers. See [document read and revision semantics](../../architecture/runtime/d
     name or a short id is a 400). Only a commit that an agent attempt of the Specification or one
     of its Tasks recorded is readable; any other, or a commit object no longer in the repository,
     is `COMMIT_NOT_FOUND` (404). Git off, an unavailable checkout or an unreadable repository is
-    `SPEC_SOURCE_UNAVAILABLE` (503).
-  - Each file answers `patch` (Git's text with its `diff --git` header and its size), `missing`
-    (the commit does not change it) or `too-large`: over 256 KiB (`threshold`) unless `full` asks
-    for it, or over the 16 MiB hard cap of a full read (`hard`, never sent). `full` reads exactly
-    one file. A client asks for a file whose `additions + deletions` exceed 2,000 lines only on an
-    explicit Load diff.
+    `SPEC_SOURCE_UNAVAILABLE` (503) with `details.cause`: `git-off`, `checkout-unavailable`,
+    `git-timeout`, `output-limit`, `git-output-unexpected`, `repository-unavailable`,
+    `git-unavailable` or `git-failed`.
+  - Each file is answered on its own. `patch` carries Git's text with its `diff --git` header and
+    its size; `missing` means the commit does not change the file.
+  - `too-large` names its `limit` and `limitBytes`, never the patch's size: the read stops at the
+    limit, so `limitBytes` is a lower bound and a client says "more than `limitBytes`". The limit
+    is `threshold` for a patch over 256 KiB unless `full` asks for it, or `hard` for a full read
+    over the 16 MiB cap; a `hard` patch is never sent. `full` reads exactly one file. A client asks
+    for a file whose `additions + deletions` exceed 2,000 lines only on an explicit Load diff.
+  - `unavailable` is a file whose patch could not be read, with its `cause` (`git-timeout`,
+    `output-limit`, `git-output-unexpected`, `repository-unavailable`, `git-unavailable` or
+    `git-failed`; a client shows one generic message for a cause it does not know). The other
+    files of the batch are unaffected, and asking again may help.
   - Duplicate paths, or `full` with more than one file, are `DOCUMENT_OPERATION_INVALID` (400); a
-    body over 128 KiB is `DOCUMENT_TOO_LARGE` (413).
+    body over 1 MiB is `DOCUMENT_TOO_LARGE` (413), which fits 15 files with a path and a previous
+    path of 4096 characters each even when every character is a JSON escape.
 
 Task document writes use the Task-scoped `.../documents` and
 `.../document-operations` routes. Saving content and committing it to Git are

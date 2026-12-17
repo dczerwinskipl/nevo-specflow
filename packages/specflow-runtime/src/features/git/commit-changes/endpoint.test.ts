@@ -57,6 +57,7 @@ const patches: CommitPatches = {
     { path: 'src/Program.cs', state: 'patch', patch: 'diff --git a/x b/x\n', bytes: 19 },
     { path: 'big.txt', state: 'too-large', limit: 'threshold', limitBytes: 256 * 1024 },
     { path: 'gone.txt', state: 'missing' },
+    { path: 'slow.bin', state: 'unavailable', cause: 'git-timeout' },
   ],
 };
 
@@ -225,18 +226,35 @@ describe('attempt commit changes routes', () => {
     }
   });
 
-  it('answer a body over 128 KiB with 413 DOCUMENT_TOO_LARGE', async () => {
+  it('accept the largest valid batch written in JSON escapes and answer a body over 1 MiB with 413 DOCUMENT_TOO_LARGE', async () => {
     const source = fakeSource();
     const { app } = listen(source);
+    const escaped = ''.repeat(4096);
+    const largest = JSON.stringify({
+      files: Array.from({ length: 15 }, (_, index) => ({
+        path: `${String(index).padStart(2, '0')}${escaped.slice(2)}`,
+        previousPath: escaped,
+      })),
+    });
+
+    const accepted = await app.inject({
+      method: 'POST',
+      url: patchesUrl(),
+      headers: { 'content-type': 'application/json' },
+      payload: largest,
+    });
+    expect(Buffer.byteLength(largest)).toBeGreaterThan(700 * 1024);
+    expect(accepted.statusCode).toBe(200);
+    expect(source.commitPatches).toHaveBeenCalledTimes(1);
 
     const batch = await app.inject({
       method: 'POST',
       url: patchesUrl(),
-      payload: { files: [{ path: 'x'.repeat(129 * 1024) }] },
+      payload: { files: [{ path: 'x'.repeat(1025 * 1024) }] },
     });
 
     expect(batch.statusCode).toBe(413);
     expect(batch.json()).toMatchObject({ code: 'DOCUMENT_TOO_LARGE' });
-    expect(source.commitPatches).not.toHaveBeenCalled();
+    expect(source.commitPatches).toHaveBeenCalledTimes(1);
   });
 });

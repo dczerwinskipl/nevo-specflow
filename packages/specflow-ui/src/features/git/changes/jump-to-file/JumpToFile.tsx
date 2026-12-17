@@ -10,7 +10,7 @@ import {
   type KeyboardEvent,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { CommitChangedFile } from '@nevo/specflow-contracts/documents';
+import type { CommitChangedFile, CommitChanges } from '@nevo/specflow-contracts/documents';
 import {
   Button,
   Drawer,
@@ -33,19 +33,10 @@ import { folderOf, nameOf, shortenFolder } from '../list/pathShortening';
 /** A commit with more files than this offers a search. */
 const SEARCH_FROM = 8;
 
-export interface JumpToFileProps {
-  /** `undefined` while the manifest loads: the button is disabled. */
-  readonly model: ChangesListModel | undefined;
-  readonly fileCount: number;
-  /** The sheet's heading: the attempt's title. */
-  readonly title: string;
-  /** The file whose card is at the top of the viewer when the picker opens. */
-  readonly currentFile: () => string | undefined;
-  /** A bottom sheet (a viewer under 640 px or a coarse pointer) instead of a popover. */
-  readonly sheet: boolean;
-  /** The viewer's width: the popover's width follows it. */
-  readonly viewerWidth: number;
-  readonly onChoose: (file: CommitChangedFile) => void;
+/** What the picker lists: the list's model and the commit's totals. */
+export interface JumpFiles {
+  readonly model: ChangesListModel;
+  readonly totals: CommitChanges['totals'];
 }
 
 function matches(file: CommitChangedFile, query: string): boolean {
@@ -354,24 +345,135 @@ function JumpList({
 }
 
 /**
- * Jump to file (changes-viewer.md, "Jump to file"): the commit's files grouped by folder, the records last, with a
- * search from nine files on; a popover from 640 px, a bottom sheet below or on a coarse pointer.
- * Choosing a row closes it and hands the file to the viewer.
+ * The changed files as a bottom sheet (changes-viewer.md, "Jump to file"): "Changed files", the
+ * commit's counts, the search and the list. Choosing a row closes it and hands the file over. Its
+ * trigger is the host's: the files pill on a phone, the Jump to file button in a pane.
  */
-export function JumpToFile({
-  model,
-  fileCount,
-  title,
-  currentFile,
-  sheet,
-  viewerWidth,
+export function JumpToFileSheet({
+  files,
+  open,
+  current,
+  onOpenChange,
   onChoose,
-}: JumpToFileProps) {
+}: {
+  readonly files: JumpFiles;
+  readonly open: boolean;
+  /** The file at the top of the viewer when the sheet opened: marked as current. */
+  readonly current: string | undefined;
+  readonly onOpenChange: (open: boolean) => void;
+  readonly onChoose: (file: CommitChangedFile) => void;
+}) {
+  const { t } = useTranslation();
+  const [query, setQuery] = useState('');
+  const sheetRef = useRef<HTMLDivElement | null>(null);
+  const { totals } = files;
+
+  return (
+    <Drawer open={open} onOpenChange={onOpenChange}>
+      <DrawerContent
+        ref={sheetRef}
+        side="bottom"
+        closeLabel={t('git.changes.close')}
+        onOpenAutoFocus={(event) => {
+          // The sheet itself takes focus: no keyboard over the list on a phone.
+          event.preventDefault();
+          sheetRef.current?.focus();
+        }}
+      >
+        <DrawerHeader>
+          <DrawerTitle>{t('git.changes.changedFiles')}</DrawerTitle>
+          <DrawerDescription className="flex flex-wrap items-baseline gap-x-3">
+            <span>{t('git.changes.filesChanged', { count: totals.files })}</span>
+            {totals.additions + totals.deletions > 0 ? (
+              <Counts additions={totals.additions} deletions={totals.deletions} />
+            ) : null}
+          </DrawerDescription>
+        </DrawerHeader>
+        <DrawerBody className="flex min-h-0 flex-col p-0">
+          <JumpList
+            model={files.model}
+            fileCount={totals.files}
+            current={current}
+            query={query}
+            sheet
+            autoFocusSearch={false}
+            onQuery={setQuery}
+            onChoose={(file) => {
+              onOpenChange(false);
+              onChoose(file);
+            }}
+          />
+        </DrawerBody>
+      </DrawerContent>
+    </Drawer>
+  );
+}
+
+/**
+ * The phone's trigger of the changed files (changes-viewer.md, "On a phone"): "6 files" between the
+ * list icon and a chevron, drawn as the Documents switcher is (a small ghost button), in the
+ * stacked header and again in the floating navigation row.
+ */
+export function FilesPill({
+  fileCount,
+  expanded,
+  onOpen,
+}: {
+  /** `undefined` while the manifest loads: the pill is disabled and reads "Files". */
+  readonly fileCount: number | undefined;
+  readonly expanded: boolean;
+  readonly onOpen: () => void;
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      leadingIcon="list"
+      trailingIcon="chevron-down"
+      labelOverflow="truncate"
+      className="min-w-0 max-w-full"
+      disabled={fileCount === undefined}
+      aria-haspopup="dialog"
+      aria-expanded={expanded}
+      aria-label={
+        fileCount === undefined
+          ? t('git.changes.files')
+          : t('git.changes.filesPillLabel', { count: fileCount })
+      }
+      onClick={onOpen}
+      data-changes-files-pill=""
+    >
+      {fileCount === undefined
+        ? t('git.changes.files')
+        : t('git.changes.fileCount', { count: fileCount })}
+    </Button>
+  );
+}
+
+export interface JumpToFileProps {
+  /** `undefined` while the manifest loads: the button is disabled. */
+  readonly files: JumpFiles | undefined;
+  /** The file whose card is at the top of the viewer when the picker opens. */
+  readonly currentFile: () => string | undefined;
+  /** The bottom sheet (a viewer under 640 px or a coarse pointer) instead of a popover. */
+  readonly sheet: boolean;
+  /** The viewer's width: the popover's width follows it. */
+  readonly viewerWidth: number;
+  readonly onChoose: (file: CommitChangedFile) => void;
+}
+
+/**
+ * Jump to file in the viewer's own toolbar, in a pane (changes-viewer.md, "Jump to file"): the
+ * commit's files grouped by folder, the records last, with a search from nine files on; a popover
+ * from 640 px, the bottom sheet below or on a coarse pointer.
+ */
+export function JumpToFile({ files, currentFile, sheet, viewerWidth, onChoose }: JumpToFileProps) {
   const { t } = useTranslation();
   const [open, setOpenState] = useState(false);
   const [query, setQuery] = useState('');
   const [current, setCurrent] = useState<string | undefined>(undefined);
-  const sheetRef = useRef<HTMLDivElement | null>(null);
   const setOpen = (next: boolean) => {
     if (next) {
       setCurrent(currentFile());
@@ -380,12 +482,8 @@ export function JumpToFile({
     setOpenState(next);
   };
 
-  const choose = (file: CommitChangedFile) => {
-    setOpenState(false);
-    onChoose(file);
-  };
-
   const popoverWidth = useMemo(() => Math.max(360, Math.min(720, viewerWidth - 24)), [viewerWidth]);
+  const fileCount = files?.totals.files ?? 0;
 
   const trigger = (
     <Button
@@ -393,9 +491,8 @@ export function JumpToFile({
       size="sm"
       leadingIcon="list"
       trailingIcon="chevron-down"
-      disabled={!model}
+      disabled={!files}
       title={t('git.changes.jumpToFileHint')}
-      className={cn(sheet && 'min-w-0 flex-1 justify-start [&>span:last-child]:ml-auto')}
       onClick={sheet ? () => setOpen(true) : undefined}
       data-changes-jump=""
     >
@@ -403,43 +500,19 @@ export function JumpToFile({
     </Button>
   );
 
-  const list = model ? (
-    <JumpList
-      model={model}
-      fileCount={fileCount}
-      current={current}
-      query={query}
-      sheet={sheet}
-      autoFocusSearch={!sheet}
-      onQuery={setQuery}
-      onChoose={choose}
-    />
-  ) : null;
-
   if (sheet) {
     return (
       <>
         {trigger}
-        <Drawer open={open} onOpenChange={setOpen}>
-          <DrawerContent
-            ref={sheetRef}
-            side="bottom"
-            closeLabel={t('git.changes.close')}
-            onOpenAutoFocus={(event) => {
-              // The sheet itself takes focus: no keyboard over the list on a phone.
-              event.preventDefault();
-              sheetRef.current?.focus();
-            }}
-          >
-            <DrawerHeader>
-              <DrawerTitle className="[overflow-wrap:anywhere]">{title}</DrawerTitle>
-              <DrawerDescription>
-                {t('git.changes.filesChanged', { count: fileCount })}
-              </DrawerDescription>
-            </DrawerHeader>
-            <DrawerBody className="flex min-h-0 flex-col p-0">{list}</DrawerBody>
-          </DrawerContent>
-        </Drawer>
+        {files ? (
+          <JumpToFileSheet
+            files={files}
+            open={open}
+            current={current}
+            onOpenChange={setOpen}
+            onChoose={onChoose}
+          />
+        ) : null}
       </>
     );
   }
@@ -466,7 +539,21 @@ export function JumpToFile({
           }
         }}
       >
-        {list}
+        {files ? (
+          <JumpList
+            model={files.model}
+            fileCount={fileCount}
+            current={current}
+            query={query}
+            sheet={false}
+            autoFocusSearch
+            onQuery={setQuery}
+            onChoose={(file) => {
+              setOpenState(false);
+              onChoose(file);
+            }}
+          />
+        ) : null}
       </PopoverContent>
     </Popover>
   );

@@ -1142,10 +1142,7 @@ function MobileRuntimeSurfaceRegion({
             viewportClassName="mobile-workspace-scroll"
             viewportRef={setScrollElement}
           >
-            {/* `overflow-clip`, not `overflow-hidden` (here and on the sheet below): a hidden box
-                is a scroll container, so a `position: sticky` bar inside the content stuck to it
-                (it never scrolls) instead of to this page scroll, and scrolled away with the page. */}
-            <div className="workspace-stack relative min-h-full min-w-0 overflow-clip">
+            <div className="workspace-stack relative min-h-full min-w-0 overflow-hidden">
               <div
                 className="workspace-stack__layer workspace-stack__layer--current flex min-h-full flex-col"
                 data-workspace-layer={instanceKey}
@@ -1167,7 +1164,7 @@ function MobileRuntimeSurfaceRegion({
                   <div className="mobile-workspace-sheet flex-1">
                     <div
                       className={cn(
-                        'mobile-workspace-surface min-h-full overflow-clip',
+                        'mobile-workspace-surface min-h-full overflow-hidden',
                         surface.stackedSurface === 'plain'
                           ? 'mobile-workspace-surface--plain'
                           : [

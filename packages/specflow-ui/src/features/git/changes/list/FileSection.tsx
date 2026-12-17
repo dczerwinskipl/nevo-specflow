@@ -52,6 +52,7 @@ function FileHeader({
   toggleId,
   expanded,
   narrow,
+  sticky,
   onToggle,
 }: {
   readonly file: CommitChangedFile;
@@ -59,6 +60,7 @@ function FileHeader({
   readonly toggleId: string;
   readonly expanded: boolean;
   readonly narrow: boolean;
+  readonly sticky: boolean;
   readonly onToggle: () => void;
 }) {
   const fitted = useFittedPath(file);
@@ -80,14 +82,15 @@ function FileHeader({
   return (
     <div
       className={cn(
-        'sticky z-[5] flex min-w-0 items-center gap-2 border-y border-border-subtle bg-workspace-material pr-1.5 pl-3',
+        'flex min-w-0 items-center gap-2 border-y border-border-subtle bg-workspace-material pr-1.5 pl-3',
+        sticky && 'sticky z-[5]',
         // The whole row is the focus ring's frame (keyboard focus only), and it shows the
         // selected-row surface for a moment after a jump (Jump to file).
         'has-[[data-changes-file-toggle]:focus-visible]:outline-2 has-[[data-changes-file-toggle]:focus-visible]:-outline-offset-2 has-[[data-changes-file-toggle]:focus-visible]:outline-focus-ring',
         'transition-[background-color] duration-700 data-[jumped]:bg-surface-selected data-[jumped]:duration-0',
         twoLines ? 'h-12' : 'h-10',
       )}
-      style={{ top: CHANGES_FILE_HEADER_TOP }}
+      style={sticky ? { top: CHANGES_FILE_HEADER_TOP } : undefined}
       data-changes-file-header=""
     >
       <h3 className="flex min-w-0 flex-1 self-stretch">
@@ -170,6 +173,12 @@ export interface FileSectionProps {
   readonly loaded: boolean;
   /** The viewer is under 640 px: two-line header, ⋯ only, one line-number column. */
   readonly narrow: boolean;
+  /**
+   * The header sticks under the toolbar while its file is on screen: in a pane, where the viewer
+   * scrolls itself. On a phone it is an ordinary row of the page; the floating navigation row is
+   * the only layer over the list.
+   */
+  readonly stickyHeader: boolean;
   readonly hydration: FileHydration;
   readonly presentation: DiffPresentation;
   readonly onToggle: (file: CommitChangedFile) => void;
@@ -184,7 +193,7 @@ export interface FileSectionProps {
 }
 
 /**
- * One file of the list (changes-viewer.md, "The list of file diffs"): a section named by its path, its sticky header the
+ * One file of the list (changes-viewer.md, "The list of file diffs"): a section named by its path, its header the
  * disclosure, its body (only while expanded) the diff or one line in its place. A collapsed card
  * renders its header alone and never mounts the renderer or reads its patch. Memoised: toggling
  * one file re-renders that section alone.
@@ -194,6 +203,7 @@ export const FileSection = memo(function FileSection({
   expanded,
   loaded,
   narrow,
+  stickyHeader,
   hydration,
   presentation,
   onToggle,
@@ -227,6 +237,7 @@ export const FileSection = memo(function FileSection({
         toggleId={toggleId}
         expanded={expanded}
         narrow={narrow}
+        sticky={stickyHeader}
         onToggle={() => onToggle(file)}
       />
       {expanded && !bodyReady ? <BodyPlaceholder file={file} presentation={presentation} /> : null}

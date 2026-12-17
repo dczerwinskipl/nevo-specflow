@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type ComponentProps,
   type KeyboardEvent,
   type ReactNode,
 } from 'react';
@@ -24,8 +25,9 @@ import {
 import { OperationalGroupHeader } from '../../../shared/operational-list';
 import { IdentityFacts } from './identity/IdentityFacts';
 import type { ChangesIdentity } from './identity/identity';
-import { JumpToFile } from './jump-to-file/JumpToFile';
+import { FilesPill, JumpToFile, JumpToFileSheet, type JumpFiles } from './jump-to-file/JumpToFile';
 import { useScrollAnchoring } from './loading/scrollAnchoring';
+import { SKELETON_BAR } from './loading/skeleton';
 import { useFileHydration } from './loading/useFileHydration';
 import type { DiffPresentation } from './list/FileBody';
 import { FileMenuProvider } from './list/FileMenu';
@@ -38,7 +40,8 @@ import { sourceKey, type ChangesSource } from './source';
 import { CommitState, commitStateOf } from './states/CommitState';
 import { useChangesTabState, type ChangesTabState } from './state/changesTabState';
 import { ChangesHead, ChangesToolbarActions } from './toolbar/ChangesHead';
-import { CHANGES_TOOLBAR_HEIGHT_CLASS, underToolbar } from './toolbar/toolbarFrame';
+import { StackedControls, type ChangesChrome } from './toolbar/stackedChrome';
+import { CHANGES_TOOLBAR_HEIGHT_CLASS, listTop } from './toolbar/toolbarFrame';
 import {
   updateChangesViewerPreferences,
   useChangesViewerPreferences,
@@ -64,6 +67,11 @@ export interface ChangesViewerProps {
    * ⋯ menu, except for a deleted file.
    */
   readonly onOpenCurrentVersion?: ((path: string) => void) | undefined;
+  /**
+   * The screen's header and floating row on a stacked layout (`changesStack`): the files pill and
+   * the diff actions are shown there instead of a toolbar in the list.
+   */
+  readonly chrome?: ChangesChrome | undefined;
 }
 
 const COARSE_POINTER = '(pointer: coarse)';
@@ -88,10 +96,14 @@ function useCoarsePointer(): boolean {
   return useSyncExternalStore(subscribeCoarsePointer, coarsePointer, () => false);
 }
 
-/** The viewer's element and the element that scrolls it (itself, or a stacked layout's page). */
+/**
+ * The viewer's element, the element that scrolls it (itself, or a stacked layout's page) and how
+ * much of the scroller's top the page's floating navigation row covers.
+ */
 interface ScrollFrame {
   readonly viewer: HTMLElement | null;
   readonly scroller: HTMLElement | null;
+  readonly covered: () => number;
 }
 
 interface ViewerFrame extends ScrollFrame {
@@ -99,25 +111,38 @@ interface ViewerFrame extends ScrollFrame {
   readonly viewportLines: number;
   readonly narrow: boolean;
   readonly sheet: boolean;
-  /** The workspace splits: the viewer names the attempt itself and offers Full width. */
-  readonly split: boolean;
+  /**
+   * A stacked layout's header and floating row hold the controls; `null` in a pane, where the
+   * list has its sticky toolbar and sticky file headers.
+   */
+  readonly stacked: ChangesChrome | null;
   readonly toolbar: Omit<ChangesToolbarParts, 'anyExpanded' | 'onToggleAll'>;
 }
 
 type ChangesToolbarParts = Parameters<typeof ChangesToolbarActions>[0];
 
+const NOTHING_COVERED = () => 0;
+
 /**
- * The Changes viewer (docs/product/specflow/ui/changes-viewer.md): the commit's identity, one sticky toolbar and the scrolling
- * list of collapsible file diffs, then the SpecFlow records group. It takes a source and the host's
- * identity of it and reads only the source's manifest and patches; it adapts to its own width.
+ * The Changes viewer (docs/product/specflow/ui/changes-viewer.md): the commit's identity, its
+ * controls and the scrolling list of collapsible file diffs, then the SpecFlow records group. In a
+ * pane the controls are one sticky toolbar; on a phone they are in the screen's header and
+ * floating navigation row. It takes a source and the host's identity of it and reads only the
+ * source's manifest and patches; it adapts to its own width.
  */
-export function ChangesViewer({ source, identity, onOpenCurrentVersion }: ChangesViewerProps) {
+export function ChangesViewer({
+  source,
+  identity,
+  onOpenCurrentVersion,
+  chrome,
+}: ChangesViewerProps) {
   const [viewer, setViewer] = useState<HTMLDivElement | null>(null);
   // A stacked workspace scrolls its whole page (its header collapses into the floating navigation
-  // row): there the viewer is part of that page and its sticky toolbar and headers stick to it.
-  // Elsewhere the viewer fills its pane and scrolls itself.
+  // row): there the viewer is part of that page. Elsewhere it fills its pane and scrolls itself.
   const owner = useAppContentScrollOwner();
   const scroller = owner ? owner.element : viewer;
+  // The floating row renders the chrome's element only where a stacked layout's page scrolls.
+  const stacked = owner && chrome?.floating ? chrome : null;
   const ownSize = useElementSize(viewer);
   const pageSize = useElementSize(owner ? owner.element : null);
   const size = { width: ownSize.width, height: owner ? pageSize.height : ownSize.height };
@@ -138,11 +163,12 @@ export function ChangesViewer({ source, identity, onOpenCurrentVersion }: Change
   const frame: ViewerFrame = {
     viewer,
     scroller,
+    covered: owner ? owner.coveredTop : NOTHING_COVERED,
     width,
     viewportLines: Math.max(1, Math.floor((size.height || 800) / CODE_LINE_HEIGHT)),
     narrow,
     sheet: narrow || coarse,
-    split,
+    stacked,
     toolbar: {
       splitOffered,
       split: preferences.split,
@@ -170,14 +196,7 @@ export function ChangesViewer({ source, identity, onOpenCurrentVersion }: Change
   if (manifest.isError) {
     content = (
       <>
-        <ChangesHead
-          facts={facts()}
-          jump={null}
-          actions={null}
-          sheet={frame.sheet}
-          width={width}
-          toolbar={false}
-        />
+        <ChangesHead facts={facts()} width={width} toolbar={false} />
         <CommitState
           kind={commitStateOf(manifest.error)}
           sha={source.sha}
@@ -187,18 +206,11 @@ export function ChangesViewer({ source, identity, onOpenCurrentVersion }: Change
       </>
     );
   } else if (!manifest.data) {
-    content = <LoadingList frame={frame} facts={facts(undefined, true)} identity={identity} />;
+    content = <LoadingList frame={frame} facts={facts(undefined, true)} />;
   } else if (manifest.data.files.length === 0) {
     content = (
       <>
-        <ChangesHead
-          facts={facts()}
-          jump={null}
-          actions={null}
-          sheet={frame.sheet}
-          width={width}
-          toolbar={false}
-        />
+        <ChangesHead facts={facts()} width={width} toolbar={false} />
         <CommitState kind="empty" sha={source.sha} onRetry={() => undefined} />
       </>
     );
@@ -207,7 +219,6 @@ export function ChangesViewer({ source, identity, onOpenCurrentVersion }: Change
       <LoadedList
         source={source}
         manifest={manifest.data}
-        identity={identity}
         frame={frame}
         facts={facts(manifest.data.totals)}
         mode={splitOffered && preferences.split ? 'split' : 'unified'}
@@ -223,8 +234,8 @@ export function ChangesViewer({ source, identity, onOpenCurrentVersion }: Change
         ref={setViewer}
         className={cn(
           'relative w-full min-w-0',
-          // Its own scroll only where no ancestor owns one: a scroll container here would hold
-          // the sticky toolbar and headers while the page scrolls past them.
+          // Its own scroll only where no ancestor owns one: a stacked layout's page scrolls the
+          // viewer with its header.
           !owner && 'h-full min-h-0 overflow-y-auto',
           CHANGES_TOOLBAR_HEIGHT_CLASS,
         )}
@@ -236,49 +247,118 @@ export function ChangesViewer({ source, identity, onOpenCurrentVersion }: Change
   );
 }
 
-/** The manifest is on its way: the toolbar is real but Jump to file disabled; five card headers. */
-function LoadingList({
+/**
+ * The viewer's controls where its layout shows them: in a pane one sticky toolbar under the
+ * identity; on a phone the files pill and the actions in the screen's header (or, under a tab
+ * strip, the row right under it) and in the floating row, and the identity as the list's start.
+ */
+function ViewerHead({
   frame,
   facts,
-  identity,
+  jump,
+  pill,
+  actions,
 }: {
   readonly frame: ViewerFrame;
   readonly facts: ReactNode;
-  readonly identity: ChangesIdentity;
+  readonly jump: ReactNode;
+  readonly pill: ReactNode;
+  readonly actions: ReactNode;
 }) {
-  const { t } = useTranslation();
+  if (frame.stacked) {
+    return (
+      <>
+        <StackedControls chrome={frame.stacked} pill={pill} actions={actions} />
+        <ChangesHead facts={facts} width={frame.width} toolbar={false} />
+      </>
+    );
+  }
+
+  return <ChangesHead facts={facts} width={frame.width} jump={jump} actions={actions} />;
+}
+
+/** One placeholder of a file header's skeleton, in the viewer's skeleton fill. */
+function HeaderBar({ className, ...props }: ComponentProps<typeof Skeleton>) {
+  return <Skeleton className={cn(SKELETON_BAR, className)} {...props} />;
+}
+
+/**
+ * A file header while the manifest is read: the real header's row (its height, inset and border)
+ * with a placeholder in each of its columns: chevron, status letter, the folder and the name (two
+ * lines under 640 px), the counts, Copy path (from 640 px) and ⋯.
+ */
+function HeaderSkeleton({ index, narrow }: { readonly index: number; readonly narrow: boolean }) {
+  const folder = `${35 + ((index * 23) % 30)}%`;
+  const name = `${18 + ((index * 17) % 20)}%`;
 
   return (
+    <div
+      className={cn(
+        '-mt-px flex min-w-0 items-center gap-2 border-y border-border-subtle bg-workspace-material pr-1.5 pl-3',
+        narrow ? 'h-12' : 'h-10',
+      )}
+    >
+      <span className="flex min-w-0 flex-1 items-center gap-2 px-1">
+        <span className="flex size-4 shrink-0 items-center justify-center">
+          <HeaderBar className="size-3" />
+        </span>
+        <HeaderBar className="h-3 w-[1ch] shrink-0 font-mono text-body-sm" />
+        {narrow ? (
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="flex h-4 items-center">
+              <HeaderBar className="h-2.5" style={{ width: folder }} />
+            </span>
+            <span className="flex h-5 items-center">
+              <HeaderBar className="h-3" style={{ width: name }} />
+            </span>
+          </span>
+        ) : (
+          <span className="flex min-w-0 flex-1 items-center gap-1.5">
+            <HeaderBar className="h-2.5" style={{ width: folder }} />
+            <HeaderBar className="h-3" style={{ width: name }} />
+          </span>
+        )}
+      </span>
+      <HeaderBar className="h-3 w-10 shrink-0" />
+      <span className="flex shrink-0 items-center">
+        {narrow ? null : (
+          <span className="flex size-8 items-center justify-center">
+            <HeaderBar className="size-4" />
+          </span>
+        )}
+        <span className="flex size-8 items-center justify-center">
+          <HeaderBar className="h-1.5 w-4" />
+        </span>
+      </span>
+    </div>
+  );
+}
+
+/**
+ * The manifest is on its way: the controls are real but Jump to file (the files pill) and
+ * Collapse all are disabled; five file headers' skeletons.
+ */
+function LoadingList({ frame, facts }: { readonly frame: ViewerFrame; readonly facts: ReactNode }) {
+  return (
     <>
-      <ChangesHead
+      <ViewerHead
+        frame={frame}
         facts={facts}
-        sheet={frame.sheet}
-        width={frame.width}
         jump={
           <JumpToFile
-            model={undefined}
-            fileCount={0}
-            title={t('git.changes.attemptTitle', {
-              step: identity.step,
-              attempt: identity.attempt,
-            })}
+            files={undefined}
             currentFile={() => undefined}
             sheet={frame.sheet}
             viewerWidth={frame.width}
             onChoose={() => undefined}
           />
         }
+        pill={<FilesPill fileCount={undefined} expanded={false} onOpen={() => undefined} />}
         actions={<ChangesToolbarActions {...frame.toolbar} anyExpanded onToggleAll={undefined} />}
       />
       <div aria-hidden="true" data-changes-loading="">
         {Array.from({ length: 5 }, (_, index) => (
-          <div
-            key={index}
-            className="-mt-px flex h-10 items-center gap-3 border-y border-border-subtle px-4"
-          >
-            <Skeleton className="size-3" />
-            <Skeleton className="h-3" style={{ width: `${30 + ((index * 23) % 35)}%` }} />
-          </div>
+          <HeaderSkeleton key={index} index={index} narrow={frame.narrow} />
         ))}
       </div>
     </>
@@ -304,13 +384,13 @@ function toggled(set: ReadonlySet<string>, paths: readonly string[], on: boolean
   return next;
 }
 
-/** The card whose header is at the top of the list (under the toolbar). */
-function cardAtTop({ viewer, scroller }: ScrollFrame): string | undefined {
+/** The card whose header is at the top of the list (under the toolbar or the floating row). */
+function cardAtTop({ viewer, scroller, covered }: ScrollFrame): string | undefined {
   if (!viewer || !scroller) {
     return undefined;
   }
 
-  const top = underToolbar(viewer, scroller) + 1;
+  const top = listTop(viewer, scroller, covered()) + 1;
   let found: string | undefined;
   for (const card of viewer.querySelectorAll<HTMLElement>('[data-changes-card]')) {
     if (card.getBoundingClientRect().top > top) {
@@ -324,18 +404,20 @@ function cardAtTop({ viewer, scroller }: ScrollFrame): string | undefined {
 }
 
 /**
- * Scrolls a card's header right under the toolbar and gives it focus, with the selected-row
- * surface for a moment (Jump to file, Alt+↓/↑). The focus ring follows keyboard use only
- * (`:focus-visible`).
+ * Scrolls a card's header right under the toolbar (on a phone: under the floating navigation row,
+ * wholly visible) and gives it focus, with the selected-row surface for a moment (Jump to file,
+ * Alt+↓/↑). The focus ring follows keyboard use only (`:focus-visible`).
  */
-function revealCard({ viewer, scroller }: ScrollFrame, path: string) {
+function revealCard({ viewer, scroller, covered }: ScrollFrame, path: string) {
   requestAnimationFrame(() => {
     const card = viewer?.querySelector<HTMLElement>(`[data-changes-card="${CSS.escape(path)}"]`);
     if (!viewer || !scroller || !card) {
       return;
     }
 
-    scroller.scrollTop += card.getBoundingClientRect().top - underToolbar(viewer, scroller) + 1;
+    // One pixel past the line: the card's top border (shared with the card above) goes under it.
+    scroller.scrollTop +=
+      card.getBoundingClientRect().top - listTop(viewer, scroller, covered()) + 1;
     const header = card.querySelector<HTMLElement>('[data-changes-file-header]');
     card.querySelector<HTMLElement>(CHANGES_FILE_TOGGLE_SELECTOR)?.focus({ preventScroll: true });
     header?.setAttribute('data-jumped', '');
@@ -346,7 +428,6 @@ function revealCard({ viewer, scroller }: ScrollFrame, path: string) {
 function LoadedList({
   source,
   manifest,
-  identity,
   frame,
   facts,
   mode,
@@ -355,7 +436,6 @@ function LoadedList({
 }: {
   readonly source: ChangesSource;
   readonly manifest: CommitChanges;
-  readonly identity: ChangesIdentity;
   readonly frame: ViewerFrame;
   readonly facts: ReactNode;
   readonly mode: DiffPresentation['mode'];
@@ -363,8 +443,8 @@ function LoadedList({
   readonly onOpenCurrentVersion?: ((path: string) => void) | undefined;
 }) {
   const { t } = useTranslation();
-  const { viewer, scroller } = frame;
-  const scrollFrame = useMemo(() => ({ viewer, scroller }), [viewer, scroller]);
+  const { viewer, scroller, covered } = frame;
+  const scrollFrame = useMemo(() => ({ viewer, scroller, covered }), [viewer, scroller, covered]);
   const [content, setContent] = useState<HTMLDivElement | null>(null);
   const model: ChangesListModel = useMemo(() => changesListModel(manifest.files), [manifest]);
   const initial = useMemo(() => initialExpanded(model), [model]);
@@ -484,6 +564,16 @@ function LoadedList({
     reveal(file.path, opening ? [...model.code, ...model.records] : files);
   };
 
+  const jumpFiles: JumpFiles = useMemo(
+    () => ({ model, totals: manifest.totals }),
+    [model, manifest.totals],
+  );
+  // The phone's sheet, and the file at the top of the list when it opened (marked as current).
+  const [sheet, setSheet] = useState<{ open: boolean; current: string | undefined }>({
+    open: false,
+    current: undefined,
+  });
+
   const anyExpanded = files.some((file) => expanded.has(file.path));
   const toggleAll = () =>
     setExpanded(
@@ -519,6 +609,7 @@ function LoadedList({
       expanded={expanded.has(file.path)}
       loaded={loaded.has(file.path)}
       narrow={frame.narrow}
+      stickyHeader={!frame.stacked}
       hydration={hydration}
       presentation={presentation}
       onToggle={toggle}
@@ -535,22 +626,23 @@ function LoadedList({
 
   return (
     <div onKeyDown={onKeyDown}>
-      <ChangesHead
+      <ViewerHead
+        frame={frame}
         facts={facts}
-        sheet={frame.sheet}
-        width={frame.width}
         jump={
           <JumpToFile
-            model={model}
-            fileCount={manifest.totals.files}
-            title={t('git.changes.attemptTitle', {
-              step: identity.step,
-              attempt: identity.attempt,
-            })}
+            files={jumpFiles}
             currentFile={() => cardAtTop(scrollFrame)}
             sheet={frame.sheet}
             viewerWidth={frame.width}
             onChoose={choose}
+          />
+        }
+        pill={
+          <FilesPill
+            fileCount={manifest.totals.files}
+            expanded={sheet.open}
+            onOpen={() => setSheet({ open: true, current: cardAtTop(scrollFrame) })}
           />
         }
         actions={
@@ -561,6 +653,16 @@ function LoadedList({
           />
         }
       />
+      {frame.stacked ? (
+        // One sheet for the pill in the header and the one in the floating row.
+        <JumpToFileSheet
+          files={jumpFiles}
+          open={sheet.open}
+          current={sheet.current}
+          onOpenChange={(open) => setSheet((state) => ({ ...state, open }))}
+          onChoose={choose}
+        />
+      ) : null}
       {model.onlyRecords ? (
         <Typography as="p" variant="body-sm" className="px-4 py-2 text-content-muted">
           {t('git.changes.onlyRecords')}

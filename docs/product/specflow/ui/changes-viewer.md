@@ -13,8 +13,9 @@ read_when:
 summary: >
   The Changes viewer of an agent attempt commit compared with its first parent: where it opens
   (Session root tab "Changes · sha7", pushed over Task and Activity history, replacing the
-  Secondary from Now), the identity and one-row toolbar, the list of collapsible file diffs with
-  hairline separation, Jump to file, the SpecFlow records group, Load diff for large files,
+  Secondary from Now), the identity and one-row toolbar, the phone controls (files pill and actions
+  in the header and the floating row), the list of collapsible file diffs with hairline separation,
+  Jump to file, the SpecFlow records group, Load diff for large files,
   commit and file states, progressive loading, cache identity, scroll anchoring and wrap rules.
 related:
   - product.specflow.ui.full-session
@@ -57,8 +58,9 @@ Where each entry point sits is owned by its screen: Session Context's Changes se
 histories by [Manual workflow execution](workflow-execution.md#the-attempts-changes).
 
 - **One tab per commit.** A root tab's identity is the commit (`commit:<sha>`): opening the same
-  commit again activates its tab. The tab reads "Changes · 37ca67b" ("Zmiany · 37ca67b"); a pushed or
-  stacked screen's header reads "Changes" with the Commit icon. The viewer's identity names the
+  commit again activates its tab. The tab reads "Changes · 37ca67b" ("Zmiany · 37ca67b"); a pushed
+  screen's header in a pane reads "Changes" with the Commit icon. On a phone the header holds the
+  viewer's controls instead (see [Phone layout](#phone-layout)). The viewer's identity names the
   attempt in every layout, so the header never repeats it.
 - **Opens wide.** The Secondary takes its widest share when the viewer opens (the dynamic and the
   fixed split alike).
@@ -87,14 +89,31 @@ histories by [Manual workflow execution](workflow-execution.md#the-attempts-chan
   their 16 px above it. The diff itself runs edge to edge.
 - **Separation:** the toolbar is part of the surface, with no border or band of its own. Only once
   content scrolls under it does it become an opaque bar with the scroll edge's shadow below it.
-- **Layout:** in a wide pane the identity and the actions share the one sticky toolbar row. Only
-  when they do not fit on one line does the identity take a row of its own above the toolbar, and
-  that row scrolls away. Where Jump to file is a bottom sheet (below 640 px or a coarse pointer) it
-  is always two rows, and Jump to file fills the toolbar's free width.
+- **Layout:** in a pane the identity and the actions share the one sticky toolbar row. Only when
+  they do not fit on one line does the identity take a row of its own above the toolbar, and that
+  row scrolls away.
 - **Remembered per device:** Split view; Wrap lines separately for wide and narrow layouts (the
   Documents source editor's rule), off on wide and on on narrow by default. When the viewer narrows
   below 1 100 px Split leaves and the diff shows unified; the remembered Split comes back with the
   width.
+
+## Phone layout
+
+On a stacked (phone) layout the viewer has no toolbar of its own. Its controls follow the Documents
+screen's mobile header and floating navigation, with the same components and Glass groups:
+
+- **Before scrolling:** the screen's header shows Back, the files pill ("6 files" / "6 plików",
+  with the list icon and a chevron) and, at the end, Wrap lines and Collapse all / Expand all. The
+  identity follows under the header.
+- **After scrolling:** once the header has scrolled away, the floating navigation row takes its
+  place at the top of the viewport: Back, the files pill and the actions, each in its own Glass
+  group. No space is reserved for it; the content scrolls under it.
+- **Under the Secondary's tab strip** (a Session's Context tab and this one), the header shows the
+  tabs, so the pill and the actions are the list's first row, above the identity, until the
+  floating row takes over.
+- **Files pill** opens Jump to file as a bottom sheet (see [Jump to file](#jump-to-file)). Split
+  view and Full width are not offered.
+- The error and empty states show Back alone in the header.
 
 ## The list of file diffs
 
@@ -103,9 +122,10 @@ first, the folders of a level before its files, by name), then the **SpecFlow re
 Sections are separated by a hairline, never drawn as cards. The viewer has one vertical scroll; each
 diff scrolls sideways on its own with its line numbers pinned. In a pane the viewer scrolls itself;
 on a stacked (phone) layout it is part of the page, which scrolls with the screen's header collapsing
-into the floating navigation, and the toolbar sticks right under that navigation row.
+into the floating navigation.
 
-- **File header** (sticky under the toolbar while its file is on screen; 40 px, 48 px on two
+- **File header** (in a pane, sticky under the toolbar while its file is on screen; on a phone it
+  scrolls with its diff, nothing sticks under the floating row; 40 px, 48 px on two
   lines, the chevron and the status letter centred on both, each in a column of its own, the folder
   and the name starting together after them): the disclosure chevron, the status letter (A, M, D, R, C, T in their tones, the word as
   tooltip and spoken name), the path, trailing `+N −M` (a zero side left out), then the per-file
@@ -127,8 +147,11 @@ into the floating navigation, and the toolbar sticks right under that navigation
 
 ## Jump to file
 
-- From 640 px with a fine pointer a popover anchored to the button, its list scrolling inside;
-  below 640 px or with a coarse pointer a bottom sheet headed by the attempt and "N files changed", rows at 44 px.
+- In a pane, the toolbar's **Jump to file** button: from 640 px with a fine pointer a popover
+  anchored to the button, its list scrolling inside; below 640 px or with a coarse pointer a bottom
+  sheet. On a phone, the **files pill** opens the bottom sheet.
+- The bottom sheet is titled "Changed files" ("Zmienione pliki") with "N files changed" and
+  `+N −M` under the title; rows at 44 px.
 - **Find a file** when the commit has more than 8 files: a case-insensitive substring of the full
   path and of a rename's old path. It is focused on open with a fine pointer only. No match shows
   "No files match “{query}”" with **Clear search**. The counts never change with the search.
@@ -136,7 +159,8 @@ into the floating navigation, and the toolbar sticks right under that navigation
   follow under "SpecFlow records N", listed even while their group is closed. The file at the top of
   the viewer is marked as current.
 - **Choosing a file** closes the picker, opens the records group when needed, expands the file,
-  scrolls its header under the toolbar, reads its patch first and moves focus to the header, which
+  scrolls its header under the toolbar (on a phone, fully visible below the floating row; the last
+  files stop where the page ends), reads its patch first and moves focus to the header, which
   shows the selected-row surface for a moment. Up and Down move through rows, Enter chooses, Esc
   closes and returns focus to the button.
 
@@ -180,7 +204,7 @@ Retry only where it can help). The toolbar is not shown and the identity shows t
 
 | State                        | Shows                                                                                                                     |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Manifest loading             | the identity with a skeleton for the counts; the toolbar with Jump to file disabled; five skeleton file headers           |
+| Manifest loading             | the identity with a skeleton for the counts; the controls with Jump to file disabled; five skeleton file headers          |
 | Commit not in the repository | "This commit is not in the repository", the sha "is not in this checkout any more, for example after a rewrite"; no Retry |
 | Repository unavailable       | "The repository cannot be read right now" and why (Git off, checkout unavailable, Git timed out, other); **Retry**        |
 | Not allowed                  | "You cannot view these changes": viewing repository files needs access to the project's files                             |
@@ -188,17 +212,17 @@ Retry only where it can help). The toolbar is not shown and the identity shows t
 
 **File states** are one muted line in place of the diff:
 
-| State                                        | Shows                                                                             |
-| -------------------------------------------- | --------------------------------------------------------------------------------- |
-| Patch loading                                | skeleton lines at the height the diff is expected to take (at most one viewport)  |
-| Patch failed                                 | "The diff of this file could not be loaded." and **Retry**                        |
-| Patch missing                                | "The diff of this file is not available."                                         |
-| Large, larger than 256 KiB, more than 16 MiB | as in [Large files and Load diff](#large-files-and-load-diff)                     |
-| Binary                                       | "Binary file, no text diff." with the sizes when known ("12 KB → 14 KB")          |
-| Renamed or copied, content the same          | "Renamed from src/Old/Name.cs, no content changes." ("Copied from …")             |
-| Mode only                                    | "Only the file mode changed: 100644 → 100755."                                    |
-| Submodule, symbolic link                     | "Submodule commit changed: a1b2c3d → e4f5a6b.", "Symbolic link target changed: …" |
-| Empty file, no content change                | "Empty file, no content.", "No content changes."                                  |
+| State                                        | Shows                                                                                               |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Patch loading                                | skeleton lines in the gutter band at the height the diff is expected to take (at most one viewport) |
+| Patch failed                                 | "The diff of this file could not be loaded." and **Retry**                                          |
+| Patch missing                                | "The diff of this file is not available."                                                           |
+| Large, larger than 256 KiB, more than 16 MiB | as in [Large files and Load diff](#large-files-and-load-diff)                                       |
+| Binary                                       | "Binary file, no text diff." with the sizes when known ("12 KB → 14 KB")                            |
+| Renamed or copied, content the same          | "Renamed from src/Old/Name.cs, no content changes." ("Copied from …")                               |
+| Mode only                                    | "Only the file mode changed: 100644 → 100755."                                                      |
+| Submodule, symbolic link                     | "Submodule commit changed: a1b2c3d → e4f5a6b.", "Symbolic link target changed: …"                   |
+| Empty file, no content change                | "Empty file, no content.", "No content changes."                                                    |
 
 Files without a text diff (binary, symbolic link, submodule, a rename or a mode change without
 content changes) are answered from the manifest and never read.

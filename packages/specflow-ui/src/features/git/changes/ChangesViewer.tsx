@@ -15,6 +15,7 @@ import {
   AppContent,
   Skeleton,
   Typography,
+  cn,
   useSecondaryPresentation,
   useWorkspaceCapabilities,
   useWorkspaceLayout,
@@ -29,17 +30,14 @@ import type { DiffPresentation } from './list/FileBody';
 import { FileMenuProvider } from './list/FileMenu';
 import { PathFitProvider, usePathFit } from './list/pathFit';
 import { useProgressiveBodies, useProgressiveCount } from './list/progressiveMount';
-import {
-  CHANGES_FILE_TOGGLE_SELECTOR,
-  CHANGES_TOOLBAR_HEIGHT,
-  FileSection,
-} from './list/FileSection';
+import { CHANGES_FILE_TOGGLE_SELECTOR, FileSection } from './list/FileSection';
 import { changesListModel, initialExpanded, type ChangesListModel } from './list/listModel';
 import { useCommitManifest } from './queries';
 import { sourceKey, type ChangesSource } from './source';
 import { CommitState, commitStateOf } from './states/CommitState';
 import { useChangesTabState, type ChangesTabState } from './state/changesTabState';
 import { ChangesHead, ChangesToolbarActions } from './toolbar/ChangesHead';
+import { CHANGES_TOOLBAR_HEIGHT_CLASS, changesToolbarHeight } from './toolbar/toolbarFrame';
 import {
   updateChangesViewerPreferences,
   useChangesViewerPreferences,
@@ -209,7 +207,10 @@ export function ChangesViewer({ source, identity, onOpenCurrentVersion }: Change
     <AppContent className="flex h-full w-full min-w-0 flex-col">
       <div
         ref={setScroller}
-        className="relative h-full min-h-0 w-full min-w-0 overflow-y-auto"
+        className={cn(
+          'relative h-full min-h-0 w-full min-w-0 overflow-y-auto',
+          CHANGES_TOOLBAR_HEIGHT_CLASS,
+        )}
         data-changes-viewer={narrow ? 'narrow' : splitOffered ? 'split-offered' : 'wide'}
       >
         {content}
@@ -256,7 +257,7 @@ function LoadingList({
         {Array.from({ length: 5 }, (_, index) => (
           <div
             key={index}
-            className="-mt-px flex h-10 items-center gap-3 border-y border-border-subtle px-3"
+            className="-mt-px flex h-10 items-center gap-3 border-y border-border-subtle px-4"
           >
             <Skeleton className="size-3" />
             <Skeleton className="h-3" style={{ width: `${30 + ((index * 23) % 35)}%` }} />
@@ -292,7 +293,7 @@ function cardAtTop(scroller: HTMLElement | null): string | undefined {
     return undefined;
   }
 
-  const top = scroller.getBoundingClientRect().top + CHANGES_TOOLBAR_HEIGHT + 1;
+  const top = scroller.getBoundingClientRect().top + changesToolbarHeight(scroller) + 1;
   let found: string | undefined;
   for (const card of scroller.querySelectorAll<HTMLElement>('[data-changes-card]')) {
     if (card.getBoundingClientRect().top > top) {
@@ -320,7 +321,7 @@ function revealCard(scroller: HTMLElement | null, path: string) {
     scroller.scrollTop +=
       card.getBoundingClientRect().top -
       scroller.getBoundingClientRect().top -
-      CHANGES_TOOLBAR_HEIGHT +
+      changesToolbarHeight(scroller) +
       1;
     const header = card.querySelector<HTMLElement>('[data-changes-file-header]');
     card.querySelector<HTMLElement>(CHANGES_FILE_TOGGLE_SELECTOR)?.focus({ preventScroll: true });
@@ -559,7 +560,7 @@ function LoadedList({
               <div className="pt-3" data-changes-records={recordsOpen ? 'open' : 'closed'}>
                 {/* Full width, its chevron and label on the cards' chevron and path columns. */}
                 <OperationalGroupHeader
-                  className="rounded-none pl-1"
+                  className="rounded-none"
                   label={t('git.changes.records')}
                   count={model.records.length}
                   expanded={recordsOpen}

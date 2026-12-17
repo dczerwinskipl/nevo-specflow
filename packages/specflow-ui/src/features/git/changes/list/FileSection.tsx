@@ -5,15 +5,13 @@ import type { CommitChangedFile } from '@nevo/specflow-contracts/documents';
 import { Icon, IconButton, cn } from '@nevo/ui';
 import { copyText } from '../../../../shared/clipboard/copyText';
 import { expectedDiffHeight } from '../loading/skeleton';
+import { CHANGES_TOOLBAR_HEIGHT } from '../toolbar/toolbarFrame';
 import type { FileHydration } from '../loading/useFileHydration';
 import { BodyPlaceholder, FileBody, type DiffPresentation } from './FileBody';
 import { FileMenuButton } from './FileMenu';
 import { Counts, StatusLetter } from './fileParts';
 import { useFittedPath } from './pathFit';
 import { folderOf } from './pathShortening';
-
-/** The sticky toolbar's height: a sticky file header sits right under it. */
-export const CHANGES_TOOLBAR_HEIGHT = 44;
 
 /** A file header's height: one line, or two under 640 px. */
 const HEADER_HEIGHT = 40;
@@ -82,7 +80,7 @@ function FileHeader({
   return (
     <div
       className={cn(
-        'sticky z-[5] flex min-w-0 items-center gap-2 border-y border-border-subtle bg-workspace-material pr-1.5 pl-2',
+        'sticky z-[5] flex min-w-0 items-center gap-2 border-y border-border-subtle bg-workspace-material pr-1.5 pl-3',
         // The whole row is the focus ring's frame (keyboard focus only), and it shows the
         // selected-row surface for a moment after a jump (Jump to file).
         'has-[[data-changes-file-toggle]:focus-visible]:outline-2 has-[[data-changes-file-toggle]:focus-visible]:-outline-offset-2 has-[[data-changes-file-toggle]:focus-visible]:outline-focus-ring',
@@ -103,26 +101,32 @@ function FileHeader({
           className="flex min-w-0 flex-1 items-center gap-2 rounded-control px-1 text-left outline-none hover:bg-surface-hover"
         >
           {twoLines ? (
-            <span className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2">
-              <span />
-              <span
-                aria-hidden="true"
-                className="truncate font-mono text-body-sm leading-4 text-content-muted"
-                data-changes-folder=""
-              >
-                {fitted.folder}
-              </span>
-              <span className="flex items-center gap-2 text-body-sm">
-                {chevron}
-                <StatusLetter status={file.status} />
-              </span>
-              <span className="flex min-w-0 items-center" data-changes-path-box="">
-                {fullFolder}
-                <span className="truncate text-label-md text-content-primary" data-changes-name="">
-                  {fitted.name}
+            <>
+              {/* The chevron on the middle of both lines, as the counts and ⋯ are. */}
+              {chevron}
+              <span className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2">
+                <span />
+                <span
+                  aria-hidden="true"
+                  className="truncate font-mono text-body-sm leading-4 text-content-muted"
+                  data-changes-folder=""
+                >
+                  {fitted.folder}
+                </span>
+                <span className="text-body-sm">
+                  <StatusLetter status={file.status} />
+                </span>
+                <span className="flex min-w-0 items-center" data-changes-path-box="">
+                  {fullFolder}
+                  <span
+                    className="truncate text-label-md text-content-primary"
+                    data-changes-name=""
+                  >
+                    {fitted.name}
+                  </span>
                 </span>
               </span>
-            </span>
+            </>
           ) : (
             <>
               {chevron}

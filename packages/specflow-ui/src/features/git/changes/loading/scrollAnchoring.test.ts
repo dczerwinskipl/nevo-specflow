@@ -111,3 +111,65 @@ describe('ScrollAnchoring', () => {
     expect(scroller.scrollTop).toBe(700);
   });
 });
+
+describe('ScrollAnchoring across the top', () => {
+  /** A card across the viewport's top (900 to 1300) with a body line at the list's top (1000). */
+  function straddling() {
+    const scroller = document.createElement('div');
+    const card = document.createElement('section');
+    const body = document.createElement('div');
+    body.setAttribute('data-changes-body', '');
+    const line = document.createElement('span');
+    body.append(line);
+    card.append(body);
+    scroller.append(card);
+    document.body.append(scroller);
+    let scrollTop = 1000;
+    Object.defineProperty(scroller, 'scrollTop', {
+      get: () => scrollTop,
+      set: (value: number) => {
+        scrollTop = value;
+      },
+    });
+    scroller.getBoundingClientRect = () => ({ top: SCROLLER_TOP, left: 0, width: 400 }) as DOMRect;
+    let lineTop = 1000;
+    line.getBoundingClientRect = () => ({ top: lineTop - scrollTop + SCROLLER_TOP }) as DOMRect;
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+      callback(0);
+
+      return 1;
+    });
+    document.elementsFromPoint = () => [line];
+    const anchoring = new ScrollAnchoring();
+    anchoring.within = '[data-changes-body]';
+    anchoring.connect(scroller);
+    anchoring.watch(card);
+    report?.([sized(card, 900, 400)]);
+    scroller.dispatchEvent(new Event('scroll'));
+
+    return {
+      scroller,
+      card,
+      moveLine: (top: number) => {
+        lineTop = top;
+      },
+    };
+  }
+
+  it('follows the line at the top when its card grows above it', () => {
+    const { scroller, card, moveLine } = straddling();
+
+    moveLine(1200);
+    report?.([sized(card, 900, 600)]);
+
+    expect(scroller.scrollTop).toBe(1200);
+  });
+
+  it('stays when its card grows below the line at the top', () => {
+    const { scroller, card } = straddling();
+
+    report?.([sized(card, 900, 600)]);
+
+    expect(scroller.scrollTop).toBe(1000);
+  });
+});

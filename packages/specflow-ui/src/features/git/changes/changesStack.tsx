@@ -2,7 +2,7 @@ import { WorkspaceHeaderIdentity, defineSecondaryStack } from '@nevo/ui';
 import { translateNow } from '../../../i18n/message';
 import { productIcons } from '../../../shared/product-icons';
 import { ChangesViewer } from './ChangesViewer';
-import { attemptTitle, shortSha, type ChangesIdentity } from './identity/identity';
+import { shortSha, type ChangesIdentity } from './identity/identity';
 import { sourceKey, type ChangesSource } from './source';
 
 /** What a host opens the viewer with: the source, its identity and the host's capabilities. */
@@ -16,8 +16,8 @@ export interface ChangesStackParams {
 /**
  * The viewer as a Secondary stack (contract §3, D4): a Session's root tab per commit (the same
  * commit opened again activates its tab: the instance is the source's key), or pushed onto a
- * history's stack. It opens wide (O2). Its tab reads "Changes · 37ca67b"; the viewer's identity row
- * names the attempt in every layout.
+ * history's stack. It opens wide (O2). Its tab reads "Changes · 37ca67b", a pushed or stacked
+ * header "Changes"; the viewer's identity row names the attempt in every layout, once.
  */
 export const changesStack = defineSecondaryStack<
   ChangesStackParams,
@@ -35,11 +35,13 @@ export const changesStack = defineSecondaryStack<
         return translateNow('git.changes.title');
       },
       opensWide: true,
-      header: ({ data }) => (
+      // Generic on purpose: the viewer's identity row names the attempt in every layout (a root
+      // tab has no header), so the header says only which screen this is.
+      header: () => (
         <WorkspaceHeaderIdentity
           headingLevel={2}
           icon={productIcons.commit}
-          title={attemptTitle(data.identity)}
+          title={translateNow('git.changes.title')}
         />
       ),
       component: ({ data }) => (

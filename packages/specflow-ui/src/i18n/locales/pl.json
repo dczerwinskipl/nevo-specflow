@@ -1640,7 +1640,6 @@
       "placeholders": {
         "sectionTitle": "Planowane obszary",
         "notYetImplemented": "Ten obszar jest zapowiedzią — jego zawartość dodamy później.",
-        "files": "Pliki / zmiany",
         "handovers": "Przekazania",
         "artifacts": "Artefakty",
         "instructions": "Instrukcje",
@@ -3736,7 +3735,6 @@
         "archived": "Specyfikacja zarchiwizowana",
         "commitWorkInProgress": "Praca w toku, niezweryfikowana",
         "commitRecordsOnly": "Tylko rekordy SpecFlow",
-        "viewChanges": "Pokaż zmiany",
         "specification": "Specyfikacja"
       },
       "result": {
@@ -4867,6 +4865,8 @@
     "changes": {
       "title": "Zmiany",
       "tabLabel": "Zmiany · {{sha}}",
+      "viewChanges": "Pokaż zmiany",
+      "sessionUnreadable": "Nie udało się wczytać commitów tej sesji.",
       "attemptTitle": "{{step}} · próba {{attempt}}",
       "toolbar": "Akcje diffu",
       "filesChanged_one": "Zmieniono {{count}} plik",

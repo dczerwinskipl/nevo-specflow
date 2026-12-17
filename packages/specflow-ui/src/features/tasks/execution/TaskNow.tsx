@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Button } from '@nevo/ui';
 import type { TaskResourceFacts } from '@nevo/specflow-contracts/tasks';
+import type { RecentResult } from '@nevo/specflow-contracts/specs/workspace';
 import type { GateStatus, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import { useTaskDocumentOperations } from '../authoring/useTaskDocumentOperations';
 import { RefusalAlert } from '../authoring/RefusalAlert';
@@ -17,6 +18,7 @@ import { useWorkflowHistory } from './agent/useWorkflowHistory';
 import { historyResultsOf } from './now/lastCompleted';
 import { NowLastCompleted } from './now/NowLastCompleted';
 import { NowStaleProvider } from './now/nowStale';
+import { attemptChangesIn, type OpenCommitChanges } from './changes/commitChanges';
 
 /** The Task Now block's heading: a link to the Task's decision lands on it (`#` anchor). */
 export const TASK_NOW_HEADING = 'task-workflow-heading';
@@ -46,6 +48,8 @@ export interface TaskNowProps {
   readonly onOpenFeedback?: (ref: FeedbackRef) => void;
   /** Opens the Specification's Notes page on its open notes (an unmet `notes` gate's fix). */
   readonly onOpenNotes?: () => void;
+  /** Opens a committed attempt's changes ("View changes" of Last completed and the hand-off). */
+  readonly onViewChanges?: OpenCommitChanges;
 }
 
 /** The step id a position stands on or starts next (none once the run ended). */
@@ -88,6 +92,7 @@ export function TaskNow({
   onOpenWorkflow,
   onOpenFeedback,
   onOpenNotes,
+  onViewChanges,
 }: TaskNowProps) {
   const { t } = useTranslation();
   const documents = useTaskDocumentOperations(specId, taskId);
@@ -173,6 +178,7 @@ export function TaskNow({
             dependencies: () => goToHeading('task-dependencies-heading'),
             ...(onOpenHistory ? { attempt: onOpenHistory } : {}),
             ...(onOpenFeedback ? { feedback: onOpenFeedback } : {}),
+            ...(onViewChanges ? { changes: onViewChanges } : {}),
             // The agent's paths are checkout-relative; the Task's documents are its folder's.
             document: (path) => {
               const document = resource.documents.find((item) => path.endsWith(`/${item.path}`));
@@ -223,19 +229,14 @@ export function TaskNow({
                     items={results}
                     specId={specId}
                     showSubject={false}
-                    // #418's presentation mock only: the result's commit for its View changes.
-                    commitOf={(item) => {
-                      const attempt = history.data?.items.find(
-                        (entry) =>
-                          entry.kind === 'attempt' &&
-                          entry.step === item.step.id &&
-                          entry.attempt === item.attempt,
-                      );
-                      const commit =
-                        attempt?.kind === 'attempt' ? attempt.agent?.work?.commit : undefined;
-
-                      return commit?.state === 'committed' ? commit.sha : undefined;
-                    }}
+                    {...(onViewChanges
+                      ? {
+                          // The result's commit, from the Task's history (the full sha).
+                          changesOf: (item: RecentResult) =>
+                            attemptChangesIn(specId, history.data, item.step.id, item.attempt),
+                          onViewChanges,
+                        }
+                      : {})}
                     {...(onOpenFeedback
                       ? {
                           onOpenFeedback: (item) =>

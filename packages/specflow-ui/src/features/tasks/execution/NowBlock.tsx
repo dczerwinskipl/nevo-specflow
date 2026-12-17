@@ -19,7 +19,7 @@ import {
 } from './presentation';
 import { LastHandoff } from './progress/LastHandoff';
 import { StepProgress } from './progress/StepProgress';
-import { handoffView } from './progress/handoffView';
+import { handoffView, type HandoffCommit } from './progress/handoffView';
 import { StartBlockerLines, type NowLinks } from './StartBlockerLines';
 import { useViewer } from './useViewer';
 import { formatRelativeTime, useNow } from '../../../shared/operations/panel/relativeTime';
@@ -183,7 +183,7 @@ export interface NowBlockProps {
    */
   readonly executor?: ReactNode;
   /** What the attempt that handed over committed ("Work committed · 05f9d80"). */
-  readonly handoffCommit?: string;
+  readonly handoffCommit?: HandoffCommit;
   /**
    * The agent's process runs (`useAgentAttemptNow`): the state line leads with the in-progress mark
    * and says so ("Agent working · Review"). A person's own attempt is marked the same way.
@@ -609,6 +609,7 @@ export function NowBlock({
     ) : null;
   // The Overview's wait step leads with its Task progress; "continues by itself" follows it.
   const quietAfterWaiting = position.kind === 'waiting' && waitingShown;
+  const handoffChanges = handoffCommit?.changes;
   const lastHandoff =
     !lastCompleted && showHandoff && handoff && position.kind !== 'terminal'
       ? handoffView(t, handoff, { locale: i18n.language, viewer, titles })
@@ -721,7 +722,15 @@ export function NowBlock({
             outcome={lastHandoff.outcome}
             lines={lastHandoff.lines}
             tone={lastHandoff.tone}
-            {...(handoffCommit ? { commit: handoffCommit } : {})}
+            {...(handoffCommit ? { commit: handoffCommit.line } : {})}
+            {...(handoffChanges && links.changes
+              ? {
+                  onViewChanges: {
+                    sha: handoffChanges.source.sha,
+                    open: () => links.changes?.(handoffChanges),
+                  },
+                }
+              : {})}
             {...(lastHandoff.hasFeedback && links.feedback && handoff
               ? {
                   onOpenFeedback: () =>

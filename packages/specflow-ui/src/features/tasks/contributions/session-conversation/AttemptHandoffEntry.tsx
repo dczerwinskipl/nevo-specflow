@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
+import { useSecondaryNavigation, useWorkspaceCapabilities } from '@nevo/ui';
 import type { SessionStepAttempt } from '@nevo/specflow-contracts/sessions';
 import type { SessionWorkflowNoticeContext } from '../../../sessions';
 import { useAppServices } from '../../../../app/useAppServices';
@@ -8,6 +9,9 @@ import { useAgentTitles } from '../../execution/agent/modelTitles';
 import { workflowHistoryKey } from '../../execution/agent/useAttemptCommit';
 import { useOpenSession } from '../../execution/agent/useOpenSession';
 import { useViewer } from '../../execution/useViewer';
+import { changesStack } from '../../../git';
+import { attemptChangesIn } from '../../execution/changes/commitChanges';
+import { useChangesViewerOffered } from '../../execution/changes/ViewChangesAction';
 import { deriveHandoff, type HandoffHistory } from './handoff/deriveHandoff';
 import { HandoffRecord } from './handoff/HandoffRecord';
 import { useShowStep } from './sessionStepState';
@@ -23,17 +27,17 @@ import { useShowStep } from './sessionStepState';
 export function AttemptHandoffEntry({
   context,
   attempt,
-  onViewChanges,
 }: {
   readonly context: SessionWorkflowNoticeContext;
   readonly attempt: SessionStepAttempt;
-  /** Opens a commit's changes; absent: the commit row only names the commit. */
-  readonly onViewChanges?: ((sha: string) => void) | undefined;
 }) {
   const { t } = useTranslation();
   const { workflowExecutionApi } = useAppServices();
   const openSession = useOpenSession();
   const viewer = useViewer();
+  const navigation = useSecondaryNavigation();
+  const { supportsSplit } = useWorkspaceCapabilities();
+  const changesOffered = useChangesViewerOffered();
   const { sessionId, specId, collection } = context;
   const titles = useAgentTitles(specId);
   const { taskId } = attempt;
@@ -59,6 +63,23 @@ export function AttemptHandoffEntry({
     : history.data
       ? { state: 'read', history: history.data }
       : { state: 'failed' };
+  // View changes (§3.1): the commit's root tab beside the conversation (the same tab again on a
+  // second press); without a split the viewer is pushed over the conversation, Back returns to it.
+  const changes =
+    changesOffered && history.data
+      ? attemptChangesIn(specId, history.data, attempt.stepId, attempt.attempt)
+      : undefined;
+  const onViewChanges = changes
+    ? () => {
+        const params = {
+          ...changes,
+          ...(context.openWorkspaceFile ? { onOpenCurrentVersion: context.openWorkspaceFile } : {}),
+        };
+        void (supportsSplit
+          ? navigation.openTab(changesStack, params)
+          : navigation.open(changesStack, params));
+      }
+    : undefined;
   const model = deriveHandoff(t, {
     attempt,
     sessionId,

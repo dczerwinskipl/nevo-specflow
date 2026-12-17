@@ -5,10 +5,8 @@ import {
   defineSecondaryStack,
   useSecondaryNavigation,
   useSecondaryStack,
-  type SecondaryStackDefinition,
 } from '@nevo/ui';
 import { translateNow } from '../../../../i18n/message';
-import { useChangesEntryPreview } from '../../../../shared/changes-entry';
 import { ContextExecutorSection } from './ContextExecutorSection';
 import { ContextPlannedAreasSection } from './ContextPlannedAreasSection';
 import { ContextNote } from './ContextSectionFrame';
@@ -20,7 +18,12 @@ import {
   ContextRelatedTasksSection,
 } from './ContextTaskSections';
 import { ContextWorkSection } from './ContextWorkSection';
-import { placeholderRootTabs, type PlaceholderRootTab } from './SessionContextPlaceholderTabs';
+import { ContextWorkflowSections } from './ContextWorkflowSections';
+import type {
+  OpenSecondaryStack,
+  SessionWorkflowContext,
+} from '../../extensions/sessionWorkflowNotices';
+import type { PlaceholderRootTab } from './SessionContextPlaceholderTabs';
 import { taskStack, tasksStack } from './SessionTasksInspector';
 import { SessionTelemetrySection } from './SessionTelemetrySection';
 import {
@@ -34,22 +37,12 @@ import type {
   SessionContextViewModel,
 } from './sessionContextTypes';
 
-/** Same shape as `useSecondaryNavigation().open` and the stack-push overload of a flow's own
- * `navTo` — whichever is passed in, it starts the target stack somewhere in the Secondary. */
-type OpenSecondaryStack = <
-  TRoot extends object,
-  TData,
-  TPages extends { [K in keyof TPages]: object },
->(
-  stack: SecondaryStackDefinition<TRoot, TData, TPages>,
-  params: TRoot,
-) => Promise<boolean>;
-
 /**
  * Full Session Context Secondary (full-session.md "Context").
  *
  * Fixed section order, top to bottom: Executor (+ the scope note), Specification (identity row +
- * Documents row), Current execution, Attention, Related Tasks, Work, Planned areas, then Session
+ * Documents row), Current execution, Attention, Related Tasks, Work, the workflow's sections
+ * (Changes, contributed by the workflow's owner), Planned areas, then Session
  * details (telemetry) always last. Each fact-backed section resolves its `ContextFact` through
  * `resolveSection` (`sessionContextAvailability.ts`, §7.6): no association is omitted, loading is
  * label + skeleton rows, data that exists but cannot be read is a warning note, a missing required
@@ -64,6 +57,7 @@ export function SessionContext({
   onOpenDocuments,
   onOpenDocumentation,
   workStack,
+  workflow,
 }: {
   sessionId: string;
   value: SessionContextViewModel;
@@ -101,17 +95,14 @@ export function SessionContext({
    * Work section.
    */
   workStack?: WorkHistoryStack;
+  /**
+   * The workflow step the Session was made for: the sections its owner contributes after Work
+   * (`sessionWorkflowNotices`' `ContextSection`, e.g. Changes). Omitted: none.
+   */
+  workflow?: SessionWorkflowContext;
 }) {
   const { t } = useTranslation();
   const navigation = useSecondaryNavigation();
-  // #418's Changes section while it is a presentation mock: no application provides it.
-  const changesSection = useChangesEntryPreview().sessionContextSection;
-  // A previewed Changes section stands in for the planned "Files / Changes" area.
-  const plannedAreas = changesSection
-    ? (value.plannedAreas ?? placeholderRootTabs.map((tab) => tab.id)).filter(
-        (id) => id !== 'files',
-      )
-    : value.plannedAreas;
 
   /**
    * Opens a Tasks surface (full-session.md "Secondary tabs" — see
@@ -200,8 +191,14 @@ export function SessionContext({
               isSectionPresent('specification', scope) ? undefined : onOpenDocumentation
             }
           />
-          {changesSection?.({ sessionId, open: openStack ?? navigation.openTab })}
-          <ContextPlannedAreasSection only={plannedAreas} onOpen={openPlaceholderTab} />
+          {workflow ? (
+            <ContextWorkflowSections
+              {...workflow}
+              sessionId={sessionId}
+              open={openStack ?? navigation.openTab}
+            />
+          ) : null}
+          <ContextPlannedAreasSection only={value.plannedAreas} onOpen={openPlaceholderTab} />
           <SessionTelemetrySection
             telemetry={value.telemetry}
             runningTurnId={value.runningTurnId}
@@ -263,6 +260,7 @@ function ContextScreen({ source }: { source: SessionContextSource }) {
       onOpenDocuments={source.onOpenDocuments}
       onOpenDocumentation={source.onOpenDocumentation}
       workStack={source.workStack}
+      {...(source.workflow ? { workflow: source.workflow } : {})}
     />
   );
 }

@@ -10,6 +10,7 @@ import {
   type Viewer,
 } from '../presentation';
 import type { HandoffTone } from './handoffMarks';
+import type { CommitChangesTarget } from '../changes/commitChanges';
 
 type Handoff = NonNullable<WorkflowActionProjection['handoff']>;
 
@@ -77,4 +78,26 @@ export function commitLine(
   return [t('workflowExecution.now.handoffCommittedAll'), commit.sha?.slice(0, 7)]
     .filter(Boolean)
     .join(' · ');
+}
+
+/**
+ * The Last hand-off's commit line and, with a committed sha, what its View changes opens (the full
+ * sha from the history's facts, never parsed from the line).
+ */
+export interface HandoffCommit {
+  readonly line: string;
+  readonly changes?: CommitChangesTarget;
+}
+
+/** {@link commitLine} with the commit's Changes viewer target. */
+export function handoffCommitOf(
+  t: TFunction,
+  commit: AttemptCommitView | undefined,
+): HandoffCommit | undefined {
+  const line = commitLine(t, commit);
+  if (!line || commit?.state !== 'committed') {
+    return undefined;
+  }
+
+  return commit.changes ? { line, changes: commit.changes } : { line };
 }

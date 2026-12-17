@@ -20,7 +20,6 @@ import {
 import { useWorkspaceLabels } from '../../../app/navigation/useWorkspaceLabels';
 import { TaskDocumentEditorHost, taskDocumentStack } from '../../documents';
 import { useSpecificationWorkspace } from '../../specs/read-model';
-import { useChangesEntryPreview } from '../../../shared/changes-entry';
 import type { FullTaskData } from '../read-model/model';
 import { useQueryClient } from '@tanstack/react-query';
 import { invalidateAfterTaskDocumentSave } from '../authoring/queries';
@@ -32,6 +31,7 @@ import { TaskAuthoringView } from '../authoring/TaskAuthoringView';
 import { useTaskActions, useTaskDocumentTree } from '../authoring/useTaskAuthoring';
 import { FullTaskView } from './FullTaskView';
 import type { FeedbackRef } from '../execution/feedback/feedbackRef';
+import type { OpenCommitChanges } from '../execution/changes/commitChanges';
 import { productIcons } from '../../../shared/product-icons';
 
 export interface ProjectTaskWorkspaceProps {
@@ -52,6 +52,8 @@ export interface ProjectTaskWorkspaceProps {
   readonly onOpenWorkflow?: () => void;
   /** Opens a hand-off's feedback in the shared Feedback view ("View feedback"). */
   readonly onOpenFeedback: (ref: FeedbackRef) => void;
+  /** Opens a committed attempt's changes from Now ("View changes"): it replaces the Secondary. */
+  readonly onViewChanges?: OpenCommitChanges;
 }
 
 function versionOf(task: FullTaskData | undefined): TaskDetailsVersion | undefined {
@@ -93,6 +95,7 @@ function Workspace({
   onOpenHistory,
   onOpenWorkflow,
   onOpenFeedback,
+  onViewChanges,
 }: ProjectTaskWorkspaceProps) {
   const { t } = useTranslation();
   const navigation = useSecondaryNavigation();
@@ -141,14 +144,12 @@ function Workspace({
     },
   ];
   const current = versionOf(task);
-  // #418's presentation mock only (no application provides it): the Changes viewer opens wide.
-  const previewSplit = useChangesEntryPreview().taskWorkspaceSplit;
 
   return (
     <>
       {/* Fills the width like the Overview: its Main + 320 px column reflow by container width, so
           sizing to content would collapse them beside the history or the Workflow inspector. */}
-      <AppWorkspace split={previewSplit ?? 'primary'} fit="available" labels={workspaceLabels}>
+      <AppWorkspace split="primary" fit="available" labels={workspaceLabels}>
         <AppWorkspace.Primary
           back={back}
           header={
@@ -208,6 +209,7 @@ function Workspace({
                     onOpenHistory={onOpenHistory}
                     {...(onOpenWorkflow ? { onOpenWorkflow } : {})}
                     onOpenFeedback={onOpenFeedback}
+                    {...(onViewChanges ? { onViewChanges } : {})}
                     onReload={() => void reload()}
                   />
                 </FullTaskView>

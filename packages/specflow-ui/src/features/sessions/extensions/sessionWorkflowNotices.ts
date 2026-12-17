@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react';
+import type { SecondaryStackDefinition } from '@nevo/ui';
 import type { SessionStepAttempt } from '@nevo/specflow-contracts/sessions';
 import { defineUiExtensionPoint, type UiContribution } from '../../../app/ui-modules/contracts';
 
@@ -60,6 +61,11 @@ export interface SessionWorkflowNoticeContext {
    * is called. Typing stays possible, and a kept request is still retried. Stable across renders.
    */
   readonly blockComposer: (reason: string) => () => void;
+  /**
+   * Opens a file of the Session's workspace (its current version) in the Session's file viewer:
+   * a tab beside the conversation, a pushed screen without a split. Absent: no such viewer here.
+   */
+  readonly openWorkspaceFile?: (path: string) => void;
 }
 
 /** One ended attempt of the Session, at the end of the Turn that finished it. */
@@ -69,17 +75,49 @@ export interface SessionWorkflowHistoryContext extends SessionWorkflowNoticeCont
 }
 
 /**
+ * Starts a Secondary stack from Session Context: a root tab beside the conversation on a split
+ * layout (`openTab`), a push onto the Context flow without one (that flow's `navTo`).
+ */
+export type OpenSecondaryStack = <
+  TRoot extends object,
+  TData,
+  TPages extends { [K in keyof TPages]: object },
+>(
+  stack: SecondaryStackDefinition<TRoot, TData, TPages>,
+  params: TRoot,
+) => Promise<boolean>;
+
+/** What the Session's Context knows of the workflow step the Session was made for. */
+export interface SessionWorkflowContext {
+  readonly specId: string;
+  readonly collection: 'current' | 'archive';
+  /** The agent step attempts that worked in this Session, oldest first (`session.stepAttempts`). */
+  readonly attempts: readonly SessionStepAttempt[];
+  /** See `SessionWorkflowNoticeContext.openWorkspaceFile`. */
+  readonly openWorkspaceFile?: (path: string) => void;
+}
+
+/** A Context section of the workflow (after Work): what it shows and where its rows open. */
+export interface SessionWorkflowContextSectionProps extends SessionWorkflowContext {
+  readonly sessionId: string;
+  readonly open: OpenSecondaryStack;
+}
+
+/**
  * What the workflow says in a Session made for a workflow step (full-session.md "Composer"):
  * - `Component`, above the Composer: the step's state while the owner can act on it here (or it
  *   settles by itself);
  * - `HistoryEntry`, a flat entry of the transcript at the end of the Turn that finished an attempt
  *   (`attemptId`): what became of that attempt once nothing is left to do here. It shows once that
  *   Turn is in the loaded history, and stays there while the owner writes on below it.
+ * - `ContextSection`, a section of the Session's Context after Work (full-session.md "Context"),
+ *   e.g. the Session's committed attempts.
  * Each renders nothing when it has nothing to say, and leaves no empty band then.
  */
 export interface SessionWorkflowNoticeContribution extends UiContribution {
   readonly Component: ComponentType<SessionWorkflowNoticeContext>;
   readonly HistoryEntry?: ComponentType<SessionWorkflowHistoryContext>;
+  readonly ContextSection?: ComponentType<SessionWorkflowContextSectionProps>;
 }
 
 export const sessionWorkflowNotices = defineUiExtensionPoint<SessionWorkflowNoticeContribution>(

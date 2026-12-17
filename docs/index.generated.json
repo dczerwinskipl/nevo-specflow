@@ -3619,9 +3619,10 @@
       "read_when": [
         "adding more than one independently revisitable root area to a Secondary inspector",
         "adding a draggable splitter or a left/right swap to AppWorkspace",
-        "implementing a screen that needs the auto/manual dynamic split behavior"
+        "implementing a screen that needs the auto/manual dynamic split behavior",
+        "making a Secondary screen open wide or hide Primary (Full width)"
       ],
-      "summary": "Decision-complete contract for Secondary root tabs and the auto/manual dynamic split: owned state, the public API surface built on top of the existing AppWorkspace/Secondary composition, the auto/manual transition table, explicit non-goals, and the accessible splitter contract. Implemented in Nevo UI; Full Session is the first consumer.",
+      "summary": "Decision-complete contract for Secondary root tabs and the auto/manual dynamic split: owned state, the public API surface built on top of the existing AppWorkspace/Secondary composition, the auto/manual transition table, a Secondary screen's presentation requests (open wide, Primary hidden), explicit non-goals, and the accessible splitter contract. Implemented in Nevo UI; Full Session is the first consumer.",
       "related": [
         "design-system.implementation.react.secondary-navigation",
         "design-system.implementation.react.item-tabs",

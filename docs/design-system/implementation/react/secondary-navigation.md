@@ -176,6 +176,13 @@ strip), Back and Close are provided by the workspace header. With the root-tab s
 desktop/split, see "Root tabs and local navigation" below. Default Secondary is not part of the
 runtime page stack.
 
+A screen that needs more room asks the workspace instead of sizing itself: `opensWide: true` on its
+screen definition opens it at the widest split, and `useSecondaryPresentation({ primaryHidden })`
+behind a pressed Full width toggle hides Primary while the screen is shown. Both end with the
+screen (tab switch, Back, Close, scope change), so the screen never restores anything itself. See
+[Workspace dynamic split, "Screen presentation requests"](workspace-dynamic-split.md#44-screen-presentation-requests-open-wide-and-primary-hidden).
+Do not reach for the splitter or hide workspace regions with CSS from a screen.
+
 ### Root tabs and local navigation (split layout)
 
 The split Secondary's tabs are IDE-style **editor tabs** on a constant 36 px rail, and local depth is a
@@ -370,6 +377,8 @@ Task → Changes → File across independent modules, scoped invalidation, refre
 without remounts, unavailable nested events/root entities and mobile Back.
 `SecondaryHeaderActionsExample.stories.tsx` verifies declarative Save/Refresh/Open full view
 actions on desktop and collapsed mobile headers.
+`AppWorkspaceSecondaryPresentation.contract.stories.tsx` verifies a screen that opens wide and
+hides Primary (Full width) on the dynamic and the fixed split.
 `WorkspaceContext.contract.stories.tsx` covers a shared header/body data source,
 retention of a hidden editable draft during temporary failures, and its disposal on revoked access. The CRM example provides an independent
 consumer. Keep every legacy runtime-node navigation API removed from code, tests and exports.

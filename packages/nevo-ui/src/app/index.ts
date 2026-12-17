@@ -58,6 +58,10 @@ export * from './floating';
 export { useWorkspaceCapabilities } from './workspace/useWorkspaceCapabilities';
 export { useWorkspaceLayout, type WorkspaceLayout } from './workspace/useWorkspaceLayout';
 export { useSecondaryDetailHeaderHosted } from './workspace/secondaryDetailHeaderHost';
+export {
+  useSecondaryPresentation,
+  type SecondaryPresentationRequest,
+} from './workspace/secondaryPresentation';
 export type {
   AppContentContainerSize,
   AppWorkspaceBack,

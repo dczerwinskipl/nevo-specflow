@@ -274,8 +274,8 @@ closed records group, large files before Load diff and files without a text diff
   comes within one viewport above or below it and unmounted again once it is more than three
   viewports away (a starting value), so a long read keeps a bounded number of diffs rendered. An
   unmounted diff leaves a placeholder at the height it took, so nothing on the page moves; its patch
-  stays cached and is never read again for it, and a diff rendered again gets back its sideways
-  scroll. A diff that holds the focus or a part of the selection stays rendered. File headers are
+  stays cached and is never read again for it, and a diff rendered again in the same layout (mode,
+  Wrap, width) gets back its sideways scroll. A diff that holds the focus or a part of the selection stays rendered. File headers are
   never unmounted, so keyboard and screen-reader navigation reaches every file; find in page finds
   only the rendered diffs. A rendered diff off screen is skipped by the browser at its measured
   height.

@@ -100,7 +100,7 @@ describe('RendererWindow', () => {
     expect(changes).toEqual([true, false]);
   });
 
-  it('gives a far diff the height of its layout and its scroll positions back once', () => {
+  it('gives a far diff the height it rendered at and its scroll positions in the same layout back once', () => {
     const renderers = new RendererWindow();
     expect(renderers.heightOf('a.ts', 'unified:false:false')).toBeUndefined();
 
@@ -125,14 +125,35 @@ describe('RendererWindow', () => {
       [{ target: element, borderBoxSize: [{ blockSize: 432 }] } as unknown as ResizeObserverEntry],
       {} as ResizeObserver,
     );
-    stop();
     expect(renderers.heightOf('a.ts', 'unified:false:false')).toBe(432);
+
+    // Remounted, but its contents still skipped by the browser: the size it was given is not its own.
+    const contents = document.createElement('div');
+    let skipped = true;
+    contents.checkVisibility = () => !skipped;
+    element.prepend(contents);
+    report(
+      [{ target: element, borderBoxSize: [{ blockSize: 300 }] } as unknown as ResizeObserverEntry],
+      {} as ResizeObserver,
+    );
+    expect(renderers.heightOf('a.ts', 'unified:false:false')).toBe(432);
+    skipped = false;
+    report(
+      [{ target: element, borderBoxSize: [{ blockSize: 440 }] } as unknown as ResizeObserverEntry],
+      {} as ResizeObserver,
+    );
+    stop();
+    expect(renderers.heightOf('a.ts', 'unified:false:false')).toBe(440);
     expect(renderers.heightOf('a.ts', 'split:false:false')).toBeUndefined();
 
-    renderers.keepScroll('a.ts', [0, 0]);
-    expect(renderers.takeScroll('a.ts')).toBeUndefined();
-    renderers.keepScroll('a.ts', [120, 40]);
-    expect(renderers.takeScroll('a.ts')).toEqual([120, 40]);
-    expect(renderers.takeScroll('a.ts')).toBeUndefined();
+    renderers.keepScroll('a.ts', 'unified:false:false', [0, 0]);
+    expect(renderers.takeScroll('a.ts', 'unified:false:false')).toBeUndefined();
+    renderers.keepScroll('a.ts', 'unified:false:false', [120, 40]);
+    expect(renderers.takeScroll('a.ts', 'unified:false:false')).toEqual([120, 40]);
+    expect(renderers.takeScroll('a.ts', 'unified:false:false')).toBeUndefined();
+    // Another layout lays the lines out differently: it starts at the left.
+    renderers.keepScroll('a.ts', 'unified:false:false', [120, 40]);
+    expect(renderers.takeScroll('a.ts', 'unified:true:false')).toBeUndefined();
+    expect(renderers.takeScroll('a.ts', 'unified:false:false')).toBeUndefined();
   });
 });

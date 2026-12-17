@@ -198,8 +198,8 @@ export function FileBody({
   const memory: DiffMemory = useMemo(
     () => ({
       measure: (root) => rendererWindow.measure(root, file.path, layout),
-      takeScroll: () => rendererWindow.takeScroll(file.path),
-      keepScroll: (lefts) => rendererWindow.keepScroll(file.path, lefts),
+      takeScroll: () => rendererWindow.takeScroll(file.path, layout),
+      keepScroll: (lefts) => rendererWindow.keepScroll(file.path, layout, lefts),
     }),
     [rendererWindow, file.path, layout],
   );
@@ -282,7 +282,10 @@ export function FileBody({
         wrap={presentation.wrap}
         narrow={narrow}
         label={t('git.changes.diffOf', { path: file.path })}
-        estimatedHeight={expectedDiffHeight(file, presentation.mode, presentation.lineHeight)}
+        estimatedHeight={
+          rendererWindow.heightOf(file.path, layout) ??
+          expectedDiffHeight(file, presentation.mode, presentation.lineHeight)
+        }
         memory={memory}
       />
     );

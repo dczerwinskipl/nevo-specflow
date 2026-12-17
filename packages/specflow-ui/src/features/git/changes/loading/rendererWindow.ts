@@ -36,7 +36,10 @@ interface Height {
  *   (checked again on each notice of either observer).
  * - One `ResizeObserver` records each rendered diff's height per layout: a far card keeps that
  *   height, so unmounting its diff moves nothing on the page. A height from another layout (Wrap
- *   or Split changed) is not used: the card falls back to its expected height.
+ *   or Split changed) is not used: the card falls back to its expected height. A size taken while
+ *   the browser still skips the diff's contents (`content-visibility: auto`, the size it was given,
+ *   not its own) is not recorded.
+ * - A diff's horizontal scroll is given back only in the layout it was taken in.
  *
  * The patch of a far card stays in its query (its card's body is still mounted); unmounting never
  * reads it again.
@@ -50,7 +53,7 @@ export class RendererWindow {
   private readonly rendered = new Set<Element>();
   private readonly measured = new Map<Element, { path: string; layout: string }>();
   private readonly heights = new Map<string, Height>();
-  private readonly scrolls = new Map<string, readonly number[]>();
+  private readonly scrolls = new Map<string, { layout: string; lefts: readonly number[] }>();
 
   /** Observes within `root`, replacing an earlier root. */
   connect(root: Element): void {
@@ -104,7 +107,7 @@ export class RendererWindow {
       for (const entry of entries) {
         const owner = this.measured.get(entry.target);
         const height = entry.borderBoxSize[0]?.blockSize ?? entry.contentRect.height;
-        if (owner && height > 0) {
+        if (owner && height > 0 && rendersContents(entry.target)) {
           this.heights.set(owner.path, { layout: owner.layout, height });
         }
       }
@@ -125,18 +128,21 @@ export class RendererWindow {
     return recorded?.layout === layout ? recorded.height : undefined;
   }
 
-  /** The horizontal scroll positions of a diff's scrollers when it was unmounted, taken once. */
-  takeScroll(path: string): readonly number[] | undefined {
-    const lefts = this.scrolls.get(path);
+  /**
+   * The horizontal scroll positions of a diff's scrollers when it was unmounted, taken once; none
+   * when it was unmounted in another layout (its lines are laid out differently there).
+   */
+  takeScroll(path: string, layout: string): readonly number[] | undefined {
+    const kept = this.scrolls.get(path);
     this.scrolls.delete(path);
 
-    return lefts;
+    return kept?.layout === layout ? kept.lefts : undefined;
   }
 
   /** Keeps a diff's horizontal scroll positions for its next render (none: all at the start). */
-  keepScroll(path: string, lefts: readonly number[]): void {
+  keepScroll(path: string, layout: string, lefts: readonly number[]): void {
     if (lefts.some((left) => left > 0)) {
-      this.scrolls.set(path, lefts);
+      this.scrolls.set(path, { layout, lefts });
     } else {
       this.scrolls.delete(path);
     }
@@ -180,6 +186,19 @@ export class RendererWindow {
       }
     }
   }
+}
+
+/**
+ * The browser lays out the diff's own contents: not skipped by `content-visibility: auto`, where
+ * its size is the intrinsic size it was given. Where `checkVisibility` does not exist, it does.
+ */
+function rendersContents(element: Element): boolean {
+  const content = element.firstElementChild;
+  if (!content || typeof content.checkVisibility !== 'function') {
+    return true;
+  }
+
+  return content.checkVisibility({ contentVisibilityAuto: true });
 }
 
 /** The element holds the focus or a part of the selection: the reader is using it. */

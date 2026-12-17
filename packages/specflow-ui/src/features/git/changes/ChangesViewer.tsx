@@ -1,5 +1,4 @@
 import {
-  startTransition,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -34,7 +33,7 @@ import { useFileHydration } from './loading/useFileHydration';
 import type { DiffPresentation } from './list/FileBody';
 import { FileMenuProvider } from './list/FileMenu';
 import { PathFitProvider, usePathFit } from './list/pathFit';
-import { LARGE_LIST, useProgressiveBodies, useProgressiveCount } from './list/progressiveMount';
+import { useProgressiveBodies, useProgressiveCount } from './list/progressiveMount';
 import { CHANGES_FILE_TOGGLE_SELECTOR, FileSection } from './list/FileSection';
 import { changesListModel, initialExpanded, type ChangesListModel } from './list/listModel';
 import { useCommitManifest } from './queries';
@@ -666,19 +665,11 @@ function LoadedList({
   });
 
   const anyExpanded = files.some((file) => expanded.has(file.path));
-  const toggleAll = () => {
-    const update = () =>
-      setExpanded(
-        files.map((file) => file.path),
-        !anyExpanded,
-      );
-    // Thousands of cards flip in a transition: the browser keeps responding meanwhile.
-    if (files.length >= LARGE_LIST) {
-      startTransition(update);
-    } else {
-      update();
-    }
-  };
+  const toggleAll = () =>
+    setExpanded(
+      files.map((file) => file.path),
+      !anyExpanded,
+    );
 
   // Alt+↓ / Alt+↑: the next or previous file header, outside a text field (changes-viewer.md, "Keyboard and accessibility").
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {

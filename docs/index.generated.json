@@ -6980,7 +6980,7 @@
         "changing how a commit's file diffs are listed, rendered, loaded or cached in the UI",
         "adding a new source of changes (a branch, the working tree, a Session's commits)"
       ],
-      "summary": "The Changes viewer of an agent attempt commit compared with its first parent: where it opens (Session root tab \"Changes · sha7\", pushed over Task and Activity history, replacing the Secondary from Now), the identity and one-row toolbar, the list of collapsible file diffs with hairline separation, Jump to file, the SpecFlow records group, Load diff for large files, commit and file states, progressive loading, cache identity, scroll anchoring and wrap rules.",
+      "summary": "The Changes viewer of an agent attempt commit compared with its first parent: where it opens (Session root tab \"Changes · sha7\", pushed over Task and Activity history, replacing the Secondary from Now), the identity and one-row toolbar, the phone controls (files pill and actions in the header and the floating row), the list of collapsible file diffs with hairline separation, Jump to file, the SpecFlow records group, Load diff for large files, commit and file states, progressive loading, cache identity, scroll anchoring and wrap rules.",
       "related": [
         "product.specflow.ui.full-session",
         "product.specflow.ui.workflow-execution",

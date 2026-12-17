@@ -1278,7 +1278,7 @@ demo has no checkout), and nothing offers it without a sha.
 - From Now the viewer replaces the Secondary, as the [Feedback view](#feedback) does; Back or Close
   returns to Now.
 - **Task history and Activity history:** the attempt's "Committed · 05f9d80" row has **View changes
-  ›** on a line of its own under it. The viewer is pushed onto the history's stack, opened wide;
+  ›** at the end of the line, as the hand-off record's commit row. The viewer is pushed onto the history's stack, opened wide;
   Back returns to the history. The history's changed-files rows do not each open the viewer.
 - **Session:** the hand-off record's commit row (above, [Continue from the agent's
   Session](#continue-from-the-agents-session)), Session Context's Changes section
@@ -1549,7 +1549,7 @@ Specification's NOW and the Session's workflow notice (no navigation through the
   has any: "N changed files" (the registered documents first, as links where they open, then the
   other files; each by file name with its folder relative to the Specification, never the repeated
   `specs/active/<slug>/` prefix) and "N tasks" (Task titles as links, the first four, then "N more
-  tasks"); then its commit as one row, "Committed · cac3c46", with **View changes ›** under it
+  tasks"); then its commit as one row, "Committed · cac3c46", with **View changes ›** at its end
   ([The attempt's changes](#the-attempts-changes)). A failed commit shows the Now block's
   note with **Retry commit**; work an attempt that ended without its own result left in the
   checkout reads "Kept in the checkout, not committed". The owner's Confirm or Reject of its result

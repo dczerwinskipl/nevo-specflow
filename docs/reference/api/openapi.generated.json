@@ -6871,6 +6871,12 @@
                 "enum": [
                   "MANUAL_COMMIT_RECOVERY_REQUIRED"
                 ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "COMMIT_NOT_FOUND"
+                ]
               }
             ]
           },
@@ -7096,6 +7102,12 @@
                 "type": "string",
                 "enum": [
                   "MANUAL_COMMIT_RECOVERY_REQUIRED"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "COMMIT_NOT_FOUND"
                 ]
               }
             ]

@@ -1,0 +1,171 @@
+import { Type, type Static } from 'typebox';
+
+import { closedUnion } from './vocabulary';
+
+/**
+ * A full commit id: 40 (SHA-1) or 64 (SHA-256) lowercase hex characters. A ref name (`HEAD`, a
+ * branch) or an abbreviated id is never accepted: a commit's changes are read by its exact id.
+ */
+export const CommitShaSchema = Type.String({ pattern: '^(?:[0-9a-f]{40}|[0-9a-f]{64})$' });
+
+/** Most files one patches request names. */
+export const COMMIT_PATCHES_BATCH_MAX = 15;
+/** A patch over this many bytes is `too-large` (`threshold`) unless the request asks for it in full. */
+export const COMMIT_PATCH_THRESHOLD_BYTES = 256 * 1024;
+/** A patch read in full over this many bytes is `too-large` (`hard`): it is never sent. */
+export const COMMIT_PATCH_HARD_BYTES = 16 * 1024 * 1024;
+/**
+ * A file whose manifest `additions + deletions` exceed this is large: a client asks for its patch
+ * only on an explicit Load diff (`full`).
+ */
+export const COMMIT_PATCH_LARGE_LINES = 2000;
+
+const CommitPathSchema = Type.String({ minLength: 1, maxLength: 4096 });
+const ModeSchema = Type.String({ pattern: '^[0-7]{6}$' });
+const ObjectIdSchema = Type.String({ pattern: '^(?:[0-9a-f]{40}|[0-9a-f]{64})$' });
+
+/** `A` added, `M` modified, `D` deleted, `R` renamed, `C` copied, `T` type changed. */
+export const COMMIT_CHANGE_STATUSES = ['A', 'M', 'D', 'R', 'C', 'T'] as const;
+export type CommitChangeStatus = (typeof COMMIT_CHANGE_STATUSES)[number];
+
+/** What the path holds (on its new side; the old side for a deletion). */
+export const COMMIT_CHANGE_OBJECTS = ['file', 'symlink', 'submodule'] as const;
+
+/**
+ * `specflow-record`: SpecFlow's own record of the Specification (its manifest, its execution
+ * state, the Task index, a Task's `task.yaml`); `code`: every other file.
+ */
+export const COMMIT_CHANGE_KINDS = ['code', 'specflow-record'] as const;
+
+/** One file of a commit compared with its first parent. */
+export const CommitChangedFileSchema = Type.Object(
+  {
+    /** Repository-relative path on the new side; the old path for a deletion. */
+    path: CommitPathSchema,
+    /** The source path of a rename or copy (`R`, `C` only). */
+    previousPath: Type.Optional(CommitPathSchema),
+    status: closedUnion(COMMIT_CHANGE_STATUSES),
+    /** Lines added; 0 for a binary file. */
+    additions: Type.Integer({ minimum: 0 }),
+    deletions: Type.Integer({ minimum: 0 }),
+    /** Git found no text diff (no line counts). */
+    binary: Type.Boolean(),
+    /** Git file modes (`100644`, `100755`, `120000`, `160000`); absent on a missing side. */
+    oldMode: Type.Optional(ModeSchema),
+    newMode: Type.Optional(ModeSchema),
+    object: closedUnion(COMMIT_CHANGE_OBJECTS),
+    /** Blob sizes in bytes, binary files only; absent on a missing side. */
+    oldSize: Type.Optional(Type.Integer({ minimum: 0 })),
+    newSize: Type.Optional(Type.Integer({ minimum: 0 })),
+    /** The gitlink commit ids of a submodule, on the sides that have one. */
+    submodule: Type.Optional(
+      Type.Object(
+        { old: Type.Optional(ObjectIdSchema), new: Type.Optional(ObjectIdSchema) },
+        { additionalProperties: false },
+      ),
+    ),
+    /** The targets of a symbolic link, on the sides that are one. */
+    symlink: Type.Optional(
+      Type.Object(
+        { oldTarget: Type.Optional(Type.String()), newTarget: Type.Optional(Type.String()) },
+        { additionalProperties: false },
+      ),
+    ),
+    kind: closedUnion(COMMIT_CHANGE_KINDS),
+  },
+  { additionalProperties: false },
+);
+export type CommitChangedFile = Static<typeof CommitChangedFileSchema>;
+
+/**
+ * `GET /api/specs/:specId/git/commits/:sha/changes`: the manifest of an agent attempt commit of the
+ * Specification compared with its first parent, without patch content.
+ * - `repository`: an opaque, stable identity of the Git repository the commit was read in; a
+ *   client keys its caches by it together with `sha` and path.
+ * - `parent`: the first parent; `null` for a root commit, compared with the empty tree.
+ * - `totals` count every file, SpecFlow records included.
+ * - `files` are ordered by path.
+ */
+export const CommitChangesSchema = Type.Object(
+  {
+    repository: Type.String({ minLength: 1, maxLength: 128 }),
+    sha: CommitShaSchema,
+    parent: Type.Union([CommitShaSchema, Type.Null()]),
+    totals: Type.Object(
+      {
+        files: Type.Integer({ minimum: 0 }),
+        additions: Type.Integer({ minimum: 0 }),
+        deletions: Type.Integer({ minimum: 0 }),
+      },
+      { additionalProperties: false },
+    ),
+    files: Type.Array(CommitChangedFileSchema),
+  },
+  { additionalProperties: false },
+);
+export type CommitChanges = Static<typeof CommitChangesSchema>;
+
+/**
+ * `POST /api/specs/:specId/git/commits/:sha/patches` (reads; never writes): the unified patches of
+ * 1 to 15 files of the commit, each named as its manifest names it (`previousPath` for a rename or
+ * copy). `full` reads one file's patch past the 256 KiB threshold (Load diff); it needs exactly one
+ * file. Paths are unique.
+ */
+export const CommitPatchesRequestSchema = Type.Object(
+  {
+    files: Type.Array(
+      Type.Object(
+        { path: CommitPathSchema, previousPath: Type.Optional(CommitPathSchema) },
+        { additionalProperties: false },
+      ),
+      { minItems: 1, maxItems: COMMIT_PATCHES_BATCH_MAX },
+    ),
+    full: Type.Optional(Type.Literal(true)),
+  },
+  { additionalProperties: false },
+);
+export type CommitPatchesRequest = Static<typeof CommitPatchesRequestSchema>;
+
+/**
+ * One requested file:
+ * - `patch`: Git's unified patch text of the file (its `diff --git` header included, 3 context
+ *   lines) and its size in bytes;
+ * - `too-large`: the patch exceeds `limitBytes`, the 256 KiB `threshold` (ask again with `full`)
+ *   or the 16 MiB `hard` cap of a full read (never sent);
+ * - `missing`: the commit changes no such file (with that `previousPath`).
+ */
+export const CommitFilePatchSchema = Type.Union([
+  Type.Object(
+    {
+      path: CommitPathSchema,
+      state: Type.Literal('patch'),
+      patch: Type.String(),
+      bytes: Type.Integer({ minimum: 0 }),
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      path: CommitPathSchema,
+      state: Type.Literal('too-large'),
+      limit: closedUnion(['threshold', 'hard'] as const),
+      limitBytes: Type.Integer({ minimum: 0 }),
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    { path: CommitPathSchema, state: Type.Literal('missing') },
+    { additionalProperties: false },
+  ),
+]);
+export type CommitFilePatch = Static<typeof CommitFilePatchSchema>;
+
+/** The patches of a request, in the request's order. */
+export const CommitPatchesSchema = Type.Object(
+  {
+    sha: CommitShaSchema,
+    files: Type.Array(CommitFilePatchSchema, { maxItems: COMMIT_PATCHES_BATCH_MAX }),
+  },
+  { additionalProperties: false },
+);
+export type CommitPatches = Static<typeof CommitPatchesSchema>;

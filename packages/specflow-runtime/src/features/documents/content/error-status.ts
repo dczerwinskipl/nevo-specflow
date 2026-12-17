@@ -25,6 +25,7 @@ export function statusForDocumentError(code: DocumentErrorCode): DocumentHttpSta
     case 'DOCUMENT_NOT_FOUND':
     case 'DOCUMENT_FILE_MISSING':
     case 'DOCUMENT_OPERATION_NOT_FOUND':
+    case 'COMMIT_NOT_FOUND':
       return 404;
 
     case 'DOCUMENT_REVISION_UNAVAILABLE':

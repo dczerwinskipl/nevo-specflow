@@ -54,6 +54,11 @@ import { SecondaryDetailHeaderHostContext } from './secondaryDetailHeaderHost';
 import { WorkspaceHeaderIdentityOverrideProvider } from './workspaceHeaderIdentityOverride';
 import { SecondaryBreadcrumbRow } from './SecondaryBreadcrumbRow';
 import { secondaryScrollKey, useSecondaryScrollMemory } from './secondaryScrollMemory';
+import {
+  SecondaryPresentationContext,
+  useSecondaryPresentationRegistry,
+  type ResolvedSecondaryPresentation,
+} from './secondaryPresentation';
 import type { AppWorkspaceSurface } from './workspaceSurface';
 import {
   useMobileWorkspaceTransition,
@@ -392,6 +397,12 @@ interface WorkspaceSplitterState {
 interface WorkspaceLayoutState {
   mode: 'split' | 'stacked';
   showSecondary: boolean;
+  /**
+   * Split only: the shown Secondary screen asked to hide Primary (`useSecondaryPresentation`).
+   * Primary stays mounted at its split width but is concealed, and the Secondary fills the content
+   * width.
+   */
+  primaryHidden?: boolean;
   primaryMaxWidth?: number;
   secondaryMaxWidth?: number;
   splitter?: WorkspaceSplitterState;
@@ -491,10 +502,23 @@ function useWorkspaceLayoutState(
   dynamicSecondaryRatio: number | undefined,
   onDynamicSecondaryRatioChange: ((ratio: number, mode: 'auto' | 'manual') => void) | undefined,
   scopeGeneration: number,
+  presentation: ResolvedSecondaryPresentation,
+  presentationKey: string | undefined,
 ): WorkspaceLayoutState {
   const { availableWidth, contentWidth = availableWidth } = useAppWorkspace();
   const isSplitView = supportsRuntimeWorkspaceSplit(availableWidth);
   const showSecondary = hasSecondary && (isSplitView || secondaryCanStack);
+  // A splitter adjustment made while a wide request is honoured hands the width back to the user
+  // for that shown entry (`presentationKey`): it stays at the user's ratio until another entry
+  // asks, or the scope changes (the generation is part of the record, so no reset is needed).
+  const [wideDismissal, setWideDismissal] = useState<{ generation: number; key: string } | null>(
+    null,
+  );
+  const wideDismissed =
+    wideDismissal !== null &&
+    wideDismissal.generation === scopeGeneration &&
+    wideDismissal.key === presentationKey;
+  const wideRequested = presentation.wide && !wideDismissed;
   // Always called (rules of hooks): a no-op (`enabled: false`) outside `split="dynamic"`.
   // Sized against the width actually rendered (`contentWidth`, inside the surface borders), so the
   // fit check and the ratio bounds agree with the slot widths below: Primary never ends up a
@@ -541,7 +565,12 @@ function useWorkspaceLayoutState(
       };
     }
 
-    const secondaryShare = dynamicSplit.secondaryRatio * 100;
+    // A wide request renders the widest valid share without touching the resolver's owned
+    // `mode`/ratio, so the previous split is back the moment the request ends.
+    const honourWide = wideRequested && dynamicSplit.bounds !== undefined;
+    const renderedRatio =
+      honourWide && dynamicSplit.bounds ? dynamicSplit.bounds.max : dynamicSplit.secondaryRatio;
+    const secondaryShare = renderedRatio * 100;
     const widths = capPrimaryWidth(
       contentWidth,
       {
@@ -554,24 +583,39 @@ function useWorkspaceLayoutState(
     const splitter: WorkspaceSplitterState | undefined =
       dynamicSplit.bounds && contentWidth !== undefined
         ? {
-            secondaryRatio: dynamicSplit.secondaryRatio,
+            secondaryRatio: renderedRatio,
             minSecondaryRatio: dynamicSplit.bounds.min,
             maxSecondaryRatio: dynamicSplit.bounds.max,
             availableWidth: contentWidth,
-            onSecondaryRatioChange: dynamicSplit.setManualRatio,
+            onSecondaryRatioChange: (ratio) => {
+              if (honourWide && presentationKey !== undefined) {
+                setWideDismissal({ generation: scopeGeneration, key: presentationKey });
+              }
+
+              dynamicSplit.setManualRatio(ratio);
+            },
           }
         : undefined;
 
-    return {
-      mode: 'split',
-      showSecondary,
-      primaryMaxWidth: widths.primary,
-      secondaryMaxWidth: widths.secondary,
-      splitter,
-    };
+    return withPrimaryHidden(
+      {
+        mode: 'split',
+        showSecondary,
+        primaryMaxWidth: widths.primary,
+        secondaryMaxWidth: widths.secondary,
+        splitter,
+      },
+      presentation.primaryHidden,
+      contentWidth,
+    );
   }
 
-  const resolvedSplit = resolveWorkspaceSplit(split, isSplitView && showSecondary, availableWidth);
+  // A fixed split has no ratio to widen: a wide request shows the widest preset instead.
+  const resolvedSplit = resolveWorkspaceSplit(
+    wideRequested ? 'secondary' : split,
+    isSplitView && showSecondary,
+    availableWidth,
+  );
 
   const widths = capPrimaryWidth(
     contentWidth,
@@ -585,11 +629,58 @@ function useWorkspaceLayoutState(
     primaryMaxPx,
   );
 
+  return withPrimaryHidden(
+    {
+      mode: isSplitView ? 'split' : 'stacked',
+      showSecondary,
+      primaryMaxWidth: widths.primary,
+      secondaryMaxWidth: widths.secondary,
+    },
+    presentation.primaryHidden,
+    contentWidth,
+  );
+}
+
+/**
+ * Applies a Primary-hidden request to a resolved layout. Only a split layout with a shown Secondary
+ * can honour it (a stacked one already shows the Secondary over everything). Primary keeps its
+ * split width, so its content does not reflow while concealed; the Secondary takes the whole
+ * content width and the splitter leaves (there is nothing to resize against).
+ */
+function withPrimaryHidden(
+  state: WorkspaceLayoutState,
+  primaryHidden: boolean,
+  contentWidth: number | undefined,
+): WorkspaceLayoutState {
+  if (!primaryHidden || state.mode !== 'split' || !state.showSecondary) {
+    return state;
+  }
+
   return {
-    mode: isSplitView ? 'split' : 'stacked',
-    showSecondary,
-    primaryMaxWidth: widths.primary,
-    secondaryMaxWidth: widths.secondary,
+    ...state,
+    primaryHidden: true,
+    secondaryMaxWidth: contentWidth,
+    splitter: undefined,
+  };
+}
+
+/**
+ * Provides the presentation registry (`useSecondaryPresentation`) to everything the shown Secondary
+ * surface renders — header, detail header and content — through the surface's lifecycle wrapper.
+ */
+function withSecondaryPresentationRegistry(
+  surface: AppWorkspaceSurface,
+  registry: ReturnType<typeof useSecondaryPresentationRegistry>['registry'],
+): AppWorkspaceSurface {
+  const wrap = surface.wrap;
+
+  return {
+    ...surface,
+    wrap: (children) => (
+      <SecondaryPresentationContext.Provider value={registry}>
+        {wrap ? wrap(children) : children}
+      </SecondaryPresentationContext.Provider>
+    ),
   };
 }
 
@@ -632,6 +723,7 @@ function CloseAction({
 }
 
 function RuntimeSurfaceRegion({
+  concealed = false,
   contentOwnsScroll = false,
   fitAvailable = false,
   compactNavigationAction,
@@ -657,6 +749,12 @@ function RuntimeSurfaceRegion({
   surfaceRef,
   tabIndex,
 }: {
+  /**
+   * Split layout only: the region stays mounted (state, scroll and drafts intact) at its width but
+   * is taken out of the flow, invisible and inert — Primary while the shown Secondary screen asks
+   * to hide it (`useSecondaryPresentation({ primaryHidden })`).
+   */
+  concealed?: boolean;
   contentOwnsScroll?: boolean;
   compactNavigationAction?: WorkspaceHeaderAction;
   divider?: boolean;
@@ -755,9 +853,13 @@ function RuntimeSurfaceRegion({
         'w-max max-w-full group-data-[workspace-fit=available]/workspace:w-full group-data-[workspace-fit=bounded]/workspace:w-full',
         divider && (dividerSide === 'end' ? 'border-r' : 'border-l'),
         divider && 'border-border-subtle',
+        concealed && 'invisible absolute inset-y-0 start-0',
       )}
-      data-workspace-active="true"
+      aria-hidden={concealed || undefined}
+      data-workspace-active={concealed ? 'false' : 'true'}
+      data-workspace-concealed={concealed ? 'true' : undefined}
       data-workspace-instance={instanceKey}
+      inert={concealed || undefined}
       data-workspace-surface={surfaceName}
       ref={surfaceRef}
       tabIndex={tabIndex}
@@ -1163,6 +1265,8 @@ function AppWorkspaceRoot({
   const secondaryTabsScope = `${SECONDARY_TABS_SCOPE_PREFIX}-${useId()}`;
   const { navigationMode, syncWorkspaceWidth } = useAppWorkspace();
   const runtimeSecondary = workspace?.secondary ?? null;
+  const { registry: secondaryPresentationRegistry, presentation: secondaryPresentationRequest } =
+    useSecondaryPresentationRegistry();
   const defaultSecondary = staticSurfaces.defaultSecondary;
   const defaultSecondaryOpen = defaultSecondary?.open ?? false;
   const secondaryTabsState = workspace?.tabs;
@@ -1213,6 +1317,12 @@ function AppWorkspaceRoot({
     : secondaryPresentationBase
       ? 1
       : 0;
+  // The shown Secondary entry: the shown tab and the stack entry on top of it (the declarative
+  // pinned surface has no stack, so its one entry is `root`). It keys the remembered scroll offsets
+  // and a user's dismissal of a wide request.
+  const secondaryScrollMemoryKey = shownSecondaryTabId
+    ? secondaryScrollKey(shownSecondaryTabId, runtimeSecondary?.instanceKey ?? 'root')
+    : undefined;
   const state = useWorkspaceLayoutState(
     split,
     secondaryPresentationBase !== undefined,
@@ -1222,6 +1332,8 @@ function AppWorkspaceRoot({
     secondaryRatio,
     onSecondaryRatioChange,
     workspace?.scopeGeneration ?? 0,
+    secondaryPresentationRequest,
+    secondaryScrollMemoryKey ?? secondaryPresentationBase?.key,
   );
   // The strip is the Secondary header's content whenever 2+ tabs are open (workspace-dynamic-split
   // §4.1), and on a split layout already while the pinned tab is the only one: the pinned tab
@@ -1242,12 +1354,7 @@ function AppWorkspaceRoot({
     showSecondaryTabStrip && shownSecondaryTabId
       ? getItemTabId(secondaryTabsScope, shownSecondaryTabId)
       : undefined;
-  // The shown Secondary's scroll identity: the shown tab and the stack entry on top of it (the
-  // declarative pinned surface has no stack, so its one entry is `root`).
-  const secondaryScrollMemoryKey = shownSecondaryTabId
-    ? secondaryScrollKey(shownSecondaryTabId, runtimeSecondary?.instanceKey ?? 'root')
-    : undefined;
-  const secondaryPresentation: WorkspaceSecondaryPresentation | undefined =
+  const secondaryPresentationWithStrip: WorkspaceSecondaryPresentation | undefined =
     secondaryPresentationBase && showSecondaryTabStrip && workspace && secondaryTabsState
       ? {
           ...secondaryPresentationBase,
@@ -1264,6 +1371,14 @@ function AppWorkspaceRoot({
           ),
         }
       : secondaryPresentationBase;
+  const secondaryPresentation: WorkspaceSecondaryPresentation | undefined =
+    secondaryPresentationWithStrip && {
+      ...secondaryPresentationWithStrip,
+      surface: withSecondaryPresentationRegistry(
+        secondaryPresentationWithStrip.surface,
+        secondaryPresentationRegistry,
+      ),
+    };
   const resolvedFit = resolveWorkspaceFit(fit, state.mode, state.showSecondary, navigationMode);
   // The shell's inset edge follows the surface width; re-read it before paint when this
   // workspace mounts or changes its fit, so a route change never paints a stale edge.
@@ -1452,6 +1567,7 @@ function AppWorkspaceRoot({
   // NOT remount Primary, any tab, or any tab's content").
   const primaryElement = (
     <RuntimeSurfaceRegion
+      concealed={state.primaryHidden}
       contentOwnsScroll={scroll === 'content'}
       instanceKey="primary"
       key="primary"
@@ -1489,7 +1605,7 @@ function AppWorkspaceRoot({
         compactNavigationAction={compactSecondaryCloseAction}
         // `WorkspaceSplitter` is itself the visual division between Primary and Secondary for a
         // dynamic split (contract §4.3): the generic border divider would otherwise double it.
-        divider={state.mode === 'split' && !state.splitter}
+        divider={state.mode === 'split' && !state.splitter && !state.primaryHidden}
         // Secondary's divider always faces Primary: at the default side ('end', Secondary after
         // Primary) that is Secondary's leading edge (`border-l`); swapped ('start', Secondary
         // before Primary) it is Secondary's trailing edge (`border-r`) instead.
@@ -1500,7 +1616,7 @@ function AppWorkspaceRoot({
         contentNavigation={secondaryLocalNavigationRow}
         headerVariant={splitRailHeader ? 'tab-rail' : 'header'}
         detailHeaderHosted={detailHeaderHosted}
-        fitAvailable={resolvedFit === 'available'}
+        fitAvailable={resolvedFit === 'available' || state.primaryHidden === true}
         maxWidth={state.mode === 'split' ? state.secondaryMaxWidth : undefined}
         mobileRuntime={state.mode === 'stacked' ? mobileRuntime.secondary : undefined}
         onMobileMotionComplete={mobileRuntime.completeMotion}

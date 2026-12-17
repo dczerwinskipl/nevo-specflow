@@ -4,26 +4,9 @@ import type { DocumentContent } from '@nevo/specflow-contracts/documents';
 import { documentRawUrl } from '../api';
 import { typeTitle } from '../catalogue/documentTypePolicy';
 import { useDocumentCatalogue } from '../catalogue/useDocumentCatalogue';
+import { formatFileSize } from '../../../shared/file-size/formatFileSize';
 
 const fileNameOf = (path: string) => path.split('/').at(-1) ?? path;
-
-/** A byte count for people: bytes, kB or MB in the reader's language. */
-export function formatFileSize(bytes: number, locale?: string): string {
-  // `Intl` spells the byte unit out ("27 byte"); the symbol reads the same in both languages.
-  if (bytes < 1000) {
-    return `${new Intl.NumberFormat(locale).format(bytes)} B`;
-  }
-
-  const [value, unit] =
-    bytes < 1000 * 1000 ? [bytes / 1000, 'kilobyte'] : [bytes / (1000 * 1000), 'megabyte'];
-
-  return new Intl.NumberFormat(locale, {
-    style: 'unit',
-    unit,
-    unitDisplay: 'short',
-    maximumFractionDigits: 1,
-  }).format(value);
-}
 
 /**
  * An image document: the bytes from the raw route as an `<img>` (never inline SVG markup), fitted

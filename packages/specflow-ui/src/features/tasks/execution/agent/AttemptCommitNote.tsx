@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { CommitChangesTarget } from '../changes/commitChanges';
 import type { TFunction } from 'i18next';
 import { Trans, useTranslation } from 'react-i18next';
 import { Button, Collapsible, InlineNote } from '@nevo/ui';
@@ -77,6 +78,8 @@ export type AttemptCommitView =
       readonly sha?: string;
       readonly documents?: number;
       readonly files?: number;
+      /** The Changes viewer's target of the commit (its full sha and the attempt it names). */
+      readonly changes?: CommitChangesTarget;
     }
   | {
       readonly state: 'pending';

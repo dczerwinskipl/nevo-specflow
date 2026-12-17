@@ -1,6 +1,7 @@
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import type { SecondaryStackDefinition } from '@nevo/ui';
 import type { ContextSpecification, SessionContextViewModel } from './sessionContextTypes';
+import type { SessionWorkflowContext } from '../../extensions/sessionWorkflowNotices';
 
 /**
  * `SessionContext` only ever passes a Work stack through to `openStack`/`navigation.openTab` —
@@ -25,6 +26,8 @@ export interface SessionContextSource {
   onOpenDocuments?: (specification: ContextSpecification) => void;
   onOpenDocumentation?: () => void;
   workStack?: WorkHistoryStack;
+  /** The workflow step the Session was made for: its Context sections (Changes). */
+  workflow?: SessionWorkflowContext;
 }
 
 const SessionContextSourceContext = createContext<SessionContextSource | undefined>(undefined);
@@ -42,6 +45,7 @@ export function SessionContextSourceProvider({
   onOpenDocuments,
   onOpenDocumentation,
   workStack,
+  workflow,
   children,
 }: SessionContextSource & { children: ReactNode }) {
   const source = useMemo<SessionContextSource>(
@@ -52,8 +56,17 @@ export function SessionContextSourceProvider({
       onOpenDocuments,
       onOpenDocumentation,
       workStack,
+      workflow,
     }),
-    [sessionId, value, onOpenSpecification, onOpenDocuments, onOpenDocumentation, workStack],
+    [
+      sessionId,
+      value,
+      onOpenSpecification,
+      onOpenDocuments,
+      onOpenDocumentation,
+      workStack,
+      workflow,
+    ],
   );
 
   return (

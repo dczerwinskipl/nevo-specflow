@@ -101,6 +101,7 @@ import { agentNameParts } from '../../../shared/agents/agentDisplayName';
 import { sessionTitleOf } from '../shared/agentStepTitle';
 import type {
   ComposerBusyReason,
+  SessionWorkflowContext,
   SessionWorkflowNoticeContext,
 } from '../extensions/sessionWorkflowNotices';
 import {
@@ -625,6 +626,7 @@ function ManagedSessionConversation({
           canManage: snapshot.session.capabilities.manage,
           holdComposer: () => feed.holdAttempt(),
           blockComposer: feed.blockAttempt,
+          openWorkspaceFile: (path: string) => openWorkspaceFile({ path }),
         }
       : undefined;
   // After a Restore the Composer comes back with the `session` change; focus follows it there.
@@ -1831,6 +1833,35 @@ export function ManagedSession({
     () => (onOpenDocumentation ? () => onOpenDocumentation(sessionTitle) : undefined),
     [onOpenDocumentation, sessionTitle],
   );
+  // The workflow step the Session was made for: Context's workflow sections (its Changes). A
+  // file's current version opens in the Session's file viewer, as a file reference does.
+  const stepAttempts = snapshot?.session.stepAttempts;
+  const workflowContext = useMemo<SessionWorkflowContext | undefined>(
+    () =>
+      workflowSpecification && snapshot?.session.agentStep
+        ? {
+            specId: workflowSpecification.specId,
+            collection: workflowSpecification.collection,
+            attempts: stepAttempts ?? [],
+            openWorkspaceFile: (path: string) => {
+              const params = { sessionId, path };
+              fileStack.selectLine(params);
+              void (supportsSplit
+                ? navigation.openTab(fileStack, params)
+                : navigation.open(fileStack, params));
+            },
+          }
+        : undefined,
+    [
+      workflowSpecification,
+      snapshot?.session.agentStep,
+      stepAttempts,
+      sessionId,
+      fileStack,
+      supportsSplit,
+      navigation,
+    ],
+  );
 
   if (state.notFound && !deletion.holds) {
     return <SessionNotFoundView onGoToSpecifications={onGoToSpecifications} />;
@@ -1844,6 +1875,7 @@ export function ManagedSession({
       onOpenDocuments={onOpenDocuments}
       onOpenDocumentation={openDocumentation}
       workStack={workStack}
+      {...(workflowContext ? { workflow: workflowContext } : {})}
     >
       <AppWorkspace scroll="workspace" fit="available" split="dynamic" labels={labels}>
         <AppWorkspace.Primary
@@ -1913,6 +1945,7 @@ export function ManagedSession({
             onOpenDocuments={onOpenDocuments}
             onOpenDocumentation={openDocumentation}
             workStack={workStack}
+            {...(workflowContext ? { workflow: workflowContext } : {})}
           />
         </AppWorkspace.Secondary>
       </AppWorkspace>

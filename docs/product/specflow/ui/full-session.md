@@ -20,6 +20,7 @@ summary: >
   archived/view-only/deleted Sessions and the unknown-Turn-outcome notice.
 related:
   - product.specflow.ui.ai-session-ux
+  - product.specflow.ui.changes-viewer
   - product.specflow.ui.interaction-model
   - product.specflow.ui.shell-geometry
   - design-system.implementation.react.workspace-dynamic-split
@@ -378,13 +379,13 @@ RESULT                        Copy    the original output, verbatim, no gutter
   Composer while there is something to do here, else flat in the conversation at the end of the
   Turn that finished the attempt ([Continue from the agent's Session](workflow-execution.md#continue-from-the-agents-session)):
   **Resume agent** (or **Retry start**) when this Session's attempt stopped, why the agent cannot
-  resume (with Check again, **Switch agent…** and the details folded away), or, once the attempt is over, its
+  resume (with Check again, **Switch agent…** and the details folded away), both on the hand-off
+  record's row family, or, once the attempt is over, its
   outcome, the next step (its name opens the step's preview in the existing secondary tabs) and
-  **Run agent**; in the conversation, each attempt's hand-off record (its result, the step it
-  handed off to, and who took it over with **Open session**; once the attempt completed the
-  workflow, or handed its work on while nothing waits here, **Open the Specification** as a button
-  and, for a Task's Session, **Open the Task** as a link, each landing on that subject's Now;
-  beside Confirm, Reject or Run agent both are links); the Composer then says "Chat with Claude – it does not resume the step…". The
+  **Run agent**; in the conversation, each attempt's hand-off record (up to three rows: what
+  happened, with Open the Specification and Open the Task in its ⋯; the commit with **View
+  changes**; what's next, such as the step it was handed off to and who took it, opening their
+  Session); the Composer then says "Chat with Claude – it does not resume the step…". The
   notice picks one of these states, and where it shows, itself. The Session screen only places it
   (the `sessionWorkflowNotices` extension point: a `Component` above the Composer and a
   `HistoryEntry` after the finishing Turn of each attempt in `session.stepAttempts`, earlier
@@ -600,7 +601,10 @@ switch or push anything.
 - **A root tab's identity is the object it shows.** Each Task opened from Context (a **Related
   Tasks** row) is its own tab (label: the Task key); an open Task is activated, never duplicated and
   never retargeted to another Task. Each Turn's Work history is its own tab (see
-  [Work history](#work-history-l2)); each Planned-areas row opens its own placeholder tab.
+  [Work history](#work-history-l2)); each committed attempt's changes are their own tab ("Changes ·
+  37ca67b", one per commit, from the conversation's hand-off record or Context's Changes section,
+  see the [Changes viewer](changes-viewer.md#where-the-viewer-opens)); each Planned-areas row opens
+  its own placeholder tab.
 - **Task tab today is a limited stand-in.** The association read carries only a Task's id, key and
   title, so the Task tab shows the key, the title and a note that the Task's evidence and actions are
   on its own Task page. It is not the Task detail of the Specification: it shows no attempts, review
@@ -614,8 +618,8 @@ switch or push anything.
   label ("[Context] Context", a toggle of the side panel Context heads, pressed while shown); on
   Narrow the Context icon alone. It never competes with Continue or Start.
 - **Narrow** shows one surface at a time and has **no bottom tab strip**. Conversation opens first;
-  Context opens from the header and returns with Back; a Task, Work history or Planned-areas row
-  opened from it is pushed onto the same flow. Back follows the actual path: an object opened again
+  Context opens from the header and returns with Back; a Task, Work history, Changes or
+  Planned-areas row opened from it is pushed onto the same flow. Back follows the actual path: an object opened again
   is pushed again. The Composer draft and conversation scroll survive.
 - Closing Secondary is the user's choice; new activity never reopens it. Secondary state is local,
   not URL state, and there is no third pane.
@@ -640,10 +644,18 @@ neighbours:
 4. **Attention / next actions** — only from an authoritative projection.
 5. **Related Tasks** — the associated Tasks, one row each (title and key), each opening its Task tab.
 6. **Work** — Work history of the current or last Turn.
-7. **Planned areas** — preview rows (Files / Changes, Handovers, Artifacts, Instructions,
-   Environment) that open a placeholder tab. Before Start only Instructions and Environment are
-   listed: the others are produced by a running Session.
-8. **Session details** — token usage, cost, context window and provider limits, always last.
+7. **Changes** — only for a Session made for a workflow step of a current Specification, in the
+   project Runtime: one row per committed attempt of this Session, newest first, with the Commit
+   icon and "Implementation · attempt 1" ("próba 1"); a work-in-progress commit adds "Work in
+   progress, not verified" under it. A row opens the attempt's commit in the
+   [Changes viewer](changes-viewer.md), the same tab as the conversation's **View changes**. While
+   the attempts' histories load it shows one skeleton row; when a history cannot be read, a warning
+   note ("Couldn't load this session's commits.") with the commits that could be read. It is
+   omitted while no attempt of the Session has committed.
+8. **Planned areas** — preview rows (Handovers, Artifacts, Instructions, Environment) that open a
+   placeholder tab. Before Start only Instructions and Environment are listed: the others are
+   produced by a running Session.
+9. **Session details** — token usage, cost, context window and provider limits, always last.
 
 **Execution scope wording.** An association is context, never execution: rows say **associated**
 and no surface writes "working on" or shows a Task as current execution from the association. When

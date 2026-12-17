@@ -45,6 +45,7 @@ import {
 } from '../code-view';
 import { DocumentProperties } from '../document-reading/DocumentProperties';
 import { parseFrontmatter } from '../document-reading/frontmatter';
+import { formatFileSize } from '../file-size/formatFileSize';
 
 export type WorkspaceFileViewerState =
   | { readonly status: 'loading' }
@@ -137,22 +138,6 @@ function humanFileType(file: WorkspaceFileContent): string {
   }
 
   return file.kind === 'image' ? 'Image' : file.kind === 'binary' ? 'Binary' : 'Text';
-}
-
-function formatFileSize(bytes: number, locale?: string): string {
-  if (bytes < 1000) {
-    return `${new Intl.NumberFormat(locale).format(bytes)} B`;
-  }
-
-  const [value, unit] =
-    bytes < 1000 * 1000 ? [bytes / 1000, 'kilobyte'] : [bytes / (1000 * 1000), 'megabyte'];
-
-  return new Intl.NumberFormat(locale, {
-    style: 'unit',
-    unit,
-    unitDisplay: 'short',
-    maximumFractionDigits: 1,
-  }).format(value);
 }
 
 function codeLanguageForFile(file: WorkspaceFileContent): CodeLanguage {

@@ -20,6 +20,7 @@ import type { SpecificationWorkspaceData } from '../read-model/model';
 import { WorkView } from './WorkView';
 import { OverviewVisitScroll } from './OverviewVisitScroll';
 import { SpecificationActivityHistory } from './activity/SpecificationActivityHistory';
+import { changesStack } from '../../git';
 import { isSpecificationCreatedEvent } from './activity/presentActivity';
 import {
   WorkspaceProvider,
@@ -42,6 +43,7 @@ import {
   feedbackStack,
   SpecificationInspectorHistory,
   specificationInspectorStack,
+  type CommitChangesTarget,
   type FeedbackRef,
   type PushSecondaryStack,
 } from '../../tasks';
@@ -183,6 +185,14 @@ function SpecificationWorkspaceInner({
     [secondaryNavigation, specId, recordOpen],
   );
 
+  // An attempt commit's changes, as the Feedback view: Back (or Close) returns to the Overview.
+  const handleOpenCommitChanges = useCallback(
+    (target: CommitChangesTarget) => {
+      recordOpen(secondaryNavigation.open(changesStack, target), false);
+    },
+    [secondaryNavigation, recordOpen],
+  );
+
   const handleOpenFullTask = useCallback(
     (taskId: string, section?: TaskSection) => {
       void secondaryNavigation.close();
@@ -257,6 +267,7 @@ function SpecificationWorkspaceInner({
       openHistory: handleOpenHistory,
       openWorkflow: handleOpenWorkflow,
       openFeedback: handleOpenFeedback,
+      openCommitChanges: handleOpenCommitChanges,
       openNewSession: () => onNewSession?.(),
       refresh: () => {
         if (!refreshing) {
@@ -279,6 +290,7 @@ function SpecificationWorkspaceInner({
       handleOpenHistory,
       handleOpenWorkflow,
       handleOpenFeedback,
+      handleOpenCommitChanges,
       onOpenTasks,
       secondaryNavigation,
       onRefresh,
@@ -395,6 +407,8 @@ function SpecificationWorkspaceInner({
                     onOpenSession={onOpenSession}
                     onOpenDoc={(docId) => handleOpenDoc(docId, 'work')}
                     onOpenFeedback={handleOpenFeedback}
+                    // Over the history, as the Feedback view: Back or Close returns to it.
+                    onViewChanges={(target) => void secondaryNavigation.open(changesStack, target)}
                   />
                 </AppWorkspaceBody>
               </AppContent>

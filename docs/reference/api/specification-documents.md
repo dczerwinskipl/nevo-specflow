@@ -10,9 +10,11 @@ read_when:
   - implementing or consuming the archetype catalogue, document tree, document read or document operations
   - reading document revisions and raw content
   - mapping document error codes in the UI
+  - reading the changed files and patches of an agent attempt commit
 summary: >
   Specification and Task document routes for tree browsing, exact-revision reads,
-  document writes, asynchronous operations and Git commit status.
+  document writes, asynchronous operations, Git commit status and the changes of
+  agent attempt commits.
 related:
   - architecture.runtime.specification-documents
   - product.specflow.specification-documents
@@ -79,6 +81,65 @@ headers. See [document read and revision semantics](../../architecture/runtime/d
   uncommitted file by kind and what waits); `POST /api/specs/{specId}/git/commit` commits chosen
   files of it as the owner, a failed or taken-over agent attempt's work included
   ([ADR 0029](../../architecture/decisions/0029-owner-commit-of-checkout-files.md)).
+- `GET /api/specs/{specId}/git/commits/{sha}/changes` reads the files an agent attempt commit
+  changes compared with its first parent (the empty tree for a root commit): status letter,
+  previous path of a rename or copy, line counts, binary flag, modes, object kind, kind (`code` or
+  `specflow-record`), totals over every file, an opaque `repository` identity for client caches
+  and the `readKey` it was read under; no patch content.
+  `POST /api/specs/{specId}/git/commits/{sha}/patches` reads the unified patches of 1 to 15 of its
+  files (`{"readKey", "files": [{"path", "previousPath"?}], "full"?: true}`), in the request's
+  order. It is a POST only because a batch of long paths does not fit a URL: it reads and
+  never writes.
+  - Both need View, as the Git state does. `sha` is the full 40 or 64 character commit id (a ref
+    name or a short id is a 400). Only a commit that an agent attempt of the Specification or one
+    of its Tasks recorded is readable; any other, or a commit object no longer in the repository,
+    is `COMMIT_NOT_FOUND` (404). Git off, an unavailable checkout, a Git older than 2.41 or an
+    unreadable repository is `SPEC_SOURCE_UNAVAILABLE` (503) with `details.cause`: `git-off`,
+    `checkout-unavailable`, `git-version-unsupported`, `git-timeout`, `output-limit`,
+    `git-output-unexpected`, `repository-unavailable`, `git-unavailable` or `git-failed`.
+  - These two reads need Git 2.41 or newer (`git --attr-source`). The Runtime probes its Git once
+    per Git executable (`git --attr-source=HEAD version`, an unknown option before 2.41) and keeps
+    the answer for the life of the process; on an older Git both reads refuse with
+    `git-version-unsupported` before reading anything. Nothing else in SpecFlow needs it.
+  - Each file is answered on its own. `patch` carries Git's text with its `diff --git` header and
+    its size; `missing` means the commit does not change the file. A file is read exactly as
+    named: a renamed file named without its `previousPath` reads as created, and a `previousPath`
+    the commit does not pair with `path` reads as `missing`.
+  - What a read of one `sha` depends on:
+    - Fixed by the read: Git attributes (`-diff`, `binary`, `diff=<driver>`) come from the
+      commit's own tree (`git --attr-source=<sha>`), never from the checkout's `.gitattributes` or
+      index; the user's `core.attributesFile` and the system attributes file are not read; external
+      diff, textconv, colour, replace objects and path quoting are off.
+    - In the read key: what Git cannot be told to ignore, `$GIT_DIR/info/attributes` (its bytes)
+      and the `diff.*` and `core.bigFileThreshold` settings as the read sees them (every config
+      scope; a committed `diff=<driver>` takes `diff.<driver>.binary` and `xfuncname` from there).
+      `readKey` is their digest. Under one `readKey` a commit reads the same, so a client caches a
+      commit's patches for good, keyed by `readKey`. A file the manifest calls binary or too large
+      sends no patches request that could see the key change, so the client reads the manifest
+      again whenever it shows the commit anew.
+    - A changed local setting means a fresh read: the manifest's `readKey` is taken before its
+      read, a patches request sends it back and is checked after its reads. When the repository's
+      key is no longer the request's, the request is refused with `COMMIT_READ_STALE` (409) and the
+      client reads the manifest again, whose new `readKey` keys new patches, so a manifest and the
+      patches shown with it are always read under the same settings. A `readKey` missing or not
+      32 hex characters is a 400.
+  - Known limits: the 256 KiB and 16 MiB caps count Git's whole output for the file's paths,
+    including parts that are then left out (a copy's modified source, the files of a directory
+    that replaced the file), so a small patch can rarely be `too-large`. A path containing `\`,
+    from a commit made outside Windows, reads as `missing` on Git for Windows, and a path that is
+    not UTF-8 (shown with replacement characters in the manifest) cannot be requested back.
+  - `too-large` names its `limit` and `limitBytes`, never the patch's size: the read stops at the
+    limit, so `limitBytes` is a lower bound and a client says "more than `limitBytes`". The limit
+    is `threshold` for a patch over 256 KiB unless `full` asks for it, or `hard` for a full read
+    over the 16 MiB cap; a `hard` patch is never sent. `full` reads exactly one file. A client asks
+    for a file whose `additions + deletions` exceed 2,000 lines only on an explicit Load diff.
+  - `unavailable` is a file whose patch could not be read, with its `cause` (`git-timeout`,
+    `output-limit`, `git-output-unexpected`, `repository-unavailable`, `git-unavailable` or
+    `git-failed`; a client shows one generic message for a cause it does not know). The other
+    files of the batch are unaffected, and asking again may help.
+  - Duplicate paths, or `full` with more than one file, are `DOCUMENT_OPERATION_INVALID` (400); a
+    body over 1 MiB is `DOCUMENT_TOO_LARGE` (413), which fits 15 files with a path and a previous
+    path of 4096 characters each even when every character is a JSON escape.
 
 Task document writes use the Task-scoped `.../documents` and
 `.../document-operations` routes. Saving content and committing it to Git are

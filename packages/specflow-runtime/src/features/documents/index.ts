@@ -20,8 +20,10 @@ export {
   type DemoTaskDocuments,
   type DemoTaskDocumentState,
 } from './demo/task-documents';
-// The routes of other features that answer with the document failure vocabulary (the Git commit).
+// The routes of other features that answer with the document failure vocabulary (the Git state,
+// commit and attempt commit changes).
 export {
+  documentReadErrorResponses,
   documentRoute,
   documentWriteErrorResponses,
   manageGuard,

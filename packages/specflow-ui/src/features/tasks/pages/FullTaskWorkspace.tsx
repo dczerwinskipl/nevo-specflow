@@ -20,6 +20,7 @@ import {
 import { TaskHistory } from '../detail/history/TaskHistory';
 import { TaskHistoryHeader, TaskResourceHeader } from '../detail/history/TaskReferenceInspection';
 import { taskDocumentStack } from '../../documents';
+import { changesStack } from '../../git';
 import { ProjectTaskWorkspace } from './ProjectTaskWorkspace';
 import { TaskViewStateProvider } from '../detail/TaskViewState';
 import { feedbackStack } from '../execution/feedback/feedbackStack';
@@ -115,6 +116,8 @@ function HistoryScreen({ data }: SecondaryScreenProps<TaskContextData, Record<ne
           onOpenResource={(params) => {
             void nav.navTo('historyResource', params);
           }}
+          // A commit's changes are pushed too, opened wide: Back returns to the history.
+          onViewChanges={(target) => void nav.navTo(changesStack, target)}
         />
       </AppWorkspaceBody>
     </AppContent>
@@ -252,6 +255,8 @@ function FullTaskWithHistory(props: Parameters<typeof FullTaskWorkspace>[0]) {
       onOpenFeedback={(ref) =>
         void navigation.open(feedbackStack, { specId: props.specId, taskId: props.task.id, ref })
       }
+      // From Now the viewer replaces the Secondary, as the Feedback view: Back or Close returns.
+      onViewChanges={(target) => void navigation.open(changesStack, target)}
     />
   );
 }

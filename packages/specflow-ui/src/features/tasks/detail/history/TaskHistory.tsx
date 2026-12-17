@@ -21,6 +21,7 @@ import {
 import { useWorkflowHistory } from '../../execution/agent/useWorkflowHistory';
 import { FeedbackLink } from '../../execution/feedback/FeedbackParts';
 import type { FeedbackRef } from '../../execution/feedback/feedbackRef';
+import type { OpenCommitChanges } from '../../execution/changes/commitChanges';
 
 export function TaskHistory({
   specId,
@@ -29,6 +30,7 @@ export function TaskHistory({
   onOpenResource,
   onOpenDocument,
   onOpenFeedback,
+  onViewChanges,
 }: {
   readonly specId: string;
   readonly taskId: string;
@@ -38,6 +40,8 @@ export function TaskHistory({
   readonly onOpenDocument?: (path: string) => boolean;
   /** Opens an entry's feedback in the shared Feedback view (View feedback). */
   readonly onOpenFeedback?: ((ref: FeedbackRef) => void) | undefined;
+  /** Opens a committed attempt's changes, pushed over the history (View changes). */
+  readonly onViewChanges?: OpenCommitChanges | undefined;
 }) {
   const { t, i18n } = useTranslation();
   const viewer = useViewer();
@@ -166,6 +170,15 @@ export function TaskHistory({
                         items={workflow.data?.items ?? []}
                         subject={{ specId, taskId }}
                         {...(onOpenDocument ? { openDocument: onOpenDocument } : {})}
+                        {...(onViewChanges
+                          ? {
+                              // Back returns to the history at its scroll.
+                              onViewChanges: (target) => {
+                                rememberScroll();
+                                onViewChanges(target);
+                              },
+                            }
+                          : {})}
                       />
                     </>
                   ) : (

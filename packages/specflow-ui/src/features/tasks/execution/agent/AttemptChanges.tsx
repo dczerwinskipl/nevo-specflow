@@ -1,11 +1,12 @@
 import { useState, type ReactNode } from 'react';
 import { Link, useRouter } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
-import { Collapsible, Icon, Typography, type IconGlyph } from '@nevo/ui';
+import { Collapsible, Icon, Typography, cn, type IconGlyph } from '@nevo/ui';
 import type { AgentAttemptChanges } from '@nevo/specflow-contracts/workflow';
 import { TextAction } from '../../../../shared/actions';
 import { productIcons } from '../../../../shared/product-icons';
 import { pathParts } from '../../../../shared/paths/pathParts';
+import { ViewChangesAction, useChangesViewerOffered } from '../changes/ViewChangesAction';
 
 /** A Task list opens with this many titles; the rest wait behind "N more tasks". */
 const TASKS_SHOWN = 4;
@@ -217,25 +218,34 @@ export function AttemptChanges({
   );
 }
 
-/** A committed attempt as one quiet row: "Committed · 05f9d80". */
+/**
+ * A committed attempt as one quiet row: "Committed · 05f9d80", and "View changes ›" at the end of
+ * that line when the host opens the Changes viewer (only with a sha, only in the project Runtime),
+ * as the hand-off record's commit row.
+ */
 export function CommittedRow({
   sha,
   byOwner = false,
   suspended = false,
+  onViewChanges,
 }: {
   readonly sha?: string | undefined;
   /** The owner committed the work in place of the attempt's failed commit (ADR 0029). */
   readonly byOwner?: boolean;
   /** The attempt suspended its step (#328): the commit is unfinished, unverified work in progress. */
   readonly suspended?: boolean;
+  /** Opens the commit's changes; absent: the row only names the commit. */
+  readonly onViewChanges?: (() => void) | undefined;
 }) {
   const { t } = useTranslation();
+  const offered = useChangesViewerOffered();
+  const action = sha && onViewChanges && offered ? onViewChanges : undefined;
 
   return (
     <Typography
       as="p"
       variant="body-sm"
-      className="flex items-center gap-2 text-content-secondary"
+      className={cn('flex items-center gap-2 text-content-secondary', action && 'flex-wrap')}
       data-attempt-committed=""
     >
       <productIcons.commit aria-hidden="true" className="size-4 shrink-0 text-content-muted" />
@@ -252,6 +262,15 @@ export function CommittedRow({
           </>
         ) : null}
       </span>
+      {/* At the end of the commit line; the target-size height of the history's inline actions. */}
+      {sha && action ? (
+        <ViewChangesAction
+          sha={sha}
+          onOpen={action}
+          className="ml-auto shrink-0"
+          actionClassName="min-h-6"
+        />
+      ) : null}
     </Typography>
   );
 }

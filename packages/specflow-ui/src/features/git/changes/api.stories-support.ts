@@ -1,0 +1,154 @@
+import type {
+  CommitChangedFile,
+  CommitChanges,
+  CommitFilePatch,
+  CommitPatchesRequest,
+} from '@nevo/specflow-contracts/documents';
+import { ApiError } from '../../../api';
+import type { CommitChangesApi } from './api';
+
+/** One patches request the fake answered: the paths in request order, and whether it was full. */
+export interface FakePatchesCall {
+  readonly paths: readonly string[];
+  readonly previousPaths: readonly (string | undefined)[];
+  readonly full: boolean;
+}
+
+export interface FakeCommitChangesOptions {
+  /** The manifest of each commit, by sha; an unknown sha is refused as the Runtime would. */
+  readonly commits: Readonly<Record<string, CommitChanges>>;
+  /** A file's answer; the default is a small patch of the file. */
+  readonly answer?: (
+    file: CommitChangedFile | undefined,
+    path: string,
+    full: boolean,
+  ) => CommitFilePatch;
+  /** Answers the manifest and each patches request after this many ms (default at once). */
+  readonly delayMs?: number;
+}
+
+export const FAKE_SHA = 'a'.repeat(40);
+export const FAKE_READ_KEY = '0'.repeat(32);
+
+/** A changed text file of the fake commit. */
+export function fakeChangedFile(
+  path: string,
+  change: Partial<CommitChangedFile> = {},
+): CommitChangedFile {
+  return {
+    path,
+    status: 'M',
+    additions: 3,
+    deletions: 1,
+    binary: false,
+    object: 'file',
+    kind: 'code',
+    ...change,
+  };
+}
+
+/** The manifest of {@link FAKE_SHA} with these files, read in `repository` under `readKey`. */
+export function fakeManifest(
+  files: CommitChangedFile[],
+  repository = 'repo-1',
+  readKey = FAKE_READ_KEY,
+): CommitChanges {
+  return {
+    repository,
+    readKey,
+    sha: FAKE_SHA,
+    parent: 'b'.repeat(40),
+    totals: {
+      files: files.length,
+      additions: files.reduce((sum, file) => sum + file.additions, 0),
+      deletions: files.reduce((sum, file) => sum + file.deletions, 0),
+    },
+    files,
+  };
+}
+
+/** A small, valid unified patch of a file, from its manifest line counts. */
+export function samplePatch(file: Pick<CommitChangedFile, 'path' | 'additions' | 'deletions'>) {
+  const removed = Array.from({ length: file.deletions }, (_, line) => `-old line ${line + 1}`);
+  const added = Array.from({ length: file.additions }, (_, line) => `+new line ${line + 1}`);
+
+  return [
+    `diff --git a/${file.path} b/${file.path}`,
+    `--- a/${file.path}`,
+    `+++ b/${file.path}`,
+    `@@ -1,${file.deletions} +1,${file.additions} @@`,
+    ...removed,
+    ...added,
+    '',
+  ].join('\n');
+}
+
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/**
+ * A `CommitChangesApi` over fixed manifests, for stories and tests: it records every patches
+ * request (`calls`) so a test can assert batching and order. Like the Runtime, it refuses a patches
+ * request whose `readKey` is not the current manifest's (`COMMIT_READ_STALE`).
+ */
+export function createFakeCommitChangesApi(options: FakeCommitChangesOptions): CommitChangesApi & {
+  readonly calls: FakePatchesCall[];
+} {
+  const calls: FakePatchesCall[] = [];
+  const delay = async () => {
+    if (options.delayMs !== undefined) {
+      await wait(options.delayMs);
+    }
+  };
+
+  const manifestOf = (sha: string) => {
+    const manifest = options.commits[sha];
+    if (!manifest) {
+      throw new Error(`no fake commit ${sha}`);
+    }
+
+    return manifest;
+  };
+
+  return {
+    calls,
+    manifest: async (_specId, sha) => {
+      await delay();
+
+      return manifestOf(sha);
+    },
+    patches: async (_specId, sha, request: CommitPatchesRequest) => {
+      calls.push({
+        paths: request.files.map((file) => file.path),
+        previousPaths: request.files.map((file) => file.previousPath),
+        full: request.full === true,
+      });
+      await delay();
+      if (request.readKey !== manifestOf(sha).readKey) {
+        throw new ApiError({
+          kind: 'conflict',
+          operation: 'git.changes.patches',
+          outcome: 'not-applied',
+          retryable: false,
+          status: 409,
+          code: 'COMMIT_READ_STALE',
+        });
+      }
+
+      const files = manifestOf(sha).files;
+
+      return {
+        sha,
+        files: request.files.map(({ path }) => {
+          const file = files.find((candidate) => candidate.path === path);
+          if (options.answer) {
+            return options.answer(file, path, request.full === true);
+          }
+
+          return file
+            ? { path, state: 'patch', patch: samplePatch(file), bytes: 0 }
+            : { path, state: 'missing' };
+        }),
+      };
+    },
+  };
+}

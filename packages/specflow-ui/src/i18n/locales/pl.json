@@ -3671,7 +3671,6 @@
         "saving": "Zapisywanie wyniku",
         "saveFailed": "Nie zapisano wyniku",
         "confirmLabel": "Wynik do potwierdzenia:",
-        "openResult": "{{result}} – podgląd wyniku",
         "whoYou": "Ten krok wykonujesz Ty.",
         "roleFallback": "Agent",
         "completedTask": "Workflow zadania zakończony",
@@ -3693,7 +3692,6 @@
           "abandoned": "Workflow poszedł dalej i został porzucony."
         },
         "then": "Dalej:",
-        "openPreview": "{{step}} – podgląd następnego kroku",
         "heldPending": "Czeka na zapis pracy innego agenta",
         "heldFailed": "Nie zapisano pracy innego agenta – ponów zapis w jego kroku",
         "runFresh": "Uruchom w nowej sesji",

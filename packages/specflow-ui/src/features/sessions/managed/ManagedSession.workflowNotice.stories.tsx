@@ -1338,7 +1338,7 @@ const openPreview = async (canvasElement: HTMLElement, step = 'Review') => {
   const canvas = within(canvasElement);
   const notice = await canvas.findByRole('region', { name: 'Implementation' });
   await userEvent.click(
-    within(notice).getByRole('button', { name: `${step} – podgląd następnego kroku` }),
+    within(notice).getByRole('button', { name: new RegExp(`^Dalej: ${step}`) }),
   );
   const preview = await waitFor(() => {
     const element = canvasElement.querySelector<HTMLElement>('[data-next-step-preview]');
@@ -1367,12 +1367,12 @@ export const NextReview: Story = {
     await expect(notice).toHaveTextContent('Reviewer');
     await expect(notice).not.toHaveTextContent(/Niezależne review|lub Ty/);
     await expect(notice).not.toHaveTextContent('nie widzi tej rozmowy');
+    // The hand-off record's rows (the ways on in row 1's ⋯), then the one start.
     await expect(
       within(notice)
         .getAllByRole('button')
-        .map((button) => button.textContent),
-      // Beside the start, the ways on are links (spec §5.7).
-    ).toEqual(['Review', 'Otwórz specyfikację', 'Otwórz zadanie', 'Uruchom w nowej sesji']);
+        .map((button) => button.textContent || button.getAttribute('aria-label')),
+    ).toEqual(['Więcej akcji', 'Dalej: Review Reviewer lub ręcznie', 'Uruchom w nowej sesji']);
   },
 };
 
@@ -1592,7 +1592,12 @@ export const CommitPending: Story = {
     const notice = await canvas.findByRole('region', { name: 'Implementation' });
     await expect(notice).toHaveTextContent('Implementation · Agent zakończył pracę');
     await expect(notice).toHaveTextContent('Zapisywanie wyniku');
-    await expect(within(notice).queryByRole('button')).toBeNull();
+    // Nothing to do here: only the ways on, in the ⋯.
+    await expect(
+      within(notice)
+        .getAllByRole('button')
+        .map((button) => button.getAttribute('aria-label')),
+    ).toEqual(['Więcej akcji']);
   },
 };
 
@@ -1672,7 +1677,9 @@ export const ConfirmationPreview: Story = {
   args: { ...Confirmation.args, owner: 'workflow-step-story-next-confirm-preview' },
   play: async ({ canvasElement }) => {
     const notice = await within(canvasElement).findByRole('region', { name: 'Implementation' });
-    await userEvent.click(within(notice).getByRole('button', { name: 'Done – podgląd wyniku' }));
+    await userEvent.click(
+      within(notice).getByRole('button', { name: /^Wynik do potwierdzenia: Done/ }),
+    );
     const preview = within(
       await waitFor(() => {
         const element = canvasElement.querySelector<HTMLElement>('[data-result-preview]');
@@ -1950,14 +1957,11 @@ async function recordMenu(entry: HTMLElement): Promise<string[]> {
 const noticeButtons = async (canvasElement: HTMLElement) => {
   const notice = await within(canvasElement).findByRole('region', { name: 'Implementation' });
 
-  // The notice's own actions: after the step's name, without the ways on (links, Next Review).
-  const routes = new Set(['Otwórz specyfikację', 'Otwórz zadanie']);
-
+  // The notice's own actions: under its rows (the ⋯, the commit, the next step).
   return within(notice)
     .getAllByRole('button')
-    .map((button) => button.textContent)
-    .slice(1)
-    .filter((label) => !routes.has(label ?? ''));
+    .filter((button) => !button.closest('ul'))
+    .map((button) => button.textContent);
 };
 
 /** No group Session yet, and the Session in view may be continued: a new one is preferred. */

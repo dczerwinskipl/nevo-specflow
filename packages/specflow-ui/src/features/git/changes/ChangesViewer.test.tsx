@@ -24,6 +24,7 @@ import {
   commitFixture,
 } from './fixtures.stories-support';
 import type { CommitChangesApi } from './api';
+import type { ChangesChrome } from './toolbar/stackedChrome';
 
 /** The page a stacked layout scrolls (`useAppContentScrollOwner`); `null`: the viewer scrolls itself. */
 let scrollOwner: { element: HTMLElement; coveredTop: () => number } | null = null;
@@ -96,7 +97,7 @@ afterEach(() => {
   scrollOwner = null;
 });
 
-function renderViewer(api: CommitChangesApi, sha = FAKE_SHA) {
+function renderViewer(api: CommitChangesApi, sha = FAKE_SHA, chrome?: ChangesChrome) {
   const commit = commitFixture(sha);
   render(
     <QueryClientProvider client={createSpecFlowQueryClient()}>
@@ -106,6 +107,7 @@ function renderViewer(api: CommitChangesApi, sha = FAKE_SHA) {
             <ChangesViewer
               source={{ kind: 'commit', specId: 'spec-1', sha }}
               identity={commit ? identityOf(commit) : { step: 'Implementation', attempt: 2 }}
+              chrome={chrome}
             />
           </ThemeProvider>
         </LocalizationProvider>
@@ -160,6 +162,8 @@ describe('the Changes viewer', () => {
     renderViewer(api);
 
     await waitFor(() => expect(expandedPaths()).toEqual(['src/f00.ts']));
+    // In a pane the file headers stay under the toolbar while their diff scrolls.
+    expect(document.querySelector('[data-changes-file-header]')?.className).toContain('sticky');
   });
 
   it('opens a file chosen in Jump to file and reads it before the queued background', async () => {
@@ -182,8 +186,9 @@ describe('the Changes viewer', () => {
     expect(call?.paths.length).toBeLessThanOrEqual(2);
   });
 
-  it('scrolls the page a stacked layout scrolls to a file chosen in Jump to file', async () => {
-    // A phone: the pushed screen's page scrolls, the viewer is part of it (no scroll of its own).
+  it('on a phone, opens a file chosen from the files pill below the floating row', async () => {
+    // A phone: the pushed screen's page scrolls, the viewer is part of it (no scroll of its own);
+    // the header and the floating row beside Back hold the controls.
     const page = document.createElement('div');
     let pageScrollTop = 0;
     Object.defineProperty(page, 'scrollTop', {
@@ -192,27 +197,44 @@ describe('the Changes viewer', () => {
         pageScrollTop = value;
       },
     });
-    document.body.append(page);
-    scrollOwner = { element: page, coveredTop: () => 0 };
+    const header = document.createElement('div');
+    const floating = document.createElement('div');
+    document.body.append(page, header, floating);
+    scrollOwner = { element: page, coveredTop: () => 56 };
     cardTops = { 'src/f42.ts': 900 };
+    const chrome: ChangesChrome = {
+      header,
+      floating,
+      setHeader: () => undefined,
+      setFloating: () => undefined,
+    };
     const api = createFakeCommitChangesApi({
       commits: { [FAKE_SHA]: fakeManifest(manyFiles(51)) },
     });
-    renderViewer(api);
+    renderViewer(api, FAKE_SHA, chrome);
     await waitFor(() => expect(expandedPaths()).toEqual(['src/f00.ts']));
-    expect(document.querySelector('[data-changes-viewer]')?.className).not.toContain(
-      'overflow-y-auto',
-    );
+    const viewer = document.querySelector('[data-changes-viewer]');
+    expect(viewer?.className).not.toContain('overflow-y-auto');
+    // No toolbar in the list and no sticky file headers: the controls live in the chrome.
+    expect(viewer?.querySelector('[data-changes-toolbar]')).toBeNull();
+    for (const fileHeader of document.querySelectorAll('[data-changes-file-header]')) {
+      expect(fileHeader.className).not.toContain('sticky');
+    }
 
-    fireEvent.click(screen.getByRole('button', { name: 'Jump to file' }));
-    const picker = within(await screen.findByRole('dialog'));
-    fireEvent.change(picker.getByRole('searchbox'), { target: { value: 'f42' } });
-    fireEvent.click(picker.getByRole('button', { name: /f42\.ts/ }));
+    expect(within(floating).getByRole('button', { name: /51 files/ })).toBeTruthy();
 
-    // The header lands under the 44 px toolbar (one pixel under its line).
-    await waitFor(() => expect(pageScrollTop).toBe(900 - 44 + 1));
+    fireEvent.click(within(header).getByRole('button', { name: '51 files, jump to file' }));
+    const drawer = within(await screen.findByRole('dialog', { name: 'Changed files' }));
+    fireEvent.change(drawer.getByRole('searchbox'), { target: { value: 'f42' } });
+    fireEvent.click(drawer.getByRole('button', { name: /f42\.ts/ }));
+
+    // The header lands below the 56 px the floating row covers (one pixel under its line).
+    await waitFor(() => expect(pageScrollTop).toBe(900 - 56 + 1));
     expect(toggle('src/f42.ts')?.getAttribute('aria-expanded')).toBe('true');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     page.remove();
+    header.remove();
+    floating.remove();
   });
 
   it('mounts and focuses a record chosen in Jump to file while the records are closed', async () => {

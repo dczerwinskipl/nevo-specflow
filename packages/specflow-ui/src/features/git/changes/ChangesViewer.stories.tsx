@@ -141,7 +141,7 @@ export const LoadingPatches: Story = {
   args: { holdPatches: true },
 };
 
-/** The manifest never answers: the toolbar shows with Jump to file disabled, five header skeletons. */
+/** The manifest never answers: the controls show with Jump to file disabled, five header skeletons. */
 export const LoadingManifest: Story = {
   tags: ['visual'],
   args: { holdManifest: true },

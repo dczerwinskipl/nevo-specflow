@@ -59,3 +59,10 @@ export function estimatedDiffHeight(
 ): number {
   return estimatedDiffRows(file, mode, metrics.viewportLines) * metrics.lineHeight;
 }
+
+/**
+ * The fill of the viewer's skeleton bars (file headers and diff lines): the DS skeleton's own fill
+ * (the selected-row surface) nearly disappears on the header band and on the diff's field, so the
+ * bars take the strong border colour, which reads on both in either theme.
+ */
+export const SKELETON_BAR = 'bg-border-strong';

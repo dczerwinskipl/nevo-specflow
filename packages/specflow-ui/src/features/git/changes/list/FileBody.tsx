@@ -2,10 +2,10 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import type { CommitChangedFile } from '@nevo/specflow-contracts/documents';
-import { Button, InlineNote, Skeleton, Typography } from '@nevo/ui';
+import { Button, InlineNote, Skeleton, Typography, cn } from '@nevo/ui';
 import { DiffPane } from '../diff/DiffPane';
 import { useFilePatch, type FileHydration } from '../loading/useFileHydration';
-import { estimatedDiffRows, expectedDiffHeight } from '../loading/skeleton';
+import { SKELETON_BAR, estimatedDiffRows, expectedDiffHeight } from '../loading/skeleton';
 import { formatFileSize } from '../../../../shared/file-size/formatFileSize';
 
 /** How every diff of the list is shown: decided once by the viewer. */
@@ -18,15 +18,28 @@ export interface DiffPresentation {
   readonly viewportLines: number;
 }
 
-/** Lines standing for a patch on its way, at the height its diff is expected to take (changes-viewer.md, "Loading"). */
+/**
+ * The rendered diff's line-number gutter, in px as laid out: one number under 640 px
+ * (`.nevo-diff--one-gutter` in `diffView.css`), the old and the new number from 640 px.
+ */
+const GUTTER_WIDTH = { narrow: 33, wide: 48 } as const;
+
+/**
+ * Lines standing for a patch on its way, at the height its diff is expected to take
+ * (changes-viewer.md, "Loading"): the diff's own geometry, its gutter band at the gutter's width
+ * with a line number's bar in each row and the code's bars after it.
+ */
 function DiffSkeleton({
   file,
+  narrow,
   presentation,
 }: {
   readonly file: CommitChangedFile;
+  readonly narrow: boolean;
   readonly presentation: DiffPresentation;
 }) {
   const rows = estimatedDiffRows(file, presentation.mode, presentation.viewportLines);
+  const gutter = narrow ? GUTTER_WIDTH.narrow : GUTTER_WIDTH.wide;
 
   return (
     <div
@@ -37,13 +50,20 @@ function DiffSkeleton({
     >
       {/* Every row of its height (at most a viewport's): no empty band under the lines. */}
       {Array.from({ length: rows }, (_, index) => (
-        <div
-          key={index}
-          className="flex items-center gap-3 px-3"
-          style={{ height: presentation.lineHeight }}
-        >
-          <Skeleton className="h-3 w-6" />
-          <Skeleton className="h-3" style={{ width: `${30 + ((index * 37) % 55)}%` }} />
+        <div key={index} className="flex items-center" style={{ height: presentation.lineHeight }}>
+          {/* The gutter band of the rendered diff (`--nevo-diff-band`), numbers right-aligned. */}
+          <span
+            className="flex h-full shrink-0 items-center justify-end pr-1.5"
+            style={{ width: gutter, backgroundImage: 'var(--nevo-diff-band)' }}
+          >
+            <Skeleton className={cn('h-2 w-3', SKELETON_BAR)} />
+          </span>
+          <span className="flex min-w-0 flex-1 items-center pl-4">
+            <Skeleton
+              className={cn('h-2.5', SKELETON_BAR)}
+              style={{ width: `${30 + ((index * 37) % 55)}%` }}
+            />
+          </span>
         </div>
       ))}
     </div>
@@ -210,7 +230,7 @@ export function FileBody({
 
     const patch = query.data;
     if (!patch) {
-      return <DiffSkeleton file={file} presentation={presentation} />;
+      return <DiffSkeleton file={file} narrow={narrow} presentation={presentation} />;
     }
 
     if (patch.state === 'missing') {

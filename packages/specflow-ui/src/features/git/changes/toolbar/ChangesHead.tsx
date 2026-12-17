@@ -11,7 +11,7 @@ import {
   type IconGlyph,
 } from '@nevo/ui';
 import { useElementWidth } from '../useElementSize';
-import { CHANGES_TOOLBAR_HEIGHT, CHANGES_TOOLBAR_TOP, useScrolledUnder } from './toolbarFrame';
+import { CHANGES_TOOLBAR_HEIGHT, useScrolledUnder } from './toolbarFrame';
 
 /** The toolbar's inline padding and the gap between the identity and the actions, in px. */
 const ROW_CHROME = 32 + 16;
@@ -131,24 +131,23 @@ export function ChangesToolbarActions({
  * The identity and the sticky toolbar (changes-viewer.md, "Identity and toolbar"): in a wide
  * pane the identity's facts and the actions share ONE sticky toolbar row; only when they do not fit
  * on one line does the identity take a row of its own above the toolbar, which then scrolls away.
- * A phone (the sheet layout, Jump to file filling the free width) always uses two rows.
+ * A phone has no toolbar in the list: its controls are in the screen's header and floating row
+ * (`StackedControls`), and the identity is the list's first row.
  */
 export function ChangesHead({
   facts,
-  jump,
-  actions,
-  sheet,
+  jump = null,
+  actions = null,
   width,
   toolbar = true,
 }: {
   /** The identity's facts (rendered twice: once hidden to measure their one-line width). */
   readonly facts: ReactNode;
-  readonly jump: ReactNode;
-  readonly actions: ReactNode;
-  readonly sheet: boolean;
+  readonly jump?: ReactNode;
+  readonly actions?: ReactNode;
   /** The viewer's width. */
   readonly width: number;
-  /** False in a commit-level state: the identity alone, no toolbar. */
+  /** False on a phone and in a commit-level state: the identity alone, no toolbar. */
   readonly toolbar?: boolean;
 }) {
   const { t } = useTranslation();
@@ -160,11 +159,7 @@ export function ChangesHead({
   const factsWidth = useElementWidth(measured);
   const actionsWidth = useElementWidth(actionsElement);
   const oneRow =
-    toolbar &&
-    !sheet &&
-    width > 0 &&
-    factsWidth > 0 &&
-    factsWidth + actionsWidth + ROW_CHROME <= width;
+    toolbar && width > 0 && factsWidth > 0 && factsWidth + actionsWidth + ROW_CHROME <= width;
 
   return (
     <>
@@ -185,12 +180,12 @@ export function ChangesHead({
         <div
           ref={setToolbarElement}
           className={cn(
-            'sticky z-10 flex min-w-0 items-center gap-4 px-4',
+            'sticky top-0 z-10 flex min-w-0 items-center gap-4 px-4',
             // Part of the surface until content scrolls under it; then the bar a docked bar is
             // (opaque, the surface's material) with the scroll edge's shadow below it.
             scrolledUnder && 'workspace-docked-bar',
           )}
-          style={{ top: CHANGES_TOOLBAR_TOP, height: CHANGES_TOOLBAR_HEIGHT }}
+          style={{ height: CHANGES_TOOLBAR_HEIGHT }}
           role="toolbar"
           aria-label={t('git.changes.toolbar')}
           data-changes-toolbar={oneRow ? 'one-row' : 'two-rows'}
@@ -208,10 +203,7 @@ export function ChangesHead({
               {facts}
             </div>
           ) : null}
-          <div
-            ref={setActionsElement}
-            className={cn('flex min-w-0 items-center gap-1', sheet ? 'flex-1' : 'ml-auto shrink-0')}
-          >
+          <div ref={setActionsElement} className="ml-auto flex min-w-0 shrink-0 items-center gap-1">
             {jump}
             {actions}
           </div>

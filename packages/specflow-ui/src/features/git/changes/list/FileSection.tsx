@@ -5,7 +5,7 @@ import type { CommitChangedFile } from '@nevo/specflow-contracts/documents';
 import { Icon, IconButton, cn } from '@nevo/ui';
 import { copyText } from '../../../../shared/clipboard/copyText';
 import { expectedDiffHeight } from '../loading/skeleton';
-import { CHANGES_TOOLBAR_HEIGHT } from '../toolbar/toolbarFrame';
+import { CHANGES_FILE_HEADER_TOP } from '../toolbar/toolbarFrame';
 import type { FileHydration } from '../loading/useFileHydration';
 import { BodyPlaceholder, FileBody, type DiffPresentation } from './FileBody';
 import { FileMenuButton } from './FileMenu';
@@ -87,7 +87,7 @@ function FileHeader({
         'transition-[background-color] duration-700 data-[jumped]:bg-surface-selected data-[jumped]:duration-0',
         twoLines ? 'h-12' : 'h-10',
       )}
-      style={{ top: CHANGES_TOOLBAR_HEIGHT }}
+      style={{ top: CHANGES_FILE_HEADER_TOP }}
       data-changes-file-header=""
     >
       <h3 className="flex min-w-0 flex-1 self-stretch">
@@ -102,19 +102,19 @@ function FileHeader({
         >
           {twoLines ? (
             <>
-              {/* The chevron on the middle of both lines, as the counts and ⋯ are. */}
+              {/* The chevron and the status letter, each a column of its own, on the middle of
+                  both lines as the counts and ⋯ are; the folder and the name start together. */}
               {chevron}
-              <span className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2">
-                <span />
+              <span className="text-body-sm">
+                <StatusLetter status={file.status} />
+              </span>
+              <span className="flex min-w-0 flex-1 flex-col">
                 <span
                   aria-hidden="true"
                   className="truncate font-mono text-body-sm leading-4 text-content-muted"
                   data-changes-folder=""
                 >
                   {fitted.folder}
-                </span>
-                <span className="text-body-sm">
-                  <StatusLetter status={file.status} />
                 </span>
                 <span className="flex min-w-0 items-center" data-changes-path-box="">
                   {fullFolder}

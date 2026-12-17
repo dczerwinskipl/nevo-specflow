@@ -55,25 +55,14 @@ Manage requirements, architecture, Tasks, agent runs, and code changes in one pl
 - **Inspect outcomes:** open execution results, review findings, and committed changes from the same screen.
 - **Stay connected:** jump between documents, Tasks, sessions, Notes, and Git repository state.
 
-## Working with agents
+## Agent execution, review & code changes
 
-Run steps with **Claude Code**, **Codex**, or **Antigravity**. Nevo SpecFlow records each attempt's result, commit, and handoff state so the next step can pick up in a continued session or start fresh in an independent one.
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/specflow-session-dark.webp">
-    <img src="./assets/readme/specflow-session.webp" alt="Managed Session screen showing Claude Code completing ExampleApp migration with commit 37ca67b and handing off to Antigravity for Review" width="880">
-  </picture>
-</p>
-
-## Review & code changes
-
-Implement with Claude Code, review with Antigravity, or combine providers to fit your workflow. Inspect committed code changes in the **Changes** viewer, verify implementation results, and send work back with required feedback when changes are needed.
+Run steps with **Claude Code**, **Codex**, or **Antigravity**. Nevo SpecFlow records each attempt's result, commit, and handoff state so you can inspect committed code changes alongside the session, verify implementation results, and send work back with required feedback when changes are needed.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/specflow-changes-dark.webp">
-    <img src="./assets/readme/specflow-changes.webp" alt="Changes viewer opened alongside the implementation Session, displaying collapsible file diffs for ExampleApp Program.cs" width="880">
+    <img src="./assets/readme/specflow-changes.webp" alt="Managed Session and Changes viewer showing Claude Code completing ExampleApp migration with commit 37ca67b, handing off to Antigravity for Review, and displaying collapsible file diffs" width="880">
   </picture>
 </p>
 
@@ -104,7 +93,7 @@ Leave agents running on your workstation and check progress, read diffs, or answ
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/specflow-mobile-dark.webp">
-    <img src="./assets/readme/specflow-mobile.webp" alt="Mobile workbench view of Persistence Rework and Transactional Consistency showing 14 of 21 tasks done and Run with agent actions" width="320">
+    <img src="./assets/readme/specflow-mobile.webp" alt="Mobile workbench view showing an open Note decision for Unapproved public DefaultSchema constants with Resolve and Decide actions" width="320">
   </picture>
 </p>
 
@@ -146,7 +135,7 @@ Non-trivial changes start as a **Specification** with an archetype (`feature`, `
 
 ### Context management & transparency
 
-Workflow-generated step requests let you open **View brief sent** to inspect what Nevo delivered to the agent. You can trace the exact context of a specific attempt, see which documents, references, and review feedback the agent received, and investigate context issues without guessing.
+Workflow-generated step requests let you open **View brief sent** to inspect what Nevo delivered to the agent. You can review the structured brief, expand the full raw text sent to the agent, trace the exact context of an attempt, and investigate context issues without guessing.
 
 <p align="center">
   <picture>

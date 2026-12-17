@@ -31,12 +31,12 @@ Manage Specifications, Tasks, documents, agent sessions, decisions, and code cha
 
 ## How it works
 
-Nevo SpecFlow separates what the **Engine** enforces for every project from what your **workflow definitions** in `.nevo/definitions/` choose. The Engine tracks step and attempt state, checks exit gates before transitions, records feedback, and manages attempt commits according to your repository policy. Your YAML definitions choose the steps, allowed executors (`agent`, `human`, or both), agent archetypes, transitions, and whether a step continues automatically or waits for an owner action.
+You define your process in Git under `.nevo/definitions/` and bring the coding agents installed in your environment. Nevo SpecFlow reads those definitions, tracks progress across sessions, enforces transition and gate rules, and coordinates workspaces and owner decisions.
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/workflow-process-dark.webp">
-    <img src="./assets/readme/workflow-process.webp" alt="Example standard Specification and Task workflows: Requirements, Specification, Solution, Breakdown, Waiting for Tasks, Acceptance, and Completed, with Task steps Implement and Review" width="920">
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/how-it-works-dark.webp">
+    <img src="./assets/readme/how-it-works.webp" alt="Nevo SpecFlow system overview: repository definitions in Git (workflows, archetypes, Task types) feed the self-hosted Engine and Runtime, which orchestrates coding agents, people, and Git workspaces" width="920">
   </picture>
 </p>
 
@@ -44,7 +44,17 @@ Nevo SpecFlow separates what the **Engine** enforces for every project from what
 
 ### Configurable workflows
 
-Workflows, Task types, document types, Specification archetypes, and agent archetypes are versioned as YAML in `.nevo/definitions/`. `nevo-specflow init` installs starting-point examples such as the [standard Specification workflow](packages/specflow-engine/definitions/workflow/specification-standard.yaml) and [standard Task workflow](packages/specflow-engine/definitions/workflow/task-standard.yaml), which teams can edit or replace.
+Workflows, Task types, document types, Specification archetypes, and agent archetypes are versioned as YAML in `.nevo/definitions/`. For a quick start, `nevo-specflow init` installs built-in starter archetypes (`feature`, `architecture`, `minimal`) alongside starter workflows such as [standard Specification](packages/specflow-engine/definitions/workflow/specification-standard.yaml) and [standard Task](packages/specflow-engine/definitions/workflow/task-standard.yaml), which teams can customize or replace.
+
+<details>
+  <summary>Example: built-in starter workflows (<code>specification-standard.yaml</code> and <code>task-standard.yaml</code>)</summary>
+  <p align="center">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/workflow-process-dark.webp">
+      <img src="./assets/readme/workflow-process.webp" alt="Example built-in starter workflows: Requirements, Specification, Solution, Breakdown, Waiting for Tasks, Acceptance, and Completed, with Task steps Implement and Review" width="880">
+    </picture>
+  </p>
+</details>
 
 ### Specifications & Tasks
 

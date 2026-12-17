@@ -395,10 +395,7 @@ export function JumpToFile({
       trailingIcon="chevron-down"
       disabled={!model}
       title={t('git.changes.jumpToFileHint')}
-      className={cn(
-        'pointer-coarse:h-11',
-        sheet && 'min-w-0 flex-1 justify-start [&>span:last-child]:ml-auto',
-      )}
+      className={cn(sheet && 'min-w-0 flex-1 justify-start [&>span:last-child]:ml-auto')}
       onClick={sheet ? () => setOpen(true) : undefined}
       data-changes-jump=""
     >

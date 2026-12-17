@@ -78,9 +78,10 @@ histories by [Manual workflow execution](workflow-execution.md#the-attempts-chan
   identity, Jump to file and the list always add up.
 - **One toolbar row:** Jump to file, then Split view (only while the viewer is at least 1 100 px
   wide), Wrap lines, Collapse all / Expand all (one button whose label and icon say what it does)
-  and Full width, all ghost icon buttons. Icon actions carry their words as accessible name and
-  tooltip; a toggle that is on shows the accent tint, as the workspace header's toggles do; coarse
-  pointers get 44 px targets and the toolbar 8 px above and below them.
+  and Full width: the Documents screen's tool buttons (small ghost icon buttons, their words as
+  accessible name and tooltip, a toggle that is on on the selected surface as Contents and Guidance
+  are). The toolbar is 44 px on every pointer; touch targets reach 44 px by the design system's hit
+  area, as in the workspace header.
 - **Inset and rhythm:** the identity, the toolbar, the file headers' chevrons and the SpecFlow
   records group start on one 16 px inset, the body inset of the sibling screens; the identity has
   their 16 px above it. The diff itself runs edge to edge.

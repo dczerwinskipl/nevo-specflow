@@ -1,7 +1,15 @@
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Columns2, ListChevronsDownUp, ListChevronsUpDown } from 'lucide-react';
-import { IconButton, cn, type IconGlyph } from '@nevo/ui';
+import {
+  IconButton,
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+  cn,
+  type IconGlyph,
+} from '@nevo/ui';
 import { useElementWidth } from '../useElementSize';
 import { CHANGES_TOOLBAR_HEIGHT, CHANGES_TOOLBAR_TOP, useScrolledUnder } from './toolbarFrame';
 
@@ -11,30 +19,43 @@ const ROW_CHROME = 32 + 16;
 /** The identity's row classes, in a row of its own and inside the toolbar. */
 const FACTS_ROW = 'flex min-w-0 items-center gap-x-3 gap-y-0.5 text-body-sm text-content-secondary';
 
-function Toggle({
+/**
+ * One icon action, drawn as the Documents screen draws its tool buttons (Contents, Guidance, Edit):
+ * a small ghost icon button with its words as a tooltip, touch targets reaching 44 px by the DS hit
+ * area. A toggle that is on takes the selected surface, as Documents' Contents and Guidance do.
+ */
+function ToolbarIconAction({
   icon,
   label,
   pressed,
+  disabled = false,
   onPress,
 }: {
   readonly icon: IconGlyph;
   readonly label: string;
-  readonly pressed: boolean;
-  readonly onPress: () => void;
+  /** A toggle's state; absent for a plain action. */
+  readonly pressed?: boolean;
+  readonly disabled?: boolean;
+  readonly onPress: (() => void) | undefined;
 }) {
   return (
-    <IconButton
-      size="sm"
-      variant="ghost"
-      icon={icon}
-      aria-label={label}
-      title={label}
-      aria-pressed={pressed}
-      // The DS toggle's "on" (`WorkspaceHeader`'s icon toggles): the accent as a tint and the icon
-      // in the accent, on the same ghost button as Collapse all beside it.
-      className="pointer-coarse:size-11 aria-pressed:bg-action-primary/15 aria-pressed:text-action-primary aria-pressed:hover:bg-action-primary/20"
-      onClick={onPress}
-    />
+    <TooltipProvider delayDuration={400}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <IconButton
+            size="sm"
+            variant="ghost"
+            icon={icon}
+            aria-label={label}
+            aria-pressed={pressed}
+            className="aria-pressed:bg-surface-selected aria-pressed:text-content-primary"
+            disabled={disabled}
+            onClick={onPress}
+          />
+        </TooltipTrigger>
+        <TooltipContent>{label}</TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
   );
 }
 
@@ -74,27 +95,28 @@ export function ChangesToolbarActions({
   return (
     <span className="flex shrink-0 items-center gap-0.5">
       {splitOffered ? (
-        <Toggle
+        <ToolbarIconAction
           icon={Columns2}
           label={t('git.changes.splitView')}
           pressed={split}
           onPress={onSplit}
         />
       ) : null}
-      <Toggle icon="wrap" label={t('git.changes.wrapLines')} pressed={wrap} onPress={onWrap} />
+      <ToolbarIconAction
+        icon="wrap"
+        label={t('git.changes.wrapLines')}
+        pressed={wrap}
+        onPress={onWrap}
+      />
       {/* A list with chevrons that close in (collapse) or open out (expand): never a glyph that reads as Close. */}
-      <IconButton
-        size="sm"
-        variant="ghost"
+      <ToolbarIconAction
         icon={anyExpanded ? ListChevronsDownUp : ListChevronsUpDown}
-        aria-label={toggleAllLabel}
-        title={toggleAllLabel}
-        className="pointer-coarse:size-11"
+        label={toggleAllLabel}
         disabled={!onToggleAll}
-        onClick={onToggleAll}
+        onPress={onToggleAll}
       />
       {fullWidthOffered ? (
-        <Toggle
+        <ToolbarIconAction
           icon="fullscreen"
           label={t('git.changes.fullWidth')}
           pressed={fullWidth}
@@ -154,7 +176,7 @@ export function ChangesHead({
       </div>
       {oneRow ? null : (
         // The body's inset and top padding of the sibling screens (`AppWorkspaceBody` md: 16 px);
-        // the toolbar's own 8 px (6 px with a mouse) follow it.
+        // the toolbar's own 6 px around its controls follow it.
         <div className={cn(FACTS_ROW, 'flex-wrap px-4 pt-4')} data-changes-identity="">
           {facts}
         </div>

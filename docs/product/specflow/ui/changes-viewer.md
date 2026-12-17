@@ -264,11 +264,13 @@ closed records group, large files before Load diff and files without a text diff
   files in steps too, nearest to the top of the viewport first; a file the owner opens is released
   at once. A diff read in the background renders only when its file comes near the viewport, and a
   rendered diff far from it is skipped by the browser at its measured height.
-- **Cache identity:** a patch is kept per repository, commit and path (a full read apart from a
-  batched one), so two Specifications of one repository share a commit's patches and two
-  repositories never do. A manifest is kept per Specification and commit. Neither is ever stale or
-  refreshed. A patch stays cached while its file is mounted and for five minutes after the viewer
-  closes.
+- **Cache identity:** a patch is kept per repository, local diff settings (the manifest's read
+  key), commit and path (a full read apart from a batched one), so two Specifications of one
+  repository share a commit's patches and two repositories never do. A manifest is kept per
+  Specification and commit and is read again each time the viewer opens, the cached one shown
+  meanwhile: changed local diff settings give it a new read key, whose patches are read again;
+  under the same key the cached patches stay. A patch stays cached while its file is mounted and
+  for five minutes after the viewer closes.
 - **Retry:** a server or network failure is retried once, a refusal (4xx) never; after that only the
   owner's Retry reads again.
 - **Scroll anchoring:** what the reader looks at stays in place while files above the viewport

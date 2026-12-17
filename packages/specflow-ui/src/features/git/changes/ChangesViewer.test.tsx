@@ -97,10 +97,16 @@ afterEach(() => {
   scrollOwner = null;
 });
 
-function renderViewer(api: CommitChangesApi, sha = FAKE_SHA, chrome?: ChangesChrome) {
+function renderViewer(
+  api: CommitChangesApi,
+  sha = FAKE_SHA,
+  chrome?: ChangesChrome,
+  client = createSpecFlowQueryClient(),
+) {
   const commit = commitFixture(sha);
-  render(
-    <QueryClientProvider client={createSpecFlowQueryClient()}>
+
+  return render(
+    <QueryClientProvider client={client}>
       <TestServicesRouterContext services={createSpecFlowAppServices({ commitChangesApi: api })}>
         <LocalizationProvider instance={createSpecFlowI18n('en')}>
           <ThemeProvider defaultPreference="light" storageKey="changes-viewer-test">
@@ -442,6 +448,27 @@ describe('the Changes viewer', () => {
     expect(expandedPaths()).toEqual([]);
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
     expect(api.calls).toEqual([]);
+  });
+
+  it('reads the manifest again when the viewer opens again, so changed diff settings show', async () => {
+    const commits = {
+      [FAKE_SHA]: fakeManifest([
+        fakeChangedFile('src/a.ts', { binary: true, additions: 0, deletions: 0 }),
+      ]),
+    };
+    const api = createFakeCommitChangesApi({ commits });
+    const manifest = vi.spyOn(api, 'manifest');
+    const client = createSpecFlowQueryClient();
+    const first = renderViewer(api, FAKE_SHA, undefined, client);
+    await waitFor(() => expect(toggle('src/a.ts')).not.toBeNull());
+    first.unmount();
+
+    // A local attribute no longer calls the file binary: a new read key, nothing asked a patch.
+    commits[FAKE_SHA] = fakeManifest([fakeChangedFile('src/a.ts')], 'repo-1', 'b'.repeat(32));
+    renderViewer(api, FAKE_SHA, undefined, client);
+
+    await waitFor(() => expect(manifest).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(api.calls.flatMap((call) => call.paths)).toEqual(['src/a.ts']));
   });
 
   it('turns the fixture commits into manifests that add up', () => {

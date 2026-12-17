@@ -45,9 +45,11 @@ export function retryOnceOnServerFailure(failureCount: number, error: unknown): 
 }
 
 /**
- * The manifest of a commit: every changed file without content. A commit is immutable and the
- * Runtime reads it the same under the same `readKey`: read once, never refreshed, except when a
- * patches request says the read key changed (`COMMIT_READ_STALE`).
+ * The manifest of a commit: every changed file without content. A commit is immutable, but its
+ * local diff settings (the `readKey`) are not, and a file the manifest calls binary or too large
+ * never sends a patches request that could see them change (`COMMIT_READ_STALE`). So the manifest
+ * is read again each time a viewer opens, the cached one shown meanwhile; its patches stay cached
+ * under their `readKey` and are read again only when the key changed.
  */
 export function useCommitManifest(source: ChangesSource) {
   const { commitChangesApi } = useAppServices();
@@ -56,6 +58,7 @@ export function useCommitManifest(source: ChangesSource) {
     queryKey: commitChangesKeys.manifest(source.specId, source.sha),
     queryFn: ({ signal }) => commitChangesApi.manifest(source.specId, source.sha, signal),
     staleTime: Infinity,
+    refetchOnMount: 'always',
     retry: retryOnceOnServerFailure,
   });
 }

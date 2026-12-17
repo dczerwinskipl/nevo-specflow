@@ -113,8 +113,10 @@ headers. See [document read and revision semantics](../../architecture/runtime/d
     - In the read key: what Git cannot be told to ignore, `$GIT_DIR/info/attributes` (its bytes)
       and the `diff.*` and `core.bigFileThreshold` settings as the read sees them (every config
       scope; a committed `diff=<driver>` takes `diff.<driver>.binary` and `xfuncname` from there).
-      `readKey` is their digest. Under one `readKey` a commit reads the same, so a client caches the
-      manifest and its patches for good, keyed by `readKey`.
+      `readKey` is their digest. Under one `readKey` a commit reads the same, so a client caches a
+      commit's patches for good, keyed by `readKey`. A file the manifest calls binary or too large
+      sends no patches request that could see the key change, so the client reads the manifest
+      again whenever it shows the commit anew.
     - A changed local setting means a fresh read: the manifest's `readKey` is taken before its
       read, a patches request sends it back and is checked after its reads. When the repository's
       key is no longer the request's, the request is refused with `COMMIT_READ_STALE` (409) and the

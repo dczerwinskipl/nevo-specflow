@@ -382,10 +382,14 @@ export function JumpToFileSheet({
       >
         <DrawerHeader>
           <DrawerTitle>{t('git.changes.changedFiles')}</DrawerTitle>
-          <DrawerDescription className="flex flex-wrap items-baseline gap-x-3">
-            <span>{t('git.changes.filesChanged', { count: totals.files })}</span>
+          {/* "6 files · +183 −8": the title already says the files changed. */}
+          <DrawerDescription className="flex flex-wrap items-baseline gap-x-1.5">
+            <span>{t('git.changes.fileCount', { count: totals.files })}</span>
             {totals.additions + totals.deletions > 0 ? (
-              <Counts additions={totals.additions} deletions={totals.deletions} />
+              <>
+                <span aria-hidden="true">·</span>
+                <Counts additions={totals.additions} deletions={totals.deletions} />
+              </>
             ) : null}
           </DrawerDescription>
         </DrawerHeader>

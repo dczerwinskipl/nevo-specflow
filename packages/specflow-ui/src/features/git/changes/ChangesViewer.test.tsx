@@ -224,7 +224,13 @@ describe('the Changes viewer', () => {
     expect(within(floating).getByRole('button', { name: /51 files/ })).toBeTruthy();
 
     fireEvent.click(within(header).getByRole('button', { name: '51 files, jump to file' }));
-    const drawer = within(await screen.findByRole('dialog', { name: 'Changed files' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Changed files' });
+    const drawer = within(dialog);
+    // The subtitle is the count and the totals; the title already says the files changed.
+    expect(dialog.getAttribute('aria-describedby')).toBeTruthy();
+    expect(
+      document.getElementById(dialog.getAttribute('aria-describedby') ?? '')?.textContent,
+    ).toMatch(/^51 files·\+102−51$/);
     fireEvent.change(drawer.getByRole('searchbox'), { target: { value: 'f42' } });
     fireEvent.click(drawer.getByRole('button', { name: /f42\.ts/ }));
 

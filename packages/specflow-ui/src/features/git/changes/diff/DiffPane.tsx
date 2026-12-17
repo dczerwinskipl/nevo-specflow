@@ -1,4 +1,4 @@
-import { useMemo, useState, type ClipboardEvent } from 'react';
+import { useEffect, useMemo, useState, type ClipboardEvent } from 'react';
 import { DiffModeEnum, DiffView } from '@git-diff-view/react';
 import { highlighter } from '@git-diff-view/lowlight';
 import '@git-diff-view/react/styles/diff-view-pure.css';
@@ -48,6 +48,19 @@ function copyWithoutBreaks(event: ClipboardEvent<HTMLDivElement>) {
 }
 
 /**
+ * The renderer's own scroll containers become focusable, so keyboard users scroll a long line
+ * sideways with the arrow keys (they are what scrolls, not the pane's root).
+ */
+function useFocusableScrollers(root: HTMLElement | null, rendered: unknown) {
+  useEffect(() => {
+    for (const scroller of root?.querySelectorAll<HTMLElement>('.diff-table-scroll-container') ??
+      []) {
+      scroller.tabIndex = 0;
+    }
+  }, [root, rendered]);
+}
+
+/**
  * One file's unified or split diff (`@git-diff-view/react`, highlighted by lowlight) on the code
  * surface of both themes. Its own region scrolls sideways (the line numbers stay pinned); the
  * list scrolls vertically. Far from the viewport the browser skips its rendering
@@ -85,16 +98,15 @@ export function DiffPane({
     };
   }, [path, previousPath, text]);
   useHangingIndent(wrap ? root : null, mode, text);
+  useFocusableScrollers(root, `${mode}:${String(wrap)}:${text}`);
 
   return (
     <div
       ref={setRoot}
-      // A focusable scroll region: keyboard users scroll the diff sideways.
-      tabIndex={0}
       role="region"
       aria-label={label}
       className={cn(
-        'nevo-diff nevo-diff--contained min-w-0 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring',
+        'nevo-diff nevo-diff--contained min-w-0',
         wrap && 'nevo-diff--wrap',
         narrow && mode === 'unified' && 'nevo-diff--one-gutter',
       )}

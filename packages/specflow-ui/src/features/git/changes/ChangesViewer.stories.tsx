@@ -73,6 +73,23 @@ export const ProgramCs: Story = {
     await expect(headers(root)).toEqual([false, false, false]);
     await userEvent.click(view.getByRole('button', { name: 'Expand all' }));
     await expect(headers(root)).toEqual([true, true, true]);
+
+    // A file's ⋯ is a native button: its click, and so Enter and Space, open the file menu.
+    const page = within(canvasElement.ownerDocument.body);
+    const fileMenu = view.getAllByRole('button', { name: 'File actions' })[0]!;
+    for (const key of ['{Enter}', ' ']) {
+      fileMenu.focus();
+      await userEvent.keyboard(key);
+      await expect(await page.findByRole('menu')).toBeVisible();
+      await userEvent.keyboard('{Escape}');
+      await waitFor(() => expect(page.queryByRole('menu')).toBeNull());
+      await waitFor(() => expect(fileMenu).toHaveFocus());
+    }
+
+    await userEvent.click(fileMenu);
+    await expect(await page.findByRole('menu')).toBeVisible();
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(page.queryByRole('menu')).toBeNull());
   },
 };
 

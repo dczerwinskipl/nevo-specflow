@@ -360,6 +360,38 @@ describe('the Changes viewer', () => {
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(FAKE_SHA));
   });
 
+  it('opens a file’s ⋯ on its click and on ↓, never on a press that turns into a scroll', async () => {
+    const api = createFakeCommitChangesApi({
+      commits: { [FAKE_SHA]: fakeManifest([fakeChangedFile('src/a.ts')]) },
+    });
+    renderViewer(api);
+    await waitFor(() => expect(expandedPaths()).toHaveLength(1));
+    const button = screen.getByRole('button', { name: 'File actions' });
+
+    // A touch that starts on ⋯ and scrolls: the browser cancels the pointer, and sends no click.
+    fireEvent.pointerDown(button, { button: 0, pointerType: 'touch' });
+    fireEvent.pointerCancel(button, { pointerType: 'touch' });
+    fireEvent.scroll(document.querySelector('[data-changes-viewer]')!);
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+
+    // A click is the button's activation: a mouse, a tap, Enter, Space or an assistive technology.
+    fireEvent.click(button);
+    const menu = await screen.findByRole('menu');
+    expect(within(menu).getByRole('menuitem', { name: 'Copy path' })).toBeTruthy();
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.keyDown(menu, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+
+    // Enter and Space reach it as the native button's click (the Storybook contract presses
+    // them in a browser); ↓ opens it as a menu button does.
+    fireEvent.keyDown(button, { key: 'Enter' });
+    expect(screen.queryByRole('menu')).toBeNull();
+    fireEvent.keyDown(button, { key: 'ArrowDown' });
+    expect(await screen.findByRole('menu')).toBeTruthy();
+  });
+
   it('offers Split view only from 1 100 px of its own width', async () => {
     const api = createFakeCommitChangesApi({
       commits: { [FAKE_SHA]: fakeManifest([fakeChangedFile('src/a.ts')]) },

@@ -4,6 +4,8 @@ import type { TFunction } from 'i18next';
 import type { CommitChangedFile } from '@nevo/specflow-contracts/documents';
 import { Button, InlineNote, Skeleton, Typography, cn } from '@nevo/ui';
 import { DiffPane } from '../diff/DiffPane';
+import { isTypeChange } from '../loading/patchNeed';
+import { typeChangeAsOneSection } from '../loading/typeChangePatch';
 import { useFilePatch, type FileHydration } from '../loading/useFileHydration';
 import { SKELETON_BAR, estimatedDiffRows, expectedDiffHeight } from '../loading/skeleton';
 import { formatFileSize } from '../../../../shared/file-size/formatFileSize';
@@ -251,7 +253,7 @@ export function FileBody({
       <DiffPane
         path={file.path}
         previousPath={file.previousPath}
-        patch={patch.patch}
+        patch={isTypeChange(file) ? typeChangeAsOneSection(patch.patch) : patch.patch}
         mode={presentation.mode}
         wrap={presentation.wrap}
         narrow={narrow}

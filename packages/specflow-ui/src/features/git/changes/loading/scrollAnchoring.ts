@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 
 interface CardChange {
   readonly card: Element;
@@ -12,8 +12,11 @@ interface CardChange {
  *
  * One `ResizeObserver` watches every card. For each change it reports, the card's height before
  * (the last size it reported) and after (the entry's `borderBoxSize`) are known without reading
- * the layout; a card that lay wholly above the viewport's top before the change moved what the
- * reader looks at by its difference, and `scrollTop` is corrected by the sum. Nothing is read on
+ * the layout; a card that lay wholly above the reading line before the change moved what the
+ * reader looks at by its difference, and `scrollTop` is corrected by the sum. The reading line is
+ * the list's top: the scroller's top below what covers it (the sticky toolbar, a phone's floating
+ * row), so a card hidden under the toolbar right above a file brought there (Jump to file) counts
+ * as above. Nothing is read on
  * scroll, and the work of one report is proportional to the cards that changed.
  *
  * It replaces the engine's own scroll anchoring on the list (`overflow-anchor: none` while
@@ -25,6 +28,8 @@ export class ScrollAnchoring {
   private observer: ResizeObserver | undefined;
   private readonly heights = new Map<Element, number>();
   private readonly cards = new Set<Element>();
+  /** How much of the scroller's top is covered, in px: the reading line below its top. */
+  covered: () => number = () => 0;
 
   /** Anchors within `scroller`, replacing an earlier one. */
   connect(scroller: HTMLElement): void {
@@ -86,12 +91,13 @@ export class ScrollAnchoring {
     );
     const scrollTop = scroller.scrollTop;
     const scrollerTop = scroller.getBoundingClientRect().top;
+    const line = scrollTop + this.covered();
     let movedBefore = 0;
     let shift = 0;
     for (const { card, before, after } of changes) {
       // The card's top in the list before any of these changes, in scroll coordinates.
       const top = card.getBoundingClientRect().top - scrollerTop + scrollTop - movedBefore;
-      if (top + before <= scrollTop) {
+      if (top + before <= line) {
         shift += after - before;
       }
 
@@ -106,10 +112,17 @@ export class ScrollAnchoring {
 
 /**
  * {@link ScrollAnchoring} of the list while its scroll container is mounted. Each card passes
- * `watch` as (part of) its ref.
+ * `watch` as (part of) its ref. `covered`: how much of the scroller's top is covered, read at each
+ * correction.
  */
-export function useScrollAnchoring(scroller: HTMLElement | null): ScrollAnchoring {
+export function useScrollAnchoring(
+  scroller: HTMLElement | null,
+  covered: () => number,
+): ScrollAnchoring {
   const [anchoring] = useState(() => new ScrollAnchoring());
+  useLayoutEffect(() => {
+    anchoring.covered = covered;
+  }, [anchoring, covered]);
 
   useEffect(() => {
     if (!scroller) {

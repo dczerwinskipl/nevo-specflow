@@ -1696,9 +1696,9 @@ export const ConfirmationPreview: Story = {
     );
     await expect(preview.getByRole('heading', { name: 'Implementation', level: 2 })).toBeVisible();
     // The Task's registered document opens; the source file is its name only.
-    await expect(preview.getByRole('button', { name: 'backend.md' })).toBeVisible();
+    await expect(preview.getByRole('button', { name: /^backend\.md/ })).toBeVisible();
     await expect(preview.getByText('token-exchange.ts')).toBeVisible();
-    await expect(preview.queryByRole('button', { name: 'token-exchange.ts' })).toBeNull();
+    await expect(preview.queryByRole('button', { name: /^token-exchange\.ts/ })).toBeNull();
     await expect(await preview.findByText(/3f9c2a1/)).toBeVisible();
     await expect(preview.getByText(/Odrzucenie cofa krok Implementation/)).toBeVisible();
   },

@@ -7,9 +7,10 @@ type AttemptItem = Extract<WorkflowHistory['items'][number], { kind: 'attempt' }
 /**
  * What an entry point opens the Changes viewer with (#418): the committed attempt's commit and how
  * the host names it. It exists only for a commit with a sha (D13): an entry point without one is
- * never rendered, so the viewer never opens onto nothing.
+ * never rendered, so the viewer never opens onto nothing. `initialPath`: a history's file row opens
+ * it at that file.
  */
-export type CommitChangesTarget = Pick<ChangesStackParams, 'source' | 'identity'>;
+export type CommitChangesTarget = Pick<ChangesStackParams, 'source' | 'identity' | 'initialPath'>;
 
 /** How a Now, history or Session host opens a target: a tab, a push or a replaced Secondary. */
 export type OpenCommitChanges = (target: CommitChangesTarget) => void;

@@ -102,6 +102,7 @@ function renderViewer(
   sha = FAKE_SHA,
   chrome?: ChangesChrome,
   client = createSpecFlowQueryClient(),
+  opened?: { readonly initialPath: string; readonly openKey?: object },
 ) {
   const commit = commitFixture(sha);
 
@@ -114,6 +115,8 @@ function renderViewer(
               source={{ kind: 'commit', specId: 'spec-1', sha }}
               identity={commit ? identityOf(commit) : { step: 'Implementation', attempt: 2 }}
               chrome={chrome}
+              initialPath={opened?.initialPath}
+              openKey={opened?.openKey}
             />
           </ThemeProvider>
         </LocalizationProvider>
@@ -190,6 +193,62 @@ describe('the Changes viewer', () => {
     // The chosen file is not left behind the other cards: it is read in its own explicit request.
     const call = api.calls.find((candidate) => candidate.paths.includes('src/f42.ts'));
     expect(call?.paths.length).toBeLessThanOrEqual(2);
+  });
+
+  it('opened at a file, expands it, reads it first and focuses its header', async () => {
+    const api = createFakeCommitChangesApi({
+      commits: { [FAKE_SHA]: fakeManifest(manyFiles(51)) },
+      delayMs: 30,
+    });
+    renderViewer(api, FAKE_SHA, undefined, undefined, { initialPath: 'src/f42.ts' });
+
+    await waitFor(() => expect(document.activeElement).toBe(toggle('src/f42.ts')));
+    expect(expandedPaths()).toEqual(['src/f00.ts', 'src/f42.ts']);
+    await waitFor(() => expect(api.calls.flatMap((call) => call.paths)).toContain('src/f42.ts'));
+    // Read in its own explicit request, not behind the queued background.
+    const call = api.calls.find((candidate) => candidate.paths.includes('src/f42.ts'));
+    expect(call?.paths.length).toBeLessThanOrEqual(2);
+  });
+
+  it('opened at a path the commit does not change, opens at its top', async () => {
+    const api = createFakeCommitChangesApi({
+      commits: { [FAKE_SHA]: fakeManifest(manyFiles(51)) },
+    });
+    renderViewer(api, FAKE_SHA, undefined, undefined, { initialPath: 'src/gone.ts' });
+
+    await waitFor(() => expect(expandedPaths()).toEqual(['src/f00.ts']));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+    expect(expandedPaths()).toEqual(['src/f00.ts']);
+    expect(document.activeElement?.hasAttribute('data-changes-file-toggle')).toBe(false);
+  });
+
+  it('goes to its file once per open: not again when the manifest is read again or the entry mounts again', async () => {
+    const api = createFakeCommitChangesApi({
+      commits: { [FAKE_SHA]: fakeManifest(manyFiles(51)) },
+    });
+    const manifest = vi.spyOn(api, 'manifest');
+    const client = createSpecFlowQueryClient();
+    const opened = { initialPath: 'src/f42.ts', openKey: {} };
+    const first = renderViewer(api, FAKE_SHA, undefined, client, opened);
+    await waitFor(() => expect(document.activeElement).toBe(toggle('src/f42.ts')));
+
+    // The owner collapses it and moves on; the manifest is read again.
+    fireEvent.click(toggle('src/f42.ts')!);
+    toggle('src/f00.ts')!.focus();
+    await act(() => client.invalidateQueries());
+    await waitFor(() => expect(manifest).toHaveBeenCalledTimes(2));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+    expect(toggle('src/f42.ts')?.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(toggle('src/f00.ts'));
+
+    // The same open mounted again (its tab shown again): it stays at its top.
+    first.unmount();
+    renderViewer(api, FAKE_SHA, undefined, client, opened);
+    await waitFor(() => expect(manifest).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(expandedPaths()).toEqual(['src/f00.ts']));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+    expect(expandedPaths()).toEqual(['src/f00.ts']);
+    expect(document.activeElement?.hasAttribute('data-changes-file-toggle')).toBe(false);
   });
 
   it('on a phone, opens a file chosen from the files pill below the floating row', async () => {

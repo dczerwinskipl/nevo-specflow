@@ -170,6 +170,30 @@ export const TaskHistoryPush: Story = {
   },
 };
 
+/**
+ * Task history: a changed file's name (not a document's) pushes the viewer opened at that file, its
+ * header under the toolbar with focus.
+ */
+export const TaskHistoryFileOpensChanges: Story = {
+  args: { host: 'task' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(
+      await canvas.findByRole('button', { name: 'Task history' }, { timeout: 10000 }),
+    );
+    await userEvent.click(
+      await canvas.findByRole('button', { name: /changed files/ }, { timeout: 10000 }),
+    );
+    await userEvent.click(await canvas.findByRole('button', { name: 'refresh.test.ts src/auth' }));
+    const viewer = await viewerShown(canvasElement);
+    await waitFor(() =>
+      expect(canvasElement.ownerDocument.activeElement).toBe(
+        viewer.querySelector('[data-changes-file-toggle="src/auth/refresh.test.ts"]'),
+      ),
+    );
+  },
+};
+
 /** Now: Last completed's View changes (its first link) replaces the Secondary with the viewer. */
 export const NowOpensChanges: Story = {
   args: { host: 'task' },

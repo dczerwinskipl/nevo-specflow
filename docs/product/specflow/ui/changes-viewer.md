@@ -44,13 +44,14 @@ The viewer reads nothing of the workflow. The host gives it the commit and the a
 ## Where the viewer opens
 
 Every entry point is the same text action, **View changes ›** ("Pokaż zmiany ›"), except Session
-Context, whose row opens the viewer itself, and the Session's next-step notice, where it is a link of
-the notice's link row ("View changes").
+Context, whose row opens the viewer itself, the Session's next-step notice, where it is a link of
+the notice's link row ("View changes"), and a history's changed file, whose name opens the viewer at
+that file.
 
 | Entry point                                                                                                                             | Opens                                                                                     |
 | --------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
 | The Session conversation's hand-off record (its commit row) and next-step notice, Session Context's Changes section, the Result preview | a root tab of the Session's Secondary; without a split it is pushed over the conversation |
-| Task history and Activity history ("Committed · sha7")                                                                                  | pushed onto the history's stack; Back returns to the history                              |
+| Task history and Activity history ("Committed · sha7", and a file of the attempt's "N changed files")                                   | pushed onto the history's stack; Back returns to the history                              |
 | Now: Last completed, Last hand-off, the agent's result waiting for confirmation                                                         | replaces the Secondary, as the Feedback view does; Back or Close returns to Now           |
 
 Where each entry point sits is owned by its screen: Session Context's Changes section by
@@ -68,6 +69,12 @@ histories by [Manual workflow execution](workflow-execution.md#the-attempts-chan
   tab, Back or Close restores the split. It is offered only where the workspace splits. The app
   navigation is not collapsed. The workspace mechanics are the design system's:
   [Workspace dynamic split](../../../design-system/implementation/react/workspace-dynamic-split.md#44-screen-presentation-requests-open-wide-and-primary-hidden).
+- **Opened at a file.** A history's changed file opens the viewer at that file, as
+  [choosing it in Jump to file](#jump-to-file) does: the records group opens when needed, the file
+  is expanded, its patch read first, its header scrolled under the toolbar and focused. This happens
+  once per open: the same viewer shown again (its tab activated, Back to it) or its manifest read
+  again stays where the owner left it. A file the commit does not change opens the viewer at its
+  top.
 - **Open current version** in a file's ⋯ menu opens the file in the Session's file viewer. It is
   offered only from a Session host, and never for a deleted file.
 
@@ -274,9 +281,11 @@ closed records group, large files before Load diff and files without a text diff
   for five minutes after the viewer closes.
 - **Retry:** a server or network failure is retried once, a refusal (4xx) never; after that only the
   owner's Retry reads again.
-- **Scroll anchoring:** what the reader looks at stays in place while files above the viewport
-  change height (a skeleton replaced by its diff, a far diff rendered), in every browser alike. The
-  viewer's own correction replaces the browser's scroll anchoring on the list.
+- **Scroll anchoring:** what the reader looks at stays in place while files above the list's top
+  (under the toolbar, or on a phone the floating row) change height (a skeleton replaced by its
+  diff, a far diff rendered), in every browser alike: a file brought under the toolbar stays there
+  while the files before it load. The viewer's own correction replaces the browser's scroll
+  anchoring on the list.
 
 ## Keyboard and accessibility
 

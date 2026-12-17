@@ -59,8 +59,6 @@ the commit read serves only attempt commits of the Specification.
 
 - **O4 Hidden context.** Expanding the unchanged lines around a hunk needs both file versions from
   the Runtime. Patches carry Git's default three lines of context until then.
-- **O5 History file rows.** Each "N changed files" row in Task history could open the viewer
-  scrolled to that file (Jump to file on open). Today there is one **View changes** per commit.
 
 ## Design-system gaps
 

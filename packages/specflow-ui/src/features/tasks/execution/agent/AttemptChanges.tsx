@@ -6,12 +6,17 @@ import type { AgentAttemptChanges } from '@nevo/specflow-contracts/workflow';
 import { TextAction } from '../../../../shared/actions';
 import { productIcons } from '../../../../shared/product-icons';
 import { pathParts } from '../../../../shared/paths/pathParts';
+import { useSupportSectionChoice } from '../../authoring/supportSectionState';
 import { ViewChangesAction, useChangesViewerOffered } from '../changes/ViewChangesAction';
 
 /** A Task list opens with this many titles; the rest wait behind "N more tasks". */
 const TASKS_SHOWN = 4;
 
-/** One changed path: the file name, then its folder in the muted tone. */
+/**
+ * One changed path: the file name, then its folder in the muted tone. An opening name is named by
+ * both (two Tasks' `task.md` differ by their folder), which also lets Back find it again among its
+ * row's actions after the history remounted.
+ */
 export function PathLine({
   path,
   directory,
@@ -28,6 +33,7 @@ export function PathLine({
       {onOpen ? (
         <TextAction
           className="inline-flex min-h-6 max-w-full shrink-0 items-center [overflow-wrap:anywhere]"
+          aria-label={folder ? `${name} ${folder}` : name}
           onClick={onOpen}
         >
           {name}
@@ -38,7 +44,11 @@ export function PathLine({
         </span>
       )}
       {folder ? (
-        <span className="min-w-0 truncate text-content-muted" data-path-folder="">
+        <span
+          className="min-w-0 truncate text-content-muted"
+          aria-hidden={onOpen ? true : undefined}
+          data-path-folder=""
+        >
           {folder}
         </span>
       ) : null}
@@ -73,10 +83,6 @@ function TaskTitleLink({
 }
 
 /**
- * One change summary row: its icon and count, collapsed by default; the list opens under it. The
- * DS disclosure without its leading chevron: the category icon leads, the chevron trails.
- */
-/**
  * The icon of each change category: the repository files the attempt changed (not Documents: any
  * file, typed or not) and the Tasks it created or changed.
  */
@@ -85,22 +91,83 @@ export const changeRowIcons = {
   tasks: productIcons.task.collection,
 } as const;
 
+/**
+ * One change summary row: its icon and count, collapsed by default; the list opens under it. The
+ * DS disclosure without its leading chevron: the category icon leads, the chevron trails. With a
+ * `rowKey` it stays open or closed for the visit, and it is Back's focus identity: focus returns to
+ * the file or document that opened a screen, else to the row's header.
+ */
 function ChangeRow({
   icon,
   label,
   kind,
+  rowKey,
   children,
 }: {
   readonly icon: IconGlyph;
   readonly label: string;
   readonly kind: string;
+  readonly rowKey: string | undefined;
+  readonly children: ReactNode;
+}) {
+  return rowKey ? (
+    <RememberedChangeRow icon={icon} label={label} kind={kind} rowKey={rowKey}>
+      {children}
+    </RememberedChangeRow>
+  ) : (
+    <ChangeRowDisclosure icon={icon} label={label} kind={kind}>
+      {children}
+    </ChangeRowDisclosure>
+  );
+}
+
+function RememberedChangeRow({
+  rowKey,
+  ...row
+}: {
+  readonly icon: IconGlyph;
+  readonly label: string;
+  readonly kind: string;
+  readonly rowKey: string;
+  readonly children: ReactNode;
+}) {
+  const [expanded, setExpanded] = useSupportSectionChoice(rowKey);
+
+  return (
+    <ChangeRowDisclosure
+      {...row}
+      isExpanded={expanded ?? false}
+      onExpandedChange={setExpanded}
+      focusKey={rowKey}
+    />
+  );
+}
+
+function ChangeRowDisclosure({
+  icon,
+  label,
+  kind,
+  isExpanded,
+  onExpandedChange,
+  focusKey,
+  children,
+}: {
+  readonly icon: IconGlyph;
+  readonly label: string;
+  readonly kind: string;
+  readonly isExpanded?: boolean;
+  readonly onExpandedChange?: (expanded: boolean) => void;
+  readonly focusKey?: string;
   readonly children: ReactNode;
 }) {
   return (
     <Collapsible
       showIndicator={false}
       className="-mx-control-padding-compact"
+      isExpanded={isExpanded}
+      onExpandedChange={onExpandedChange}
       data-change-row={kind}
+      data-focus-key={focusKey}
     >
       <Collapsible.Trigger className="text-body-sm">
         <span className="flex min-w-0 items-center gap-2">
@@ -151,10 +218,13 @@ function TaskList({
   );
 }
 
+/** Opens the attempt's commit in the Changes viewer at one of its files. */
+export type ViewAttemptFile = (path: string) => void;
+
 /**
  * What an agent attempt changed, as compact rows collapsed by default (workflow-execution.md,
  * "Activity history"): "N changed files" (its registered documents first, they open, then the other
- * files) and the Tasks it produced (by title), each row only when it has any. The two rows say
+ * files, which open the commit's changes at that file where the host offers the viewer) and the Tasks it produced (by title), each row only when it has any. The two rows say
  * different things: a new Task's documents and files are changed files too. SpecFlow's own records
  * (`state`) stay in the read model for diagnosis and are never shown here.
  */
@@ -162,14 +232,22 @@ export function AttemptChanges({
   changes,
   specId,
   openDocument,
+  viewFile,
+  attemptId,
 }: {
   readonly changes: AgentAttemptChanges;
   readonly specId: string;
+  /** The attempt in a history: its rows stay open or closed for the visit (Back returns to them). */
+  readonly attemptId?: string | undefined;
   /** Opens a registered document by its checkout-relative path; false: it cannot open here. */
   readonly openDocument?: ((path: string) => boolean) | undefined;
+  /** Opens a committed attempt's changes at a file; absent: the other files only name themselves. */
+  readonly viewFile?: ViewAttemptFile | undefined;
 }) {
   const { t } = useTranslation();
   const { directory, documents, tasks, files } = changes;
+  const rowKey = (kind: string) =>
+    attemptId ? `attempt-changes:${specId}:${attemptId}:${kind}` : undefined;
   if (documents.length + tasks.length + files.length === 0) {
     return null;
   }
@@ -179,12 +257,13 @@ export function AttemptChanges({
       {documents.length + files.length > 0 ? (
         <ChangeRow
           kind="files"
+          rowKey={rowKey('files')}
           icon={changeRowIcons.files}
           label={t('workflowExecution.attemptHistory.changes.files', {
             count: documents.length + files.length,
           })}
         >
-          {/* The registered documents first (they open), then every other file. */}
+          {/* The registered documents first (they open), then every other file (its changes). */}
           <ul className="grid text-body-sm">
             {documents.map((path) => (
               <PathLine
@@ -195,7 +274,12 @@ export function AttemptChanges({
               />
             ))}
             {files.map((path) => (
-              <PathLine key={path} path={path} directory={directory} />
+              <PathLine
+                key={path}
+                path={path}
+                directory={directory}
+                onOpen={viewFile ? () => viewFile(path) : undefined}
+              />
             ))}
           </ul>
         </ChangeRow>
@@ -203,6 +287,7 @@ export function AttemptChanges({
       {tasks.length > 0 ? (
         <ChangeRow
           kind="tasks"
+          rowKey={rowKey('tasks')}
           icon={changeRowIcons.tasks}
           label={t('workflowExecution.attemptHistory.changes.tasks', { count: tasks.length })}
         >

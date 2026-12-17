@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { useRef, type ReactNode } from 'react';
+import { StrictMode, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -502,6 +502,50 @@ describe('root tabs: scroll memory', () => {
     last!.scrollTop = 70;
     fireEvent.scroll(last!);
     expect(recalled(memory, 'list')).toBe(70);
+  });
+
+  it('under StrictMode, a restore waiting for content is applied once the content grows', () => {
+    const memory = createSecondaryScrollMemory();
+    const first = render(shown(memory, <Scroller id="list" />));
+    scrollTo('list', 600);
+    first.unmount();
+
+    contentHeight = 300;
+    render(<StrictMode>{shown(memory, <Scroller id="list" />)}</StrictMode>);
+    expect(top('list')).toBe(0);
+
+    contentHeight = 1000;
+    resize();
+    expect(top('list')).toBe(600);
+  });
+
+  it('a restore waiting for content survives its readiness going back and forth', () => {
+    const memory = createSecondaryScrollMemory();
+    const first = render(shown(memory, <Scroller id="list" />));
+    scrollTo('list', 600);
+    first.unmount();
+
+    contentHeight = 300;
+    const view = render(shown(memory, <Scroller id="list" />));
+    view.rerender(shown(memory, <Scroller id="list" ready={false} />));
+    view.rerender(shown(memory, <Scroller id="list" ready />));
+    expect(top('list')).toBe(0);
+
+    contentHeight = 1000;
+    resize();
+    expect(top('list')).toBe(600);
+  });
+
+  it('after a restore is applied, another view under the same id only records', () => {
+    const memory = createSecondaryScrollMemory();
+    const first = render(shown(memory, <Scroller key="source" id="file" />));
+    scrollTo('file', 300);
+    first.unmount();
+
+    const view = render(shown(memory, <Scroller key="source" id="file" />));
+    expect(top('file')).toBe(300);
+    view.rerender(shown(memory, <Scroller key="rendered" id="file" />));
+    expect(top('file')).toBe(0);
   });
 
   it('another view under the same id in the same panel mount opens at the top', () => {

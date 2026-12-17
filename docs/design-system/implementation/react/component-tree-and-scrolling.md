@@ -206,7 +206,8 @@ remembered and opens at the top.
 - **Once per id.** Only the first registration of an id with ready content in a panel mount
   restores; a later one under the same id (another view of the screen, such as source versus
   rendered, or a re-registration) opens where it is and only records. One view's offset never jumps
-  into another.
+  into another. A restore torn down while it still waits for content (new readiness, a StrictMode
+  remount) is taken over by the next registration of the id.
 - **Readiness.** The restore follows the content: it is applied as soon as the registered container
   can hold the offset, watching the container and its children grow (`ResizeObserver`). Content that
   arrives in pieces declares `ready: false` (`scrollMemoryReady` on `ScrollArea` and

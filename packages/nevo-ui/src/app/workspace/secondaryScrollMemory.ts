@@ -114,7 +114,7 @@ export function createSecondaryScrollRegistry(
   // Ids whose restore is decided in this panel mount: the first registration of an id with ready
   // content restores (or finds nothing to restore, or leaves it to the screen); every later one
   // (another view under the same id, a re-registration) only records, so an offset left by one
-  // view never jumps into the next.
+  // view never jumps into the next. A restore interrupted while it waits is undecided again.
   const settled = new Set<string>();
   let cancelled = false;
 
@@ -221,6 +221,12 @@ export function createSecondaryScrollRegistry(
 
       const registration: ScrollMemoryRegistration = {
         unregister: () => {
+          // A restore torn down while it still waited (a re-registration with new readiness, a
+          // StrictMode remount) is not decided: the next registration of the id takes it over.
+          if (entry.pending !== undefined && entries.get(id) === entry) {
+            settled.delete(id);
+          }
+
           entry.stop();
           entry.pending = undefined;
           element.removeEventListener('scroll', onScroll);

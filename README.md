@@ -6,160 +6,217 @@
   </picture>
 </p>
 
-<p align="center"><strong>Spec-driven development with workflows you define.</strong></p>
+<p align="center"><strong>Spec-driven development with configurable workflows.</strong></p>
 
-**Nevo SpecFlow** runs development workflows defined in your Git repository. Its engine records where each Specification and Task stands, applies the repository's rules, and coordinates work across people and coding agents. That execution state persists across agent sessions. You host Nevo SpecFlow yourself and interact with the project through a browser workbench and CLI.
+Nevo SpecFlow is an open-source, self-hosted workbench for software development with people and AI coding agents.
+
+Define your development workflows in Git, from requirements and solution design through implementation, review, and acceptance. The Engine tracks progress, enforces workflow rules, and preserves execution state across agent sessions.
+
+Manage Specifications, Tasks, documents, agent sessions, decisions, and code changes from a single workbench, on desktop or mobile.
+
+<p align="center">
+  <a href="#getting-started">Getting started</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#product-capabilities">Capabilities</a> ·
+  <a href="#configurable-workflows">Workflows</a> ·
+  <a href="#documentation">Documentation</a>
+</p>
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/specflow-hero-dark.webp">
-    <img src="./assets/readme/specflow-hero.webp" alt="The single sign-on Specification Overview on desktop and phone. Now shows the Specification waiting for its Tasks, with Claude working on attempt 2 of the session cookie Task. Below are the Repository block with all changes committed, the items that require attention, and the Tasks list." width="960">
+    <img src="./assets/readme/specflow-hero.webp" alt="Nevo SpecFlow Specification overview showing Waiting for Tasks, items under Needs you, In progress, and Next, alongside Specification documents and Details" width="960">
   </picture>
 </p>
 
-<p align="center"><sub>All screenshots are real Nevo SpecFlow screens showing demo data.</sub></p>
+<p align="center"><sub>Screenshots are real Nevo SpecFlow UI captures using demonstration data.</sub></p>
 
-## Orchestrating development work
+## Why Nevo SpecFlow?
 
-A single sign-on Specification includes a Task to exchange an authorization code for a session. During independent review, the reviewer finds that the original return URL is lost when the session cookie expires and requests a fix and a test. The engine records the result, sends the Task back to implementation, and makes the feedback available to the next executor. If the workflow calls for automatic continuation and an executor is available, corrections can begin in a fresh agent session.
+Nevo SpecFlow keeps your development process inside your Git repository and runs it through a deterministic Engine rather than leaving state scattered across chat transcripts or manual boards.
 
-Once review passes, the Task can complete. When all linked Tasks are done, the Specification can move to owner acceptance. Developers can also complete workflow steps manually. Your team defines how much review and verification each kind of work needs. A discovery Task might end with a research note and a decision, while a small change might need only implementation and automated verification.
+- **Repository-defined workflows.** Steps, allowed executors, transitions, required documents, and review gates live in YAML files alongside your code.
+- **Persistent execution state.** The Engine records where every Specification and Task stands, validates transitions, and preserves handoff context across agent sessions and restarts.
+- **Human-led decisions.** Repository owners decide scope, resolve escalated Notes, review changes, and handle final acceptance. Coding agents propose options and implement approved work within the rules of the current step.
+- **Connected workspaces.** Specifications, Tasks, agent sessions, Git branches, and code diffs stay linked in one self-hosted Runtime and browser UI, backed by a CLI.
 
-### The example in the workbench
+## How it works
 
-The Specification Overview shows the single sign-on Specification waiting for its linked Tasks. Review asked for changes on the session cookie Task, so its next Implementation attempt is ready to start.
+Nevo SpecFlow separates what the **Engine** enforces for every project from what your **workflow definitions** choose:
+
+- **The Engine** tracks the active step and attempt, checks exit gates and checkout admission before work starts or finishes, records handoffs and review feedback, and manages attempt commits according to your repository's commit policy.
+- **Your definitions** under `.nevo/definitions/` choose the steps, who may run each step (`agent`, `human`, or both), which agent archetype and model to suggest, which transitions exist, and when a step continues automatically or waits for an owner action.
+
+The diagram below shows the standard Specification and Task workflows installed by `nevo-specflow init` as starting-point examples.
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/workflow-specification-waiting-dark.webp">
-    <img src="./assets/readme/workflow-specification-waiting.webp" alt="The single sign-on Specification Overview: Now shows Waiting for tasks with one of six Tasks done, and Requires attention lists the session cookie Task with Review asked for changes and Start Implementation" width="860">
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/workflow-process-dark.webp">
+    <img src="./assets/readme/workflow-process.webp" alt="Example standard Specification and Task workflows: Gather requirements, Write the Specification, Design the solution, Break the solution down, Review the breakdown, Waiting for Tasks, and Acceptance, with Task steps Implement and Review" width="960">
+  </picture>
+</p>
+
+## Product capabilities
+
+### Specifications, archetypes, and documents
+
+Every non-trivial change starts as a **Specification**. Choosing an archetype (`architecture`, `feature`, `minimal`, or a custom one) defines which document types are required and suggested. You can author, search, and retype Specification documents in the Nevo SpecFlow UI or edit them directly in Git.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/specflow-documents-dark.webp">
+    <img src="./assets/readme/specflow-documents.webp" alt="Specification Documents screen showing expected document types, folder tree, and rendered Markdown overview" width="900">
   </picture>
 </p>
 
 <details>
-  <summary>See how review feedback follows the Task back to implementation</summary>
+  <summary>More Specification views: Specifications list and Create Specification</summary>
 
-  <p><strong>Review.</strong> The reviewer finishes Review with Changes requested and writes the required feedback.</p>
+  <p><strong>Specifications list.</strong> Group active Specifications by what needs attention, what is in progress, and what has not started yet.</p>
   <p align="center">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/workflow-review-changes-requested-dark.webp">
-      <img src="./assets/readme/workflow-review-changes-requested.webp" alt="The Finish Review dialog on the session cookie Task with Changes requested selected and feedback about the lost return URL" width="860">
+      <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/specflow-specifications-dark.webp">
+      <img src="./assets/readme/specflow-specifications.webp" alt="Specifications list grouping items under Requires attention, In progress, and Not started" width="860">
     </picture>
   </p>
 
-  <p><strong>Implementation.</strong> The Task is back in Implementation. Claude runs attempt 2, and the review feedback opens beside it.</p>
+  <p><strong>Create Specification.</strong> Start manually from an archetype or with a Spec Writer agent session, and choose whether to use the current checkout, an existing workspace, or a new Git worktree.</p>
   <p align="center">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/workflow-implementation-attempt-2-dark.webp">
-      <img src="./assets/readme/workflow-implementation-attempt-2.webp" alt="The session cookie Task with Claude working on Implementation attempt 2, Changes requested as the last hand-off, and the review feedback open in a side panel" width="860">
+      <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/specflow-create-dark.webp">
+      <img src="./assets/readme/specflow-create.webp" alt="New specification screen offering Manually or With an agent entry paths" width="860">
     </picture>
   </p>
 </details>
 
-## Workflows defined in your repository
+### Tasks, execution control, and recovery
 
-Workflow definitions live in your Git repository, alongside the code. SpecFlow installs starting points under `.nevo/definitions/`, including the [standard Specification workflow](packages/specflow-engine/definitions/workflow/specification-standard.yaml) and the [standard Task workflow](packages/specflow-engine/definitions/workflow/task-standard.yaml).
+Break a Specification down into **Tasks**, each bound to a Task type and its own workflow. The Tasks view groups work by status (`In progress`, `Waiting`, `On hold`, `Done`). When a step runs with an agent, you can stop the run, take over manually, or resume an interrupted attempt with preserved state. Unfinished or stashed work is tracked so a Specification cannot close with unaddressed local changes.
 
-A **workflow** defines the steps, who executes them, which results allow a transition, and when work can continue automatically or needs a human decision. A **Task type** selects the workflow for a kind of work. For example, [UI implementation](packages/specflow-engine/definitions/task-type/ui-implementation.yaml) selects the [UI Task workflow](packages/specflow-engine/definitions/workflow/task-ui.yaml). An **agent archetype**, such as [Reviewer](packages/specflow-engine/definitions/agent-archetype/reviewer.yaml), points to the executor's instructions and sets provider and model preferences.
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/specflow-tasks-dark.webp">
+    <img src="./assets/readme/specflow-tasks.webp" alt="Tasks page grouping work under In progress, Waiting, On hold, and Done" width="900">
+  </picture>
+</p>
 
-This [review step from the Nevo workflow prototype](assets/readme/workflow-prototype-review.yaml) illustrates the intended model for workflow gates and finalization actions. The current SpecFlow Engine uses a different schema.
+<details>
+  <summary>Task step execution and review handoff</summary>
+
+  <p>Each Task step shows the current action, whether it can be started manually or run with an agent, and the last completed handoff.</p>
+  <p align="center">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/specflow-review-dark.webp">
+      <img src="./assets/readme/specflow-review.webp" alt="Task page at the Review step showing Start Review, Run with agent, and the last completed Implement result" width="860">
+    </picture>
+  </p>
+</details>
+
+### Human decisions, Notes, and independent review
+
+When an agent hits an open question or spots an issue outside its current Task, it records a **Note** (`issue` or `idea`) instead of guessing. Escalated Notes surface under **Needs you** and block Specification completion until the owner decides (`Decide`, `Carry out in a session`, or `Reject`). Workflow review steps can also return a Task to implementation with required feedback.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/specflow-notes-decision-dark.webp">
+    <img src="./assets/readme/specflow-notes-decision.webp" alt="Specification Notes page showing an issue awaiting owner decision with observation details, recommendation, and Decide action" width="900">
+  </picture>
+</p>
+
+### Managed agent sessions and mobile workbench
+
+Run a workflow step with an agent or open a Specification-scoped **Session**. The Context panel links the conversation to the active Specification, Tasks, Documents, and **Work history**. Because Nevo SpecFlow is self-hosted, you can leave agents running on your workstation and answer `Response required` prompts or review decisions from your phone.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/specflow-session-dark.webp">
+    <img src="./assets/readme/specflow-session.webp" alt="Managed Session screen showing an agent waiting for input with response choices and the Context sidebar" width="900">
+  </picture>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/specflow-mobile-dark.webp">
+    <img src="./assets/readme/specflow-mobile.webp" alt="Mobile workbench view of Specification overview showing Needs you, In progress, and Next actions on a phone screen" width="320">
+  </picture>
+</p>
+
+### Git workspaces, branch updates, and Changes viewer
+
+Specifications can run in the current project checkout, an existing workspace, or a dedicated Git worktree. The **Repository** screen shows branch status (`ahead` / `behind`), incoming commits, working tree state, and lets you update the Specification branch from its integration branch (with conflict resolution locally or with an agent). The **Changes** viewer displays progressive file diffs for committed agent attempts from a Session, Task history, or Specification overview.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/specflow-changes-dark.webp">
+    <img src="./assets/readme/specflow-changes.webp" alt="Changes viewer displaying collapsible file diffs for an agent implementation attempt" width="640">
+  </picture>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/specflow-repository-dark.webp">
+    <img src="./assets/readme/specflow-repository.webp" alt="Repository screen showing dedicated worktree, branch ahead and behind counts, Update branch action, and incoming commits" width="820">
+  </picture>
+</p>
+
+### Project documentation and access control
+
+- **Documentation reader.** Browse and search project documentation scoped to any authorized workspace directly inside the Nevo SpecFlow UI.
+- **Self-hosting and permissions.** Configure authentication (`none`, password, or OIDC) and role-based permissions so reviewers can inspect work and participate in decisions while workspace and agent controls stay restricted.
+
+## Configurable workflows
+
+Workflows, Task types, document types, Specification archetypes, and agent archetypes are stored as YAML under `.nevo/definitions/`. Teams can edit the installed defaults or write their own.
+
+The excerpt below is from the installed [standard Task workflow](packages/specflow-engine/definitions/workflow/task-standard.yaml) (`review` step):
 
 ```yaml
-steps:
-  review:
-    exitGates:
-      - type: command
-        action: test
-    finalize:
-      - id: commit-and-push
-    transitions:
-      - value: pass
-        to: human-verification
-        continuation: auto
-      - value: fail
-        to: implementation
-        continuation: auto
-        execution:
-          session: fresh
-          role: refiner
+- id: review
+  kind: work
+  title: Review
+  executors: [agent, human]
+  archetype: reviewer
+  sessionGroup: review
+  purpose: The change is confirmed correct, in scope and within repository rules.
+  transitions:
+    - id: approved
+      label: Approved
+      result: pass
+      to: { terminal: completed }
+    - id: changes-requested
+      label: Changes requested
+      result: fail
+      to: { step: implement }
+      feedback: required
+      continuation: auto
+    - id: escalated
+      result: needs-spec-change
+      label: The Specification needs a change
+      to: { step: implement }
+      feedback: required
+      escalate: true
 ```
 
-In the prototype, the engine runs the configured test gate before it finalizes the review with a commit and push. A pass moves the work to human verification. A failed review sends it back to implementation in a fresh session.
+In this definition, either an agent or a person can run `review`. An `Approved` result completes the Task. `Changes requested` requires written feedback and returns the Task to `implement` with automatic continuation enabled. If the Task uncovers a gap in the Specification, `escalate: true` puts the Task on hold and escalates to the Specification workflow.
 
-Planned extensions build on the same model, with client approval steps and actions backed by Git hosting, issue trackers, CI/CD, release tooling, scripts, or plugins.
+## Coding agents
 
-## The workbench
+Nevo SpecFlow includes native Runtime adapters for **Claude Code** (`claude`), **Codex** (`codex`), and **Antigravity** (`antigravity`).
 
-The workbench shows which Specifications and Tasks are active, what's finished, and what needs your attention. You start, finish, and return workflow steps there, or hand a step to a coding agent. The CLI sets up the project, inspects it, validates definitions, and runs the same Specification, Task, and workflow commands.
-
-Run the workbench in an environment you control. Git branches and isolated worktrees keep changes tied to their Specification. Scoped permissions let a reviewer inspect work and participate in decisions while agent and workspace management can stay with the people responsible for it.
-
-### Run with agent
-
-A Task step can run with a coding agent. SpecFlow starts a managed session with the step's brief, and the Task's Now block shows the agent at work.
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/agent-task-working-dark.webp">
-    <img src="./assets/readme/agent-task-working.webp" alt="The session cookie Task in Implementation attempt 2 with Agent working: Claude Sonnet 5, Open session and Stop agent, and the previous review's Changes requested hand-off" width="860">
-  </picture>
-</p>
-
-You can write to the agent while it works. Each message shows its delivery status: Queued, Delivered, or Not delivered.
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/agent-message-delivered-dark.webp">
-    <img src="./assets/readme/agent-message-delivered.webp" alt="The agent's session for Implementation attempt 2: the owner's message about the refresh token rotation is marked Delivered, and Claude replies and keeps editing" width="860">
-  </picture>
-</p>
-
-Uncommitted changes keep the Specification from closing, and changes made outside SpecFlow also keep an agent from starting. The Repository block on the Overview commits them.
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/agent-commit-repository-dark.webp">
-    <img src="./assets/readme/agent-commit-repository.webp" alt="The Commit changes panel opened from the Repository block, listing six changed files on the feature branch with a commit message" width="860">
-  </picture>
-</p>
-
-Run with agent is used day to day with Claude Code. Codex and Antigravity are listed as session providers but haven't been verified end to end.
-
-### Agent sessions in Specification context
-
-A managed session can also be a conversation linked to a Specification. Here the owner asks Claude to check what happens to the return URL, and Work history lists what it read.
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/agent-session-repository-read-dark.gif">
-    <img src="./assets/readme/agent-session-repository-read.gif" alt="A managed session linked to the single sign-on Specification: Claude reads src/auth/callback.ts, explains that the return URL is lost when the session cookie expires, and Work history opens with its two reads and one search" width="960">
-  </picture>
-  <br><em>Claude reads <code>src/auth/callback.ts</code> and finds where the return URL is lost.</em>
-</p>
-
-With remote access configured, the same session works on a phone. Its Context panel links back to the Specification and its Tasks, and opens the agent's Work history.
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/agent-session-mobile-dark.gif">
-    <img src="./assets/readme/agent-session-mobile.gif" alt="The same session on a phone: the conversation, then its Context panel with the single sign-on Specification and two related Tasks, then Work history with the files Claude read" width="310">
-  </picture>
-</p>
+- **Readiness and telemetry.** The Runtime probes provider availability (separating unverified setups from unavailable ones), discovers available models and modes per archetype, and surfaces session usage and limit telemetry where supported by the provider.
+- **Verification status.** Claude Code is used day to day. Codex and Antigravity have native Runtime adapters, though end-to-end verification across all workflow steps varies by provider.
 
 ## Getting started
 
-Standalone downloads and npm distribution aren't public yet. For the first release, the plan is to download Nevo SpecFlow for Windows, macOS, or Linux from [GitHub Releases](https://github.com/dczerwinskipl/nevo-specflow/releases), then run these commands in your Git repository:
+Standalone binaries and npm packages are not published yet. Until public releases are available, install from source.
 
-```bash
-nevo-specflow init
-nevo-specflow start
-```
+### Prerequisites
 
-Follow the setup prompts, then open the address printed in your terminal.
+- Node.js `24.20.0` or later (`24.x`)
+- Git
+- Corepack (`corepack enable`)
 
-### Install from source (development)
-
-Until public builds are available, you can install from source. You'll need Node.js 24.20 or later in the 24.x line, Git, and Corepack:
+### Install from source
 
 ```bash
 git clone https://github.com/dczerwinskipl/nevo-specflow.git
@@ -169,16 +226,32 @@ pnpm install --frozen-lockfile
 pnpm dogfood:install
 ```
 
-Then run `nevo-specflow init` and `nevo-specflow start` in the Git project you want to use, not in this repository.
+Then initialize and start Nevo SpecFlow inside the target Git repository you want to work on:
 
-For sample data, run `nevo-specflow start --demo` from a configured Git project.
+```bash
+nevo-specflow init
+nevo-specflow start
+```
+
+Follow the setup prompts and open the URL printed in your terminal. To explore the workbench with built-in sample data without configuring a live provider, run:
+
+```bash
+nevo-specflow start --demo
+```
+
+## Project status and limitations
+
+Nevo SpecFlow is under active development and used internally for its own development:
+
+- **Implemented:** Specification and Task workflows, archetypes and document management, Notes and owner decision requests, Managed Sessions, execution recovery (`Stop`, `Resume agent`, `Take over`, work stashing), Repository screen and branch updates, Changes viewer, Documentation reader, CLI, and role-based access control.
+- **Evolving:** Public distribution packages (standalone binaries / npm), full end-to-end parity across all coding agent providers, and additional workflow integrations.
 
 ## Documentation
 
 - [Product overview](docs/product/specflow/overview.md)
-- [Architecture](docs/architecture/overview.md)
+- [Architecture overview](docs/architecture/overview.md)
 - [CLI reference](docs/reference/cli/nevo-specflow-contract.md)
-- [Full documentation](docs/README.md)
+- [Full documentation index](docs/README.md)
 
 ## Contributing
 

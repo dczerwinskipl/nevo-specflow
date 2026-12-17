@@ -20,6 +20,7 @@ import type { SpecificationWorkspaceData } from '../read-model/model';
 import { WorkView } from './WorkView';
 import { OverviewVisitScroll } from './OverviewVisitScroll';
 import { SpecificationActivityHistory } from './activity/SpecificationActivityHistory';
+import { changesStack } from '../../git';
 import { isSpecificationCreatedEvent } from './activity/presentActivity';
 import {
   WorkspaceProvider,
@@ -395,6 +396,8 @@ function SpecificationWorkspaceInner({
                     onOpenSession={onOpenSession}
                     onOpenDoc={(docId) => handleOpenDoc(docId, 'work')}
                     onOpenFeedback={handleOpenFeedback}
+                    // Over the history, as the Feedback view: Back or Close returns to it.
+                    onViewChanges={(target) => void secondaryNavigation.open(changesStack, target)}
                   />
                 </AppWorkspaceBody>
               </AppContent>

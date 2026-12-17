@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import type { OpenCommitChanges } from './changes/commitChanges';
 import { InlineNote, Typography } from '@nevo/ui';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import { GateList } from './GateList';
@@ -25,6 +26,8 @@ export interface NowLinks {
   readonly feedback?: (ref: FeedbackRef) => void;
   /** Opens a document by its checkout-relative path (the agent's kept work); false: not found here. */
   readonly document?: (path: string) => boolean;
+  /** Opens a committed attempt's changes in the Changes viewer ("View changes"); absent: none. */
+  readonly changes?: OpenCommitChanges;
 }
 
 /**

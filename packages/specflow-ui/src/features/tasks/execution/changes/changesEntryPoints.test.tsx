@@ -1,0 +1,235 @@
+// @vitest-environment jsdom
+import { QueryClientProvider } from '@tanstack/react-query';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { SessionStepAttempt } from '@nevo/specflow-contracts/sessions';
+import type { WorkflowHistory } from '@nevo/specflow-contracts/workflow';
+import {
+  AppShell,
+  AppWorkspace,
+  AppWorkspaceProvider,
+  WorkspaceHeader,
+  useSecondaryNavigation,
+} from '@nevo/ui';
+import { TestServicesRouterContext } from '../../../../../test-support/app/TestServicesRouterContext';
+import { stubLayoutApis } from '../../../../../test-support/app/stubLayoutApis';
+import { createSpecFlowQueryClient } from '../../../../app/queryClient';
+import { LocalizationProvider, createSpecFlowI18n } from '../../../../i18n';
+import { createSpecFlowAppServices } from '../../../../services';
+import { changesStack } from '../../../git';
+import { storyCommitChangesApi } from '../../../git/changes/ChangesViewer.stories-support';
+import { PROGRAM_SHA } from '../../../git/changes/fixtures.stories-support';
+import { CommittedRow } from '../agent/AttemptChanges';
+import { SessionChangesSection } from '../../contributions/session-context/SessionChangesSection';
+import { commitChangesOf } from './commitChanges';
+
+const SHA = 'c0ffee'.padEnd(40, '0');
+
+/* The viewer hydrates cards as they come near; these tests only open it. */
+class IdleIntersectionObserver {
+  observe = vi.fn();
+  unobserve = vi.fn();
+  disconnect = vi.fn();
+}
+
+beforeEach(() => {
+  stubLayoutApis();
+  vi.stubGlobal('IntersectionObserver', IdleIntersectionObserver);
+});
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+function Providers({
+  mode,
+  history,
+  children,
+}: {
+  readonly mode: 'project' | 'demo';
+  readonly history?: WorkflowHistory;
+  readonly children: ReactNode;
+}) {
+  const defaults = createSpecFlowAppServices();
+  const services = createSpecFlowAppServices({
+    runtimeInfoApi: { getInfo: () => Promise.resolve({ dataMode: mode }) },
+    commitChangesApi: storyCommitChangesApi({ delayMs: 0 }),
+    workflowExecutionApi: {
+      ...defaults.workflowExecutionApi,
+      history: () =>
+        history ? Promise.resolve(history) : new Promise<WorkflowHistory>(() => undefined),
+    },
+  });
+
+  return (
+    <QueryClientProvider client={createSpecFlowQueryClient()}>
+      <TestServicesRouterContext services={services}>
+        <LocalizationProvider instance={createSpecFlowI18n('en')}>{children}</LocalizationProvider>
+      </TestServicesRouterContext>
+    </QueryClientProvider>
+  );
+}
+
+/** A Specification's history with one Implementation attempt, committed or not. */
+function historyWith(commit: object): WorkflowHistory {
+  return {
+    subject: { kind: 'task', specId: 'spec-1', taskId: 'task-1' },
+    items: [
+      {
+        kind: 'attempt',
+        sequence: 1,
+        step: 'implement',
+        stepTitle: 'Implementation',
+        attempt: 2,
+        startedAt: '2026-12-16T08:00:00Z',
+        endedAt: '2026-12-16T09:00:00Z',
+        agent: {
+          attemptId: 'a-1',
+          provider: 'claude',
+          sessionId: 's-1',
+          turns: 1,
+          ended: 'finished',
+          events: [],
+          work: { documents: [], mixed: [], tasks: [], declared: [], commit },
+        },
+      },
+    ],
+  } as unknown as WorkflowHistory;
+}
+
+const attempt: SessionStepAttempt = {
+  attemptId: 'a-1',
+  stepId: 'implement',
+  stepTitle: 'Implementation',
+  attempt: 2,
+  taskId: 'task-1',
+};
+
+describe('commitChangesOf', () => {
+  it('names only a committed attempt with a sha, and its work in progress', () => {
+    const base = { specId: 'spec-1', stepTitle: 'Implementation', attempt: 2 };
+    expect(commitChangesOf({ ...base, commit: { state: 'committed' } })).toBeUndefined();
+    expect(commitChangesOf({ ...base, commit: { state: 'failed', sha: SHA } })).toBeUndefined();
+    expect(
+      commitChangesOf({
+        ...base,
+        commit: { state: 'committed', sha: SHA, suspended: { work: 'commit' } },
+      }),
+    ).toEqual({
+      source: { kind: 'commit', specId: 'spec-1', sha: SHA },
+      identity: { step: 'Implementation', attempt: 2, workInProgress: true },
+    });
+    // Only SpecFlow's records were committed: not the agent's work in progress.
+    expect(
+      commitChangesOf({ ...base, commit: { state: 'committed', sha: SHA, suspended: {} } })
+        ?.identity.workInProgress,
+    ).toBeUndefined();
+  });
+});
+
+describe('CommittedRow', () => {
+  it('offers View changes only for a sha, and only in the project Runtime', async () => {
+    const onViewChanges = vi.fn();
+    const { rerender } = render(
+      <Providers mode="project">
+        <CommittedRow sha={SHA} onViewChanges={onViewChanges} />
+      </Providers>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'View changes' }));
+    expect(onViewChanges).toHaveBeenCalledOnce();
+
+    rerender(
+      <Providers mode="project">
+        <CommittedRow onViewChanges={onViewChanges} />
+      </Providers>,
+    );
+    await act(async () => Promise.resolve());
+    expect(screen.queryByRole('button', { name: 'View changes' })).toBeNull();
+    cleanup();
+
+    render(
+      <Providers mode="demo">
+        <CommittedRow sha={SHA} onViewChanges={onViewChanges} />
+      </Providers>,
+    );
+    await screen.findByText('c0ffee0', { exact: false });
+    await act(async () => Promise.resolve());
+    expect(screen.queryByRole('button', { name: 'View changes' })).toBeNull();
+  });
+});
+
+describe('Session Context Changes', () => {
+  const renderSection = (history: WorkflowHistory | undefined, open = vi.fn()) =>
+    render(
+      <Providers mode="project" {...(history ? { history } : {})}>
+        <SessionChangesSection
+          sessionId="s-1"
+          specId="spec-1"
+          collection="current"
+          attempts={[attempt]}
+          open={open}
+        />
+      </Providers>,
+    );
+
+  it('is omitted without a committed attempt', async () => {
+    const { container } = renderSection(historyWith({ state: 'none', runs: 0 }));
+    await waitFor(() => expect(container.querySelector('[aria-busy]')).toBeNull());
+    expect(screen.queryByText('Changes')).toBeNull();
+  });
+
+  it('shows one skeleton row while the history loads, then the attempt that opens the viewer', async () => {
+    const { container, unmount } = renderSection(undefined);
+    await waitFor(() =>
+      expect(container.querySelectorAll('[data-context-skeleton-row]')).toHaveLength(1),
+    );
+    unmount();
+
+    const open = vi.fn();
+    renderSection(historyWith({ state: 'committed', runs: 1, sha: SHA }), open);
+    fireEvent.click(await screen.findByRole('button', { name: /Implementation · attempt 2/ }));
+    expect(open).toHaveBeenCalledWith(changesStack, {
+      source: { kind: 'commit', specId: 'spec-1', sha: SHA },
+      identity: { step: 'Implementation', attempt: 2 },
+    });
+  });
+});
+
+let navigation: ReturnType<typeof useSecondaryNavigation> | undefined;
+const target = {
+  source: { kind: 'commit' as const, specId: 'spec-1', sha: PROGRAM_SHA },
+  identity: { step: 'Implementation', attempt: 2 },
+};
+
+/** Keeps the workspace's navigation for the test to open the commit's tab with. */
+function Navigation() {
+  navigation = useSecondaryNavigation();
+
+  return null;
+}
+
+const tabTitles = () => navigation?.tabs.tabs.map((tab) => tab.title) ?? [];
+
+describe('the commit tab', () => {
+  it('opening the same commit twice activates its one tab', async () => {
+    render(
+      <Providers mode="project">
+        <AppShell navigation={<div />}>
+          <AppWorkspaceProvider>
+            <AppWorkspace>
+              <AppWorkspace.Primary header={<WorkspaceHeader title="Session" />}>
+                <Navigation />
+              </AppWorkspace.Primary>
+            </AppWorkspace>
+          </AppWorkspaceProvider>
+        </AppShell>
+      </Providers>,
+    );
+    await act(async () => void (await navigation?.openTab(changesStack, target)));
+    await waitFor(() => expect(tabTitles()).toEqual(['Changes · 37ca67b']));
+    await act(async () => void (await navigation?.openTab(changesStack, target)));
+    expect(tabTitles()).toEqual(['Changes · 37ca67b']);
+  });
+});

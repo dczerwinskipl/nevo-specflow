@@ -1640,7 +1640,6 @@
       "placeholders": {
         "sectionTitle": "Planned areas",
         "notYetImplemented": "This area is a preview — its content will come later.",
-        "files": "Files / Changes",
         "handovers": "Handovers",
         "artifacts": "Artifacts",
         "instructions": "Instructions",
@@ -4867,6 +4866,7 @@
     "changes": {
       "title": "Changes",
       "tabLabel": "Changes · {{sha}}",
+      "viewChanges": "View changes",
       "attemptTitle": "{{step}} · attempt {{attempt}}",
       "toolbar": "Diff actions",
       "filesChanged_one": "{{count}} file changed",

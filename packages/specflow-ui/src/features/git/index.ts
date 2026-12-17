@@ -6,4 +6,4 @@ export { CheckoutRepository } from './repository/CheckoutRepository';
 export { ChangesViewer, type ChangesViewerProps } from './changes/ChangesViewer';
 export { changesStack, type ChangesStackParams } from './changes/changesStack';
 export type { ChangesSource } from './changes/source';
-export type { ChangesIdentity } from './changes/identity/identity';
+export { attemptTitle, type ChangesIdentity } from './changes/identity/identity';

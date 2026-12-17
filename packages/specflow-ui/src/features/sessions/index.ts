@@ -87,9 +87,13 @@ export { agentStatusText } from './start/diagnostics/agentStatus';
 export {
   sessionWorkflowNotices,
   type ComposerBusyReason,
+  type SessionWorkflowContextSectionProps,
   type SessionWorkflowHistoryContext,
   type SessionWorkflowNoticeContext,
   type SessionWorkflowNoticeContribution,
 } from './extensions/sessionWorkflowNotices';
+/** Building blocks of a Session Context section a workflow contributes (`ContextSection`). */
+export { ContextSection, ContextSkeletonRows } from './managed/context/ContextSectionFrame';
+export { ContextNavigationRow } from './managed/context/ContextNavigationRow';
 /** Why a Turn that did not complete ended, as the Session's conversation words it. */
 export { outcomeCause } from './managed/outcomeReason';

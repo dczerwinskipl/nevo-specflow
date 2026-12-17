@@ -4,9 +4,9 @@ import { useTranslation } from 'react-i18next';
 import { Collapsible, Icon, Typography, cn, type IconGlyph } from '@nevo/ui';
 import type { AgentAttemptChanges } from '@nevo/specflow-contracts/workflow';
 import { TextAction } from '../../../../shared/actions';
-import { useChangesEntryPreview } from '../../../../shared/changes-entry';
 import { productIcons } from '../../../../shared/product-icons';
 import { pathParts } from '../../../../shared/paths/pathParts';
+import { ViewChangesAction, useChangesViewerOffered } from '../changes/ViewChangesAction';
 
 /** A Task list opens with this many titles; the rest wait behind "N more tasks". */
 const TASKS_SHOWN = 4;
@@ -218,22 +218,27 @@ export function AttemptChanges({
   );
 }
 
-/** A committed attempt as one quiet row: "Committed · 05f9d80". */
+/**
+ * A committed attempt as one quiet row: "Committed · 05f9d80", and "View changes ›" on its own line
+ * when the host opens the Changes viewer (only with a sha, only in the project Runtime).
+ */
 export function CommittedRow({
   sha,
   byOwner = false,
   suspended = false,
+  onViewChanges,
 }: {
   readonly sha?: string | undefined;
   /** The owner committed the work in place of the attempt's failed commit (ADR 0029). */
   readonly byOwner?: boolean;
   /** The attempt suspended its step (#328): the commit is unfinished, unverified work in progress. */
   readonly suspended?: boolean;
+  /** Opens the commit's changes; absent: the row only names the commit. */
+  readonly onViewChanges?: (() => void) | undefined;
 }) {
   const { t } = useTranslation();
-  // #418's "View changes" while it is a presentation mock: absent in the application.
-  const { commitAction } = useChangesEntryPreview();
-  const action = sha ? commitAction?.({ sha, placement: 'history' }) : undefined;
+  const offered = useChangesViewerOffered();
+  const action = sha && onViewChanges && offered ? onViewChanges : undefined;
 
   return (
     <Typography
@@ -257,7 +262,9 @@ export function CommittedRow({
         ) : null}
       </span>
       {/* On its own line from the row's start, as the history's other links (View feedback). */}
-      {action ? <span className="basis-full">{action}</span> : null}
+      {sha && action ? (
+        <ViewChangesAction sha={sha} onOpen={action} className="basis-full" />
+      ) : null}
     </Typography>
   );
 }

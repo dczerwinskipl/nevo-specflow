@@ -18,6 +18,7 @@ import { SpecificationActivityHistory } from './activity/SpecificationActivityHi
 import { DocumentContent } from '../../documents';
 import { DocumentReadingColumns } from '../../../shared/document-reading/DocumentReadingColumns';
 import { feedbackStack } from '../../tasks';
+import { changesStack } from '../../git';
 import { productIcons } from '../../../shared/product-icons';
 
 export interface SpecificationSecondaryContextValue {
@@ -189,6 +190,8 @@ export function ActivityHistoryScreen({
           specId={data.specId}
           // A feedback opened from the history is pushed: Back returns to the history.
           onOpenFeedback={(ref) => void stack.navTo(feedbackStack, { specId: data.specId, ref })}
+          // A commit's changes are pushed too, opened wide: Back returns to the history.
+          onViewChanges={(target) => void stack.navTo(changesStack, target)}
           events={data.events}
           availability={data.availability}
           onRetry={data.retry}

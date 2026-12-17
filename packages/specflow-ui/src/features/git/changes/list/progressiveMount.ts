@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 
+/**
+ * A list of this many files renders its list-wide updates (Expand all, Collapse all, the headers'
+ * path fit after a resize) in a transition, so the browser keeps responding while thousands of
+ * cards render. A smaller list updates at once.
+ */
+export const LARGE_LIST = 500;
+
 /** Runs `work` when the browser is idle (soon after a frame where idle callbacks do not exist). */
 function whenIdle(work: () => void): () => void {
   if (typeof requestIdleCallback === 'function') {

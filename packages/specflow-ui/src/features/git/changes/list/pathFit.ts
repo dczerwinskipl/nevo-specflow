@@ -1,7 +1,15 @@
-import { createContext, useContext, useLayoutEffect, useMemo, useState } from 'react';
+import {
+  createContext,
+  startTransition,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useState,
+} from 'react';
 import type { CommitChangedFile } from '@nevo/specflow-contracts/documents';
 import { textMeasurer } from '../../../../shared/text-measure/measureText';
 import { folderOf, nameOf, shortenFolder, shortenName } from './pathShortening';
+import { LARGE_LIST } from './progressiveMount';
 
 /** Space between the folder and the file name on one line, in px. */
 const FOLDER_GAP = 6;
@@ -31,6 +39,8 @@ export const PathFitProvider = PathFitContext.Provider;
 /**
  * Reads the list's first header after each change of the list's width or layout. Null until a
  * header is laid out (headers then show the whole path, clipped by CSS) and where no canvas exists.
+ * In a large list ({@link LARGE_LIST} headers) the headers fit their paths again in a transition:
+ * the browser keeps responding while thousands of headers render after a resize.
  */
 export function usePathFit(
   list: HTMLElement | null,
@@ -40,8 +50,11 @@ export function usePathFit(
 ): PathFit | null {
   const [fit, setFit] = useState<PathFit | null>(null);
   const hasHeaders = headers > 0;
+  const large = headers >= LARGE_LIST;
 
   useLayoutEffect(() => {
+    const apply = (next: PathFit | null) =>
+      large ? startTransition(() => setFit(next)) : setFit(next);
     const header = list?.querySelector<HTMLElement>('[data-changes-file-header]');
     const box = header?.querySelector<HTMLElement>('[data-changes-path-box]');
     const name = header?.querySelector<HTMLElement>('[data-changes-name]');
@@ -49,7 +62,7 @@ export function usePathFit(
       list?.querySelector<HTMLElement>('[data-changes-folder]') ??
       header?.querySelector<HTMLElement>('[data-changes-counts]');
     if (!header || !box || !name || width === 0) {
-      setFit(null);
+      apply(null);
 
       return;
     }
@@ -57,7 +70,7 @@ export function usePathFit(
     const measureName = textMeasurer(name);
     const measureMono = mono ? textMeasurer(mono) : null;
     if (!measureName || !measureMono) {
-      setFit(null);
+      apply(null);
 
       return;
     }
@@ -81,14 +94,14 @@ export function usePathFit(
             COUNTS_GAP;
     };
 
-    setFit({
+    apply({
       oneLine: !narrow,
       boxWidth: (file) => rowWidth - fixed - countsWidth(file),
       measureFolder: measureMono,
       measureName,
     });
     // `hasHeaders`: the first header appears with the list.
-  }, [list, width, narrow, hasHeaders]);
+  }, [list, width, narrow, hasHeaders, large]);
 
   return fit;
 }

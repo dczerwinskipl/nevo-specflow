@@ -45,6 +45,7 @@ export function statusForDocumentError(code: DocumentErrorCode): DocumentHttpSta
     case 'MANUAL_COMMIT_UNAVAILABLE':
     case 'MANUAL_COMMIT_CONFLICT':
     case 'MANUAL_COMMIT_STALE':
+    case 'COMMIT_READ_STALE':
       return 409;
 
     case 'DOCUMENT_TOO_LARGE':

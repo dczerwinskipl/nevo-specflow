@@ -10,7 +10,7 @@
 # Options: --ref <branch>   local branch or commit to test (default: the current branch)
 #          --memory <size>  container memory limit (default 10g)
 #          --cpus <n>       container CPU limit (default 6)
-#          --image <name>   Docker image (default node:24-trixie)
+#          --image <name>   Docker image (default node:24-bookworm)
 # Example: tools/dev/linux-test.sh -- 'pnpm turbo run build --filter=@nevo/specflow-engine^... \
 #            && cd packages/specflow-engine && npx vitest run test/create/create-commit.test.ts --testTimeout=240000'
 # Only COMMITTED changes are tested (the clone is made from the local repository's objects).
@@ -19,7 +19,7 @@ set -euo pipefail
 ref="$(git rev-parse --abbrev-ref HEAD)"
 memory="10g"
 cpus="6"
-image="node:24-trixie"
+image="node:24-bookworm"
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --ref) ref="$2"; shift 2 ;;

@@ -84,29 +84,43 @@ headers. See [document read and revision semantics](../../architecture/runtime/d
 - `GET /api/specs/{specId}/git/commits/{sha}/changes` reads the files an agent attempt commit
   changes compared with its first parent (the empty tree for a root commit): status letter,
   previous path of a rename or copy, line counts, binary flag, modes, object kind, kind (`code` or
-  `specflow-record`), totals over every file and an opaque `repository` identity for client
-  caches; no patch content. `POST /api/specs/{specId}/git/commits/{sha}/patches` reads the unified
-  patches of 1 to 15 of its files (`{"files": [{"path", "previousPath"?}], "full"?: true}`), in the
-  request's order. It is a POST only because a batch of long paths does not fit a URL: it reads and
+  `specflow-record`), totals over every file, an opaque `repository` identity for client caches
+  and the `readKey` it was read under; no patch content.
+  `POST /api/specs/{specId}/git/commits/{sha}/patches` reads the unified patches of 1 to 15 of its
+  files (`{"readKey", "files": [{"path", "previousPath"?}], "full"?: true}`), in the request's
+  order. It is a POST only because a batch of long paths does not fit a URL: it reads and
   never writes.
   - Both need View, as the Git state does. `sha` is the full 40 or 64 character commit id (a ref
     name or a short id is a 400). Only a commit that an agent attempt of the Specification or one
     of its Tasks recorded is readable; any other, or a commit object no longer in the repository,
-    is `COMMIT_NOT_FOUND` (404). Git off, an unavailable checkout or an unreadable repository is
-    `SPEC_SOURCE_UNAVAILABLE` (503) with `details.cause`: `git-off`, `checkout-unavailable`,
-    `git-timeout`, `output-limit`, `git-output-unexpected`, `repository-unavailable`,
-    `git-unavailable` or `git-failed`.
+    is `COMMIT_NOT_FOUND` (404). Git off, an unavailable checkout, a Git older than 2.41 or an
+    unreadable repository is `SPEC_SOURCE_UNAVAILABLE` (503) with `details.cause`: `git-off`,
+    `checkout-unavailable`, `git-version-unsupported`, `git-timeout`, `output-limit`,
+    `git-output-unexpected`, `repository-unavailable`, `git-unavailable` or `git-failed`.
+  - These two reads need Git 2.41 or newer (`git --attr-source`). The Runtime probes its Git once
+    per Git executable (`git --attr-source=HEAD version`, an unknown option before 2.41) and keeps
+    the answer for the life of the process; on an older Git both reads refuse with
+    `git-version-unsupported` before reading anything. Nothing else in SpecFlow needs it.
   - Each file is answered on its own. `patch` carries Git's text with its `diff --git` header and
     its size; `missing` means the commit does not change the file. A file is read exactly as
     named: a renamed file named without its `previousPath` reads as created, and a `previousPath`
     the commit does not pair with `path` reads as `missing`.
-  - The manifest and the patches of one `sha` are the same in any state of the checkout, so a
-    client may cache them for good. Git attributes (`-diff`, `binary`, a diff driver) come from the
-    commit's own tree (`git --attr-source=<sha>`, so the Runtime needs Git 2.40 or newer; an older
-    Git fails the read with `git-failed`), never from the checkout's `.gitattributes` or index; the
-    user's `core.attributesFile` and the system attributes file are not read. External diff and
-    textconv are off. `$GIT_DIR/info/attributes` still applies, because Git has no option to skip
-    it: a change to that file changes later reads of the same commit.
+  - What a read of one `sha` depends on:
+    - Fixed by the read: Git attributes (`-diff`, `binary`, `diff=<driver>`) come from the
+      commit's own tree (`git --attr-source=<sha>`), never from the checkout's `.gitattributes` or
+      index; the user's `core.attributesFile` and the system attributes file are not read; external
+      diff, textconv, colour, replace objects and path quoting are off.
+    - In the read key: what Git cannot be told to ignore, `$GIT_DIR/info/attributes` (its bytes)
+      and the `diff.*` and `core.bigFileThreshold` settings as the read sees them (every config
+      scope; a committed `diff=<driver>` takes `diff.<driver>.binary` and `xfuncname` from there).
+      `readKey` is their digest. Under one `readKey` a commit reads the same, so a client caches the
+      manifest and its patches for good, keyed by `readKey`.
+    - A changed local setting means a fresh read: the manifest's `readKey` is taken before its
+      read, a patches request sends it back and is checked after its reads. When the repository's
+      key is no longer the request's, the request is refused with `COMMIT_READ_STALE` (409) and the
+      client reads the manifest again, whose new `readKey` keys new patches, so a manifest and the
+      patches shown with it are always read under the same settings. A `readKey` missing or not
+      32 hex characters is a 400.
   - Known limits: the 256 KiB and 16 MiB caps count Git's whole output for the file's paths,
     including parts that are then left out (a copy's modified source, the files of a directory
     that replaced the file), so a small patch can rarely be `too-large`. A path containing `\`,

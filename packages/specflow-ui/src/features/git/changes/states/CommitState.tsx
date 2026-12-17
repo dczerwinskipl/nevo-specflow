@@ -85,7 +85,9 @@ export function CommitState({
             ? t('git.changes.unavailableCheckout')
             : cause === 'git-timeout'
               ? t('git.changes.unavailableTimeout')
-              : t('git.changes.unavailableOther');
+              : cause === 'git-version-unsupported'
+                ? t('git.changes.unavailableGitVersion')
+                : t('git.changes.unavailableOther');
 
       return (
         <EmptyState

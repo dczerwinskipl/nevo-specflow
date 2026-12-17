@@ -684,6 +684,7 @@ describe('documents contract schemas', () => {
       'MANUAL_COMMIT_MESSAGE_INVALID',
       'MANUAL_COMMIT_RECOVERY_REQUIRED',
       'COMMIT_NOT_FOUND',
+      'COMMIT_READ_STALE',
     ]);
   });
 

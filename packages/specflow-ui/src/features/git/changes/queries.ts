@@ -8,13 +8,14 @@ import type { ChangesSource } from './source';
 /**
  * Cache identities. One query client serves one Runtime (one project) and is cleared when the
  * signed-in identity changes, so a key needs no project. A patch is keyed by the repository the
- * manifest was read in, the commit and the path: two Specifications of one repository share a
- * commit's patches, two repositories never do.
+ * manifest was read in, the manifest's `readKey`, the commit and the path: two Specifications of
+ * one repository share a commit's patches, two repositories never do, and a patch read under other
+ * local diff settings is never mixed with a manifest read under these.
  */
 export const commitChangesKeys = {
   manifest: (specId: string, sha: string) => ['git', 'changes', 'manifest', specId, sha] as const,
-  patch: (repository: string, sha: string, path: string, full: boolean) =>
-    ['git', 'changes', 'patch', repository, sha, path, full ? 'full' : 'batched'] as const,
+  patch: (repository: string, readKey: string, sha: string, path: string, full: boolean) =>
+    ['git', 'changes', 'patch', repository, readKey, sha, path, full ? 'full' : 'batched'] as const,
 };
 
 /** A failure the same read may not repeat: the server's (5xx), the network's, a file's Git read. */
@@ -35,16 +36,18 @@ function isServerFailure(error: unknown): boolean {
 }
 
 /**
- * Retry once on a server or network failure, never on a refusal (4xx): a commit's changes never
- * change, so a refusal stays a refusal. After that, only the owner's Retry reads again.
+ * Retry once on a server or network failure, never on a refusal (4xx): a commit's changes change
+ * only with the repository's read key, whose refusal (`COMMIT_READ_STALE`) reads the manifest again
+ * instead (`createPatchReader`). After that, only the owner's Retry reads again.
  */
 export function retryOnceOnServerFailure(failureCount: number, error: unknown): boolean {
   return failureCount < 1 && isServerFailure(error);
 }
 
 /**
- * The manifest of a commit: every changed file without content. A commit is immutable: read once,
- * never stale, never refreshed.
+ * The manifest of a commit: every changed file without content. A commit is immutable and the
+ * Runtime reads it the same under the same `readKey`: read once, never refreshed, except when a
+ * patches request says the read key changed (`COMMIT_READ_STALE`).
  */
 export function useCommitManifest(source: ChangesSource) {
   const { commitChangesApi } = useAppServices();
@@ -65,7 +68,13 @@ const PATCH_GC_TIME_MS = 5 * 60_000;
  */
 export function patchQueryOptions(reader: PatchReader, file: CommitChangedFile, full: boolean) {
   return queryOptions({
-    queryKey: commitChangesKeys.patch(reader.repository, reader.sha, file.path, full),
+    queryKey: commitChangesKeys.patch(
+      reader.repository,
+      reader.readKey,
+      reader.sha,
+      file.path,
+      full,
+    ),
     // A batched read ignores the query's signal: the request is shared with other files. A full
     // read is the file's own request and is cancelled with its query.
     queryFn: ({ signal }) => reader.read(file, full, full ? signal : undefined),

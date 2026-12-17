@@ -1,4 +1,8 @@
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+
 import { GitCapabilityError } from '../../../git/errors';
+import { sha256Hex } from '../../../hash';
 import { OUTPUT_LIMIT_REASON, executeGit, type GitReadOptions } from '../../../git/process';
 import { DocumentError } from '../../../specs/document-rules/errors';
 import { UNEXPECTED_OUTPUT_REASON, parseCommitObject } from './parse';
@@ -60,6 +64,55 @@ export async function readGit(
   return result.stdout;
 }
 
+/**
+ * The settings of the repository and the user that change what a read answers and that no option
+ * of the read can switch off: a diff driver's `diff.<driver>.*` (a committed `diff=<driver>`
+ * attribute names it; `binary` and `xfuncname` change the answer), `diff.renameLimit`, and
+ * `core.bigFileThreshold` (a larger blob reads as binary).
+ */
+const SETTINGS_PATTERN = '^diff\\.|^core\\.bigfilethreshold$';
+
+/**
+ * The read key of the repository of `root`: a digest of what a read of a commit's changes depends
+ * on beyond the commit, `$GIT_DIR/info/attributes` (Git has no option to skip it) and the settings
+ * of {@link SETTINGS_PATTERN} as the read sees them (every config scope). Equal keys mean the same
+ * commit reads the same; a changed key means the earlier answers may differ from a fresh read.
+ */
+export async function readSettingsKey(root: string): Promise<string> {
+  const [attributesPath, settings] = await Promise.all([
+    readGit(root, ['rev-parse', '--git-path', 'info/attributes']),
+    executeGit(root, [...BASE, 'config', '-z', '--get-regexp', SETTINGS_PATTERN], {
+      timeoutMs: COMMIT_READ_TIMEOUT_MS,
+    }),
+  ]);
+  // `git config --get-regexp` ends with 1 when nothing matches.
+  if (settings.exitCode !== 0 && settings.exitCode !== 1) {
+    throw new GitCapabilityError(
+      'GIT_OPERATION_FAILED',
+      'Git could not read the settings.',
+      EXIT_CODE_REASON,
+    );
+  }
+
+  let attributes: string | null = null;
+  try {
+    attributes = (await readFile(resolve(root, attributesPath.trim()))).toString('base64');
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code !== 'ENOENT' && code !== 'ENOTDIR') {
+      throw new GitCapabilityError(
+        'GIT_OPERATION_FAILED',
+        'Git attributes could not be read.',
+        'info-attributes',
+      );
+    }
+  }
+
+  return sha256Hex(
+    JSON.stringify([attributes, settings.exitCode === 0 ? settings.stdout : '']),
+  ).slice(0, 32);
+}
+
 /** The commit `sha` and its first parent (`null`: a root commit); `COMMIT_NOT_FOUND` without it. */
 export async function readCommitParent(root: string, sha: string): Promise<string | null> {
   const found = parseCommitObject(
@@ -79,8 +132,9 @@ export async function readCommitParent(root: string, sha: string): Promise<strin
  * commit's own tree (`--attr-source`, Git 2.40 or newer), never from the checkout's working tree or
  * index, so the same commit reads the same in any checkout state. The commit's tree, not its
  * parent's: a commit that adds `*.dat -diff` with a `.dat` file is shown as its author declared,
- * as `git show` in a checkout of that commit would. `$GIT_DIR/info/attributes` still applies: Git
- * has no option to skip it.
+ * as `git show` in a checkout of that commit would. `$GIT_DIR/info/attributes` still applies (Git
+ * has no option to skip it), as do diff driver settings: both are in the read key
+ * ({@link readSettingsKey}).
  */
 export function diffTreeOf(
   sha: string,

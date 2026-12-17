@@ -159,7 +159,7 @@ Follow the setup prompts, then open the address printed in your terminal.
 
 ### Install from source (development)
 
-Until public builds are available, you can install from source. You'll need Node.js 24.20 or later in the 24.x line, Git 2.40 or later, and Corepack:
+Until public builds are available, you can install from source. You'll need Node.js 24.20 or later in the 24.x line, Git, and Corepack:
 
 ```bash
 git clone https://github.com/dczerwinskipl/nevo-specflow.git

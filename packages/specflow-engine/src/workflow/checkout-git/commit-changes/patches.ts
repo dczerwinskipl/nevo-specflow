@@ -8,7 +8,8 @@ import {
 
 import { GitCapabilityError } from '../../../git/errors';
 import { OUTPUT_LIMIT_REASON } from '../../../git/process';
-import { diffTreeOf, gitFailureCause, readCommitParent, readGit } from './git';
+import { DocumentError } from '../../../specs/document-rules/errors';
+import { diffTreeOf, gitFailureCause, readCommitParent, readGit, readSettingsKey } from './git';
 import { filePatchOf } from './parse';
 
 /** Patch processes one request runs at a time. */
@@ -43,7 +44,9 @@ async function inBatches<T, R>(
  * again. A file the commit does not change as named is `missing`; a patch over 256 KiB is
  * `too-large` (`threshold`) unless the request is `full`, and over 16 MiB always (`hard`); a file
  * whose read fails is `unavailable` with its cause, never the whole batch. `COMMIT_NOT_FOUND` when
- * the repository has no such commit. The request is validated by the caller. Reads only.
+ * the repository has no such commit; `COMMIT_READ_STALE` when the read key of the repository is no
+ * longer the request's `readKey` (the manifest's): its answers may differ from the manifest's. The
+ * request is validated by the caller. Reads only.
  */
 export async function readCommitFilePatches(
   root: string,
@@ -84,6 +87,15 @@ export async function readCommitFilePatches(
       }
     },
   );
+
+  // Taken after the reads: a setting changed before or during them is caught here, and one changed
+  // later by the next request.
+  if ((await readSettingsKey(root)) !== request.readKey) {
+    throw new DocumentError(
+      'COMMIT_READ_STALE',
+      "The repository's diff settings changed since the manifest was read; read it again.",
+    );
+  }
 
   return { sha, files };
 }

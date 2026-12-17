@@ -11,6 +11,7 @@ import type {
 } from '@nevo/specflow-contracts/documents';
 
 import type { SpecFlowEngine } from '../../../application';
+import { ATTR_SOURCE_MIN_GIT, supportsAttrSource } from '../../../git/attr-source';
 import { GitCapabilityError } from '../../../git/errors';
 import { DocumentError } from '../../../specs/document-rules/errors';
 import { resolveSpecificationForRead } from '../../../specs/discovery';
@@ -67,6 +68,21 @@ async function openAttemptCommit(
 }
 
 /**
+ * A commit's changes read attributes from the commit's own tree (`git --attr-source`, Git 2.41 or
+ * newer); an older Git refuses with `SPEC_SOURCE_UNAVAILABLE` and cause `git-version-unsupported`
+ * before any read. Probed once per Git executable (`supportsAttrSource`); nothing else needs it.
+ */
+async function assertCommitReadSupported(root: string): Promise<void> {
+  if (!(await supportsAttrSource(root))) {
+    throw new DocumentError(
+      'SPEC_SOURCE_UNAVAILABLE',
+      `Reading a commit's changes needs Git ${ATTR_SOURCE_MIN_GIT} or newer.`,
+      { cause: 'git-version-unsupported' },
+    );
+  }
+}
+
+/**
  * A Git failure of a commit-wide read is the repository being unreadable now, with why
  * (`gitFailureCause`: a timeout, the output cap, unexpected output, no repository, no Git, a failed
  * read). A patch's own failure stays with its file (`readCommitFilePatches`).
@@ -88,7 +104,8 @@ async function readingRepository<T>(read: () => Promise<T>): Promise<T> {
 /**
  * The manifest of the agent attempt commit `sha` of the Specification `specId` (`CommitChanges`).
  * Errors: `DOCUMENT_OPERATION_INVALID` (not a full commit id), `SPEC_NOT_FOUND`,
- * `SPEC_SOURCE_UNAVAILABLE`, `COMMIT_NOT_FOUND` (not an attempt commit of it, or the object is gone).
+ * `SPEC_SOURCE_UNAVAILABLE` (`git-version-unsupported` below Git 2.41), `COMMIT_NOT_FOUND` (not an
+ * attempt commit of it, or the object is gone).
  */
 export async function readCommitChanges(
   engine: SpecFlowEngine,
@@ -99,13 +116,18 @@ export async function readCommitChanges(
   assertCommitSha(sha);
   const { root, directory } = await openAttemptCommit(engine, dependencies, specId, sha);
 
-  return readingRepository(() => readCommitManifest(root, sha, directory));
+  return readingRepository(async () => {
+    await assertCommitReadSupported(root);
+
+    return readCommitManifest(root, sha, directory);
+  });
 }
 
 /**
  * The patches of a batch of files of the agent attempt commit `sha` of the Specification `specId`
  * (`CommitPatches`). The errors of {@link readCommitChanges}; `DOCUMENT_OPERATION_INVALID` also for
- * a request outside its rules (1 to 15 unique files, `full` with exactly one).
+ * a request outside its rules (1 to 15 unique files, `full` with exactly one, the manifest's
+ * `readKey`), and `COMMIT_READ_STALE` when the repository's read key has changed since.
  */
 export async function readCommitPatches(
   engine: SpecFlowEngine,
@@ -118,5 +140,9 @@ export async function readCommitPatches(
   assertPatchesRequest(request);
   const { root } = await openAttemptCommit(engine, dependencies, specId, sha);
 
-  return readingRepository(() => readCommitFilePatches(root, sha, request));
+  return readingRepository(async () => {
+    await assertCommitReadSupported(root);
+
+    return readCommitFilePatches(root, sha, request);
+  });
 }

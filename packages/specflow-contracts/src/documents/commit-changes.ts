@@ -21,6 +21,11 @@ export const COMMIT_PATCH_HARD_BYTES = 16 * 1024 * 1024;
 export const COMMIT_PATCH_LARGE_LINES = 2000;
 
 const CommitPathSchema = Type.String({ minLength: 1, maxLength: 4096 });
+/**
+ * A digest of the local settings a commit's read depends on beyond the commit (the repository's
+ * `$GIT_DIR/info/attributes` and diff driver settings, which Git cannot be told to ignore).
+ */
+const ReadKeySchema = Type.String({ pattern: '^[0-9a-f]{32}$' });
 const ModeSchema = Type.String({ pattern: '^[0-7]{6}$' });
 const ObjectIdSchema = Type.String({ pattern: '^(?:[0-9a-f]{40}|[0-9a-f]{64})$' });
 
@@ -90,6 +95,9 @@ export type CommitChangedFile = Static<typeof CommitChangedFileSchema>;
  * Specification compared with its first parent, without patch content.
  * - `repository`: an opaque, stable identity of the Git repository the commit was read in; a
  *   client keys its caches by it together with `sha` and path.
+ * - `readKey`: the read key of the repository when the manifest was read. A patches request sends
+ *   it; when the repository's settings have changed since, the request is refused
+ *   (`COMMIT_READ_STALE`) and the client reads the manifest again. A client keys its patches by it.
  * - `parent`: the first parent; `null` for a root commit, compared with the empty tree.
  * - `totals` count every file, SpecFlow records included.
  * - `files` are ordered by path.
@@ -97,6 +105,7 @@ export type CommitChangedFile = Static<typeof CommitChangedFileSchema>;
 export const CommitChangesSchema = Type.Object(
   {
     repository: Type.String({ minLength: 1, maxLength: 128 }),
+    readKey: ReadKeySchema,
     sha: CommitShaSchema,
     parent: Type.Union([CommitShaSchema, Type.Null()]),
     totals: Type.Object(
@@ -119,10 +128,12 @@ export type CommitChanges = Static<typeof CommitChangesSchema>;
  * copy). `full` reads one file's patch past the 256 KiB threshold (Load diff); it needs exactly one
  * file. Paths are unique. A file is read exactly as named: a renamed file named without its
  * `previousPath` reads as created; a `previousPath` the commit does not pair with `path` reads as
- * `missing`.
+ * `missing`. `readKey` is the manifest's: a request whose key is no longer the repository's is
+ * refused with `COMMIT_READ_STALE`.
  */
 export const CommitPatchesRequestSchema = Type.Object(
   {
+    readKey: ReadKeySchema,
     files: Type.Array(
       Type.Object(
         { path: CommitPathSchema, previousPath: Type.Optional(CommitPathSchema) },

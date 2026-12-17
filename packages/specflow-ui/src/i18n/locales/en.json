@@ -4962,6 +4962,7 @@
       "unavailableGitOff": "Git is turned off for this project.",
       "unavailableCheckout": "The checkout of this Specification is not available.",
       "unavailableTimeout": "Git did not answer in time.",
+      "unavailableGitVersion": "The Changes viewer needs Git 2.41 or newer on the Runtime's machine. Update Git there, then retry.",
       "unavailableOther": "The Runtime could not read the Git repository.",
       "deniedTitle": "You cannot view these changes",
       "deniedDescription": "Viewing repository files needs access to this project’s files.",

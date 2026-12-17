@@ -113,6 +113,7 @@ export function manifestOf(commit: CommitFixture): CommitChanges {
 
   return {
     repository: 'story-repository',
+    readKey: '0'.repeat(32),
     sha: commit.sha,
     parent: 'f'.repeat(40),
     totals: {

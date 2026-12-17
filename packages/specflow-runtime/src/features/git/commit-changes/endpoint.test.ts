@@ -18,11 +18,13 @@ const PROJECT = 'project-1';
 const SPEC = '00000000-0000-4000-8000-000000000001';
 const SHA = 'a'.repeat(40);
 const PARENT = 'b'.repeat(40);
+const KEY = 'c'.repeat(32);
 const changesUrl = (sha = SHA) => `/api/specs/${SPEC}/git/commits/${sha}/changes`;
 const patchesUrl = (sha = SHA) => `/api/specs/${SPEC}/git/commits/${sha}/patches`;
 
 const changes: CommitChanges = {
   repository: 'repo-1',
+  readKey: KEY,
   sha: SHA,
   parent: PARENT,
   totals: { files: 2, additions: 3, deletions: 1 },
@@ -118,6 +120,7 @@ describe('attempt commit changes routes', () => {
     expect(source.commitChanges).toHaveBeenCalledWith(SPEC, SHA);
 
     const request = {
+      readKey: KEY,
       files: [{ path: 'src/Program.cs' }, { path: 'b.txt', previousPath: 'a.txt' }],
     };
     const batch = await app.inject({ method: 'POST', url: patchesUrl(), payload: request });
@@ -128,10 +131,11 @@ describe('attempt commit changes routes', () => {
     const full = await app.inject({
       method: 'POST',
       url: patchesUrl(),
-      payload: { files: [{ path: 'big.txt' }], full: true },
+      payload: { readKey: KEY, files: [{ path: 'big.txt' }], full: true },
     });
     expect(full.statusCode, full.body).toBe(200);
     expect(source.commitPatches).toHaveBeenLastCalledWith(SPEC, SHA, {
+      readKey: KEY,
       files: [{ path: 'big.txt' }],
       full: true,
     });
@@ -152,7 +156,7 @@ describe('attempt commit changes routes', () => {
     const batch = await app.inject({
       method: 'POST',
       url: patchesUrl(),
-      payload: { files: [{ path: 'a.txt' }] },
+      payload: { readKey: KEY, files: [{ path: 'a.txt' }] },
     });
 
     expect([manifest.statusCode, batch.statusCode]).toEqual([403, 403]);
@@ -177,10 +181,26 @@ describe('attempt commit changes routes', () => {
     const batch = await app.inject({
       method: 'POST',
       url: patchesUrl(),
-      payload: { files: [{ path: 'a.txt' }] },
+      payload: { readKey: KEY, files: [{ path: 'a.txt' }] },
     });
     expect(batch.statusCode).toBe(503);
     expect(batch.json()).toMatchObject({ code: 'SPEC_SOURCE_UNAVAILABLE' });
+  });
+
+  it('answer a patches request whose read key changed with 409 COMMIT_READ_STALE', async () => {
+    const source = fakeSource({
+      commitPatches: () =>
+        Promise.reject(new DocumentError('COMMIT_READ_STALE', 'The settings changed.')),
+    });
+    const { app } = listen(source);
+
+    const batch = await app.inject({
+      method: 'POST',
+      url: patchesUrl(),
+      payload: { readKey: KEY, files: [{ path: 'a.txt' }] },
+    });
+    expect(batch.statusCode).toBe(409);
+    expect(batch.json()).toMatchObject({ code: 'COMMIT_READ_STALE' });
   });
 
   it('answer 503 without a Git source (the demo Runtime)', async () => {
@@ -201,7 +221,13 @@ describe('attempt commit changes routes', () => {
     }
 
     const sixteen = Array.from({ length: 16 }, (_, index) => ({ path: `f${index}.txt` }));
-    for (const payload of [{ files: sixteen }, { files: [] }, { files: [{ path: '' }] }]) {
+    for (const payload of [
+      { readKey: KEY, files: sixteen },
+      { readKey: KEY, files: [] },
+      { readKey: KEY, files: [{ path: '' }] },
+      { files: [{ path: 'a.txt' }] },
+      { readKey: 'stale', files: [{ path: 'a.txt' }] },
+    ]) {
       const batch = await app.inject({ method: 'POST', url: patchesUrl(), payload });
       expect(batch.statusCode, JSON.stringify(payload).slice(0, 40)).toBe(400);
     }
@@ -217,8 +243,8 @@ describe('attempt commit changes routes', () => {
     const { app } = listen(source);
 
     for (const payload of [
-      { files: [{ path: 'a.txt' }, { path: 'b.txt' }], full: true },
-      { files: [{ path: 'a.txt' }, { path: 'a.txt', previousPath: 'b.txt' }] },
+      { readKey: KEY, files: [{ path: 'a.txt' }, { path: 'b.txt' }], full: true },
+      { readKey: KEY, files: [{ path: 'a.txt' }, { path: 'a.txt', previousPath: 'b.txt' }] },
     ]) {
       const batch = await app.inject({ method: 'POST', url: patchesUrl(), payload });
       expect(batch.statusCode, batch.body).toBe(400);
@@ -231,6 +257,7 @@ describe('attempt commit changes routes', () => {
     const { app } = listen(source);
     const escaped = ''.repeat(4096);
     const largest = JSON.stringify({
+      readKey: KEY,
       files: Array.from({ length: 15 }, (_, index) => ({
         path: `${String(index).padStart(2, '0')}${escaped.slice(2)}`,
         previousPath: escaped,
@@ -250,7 +277,7 @@ describe('attempt commit changes routes', () => {
     const batch = await app.inject({
       method: 'POST',
       url: patchesUrl(),
-      payload: { files: [{ path: 'x'.repeat(1025 * 1024) }] },
+      payload: { readKey: KEY, files: [{ path: 'x'.repeat(1025 * 1024) }] },
     });
 
     expect(batch.statusCode).toBe(413);

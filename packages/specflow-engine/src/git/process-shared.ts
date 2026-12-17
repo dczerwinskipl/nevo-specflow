@@ -23,6 +23,14 @@ function currentGitExecutable(): string {
 }
 
 /**
+ * Which Git the next process runs: the resolved executable and the `PATH` it was found on (a bare
+ * `git` is whichever `PATH` names first). A capability probed once is cached by this identity.
+ */
+export function gitExecutableIdentity(): string {
+  return `${currentGitExecutable()}\0${process.env.PATH ?? ''}`;
+}
+
+/**
  * The only Git environment variables an Engine command may set itself: a temporary index (never the
  * user's), the fixed identity and dates of an Engine-made object, so a repeated step writes the
  * same object, and no system-wide attributes file for a read whose result must not depend on the

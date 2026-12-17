@@ -1,68 +1,28 @@
-import { memo, useCallback, useId, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Copy } from 'lucide-react';
 import type { CommitChangedFile } from '@nevo/specflow-contracts/documents';
 import { Icon, IconButton, MenuItem, MenuNote, MenuSeparator, OverflowMenu, cn } from '@nevo/ui';
 import { copyText } from '../../../../shared/clipboard/copyText';
-import { textMeasurer } from '../../../../shared/text-measure/measureText';
+import { expectedDiffHeight } from '../loading/skeleton';
 import type { FileHydration } from '../loading/useFileHydration';
-import { useElementWidth } from '../useElementSize';
-import { FileBody, type DiffPresentation } from './FileBody';
+import { BodyPlaceholder, FileBody, type DiffPresentation } from './FileBody';
 import { Counts, StatusLetter } from './fileParts';
-import { folderOf, nameOf, shortenFolder, shortenName } from './pathShortening';
+import { useFittedPath } from './pathFit';
+import { folderOf, nameOf } from './pathShortening';
 
 /** The sticky toolbar's height: a sticky file header sits right under it. */
 export const CHANGES_TOOLBAR_HEIGHT = 44;
 
+/** A file header's height: one line, or two under 640 px. */
+const HEADER_HEIGHT = 40;
+const TWO_LINE_HEADER_HEIGHT = 48;
+
 /** A file header's disclosure button: Jump to file and Alt+↓/↑ focus it. */
 export const CHANGES_FILE_TOGGLE_SELECTOR = '[data-changes-file-toggle]';
 
-/** Space between the folder and the file name on one line, in px. */
-const FOLDER_GAP = 6;
-
-/** The folder and the name a header shows in its width; the full path stays available elsewhere. */
-function useFittedPath(
-  path: string,
-  oneLine: boolean,
-  box: HTMLElement | null,
-  folderElement: HTMLElement | null,
-  nameElement: HTMLElement | null,
-) {
-  const width = useElementWidth(box);
-  const folder = folderOf(path);
-  const name = nameOf(path);
-
-  return useMemo(() => {
-    const folderWidth = folderElement ? textMeasurer(folderElement) : null;
-    const nameWidth = nameElement ? textMeasurer(nameElement) : null;
-    if (width === 0 || !nameWidth || (folder && !folderWidth)) {
-      return { folder, name };
-    }
-
-    const measureFolder = folderWidth ?? (() => 0);
-    if (!oneLine) {
-      return {
-        folder: shortenFolder(folder, (text) => measureFolder(text) <= width),
-        name: shortenName(name, (text) => nameWidth(text) <= width),
-      };
-    }
-
-    const wholeName = nameWidth(name);
-    const fitted = shortenFolder(
-      folder,
-      (text) => measureFolder(text) + FOLDER_GAP + wholeName <= width,
-    );
-    if (!folder || measureFolder(fitted) + FOLDER_GAP + wholeName <= width) {
-      return { folder: fitted, name };
-    }
-
-    const rest = width - measureFolder('…/') - FOLDER_GAP;
-
-    return { folder: '…/', name: shortenName(name, (text) => nameWidth(text) <= rest) };
-  }, [width, folder, name, oneLine, folderElement, nameElement]);
-}
-
-function FileActions({
+// Memoised: expanding or collapsing a card re-renders its header, not its menu.
+const FileActions = memo(function FileActions({
   file,
   narrow,
   onOpenCurrentVersion,
@@ -74,6 +34,22 @@ function FileActions({
   const { t } = useTranslation();
   const pathNoteId = useId();
   const copyPath = () => void copyText(file.path);
+  // The menu mounts on the first sign of use (pointer over, focus, press): a mounted menu listens
+  // on the document for every key, which thousands of headers cannot afford.
+  const [armed, setArmed] = useState<'no' | 'yes' | 'focus' | 'open'>('no');
+  const trigger = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (armed === 'focus' || armed === 'open') {
+      trigger.current?.focus();
+      if (armed === 'open') {
+        trigger.current?.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+        );
+      }
+
+      setArmed('yes');
+    }
+  }, [armed]);
 
   return (
     <span className="flex shrink-0 items-center">
@@ -87,28 +63,43 @@ function FileActions({
           onClick={copyPath}
         />
       )}
-      <OverflowMenu
-        size="sm"
-        label={nameOf(file.path)}
-        triggerLabel={t('git.changes.fileActions')}
-        title={t('git.changes.fileActions')}
-      >
-        <MenuNote id={pathNoteId} className="font-mono text-body-sm [overflow-wrap:anywhere]">
-          {file.path}
-        </MenuNote>
-        <MenuSeparator />
-        <MenuItem leadingIcon={Copy} onSelect={copyPath}>
-          {t('git.changes.copyPath')}
-        </MenuItem>
-        {onOpenCurrentVersion && file.status !== 'D' ? (
-          <MenuItem leadingIcon="open-full" onSelect={() => onOpenCurrentVersion(file.path)}>
-            {t('git.changes.openCurrentVersion')}
+      {armed === 'no' ? (
+        <IconButton
+          size="sm"
+          variant="ghost"
+          icon="ellipsis"
+          aria-label={t('git.changes.fileActions')}
+          aria-haspopup="menu"
+          title={t('git.changes.fileActions')}
+          onPointerEnter={() => setArmed('yes')}
+          onFocus={() => setArmed('focus')}
+          onClick={() => setArmed('open')}
+        />
+      ) : (
+        <OverflowMenu
+          ref={trigger}
+          size="sm"
+          label={nameOf(file.path)}
+          triggerLabel={t('git.changes.fileActions')}
+          title={t('git.changes.fileActions')}
+        >
+          <MenuNote id={pathNoteId} className="font-mono text-body-sm [overflow-wrap:anywhere]">
+            {file.path}
+          </MenuNote>
+          <MenuSeparator />
+          <MenuItem leadingIcon={Copy} onSelect={copyPath}>
+            {t('git.changes.copyPath')}
           </MenuItem>
-        ) : null}
-      </OverflowMenu>
+          {onOpenCurrentVersion && file.status !== 'D' ? (
+            <MenuItem leadingIcon="open-full" onSelect={() => onOpenCurrentVersion(file.path)}>
+              {t('git.changes.openCurrentVersion')}
+            </MenuItem>
+          ) : null}
+        </OverflowMenu>
+      )}
     </span>
   );
-}
+});
 
 function FileHeader({
   file,
@@ -126,10 +117,7 @@ function FileHeader({
   readonly onToggle: () => void;
   readonly onOpenCurrentVersion?: ((path: string) => void) | undefined;
 }) {
-  const [box, setBox] = useState<HTMLElement | null>(null);
-  const [folderElement, setFolderElement] = useState<HTMLElement | null>(null);
-  const [nameElement, setNameElement] = useState<HTMLElement | null>(null);
-  const fitted = useFittedPath(file.path, !narrow, box, folderElement, nameElement);
+  const fitted = useFittedPath(file);
   const folder = folderOf(file.path);
   const changed = file.additions + file.deletions > 0;
   // The toggle's name is its text: the status, the whole folder (a shortened one is shown, the
@@ -172,9 +160,9 @@ function FileHeader({
             <span className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2">
               <span />
               <span
-                ref={setFolderElement}
                 aria-hidden="true"
                 className="truncate font-mono text-body-sm leading-4 text-content-muted"
+                data-changes-folder=""
               >
                 {fitted.folder}
               </span>
@@ -182,9 +170,9 @@ function FileHeader({
                 {chevron}
                 <StatusLetter status={file.status} />
               </span>
-              <span ref={setBox} className="flex min-w-0 items-center">
+              <span className="flex min-w-0 items-center" data-changes-path-box="">
                 {fullFolder}
-                <span ref={setNameElement} className="truncate text-label-md text-content-primary">
+                <span className="truncate text-label-md text-content-primary" data-changes-name="">
                   {fitted.name}
                 </span>
               </span>
@@ -196,20 +184,20 @@ function FileHeader({
                 <StatusLetter status={file.status} />
               </span>
               <span
-                ref={setBox}
                 className="flex min-w-0 flex-1 items-baseline gap-1.5 overflow-hidden whitespace-nowrap"
+                data-changes-path-box=""
               >
                 {folder ? (
                   <span
-                    ref={setFolderElement}
                     aria-hidden="true"
                     className="shrink-0 font-mono text-body-sm text-content-muted"
+                    data-changes-folder=""
                   >
                     {fitted.folder}
                   </span>
                 ) : null}
                 {fullFolder}
-                <span ref={setNameElement} className="shrink-0 text-label-md text-content-primary">
+                <span className="shrink-0 text-label-md text-content-primary" data-changes-name="">
                   {fitted.name}
                 </span>
               </span>
@@ -237,6 +225,11 @@ export interface FileSectionProps {
   readonly onToggle: (file: CommitChangedFile) => void;
   readonly onLoadDiff: (file: CommitChangedFile) => void;
   readonly onOpenCurrentVersion?: ((path: string) => void) | undefined;
+  /**
+   * An expanded card may mount its diff body (the list releases many expanded bodies a few at a
+   * time); until then it holds the body's expected height.
+   */
+  readonly bodyReady?: boolean;
   /** The list's scroll anchoring watches the card (its ref). */
   readonly watch?: ((card: Element) => () => void) | undefined;
 }
@@ -257,6 +250,7 @@ export const FileSection = memo(function FileSection({
   onToggle,
   onLoadDiff,
   onOpenCurrentVersion,
+  bodyReady = true,
   watch,
 }: FileSectionProps) {
   const toggleId = useId();
@@ -269,7 +263,15 @@ export const FileSection = memo(function FileSection({
     <section
       ref={watched}
       aria-labelledby={toggleId}
-      className="-mt-px min-w-0"
+      // Off screen the browser skips the card's layout and paint at its last size; before it was
+      // ever rendered, at its header's height and its diff's expected height.
+      className="-mt-px min-w-0 [content-visibility:auto]"
+      style={{
+        containIntrinsicBlockSize: `auto ${String(
+          (narrow ? TWO_LINE_HEADER_HEIGHT : HEADER_HEIGHT) +
+            (expanded ? expectedDiffHeight(file, presentation.mode, presentation.lineHeight) : 0),
+        )}px`,
+      }}
       data-changes-card={file.path}
     >
       <FileHeader
@@ -280,7 +282,8 @@ export const FileSection = memo(function FileSection({
         onToggle={() => onToggle(file)}
         onOpenCurrentVersion={onOpenCurrentVersion}
       />
-      {expanded ? (
+      {expanded && !bodyReady ? <BodyPlaceholder file={file} presentation={presentation} /> : null}
+      {expanded && bodyReady ? (
         <FileBody
           file={file}
           loaded={loaded}

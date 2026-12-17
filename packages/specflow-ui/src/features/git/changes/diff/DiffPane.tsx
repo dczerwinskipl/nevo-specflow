@@ -68,8 +68,11 @@ function useFocusableScrollers(root: HTMLElement | null, rendered: unknown) {
       }
     };
 
-    update();
+    // The observer reports each scroller once laid out (and again on a resize), so the sizes are
+    // read after layout instead of forcing it while a list mounts many diffs.
     if (typeof ResizeObserver === 'undefined') {
+      update();
+
       return undefined;
     }
 

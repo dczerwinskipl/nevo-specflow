@@ -73,6 +73,7 @@ export function Counts({
       )}
       role="img"
       aria-label={countsWords(t, additions, deletions)}
+      data-changes-counts=""
     >
       {additions > 0 ? <span className="text-status-success">+{additions}</span> : null}
       {deletions > 0 ? <span className="text-status-danger">−{deletions}</span> : null}

@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -25,6 +26,8 @@ import { JumpToFile } from './jump-to-file/JumpToFile';
 import { useScrollAnchoring } from './loading/scrollAnchoring';
 import { useFileHydration } from './loading/useFileHydration';
 import type { DiffPresentation } from './list/FileBody';
+import { PathFitProvider, usePathFit } from './list/pathFit';
+import { useProgressiveBodies, useProgressiveCount } from './list/progressiveMount';
 import {
   CHANGES_FILE_TOGGLE_SELECTOR,
   CHANGES_TOOLBAR_HEIGHT,
@@ -263,6 +266,12 @@ function LoadingList({
   );
 }
 
+/** Cards mounted at once, then per idle moment; diff bodies released at once, then per idle moment. */
+const FIRST_CARDS = 100;
+const MORE_CARDS = 60;
+const FIRST_BODIES = 50;
+const MORE_BODIES = 20;
+
 function toggled(set: ReadonlySet<string>, paths: readonly string[], on: boolean): Set<string> {
   const next = new Set(set);
   for (const path of paths) {
@@ -353,6 +362,54 @@ function LoadedList({
   );
   const hydration = useFileHydration({ source, manifest, files, expanded, loaded, root: scroller });
   const anchoring = useScrollAnchoring(scroller);
+  const pathFit = usePathFit(content, frame.width, frame.narrow, files.length);
+  // A large commit mounts its first screen of cards at once and the rest while the browser is
+  // idle; many expanded bodies (Expand all) mount the same way, nearest to the top first.
+  const [mounted, ensureMounted] = useProgressiveCount(files.length, FIRST_CARDS, MORE_CARDS);
+  const topIndex = useCallback(() => {
+    const path = cardAtTop(scroller);
+
+    return Math.max(
+      0,
+      files.findIndex((file) => file.path === path),
+    );
+  }, [scroller, files]);
+  const [released, release] = useProgressiveBodies(
+    files,
+    expanded,
+    FIRST_BODIES,
+    MORE_BODIES,
+    topIndex,
+  );
+  // Reading near the end of what is mounted mounts more at once.
+  const [spacer, setSpacer] = useState<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!spacer || !scroller || typeof IntersectionObserver === 'undefined') {
+      return undefined;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          ensureMounted(mounted + MORE_CARDS);
+        }
+      },
+      { root: scroller, rootMargin: '100% 0px' },
+    );
+    observer.observe(spacer);
+
+    return () => observer.disconnect();
+  }, [spacer, scroller, mounted, ensureMounted]);
+
+  /** Mounts a card and its body at once, then scrolls it under the toolbar. */
+  const reveal = (path: string) => {
+    const index = files.findIndex((file) => file.path === path);
+    if (index >= 0) {
+      ensureMounted(index + 1);
+    }
+
+    revealCard(scroller, path);
+  };
 
   const presentation: DiffPresentation = useMemo(
     () => ({ mode, wrap, lineHeight: CODE_LINE_HEIGHT, viewportLines: frame.viewportLines }),
@@ -380,10 +437,11 @@ function LoadedList({
       const opening = !current.current.expanded.has(file.path);
       setExpanded([file.path], opening);
       if (opening) {
+        release(file.path);
         hydration.request(file, current.current.loaded.has(file.path));
       }
     },
-    [hydration, setExpanded],
+    [hydration, setExpanded, release],
   );
 
   const loadDiff = useCallback(
@@ -403,8 +461,9 @@ function LoadedList({
     }
 
     setExpanded([file.path], true);
+    release(file.path);
     hydration.request(file, loaded.has(file.path));
-    revealCard(scroller, file.path);
+    reveal(file.path);
   };
 
   const anyExpanded = files.some((file) => expanded.has(file.path));
@@ -424,18 +483,14 @@ function LoadedList({
       return;
     }
 
-    const toggles = [
-      ...(content?.querySelectorAll<HTMLElement>(CHANGES_FILE_TOGGLE_SELECTOR) ?? []),
-    ];
-    const focused = toggles.findIndex((toggle) => toggle === document.activeElement);
-    const at =
-      focused >= 0
-        ? focused
-        : toggles.findIndex((toggle) => toggle.dataset.changesFileToggle === cardAtTop(scroller));
-    const target = toggles[at + (event.key === 'ArrowDown' ? 1 : -1)];
-    if (target?.dataset.changesFileToggle) {
+    // The files in the list's order: the next one may not be mounted yet.
+    const focused = (document.activeElement as HTMLElement | null)?.dataset.changesFileToggle;
+    const from = focused ?? cardAtTop(scroller);
+    const at = files.findIndex((file) => file.path === from);
+    const target = files[at + (event.key === 'ArrowDown' ? 1 : -1)];
+    if (at >= 0 && target) {
       event.preventDefault();
-      revealCard(scroller, target.dataset.changesFileToggle);
+      reveal(target.path);
     }
   };
 
@@ -451,9 +506,15 @@ function LoadedList({
       onToggle={toggle}
       onLoadDiff={loadDiff}
       onOpenCurrentVersion={onOpenCurrentVersion}
+      bodyReady={released.has(file.path)}
       watch={anchoring.watch}
     />
   );
+  const codeShown = model.code.slice(0, mounted);
+  const allCodeShown = mounted >= model.code.length;
+  const recordsShown = recordsOpen
+    ? model.records.slice(0, Math.max(0, mounted - model.code.length))
+    : [];
 
   return (
     <div onKeyDown={onKeyDown}>
@@ -489,21 +550,32 @@ function LoadedList({
         </Typography>
       ) : null}
       <div ref={setContent} data-changes-list="">
-        {model.code.map(section)}
-        {model.records.length > 0 ? (
-          <div className="pt-3" data-changes-records={recordsOpen ? 'open' : 'closed'}>
-            {/* Full width, its chevron and label on the cards' chevron and path columns. */}
-            <OperationalGroupHeader
-              className="rounded-none pl-1"
-              label={t('git.changes.records')}
-              count={model.records.length}
-              expanded={recordsOpen}
-              headingTag="h3"
-              onToggle={() => updateTab((current) => ({ ...current, recordsOpen: !recordsOpen }))}
-            />
-          </div>
+        <PathFitProvider value={pathFit}>
+          {codeShown.map(section)}
+          {allCodeShown && model.records.length > 0 ? (
+            <div className="pt-3" data-changes-records={recordsOpen ? 'open' : 'closed'}>
+              {/* Full width, its chevron and label on the cards' chevron and path columns. */}
+              <OperationalGroupHeader
+                className="rounded-none pl-1"
+                label={t('git.changes.records')}
+                count={model.records.length}
+                expanded={recordsOpen}
+                headingTag="h3"
+                onToggle={() => updateTab((current) => ({ ...current, recordsOpen: !recordsOpen }))}
+              />
+            </div>
+          ) : null}
+          {recordsShown.map(section)}
+        </PathFitProvider>
+        {mounted < files.length ? (
+          // The cards still to mount, at a header's height each.
+          <div
+            ref={setSpacer}
+            aria-hidden="true"
+            style={{ height: (files.length - mounted) * 40 }}
+            data-changes-pending=""
+          />
         ) : null}
-        {recordsOpen ? model.records.map(section) : null}
         {/* Room to bring the last card's header under the toolbar. */}
         <div aria-hidden="true" className="h-24" />
       </div>

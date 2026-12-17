@@ -52,6 +52,26 @@ function DiffSkeleton({
   );
 }
 
+/** An expanded card's body before it is mounted: one element at the skeleton's height. */
+export function BodyPlaceholder({
+  file,
+  presentation,
+}: {
+  readonly file: CommitChangedFile;
+  readonly presentation: DiffPresentation;
+}) {
+  const rows = estimatedDiffRows(file, presentation.mode, presentation.viewportLines);
+
+  return (
+    <div
+      className="nevo-diff"
+      aria-hidden="true"
+      data-changes-skeleton=""
+      style={{ height: rows * presentation.lineHeight }}
+    />
+  );
+}
+
 /** One muted line in place of the diff, with its action where there is one (§9.2). */
 function BodyLine({
   children,
@@ -143,7 +163,7 @@ export function FileBody({
   readonly onLoadDiff: () => void;
 }) {
   const { t, i18n } = useTranslation();
-  const { need, query, ref } = useFilePatch(hydration, file, loaded);
+  const { need, query, ref, near } = useFilePatch(hydration, file, loaded);
   const locale = i18n.resolvedLanguage;
   const loadDiff = (
     <Button variant="secondary" size="sm" onClick={onLoadDiff}>
@@ -182,6 +202,12 @@ export function FileBody({
           </Button>
         </div>
       );
+    }
+
+    // A patch read in the background renders once its card comes near the viewport: thousands of
+    // expanded cards keep a skeleton each, not a diff each.
+    if (!near) {
+      return <BodyPlaceholder file={file} presentation={presentation} />;
     }
 
     const patch = query.data;

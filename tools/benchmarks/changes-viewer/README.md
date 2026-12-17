@@ -36,6 +36,10 @@ and network are outside it, and numbers from one Windows machine are indicative 
 
 ## Results
 
+The after build sized the render window with percentage margins, which the browser resolves
+against the list's width; the window is now its height times 1 and 3 (a narrower window at this
+aspect ratio). These numbers were not taken again after that change.
+
 | Files | Delay | Scenario          | Baseline wall | Baseline longest |   After wall | After longest |
 | ----: | ----: | ----------------- | ------------: | ---------------: | -----------: | ------------: |
 |   140 |     0 | S1 expand all     |        137 ms |                — |       127 ms |             — |
@@ -97,10 +101,20 @@ was unavailable), so the absolute numbers are inflated by Windows file access.
 | Newest |   1 208 ms |    3 263 ms |  37 % |
 | Oldest |   1 249 ms |    2 692 ms |  46 % |
 
-The check reads the workflow snapshot and then every attempt journal in turn, so its cost
-grows with the settled attempts and barely depends on which commit is asked for. It is well
-above the 10 % threshold here; it was not optimised in this change, pending a Linux run that
-splits snapshot and journal time.
+A second run (2026-12-18, same host and fixture) split the check into its parts, each timed
+on its own (median of 10):
+
+| Commit | Provenance | Batch of 15 | Share | Snapshot | 60 journals, in turn | Match at |  Search |
+| ------ | ---------: | ----------: | ----: | -------: | -------------------: | -------: | ------: |
+| Newest |   1 128 ms |    3 364 ms |  34 % | 1 250 ms |                56 ms |       60 | 0.03 ms |
+| Oldest |   1 723 ms |    3 484 ms |  49 % | 1 242 ms |                83 ms |        1 | 0.00 ms |
+
+The workflow snapshot read (`workflow.store.read`) is almost all of the check; reading all 60
+journals one after another costs 56–83 ms and the search nothing. Reading the journals at once
+would save at most those tens of milliseconds, so the check was not changed: what remains is a
+decision about the snapshot read. The search order is each run's attempts newest first, runs in
+the snapshot's order, so the first Task's (oldest) commit matches on the first journal and the
+last Task's on the last.
 
 ## Reproduce
 

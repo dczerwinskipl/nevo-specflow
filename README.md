@@ -17,7 +17,7 @@ Manage Specifications, Tasks, documents, agent sessions, decisions, and code cha
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
   <a href="#how-it-works">How it works</a> ·
-  <a href="#context-aware-agent-execution-and-handoffs">Agent execution</a> ·
+  <a href="#context--handoffs">Context &amp; handoffs</a> ·
   <a href="#documentation">Documentation</a>
 </p>
 
@@ -28,7 +28,7 @@ Manage Specifications, Tasks, documents, agent sessions, decisions, and code cha
   </picture>
 </p>
 
-<p align="center"><sub>Screenshots show Nevo SpecFlow running on the NEvo .NET repository.</sub></p>
+<p align="center"><sub>Screenshots show Nevo SpecFlow running on the NEvo .NET repository (with the Changes viewer captured from the current main branch UI).</sub></p>
 
 ## How it works
 
@@ -41,13 +41,13 @@ Agents do not coordinate through a shared chat transcript. They work through str
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/how-agents-collaborate-dark.webp">
-    <img src="./assets/readme/how-agents-collaborate.webp" alt="How agents collaborate through Nevo SpecFlow: Planning handoff from Planner to Reviewer with feedback loops, Approved Tasks, and Execution handoff from Implementer to Reviewer" width="900">
+    <img src="./assets/readme/how-agents-collaborate.webp" alt="Sequence diagram showing Nevo SpecFlow orchestrating step briefs, implementation results, review handoffs, and feedback loops between Claude Code and Antigravity" width="840">
   </picture>
 </p>
 
-## Specifications, documents, and Tasks
+## Specifications & Tasks
 
-Non-trivial changes start as a **Specification** with an archetype (`feature`, `architecture`, `minimal`, or a custom definition) that declares required and suggested documents. Specifications break down into **Tasks**, each running its own workflow from requirements and solution design through implementation and review.
+Non-trivial changes start as a **Specification** with an archetype (`feature`, `architecture`, `minimal`, or a custom definition) that declares required and suggested documents. Specifications break down into **Tasks**, each running its own configured workflow—such as implementation and review—within a declared scope and allowed operations.
 
 <p align="center">
   <picture>
@@ -56,38 +56,38 @@ Non-trivial changes start as a **Specification** with an archetype (`feature`, `
   </picture>
 </p>
 
-## Context-aware agent execution and handoffs
+## Context & handoffs
 
 Each workflow step receives a step-specific brief containing its instructions, Task scope, applicable Specification documents, dependency results, and previous handoffs. Implementation results, review feedback, artifact references, and owner decisions follow the workflow across sessions and providers. Continued sessions receive incremental context updates instead of repeating unchanged material.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/specflow-session-dark.webp">
-    <img src="./assets/readme/specflow-session.webp" alt="Managed Session screen showing Claude Code migrating ExampleApp, the commit and Review handoff to Antigravity, and Work history expanding 16 tool actions" width="880">
+    <img src="./assets/readme/specflow-session.webp" alt="Managed Session screen showing Claude Code completing ExampleApp migration with commit 37ca67b and handing off to Antigravity for Review" width="880">
   </picture>
 </p>
 
-## Implementation, independent review, verification, and code changes
+## Review & code changes
 
-Because workflow state is separate from any single agent conversation, one provider can implement a Task while another runs an independent review in a separate session. When review requests changes, feedback returns with the Task to implementation; when review passes, the Engine records the verified result and committed changes.
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/implementation-review-handoff-dark.webp">
-    <img src="./assets/readme/implementation-review-handoff.webp" alt="Workflow handoff from Implementation in Claude Code with recorded commit 37ca67b to Independent review in Antigravity" width="760">
-  </picture>
-</p>
+Because workflow state is separate from any single agent conversation, one provider can implement a Task while another runs an independent review in a separate session. When review requests changes, feedback returns with the Task to implementation; when review approves, the Engine records the review outcome alongside the committed changes. You can inspect file diffs for committed agent attempts directly in the **Changes** viewer from a Session, Task history, or Overview.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/specflow-review-session-dark.webp">
-    <img src="./assets/readme/specflow-review-session.webp" alt="Independent review session in Antigravity verifying ExampleApp changes with Review Approved and verification summary" width="880">
+    <img src="./assets/readme/specflow-review-session.webp" alt="Independent review session showing passing dotnet build, dotnet test, and docs check, a recorded note b191de32, and Review Approved" width="880">
   </picture>
 </p>
 
-## Human decisions, Notes, and execution recovery
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/specflow-changes-dark.webp">
+    <img src="./assets/readme/specflow-changes.webp" alt="Changes viewer opened alongside a Session, displaying collapsible file diffs for ExampleApp Program.cs" width="880">
+  </picture>
+</p>
 
-When an agent hits an open question or spots an issue outside its current Task, it records a **Note** (`issue` or `idea`) instead of guessing. Escalated Notes surface under **Needs you** and block Specification completion until the owner decides. If an agent run is interrupted, you can stop, take over manually, or resume the attempt with preserved state.
+## Decisions & recovery
+
+When an agent hits an open question or spots an issue outside its current Task, it records a **Note** (`issue` or `idea`) instead of guessing. Escalated Notes surface under **Needs you** and block Specification completion until the owner decides. If an agent run is interrupted, you can stop, take over manually, or resume the attempt—including switching providers—with preserved workflow state.
 
 <p align="center">
   <picture>
@@ -98,7 +98,7 @@ When an agent hits an open question or spots an issue outside its current Task, 
 
 ## Configurable workflows
 
-Workflows, Task types, document types, Specification archetypes, and agent archetypes are stored as YAML under `.nevo/definitions/`. For a quick start, `nevo-specflow init` installs built-in starter archetypes (`feature`, `architecture`, `minimal`) and starter workflows such as [standard Specification](packages/specflow-engine/definitions/workflow/specification-standard.yaml) and [standard Task](packages/specflow-engine/definitions/workflow/task-standard.yaml). Teams can edit or replace any definition.
+Workflows, Task types, document types, Specification archetypes, and agent archetypes are stored as YAML under `.nevo/definitions/`, with configurable exit gates and transition conditions between steps. For a quick start, `nevo-specflow init` installs built-in starter archetypes (`feature`, `architecture`, `minimal`) and starter workflows such as [standard Specification](packages/specflow-engine/definitions/workflow/specification-standard.yaml) and [standard Task](packages/specflow-engine/definitions/workflow/task-standard.yaml). Teams can edit or replace any definition.
 
 <details>
   <summary>Example: built-in starter workflows (<code>specification-standard.yaml</code> and <code>task-standard.yaml</code>)</summary>
@@ -110,10 +110,10 @@ Workflows, Task types, document types, Specification archetypes, and agent arche
   </p>
 </details>
 
-## Supported agents, self-hosting, and mobile access
+## Agents & self-hosting
 
-- **Agents:** Native Runtime adapters for **Claude Code**, **Codex**, and **Antigravity**, with readiness checks, model and mode selection per archetype, and session usage telemetry where supported. Claude Code is used day to day; Codex and Antigravity have native Runtime adapters, though end-to-end verification across all workflow steps varies by provider.
-- **Self-hosting and Git:** Run the Runtime in an environment you control with authentication (`none`, password, or OIDC) and role-based permissions. Specifications work with the current project checkout, an existing workspace, or managed Git worktrees.
+- **Agents:** Native Runtime adapters for **Claude Code**, **Codex**, and **Antigravity**, with readiness checks, model and mode selection per archetype, and session usage and provider limit monitoring where supported. Claude Code is used day to day; Codex and Antigravity have native Runtime adapters, though end-to-end verification across all workflow steps varies by provider.
+- **Self-hosting, Git, and documentation:** Run the Runtime in an environment you control with authentication (`none`, password, or OIDC), role-based permissions, and built-in project documentation discovery (`Documentation`). Specifications work with the current project checkout, an existing workspace, or managed Git worktrees.
 - **Mobile workbench:** Leave agents running on your workstation and steer the workflow from your phone—review what needs attention, answer agent questions, and approve or return steps.
 
 <p align="center">

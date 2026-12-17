@@ -87,7 +87,7 @@ describe('deriveHandoff, every state of the hand-off record (§11.3)', () => {
     [
       '6',
       'blocking',
-      'Implementation · Done / Handed off to Review, then returned',
+      'Implementation · Done / Handed off to Review',
       '37ca67b',
       'Returned to Implementation',
       undefined,
@@ -115,6 +115,15 @@ describe('deriveHandoff, every state of the hand-off record (§11.3)', () => {
       '9',
       'waiting',
       'Implementation · Proposed: Done / Waiting for your confirmation',
+      '37ca67b',
+      undefined,
+      undefined,
+      both,
+    ],
+    [
+      '9b',
+      'waiting',
+      'Implementation · Proposed: done / Waiting for your confirmation',
       '37ca67b',
       undefined,
       undefined,
@@ -150,9 +159,9 @@ describe('deriveHandoff, every state of the hand-off record (§11.3)', () => {
     [
       '13',
       'continues',
-      'Implementation · attempt 2 / This attempt goes on in another session',
+      'Implementation · attempt 2',
       undefined,
-      `Implementation / ${agent}`,
+      `Goes on in another session / ${agent}`,
       's-implementation-2b',
       both,
     ],
@@ -208,7 +217,7 @@ describe('deriveHandoff, every state of the hand-off record (§11.3)', () => {
   it('has a case for every state, and 16 (history not read yet) has no record', () => {
     expect(handoffStates.map((entry) => entry.id.replace(/b$/, ''))).toEqual(
       Array.from({ length: 18 }, (_, index) => String(index + 1)).flatMap((id) =>
-        id === '17' ? ['17', '17'] : [id],
+        id === '9' || id === '17' ? [id, id] : [id],
       ),
     );
     expect(handoffStates.find((entry) => entry.id === '16')?.input).toBeUndefined();
@@ -221,6 +230,14 @@ describe('deriveHandoff, every state of the hand-off record (§11.3)', () => {
     expect(`${model.step} · ${model.result}`).not.toBe('Implementation · Done');
     expect(model.result).toBe('Proposed: Done');
     expect(model.next).toBeUndefined();
+  });
+
+  it('9b: pending is read from the missing target, not from the label', () => {
+    const model = state('9b');
+
+    expect(model.mark).toBe('waiting');
+    expect(model.result).toBe('Proposed: done');
+    expect(model.secondary).toBe('Waiting for your confirmation');
   });
 
   it('13: the attempt did not end, it goes on in another Session', () => {
@@ -275,7 +292,7 @@ describe('deriveHandoff, the commit row variants (§11.2)', () => {
   });
 
   it('says where an interrupted or suspended attempt stopped', () => {
-    expect(byId(handoffCommitVariants, 'C2').secondary).toBe('Suspended before a result');
+    expect(byId(handoffCommitVariants, 'C2').secondary).toBe('Interrupted before a result');
     expect(byId(handoffCommitVariants, 'C3').secondary).toBe('Suspended before a result');
   });
 

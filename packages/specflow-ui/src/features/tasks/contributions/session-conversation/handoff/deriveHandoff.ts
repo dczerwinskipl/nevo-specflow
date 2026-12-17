@@ -172,12 +172,12 @@ export function deriveHandoff(t: TFunction, input: HandoffInput): HandoffModel {
       return {
         mark: 'continues',
         step,
+        // Row 3 says where it goes on, once.
         result: t('workflowExecution.sessionNotice.history.attempt', { attempt: attempt.attempt }),
-        secondary: t('workflowExecution.sessionNotice.history.goesOnElsewhere'),
         next: {
           icon: 'session',
           handedOff: false,
-          label: step,
+          label: t('workflowExecution.sessionNotice.history.goesOnElsewhere'),
           ...(item.actor
             ? { secondary: actorLabel(t, item.actor, input.viewer, input.titles) }
             : {}),
@@ -187,43 +187,29 @@ export function deriveHandoff(t: TFunction, input: HandoffInput): HandoffModel {
       };
     }
 
-    // 14: ended without a result; a suspended attempt's work-in-progress commit is row 2.
+    // 14: ended without a result; a suspended (#328) or interrupted (ADR 0036) attempt's
+    // work-in-progress commit is row 2. The two are different facts, said apart.
     const work = item.agent?.work.commit;
 
     return {
       mark: 'ended',
       step,
       result: ended,
-      secondary:
-        (work?.suspended ?? work?.interrupted)
-          ? t('workflowExecution.sessionNotice.history.suspended')
+      secondary: work?.suspended
+        ? t('workflowExecution.sessionNotice.history.suspended')
+        : work?.interrupted || outcome?.kind === 'interrupted'
+          ? t('workflowExecution.sessionNotice.history.interrupted')
           : t('workflowExecution.sessionNotice.history.noResult'),
       ...withCommit,
       menu,
     };
   }
 
+  // The definition's label when it has one (labels are optional), else the transition's id.
   const result = item.transitionLabel ?? outcome.transition;
-  // The history names a decided confirmation only; a transition of the definition with neither a
-  // decision nor a target is one still held for confirmation.
-  const decision =
-    item.confirmation?.state ??
-    (item.transitionLabel !== undefined && target === undefined ? 'pending' : undefined);
-
-  // 9: a result waiting for the owner's confirmation is proposed, never accepted-looking.
-  if (decision === 'pending') {
-    return {
-      mark: 'waiting',
-      step,
-      result: t('workflowExecution.sessionNotice.history.proposed', { result }),
-      secondary: t('workflowExecution.attemptHistory.outcome.awaitingConfirmation'),
-      ...withCommit,
-      menu,
-    };
-  }
 
   // 10: rejected; row 1 says what holds now, the rejected result is the secondary line.
-  if (decision === 'rejected') {
+  if (item.confirmation?.state === 'rejected') {
     return {
       mark: 'blocking',
       step,
@@ -234,10 +220,21 @@ export function deriveHandoff(t: TFunction, input: HandoffInput): HandoffModel {
     };
   }
 
-  const mark: HandoffMark = isFailResult(outcome.result) ? 'blocking' : 'done';
+  // 9: a performed transition always has its target in the history, which the Engine records only
+  // once the result is taken: without one, the result still waits for the owner's confirmation. It
+  // is proposed, never accepted-looking.
   if (!target) {
-    return { mark, step, result, ...withCommit, menu };
+    return {
+      mark: 'waiting',
+      step,
+      result: t('workflowExecution.sessionNotice.history.proposed', { result }),
+      secondary: t('workflowExecution.attemptHistory.outcome.awaitingConfirmation'),
+      ...withCommit,
+      menu,
+    };
   }
+
+  const mark: HandoffMark = isFailResult(outcome.result) ? 'blocking' : 'done';
 
   // 11, 12: the workflow completed or was abandoned; the Specification is the way on (row 3).
   if (target.kind === 'terminal') {
@@ -268,15 +265,14 @@ export function deriveHandoff(t: TFunction, input: HandoffInput): HandoffModel {
   }
 
   const next = successorOf(items, item.sequence);
-  // 6: handed off, then the owner returned before the next step started; row 1 says both.
+  // 6: handed off, then the owner returned before the next step started: row 1 where it went,
+  // row 3 the return.
   if (next?.kind === 'return') {
     return {
       mark: 'blocking',
       step,
       result,
-      secondary: t('workflowExecution.sessionNotice.history.handedThenReturned', {
-        step: target.stepTitle,
-      }),
+      secondary: t('workflowExecution.sessionNotice.history.handedTo', { step: target.stepTitle }),
       ...withCommit,
       next: { icon: 'return', handedOff: false, label: returnedTo(next.to) },
       menu,

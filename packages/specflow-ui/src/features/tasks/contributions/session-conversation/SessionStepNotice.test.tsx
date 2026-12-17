@@ -595,14 +595,16 @@ describe('a step that goes on in another Session', () => {
 
     const entry = history()[0]!;
     // From the attempt's own record: it is open, and its Session is another one.
-    expect(await within(entry).findByText('This attempt goes on in another session')).toBeTruthy();
+    expect(await within(entry).findByText('Goes on in another session')).toBeTruthy();
     // The attempt did not end: never said as ended.
     expect(within(entry).getByTitle('Implementation · attempt 2')).toBeTruthy();
     expect(entry.textContent).not.toMatch(/ended/i);
     // Nothing to do here: not above the Composer, whose placeholder says what a message does.
     expect(composer().textContent).toBe('');
     expect(resume()).toBeNull();
-    fireEvent.click(within(entry).getByRole('button', { name: /^Implementation Claude/ }));
+    fireEvent.click(
+      within(entry).getByRole('button', { name: /^Goes on in another session Claude/ }),
+    );
 
     await waitFor(() => expect(pushed).toEqual([`/sessions/${SESSION_ID}?collection=current`]));
   });
@@ -613,7 +615,7 @@ describe('a step that goes on in another Session', () => {
       sessionId: 's-earlier',
       history: goesOnInItsSession,
     });
-    await screen.findByText('This attempt goes on in another session');
+    await screen.findByText('Goes on in another session');
     await read();
     await settle();
     const reads = taskActions.mock.calls.length;
@@ -1439,7 +1441,7 @@ describe('where the Session’s notice shows', () => {
     });
 
     const entry = history()[0]!;
-    expect(await within(entry).findByText('Handed off to Review, then returned')).toBeTruthy();
+    expect(await within(entry).findByText('Handed off to Review')).toBeTruthy();
     expect(within(entry).getByText('Returned to Implementation')).toBeTruthy();
   });
 });

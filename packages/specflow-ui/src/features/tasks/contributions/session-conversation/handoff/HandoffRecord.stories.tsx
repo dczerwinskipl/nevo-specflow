@@ -82,8 +82,15 @@ export const AllStates: Story = {
     // 9: proposed, never accepted-looking; 13: never said as ended.
     const waiting = within(canvasElement.querySelector<HTMLElement>('[data-handoff-state="9"]')!);
     await expect(waiting.getByTitle('Implementation · Proposed: Done')).toBeVisible();
+    const unlabelled = within(
+      canvasElement.querySelector<HTMLElement>('[data-handoff-state="9b"]')!,
+    );
+    await expect(unlabelled.getByTitle('Implementation · Proposed: done')).toBeVisible();
     const elsewhere = canvasElement.querySelector<HTMLElement>('[data-handoff-state="13"]')!;
     await expect(elsewhere.textContent).not.toMatch(/ended/i);
+    await expect(
+      within(elsewhere).getByRole('button', { name: /^Goes on in another session Claude/ }),
+    ).toBeVisible();
   },
 };
 

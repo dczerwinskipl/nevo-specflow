@@ -1294,7 +1294,7 @@ export const OtherSession: Story = {
   globals: WIDE_VIEWPORT,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const said = await canvas.findByText('Ta próba trwa w innej sesji');
+    const said = await canvas.findByText('Trwa w innej sesji');
     await expect(said).toBeVisible();
     // In the transcript, not on the Composer's notice surface.
     const entry = said.closest<HTMLElement>('[data-workflow-history-entry]');
@@ -1303,7 +1303,7 @@ export const OtherSession: Story = {
     // The attempt did not end: its row leads to the Session it goes on in.
     await expect(entry).not.toHaveTextContent(/zakończona/);
     await expect(
-      within(entry!).getByRole('button', { name: /^Implementation Claude/ }),
+      within(entry!).getByRole('button', { name: /^Trwa w innej sesji Claude/ }),
     ).toBeVisible();
     await expect(canvas.queryByRole('button', { name: 'Wznów agenta' })).toBeNull();
   },
@@ -1724,7 +1724,7 @@ export const NextActive: Story = {
     await expect(within(entry).getByText(/^Claude/)).toBeVisible();
     await expect(entry).not.toHaveTextContent('Reviewer');
     await expect(
-      within(entry).getByRole('button', { name: /^Przekazano do Review Claude/ }),
+      within(entry).getByRole('button', { name: /^Przekazano do: Review Claude/ }),
     ).toBeVisible();
   },
 };
@@ -1745,7 +1745,7 @@ export const Completed: Story = {
     const entry = await canvas.findByRole('region', { name: 'Implementation, próba 2' });
     await expect(await handedOffTo(entry, 'Review')).toBeVisible();
     await expect(
-      within(entry).getByRole('button', { name: /^Przekazano do Review Claude/ }),
+      within(entry).getByRole('button', { name: /^Przekazano do: Review Claude/ }),
     ).toBeVisible();
     await expect(entry).not.toHaveTextContent('Workflow zadania zakończony');
   },
@@ -1764,7 +1764,7 @@ export const OtherSessionLaterMessage: Story = {
   globals: WIDE_VIEWPORT,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const said = await canvas.findByText('Ta próba trwa w innej sesji');
+    const said = await canvas.findByText('Trwa w innej sesji');
     const later = canvas.getByText(/Czy wymiana tokenów obsługuje/);
     await expect(
       said.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -1829,7 +1829,7 @@ export const EarlierAttemptHandedElsewhere: Story = {
     await expect(await handedOffTo(implementation, 'Review')).toBeVisible();
     await expect(within(implementation).getByText(/^Claude/)).toBeVisible();
     await expect(
-      within(implementation).getByRole('button', { name: /^Przekazano do Review Claude/ }),
+      within(implementation).getByRole('button', { name: /^Przekazano do: Review Claude/ }),
     ).toBeVisible();
     await expect(canvas.getByRole('region', { name: 'Review, próba 2' })).toBeVisible();
   },
@@ -1875,7 +1875,7 @@ export const ReworkElsewhere: Story = {
     await expect(await handedOffTo(review, 'Implementation')).toBeVisible();
     await expect(within(review).getByText(/^Claude/)).toBeVisible();
     await expect(
-      within(review).getByRole('button', { name: /^Przekazano do Implementation Claude/ }),
+      within(review).getByRole('button', { name: /^Przekazano do: Implementation Claude/ }),
     ).toBeVisible();
     const implementation = canvas.getByRole('region', { name: 'Implementation, próba 2' });
     await expect(within(implementation).getByText('W tej sesji')).toBeVisible();
@@ -1898,7 +1898,7 @@ export const Stale: Story = {
     const entry = await canvas.findByRole('region', { name: 'Implementation, próba 2' });
     await expect(await handedOffTo(entry, 'Review')).toBeVisible();
     await expect(
-      within(entry).getByRole('button', { name: /^Przekazano do Review Claude/ }),
+      within(entry).getByRole('button', { name: /^Przekazano do: Review Claude/ }),
     ).toBeVisible();
     await expect(entry).not.toHaveTextContent(/próba 3|Implementation \(/);
   },
@@ -1919,22 +1919,20 @@ export const StaleAfterReturn: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const entry = await canvas.findByRole('region', { name: 'Implementation, próba 2' });
-    await expect(
-      await within(entry).findByText('Przekazano do: Review, potem cofnięte'),
-    ).toBeVisible();
+    await expect(await within(entry).findByText('Przekazano do: Review')).toBeVisible();
     await expect(within(entry).getByText('Cofnięte do kroku Implementation')).toBeVisible();
     await expect(canvas.queryByRole('button', { name: 'Uruchom w nowej sesji' })).toBeNull();
   },
 };
 
 /**
- * The hand-off record's "what's next" row as it reads ("Przekazano do Review"), its label and the
+ * The hand-off record's "what's next" row as it reads ("Przekazano do: Review"), its label and the
  * step in one line.
  */
 const handedOffTo = (entry: HTMLElement, step: string) =>
   within(entry).findByText(
     (_content, element) =>
-      element?.textContent === `Przekazano do ${step}` &&
+      element?.textContent === `Przekazano do: ${step}` &&
       Array.from(element.children).every((child) => child.textContent !== element.textContent),
   );
 

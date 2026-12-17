@@ -173,6 +173,11 @@ export const handoffStates: readonly HandoffCase[] = [
     input: implementationInput(read(implementation({ outcome: done, transitionLabel: 'Done' }))),
   },
   {
+    id: '9b',
+    name: 'Result waiting for your confirmation, transition without a label',
+    input: implementationInput(read(implementation({ outcome: done }))),
+  },
+  {
     id: '10',
     name: 'Result rejected',
     input: implementationInput(

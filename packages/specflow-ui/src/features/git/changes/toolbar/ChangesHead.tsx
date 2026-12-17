@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Columns2, ListChevronsDownUp, ListChevronsUpDown } from 'lucide-react';
 import { IconButton, cn, type IconGlyph } from '@nevo/ui';
 import { useElementWidth } from '../useElementSize';
-import { CHANGES_TOOLBAR_HEIGHT, useScrolledUnder } from './toolbarFrame';
+import { CHANGES_TOOLBAR_HEIGHT, CHANGES_TOOLBAR_TOP, useScrolledUnder } from './toolbarFrame';
 
 /** The toolbar's inline padding and the gap between the identity and the actions, in px. */
 const ROW_CHROME = 32 + 16;
@@ -163,12 +163,12 @@ export function ChangesHead({
         <div
           ref={setToolbarElement}
           className={cn(
-            'sticky top-0 z-10 flex min-w-0 items-center gap-4 px-4',
+            'sticky z-10 flex min-w-0 items-center gap-4 px-4',
             // Part of the surface until content scrolls under it; then the bar a docked bar is
             // (opaque, the surface's material) with the scroll edge's shadow below it.
             scrolledUnder && 'workspace-docked-bar',
           )}
-          style={{ height: CHANGES_TOOLBAR_HEIGHT }}
+          style={{ top: CHANGES_TOOLBAR_TOP, height: CHANGES_TOOLBAR_HEIGHT }}
           role="toolbar"
           aria-label={t('git.changes.toolbar')}
           data-changes-toolbar={oneRow ? 'one-row' : 'two-rows'}

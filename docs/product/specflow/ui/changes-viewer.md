@@ -100,10 +100,13 @@ histories by [Manual workflow execution](workflow-execution.md#the-attempts-chan
 The list holds one section per changed file that is not a SpecFlow record, in tree order (depth
 first, the folders of a level before its files, by name), then the **SpecFlow records** group.
 Sections are separated by a hairline, never drawn as cards. The viewer has one vertical scroll; each
-diff scrolls sideways on its own with its line numbers pinned.
+diff scrolls sideways on its own with its line numbers pinned. In a pane the viewer scrolls itself;
+on a stacked (phone) layout it is part of the page, which scrolls with the screen's header collapsing
+into the floating navigation, and the toolbar sticks right under that navigation row.
 
 - **File header** (sticky under the toolbar while its file is on screen; 40 px, 48 px on two
-  lines, the chevron centred on both): the disclosure chevron, the status letter (A, M, D, R, C, T in their tones, the word as
+  lines, the chevron and the status letter centred on both, each in a column of its own, the folder
+  and the name starting together after them): the disclosure chevron, the status letter (A, M, D, R, C, T in their tones, the word as
   tooltip and spoken name), the path, trailing `+N −M` (a zero side left out), then the per-file
   actions on the same row. From 640 px: one line, the folder muted and the file name strong, then
   **Copy path** and ⋯. Below 640 px: the folder on a line of its own above the name, and only ⋯.

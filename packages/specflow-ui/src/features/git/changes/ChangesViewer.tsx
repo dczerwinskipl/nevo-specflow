@@ -16,6 +16,7 @@ import {
   Skeleton,
   Typography,
   cn,
+  useAppContentScrollOwner,
   useSecondaryPresentation,
   useWorkspaceCapabilities,
   useWorkspaceLayout,
@@ -37,7 +38,7 @@ import { sourceKey, type ChangesSource } from './source';
 import { CommitState, commitStateOf } from './states/CommitState';
 import { useChangesTabState, type ChangesTabState } from './state/changesTabState';
 import { ChangesHead, ChangesToolbarActions } from './toolbar/ChangesHead';
-import { CHANGES_TOOLBAR_HEIGHT_CLASS, changesToolbarHeight } from './toolbar/toolbarFrame';
+import { CHANGES_TOOLBAR_HEIGHT_CLASS, underToolbar } from './toolbar/toolbarFrame';
 import {
   updateChangesViewerPreferences,
   useChangesViewerPreferences,
@@ -87,8 +88,13 @@ function useCoarsePointer(): boolean {
   return useSyncExternalStore(subscribeCoarsePointer, coarsePointer, () => false);
 }
 
-interface ViewerFrame {
-  readonly scroller: HTMLDivElement | null;
+/** The viewer's element and the element that scrolls it (itself, or a stacked layout's page). */
+interface ScrollFrame {
+  readonly viewer: HTMLElement | null;
+  readonly scroller: HTMLElement | null;
+}
+
+interface ViewerFrame extends ScrollFrame {
   readonly width: number;
   readonly viewportLines: number;
   readonly narrow: boolean;
@@ -106,8 +112,15 @@ type ChangesToolbarParts = Parameters<typeof ChangesToolbarActions>[0];
  * identity of it and reads only the source's manifest and patches; it adapts to its own width.
  */
 export function ChangesViewer({ source, identity, onOpenCurrentVersion }: ChangesViewerProps) {
-  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
-  const size = useElementSize(scroller);
+  const [viewer, setViewer] = useState<HTMLDivElement | null>(null);
+  // A stacked workspace scrolls its whole page (its header collapses into the floating navigation
+  // row): there the viewer is part of that page and its sticky toolbar and headers stick to it.
+  // Elsewhere the viewer fills its pane and scrolls itself.
+  const owner = useAppContentScrollOwner();
+  const scroller = owner ? owner.element : viewer;
+  const ownSize = useElementSize(viewer);
+  const pageSize = useElementSize(owner ? owner.element : null);
+  const size = { width: ownSize.width, height: owner ? pageSize.height : ownSize.height };
   const layout = useWorkspaceLayout();
   const { supportsSplit } = useWorkspaceCapabilities();
   const preferences = useChangesViewerPreferences();
@@ -123,6 +136,7 @@ export function ChangesViewer({ source, identity, onOpenCurrentVersion }: Change
   const splitOffered = width >= SPLIT_FROM;
   const wrap = supportsSplit ? preferences.wrapWide : preferences.wrapNarrow;
   const frame: ViewerFrame = {
+    viewer,
     scroller,
     width,
     viewportLines: Math.max(1, Math.floor((size.height || 800) / CODE_LINE_HEIGHT)),
@@ -206,9 +220,12 @@ export function ChangesViewer({ source, identity, onOpenCurrentVersion }: Change
   return (
     <AppContent className="flex h-full w-full min-w-0 flex-col">
       <div
-        ref={setScroller}
+        ref={setViewer}
         className={cn(
-          'relative h-full min-h-0 w-full min-w-0 overflow-y-auto',
+          'relative w-full min-w-0',
+          // Its own scroll only where no ancestor owns one: a scroll container here would hold
+          // the sticky toolbar and headers while the page scrolls past them.
+          !owner && 'h-full min-h-0 overflow-y-auto',
           CHANGES_TOOLBAR_HEIGHT_CLASS,
         )}
         data-changes-viewer={narrow ? 'narrow' : splitOffered ? 'split-offered' : 'wide'}
@@ -288,14 +305,14 @@ function toggled(set: ReadonlySet<string>, paths: readonly string[], on: boolean
 }
 
 /** The card whose header is at the top of the list (under the toolbar). */
-function cardAtTop(scroller: HTMLElement | null): string | undefined {
-  if (!scroller) {
+function cardAtTop({ viewer, scroller }: ScrollFrame): string | undefined {
+  if (!viewer || !scroller) {
     return undefined;
   }
 
-  const top = scroller.getBoundingClientRect().top + changesToolbarHeight(scroller) + 1;
+  const top = underToolbar(viewer, scroller) + 1;
   let found: string | undefined;
-  for (const card of scroller.querySelectorAll<HTMLElement>('[data-changes-card]')) {
+  for (const card of viewer.querySelectorAll<HTMLElement>('[data-changes-card]')) {
     if (card.getBoundingClientRect().top > top) {
       break;
     }
@@ -303,7 +320,7 @@ function cardAtTop(scroller: HTMLElement | null): string | undefined {
     found = card.dataset.changesCard;
   }
 
-  return found ?? scroller.querySelector<HTMLElement>('[data-changes-card]')?.dataset.changesCard;
+  return found ?? viewer.querySelector<HTMLElement>('[data-changes-card]')?.dataset.changesCard;
 }
 
 /**
@@ -311,18 +328,14 @@ function cardAtTop(scroller: HTMLElement | null): string | undefined {
  * surface for a moment (Jump to file, Alt+↓/↑). The focus ring follows keyboard use only
  * (`:focus-visible`).
  */
-function revealCard(scroller: HTMLElement | null, path: string) {
+function revealCard({ viewer, scroller }: ScrollFrame, path: string) {
   requestAnimationFrame(() => {
-    const card = scroller?.querySelector<HTMLElement>(`[data-changes-card="${CSS.escape(path)}"]`);
-    if (!scroller || !card) {
+    const card = viewer?.querySelector<HTMLElement>(`[data-changes-card="${CSS.escape(path)}"]`);
+    if (!viewer || !scroller || !card) {
       return;
     }
 
-    scroller.scrollTop +=
-      card.getBoundingClientRect().top -
-      scroller.getBoundingClientRect().top -
-      changesToolbarHeight(scroller) +
-      1;
+    scroller.scrollTop += card.getBoundingClientRect().top - underToolbar(viewer, scroller) + 1;
     const header = card.querySelector<HTMLElement>('[data-changes-file-header]');
     card.querySelector<HTMLElement>(CHANGES_FILE_TOGGLE_SELECTOR)?.focus({ preventScroll: true });
     header?.setAttribute('data-jumped', '');
@@ -350,7 +363,8 @@ function LoadedList({
   readonly onOpenCurrentVersion?: ((path: string) => void) | undefined;
 }) {
   const { t } = useTranslation();
-  const { scroller } = frame;
+  const { viewer, scroller } = frame;
+  const scrollFrame = useMemo(() => ({ viewer, scroller }), [viewer, scroller]);
   const [content, setContent] = useState<HTMLDivElement | null>(null);
   const model: ChangesListModel = useMemo(() => changesListModel(manifest.files), [manifest]);
   const initial = useMemo(() => initialExpanded(model), [model]);
@@ -369,13 +383,13 @@ function LoadedList({
   // idle; many expanded bodies (Expand all) mount the same way, nearest to the top first.
   const [mounted, ensureMounted] = useProgressiveCount(files.length, FIRST_CARDS, MORE_CARDS);
   const topIndex = useCallback(() => {
-    const path = cardAtTop(scroller);
+    const path = cardAtTop(scrollFrame);
 
     return Math.max(
       0,
       files.findIndex((file) => file.path === path),
     );
-  }, [scroller, files]);
+  }, [scrollFrame, files]);
   const [released, release] = useProgressiveBodies(
     files,
     expanded,
@@ -410,7 +424,7 @@ function LoadedList({
       ensureMounted(index + 1);
     }
 
-    revealCard(scroller, path);
+    revealCard(scrollFrame, path);
   };
 
   const presentation: DiffPresentation = useMemo(
@@ -489,7 +503,7 @@ function LoadedList({
 
     // The files in the list's order: the next one may not be mounted yet.
     const focused = (document.activeElement as HTMLElement | null)?.dataset.changesFileToggle;
-    const from = focused ?? cardAtTop(scroller);
+    const from = focused ?? cardAtTop(scrollFrame);
     const at = files.findIndex((file) => file.path === from);
     const target = files[at + (event.key === 'ArrowDown' ? 1 : -1)];
     if (at >= 0 && target) {
@@ -533,7 +547,7 @@ function LoadedList({
               step: identity.step,
               attempt: identity.attempt,
             })}
-            currentFile={() => cardAtTop(scroller)}
+            currentFile={() => cardAtTop(scrollFrame)}
             sheet={frame.sheet}
             viewerWidth={frame.width}
             onChoose={choose}

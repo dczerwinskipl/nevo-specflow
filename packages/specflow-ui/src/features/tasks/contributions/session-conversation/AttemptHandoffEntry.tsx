@@ -14,6 +14,7 @@ import { attemptChangesIn } from '../../execution/changes/commitChanges';
 import { useChangesViewerOffered } from '../../execution/changes/ViewChangesAction';
 import { deriveHandoff, type HandoffHistory } from './handoff/deriveHandoff';
 import { HandoffRecord } from './handoff/HandoffRecord';
+import { HandoffSkeleton } from './handoff/HandoffRows';
 import { useShowStep } from './sessionStepState';
 
 /**
@@ -53,9 +54,14 @@ export function AttemptHandoffEntry({
     enabled,
     retry: false,
   });
-  // Nothing until the history answered: a record never says less first and more later.
+  // Named with its attempt: the Session's later entries may be of the same step.
+  const label = t('workflowExecution.sessionNotice.history.label', {
+    step: attempt.stepTitle,
+    attempt: attempt.attempt,
+  });
+  // Its rows in place until the history answered: a record never says less first and more later.
   if (enabled && history.isPending) {
-    return null;
+    return <HandoffSkeleton label={label} />;
   }
 
   const read: HandoffHistory = !enabled
@@ -92,11 +98,7 @@ export function AttemptHandoffEntry({
   return (
     <HandoffRecord
       model={model}
-      // Named with its attempt: the Session's later entries may be of the same step.
-      label={t('workflowExecution.sessionNotice.history.label', {
-        step: attempt.stepTitle,
-        attempt: attempt.attempt,
-      })}
+      label={label}
       taskId={taskId}
       onOpenSpecification={openSpecification}
       onOpenTask={openTask}

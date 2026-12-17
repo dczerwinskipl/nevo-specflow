@@ -129,6 +129,8 @@ function renderNotice(
     readonly attempts?: readonly SessionStepAttempt[];
     /** The project Runtime, which offers the Changes viewer (the demo's by default). */
     readonly projectRuntime?: boolean;
+    /** The step's projection is never answered (it is still being read). */
+    readonly projectionPending?: boolean;
   } = {},
 ) {
   const attempts = options.attempts ?? [sessionAttempt()];
@@ -136,7 +138,9 @@ function renderNotice(
   stubLayoutApis();
   installWorkspaceWidth(options.width ?? 1400);
   const startAgentExecution = options.startAgentExecution ?? vi.fn(never);
-  const taskActions = vi.fn(() => Promise.resolve(projection));
+  const taskActions = vi.fn(() =>
+    options.projectionPending ? never() : Promise.resolve(projection),
+  );
   const release = vi.fn();
   const holdComposer = vi.fn(() => release);
   const unblock = vi.fn();
@@ -589,6 +593,38 @@ describe('the notice is not shown', () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(taskActions).not.toHaveBeenCalled();
     expect(container.textContent).toBe('');
+  });
+});
+
+describe('while what the notice says is read', () => {
+  const loading = (within: HTMLElement) => within.querySelector('[data-handoff-loading]');
+
+  it('keeps the notice’s card in place, rows only, until the step’s state is read', async () => {
+    const { composer } = renderNotice(finished(), { projectionPending: true });
+
+    await settle();
+    expect(loading(composer())?.getAttribute('aria-busy')).toBe('true');
+    expect(composer().querySelectorAll('li')).toHaveLength(3);
+    expect(screen.queryAllByRole('button')).toEqual([]);
+  });
+
+  it('shows no card while a Turn shows the work', async () => {
+    const { composer } = renderNotice(finished(), {
+      projectionPending: true,
+      runningTurnId: 'turn-3',
+    });
+
+    await settle();
+    expect(composer().textContent).toBe('');
+  });
+
+  it('keeps the commit’s row in place until the history is read', async () => {
+    const { composer } = renderNotice(finished(), { projectRuntime: true, history: never });
+
+    await screen.findByTitle('Implementation · Done');
+    expect(loading(composer())).toBeNull();
+    expect(composer().querySelectorAll('[data-handoff-loading], li')).toHaveLength(3);
+    expect(screen.queryByRole('button', { name: /View changes/ })).toBeNull();
   });
 });
 

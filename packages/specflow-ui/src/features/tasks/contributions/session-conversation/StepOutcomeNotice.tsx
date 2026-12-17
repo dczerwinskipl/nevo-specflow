@@ -23,6 +23,7 @@ import {
   HandoffCommitStateRow,
   HandoffNextRow,
   HandoffRows,
+  HandoffSkeletonRow,
   HandoffSummaryRow,
   type HandoffMenuRoute,
 } from './handoff/HandoffRows';
@@ -73,6 +74,8 @@ function useAttemptCommitRow(
       readonly commit: NonNullable<HandoffModel['commit']>;
       readonly onViewChanges: ((sha: string) => void) | undefined;
     }
+  /** The history is being read: the row's place is kept. */
+  | 'loading'
   | undefined {
   const { t } = useTranslation();
   const { workflowExecutionApi } = useAppServices();
@@ -89,6 +92,10 @@ function useAttemptCommitRow(
     enabled: attempt !== undefined && collection === 'current',
     retry: false,
   });
+  if (attempt && history.isPending && history.fetchStatus !== 'idle') {
+    return 'loading';
+  }
+
   const commit = attempt
     ? attemptCommitIn(t, history.data, attempt.step, attempt.attempt)
     : undefined;
@@ -274,9 +281,12 @@ export function StepOutcomeNotice({
   };
 
   const agentFinished = t('workflowExecution.sessionNotice.next.agentFinished');
-  const committedRow = committed ? (
-    <HandoffCommitRow commit={committed.commit} onViewChanges={committed.onViewChanges} />
-  ) : null;
+  const committedRow =
+    committed === 'loading' ? (
+      <HandoffSkeletonRow width="w-1/3" />
+    ) : committed ? (
+      <HandoffCommitRow commit={committed.commit} onViewChanges={committed.onViewChanges} />
+    ) : null;
   const savingRow = (
     <HandoffCommitStateRow state="saving">
       {t('workflowExecution.sessionNotice.next.saving')}

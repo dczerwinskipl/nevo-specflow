@@ -7,6 +7,7 @@ import type {
 } from '../../../sessions';
 import { usePolling } from '../../execution/agent/usePolling';
 import { AttemptHandoffEntry } from './AttemptHandoffEntry';
+import { HandoffSkeleton } from './handoff/HandoffRows';
 import { StepContinueNotice } from './StepContinueNotice';
 import { useSwitchAgentDialog } from '../../execution/agent/SwitchAgentDialog';
 import { outcomePlacement, StepOutcomeNotice } from './StepOutcomeNotice';
@@ -204,6 +205,12 @@ export function SessionStepNotice(made: SessionWorkflowNoticeContext) {
   const notice = () => {
     if (state === 'continue') {
       return <StepContinueNotice {...context} openSwitch={switching.open} />;
+    }
+
+    // The step's state is being read and no Turn shows the work: the notice's card in place (it
+    // gives way to the notice, or to nothing when the attempt goes on or its record is in history).
+    if (current && read.isPending && runningTurnId === undefined) {
+      return <HandoffSkeleton label={step.title} />;
     }
 
     if (!projection || state !== 'ended') {

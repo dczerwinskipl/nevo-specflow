@@ -1,6 +1,15 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Icon, MenuItem, OverflowMenu, Spinner, Typography, cn, type IconGlyph } from '@nevo/ui';
+import {
+  Icon,
+  MenuItem,
+  OverflowMenu,
+  Skeleton,
+  Spinner,
+  Typography,
+  cn,
+  type IconGlyph,
+} from '@nevo/ui';
 import { NavigationRow } from '../../../../../shared/navigation-row';
 import { productIcons } from '../../../../../shared/product-icons';
 import { HANDOFF_MARKS, type HandoffMark } from '../../../execution/progress/handoffMarks';
@@ -22,6 +31,36 @@ const chevron = (
 /** The rows' list, inset as the Composer's text. */
 export function HandoffRows({ children }: { readonly children: ReactNode }) {
   return <ul className="grid">{children}</ul>;
+}
+
+/**
+ * One row of the family while its facts are read: the row's geometry (mark, a label of the row's
+ * width, the trailing track), so the card keeps its place and height when they arrive.
+ */
+export function HandoffSkeletonRow({ width = 'w-2/5' }: { readonly width?: string }) {
+  return (
+    <NavigationRow className={divider} leading={<Skeleton className="size-4 rounded-full" />}>
+      <span className="flex h-5 items-center">
+        <Skeleton className={cn('h-3.5', width)} />
+      </span>
+    </NavigationRow>
+  );
+}
+
+/**
+ * A whole card of the family (the step notice, a hand-off record) while what it says is read: its
+ * three rows in place, busy for assistive technology, nothing to act on yet.
+ */
+export function HandoffSkeleton({ label }: { readonly label: string }) {
+  return (
+    <section aria-label={label} aria-busy="true" className="px-4 py-1" data-handoff-loading="">
+      <HandoffRows>
+        <HandoffSkeletonRow width="w-1/2" />
+        <HandoffSkeletonRow width="w-1/3" />
+        <HandoffSkeletonRow width="w-2/5" />
+      </HandoffRows>
+    </section>
+  );
 }
 
 /** The ⋯ menu's routes: Open the Specification, Open the Task (a Task's attempt). */

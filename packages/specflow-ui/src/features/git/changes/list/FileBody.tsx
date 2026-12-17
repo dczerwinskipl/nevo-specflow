@@ -18,9 +18,6 @@ export interface DiffPresentation {
   readonly viewportLines: number;
 }
 
-/** The skeleton lines drawn at most: the rest of its height stays empty (a few nodes per card). */
-const SKELETON_LINES = 6;
-
 /** Lines standing for a patch on its way, at the height its diff is expected to take (changes-viewer.md, "Loading"). */
 function DiffSkeleton({
   file,
@@ -38,7 +35,8 @@ function DiffSkeleton({
       data-changes-skeleton=""
       style={{ height: rows * presentation.lineHeight }}
     >
-      {Array.from({ length: Math.min(rows, SKELETON_LINES) }, (_, index) => (
+      {/* Every row of its height (at most a viewport's): no empty band under the lines. */}
+      {Array.from({ length: rows }, (_, index) => (
         <div
           key={index}
           className="flex items-center gap-3 px-3"

@@ -28,7 +28,7 @@ Manage Specifications, Tasks, documents, agent sessions, decisions, and code cha
   </picture>
 </p>
 
-<p align="center"><sub>Screenshots show Nevo SpecFlow running on the NEvo .NET repository (with the Changes viewer captured from the current main branch UI).</sub></p>
+<p align="center"><sub>Screenshots show Nevo SpecFlow running on the NEvo .NET repository.</sub></p>
 
 ## How it works
 
@@ -78,10 +78,12 @@ Because workflow state is separate from any single agent conversation, one provi
   </picture>
 </p>
 
+In the review above, the reviewer approved the Task and also logged an out-of-scope observation as Note `b191de32`, which surfaces in **Notes** (shown below) for the repository owner to resolve or decide.
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/specflow-changes-dark.webp">
-    <img src="./assets/readme/specflow-changes.webp" alt="Changes viewer opened alongside a Session, displaying collapsible file diffs for ExampleApp Program.cs" width="880">
+    <img src="./assets/readme/specflow-changes.webp" alt="Changes viewer opened alongside the implementation Session, displaying collapsible file diffs for ExampleApp Program.cs" width="880">
   </picture>
 </p>
 

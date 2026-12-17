@@ -43,13 +43,14 @@ The viewer reads nothing of the workflow. The host gives it the commit and the a
 ## Where the viewer opens
 
 Every entry point is the same text action, **View changes ›** ("Pokaż zmiany ›"), except Session
-Context, whose row opens the viewer itself.
+Context, whose row opens the viewer itself, and the Session's next-step notice, where it is a link of
+the notice's link row ("View changes").
 
-| Entry point                                                                                                        | Opens                                                                                     |
-| ------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
-| The Session conversation's hand-off record (its commit row), Session Context's Changes section, the Result preview | a root tab of the Session's Secondary; without a split it is pushed over the conversation |
-| Task history and Activity history ("Committed · sha7")                                                             | pushed onto the history's stack; Back returns to the history                              |
-| Now: Last completed, Last hand-off, the agent's result waiting for confirmation                                    | replaces the Secondary, as the Feedback view does; Back or Close returns to Now           |
+| Entry point                                                                                                                             | Opens                                                                                     |
+| --------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| The Session conversation's hand-off record (its commit row) and next-step notice, Session Context's Changes section, the Result preview | a root tab of the Session's Secondary; without a split it is pushed over the conversation |
+| Task history and Activity history ("Committed · sha7")                                                                                  | pushed onto the history's stack; Back returns to the history                              |
+| Now: Last completed, Last hand-off, the agent's result waiting for confirmation                                                         | replaces the Secondary, as the Feedback view does; Back or Close returns to Now           |
 
 Where each entry point sits is owned by its screen: Session Context's Changes section by
 [Full Session](full-session.md#context); the hand-off record, the Result preview, Now and the

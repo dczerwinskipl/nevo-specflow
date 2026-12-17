@@ -1,15 +1,21 @@
 import type { ReactNode } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
+import { useQuery } from '@tanstack/react-query';
 import { Icon, Spinner, useSecondaryNavigation, useWorkspaceCapabilities } from '@nevo/ui';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import type { SessionWorkflowNoticeContext } from '../../../sessions';
+import { changesStack } from '../../../git';
+import { useAppServices } from '../../../../app/useAppServices';
 import { TextAction } from '../../../../shared/actions';
 import type { WorkflowSubjectRef } from '../../execution/api';
 import { WorkflowRefusalAlert } from '../../execution/WorkflowRefusalAlert';
 import { useAgentAttemptCommands } from '../../execution/agent/useAgentAttemptCommands';
 import { useResultConfirmation } from '../../execution/agent/useResultConfirmation';
 import { confirmGoesToLine } from '../../execution/agent/ConfirmationParts';
+import { workflowHistoryKey } from '../../execution/agent/useAttemptCommit';
+import { attemptChangesIn } from '../../execution/changes/commitChanges';
+import { useChangesViewerOffered } from '../../execution/changes/ViewChangesAction';
 import { nextStepOffer, whoLine, type NextStepStart } from './nextStep';
 import { nextStepPreviewStack, type NextStepPreviewRoot } from './NextStepPreview';
 import { NextStepStartButtons } from './NextStepStartButtons';
@@ -124,6 +130,54 @@ function confirmAlsoLines(
 }
 
 /**
+ * View changes of the attempt the hand-off finished (#418): its commit as the subject's workflow
+ * history records it (the hand-off record's own source), only for a committed sha and where the
+ * viewer is offered. The viewer opens as the commit's tab beside the Session from the split width
+ * (the same tab again on a second press), else over the Session, Back returning to it.
+ */
+function useHandedOffChanges(
+  context: SessionWorkflowNoticeContext,
+  projection: WorkflowActionProjection,
+  handedOff: boolean,
+): { readonly sha: string; readonly open: () => void } | undefined {
+  const { workflowExecutionApi } = useAppServices();
+  const navigation = useSecondaryNavigation();
+  const { supportsSplit } = useWorkspaceCapabilities();
+  const offered = useChangesViewerOffered();
+  const { specId, collection, step } = context;
+  const { taskId } = step;
+  const from = projection.handoff?.kind === 'transition' ? projection.handoff.from : undefined;
+  const history = useQuery({
+    queryKey: workflowHistoryKey(specId, taskId),
+    queryFn: ({ signal }) =>
+      workflowExecutionApi.history(taskId === undefined ? { specId } : { specId, taskId }, signal),
+    // An archived Specification's workflow is not read.
+    enabled: handedOff && offered && from !== undefined && collection === 'current',
+    retry: false,
+  });
+  const changes =
+    offered && from && history.data
+      ? attemptChangesIn(specId, history.data, from.step, from.attempt)
+      : undefined;
+  if (!changes) {
+    return undefined;
+  }
+
+  return {
+    sha: changes.source.sha,
+    open: () => {
+      const params = {
+        ...changes,
+        ...(context.openWorkspaceFile ? { onOpenCurrentVersion: context.openWorkspaceFile } : {}),
+      };
+      void (supportsSplit
+        ? navigation.openTab(changesStack, params)
+        : navigation.open(changesStack, params));
+    },
+  };
+}
+
+/**
  * Where an outcome notice belongs (workflow-execution.md "Continue from the agent's Session"):
  * above the Composer (`composer`) while the owner can act on it here or it settles by itself (a
  * result to confirm, the attempt's commit, a next step to start here); else (`history`) a flat
@@ -197,6 +251,7 @@ export function StepOutcomeNotice({
     stepId: session.stepId,
     attempt: session.attempt,
   });
+  const openChanges = useHandedOffChanges(context, projection, end === 'handoff');
   if (!end || outcomePlacement(projection, end, canManage) !== 'composer') {
     return null;
   }
@@ -346,6 +401,21 @@ export function StepOutcomeNotice({
   const offer = nextStepOffer(projection);
   if (offer) {
     const { next, title, canRun, held } = offer;
+    // The finished attempt's commit leads the ways on: the moment its changes are read (#418).
+    const nextStepLinks = openChanges ? (
+      <span className="inline-flex flex-wrap items-center gap-x-4 gap-y-2">
+        <TextAction
+          className="w-auto! text-body-sm"
+          onClick={openChanges.open}
+          data-view-changes={openChanges.sha}
+        >
+          {t('git.changes.viewChanges')}
+        </TextAction>
+        {quietShowStep}
+      </span>
+    ) : (
+      routeLinks
+    );
     // The step's name opens its preview: a tab beside the Session from the split width (the same
     // tab again on a second click), a screen over the Session below it.
     const root: NextStepPreviewRoot = {
@@ -387,7 +457,7 @@ export function StepOutcomeNotice({
             ? [t('workflowExecution.sessionNotice.next.heldFailed')]
             : held === 'held-suspension'
               ? [t('workflowExecution.sessionNotice.next.heldSuspension')]
-              : [whoLine(t, next), ...(canRun ? [routeLinks] : [])],
+              : [whoLine(t, next), ...(canRun ? [nextStepLinks] : [])],
       // At most two: a new Session and the Session to continue, the preferred one primary. A start
       // held by a commit that runs leaves nothing to do here: the Specification leads on.
       actions: canRun ? (

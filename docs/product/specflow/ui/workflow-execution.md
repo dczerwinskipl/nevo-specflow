@@ -1283,7 +1283,9 @@ demo has no checkout), and nothing offers it without a sha.
 - **Session:** the hand-off record's commit row (above, [Continue from the agent's
   Session](#continue-from-the-agents-session)), Session Context's Changes section
   ([Full Session](full-session.md#context)) and the Result preview's commit line open the commit's
-  root tab beside the conversation.
+  root tab beside the conversation. The notice above the Composer that offers the next step leads
+  its links with **View changes** ("Pokaż zmiany"), before Open the Specification and Open the
+  Task, while the hand-off record is not shown yet; it is a link of that row, in its style.
 
 ### Pending owner confirmation
 

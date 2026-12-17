@@ -856,7 +856,7 @@ function RuntimeSurfaceRegion({
         concealed && 'invisible absolute inset-y-0 start-0',
       )}
       aria-hidden={concealed || undefined}
-      data-workspace-active="true"
+      data-workspace-active={concealed ? 'false' : 'true'}
       data-workspace-concealed={concealed ? 'true' : undefined}
       data-workspace-instance={instanceKey}
       inert={concealed || undefined}

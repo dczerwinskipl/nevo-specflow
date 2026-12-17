@@ -224,6 +224,7 @@ describe('a Secondary screen that hides Primary (Full width)', () => {
     expect(primaryHidden()).toBe(true);
     expect(primary().getAttribute('aria-hidden')).toBe('true');
     expect(primary().hasAttribute('inert')).toBe(true);
+    expect(primary().dataset.workspaceActive).toBe('false');
     expect(screen.getByText('Open plain', { selector: 'button' })).toBeTruthy();
     expect(splitter()).toBeNull();
     expect(screen.getByRole('tab', { name: 'Viewer' })).toBeTruthy();

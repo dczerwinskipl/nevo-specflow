@@ -83,6 +83,24 @@ State at the end of S2:
   is shared design-system code and was not changed here.
 - 140 files show no regression.
 
+## Commit provenance (#429)
+
+[`commit-changes-provenance-benchmark.test.ts`](../../../packages/specflow-engine/test/commit-changes-provenance-benchmark.test.ts)
+settles 60 agent attempts (one per Task, 15 files each; one breakdown write holds at most 200
+paths, which caps the Tasks) on the real Engine and times `isAttemptCommitOf` against a whole
+patches batch of 15 files, median of 10. It ran on the same Windows host, not on Linux (Docker
+was unavailable), so the absolute numbers are inflated by Windows file access.
+
+| Commit | Provenance | Batch of 15 | Share |
+| ------ | ---------: | ----------: | ----: |
+| Newest |   1 208 ms |    3 263 ms |  37 % |
+| Oldest |   1 249 ms |    2 692 ms |  46 % |
+
+The check reads the workflow snapshot and then every attempt journal in turn, so its cost
+grows with the settled attempts and barely depends on which commit is asked for. It is well
+above the 10 % threshold here; it was not optimised in this change, pending a Linux run that
+splits snapshot and journal time.
+
 ## Reproduce
 
 ```sh
@@ -90,6 +108,9 @@ pnpm --filter nevo-repo-storybook build   # tools/storybook/dist
 node tools/storybook/scripts/measure-changes-viewer.mjs --files 140 --runs 3 --label after
 node tools/storybook/scripts/measure-changes-viewer.mjs --files 5040 --label after
 ```
+
+Provenance: `SPECFLOW_COMMIT_CHANGES_BENCH=1 pnpm exec vitest run test/commit-changes-provenance-benchmark.test.ts --silent=false`
+in `packages/specflow-engine` (about 25 minutes on Windows).
 
 Use `--storybook <dir>` to measure another static build and `--code <sha>` to record the
 revision it was built from. Results are appended to `results.csv`. A 5 040-file run takes

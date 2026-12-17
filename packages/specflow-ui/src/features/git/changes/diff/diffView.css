@@ -92,16 +92,59 @@
 /*
  * The gutter: numbers in content-secondary (the library dims context numbers to half; that
  * is undone, so every number meets 4.5:1) on the opaque surface-subtle band, tabular.
+ *
+ * The library pins the gutter cells (sticky, left 0) and the code scrolls sideways beneath them,
+ * so the band must be opaque and above the code. The library paints each cell's background colour
+ * inline from its --diff-*-lineNumber-- variable, which is translucent (transparent on context
+ * rows), so the band is laid as images over the opaque surface instead, with the row's tint as the
+ * top layer, picked by the variable the cell's inline style names.
  */
 .nevo-diff .diff-tailwindcss-wrapper .diff-line-num,
 .nevo-diff .diff-tailwindcss-wrapper .diff-line-old-num,
 .nevo-diff .diff-tailwindcss-wrapper .diff-line-new-num,
 .nevo-diff .diff-tailwindcss-wrapper .diff-line-hunk-action {
-  background-image: var(--nevo-diff-band), var(--nevo-diff-field);
-  background-color: var(--nevo-diff-surface);
+  --nevo-diff-gutter-tint: linear-gradient(transparent, transparent);
+
+  /* The library leaves the hunk row's pinned cell at z-index auto. */
+  z-index: 1;
+  background:
+    var(--nevo-diff-gutter-tint), var(--nevo-diff-band), var(--nevo-diff-field),
+    var(--nevo-diff-surface) !important;
   color: var(--color-content-secondary) !important;
   border-color: transparent;
   font-variant-numeric: tabular-nums;
+}
+
+/*
+ * At a fractional device pixel ratio (2.6) the scroller's clip and the pinned cell snap to
+ * different device pixels and a sliver of code shows left of the band; a 1 px strip of the
+ * surface left of the cell covers it (a collapsed-border table cell paints no box-shadow).
+ */
+.nevo-diff .diff-tailwindcss-wrapper .diff-line-num::before,
+.nevo-diff .diff-tailwindcss-wrapper .diff-line-old-num::before,
+.nevo-diff .diff-tailwindcss-wrapper .split-diff-view-normal .diff-line-new-num::before,
+.nevo-diff .diff-tailwindcss-wrapper .diff-line-hunk-action::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  left: -1px;
+  width: 1px;
+  background: var(--nevo-diff-surface);
+  pointer-events: none;
+}
+
+.nevo-diff .diff-tailwindcss-wrapper [style*='--diff-add-lineNumber--'] {
+  --nevo-diff-gutter-tint: linear-gradient(
+    var(--diff-add-lineNumber--),
+    var(--diff-add-lineNumber--)
+  );
+}
+
+.nevo-diff .diff-tailwindcss-wrapper [style*='--diff-del-lineNumber--'] {
+  --nevo-diff-gutter-tint: linear-gradient(
+    var(--diff-del-lineNumber--),
+    var(--diff-del-lineNumber--)
+  );
 }
 
 .nevo-diff .diff-tailwindcss-wrapper .diff-line-num > div,

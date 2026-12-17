@@ -50,6 +50,14 @@ and contribute through narrow ports. Project mode never falls back to demo fixtu
   missing integration. An independent read failure degrades only its own section.
 - Repository and changes are explicitly `unavailable/not_implemented` until their owner exposes
   a verified projection. Do not fabricate repository state from manifest data.
+- `checkout` (absent while Git is off or its configuration is invalid) describes the Git checkout
+  the Specification is registered in, from the same canonical read without a Git process: `kind`
+  (`primary` or `linked`), `createdBranch` (the branch Create made for a linked checkout, as
+  registered) and `integrationBranch` (pinned on the registration, else
+  `git.integrationTargetBranch`). It is registration and configuration, never the checkout's current
+  Git state: it makes the Repository a destination, and the current branch and working tree are
+  read with Git by the Repository page (branch update status, checkout Git state), never by this
+  read.
 
 ## Summary and Documents
 

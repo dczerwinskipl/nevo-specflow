@@ -106,7 +106,8 @@ export interface BranchStatusActions {
   readonly onStopAndAbort: () => void;
   readonly onCheckAgain: () => void;
   readonly onOpenSession: (sessionId: string) => void;
-  readonly onViewChanges: () => void;
+  /** Absent where the Changes page is not available: no link offered. */
+  readonly onViewChanges?: (() => void) | undefined;
   readonly onOpenDocuments: () => void;
   readonly onInclude: (path: string, included: boolean) => void;
   readonly onAccept: (path: string, accepted: boolean) => void;

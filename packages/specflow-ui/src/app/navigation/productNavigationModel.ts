@@ -38,21 +38,27 @@ const specificationViews = [
     to: '/specs/$specId/changes',
     labelKey: 'specification.changesHeading',
     icon: productIcons.changes,
-    requiresGit: true,
+    // The Changes read is the repository projection's.
+    requires: 'git',
   },
   {
     id: 'repository',
     to: '/specs/$specId/repository',
     labelKey: 'specification.viewRepository',
     icon: productIcons.repository,
-    requiresGit: true,
+    // Reads its own Git sources: a checkout is enough.
+    requires: 'checkout',
   },
 ] as const;
 
 export function productNavigationItems(
   specId: string | null,
   pathname: string,
-  hasGit?: boolean,
+  /**
+   * What the Specification has: a repository projection (`git`, Changes) and a Git checkout
+   * (`checkout`, Repository). `false` removes the destination; unknown keeps it.
+   */
+  capabilities?: { readonly git?: boolean | undefined; readonly checkout?: boolean | undefined },
   /**
    * Whether the navigation metadata read has settled. Until then capability-dependent
    * destinations (Git) are not rendered, so a cold load never shows items the settled
@@ -64,7 +70,8 @@ export function productNavigationItems(
   activeViewId?: string,
 ) {
   const views = specificationViews.filter(
-    (view) => !('requiresGit' in view && (!metadataSettled || hasGit === false)),
+    (view) =>
+      !('requires' in view && (!metadataSettled || capabilities?.[view.requires] === false)),
   );
 
   return views.map((view) => {

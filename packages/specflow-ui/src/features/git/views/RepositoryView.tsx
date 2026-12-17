@@ -1,3 +1,4 @@
+import type { WorkspaceCheckout } from '@nevo/specflow-contracts/specs/workspace';
 import { Collapsible, Icon, Typography } from '@nevo/ui';
 import { GitPullRequest } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -11,12 +12,27 @@ import { type RepoContext } from '../../specs/read-model';
 export interface RepositoryWorkingTree {
   readonly state: 'clean' | 'dirty' | 'merge';
   readonly count: number;
+  /**
+   * More files than SpecFlow can tell apart (the checkout's Git state): `count` is a lower bound,
+   * so the line says so instead of a number (as the Overview's Repository block does).
+   */
+  readonly incomplete?: boolean;
 }
 
 export interface RepositoryViewProps {
   readonly showHeading?: boolean;
   readonly repoContext?: RepoContext;
-  readonly onGoToChanges: () => void;
+  /**
+   * The checkout as registered (main folder or worktree, the branch Create made for it, the
+   * configured integration branch): never presented as its current Git state.
+   */
+  readonly checkout?: WorkspaceCheckout;
+  /** The checkout's current branch as Git shows it, read on this screen (no repo context). */
+  readonly currentBranch?: string;
+  /** The integration branch the branch status compares with, read on this screen (no repo context). */
+  readonly integrationBranch?: string;
+  /** Opens the Changes page; absent where it is not available (no link offered). */
+  readonly onGoToChanges?: (() => void) | undefined;
   /**
    * The Branch status body (#264): ahead/behind, Update branch and its details,
    * and an open or just-finished branch update in the same section. Without it the section says
@@ -84,6 +100,9 @@ function Fact({ label, value }: { readonly label: string; readonly value: string
  */
 export function RepositoryView({
   repoContext,
+  checkout,
+  currentBranch,
+  integrationBranch,
   onGoToChanges,
   showHeading = true,
   branchStatus,
@@ -108,6 +127,27 @@ export function RepositoryView({
         }
       : undefined);
   const known = tree !== undefined && !unknown;
+  const branch = repoContext?.branch ?? currentBranch;
+  const integration =
+    repoContext?.baseBranch ?? integrationBranch ?? checkout?.integrationBranch?.branch;
+  // The branch Create made, as registered: named only where it is not the branch shown as current.
+  const specificationBranch =
+    checkout?.createdBranch !== undefined && checkout.createdBranch !== branch
+      ? checkout.createdBranch
+      : undefined;
+  const repositoryName = repoContext?.repositoryName;
+  // Only a source that has one says it: no placeholder for the sync status the Engine does not read.
+  const syncStatus = unknown ? t('specification.gitSyncUnknown') : repoContext?.syncStatus;
+  const treeLine = [
+    ...(known
+      ? [
+          tree.incomplete
+            ? t('git.repository.incomplete')
+            : t('git.repository.uncommitted', { count: tree.count }),
+        ]
+      : []),
+    ...(syncStatus ? [syncStatus] : []),
+  ].join(' · ');
   const pullRequests = [
     ...(repoContext?.linkedPr ? [{ ...repoContext.linkedPr, status: t('git.panel.prOpen') }] : []),
     ...(repoContext?.otherPrs ?? []),
@@ -140,24 +180,35 @@ export function RepositoryView({
                   className="block size-icon-md shrink-0 text-content-secondary"
                 />
                 <div className="grid min-w-0 gap-0.5">
-                  <span className="font-medium text-content-primary [overflow-wrap:anywhere]">
-                    {repoContext?.repositoryName ?? t('common.unknown')}
-                  </span>
-                  <span className="text-body-sm text-content-secondary">
-                    {t('git.panel.dedicatedWorktree')}
+                  {repositoryName ? (
+                    <span className="font-medium text-content-primary [overflow-wrap:anywhere]">
+                      {repositoryName}
+                    </span>
+                  ) : null}
+                  {/* Without a known name the checkout line stands on its own, as the title. */}
+                  <span
+                    className={
+                      repositoryName
+                        ? 'text-body-sm text-content-secondary'
+                        : 'font-medium text-content-primary'
+                    }
+                  >
+                    {checkout?.kind === 'primary'
+                      ? t('git.panel.mainFolder')
+                      : t('git.panel.dedicatedWorktree')}
                   </span>
                 </div>
               </div>
               {/* Each value starts at its label: a wrapped branch name never moves its neighbour. */}
               <dl className="m-0 grid items-start gap-x-6 gap-y-3 sm:grid-cols-2">
-                <Fact
-                  label={t('git.panel.currentBranch')}
-                  value={repoContext?.branch ?? t('common.unknown')}
-                />
+                <Fact label={t('git.panel.currentBranch')} value={branch ?? t('common.unknown')} />
                 <Fact
                   label={t('git.panel.integrationBranch')}
-                  value={repoContext?.baseBranch ?? t('git.panel.integrationNotSet')}
+                  value={integration ?? t('git.panel.integrationNotSet')}
                 />
+                {specificationBranch ? (
+                  <Fact label={t('git.panel.specificationBranch')} value={specificationBranch} />
+                ) : null}
               </dl>
             </Section>
 
@@ -192,49 +243,49 @@ export function RepositoryView({
                             ? t('git.panel.mergeInProgress')
                             : t('git.panel.uncommittedChanges')}
                     </span>
-                    <span className="text-body-sm text-content-secondary">
-                      {[
-                        ...(known ? [t('git.repository.uncommitted', { count: tree.count })] : []),
-                        unknown
-                          ? t('specification.gitSyncUnknown')
-                          : (repoContext?.syncStatus ?? t('common.unknown')),
-                      ].join(' · ')}
-                    </span>
+                    {treeLine ? (
+                      <span className="text-body-sm text-content-secondary">{treeLine}</span>
+                    ) : null}
                   </div>
-                  <TextAction
-                    chevron="navigate"
-                    className="shrink-0 text-body-sm"
-                    onClick={onGoToChanges}
-                  >
-                    {t('git.repository.viewChanges')}
-                  </TextAction>
+                  {onGoToChanges ? (
+                    <TextAction
+                      chevron="navigate"
+                      className="shrink-0 text-body-sm"
+                      onClick={onGoToChanges}
+                    >
+                      {t('git.repository.viewChanges')}
+                    </TextAction>
+                  ) : null}
                 </div>
               </div>
             </Section>
 
-            <Section marker="pull-requests" title={t('git.panel.pullRequests')}>
-              {pullRequests.length > 0 ? (
-                <ul className="grid gap-3">
-                  {pullRequests.map((pr) => (
-                    <li key={pr.number} className="flex min-w-0 items-center gap-3">
-                      <GitPullRequest
-                        aria-hidden="true"
-                        // Neutral: no read model carries a pull request's state.
-                        className="block size-icon-md shrink-0 text-content-secondary"
-                      />
-                      <div className="grid min-w-0 gap-0.5">
-                        <span className="text-content-primary [overflow-wrap:anywhere]">
-                          {`#${pr.number} ${pr.title}`}
-                        </span>
-                        <span className="text-body-sm text-content-secondary">{pr.status}</span>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-body-sm text-content-secondary">{t('git.panel.prNone')}</p>
-              )}
-            </Section>
+            {/* Only a source that knows pull requests (a repository projection) says there are none. */}
+            {repoContext ? (
+              <Section marker="pull-requests" title={t('git.panel.pullRequests')}>
+                {pullRequests.length > 0 ? (
+                  <ul className="grid gap-3">
+                    {pullRequests.map((pr) => (
+                      <li key={pr.number} className="flex min-w-0 items-center gap-3">
+                        <GitPullRequest
+                          aria-hidden="true"
+                          // Neutral: no read model carries a pull request's state.
+                          className="block size-icon-md shrink-0 text-content-secondary"
+                        />
+                        <div className="grid min-w-0 gap-0.5">
+                          <span className="text-content-primary [overflow-wrap:anywhere]">
+                            {`#${pr.number} ${pr.title}`}
+                          </span>
+                          <span className="text-body-sm text-content-secondary">{pr.status}</span>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-body-sm text-content-secondary">{t('git.panel.prNone')}</p>
+                )}
+              </Section>
+            ) : null}
           </div>
           {history && secondaryReady ? (
             <div

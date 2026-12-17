@@ -96,7 +96,7 @@ export function ProductNavigation({
   const views = productNavigationItems(
     specId,
     location.pathname,
-    identity?.hasGit,
+    { git: identity?.hasGit, checkout: identity?.hasCheckout },
     navigation.status !== 'loading',
     // A Session of the Specification: **Sesje** is the active view.
     sessionHome ? 'sessions' : undefined,

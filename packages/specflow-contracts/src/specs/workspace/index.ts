@@ -210,6 +210,43 @@ const ActivitySchema = Type.Object({
   agentReason: Type.Optional(literals(AGENT_UNAVAILABLE_REASONS)),
   agentCause: Type.Optional(literals(AGENT_UNAVAILABLE_CAUSES)),
 });
+/**
+ * The Git checkout the Specification is registered in, while the project has Git on: what its
+ * registration and the Git configuration say (what Create made, what is configured), never the
+ * checkout's current Git state. Its presence makes the Specification's Repository a destination;
+ * the current branch and working tree are read with Git where they are shown (the branch update
+ * status, the checkout's Git state), never in this read.
+ */
+export const WorkspaceCheckoutSchema = Type.Object(
+  {
+    kind: Type.Union([Type.Literal('primary'), Type.Literal('linked')], {
+      description:
+        'primary: the Project Home checkout (the main folder); linked: a registered worktree.',
+    }),
+    createdBranch: Type.Optional(
+      Type.String({
+        minLength: 1,
+        description:
+          'The branch Create made for this linked checkout, as registered; the checkout may be on another branch or detached now. Absent on the primary checkout and on worktrees registered before it was recorded.',
+      }),
+    ),
+    integrationBranch: Type.Optional(
+      Type.Object(
+        {
+          branch: Type.String({ minLength: 1 }),
+          source: Type.Union([Type.Literal('pinned'), Type.Literal('configured')]),
+        },
+        {
+          additionalProperties: false,
+          description:
+            "The integration branch the checkout is configured with: pinned on its registration, else the project's git.integrationTargetBranch. Not checked against Git; absent when none is configured.",
+        },
+      ),
+    ),
+  },
+  { additionalProperties: false },
+);
+export type WorkspaceCheckout = Static<typeof WorkspaceCheckoutSchema>;
 const RepoSchema = Type.Object({
   repositoryName: Type.Optional(Type.String()),
   branch: Type.Optional(Type.String()),
@@ -478,6 +515,8 @@ export const SpecificationWorkspaceResponseSchema = Type.Object({
   /** The registered workspace (UUID) the Specification is bound to; its documentation corpus is read there. */
   workspaceId: WorkspaceIdSchema,
   recommendedSessionId: Type.Optional(SessionIdSchema),
+  /** Absent while Git is off (or its configuration is invalid), and from a source with no checkout. */
+  checkout: Type.Optional(WorkspaceCheckoutSchema),
   specification: Type.Object({
     id: IdSchema,
     /** The human key Create gave the Specification (`nevo-2`); absent for one created without. */

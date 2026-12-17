@@ -103966,6 +103966,68 @@
                     "recommendedSessionId": {
                       "$ref": "#/components/schemas/SessionId"
                     },
+                    "checkout": {
+                      "type": "object",
+                      "required": [
+                        "kind"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "primary"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "linked"
+                              ]
+                            }
+                          ],
+                          "description": "primary: the Project Home checkout (the main folder); linked: a registered worktree."
+                        },
+                        "createdBranch": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "The branch Create made for this linked checkout, as registered; the checkout may be on another branch or detached now. Absent on the primary checkout and on worktrees registered before it was recorded."
+                        },
+                        "integrationBranch": {
+                          "type": "object",
+                          "required": [
+                            "branch",
+                            "source"
+                          ],
+                          "properties": {
+                            "branch": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "source": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "pinned"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "configured"
+                                  ]
+                                }
+                              ]
+                            }
+                          },
+                          "additionalProperties": false,
+                          "description": "The integration branch the checkout is configured with: pinned on its registration, else the project's git.integrationTargetBranch. Not checked against Git; absent when none is configured."
+                        }
+                      },
+                      "additionalProperties": false
+                    },
                     "specification": {
                       "type": "object",
                       "required": [

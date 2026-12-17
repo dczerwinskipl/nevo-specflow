@@ -4531,6 +4531,7 @@
       "commit": "Commit",
       "failed": "The repository could not be read.",
       "viewChanges": "View changes",
+      "openRepository": "Open repository",
       "uncommitted_few": "{{count}} uncommitted files",
       "uncommitted_many": "{{count}} uncommitted files",
       "byAgent_one": "{{count}} by the agent",
@@ -4829,8 +4830,10 @@
     },
     "panel": {
       "dedicatedWorktree": "Dedicated worktree",
+      "mainFolder": "Main folder",
       "currentBranch": "Current branch",
       "integrationBranch": "Integration branch",
+      "specificationBranch": "Specification branch",
       "integrationNotSet": "Not set",
       "branchStatus": "Branch status",
       "workingTree": "Working tree",

@@ -119,7 +119,8 @@ export function BranchUpdatePanel({
   /** This Specification's Sessions: the ones Resolve with agent may continue in. */
   readonly sessions: readonly ResolverSessionOption[];
   readonly onOpenSession: (sessionId: string) => void;
-  readonly onViewChanges: () => void;
+  /** Absent where the Changes page is not available (no repository projection). */
+  readonly onViewChanges?: (() => void) | undefined;
   readonly onOpenDocuments: () => void;
 }) {
   const { t, i18n } = useTranslation();

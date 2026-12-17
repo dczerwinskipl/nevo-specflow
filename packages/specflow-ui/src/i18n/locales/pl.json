@@ -4533,6 +4533,7 @@
       "commit": "Commit",
       "failed": "Nie udało się odczytać repozytorium.",
       "viewChanges": "Zobacz zmiany",
+      "openRepository": "Otwórz repozytorium",
       "byAgent_one": "{{count}} od agenta",
       "byAgent_few": "{{count}} od agenta",
       "byAgent_many": "{{count}} od agenta",
@@ -4829,8 +4830,10 @@
     },
     "panel": {
       "dedicatedWorktree": "Dedykowane worktree",
+      "mainFolder": "Folder główny",
       "currentBranch": "Bieżąca gałąź",
       "integrationBranch": "Gałąź integracyjna",
+      "specificationBranch": "Gałąź specyfikacji",
       "integrationNotSet": "Nie ustawiono",
       "branchStatus": "Stan gałęzi",
       "workingTree": "Drzewo robocze",

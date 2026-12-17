@@ -25,10 +25,15 @@ function BlockerLines({
         <InlineNote key={`${blocker.kind}-${String(index)}`} tone="attention">
           {blocker.kind === 'uncommitted-changes' ? (
             <>
-              {t('git.branchUpdate.blockerUncommitted', { count: blocker.paths?.length ?? 1 })}{' '}
-              <TextAction onClick={actions.onViewChanges}>
-                {t('git.branchUpdate.openChanges')}
-              </TextAction>
+              {t('git.branchUpdate.blockerUncommitted', { count: blocker.paths?.length ?? 1 })}
+              {actions.onViewChanges ? (
+                <>
+                  {' '}
+                  <TextAction onClick={actions.onViewChanges}>
+                    {t('git.branchUpdate.openChanges')}
+                  </TextAction>
+                </>
+              ) : null}
             </>
           ) : blocker.kind === 'agent-turn' ? (
             <>

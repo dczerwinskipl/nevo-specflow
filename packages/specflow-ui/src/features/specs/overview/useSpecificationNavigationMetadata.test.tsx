@@ -41,6 +41,7 @@ describe('Specification navigation source', () => {
         key: 'UI-1234',
         documentCount: data.documents.length,
         hasGit: false,
+        hasCheckout: false,
         stale: false,
       },
     });

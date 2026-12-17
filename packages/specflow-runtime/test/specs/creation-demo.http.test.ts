@@ -636,6 +636,7 @@ describe('demo document operation transport', () => {
           authoring: { available: true },
           acceptInitial: { available: true },
           rename: { available: false, reason: 'protected' },
+          retype: { available: false, reason: 'protected' },
           move: { available: false, reason: 'protected' },
           delete: { available: false, reason: 'protected' },
           classify: { available: false },

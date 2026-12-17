@@ -1,4 +1,4 @@
-﻿# Changes viewer cost â€” #430
+# Changes viewer cost â€” #430
 
 Measured on 2026-12-17 on Windows 11 (AMD Ryzen 7 7800X3D, 16 logical CPUs), headless
 Chromium 160 driven by Playwright. "Baseline" is a static Storybook built from `b72c6d2ae`;
@@ -70,10 +70,11 @@ State at the end of S2:
   scroll budget, and the scroll gets about 37 % further in the same 300 s.
 - Resizing after a long scroll stops growing with the distance scrolled: the longest task at
   the end drops from 767â€“991 ms to about 500 ms.
-- S3 does not reach the 200 ms target at 5 040 files. The remaining long task is the browser's
-  own style and layout of about 200 000 nodes for 5 040 headers and placeholders; it is the same
-  at the top and at the end. Only full virtualization of the list would remove it, and that is a
-  separate decision.
+- S3 misses the 200 ms target at 5 040 files: the longest task is about 0.5 s (431–519 ms
+  at the top, 482–505 ms at the end). It is the browser's own style and layout of about 200 000
+  nodes for 5 040 headers and placeholders, the same at the top and at the end. Only full
+  virtualization of the list would remove it. The owner accepted the miss for this extreme case
+  and decided against virtualization (2026-12-17); the target stays 200 ms.
 - S1 at 5 040 files is dominated by mounting 5 040 headers (about 10 s, long tasks under
   300 ms because the work runs in a transition). At 150 ms it waits for the patch batches.
 - S2 at 5 040 files spends its time mounting and highlighting each diff as it enters, plus a

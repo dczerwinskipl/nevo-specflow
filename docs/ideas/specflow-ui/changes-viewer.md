@@ -86,6 +86,11 @@ the commit read serves only attempt commits of the Specification.
   so the browser's find in page does not find its lines. Its file header stays in the list, so
   keyboard and screen-reader navigation to the following files is unchanged (owner decision,
   2026-12-17).
+- **Resizing very large commits.** With about 5 000 files, a width change (window resize, panel
+  drag) blocks the page for about half a second, against a 200 ms target. The cost is the
+  browser's layout of every file header; only full virtualization of the list would remove it.
+  The miss is accepted for such commits and the list is not virtualized (owner decision,
+  2026-12-17). Measurements: tools/benchmarks/changes-viewer/README.md.
 - **Patch cache lifetime.** A patch stays cached for five minutes after the viewer closes, not for
   the life of the page, which bounds the memory of large commits; reopening later reads it again.
 - **Size wording.** File sizes are formatted in decimal units, so the 256 KiB threshold and the

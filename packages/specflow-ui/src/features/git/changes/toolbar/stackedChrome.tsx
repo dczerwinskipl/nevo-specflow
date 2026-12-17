@@ -33,8 +33,9 @@ export function useChangesChrome(): ChangesChrome {
  * screen's layout (`DocumentStackHeader`, `DocumentCompactNavigation`), the pill beside Back and
  * the actions at the end; in the floating row each is one Glass group.
  *
- * Where the header shows the Secondary's root tabs instead (a Session: its Context tab and this
- * one), the workspace replaces the screen's header content with the tab strip; the pill and the
+ * Where the header shows the Secondary's root tabs instead (a desktop window narrowed to the
+ * stacked layout with Context and this tab open; a phone pushes the viewer and has no tab strip),
+ * the workspace replaces the screen's header content with the tab strip; the pill and the
  * actions are then the list's first row, right under the header, until the floating row takes
  * over.
  */

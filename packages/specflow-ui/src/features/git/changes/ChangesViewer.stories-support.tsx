@@ -15,6 +15,7 @@ import {
   useRegisterPinnedSecondaryTab,
   useSecondaryNavigation,
   useTheme,
+  useWorkspaceCapabilities,
 } from '@nevo/ui';
 import { TestServicesRouterContext } from '../../../../test-support/app/TestServicesRouterContext';
 import { ApiError } from '../../../api';
@@ -37,8 +38,9 @@ import type { ChangesIdentity } from './identity/identity';
 
 /*
  * The Changes viewer (#418) against an in-memory Runtime: the fixture commits as the Runtime's
- * manifests and patches, opened as a Session-like root tab of a real `AppWorkspace` (a stand-in
- * Primary, the pinned Context tab, the viewer's tab opened wide). The entry points in the real
+ * manifests and patches, opened in a real `AppWorkspace` as a Session opens it (a stand-in Primary;
+ * where it splits, the pinned Context tab and the viewer's tab opened wide; on a phone, pushed).
+ * The entry points in the real
  * hosts are in `features/tasks/execution/changes/ChangesEntryPoints.stories.tsx`.
  */
 
@@ -277,26 +279,38 @@ function ThemeOverride({ theme }: { readonly theme: 'dark' | 'light' | undefined
   return null;
 }
 
-/** The workspace around the viewer: a stand-in Primary, the pinned Context, the viewer's tab. */
+/**
+ * The workspace around the viewer: a stand-in Primary and the viewer, opened as a Session opens
+ * it (`ManagedSession`): where the workspace splits, a root tab beside the pinned Context; on a
+ * phone, pushed with `open` (no pinned tab, so no tab strip replaces the screen's header).
+ */
 function StoryWorkspace({ args }: { readonly args: ChangesStoryArgs }) {
   const navigation = useSecondaryNavigation();
+  const { supportsSplit, measured } = useWorkspaceCapabilities();
   const commit = commitFixture(args.sha);
   const identity = useMemo(
     () => (commit ? identityOf(commit) : { step: 'Implementation', attempt: 1 }),
     [commit],
   );
   const opened = useRef(false);
-  useRegisterPinnedSecondaryTab({ title: args.locale === 'pl' ? 'Kontekst' : 'Context' });
+  useRegisterPinnedSecondaryTab(
+    supportsSplit ? { title: args.locale === 'pl' ? 'Kontekst' : 'Context' } : null,
+  );
   useEffect(() => {
-    if (!opened.current) {
-      opened.current = true;
-      void navigation.openTab(changesStack, {
-        source: { kind: 'commit', specId: STORY_SPEC_ID, sha: args.sha },
-        identity,
-        onOpenCurrentVersion: () => undefined,
-      });
+    if (!measured || opened.current) {
+      return;
     }
-  }, [navigation, args.sha, identity]);
+
+    opened.current = true;
+    const params = {
+      source: { kind: 'commit', specId: STORY_SPEC_ID, sha: args.sha },
+      identity,
+      onOpenCurrentVersion: () => undefined,
+    } as const;
+    void (supportsSplit
+      ? navigation.openTab(changesStack, params)
+      : navigation.open(changesStack, params));
+  }, [navigation, measured, supportsSplit, args.sha, identity]);
 
   return (
     <AppWorkspace fit="available" split="dynamic">

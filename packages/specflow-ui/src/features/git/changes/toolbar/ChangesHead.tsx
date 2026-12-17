@@ -48,7 +48,8 @@ function ToolbarIconAction({
             icon={icon}
             aria-label={label}
             aria-pressed={pressed}
-            className="aria-pressed:bg-surface-selected aria-pressed:text-content-primary"
+            // Inside a floating Glass group the button is round, as Documents' Edit there is.
+            className="aria-pressed:bg-surface-selected aria-pressed:text-content-primary [.mobile-floating-navigation\_\_group_&]:rounded-full"
             disabled={disabled}
             onClick={onPress}
           />

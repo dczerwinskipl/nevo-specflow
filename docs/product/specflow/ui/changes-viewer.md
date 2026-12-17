@@ -107,8 +107,8 @@ screen's mobile header and floating navigation, with the same components and Gla
   identity follows under the header.
 - **After scrolling:** once the header has scrolled away, the floating navigation row takes its
   place at the top of the viewport: Back, the files pill and the actions, each in its own Glass
-  group. No space is reserved for it; the content scrolls under it, and the workspace surface
-  fades in behind the row so no text shows above or between its groups.
+  group. No space is reserved for it; the content scrolls under it and stays visible between the
+  groups.
 - **Under a tab strip:** every phone entry point pushes the viewer, so a phone never shows the
   Secondary's tab strip. A desktop window narrowed to the stacked layout while the Secondary holds
   two root tabs (Context and this one) does: the header shows the tabs, so the pill and the actions
@@ -152,8 +152,8 @@ into the floating navigation.
 - In a pane, the toolbar's **Jump to file** button: from 640 px with a fine pointer a popover
   anchored to the button, its list scrolling inside; below 640 px or with a coarse pointer a bottom
   sheet. On a phone, the **files pill** opens the bottom sheet.
-- The bottom sheet is titled "Changed files" ("Zmienione pliki") with "N files changed" and
-  `+N −M` under the title; rows at 44 px.
+- The bottom sheet is titled "Changed files" ("Zmienione pliki") with "6 files · +183 −8" ("6
+  plików · +183 −8") under the title; rows at 44 px.
 - **Find a file** when the commit has more than 8 files: a case-insensitive substring of the full
   path and of a rename's old path. It is focused on open with a fine pointer only. No match shows
   "No files match “{query}”" with **Clear search**. The counts never change with the search.

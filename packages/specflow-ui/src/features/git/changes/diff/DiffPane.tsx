@@ -36,10 +36,44 @@ export interface DiffPaneProps {
   readonly estimatedHeight: number;
 }
 
+/** The renderer's horizontal scroll container: one in unified mode, one per side in split. */
+const SCROLLER = '.diff-table-scroll-container';
+
+function updateFocusable(scroller: HTMLElement) {
+  if (scroller.scrollWidth > scroller.clientWidth) {
+    scroller.tabIndex = 0;
+  } else {
+    scroller.removeAttribute('tabindex');
+  }
+}
+
+/** The scroller each observed element decides: the scroller itself, or the table inside it. */
+const scrollerOf = new WeakMap<Element, HTMLElement>();
+let scrollerObserver: ResizeObserver | undefined;
+
+/** One observer for the scrollers of every diff. */
+function observeScrollers(): ResizeObserver {
+  scrollerObserver ??= new ResizeObserver((entries) => {
+    for (const entry of entries) {
+      const scroller = scrollerOf.get(entry.target);
+      if (scroller) {
+        updateFocusable(scroller);
+      }
+    }
+  });
+
+  return scrollerObserver;
+}
+
 /**
  * The renderer's own scroll containers become focusable while a line overflows them, so keyboard
  * users scroll a long line sideways with the arrow keys (they are what scrolls, not the pane's
  * root). A diff whose lines all fit is no tab stop.
+ *
+ * Each scroller and the table inside it are observed: a scroller overflows when its table grows
+ * (lines rendered, a diff laid out again after the browser skipped it) as well as when it shrinks,
+ * neither of which needs to change the pane's own size. The observer reports each once laid out,
+ * so the sizes are read after layout instead of forcing it while a list mounts many diffs.
  */
 function useFocusableScrollers(root: HTMLElement | null, rendered: unknown) {
   useEffect(() => {
@@ -47,28 +81,24 @@ function useFocusableScrollers(root: HTMLElement | null, rendered: unknown) {
       return undefined;
     }
 
-    const update = () => {
-      for (const scroller of root.querySelectorAll<HTMLElement>('.diff-table-scroll-container')) {
-        if (scroller.scrollWidth > scroller.clientWidth) {
-          scroller.tabIndex = 0;
-        } else {
-          scroller.removeAttribute('tabindex');
-        }
-      }
-    };
-
-    // The observer reports each scroller once laid out (and again on a resize), so the sizes are
-    // read after layout instead of forcing it while a list mounts many diffs.
+    const scrollers = [...root.querySelectorAll<HTMLElement>(SCROLLER)];
     if (typeof ResizeObserver === 'undefined') {
-      update();
+      scrollers.forEach(updateFocusable);
 
       return undefined;
     }
 
-    const observer = new ResizeObserver(update);
-    observer.observe(root);
+    const observed = scrollers.flatMap((scroller) => {
+      const table = scroller.firstElementChild;
+      const elements = table ? [scroller, table] : [scroller];
+      elements.forEach((element) => scrollerOf.set(element, scroller));
 
-    return () => observer.disconnect();
+      return elements;
+    });
+    const observer = observeScrollers();
+    observed.forEach((element) => observer.observe(element));
+
+    return () => observed.forEach((element) => observer.unobserve(element));
   }, [root, rendered]);
 }
 

@@ -53,13 +53,39 @@ const ownCharactersPatch = [
   '',
 ].join('\n');
 
+/**
+ * A ResizeObserver that reports nothing by itself and records what it observes. The diff keeps
+ * one observer for the scrollers of every diff, created by whichever test renders first: the
+ * record outlives a test.
+ */
+class RecordingObserver {
+  static readonly observing = new Map<Element, RecordingObserver>();
+
+  constructor(protected readonly callback: ResizeObserverCallback) {}
+
+  observe(element: Element) {
+    RecordingObserver.observing.set(element, this);
+  }
+
+  unobserve(element: Element) {
+    RecordingObserver.observing.delete(element);
+  }
+
+  disconnect = vi.fn();
+
+  /** Reports that `element` was laid out at a new size. */
+  report(element: Element) {
+    this.callback([{ target: element } as unknown as ResizeObserverEntry], this);
+  }
+}
+
 /** A ResizeObserver that reports the diff `width` px wide as soon as it observes it. */
 function reportWidth(width: number) {
   vi.stubGlobal(
     'ResizeObserver',
-    class {
-      constructor(private readonly callback: ResizeObserverCallback) {}
-      observe() {
+    class extends RecordingObserver {
+      override observe(element: Element) {
+        super.observe(element);
         this.callback(
           [
             {
@@ -69,8 +95,6 @@ function reportWidth(width: number) {
           this,
         );
       }
-      unobserve = vi.fn();
-      disconnect = vi.fn();
     },
   );
 }
@@ -78,6 +102,7 @@ function reportWidth(width: number) {
 beforeEach(() => {
   given.hunks = [];
   stubLayoutApis();
+  vi.stubGlobal('ResizeObserver', RecordingObserver);
   vi.stubGlobal('requestAnimationFrame', (callback: () => void) => setTimeout(callback, 0));
   vi.stubGlobal('cancelAnimationFrame', (handle: number) => clearTimeout(handle));
   // jsdom has no canvas; the renderer measures its line numbers on one, the diff its characters.
@@ -156,6 +181,25 @@ describe('DiffPane', () => {
       item.style.getPropertyValue('--nevo-diff-hang'),
     );
     expect(hangs).toEqual(['2', '6', '6']);
+  });
+
+  it('makes a scroller focusable when its table outgrows it, the pane keeping its size', () => {
+    const region = renderDiff(false);
+    const scroller = region.querySelector<HTMLElement>('.diff-table-scroll-container')!;
+    const table = scroller.firstElementChild!;
+    const observer = RecordingObserver.observing.get(table);
+    expect(observer).toBeDefined();
+    expect(scroller.hasAttribute('tabindex')).toBe(false);
+
+    // Lines rendered, or the diff laid out again: only the table inside the scroller grows.
+    Object.defineProperty(scroller, 'scrollWidth', { configurable: true, value: 900 });
+    Object.defineProperty(scroller, 'clientWidth', { configurable: true, value: 400 });
+    observer?.report(table);
+    expect(scroller.tabIndex).toBe(0);
+
+    Object.defineProperty(scroller, 'scrollWidth', { configurable: true, value: 400 });
+    observer?.report(scroller);
+    expect(scroller.hasAttribute('tabindex')).toBe(false);
   });
 
   it('breaks long names on the rendered lines only: the renderer gets the patch as read', async () => {

@@ -3,5 +3,6 @@ export {
   useChangesEntryPreview,
   type ChangesEntryPreview,
   type CommitEntryPlacement,
+  type HandoffRecordInput,
   type OpenSecondaryStack,
 } from './changesEntryPreview';

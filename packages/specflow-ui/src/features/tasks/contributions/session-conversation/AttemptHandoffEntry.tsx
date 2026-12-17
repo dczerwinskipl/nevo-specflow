@@ -72,7 +72,7 @@ export function AttemptHandoffEntry({
   const viewer = useViewer();
   const { sessionId, specId, collection, canManage } = context;
   const titles = useAgentTitles(specId);
-  const { commitAction } = useChangesEntryPreview();
+  const { commitAction, handoffRecord } = useChangesEntryPreview();
   const { taskId } = attempt;
   const subject: WorkflowSubjectRef = taskId === undefined ? { specId } : { specId, taskId };
   // The subject's history (shared with the result's commit line): the facts of the record.
@@ -86,6 +86,19 @@ export function AttemptHandoffEntry({
   // Nothing until the history answered: a record never says less first and more later.
   if (enabled && history.isPending) {
     return null;
+  }
+
+  // #418's redesigned record while it is a presentation mock: no application provides it.
+  if (handoffRecord) {
+    return handoffRecord({
+      sessionId,
+      specId,
+      taskId,
+      collection,
+      attempt,
+      latest,
+      history: history.data,
+    });
   }
 
   const items = history.data?.items ?? [];

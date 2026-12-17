@@ -1,80 +1,62 @@
 /*
- * PRESENTATION MOCK ONLY (design validation for docs/ideas/specflow-ui/changes-viewer.md, #418).
- * The shared Changes viewer composed from existing parts: the Documents tree rows built by the
- * commit dialog's `commitTree`, TreeSearchBar/TreeSearchEmpty, SegmentedControl, CopyableIdentifier,
- * EmptyState/InlineNote/Skeleton, and `@git-diff-view` restyled to CodeView. Static fixtures, a fake
- * source; not production code.
+ * PRESENTATION MOCK ONLY (design validation for docs/ideas/specflow-ui/changes-viewer.md, #418,
+ * round 2). The shared Changes viewer: a one-line-per-fact identity, one sticky toolbar, and a
+ * scrolling list of collapsible file diffs with sticky headers, then the SpecFlow records group on
+ * the grouped-list header band; Jump to file in a popover or a bottom sheet. Composed from existing
+ * parts (Button, IconButton, Popover, Drawer, OverflowMenu, TreeSearchBar/TreeSearchEmpty,
+ * OperationalGroupHeader, CopyableIdentifier, EmptyState/InlineNote/Skeleton) and
+ * `@git-diff-view` restyled to the contract's renderer. Static fixtures, a fake source with
+ * progressive loading; not production code.
  */
+import './changesViewer.css';
 import {
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent,
   type ReactNode,
+  type RefObject,
 } from 'react';
-import {
-  ChevronLeft,
-  Copy,
-  ExternalLink,
-  FileCode2,
-  FileCog,
-  PanelLeftClose,
-  PanelLeftOpen,
-  WrapText,
-} from 'lucide-react';
+import { ChevronsDownUp, ChevronsUpDown, Columns2, Copy as CopyIcon } from 'lucide-react';
 import {
   AppContent,
   Button,
+  Drawer,
+  DrawerBody,
+  DrawerContent,
+  DrawerDescription,
+  DrawerHeader,
+  DrawerTitle,
   EmptyState,
   Icon,
   IconButton,
   InlineNote,
-  SegmentedControl,
-  SegmentedControlItem,
+  MenuItem,
+  MenuNote,
+  MenuSeparator,
+  OverflowMenu,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
   Skeleton,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
   Typography,
   cn,
   defineSecondaryStack,
-  treeHintClassName,
-  useSecondaryDetailHeaderHosted,
   useSecondaryNavigation,
-  useSecondaryStack,
+  useWorkspaceCapabilities,
   type SecondaryScreenProps,
 } from '@nevo/ui';
 import type { CheckoutFile } from '@nevo/specflow-contracts/documents';
-import { translateNow } from '../../i18n/message';
-import { DisclosureToggle } from '../../shared/actions';
 import { CopyableIdentifier } from '../../shared/clipboard/CopyableIdentifier';
-import {
-  TreeDocumentRow,
-  TreeFolderRow,
-  TreeLevel,
-  TreePane,
-  TreeSearchBar,
-  TreeSearchEmpty,
-  TreeSearchField,
-  treePaneBlockClassName,
-  treePaneTextClassName,
-  useRovingTree,
-  type TreeKeyRow,
-} from '../../shared/document-tree';
+import { TreeSearchBar, TreeSearchEmpty, TreeSearchField } from '../../shared/document-tree';
+import { OperationalGroupHeader } from '../../shared/operational-list';
 import { productIcons } from '../../shared/product-icons';
-import {
-  buildCommitTree,
-  fileKey,
-  folderKey,
-  folderPaths,
-  visibleRows,
-  type CommitFolder,
-} from '../../features/git/commit/commitTree';
+import { buildCommitTree, type CommitFolder } from '../../features/git/commit/commitTree';
 import { createWorkspaceFileStack } from '../../features/sessions/managed/workspaceFiles/WorkspaceFileStack';
 import type { ManagedSessionsApi } from '../../features/sessions/managed/api';
 import { DiffPane } from './DiffPane.stories-support';
-import { useTreeFit, type FitRow } from './treeFit.stories-support';
 import {
   patchOf,
   type ChangeStatus,
@@ -87,28 +69,27 @@ import {
   useCopy,
   useManifest,
   usePatch,
+  usePatchLoader,
   useViewerStore,
+  type PatchLoader,
+  type PatchPriority,
   type TabState,
   type ViewerStore,
 } from './viewerState.stories-support';
 
 type Copy = ReturnType<typeof useCopy>;
 
-/** Where the viewer was opened from: decides "Open current version" and the subject line. */
-/** `activity`: Activity history, which does not name the Task (the identity line does). */
+/** Where the viewer was opened from: decides "Open current version" and the Task line. */
 export type ChangesHost = 'session' | 'history' | 'now' | 'activity';
 
 export interface ChangesRoot {
   readonly sha: string;
   readonly host: ChangesHost;
-  /** The attempt's title as the entry point has it ("Implementation · attempt 2"), shown while
-   * the manifest loads or when the commit cannot be read. */
+  /** The attempt as the entry point names it ("Implementation · attempt 2"). */
   readonly title: string;
-}
-
-interface ChangesPages {
-  changes: Record<never, never>;
-  'changes-file': { path: string };
+  /** The step and attempt: the tab's label ("Changes · Implementation 2"). */
+  readonly step: string;
+  readonly attempt: number;
 }
 
 interface ChangesData extends ChangesRoot {
@@ -120,26 +101,32 @@ interface ChangesData extends ChangesRoot {
  * ---------------------------------------------------------------------------------------------- */
 
 const LARGE_LINES = 2000;
+const INITIAL_FILES = 50;
+const INITIAL_LINES = 3000;
+/** Viewer widths of contract §4.2. */
+const SPLIT_MIN = 1100;
+const WIDE_HEADER = 640;
+const TOOLBAR_HEIGHT = 44;
+const LINE_HEIGHT = 20;
+
 const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1);
-/**
- * A name that wraps: break opportunities after `.`, `-` and `_` and between the words of a
- * camelCase name (anywhere as a last resort).
- */
-const breakable = (name: string) =>
-  name.replace(/([._-])/g, '$1\u200b').replace(/([a-z])([A-Z])/g, '$1\u200b$2');
 const folderOf = (path: string) =>
   path.includes('/') ? path.slice(0, path.lastIndexOf('/') + 1) : '';
+const isRecord = (file: ChangedFile) => file.kind === 'specflow-record';
 const isLarge = (file: ChangedFile) =>
   file.special === 'large' || file.additions + file.deletions > LARGE_LINES;
+/** Files that show one line in place of a diff and are never fetched (§8, §9.2). */
+const lineOnly = (file: ChangedFile) =>
+  ['binary', 'rename-only', 'mode-only', 'submodule', 'symlink'].includes(file.special ?? '');
 
-/** The commit dialog's status tones (CommitFileTree), plus copied and type change. */
+/** The status tones of contract §5.1. */
 const STATUS_TONE: Record<ChangeStatus, string> = {
   A: 'text-status-success',
   M: 'text-status-attention',
   D: 'text-status-danger',
   R: 'text-status-info',
   C: 'text-status-info',
-  T: 'text-status-attention',
+  T: 'text-content-secondary',
 };
 
 function statusName(copy: Copy, status: ChangeStatus): string {
@@ -166,21 +153,24 @@ function countsWords(copy: Copy, additions: number, deletions: number): string {
   );
 }
 
-function filesWord(copy: Copy, count: number): string {
-  if (copy('en', 'pl') === 'en') {
-    return `${count} ${count === 1 ? 'file' : 'files'}`;
-  }
-
+function plural(count: number, one: string, few: string, many: string) {
   const tens = count % 100;
   const ones = count % 10;
-  const few = ones >= 2 && ones <= 4 && (tens < 12 || tens > 14);
 
-  return `${count} ${count === 1 ? 'plik' : few ? 'pliki' : 'plików'}`;
+  return count === 1 ? one : ones >= 2 && ones <= 4 && (tens < 12 || tens > 14) ? few : many;
 }
 
-/** The tab's (and pushed root's) title: "Changes · 37ca67b". */
-export function changesTitle(sha: string): string {
-  return `${copyNow('Changes', 'Zmiany')} · ${sha.slice(0, 7)}`;
+/** "5 files changed" / "Zmieniono 5 plików". */
+function filesChanged(copy: Copy, count: number): string {
+  return copy(
+    `${count} ${count === 1 ? 'file' : 'files'} changed`,
+    `Zmieniono ${count} ${plural(count, 'plik', 'pliki', 'plików')}`,
+  );
+}
+
+/** The tab's label: "Changes · Implementation 2" (no sha, D7). */
+export function changesTabLabel(step: string, attempt: number): string {
+  return `${copyNow('Changes', 'Zmiany')} · ${step} ${attempt}`;
 }
 
 /** "+6 −3": the counts in their tones, the words as the accessible name. */
@@ -197,7 +187,10 @@ function Counts({
 
   return (
     <span
-      className={cn('inline-flex shrink-0 items-baseline gap-1 font-mono tabular-nums', className)}
+      className={cn(
+        'inline-flex shrink-0 items-baseline gap-1.5 font-mono tabular-nums',
+        className,
+      )}
       role="img"
       aria-label={countsWords(copy, additions, deletions)}
     >
@@ -212,7 +205,7 @@ function StatusLetter({ status }: { readonly status: ChangeStatus }) {
 
   return (
     <span
-      className={cn('w-3 shrink-0 text-center font-medium', STATUS_TONE[status])}
+      className={cn('w-[1ch] shrink-0 text-center font-mono font-medium', STATUS_TONE[status])}
       title={statusName(copy, status)}
       aria-label={statusName(copy, status)}
       role="img"
@@ -222,467 +215,8 @@ function StatusLetter({ status }: { readonly status: ChangeStatus }) {
   );
 }
 
-/* ------------------------------------------------------------------------------------------------
- * The tree: records apart, visible order, default expansion.
- * ---------------------------------------------------------------------------------------------- */
-
-interface TreeModel {
-  readonly code: readonly ChangedFile[];
-  readonly records: readonly ChangedFile[];
-  /** Every file in reading order (folders first), records last while their group is open. */
-  readonly order: readonly ChangedFile[];
-}
-
-const asCheckout = (files: readonly ChangedFile[]) => files as unknown as readonly CheckoutFile[];
-const fromCheckout = (file: CheckoutFile) => file as unknown as ChangedFile;
-
-function treeOrder(folder: CommitFolder): readonly ChangedFile[] {
-  return [...folder.folders.flatMap(treeOrder), ...folder.files.map(fromCheckout)];
-}
-
-function treeModel(commit: CommitFixture, recordsOpen: boolean): TreeModel {
-  const code = commit.files.filter((file) => file.kind !== 'specflow-record');
-  const records = commit.files.filter((file) => file.kind === 'specflow-record');
-
-  return {
-    code,
-    records,
-    order: [
-      ...treeOrder(buildCommitTree(asCheckout(code))),
-      ...(recordsOpen ? treeOrder(buildCommitTree(asCheckout(records))) : []),
-    ],
-  };
-}
-
-/** The selection on open: the first file of the tree, else the first record (its group opens). */
-function defaultSelection(commit: CommitFixture): string | undefined {
-  const code = commit.files.filter((file) => file.kind !== 'specflow-record');
-  const first = treeOrder(buildCommitTree(asCheckout(code)))[0];
-
-  return (
-    first?.path ??
-    treeOrder(
-      buildCommitTree(asCheckout(commit.files.filter((f) => f.kind === 'specflow-record'))),
-    )[0]?.path
-  );
-}
-
-/** The tab's state with its defaults resolved against the commit. */
-function resolvedTab(commit: CommitFixture, tab: TabState) {
-  const onlyRecords =
-    commit.files.length > 0 && commit.files.every((f) => f.kind === 'specflow-record');
-  const selected = tab.selected ?? defaultSelection(commit);
-  const selectedRecord =
-    commit.files.find((file) => file.path === selected)?.kind === 'specflow-record';
-  const recordsOpen = tab.recordsOpen ?? (onlyRecords || selectedRecord);
-  const model = treeModel(commit, recordsOpen);
-  const ancestors = (path: string | undefined) => {
-    const parts = path ? path.split('/').slice(0, -1) : [];
-
-    return parts.map((_, index) => parts.slice(0, index + 1).join('/'));
-  };
-
-  const allOpen = (files: readonly ChangedFile[]) =>
-    new Set(folderPaths(buildCommitTree(asCheckout(files))));
-  const expanded =
-    tab.expanded ?? (model.code.length <= 50 ? allOpen(model.code) : new Set(ancestors(selected)));
-  const recordsExpanded = tab.recordsExpanded ?? allOpen(model.records);
-
-  return { selected, recordsOpen, model, expanded, recordsExpanded, onlyRecords };
-}
-
-/** Chains of single folders are one row: a path is open when every collapsed chain prefix is. */
-function chainOpen(expanded: ReadonlySet<string>, folder: CommitFolder) {
-  return (
-    expanded.has(folder.path) || [...expanded].some((path) => path.startsWith(`${folder.path}/`))
-  );
-}
-
-function ChangesTree({
-  commit,
-  tab,
-  store,
-  onSelect,
-}: {
-  readonly commit: CommitFixture;
-  readonly tab: TabState;
-  readonly store: ViewerStore;
-  readonly onSelect: (path: string) => void;
-}) {
-  const copy = useCopy();
-  const { selected, recordsOpen, model, expanded, recordsExpanded } = resolvedTab(commit, tab);
-  const filter = tab.filter.trim().toLowerCase();
-  const matches = (file: ChangedFile) =>
-    !filter ||
-    file.path.toLowerCase().includes(filter) ||
-    (file.previousPath?.toLowerCase().includes(filter) ?? false);
-  const codeShown = model.code.filter(matches);
-  const recordsShown = model.records.filter(matches);
-  const fullCodeTree = buildCommitTree(asCheckout(codeShown));
-  // The folder every changed file sits in ("examples/ExampleApp/") is named once above the tree,
-  // not as its first level: one indent less for every row.
-  const hoisted =
-    fullCodeTree.files.length === 0 && fullCodeTree.folders.length === 1
-      ? fullCodeTree.folders[0]!
-      : undefined;
-  const codeTree = hoisted ?? fullCodeTree;
-  const recordsTree = buildCommitTree(asCheckout(recordsShown));
-  // A filter opens every folder with matches, and the records group while it holds matches.
-  const codeOpen = filter ? new Set(folderPaths(fullCodeTree)) : expanded;
-  const recordsGroupOpen = filter ? recordsShown.length > 0 : recordsOpen;
-  const recordsFoldersOpen = filter ? new Set(folderPaths(recordsTree)) : recordsExpanded;
-
-  const rows: readonly TreeKeyRow[] = [
-    ...visibleRows(codeTree, new Set([...codeOpen].flatMap((p) => [p]))),
-    ...(recordsGroupOpen
-      ? visibleRows(recordsTree, recordsFoldersOpen).map((row) => ({
-          ...row,
-          key: `r:${row.key}`,
-          ...(row.kind === 'folder' ? { id: `r:${row.id}` } : {}),
-          ...(row.parentKey ? { parentKey: `r:${row.parentKey}` } : {}),
-        }))
-      : []),
-  ];
-  const toggleCode = (path: string) =>
-    store.updateTab(commit.sha, (current) => {
-      const next = new Set(resolvedTab(commit, current).expanded);
-      if (next.has(path)) {
-        next.delete(path);
-      } else {
-        next.add(path);
-      }
-
-      return { ...current, expanded: next };
-    });
-  const toggleRecords = (path: string) =>
-    store.updateTab(commit.sha, (current) => {
-      const next = new Set(resolvedTab(commit, current).recordsExpanded);
-      if (next.has(path)) {
-        next.delete(path);
-      } else {
-        next.add(path);
-      }
-
-      return { ...current, recordsExpanded: next };
-    });
-  const { onKeyDown, rowFocus } = useRovingTree({
-    rows,
-    expanded: new Set([
-      ...[...codeOpen].map((path) => path),
-      ...[...recordsFoldersOpen].map((path) => `r:${path}`),
-    ]),
-    ...(selected
-      ? {
-          preferredKey:
-            commit.files.find((f) => f.path === selected)?.kind === 'specflow-record'
-              ? `r:${fileKey(selected)}`
-              : fileKey(selected),
-        }
-      : {}),
-    onToggle: (id) => (id.startsWith('r:') ? toggleRecords(id.slice(2)) : toggleCode(id)),
-  });
-
-  const treeRef = useRef<HTMLDivElement | null>(null);
-  const fitRows = (folder: CommitFolder, prefix: '' | 'r:'): FitRow[] => [
-    ...folder.folders.flatMap((child) => [
-      {
-        key: `${prefix}${folderKey(child.path)}`,
-        kind: 'folder' as const,
-        label: child.name,
-        path: child.path,
-      },
-      ...fitRows(child, prefix),
-    ]),
-    ...folder.files.map((checkout) => {
-      const file = fromCheckout(checkout);
-
-      return {
-        key: `${prefix}${fileKey(file.path)}`,
-        kind: 'file' as const,
-        label: nameOf(file.path),
-        counts: file.additions + file.deletions > 0,
-      };
-    }),
-  ];
-  const fit = useTreeFit(treeRef, [...fitRows(codeTree, ''), ...fitRows(recordsTree, 'r:')]);
-
-  const level = (
-    folder: CommitFolder,
-    open: ReadonlySet<string>,
-    prefix: '' | 'r:',
-    toggle: (path: string) => void,
-    top: boolean,
-  ): ReactNode => (
-    <TreeLevel top={top} flat={top && folder.folders.length === 0}>
-      {folder.folders.map((child) => {
-        const isOpen = chainOpen(open, child) || open.has(child.path);
-
-        return (
-          <TreeFolderRow
-            key={child.path}
-            name={fit.labels.get(`${prefix}${folderKey(child.path)}`) ?? child.name}
-            expanded={isOpen}
-            onToggle={() => toggle(child.path)}
-            focus={rowFocus(`${prefix}${folderKey(child.path)}`)}
-          >
-            {isOpen ? level(child, open, prefix, toggle, false) : null}
-          </TreeFolderRow>
-        );
-      })}
-      {folder.files.map((checkout) => {
-        const file = fromCheckout(checkout);
-        const bare = fit.bare.has(`${prefix}${fileKey(file.path)}`);
-        const wraps = fit.wrapped.has(`${prefix}${fileKey(file.path)}`);
-        const movedLead = file.previousPath
-          ? file.status === 'C'
-            ? copy('Copied from', 'Skopiowany z')
-            : copy('Renamed from', 'Poprzednio:')
-          : undefined;
-        const moved = movedLead ? `${movedLead} ${file.previousPath}` : undefined;
-
-        return [
-          <TreeDocumentRow
-            key={file.path}
-            name={wraps ? breakable(nameOf(file.path)) : nameOf(file.path)}
-            wrap={wraps}
-            glyph={
-              file.kind === 'document'
-                ? productIcons.document.item
-                : file.kind === 'specflow-record'
-                  ? FileCog
-                  : FileCode2
-            }
-            current={file.path === selected}
-            details={[file.path]}
-            spokenDetail={`, ${statusName(copy, file.status)}, ${countsWords(copy, file.additions, file.deletions)}`}
-            onOpen={() => onSelect(file.path)}
-            focus={rowFocus(`${prefix}${fileKey(file.path)}`)}
-            focusKey={`changes:${file.path}`}
-            // DS gap (component map): the tree row has no trailing slot for a change summary, so
-            // the mock puts it in the row's sibling slot, beside the row button.
-            menu={
-              <span
-                aria-hidden="true"
-                className="-ms-1 flex shrink-0 items-center gap-2 self-stretch ps-1 pe-2 text-body-sm"
-                data-change-summary=""
-              >
-                {!bare && file.additions + file.deletions > 0 ? (
-                  <span data-tree-counts="" className="inline-flex">
-                    <Counts additions={file.additions} deletions={file.deletions} />
-                  </span>
-                ) : null}
-                <StatusLetter status={file.status} />
-              </span>
-            }
-          />,
-          moved ? (
-            <li
-              key={`${file.path}:moved`}
-              aria-hidden="true"
-              className={cn(treeHintClassName, 'ml-tree-leaf-offset')}
-              title={moved}
-            >
-              {movedLead} <FolderPath path={file.previousPath ?? ''} />
-            </li>
-          ) : null,
-        ];
-      })}
-    </TreeLevel>
-  );
-
-  const nothing = codeShown.length === 0 && recordsShown.length === 0;
-
-  return (
-    <TreePane
-      direction="both"
-      header={
-        <TreeSearchBar>
-          <TreeSearchField
-            className="flex-1"
-            label={copy('Filter files', 'Filtruj pliki')}
-            value={tab.filter}
-            onChange={(value) =>
-              store.updateTab(commit.sha, (current) => ({ ...current, filter: value }))
-            }
-            onClear={() => store.updateTab(commit.sha, (current) => ({ ...current, filter: '' }))}
-          />
-        </TreeSearchBar>
-      }
-    >
-      {filter && nothing ? (
-        <TreeSearchEmpty
-          title={copy(`No files match “${tab.filter}”`, `Żaden plik nie pasuje do „${tab.filter}”`)}
-          description={copy('The filter searches file paths.', 'Filtr przeszukuje ścieżki plików.')}
-          clearLabel={copy('Clear filter', 'Wyczyść filtr')}
-          onClear={() => store.updateTab(commit.sha, (current) => ({ ...current, filter: '' }))}
-        />
-      ) : null}
-      {hoisted && codeShown.length > 0 ? (
-        <p
-          className={cn(treeHintClassName, treePaneTextClassName, 'truncate pt-2 font-mono')}
-          title={`${hoisted.path}/`}
-          data-changes-tree-root=""
-        >
-          {hoisted.name}/
-        </p>
-      ) : null}
-      <div
-        ref={treeRef}
-        className={cn(
-          treePaneBlockClassName,
-          'empty:hidden',
-          // The selected row is highlighted across its change summary too, as the commit dialog's
-          // tree highlights its whole row (DS gap: the tree row has no trailing slot).
-          '[&_button[aria-current=true]]:rounded-e-none',
-          '[&_button[aria-current=true]~[data-change-summary]]:rounded-e-control',
-          '[&_button[aria-current=true]~[data-change-summary]]:bg-surface-selected',
-        )}
-        role="tree"
-        aria-label={copy('Changed files', 'Zmienione pliki')}
-        onKeyDown={onKeyDown}
-      >
-        {codeShown.length > 0 ? level(codeTree, codeOpen, '', toggleCode, true) : null}
-        {recordsShown.length > 0 ? (
-          <div className={cn('grid gap-1', codeShown.length > 0 && 'mt-2')}>
-            <DisclosureToggle
-              expanded={recordsGroupOpen}
-              className="ms-2"
-              onClick={() =>
-                store.updateTab(commit.sha, (current) => ({
-                  ...current,
-                  recordsOpen: !resolvedTab(commit, current).recordsOpen,
-                }))
-              }
-            >
-              {copy(
-                `SpecFlow records (${model.records.length})`,
-                `Rekordy SpecFlow (${model.records.length})`,
-              )}
-            </DisclosureToggle>
-            {recordsGroupOpen
-              ? level(recordsTree, recordsFoldersOpen, 'r:', toggleRecords, true)
-              : null}
-          </div>
-        ) : null}
-      </div>
-    </TreePane>
-  );
-}
-
-/* ------------------------------------------------------------------------------------------------
- * Identity, file header, diff area.
- * ---------------------------------------------------------------------------------------------- */
-
-function Identity({
-  root,
-  commit,
-  loading,
-  controls,
-}: {
-  readonly root: ChangesRoot;
-  readonly commit: CommitFixture | undefined;
-  /** The manifest read is still running: only the facts it brings wait. */
-  readonly loading: boolean;
-  readonly controls?: ReactNode;
-}) {
-  const copy = useCopy();
-  const additions = commit?.files.reduce((sum, file) => sum + file.additions, 0) ?? 0;
-  const deletions = commit?.files.reduce((sum, file) => sum + file.deletions, 0) ?? 0;
-  const title = commit
-    ? `${commit.stepTitle} · ${copy('attempt', 'próba')} ${commit.attempt}`
-    : root.title;
-  const facts: { key: string; node: ReactNode; className?: string }[] = commit
-    ? [
-        { key: 'files', node: filesWord(copy, commit.files.length) },
-        ...(commit.files.length > 0
-          ? [{ key: 'counts', node: <Counts additions={additions} deletions={deletions} /> }]
-          : []),
-        // The Task only where the host does not name it already (Activity history).
-        ...(root.host === 'activity' && commit.taskTitle
-          ? [{ key: 'task', node: `${copy('Task', 'Zadanie')}: ${commit.taskTitle}` }]
-          : []),
-        ...(commit.workInProgress
-          ? [
-              {
-                key: 'wip',
-                className: 'text-status-attention',
-                node: (
-                  <>
-                    <Icon name="triangle-alert" size="sm" aria-hidden="true" />
-                    {copy('Work in progress, not verified', 'Praca w toku, niezweryfikowana')}
-                  </>
-                ),
-              },
-            ]
-          : []),
-      ]
-    : [];
-
-  return (
-    <div className="grid min-w-0 gap-1" data-changes-identity="">
-      <Typography
-        as="h2"
-        variant="title-sm"
-        className="flex min-w-0 items-start gap-2 text-content-primary [overflow-wrap:anywhere]"
-      >
-        <span className="flex h-[1lh] shrink-0 items-center text-content-secondary">
-          <Icon name={productIcons.commit} size="sm" aria-hidden="true" />
-        </span>
-        <span className="min-w-0">{title}</span>
-      </Typography>
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-body-sm text-content-muted">
-          <MetaFact last={facts.length === 0 && !loading}>
-            <CopyableIdentifier
-              value={commit?.sha ?? root.sha}
-              displayValue={root.sha.slice(0, 7)}
-              copyLabel={copy('Copy commit id', 'Kopiuj identyfikator commita')}
-              copiedLabel={copy('Commit id copied', 'Skopiowano identyfikator commita')}
-              failedLabel={copy('Could not copy', 'Nie udało się skopiować')}
-            />
-          </MetaFact>
-          {loading ? <Skeleton className="h-3 w-40" /> : null}
-          {facts.map((fact, index) => (
-            <MetaFact key={fact.key} last={index === facts.length - 1} className={fact.className}>
-              {fact.node}
-            </MetaFact>
-          ))}
-        </div>
-        {controls}
-      </div>
-    </div>
-  );
-}
-
-/**
- * One fact of the identity's metadata line with the separator AFTER it, held to the fact by a
- * non-breaking space: a wrapped line never starts with "·" (it can only end a line).
- */
-function MetaFact({
-  children,
-  last,
-  className,
-}: {
-  readonly children: ReactNode;
-  readonly last: boolean;
-  readonly className?: string | undefined;
-}) {
-  return (
-    <span
-      className={cn('inline-flex min-w-0 items-center gap-1 [overflow-wrap:anywhere]', className)}
-    >
-      {children}
-      {last ? null : (
-        <span aria-hidden="true" className="text-content-muted">
-          {'\u00a0·'}
-        </span>
-      )}
-    </span>
-  );
-}
-
-/** Folder path, wrapping only at `/`, never truncated. */
-function FolderPath({ path }: { readonly path: string }) {
+/** A path wrapping only at `/` (the ⋯ menu's full path, a rename's note). */
+function SlashPath({ path }: { readonly path: string }) {
   const parts = path.split('/');
 
   return (
@@ -701,113 +235,664 @@ function FolderPath({ path }: { readonly path: string }) {
   );
 }
 
-function FileHeader({
-  commit,
-  file,
-  order,
-  host,
-  onStep,
-}: {
-  readonly commit: CommitFixture;
-  readonly file: ChangedFile;
-  readonly order: readonly ChangedFile[];
-  readonly host: ChangesHost;
-  readonly onStep: (path: string) => void;
-}) {
+/* ------------------------------------------------------------------------------------------------
+ * The list's order and initial expansion (§4.1, §5.3).
+ * ---------------------------------------------------------------------------------------------- */
+
+const asCheckout = (files: readonly ChangedFile[]) => files as unknown as readonly CheckoutFile[];
+
+function treeOrder(folder: CommitFolder): readonly ChangedFile[] {
+  return [
+    ...folder.folders.flatMap(treeOrder),
+    ...folder.files.map((file) => file as unknown as ChangedFile),
+  ];
+}
+
+interface ListModel {
+  /** Every non-record file, in tree order: one card each. */
+  readonly code: readonly ChangedFile[];
+  /** The SpecFlow records, in tree order: the group's cards. */
+  readonly records: readonly ChangedFile[];
+  readonly onlyRecords: boolean;
+}
+
+function listModel(commit: CommitFixture): ListModel {
+  const code = treeOrder(buildCommitTree(asCheckout(commit.files.filter((f) => !isRecord(f)))));
+  const records = treeOrder(buildCommitTree(asCheckout(commit.files.filter(isRecord))));
+
+  return { code, records, onlyRecords: code.length === 0 && records.length > 0 };
+}
+
+/** At most 50 files and 3 000 lines: every card expanded; above either, only the first. */
+function initialExpanded(model: ListModel): ReadonlySet<string> {
+  // A large file shows Load diff, not its lines: it does not count toward the cap (§5.3, §9).
+  const lines = model.code
+    .filter((file) => !isLarge(file))
+    .reduce((sum, file) => sum + file.additions + file.deletions, 0);
+  if (model.code.length <= INITIAL_FILES && lines <= INITIAL_LINES) {
+    return new Set(model.code.map((file) => file.path));
+  }
+
+  return new Set(model.code.slice(0, 1).map((file) => file.path));
+}
+
+function resolved(commit: CommitFixture, tab: TabState) {
+  const model = listModel(commit);
+
+  return {
+    model,
+    expanded: tab.expanded ?? initialExpanded(model),
+    recordsOpen: tab.recordsOpen ?? model.onlyRecords,
+  };
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Fitting a path on one line: the folder shortened in its middle first, then the name (§5.1).
+ * ---------------------------------------------------------------------------------------------- */
+
+let canvas: HTMLCanvasElement | undefined;
+
+function textWidth(text: string, element: HTMLElement | null): number {
+  if (!element) {
+    return text.length * 8;
+  }
+
+  canvas ??= document.createElement('canvas');
+  const context = canvas.getContext('2d');
+  if (!context) {
+    return text.length * 8;
+  }
+
+  const style = getComputedStyle(element);
+  context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+
+  return context.measureText(text).width;
+}
+
+/** "examples/…/NEvo.ExampleApp.ServiceA.Api/": the first segment, "…" and the longest tail. */
+export function shortenFolder(folder: string, fits: (text: string) => boolean): string {
+  if (!folder || fits(folder)) {
+    return folder;
+  }
+
+  const segments = folder.replace(/\/$/, '').split('/');
+  for (let keep = segments.length - 2; keep >= 1; keep -= 1) {
+    const candidate = `${segments[0]}/…/${segments.slice(segments.length - keep).join('/')}/`;
+    if (fits(candidate)) {
+      return candidate;
+    }
+  }
+
+  // The last folder tells two same-named files apart: keep as much of its end as fits.
+  const last = segments[segments.length - 1] ?? '';
+  const head = segments.length > 1 ? `${segments[0]}/` : '';
+  for (const lead of head ? [head, ''] : ['']) {
+    for (let keep = last.length - 1; keep >= 4; keep -= 1) {
+      const candidate = `${lead}…${last.slice(last.length - keep)}/`;
+      if (fits(candidate)) {
+        return candidate;
+      }
+    }
+  }
+
+  return segments.length > 1 && fits(`${segments[0]}/…/`) ? `${segments[0]}/…/` : '…/';
+}
+
+/** "MessagingPip…Configuration.cs": the name shortened in its middle, its extension kept. */
+export function shortenName(name: string, fits: (text: string) => boolean): string {
+  if (fits(name)) {
+    return name;
+  }
+
+  const dot = name.lastIndexOf('.');
+  const extension = dot > 0 ? name.slice(dot) : '';
+  const stem = name.slice(0, name.length - extension.length);
+  for (let keep = stem.length - 1; keep >= 2; keep -= 1) {
+    const head = Math.ceil(keep / 2);
+    const candidate = `${stem.slice(0, head)}…${stem.slice(stem.length - (keep - head))}${extension}`;
+    if (fits(candidate)) {
+      return candidate;
+    }
+  }
+
+  return `${stem.slice(0, 1)}…${extension}`;
+}
+
+function useWidthOf<T extends HTMLElement>(ref: RefObject<T | null>): number {
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const node = ref.current;
+    if (!node) {
+      return;
+    }
+
+    setWidth(node.getBoundingClientRect().width);
+    const observer = new ResizeObserver(([entry]) => setWidth(entry?.contentRect.width ?? 0));
+    observer.observe(node);
+
+    return () => observer.disconnect();
+  }, [ref]);
+
+  return width;
+}
+
+/** The folder and name a header shows in `width` px, the full path always available elsewhere. */
+function useFittedPath(
+  path: string,
+  oneLine: boolean,
+  folderRef: RefObject<HTMLElement | null>,
+  nameRef: RefObject<HTMLElement | null>,
+  boxRef: RefObject<HTMLElement | null>,
+) {
+  const width = useWidthOf(boxRef);
+  const folder = folderOf(path);
+  const name = nameOf(path);
+
+  return useMemo(() => {
+    if (width === 0) {
+      return { folder, name };
+    }
+
+    const folderWidth = (text: string) => textWidth(text, folderRef.current);
+    const nameWidth = (text: string) => textWidth(text, nameRef.current);
+    // A small gap between the folder and the name.
+    const gap = 6;
+    if (!oneLine) {
+      return {
+        folder: shortenFolder(folder, (text) => folderWidth(text) <= width),
+        name: shortenName(name, (text) => nameWidth(text) <= width),
+      };
+    }
+
+    const nameWide = nameWidth(name);
+    const fitted = shortenFolder(folder, (text) => folderWidth(text) + gap + nameWide <= width);
+    if (folderWidth(fitted) + gap + nameWide <= width) {
+      return { folder: fitted, name };
+    }
+
+    const rest = width - (folder ? folderWidth('…/') + gap : 0);
+
+    return {
+      folder: folder ? '…/' : '',
+      name: shortenName(name, (text) => nameWidth(text) <= rest),
+    };
+    // Widths are read from the rendered spans' fonts.
+  }, [width, folder, name, oneLine, folderRef, nameRef]);
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Identity (§4.1) and the toolbar (§4.3).
+ * ---------------------------------------------------------------------------------------------- */
+
+function totals(commit: CommitFixture) {
+  return {
+    additions: commit.files.reduce((sum, file) => sum + file.additions, 0),
+    deletions: commit.files.reduce((sum, file) => sum + file.deletions, 0),
+  };
+}
+
+function ShaCopy({ sha }: { readonly sha: string }) {
   const copy = useCopy();
-  const navigation = useSecondaryNavigation();
-  const index = order.findIndex((candidate) => candidate.path === file.path);
-  const previous = index > 0 ? order[index - 1] : undefined;
-  const next = index >= 0 && index < order.length - 1 ? order[index + 1] : undefined;
-  const folder = folderOf(file.path);
-  const moved = file.previousPath ? `${file.previousPath} → ${file.path}` : undefined;
 
   return (
-    <div
-      className="flex min-w-0 flex-wrap items-start justify-between gap-x-3 gap-y-1"
-      data-changes-file-header=""
-    >
-      <div className="grid min-w-0 flex-1 basis-48 gap-0.5">
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="text-body-sm">
-            <StatusLetter status={file.status} />
-          </span>
-          <Typography
-            as="h3"
-            variant="label-md"
-            className="min-w-0 text-content-primary [overflow-wrap:anywhere]"
-          >
-            {nameOf(file.path)}
-          </Typography>
-          {file.additions + file.deletions > 0 ? (
-            <Counts
-              additions={file.additions}
-              deletions={file.deletions}
-              className="text-body-sm"
-            />
+    <CopyableIdentifier
+      value={sha}
+      displayValue={sha.slice(0, 7)}
+      copyLabel={copy('Copy commit id', 'Kopiuj identyfikator commita')}
+      copiedLabel={copy('Commit id copied', 'Skopiowano identyfikator commita')}
+      failedLabel={copy('Could not copy', 'Nie udało się skopiować')}
+    />
+  );
+}
+
+/** "5 files changed +14 −11", the work-in-progress words and the Task where the host needs it. */
+function Facts({
+  root,
+  commit,
+  loading,
+  split,
+}: {
+  readonly root: ChangesRoot;
+  readonly commit: CommitFixture | undefined;
+  readonly loading: boolean;
+  /** Where the workspace splits the facts are the identity's second row. */
+  readonly split: boolean;
+}) {
+  const copy = useCopy();
+  if (loading) {
+    return <Skeleton className="h-3 w-44" />;
+  }
+
+  if (!commit) {
+    return null;
+  }
+
+  const { additions, deletions } = totals(commit);
+  const wip = commit.workInProgress ? (
+    <span className="inline-flex items-center gap-1 text-status-attention">
+      <Icon name="triangle-alert" size="sm" aria-hidden="true" />
+      {copy('Work in progress, not verified', 'Praca w toku, niezweryfikowana')}
+    </span>
+  ) : null;
+
+  return (
+    <>
+      <span className="inline-flex items-baseline gap-2 whitespace-nowrap">
+        {filesChanged(copy, commit.files.length)}
+        {commit.files.length > 0 ? <Counts additions={additions} deletions={deletions} /> : null}
+      </span>
+      {split && wip ? wip : null}
+      {root.host === 'activity' && commit.taskTitle ? (
+        <span className="min-w-0 [overflow-wrap:anywhere]">
+          {copy('Task', 'Zadanie')}: {commit.taskTitle}
+        </span>
+      ) : null}
+    </>
+  );
+}
+
+function Identity({
+  root,
+  commit,
+  loading,
+  split,
+}: {
+  readonly root: ChangesRoot;
+  readonly commit: CommitFixture | undefined;
+  readonly loading: boolean;
+  readonly split: boolean;
+}) {
+  const copy = useCopy();
+  const facts = <Facts root={root} commit={commit} loading={loading} split={split} />;
+
+  if (!split) {
+    // The stacked header carries the title (never shown twice): sha ⧉ · 5 files changed +14 −11.
+    return (
+      <div className="grid gap-0.5 px-4 py-1" data-changes-identity="narrow">
+        <div className="flex h-5 min-w-0 items-center gap-2 text-body-sm text-content-secondary">
+          <ShaCopy sha={root.sha} />
+          {loading || commit ? (
+            <span aria-hidden="true" className="text-content-muted">
+              ·
+            </span>
           ) : null}
+          {facts}
         </div>
-        <Typography as="p" variant="body-sm" className="font-mono text-content-muted">
-          {moved ? <FolderPath path={moved} /> : folder ? <FolderPath path={folder} /> : null}
-        </Typography>
-      </div>
-      <div className="flex shrink-0 items-center gap-0.5">
-        <IconButton
-          size="sm"
-          variant="ghost"
-          icon={ChevronLeft}
-          aria-label={copy('Previous file', 'Poprzedni plik')}
-          title={copy('Previous file (Alt+↑)', 'Poprzedni plik (Alt+↑)')}
-          disabled={!previous}
-          onClick={() => previous && onStep(previous.path)}
-        />
-        <Typography as="span" variant="body-sm" className="px-1 tabular-nums text-content-muted">
-          {copy(`${index + 1} of ${order.length}`, `${index + 1} z ${order.length}`)}
-        </Typography>
-        <IconButton
-          size="sm"
-          variant="ghost"
-          icon="chevron-right"
-          aria-label={copy('Next file', 'Następny plik')}
-          title={copy('Next file (Alt+↓)', 'Następny plik (Alt+↓)')}
-          disabled={!next}
-          onClick={() => next && onStep(next.path)}
-        />
-        <IconButton
-          size="sm"
-          variant="ghost"
-          icon={Copy}
-          aria-label={copy('Copy path', 'Kopiuj ścieżkę')}
-          title={copy('Copy path', 'Kopiuj ścieżkę')}
-          onClick={() => void navigator.clipboard?.writeText(file.path).catch(() => undefined)}
-        />
-        {host === 'session' && file.status !== 'D' ? (
-          <IconButton
-            size="sm"
-            variant="ghost"
-            icon={ExternalLink}
-            aria-label={copy('Open current version', 'Otwórz bieżącą wersję')}
-            title={copy('Open current version', 'Otwórz bieżącą wersję')}
-            onClick={() =>
-              void navigation.openTab(currentVersionStack, {
-                sessionId: 'changes-mock',
-                path: file.path,
-              })
-            }
-          />
+        {commit?.workInProgress ? (
+          <span className="inline-flex items-center gap-1 text-body-sm text-status-attention">
+            <Icon name="triangle-alert" size="sm" aria-hidden="true" />
+            {copy('Work in progress, not verified', 'Praca w toku, niezweryfikowana')}
+          </span>
         ) : null}
       </div>
-      <span className="sr-only">{commit.sha}</span>
+    );
+  }
+
+  return (
+    <div className="grid gap-1 px-4 pt-3 pb-2.5" data-changes-identity="wide">
+      <div className="flex min-w-0 items-start gap-2">
+        <Typography
+          as="h2"
+          variant="title-sm"
+          className="flex min-w-0 flex-1 items-start gap-2 text-content-primary [overflow-wrap:anywhere]"
+        >
+          <span className="flex h-[1lh] shrink-0 items-center text-content-secondary">
+            <Icon name={productIcons.commit} size="sm" aria-hidden="true" />
+          </span>
+          <span className="min-w-0">{root.title}</span>
+        </Typography>
+        <span className="flex h-6 shrink-0 items-center text-body-sm text-content-secondary">
+          <ShaCopy sha={root.sha} />
+        </span>
+      </div>
+      {loading || commit ? (
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-body-sm text-content-secondary">
+          {facts}
+        </div>
+      ) : null}
     </div>
   );
 }
+
+function Toggle({
+  icon,
+  label,
+  pressed,
+  onPress,
+}: {
+  readonly icon: Parameters<typeof IconButton>[0]['icon'];
+  readonly label: string;
+  readonly pressed: boolean;
+  readonly onPress: () => void;
+}) {
+  return (
+    <IconButton
+      size="sm"
+      variant={pressed ? 'secondary' : 'ghost'}
+      icon={icon}
+      aria-label={label}
+      title={label}
+      aria-pressed={pressed}
+      className="pointer-coarse:size-11"
+      onClick={onPress}
+    />
+  );
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Jump to file (§6).
+ * ---------------------------------------------------------------------------------------------- */
+
+interface JumpProps {
+  readonly commit: CommitFixture | undefined;
+  readonly model: ListModel | undefined;
+  readonly title: string;
+  readonly current: string | undefined;
+  readonly sheet: boolean;
+  readonly onChoose: (path: string) => void;
+}
+
+function matchesQuery(file: ChangedFile, query: string) {
+  const q = query.trim().toLowerCase();
+
+  return (
+    !q ||
+    file.path.toLowerCase().includes(q) ||
+    (file.previousPath?.toLowerCase().includes(q) ?? false)
+  );
+}
+
+/** A picker's folder heading, shortened in the middle to its line (full in the tooltip). */
+function FittedFolder({ folder }: { readonly folder: string }) {
+  const ref = useRef<HTMLSpanElement | null>(null);
+  const width = useWidthOf(ref);
+  const text = useMemo(
+    () => (width === 0 ? folder : shortenFolder(folder, (t) => textWidth(t, ref.current) <= width)),
+    [folder, width],
+  );
+
+  return (
+    <span ref={ref} className="block min-w-0 whitespace-nowrap">
+      {text}
+    </span>
+  );
+}
+
+function JumpList({
+  commit,
+  model,
+  current,
+  query,
+  onQuery,
+  onChoose,
+  sheet,
+  autoFocusSearch,
+}: {
+  readonly commit: CommitFixture;
+  readonly model: ListModel;
+  readonly current: string | undefined;
+  readonly query: string;
+  readonly onQuery: (query: string) => void;
+  readonly onChoose: (path: string) => void;
+  readonly sheet: boolean;
+  readonly autoFocusSearch: boolean;
+}) {
+  const copy = useCopy();
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const searchable = commit.files.length > 8;
+  const groups = (files: readonly ChangedFile[]) => {
+    const byFolder = new Map<string, ChangedFile[]>();
+    for (const file of files.filter((candidate) => matchesQuery(candidate, query))) {
+      const folder = folderOf(file.path);
+      byFolder.set(folder, [...(byFolder.get(folder) ?? []), file]);
+    }
+
+    return [...byFolder.entries()];
+  };
+
+  const code = groups(model.code);
+  const records = groups(model.records);
+  const recordCount = model.records.filter((file) => matchesQuery(file, query)).length;
+
+  useEffect(() => {
+    if (autoFocusSearch && searchable) {
+      inputRef.current?.focus();
+    }
+  }, [autoFocusSearch, searchable]);
+
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') {
+      return;
+    }
+
+    const rows = [...(listRef.current?.querySelectorAll<HTMLElement>('[data-jump-row]') ?? [])];
+    if (rows.length === 0) {
+      return;
+    }
+
+    event.preventDefault();
+    const index = rows.indexOf(document.activeElement as HTMLElement);
+    const next =
+      event.key === 'ArrowDown'
+        ? rows[Math.min(index + 1, rows.length - 1)]
+        : rows[Math.max(index - 1, 0)];
+    next?.focus();
+  };
+
+  const row = (file: ChangedFile) => (
+    <li key={file.path}>
+      <button
+        type="button"
+        data-jump-row=""
+        aria-current={file.path === current ? 'true' : undefined}
+        title={file.path}
+        onClick={() => onChoose(file.path)}
+        className={cn(
+          'flex w-full min-w-0 items-center gap-2 rounded-control px-2 text-left text-body-md outline-none',
+          sheet ? 'h-11' : 'h-8',
+          'hover:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring',
+          file.path === current && 'bg-surface-selected',
+        )}
+      >
+        <StatusLetter status={file.status} />
+        <span className="min-w-0 flex-1 truncate text-content-primary">{nameOf(file.path)}</span>
+        {file.additions + file.deletions > 0 ? (
+          <Counts additions={file.additions} deletions={file.deletions} className="text-body-xs" />
+        ) : null}
+      </button>
+    </li>
+  );
+
+  const heading = (key: string, text: ReactNode, title?: string) => (
+    <li
+      key={key}
+      aria-hidden="true"
+      className="truncate px-2 pt-2 pb-1 font-mono text-body-xs text-content-muted"
+      title={title}
+    >
+      {text}
+    </li>
+  );
+
+  const none = code.length === 0 && records.length === 0;
+
+  return (
+    <div className="flex min-h-0 flex-col" onKeyDown={onKeyDown}>
+      {searchable ? (
+        <TreeSearchBar className={sheet ? 'px-4 pt-0' : 'p-2'}>
+          <TreeSearchField
+            inputRef={inputRef}
+            className="flex-1"
+            label={copy('Find a file', 'Znajdź plik')}
+            value={query}
+            onChange={onQuery}
+            onClear={() => onQuery('')}
+          />
+        </TreeSearchBar>
+      ) : null}
+      <div
+        ref={listRef}
+        className={cn('min-h-0 overflow-y-auto', sheet ? 'px-2 pb-3' : 'px-1 pb-1')}
+      >
+        {none ? (
+          <TreeSearchEmpty
+            title={copy(`No files match “${query}”`, `Żaden plik nie pasuje do „${query}”`)}
+            description={copy(
+              'Search looks in the full path and the old path of a rename.',
+              'Szukanie obejmuje pełną ścieżkę i dawną ścieżkę zmienionej nazwy.',
+            )}
+            clearLabel={copy('Clear search', 'Wyczyść wyszukiwanie')}
+            onClear={() => onQuery('')}
+          />
+        ) : (
+          <ul aria-label={copy('Files', 'Pliki')}>
+            {code.flatMap(([folder, files]) => [
+              ...(folder ? [heading(`f:${folder}`, <FittedFolder folder={folder} />, folder)] : []),
+              ...files.map(row),
+            ])}
+            {records.length > 0
+              ? [
+                  heading(
+                    'records',
+                    <span className="font-sans">
+                      {copy('SpecFlow records', 'Rekordy SpecFlow')} ({recordCount})
+                    </span>,
+                  ),
+                  ...records.flatMap(([, files]) => files.map(row)),
+                ]
+              : null}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function JumpToFile({ commit, model, title, current, sheet, onChoose }: JumpProps) {
+  const copy = useCopy();
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const sheetRef = useRef<HTMLDivElement | null>(null);
+
+  // A story that starts with the picker open (and a search typed).
+  useEffect(() => {
+    if (commit) {
+      const planned = takeAutopilot('picker');
+      if (planned) {
+        setQuery(planned.search ?? '');
+        setOpen(true);
+      }
+    }
+  }, [commit]);
+
+  const choose = (path: string) => {
+    setOpen(false);
+    onChoose(path);
+  };
+
+  const trigger = (
+    <Button
+      ref={triggerRef}
+      variant="secondary"
+      size="sm"
+      leadingIcon="list"
+      trailingIcon="chevron-down"
+      disabled={!commit}
+      title={copy(
+        'Jump to file (Alt+↓, Alt+↑: next, previous file)',
+        'Przejdź do pliku (Alt+↓, Alt+↑: następny, poprzedni plik)',
+      )}
+      className={cn(
+        'pointer-coarse:h-11',
+        sheet && 'min-w-0 flex-1 justify-start [&>span:last-child]:ml-auto',
+      )}
+      onClick={sheet ? () => setOpen(true) : undefined}
+    >
+      {copy('Jump to file', 'Przejdź do pliku')}
+    </Button>
+  );
+
+  const list =
+    commit && model ? (
+      <JumpList
+        commit={commit}
+        model={model}
+        current={current}
+        query={query}
+        onQuery={setQuery}
+        onChoose={choose}
+        sheet={sheet}
+        autoFocusSearch={!sheet}
+      />
+    ) : null;
+
+  if (sheet) {
+    return (
+      <>
+        {trigger}
+        <Drawer open={open} onOpenChange={setOpen}>
+          <DrawerContent
+            ref={sheetRef}
+            side="bottom"
+            closeLabel={copy('Close', 'Zamknij')}
+            onOpenAutoFocus={(event) => {
+              // The sheet itself takes focus: no keyboard over the list, no ring around it.
+              event.preventDefault();
+              sheetRef.current?.focus();
+            }}
+          >
+            <DrawerHeader>
+              <DrawerTitle className="[overflow-wrap:anywhere]">{title}</DrawerTitle>
+              {commit ? (
+                <DrawerDescription>{filesChanged(copy, commit.files.length)}</DrawerDescription>
+              ) : null}
+            </DrawerHeader>
+            <DrawerBody className="flex min-h-0 flex-col p-0">{list}</DrawerBody>
+          </DrawerContent>
+        </Drawer>
+      </>
+    );
+  }
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+      <PopoverContent
+        align="start"
+        aria-label={copy('Jump to file', 'Przejdź do pliku')}
+        className="w-[min(360px,calc(var(--changes-viewer-width,360px)-24px))] max-h-[60vh] p-0"
+        onOpenAutoFocus={(event) => {
+          if (commit && commit.files.length <= 8) {
+            event.preventDefault();
+            requestAnimationFrame(() =>
+              document
+                .querySelector<HTMLElement>('[data-jump-row][aria-current="true"], [data-jump-row]')
+                ?.focus(),
+            );
+          }
+        }}
+      >
+        {list}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * A file card (§5).
+ * ---------------------------------------------------------------------------------------------- */
 
 /** "Open current version": the Session's file viewer tab, reading the file's new side. */
 const currentVersionStack = createWorkspaceFileStack({
   workspaceFile: (_session: string, path: string) => {
     const text = (patchOf(path) ?? '')
       .split('\n')
-      .filter((line) => !/^(\+\+\+|---|@@|diff |index |new file|deleted file)/.test(line))
+      .filter(
+        (line) =>
+          !/^(\+\+\+|---|@@|diff |index |new file|deleted file|similarity|rename )/.test(line),
+      )
       .filter((line) => !line.startsWith('-'))
       .map((line) => line.slice(1))
       .join('\n');
@@ -824,12 +909,186 @@ const currentVersionStack = createWorkspaceFileStack({
   },
 } as unknown as ManagedSessionsApi);
 
-/** Lines standing for a diff that is loading, at the diff's line height. */
-function DiffSkeleton({ lines = 12 }: { readonly lines?: number }) {
+function copyPath(path: string) {
+  void navigator.clipboard?.writeText(path).catch(() => undefined);
+}
+
+function FileActions({
+  file,
+  host,
+  narrow,
+}: {
+  file: ChangedFile;
+  host: ChangesHost;
+  narrow: boolean;
+}) {
+  const copy = useCopy();
+  const navigation = useSecondaryNavigation();
+  const noteId = `changes-path-${file.path.replace(/[^a-z0-9]/gi, '-')}`;
+
   return (
-    <div className="nevo-diff grid min-h-0 flex-1 content-start gap-0 py-2" aria-hidden="true">
+    <span className="flex shrink-0 items-center">
+      {narrow ? null : (
+        <IconButton
+          size="sm"
+          variant="ghost"
+          icon={CopyIcon}
+          aria-label={copy('Copy path', 'Kopiuj ścieżkę')}
+          title={copy('Copy path', 'Kopiuj ścieżkę')}
+          onClick={() => copyPath(file.path)}
+        />
+      )}
+      <OverflowMenu
+        size="sm"
+        label={nameOf(file.path)}
+        triggerLabel={copy('File actions', 'Akcje pliku')}
+        title={copy('File actions', 'Akcje pliku')}
+      >
+        <MenuNote id={noteId} className="font-mono text-body-xs">
+          <SlashPath path={file.path} />
+        </MenuNote>
+        <MenuSeparator />
+        <MenuItem leadingIcon={CopyIcon} onSelect={() => copyPath(file.path)}>
+          {copy('Copy path', 'Kopiuj ścieżkę')}
+        </MenuItem>
+        {host === 'session' && file.status !== 'D' ? (
+          <MenuItem
+            leadingIcon="open-full"
+            onSelect={() =>
+              void navigation.openTab(currentVersionStack, {
+                sessionId: 'changes-mock',
+                path: file.path,
+              })
+            }
+          >
+            {copy('Open current version', 'Otwórz bieżącą wersję')}
+          </MenuItem>
+        ) : null}
+      </OverflowMenu>
+    </span>
+  );
+}
+
+function FileHeader({
+  file,
+  expanded,
+  narrow,
+  host,
+  onToggle,
+}: {
+  readonly file: ChangedFile;
+  readonly expanded: boolean;
+  /** The viewer is under 640 px: two lines at most, ⋯ only. */
+  readonly narrow: boolean;
+  readonly host: ChangesHost;
+  readonly onToggle: () => void;
+}) {
+  const copy = useCopy();
+  const folderRef = useRef<HTMLSpanElement | null>(null);
+  const nameRef = useRef<HTMLSpanElement | null>(null);
+  const boxRef = useRef<HTMLSpanElement | null>(null);
+  const fitted = useFittedPath(file.path, !narrow, folderRef, nameRef, boxRef);
+  const folder = folderOf(file.path);
+  const accessible = [
+    nameOf(file.path),
+    folder.replace(/\/$/, ''),
+    statusName(copy, file.status).toLowerCase(),
+    file.additions + file.deletions > 0 ? countsWords(copy, file.additions, file.deletions) : '',
+    expanded ? copy('expanded', 'rozwinięty') : copy('collapsed', 'zwinięty'),
+  ]
+    .filter(Boolean)
+    .join(', ');
+  const chevron = (
+    <Icon
+      name="chevron-right"
+      size="sm"
+      aria-hidden="true"
+      className={cn('shrink-0 text-content-muted transition-transform', expanded && 'rotate-90')}
+    />
+  );
+  const counts =
+    file.additions + file.deletions > 0 ? (
+      <Counts additions={file.additions} deletions={file.deletions} className="text-body-xs" />
+    ) : null;
+
+  return (
+    <div
+      className={cn(
+        'sticky z-[5] flex min-w-0 items-center gap-2 border-y border-border-subtle bg-workspace-material pr-1.5 pl-2',
+        narrow && folder ? 'h-12' : 'h-10',
+      )}
+      style={{ top: TOOLBAR_HEIGHT }}
+      data-changes-file-header=""
+    >
+      <h3 className="flex min-w-0 flex-1 self-stretch">
+        <button
+          type="button"
+          data-changes-file-toggle={file.path}
+          aria-expanded={expanded}
+          aria-label={accessible}
+          title={file.path}
+          onClick={onToggle}
+          className="flex min-w-0 flex-1 items-center gap-2 rounded-control px-1 text-left outline-none hover:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring"
+        >
+          {narrow && folder ? (
+            <span className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2">
+              <span />
+              <span
+                ref={folderRef}
+                className="truncate font-mono text-body-xs leading-4 text-content-muted"
+              >
+                {fitted.folder}
+              </span>
+              <span className="flex items-center gap-2 text-body-sm">
+                {chevron}
+                <StatusLetter status={file.status} />
+              </span>
+              <span ref={boxRef} className="flex min-w-0 items-center">
+                <span ref={nameRef} className="truncate text-label-md text-content-primary">
+                  {fitted.name}
+                </span>
+              </span>
+            </span>
+          ) : (
+            <>
+              {chevron}
+              <span className="text-body-sm">
+                <StatusLetter status={file.status} />
+              </span>
+              <span
+                ref={boxRef}
+                className="flex min-w-0 flex-1 items-baseline gap-1.5 overflow-hidden whitespace-nowrap"
+              >
+                {folder ? (
+                  <span
+                    ref={folderRef}
+                    className="shrink-0 font-mono text-body-sm text-content-muted"
+                  >
+                    {fitted.folder}
+                  </span>
+                ) : null}
+                <span ref={nameRef} className="shrink-0 text-label-md text-content-primary">
+                  {fitted.name}
+                </span>
+              </span>
+            </>
+          )}
+        </button>
+      </h3>
+      {counts}
+      <FileActions file={file} host={host} narrow={narrow} />
+    </div>
+  );
+}
+
+/** Lines standing for a patch that is loading, as many as it changes (one viewport at most). */
+function DiffSkeleton({ file }: { readonly file: ChangedFile }) {
+  const lines = Math.min(file.additions + file.deletions + 4, 30);
+
+  return (
+    <div className="nevo-diff grid content-start py-0" aria-hidden="true" data-changes-skeleton="">
       {Array.from({ length: lines }, (_, index) => (
-        <div key={index} className="flex h-5 items-center gap-3 px-3">
+        <div key={index} className="flex items-center gap-3 px-3" style={{ height: LINE_HEIGHT }}>
           <Skeleton className="h-3 w-6" />
           <Skeleton className="h-3" style={{ width: `${30 + ((index * 37) % 55)}%` }} />
         </div>
@@ -838,10 +1097,10 @@ function DiffSkeleton({ lines = 12 }: { readonly lines?: number }) {
   );
 }
 
-/** A file that shows a line instead of a diff, or before it (contract §8). */
-function DiffLine({ children }: { readonly children: ReactNode }) {
+/** A file that shows a line in place of a diff (§9.2). */
+function BodyLine({ children }: { readonly children: ReactNode }) {
   return (
-    <div className="px-4 py-4">
+    <div className="px-4 py-3">
       <Typography as="p" variant="body-sm" className="text-content-secondary">
         {children}
       </Typography>
@@ -849,280 +1108,226 @@ function DiffLine({ children }: { readonly children: ReactNode }) {
   );
 }
 
-function DiffBody({
-  commit,
+function CardBody({
   file,
-  tab,
-  store,
+  loader,
+  priority,
+  loaded,
   split,
+  wrap,
+  narrow,
+  onLoad,
+  onRetry,
 }: {
-  readonly commit: CommitFixture;
   readonly file: ChangedFile;
-  readonly tab: TabState;
-  readonly store: ViewerStore;
+  readonly loader: PatchLoader;
+  readonly priority: PatchPriority;
+  readonly loaded: boolean;
   readonly split: boolean;
+  readonly wrap: boolean;
+  readonly narrow: boolean;
+  readonly onLoad: () => void;
+  readonly onRetry: () => void;
 }) {
   const copy = useCopy();
   const large = isLarge(file);
-  const loaded = tab.loaded.has(file.path);
-  const lines = ['binary', 'rename-only', 'mode-only', 'submodule', 'symlink'].includes(
-    file.special ?? '',
-  );
-  const patch = usePatch(commit, file.path, !lines && (!large || loaded));
-  const label = copy(`Diff of ${file.path}`, `Diff pliku ${file.path}`);
+  const fetchable = !lineOnly(file) && (!large || loaded);
+  const patch = usePatch(loader, file.path, fetchable, priority);
   const detail = file.detail;
+  const moved = file.previousPath ? (
+    <Typography as="p" variant="body-sm" className="px-4 pt-2 pb-1 text-content-muted">
+      {file.status === 'C'
+        ? copy('Copied from ', 'Skopiowano z ')
+        : copy('Renamed from ', 'Poprzednio: ')}
+      <span className="font-mono">
+        <SlashPath path={file.previousPath} />
+      </span>
+    </Typography>
+  ) : null;
 
-  if (file.special === 'binary' && detail) {
+  const body = (() => {
+    switch (file.special) {
+      case 'binary':
+        return (
+          <BodyLine>
+            {copy(
+              `Binary file, no text diff. ${detail?.from} → ${detail?.to}.`,
+              `Plik binarny, bez diffu tekstowego. ${detail?.from} → ${detail?.to}.`,
+            )}
+          </BodyLine>
+        );
+      case 'rename-only':
+        return (
+          <BodyLine>
+            {copy('Renamed without content changes.', 'Zmieniono nazwę bez zmian w treści.')}
+          </BodyLine>
+        );
+      case 'mode-only':
+        return (
+          <BodyLine>
+            {copy(
+              `Only the file mode changed: ${detail?.from} → ${detail?.to}.`,
+              `Zmienił się tylko tryb pliku: ${detail?.from} → ${detail?.to}.`,
+            )}
+          </BodyLine>
+        );
+      case 'submodule':
+        return (
+          <BodyLine>
+            {copy(
+              `Submodule commit changed: ${detail?.from} → ${detail?.to}.`,
+              `Zmienił się commit submodułu: ${detail?.from} → ${detail?.to}.`,
+            )}
+          </BodyLine>
+        );
+      case 'symlink':
+        return (
+          <BodyLine>
+            {copy(
+              `Symbolic link target changed: ${detail?.from} → ${detail?.to}.`,
+              `Zmienił się cel dowiązania: ${detail?.from} → ${detail?.to}.`,
+            )}
+          </BodyLine>
+        );
+      default:
+        break;
+    }
+
+    if (large && !loaded) {
+      const changed = (file.additions + file.deletions).toLocaleString(copy('en-US', 'pl-PL'));
+
+      return (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+          <Typography as="p" variant="body-sm" className="text-content-secondary">
+            {copy(
+              `This diff is large: ${changed} lines changed.`,
+              `Ten diff jest duży: zmieniono ${changed} wierszy.`,
+            )}
+          </Typography>
+          <Button variant="secondary" size="sm" onClick={onLoad}>
+            {copy('Load diff', 'Wczytaj diff')}
+          </Button>
+        </div>
+      );
+    }
+
+    if (patch.status === 'failed') {
+      return (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+          <InlineNote tone="danger">
+            {copy(
+              'The diff of this file could not be loaded.',
+              'Nie udało się wczytać diffu tego pliku.',
+            )}
+          </InlineNote>
+          <Button variant="secondary" size="sm" onClick={onRetry}>
+            {copy('Retry', 'Spróbuj ponownie')}
+          </Button>
+        </div>
+      );
+    }
+
+    if (patch.status === 'waiting') {
+      return <DiffSkeleton file={file} />;
+    }
+
     return (
-      <DiffLine>
-        {copy(
-          `Binary file, no text diff. ${detail.from} → ${detail.to}.`,
-          `Plik binarny, bez diffu tekstowego. ${detail.from} → ${detail.to}.`,
-        )}
-      </DiffLine>
+      <DiffPane
+        path={file.path}
+        previousPath={file.previousPath}
+        patch={patch.patch}
+        mode={split ? 'split' : 'unified'}
+        wrap={wrap}
+        narrow={narrow}
+        label={copy(`Diff of ${file.path}`, `Diff pliku ${file.path}`)}
+      />
     );
-  }
-
-  if (file.special === 'rename-only') {
-    return (
-      <DiffLine>
-        {copy('Renamed without content changes.', 'Zmieniono nazwę bez zmian w treści.')}
-      </DiffLine>
-    );
-  }
-
-  if (file.special === 'mode-only' && detail) {
-    return (
-      <DiffLine>
-        {copy(
-          `Only the file mode changed: ${detail.from} → ${detail.to}.`,
-          `Zmienił się tylko tryb pliku: ${detail.from} → ${detail.to}.`,
-        )}
-      </DiffLine>
-    );
-  }
-
-  if (file.special === 'submodule' && detail) {
-    return (
-      <DiffLine>
-        {copy(
-          `Submodule commit changed: ${detail.from} → ${detail.to}.`,
-          `Zmienił się commit submodułu: ${detail.from} → ${detail.to}.`,
-        )}
-      </DiffLine>
-    );
-  }
-
-  if (file.special === 'symlink' && detail) {
-    return (
-      <DiffLine>
-        {copy(
-          `Symbolic link target changed: ${detail.from} → ${detail.to}.`,
-          `Zmienił się cel dowiązania: ${detail.from} → ${detail.to}.`,
-        )}
-      </DiffLine>
-    );
-  }
-
-  if (large && !loaded) {
-    const changed = (file.additions + file.deletions).toLocaleString(copy('en-US', 'pl-PL'));
-
-    return (
-      <div className="grid justify-items-start gap-3 px-4 py-4">
-        <Typography as="p" variant="body-sm" className="text-content-secondary">
-          {copy(
-            `This diff is large: ${changed} lines changed.`,
-            `Ten diff jest duży: zmieniono ${changed} wierszy.`,
-          )}
-        </Typography>
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={() =>
-            store.updateTab(commit.sha, (current) => ({
-              ...current,
-              loaded: new Set([...current.loaded, file.path]),
-            }))
-          }
-        >
-          {copy('Load diff', 'Wczytaj diff')}
-        </Button>
-      </div>
-    );
-  }
-
-  if (patch.isError) {
-    return (
-      <div className="grid justify-items-start gap-3 px-4 py-4">
-        <InlineNote tone="danger">
-          {copy(
-            'The diff of this file could not be loaded.',
-            'Nie udało się wczytać diffu tego pliku.',
-          )}
-        </InlineNote>
-        <Button variant="secondary" size="sm" onClick={() => void patch.refetch()}>
-          {copy('Retry', 'Spróbuj ponownie')}
-        </Button>
-      </div>
-    );
-  }
-
-  if (patch.data === undefined) {
-    return <DiffSkeleton />;
-  }
+  })();
 
   return (
-    <DiffPane
-      path={file.path}
-      previousPath={file.previousPath}
-      patch={patch.data}
-      mode={split ? 'split' : 'unified'}
-      wrap={store.prefs.wrap}
-      label={label}
-    />
+    <>
+      {moved}
+      {body}
+    </>
+  );
+}
+
+function FileCard({
+  file,
+  expanded,
+  loader,
+  explicit,
+  scroller,
+  loaded,
+  split,
+  wrap,
+  narrow,
+  host,
+  onToggle,
+  onLoad,
+  onRetry,
+}: {
+  readonly file: ChangedFile;
+  readonly expanded: boolean;
+  readonly loader: PatchLoader;
+  readonly explicit: boolean;
+  readonly scroller: HTMLElement | null;
+  readonly loaded: boolean;
+  readonly split: boolean;
+  readonly wrap: boolean;
+  readonly narrow: boolean;
+  readonly host: ChangesHost;
+  readonly onToggle: () => void;
+  readonly onLoad: () => void;
+  readonly onRetry: () => void;
+}) {
+  const ref = useRef<HTMLElement | null>(null);
+  const [near, setNear] = useState(false);
+
+  // An expanded card within the viewport or one viewport below loads before the rest (§8).
+  useEffect(() => {
+    const node = ref.current;
+    if (!node || !scroller || !expanded) {
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      ([entry]) => setNear(entry?.isIntersecting ?? false),
+      { root: scroller, rootMargin: '0px 0px 100% 0px' },
+    );
+    observer.observe(node);
+
+    return () => observer.disconnect();
+  }, [scroller, expanded]);
+
+  return (
+    <section
+      ref={ref}
+      aria-label={file.path}
+      data-changes-card={file.path}
+      className="-mt-px min-w-0"
+    >
+      <FileHeader file={file} expanded={expanded} narrow={narrow} host={host} onToggle={onToggle} />
+      {expanded ? (
+        <CardBody
+          file={file}
+          loader={loader}
+          priority={explicit ? 1 : near ? 2 : 3}
+          loaded={loaded}
+          split={split}
+          wrap={wrap}
+          narrow={narrow}
+          onLoad={onLoad}
+          onRetry={onRetry}
+        />
+      ) : null}
+    </section>
   );
 }
 
 /* ------------------------------------------------------------------------------------------------
- * Layout by the viewer's own width (D3), the screens and the stack.
+ * States of the commit (§9.1).
  * ---------------------------------------------------------------------------------------------- */
-
-function useWidth<T extends HTMLElement>() {
-  const ref = useRef<T | null>(null);
-  const [width, setWidth] = useState(0);
-  useLayoutEffect(() => {
-    const node = ref.current;
-    if (!node) {
-      return;
-    }
-
-    setWidth(node.getBoundingClientRect().width);
-    const observer = new ResizeObserver(([entry]) => setWidth(entry?.contentRect.width ?? 0));
-    observer.observe(node);
-
-    return () => observer.disconnect();
-  }, []);
-
-  return { ref, width };
-}
-
-const TWO_COLUMNS = 640;
-const TREE_WIDTH = 240;
-const SPLIT_MIN = 720;
-
-/**
- * O2 "Changes tab opens wide": when the viewer opens, the Secondary takes the widest share the
- * workspace allows (the conversation or page keeps its minimum). DS gap: a Secondary screen cannot
- * ask for that; the mock presses End on the workspace splitter (its own keyboard contract) once the
- * splitter is there. No splitter (a phone, a stacked layout): nothing to widen.
- */
-function useOpensWide(sha: string, store: ViewerStore): boolean {
-  const widened = store.tab(sha).widened === true;
-
-  useEffect(() => store.showViewer(), [store]);
-  useEffect(() => {
-    if (widened) {
-      return;
-    }
-
-    let frame = 0;
-    let waited = 0;
-    let settling = 0;
-    const done = () => store.updateTab(sha, (current) => ({ ...current, widened: true }));
-    const tick = () => {
-      const splitter = document.querySelector<HTMLElement>('[role="separator"][aria-valuemax]');
-      if (settling === 0 && splitter) {
-        splitter.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
-        settling = 1;
-      } else if (settling > 0) {
-        // A few frames for the new width to reach the viewer.
-        settling += 1;
-        if (settling > 4) {
-          return done();
-        }
-      } else if (++waited > 30) {
-        return done();
-      }
-
-      frame = requestAnimationFrame(tick);
-    };
-
-    frame = requestAnimationFrame(tick);
-
-    return () => cancelAnimationFrame(frame);
-  }, [sha, store, widened]);
-
-  return widened;
-}
-
-/**
- * The stacked and pushed headers' titles: the commit ("Changes · 37ca67b") and the file it shows.
- * DS gap (component map): a screen's header title cannot come from its params, so the mock keeps
- * the titles of the viewer it shows last.
- */
-let fileTitle: string | undefined;
-let rootTitle: string | undefined;
-
-export function showChangesTitle(sha: string) {
-  rootTitle = changesTitle(sha);
-}
-
-/** Unified / Split, with Split held back (still focusable) and its reason below 720 px. */
-function ModeControl({
-  store,
-  splitAllowed,
-}: {
-  readonly store: ViewerStore;
-  readonly splitAllowed: boolean;
-}) {
-  const copy = useCopy();
-  const reason = copy(
-    'Split needs a wider panel: drag the divider or hide the file tree.',
-    'Widok obok siebie wymaga szerszego panelu: przeciągnij separator albo ukryj drzewo plików.',
-  );
-  const value = store.prefs.split && splitAllowed ? 'split' : 'unified';
-
-  return (
-    <SegmentedControl
-      aria-label={copy('Diff layout', 'Układ diffu')}
-      value={value}
-      onValueChange={(next) => {
-        if (next === 'split' && !splitAllowed) {
-          return;
-        }
-
-        store.updatePrefs((prefs) => ({ ...prefs, split: next === 'split' }));
-      }}
-      className="text-body-sm"
-    >
-      <SegmentedControlItem value="unified" className="py-1">
-        {copy('Unified', 'Ujednolicony')}
-      </SegmentedControlItem>
-      {splitAllowed ? (
-        <SegmentedControlItem value="split" className="py-1">
-          {copy('Split', 'Obok siebie')}
-        </SegmentedControlItem>
-      ) : (
-        // DS gap (component map): no option state `aria-disabled` with a reason; the mock holds
-        // the press back and shows the reason in a tooltip and as the description.
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <SegmentedControlItem
-              value="split"
-              aria-disabled="true"
-              aria-description={reason}
-              className="cursor-not-allowed py-1 opacity-50 hover:bg-transparent hover:text-content-secondary"
-              onClick={(event) => event.preventDefault()}
-            >
-              {copy('Split', 'Obok siebie')}
-            </SegmentedControlItem>
-          </TooltipTrigger>
-          <TooltipContent className="max-w-72">{reason}</TooltipContent>
-        </Tooltip>
-      )}
-    </SegmentedControl>
-  );
-}
 
 function CommitState({
   sha,
@@ -1140,7 +1345,7 @@ function CommitState({
       ? {
           title: copy('This commit is not in the repository', 'Tego commita nie ma w repozytorium'),
           description: copy(
-            `Commit ${short} is not on any branch of this checkout any more, for example after a rewrite of the branch.`,
+            `Commit ${short} is not in this checkout any more, for example after a rewrite of the branch.`,
             `Commita ${short} nie ma już w tym repozytorium, na przykład po przepisaniu gałęzi.`,
           ),
           retry: false,
@@ -1184,136 +1389,377 @@ function CommitState({
   );
 }
 
-function TreeSkeleton() {
+function ListSkeleton() {
   return (
-    <div className="grid content-start gap-1 p-3" aria-hidden="true">
-      <Skeleton className="h-9 w-full" />
-      {Array.from({ length: 6 }, (_, index) => (
+    <div aria-hidden="true">
+      {Array.from({ length: 5 }, (_, index) => (
         <div
           key={index}
-          className="flex h-8 items-center gap-2 px-2"
-          style={{ paddingLeft: `${8 + (index % 3) * 16}px` }}
+          className="-mt-px flex h-10 items-center gap-3 border-y border-border-subtle px-3"
         >
-          <Skeleton className="size-4" />
-          <Skeleton className="h-3" style={{ width: `${40 + ((index * 23) % 40)}%` }} />
+          <Skeleton className="size-3" />
+          <Skeleton className="h-3" style={{ width: `${30 + ((index * 23) % 35)}%` }} />
         </div>
       ))}
     </div>
   );
 }
 
+/* ------------------------------------------------------------------------------------------------
+ * Opening wide (O2) and Full width (§4.4): DS gaps, emulated by the mock.
+ * ---------------------------------------------------------------------------------------------- */
+
+/**
+ * O2 "Changes tab opens wide": when the viewer opens, the Secondary takes the widest share the
+ * workspace allows. DS gap: a Secondary screen cannot ask for that; the mock presses End on the
+ * workspace splitter (its own keyboard contract) once the splitter is there.
+ */
+function useOpensWide(sha: string, store: ViewerStore): boolean {
+  const widened = store.tab(sha).widened === true;
+
+  useEffect(() => store.showViewer(sha), [sha, store]);
+  useEffect(() => {
+    if (widened) {
+      return;
+    }
+
+    let frame = 0;
+    let waited = 0;
+    let settling = 0;
+    const done = () => store.updateTab(sha, (current) => ({ ...current, widened: true }));
+    const tick = () => {
+      const splitter = document.querySelector<HTMLElement>('[role="separator"][aria-valuemax]');
+      if (settling === 0 && splitter) {
+        splitter.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+        settling = 1;
+      } else if (settling > 0) {
+        settling += 1;
+        if (settling > 4) {
+          return done();
+        }
+      } else if (++waited > 30) {
+        return done();
+      }
+
+      frame = requestAnimationFrame(tick);
+    };
+
+    frame = requestAnimationFrame(tick);
+
+    return () => cancelAnimationFrame(frame);
+  }, [sha, store, widened]);
+
+  return widened;
+}
+
+/**
+ * Full width: the Primary hidden, the Secondary with its tab strip over the whole workspace. DS
+ * gap: `AppWorkspace` cannot hide its Primary on a screen's request; the mock marks the document
+ * and `changesViewer.css` hides the Primary and the splitter of the split workspace while the
+ * viewer is shown and pressed. Leaving the screen, or a hidden screen (another tab), restores it.
+ */
+function useFullWidth(on: boolean, shown: boolean) {
+  useEffect(() => {
+    if (!on || !shown) {
+      return;
+    }
+
+    document.documentElement.dataset.changesFullWidth = 'true';
+
+    return () => {
+      delete document.documentElement.dataset.changesFullWidth;
+    };
+  }, [on, shown]);
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * The screen.
+ * ---------------------------------------------------------------------------------------------- */
+
+/**
+ * The stacked header's title: the attempt ("Implementation · attempt 2"). DS gap: a screen's header
+ * title cannot come from its params, so the mock keeps the title of the viewer it shows last.
+ */
+let screenTitle: string | undefined;
+
+export function showChangesTitle(title: string) {
+  screenTitle = title;
+}
+
 function ChangesScreen({ data }: SecondaryScreenProps<ChangesData, Record<never, never>>) {
   const copy = useCopy();
   const { sha, host, store } = data;
-  showChangesTitle(sha);
-  const nav = useSecondaryStack<ChangesPages>();
-  const hosted = useSecondaryDetailHeaderHosted();
+  showChangesTitle(data.title);
   const manifest = useManifest(sha);
-  const { ref, width } = useWidth<HTMLDivElement>();
   const commit = manifest.data;
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
+  const width = useWidthOf(scrollerRef);
+  const { supportsSplit } = useWorkspaceCapabilities();
   const tab = store.tab(sha);
-  const twoColumns = width >= TWO_COLUMNS;
-  const treeHidden = twoColumns && store.prefs.treeHidden;
-  const treeWidth = treeHidden ? 0 : TREE_WIDTH;
-  const splitAllowed = width - treeWidth - 1 >= SPLIT_MIN;
-  const resolved = commit ? resolvedTab(commit, tab) : undefined;
-  const file = commit?.files.find((candidate) => candidate.path === resolved?.selected);
-  const widened = useOpensWide(sha, store);
+  const state = commit ? resolved(commit, tab) : undefined;
+  const loader = usePatchLoader(commit);
+  const [explicit, setExplicit] = useState<ReadonlySet<string>>(new Set());
+  const [current, setCurrent] = useState<string | undefined>(undefined);
+  useOpensWide(sha, store);
+  useFullWidth(tab.fullWidth === true && supportsSplit, width > 0);
 
-  // Back from the file screen: focus the row of the file it showed.
-  useEffect(() => {
-    const key = tab.returnFocus;
-    if (!key || !commit) {
-      return;
-    }
+  const narrow = width > 0 && width < WIDE_HEADER;
+  const splitOffered = width >= SPLIT_MIN;
+  const split = splitOffered && store.prefs.split;
+  const wrap = supportsSplit ? store.prefs.wrapWide : store.prefs.wrapNarrow;
+  const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  const sheet = narrow || coarse;
 
-    store.updateTab(sha, (current) => ({ ...current, returnFocus: undefined }));
-    requestAnimationFrame(() =>
-      ref.current
-        ?.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(`changes:${key}`)}"] button`)
-        ?.focus(),
-    );
-  });
+  const setExpanded = (change: (expanded: Set<string>) => void) =>
+    store.updateTab(sha, (currentTab) => {
+      const next = new Set(commit ? resolved(commit, currentTab).expanded : []);
+      change(next);
 
-  const select = (path: string) => {
-    store.updateTab(sha, (current) => ({ ...current, selected: path }));
-    if (!twoColumns) {
-      store.updateTab(sha, (current) => ({ ...current, returnFocus: path }));
-      fileTitle = nameOf(path);
-      void nav.navTo('changes-file', { path });
+      return { ...currentTab, expanded: next };
+    });
+
+  const markExplicit = (path: string) => setExplicit((paths) => new Set([...paths, path]));
+
+  const toggle = (path: string) => {
+    const opening = !state?.expanded.has(path);
+    setExpanded((next) => (opening ? next.add(path) : next.delete(path)));
+    if (opening) {
+      markExplicit(path);
     }
   };
 
-  // A story that starts at a later step opens its file once the viewer has its (wide) width.
-  useEffect(() => {
-    if (width > 0 && commit && widened) {
-      const planned = takeAutopilot('file');
-      if (planned) {
-        select(planned);
+  /** Scrolls a card's header right under the toolbar and focuses it (§6.3, Alt+↓/↑). */
+  const reveal = (path: string, focus: boolean) => {
+    requestAnimationFrame(() => {
+      const card = scrollerRef.current?.querySelector<HTMLElement>(
+        `[data-changes-card="${CSS.escape(path)}"]`,
+      );
+      const node = scrollerRef.current;
+      if (!card || !node) {
+        return;
       }
-    }
-  });
 
-  const step = (direction: 1 | -1) => {
-    if (!commit || !resolved) {
+      node.scrollTop +=
+        card.getBoundingClientRect().top - node.getBoundingClientRect().top - TOOLBAR_HEIGHT + 1;
+      if (focus) {
+        card
+          .querySelector<HTMLElement>('[data-changes-file-toggle]')
+          ?.focus({ preventScroll: true });
+      }
+    });
+  };
+
+  const choose = (path: string) => {
+    if (!commit || !state) {
       return;
     }
 
-    const order = resolved.model.order;
-    const index = order.findIndex((candidate) => candidate.path === resolved.selected);
-    const target = order[index + direction];
-    if (target) {
-      store.updateTab(sha, (current) => ({ ...current, selected: target.path }));
+    const file = commit.files.find((candidate) => candidate.path === path);
+    if (file && isRecord(file) && !state.recordsOpen) {
+      store.updateTab(sha, (currentTab) => ({ ...currentTab, recordsOpen: true }));
     }
+
+    setExpanded((next) => next.add(path));
+    markExplicit(path);
+    loader?.want(path, 1);
+    reveal(path, true);
   };
+
+  // A story that starts at a later step: a file chosen, Full width or Collapse all pressed.
+  useEffect(() => {
+    if (!commit || width === 0) {
+      return;
+    }
+
+    if (takeAutopilot('fullWidth')) {
+      store.updateTab(sha, (currentTab) => ({ ...currentTab, fullWidth: true }));
+    }
+
+    if (takeAutopilot('collapseAll')) {
+      store.updateTab(sha, (currentTab) => ({ ...currentTab, expanded: new Set() }));
+    }
+
+    const jump = takeAutopilot('jump');
+    if (jump) {
+      setTimeout(() => choose(jump), 300);
+    }
+
+    const scroll = takeAutopilot('scroll');
+    if (scroll) {
+      setTimeout(() => scrollerRef.current?.scrollBy({ top: scroll }), 900);
+    }
+  });
+
+  // The card at the top of the viewer: the picker marks its row.
+  useEffect(() => {
+    const node = scroller;
+    if (!node) {
+      return;
+    }
+
+    const update = () => {
+      const top = node.getBoundingClientRect().top + TOOLBAR_HEIGHT + 1;
+      let found: string | undefined;
+      for (const card of node.querySelectorAll<HTMLElement>('[data-changes-card]')) {
+        if (card.getBoundingClientRect().top <= top) {
+          found = card.dataset.changesCard;
+        }
+      }
+
+      setCurrent(
+        found ?? node.querySelector<HTMLElement>('[data-changes-card]')?.dataset.changesCard,
+      );
+    };
+
+    update();
+    node.addEventListener('scroll', update, { passive: true });
+
+    return () => node.removeEventListener('scroll', update);
+  }, [scroller, commit]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!event.altKey || (event.key !== 'ArrowDown' && event.key !== 'ArrowUp')) {
       return;
     }
 
-    if ((event.target as HTMLElement).closest('input')) {
+    if ((event.target as HTMLElement).closest('input, textarea')) {
       return;
     }
 
-    event.preventDefault();
-    step(event.key === 'ArrowDown' ? 1 : -1);
+    const headers = [
+      ...(scrollerRef.current?.querySelectorAll<HTMLElement>('[data-changes-file-toggle]') ?? []),
+    ];
+    const at = headers.findIndex((header) => header.contains(document.activeElement));
+    const index = at < 0 ? headers.findIndex((h) => h.dataset.changesFileToggle === current) : at;
+    const target = headers[index + (event.key === 'ArrowDown' ? 1 : -1)];
+    if (target?.dataset.changesFileToggle) {
+      event.preventDefault();
+      reveal(target.dataset.changesFileToggle, true);
+    }
   };
 
-  // While the manifest loads the controls hold their place, unseen: the header keeps its height.
-  const holding = twoColumns && manifest.isPending;
-  const controls =
-    (twoColumns && commit && commit.files.length > 0) || holding ? (
+  const failed = manifest.isError;
+  const empty = commit?.files.length === 0;
+  const visible = state
+    ? [...state.model.code, ...(state.recordsOpen ? state.model.records : [])]
+    : [];
+  const anyExpanded = visible.some((file) => state?.expanded.has(file.path));
+  const toggleAll = () =>
+    setExpanded((next) => {
+      for (const file of visible) {
+        if (anyExpanded) {
+          next.delete(file.path);
+        } else {
+          next.add(file.path);
+        }
+      }
+    });
+
+  const toolbar =
+    failed || empty ? null : (
       <div
-        className={cn('flex shrink-0 items-center gap-1', holding && 'invisible')}
-        {...(holding ? { 'aria-hidden': true, inert: true } : {})}
+        className="sticky top-0 z-10 flex min-w-0 items-center gap-1 border-b border-border-subtle bg-workspace-material px-3"
+        style={{ height: TOOLBAR_HEIGHT }}
+        role="toolbar"
+        aria-label={copy('Changes', 'Zmiany')}
+        data-changes-toolbar=""
       >
-        <ModeControl store={store} splitAllowed={splitAllowed} />
-        <IconButton
-          size="sm"
-          variant={treeHidden ? 'secondary' : 'ghost'}
-          icon={treeHidden ? PanelLeftOpen : PanelLeftClose}
-          aria-label={copy('Hide file tree', 'Ukryj drzewo plików')}
-          title={copy('Hide file tree', 'Ukryj drzewo plików')}
-          aria-pressed={treeHidden}
-          onClick={() =>
-            store.updatePrefs((prefs) => ({ ...prefs, treeHidden: !prefs.treeHidden }))
-          }
+        <JumpToFile
+          commit={commit}
+          model={state?.model}
+          title={data.title}
+          current={current}
+          sheet={sheet}
+          onChoose={choose}
         />
+        <span className={cn('flex shrink-0 items-center gap-0.5', !sheet && 'ml-auto')}>
+          {splitOffered ? (
+            <Toggle
+              icon={Columns2}
+              label={copy('Split view', 'Widok obok siebie')}
+              pressed={store.prefs.split}
+              onPress={() => store.updatePrefs((prefs) => ({ ...prefs, split: !prefs.split }))}
+            />
+          ) : null}
+          <Toggle
+            icon="wrap"
+            label={copy('Wrap lines', 'Zawijaj wiersze')}
+            pressed={wrap}
+            onPress={() =>
+              store.updatePrefs((prefs) =>
+                supportsSplit
+                  ? { ...prefs, wrapWide: !prefs.wrapWide }
+                  : { ...prefs, wrapNarrow: !prefs.wrapNarrow },
+              )
+            }
+          />
+          <IconButton
+            size="sm"
+            variant="ghost"
+            icon={anyExpanded ? ChevronsDownUp : ChevronsUpDown}
+            aria-label={
+              anyExpanded
+                ? copy('Collapse all', 'Zwiń wszystkie')
+                : copy('Expand all', 'Rozwiń wszystkie')
+            }
+            title={
+              anyExpanded
+                ? copy('Collapse all', 'Zwiń wszystkie')
+                : copy('Expand all', 'Rozwiń wszystkie')
+            }
+            className="pointer-coarse:size-11"
+            disabled={!commit}
+            onClick={toggleAll}
+          />
+          {supportsSplit ? (
+            <Toggle
+              icon="fullscreen"
+              label={copy('Full width', 'Pełna szerokość')}
+              pressed={tab.fullWidth === true}
+              onPress={() =>
+                store.updateTab(sha, (currentTab) => ({
+                  ...currentTab,
+                  fullWidth: !currentTab.fullWidth,
+                }))
+              }
+            />
+          ) : null}
+        </span>
       </div>
+    );
+
+  const card = (file: ChangedFile) =>
+    state && loader ? (
+      <FileCard
+        key={file.path}
+        file={file}
+        expanded={state.expanded.has(file.path)}
+        loader={loader}
+        explicit={explicit.has(file.path)}
+        scroller={scroller}
+        loaded={tab.loaded.has(file.path)}
+        split={split}
+        wrap={wrap}
+        narrow={narrow}
+        host={host}
+        onToggle={() => toggle(file.path)}
+        onLoad={() => {
+          markExplicit(file.path);
+          store.updateTab(sha, (currentTab) => ({
+            ...currentTab,
+            loaded: new Set([...currentTab.loaded, file.path]),
+          }));
+        }}
+        onRetry={() => {
+          markExplicit(file.path);
+          loader.want(file.path, 1);
+        }}
+      />
     ) : null;
 
-  const identity = (
-    <Identity
-      root={{ sha, host, title: data.title }}
-      commit={commit}
-      loading={manifest.isPending}
-      controls={controls}
-    />
-  );
-
-  const body = (() => {
-    if (manifest.isError) {
+  const list = (() => {
+    if (failed) {
       return (
         <CommitState
           sha={sha}
@@ -1323,28 +1769,13 @@ function ChangesScreen({ data }: SecondaryScreenProps<ChangesData, Record<never,
       );
     }
 
-    if (!commit || !resolved) {
-      return twoColumns ? (
-        <div className="flex min-h-0 flex-1">
-          <div className="w-60 shrink-0 border-r border-border-subtle">
-            <TreeSkeleton />
-          </div>
-          <div className="flex min-w-0 flex-1 flex-col">
-            <div className="grid gap-1 px-4 py-3">
-              <Skeleton className="h-4 w-40" />
-              <Skeleton className="h-3 w-72" />
-            </div>
-            <DiffSkeleton />
-          </div>
-        </div>
-      ) : (
-        <TreeSkeleton />
-      );
+    if (!commit || !state) {
+      return <ListSkeleton />;
     }
 
-    if (commit.files.length === 0) {
+    if (empty) {
       return (
-        <div className={treePaneTextClassName + ' py-4'}>
+        <div className="px-4 py-4">
           <EmptyState
             variant="inline"
             title={copy('This commit changed no files.', 'Ten commit nie zmienił żadnych plików.')}
@@ -1353,216 +1784,88 @@ function ChangesScreen({ data }: SecondaryScreenProps<ChangesData, Record<never,
       );
     }
 
-    const tree = <ChangesTree commit={commit} tab={tab} store={store} onSelect={select} />;
-    if (!twoColumns) {
-      return <div className="flex min-h-0 flex-1 flex-col">{tree}</div>;
-    }
-
     return (
-      <div className="flex min-h-0 flex-1">
-        {treeHidden ? null : (
-          <div
-            className="flex min-h-0 shrink-0 flex-col border-r border-border-subtle"
-            style={{ width: treeWidth }}
-          >
-            {tree}
+      <>
+        {state.model.code.map(card)}
+        {state.model.records.length > 0 ? (
+          <div className="px-2 pt-3 pb-2" data-changes-records="">
+            <OperationalGroupHeader
+              label={copy('SpecFlow records', 'Rekordy SpecFlow')}
+              count={state.model.records.length}
+              expanded={state.recordsOpen}
+              headingTag="h3"
+              onToggle={() =>
+                store.updateTab(sha, (currentTab) => ({
+                  ...currentTab,
+                  recordsOpen: !(currentTab.recordsOpen ?? state.model.onlyRecords),
+                }))
+              }
+            />
           </div>
-        )}
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          {file ? (
-            <>
-              <div className="shrink-0 border-b border-border-subtle px-4 py-2.5">
-                <FileHeader
-                  commit={commit}
-                  file={file}
-                  order={resolved.model.order}
-                  host={host}
-                  onStep={(path) =>
-                    store.updateTab(sha, (current) => ({ ...current, selected: path }))
-                  }
-                />
-              </div>
-              <DiffBody
-                key={file.path}
-                commit={commit}
-                file={file}
-                tab={tab}
-                store={store}
-                split={store.prefs.split && splitAllowed}
-              />
-            </>
-          ) : null}
-        </div>
-      </div>
+        ) : null}
+        {state.recordsOpen ? state.model.records.map(card) : null}
+        {/* Room to bring the last card's header under the toolbar. */}
+        <div aria-hidden="true" className="h-24" />
+      </>
     );
   })();
 
   return (
     <AppContent className="flex h-full w-full min-w-0 flex-col">
       <div
-        ref={ref}
-        className="flex h-full min-h-0 w-full min-w-0 flex-col"
+        ref={(node) => {
+          scrollerRef.current = node;
+          setScroller(node);
+        }}
+        className="h-full min-h-0 w-full min-w-0 overflow-y-auto"
+        style={{ ['--changes-viewer-width' as string]: `${width}px` }}
         onKeyDown={onKeyDown}
-        data-changes-viewer={twoColumns ? 'two-columns' : 'one-column'}
+        data-changes-viewer={narrow ? 'narrow' : splitOffered ? 'split-offered' : 'wide'}
       >
-        {hosted ? (
-          controls ? (
-            <div className="flex shrink-0 justify-end border-b border-border-subtle px-4 py-2">
-              {controls}
-            </div>
-          ) : null
-        ) : (
-          <div className="shrink-0 border-b border-border-subtle px-4 pt-3 pb-2.5">{identity}</div>
-        )}
-        {commit && resolved?.onlyRecords ? (
-          <Typography as="p" variant="body-sm" className="shrink-0 px-4 pt-2 text-content-muted">
+        {/* A screen pushed on a history (or replacing the Secondary) has a header with the title. */}
+        <Identity
+          root={data}
+          commit={commit}
+          loading={manifest.isPending}
+          split={supportsSplit && host === 'session'}
+        />
+        {state?.model.onlyRecords ? (
+          <Typography as="p" variant="body-sm" className="px-4 pb-2 text-content-muted">
             {copy('Only SpecFlow records changed.', 'Zmieniły się tylko rekordy SpecFlow.')}
           </Typography>
         ) : null}
-        {body}
+        {toolbar}
+        {list}
       </div>
     </AppContent>
   );
 }
-
-/** The pushed root's identity in the detail header row (history hosts). */
-function ChangesDetailHeader({ data }: SecondaryScreenProps<ChangesData, Record<never, never>>) {
-  const manifest = useManifest(data.sha);
-
-  return <Identity root={data} commit={manifest.data} loading={manifest.isPending} />;
-}
-
-function FileScreen({ data, params }: SecondaryScreenProps<ChangesData, { path: string }>) {
-  const { sha, host, store } = data;
-  const nav = useSecondaryStack<ChangesPages>();
-  const hosted = useSecondaryDetailHeaderHosted();
-  const manifest = useManifest(sha);
-  const commit = manifest.data;
-  const tab = store.tab(sha);
-  const file = commit?.files.find((candidate) => candidate.path === params.path);
-  const order = commit ? resolvedTab(commit, tab).model.order : [];
-  // Previous / Next replace the file in place: Back still returns to the tree.
-  const stepTo = (path: string) => {
-    store.updateTab(sha, (current) => ({ ...current, selected: path, returnFocus: path }));
-    fileTitle = nameOf(path);
-    void nav.replace('changes-file', { path });
-  };
-
-  useEffect(() => store.showViewer(), [store]);
-
-  useEffect(() => {
-    store.stepFile = stepTo;
-
-    return () => {
-      if (store.stepFile === stepTo) {
-        store.stepFile = undefined;
-      }
-    };
-  });
-
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (!event.altKey || (event.key !== 'ArrowDown' && event.key !== 'ArrowUp')) {
-      return;
-    }
-
-    const index = order.findIndex((candidate) => candidate.path === params.path);
-    const target = order[index + (event.key === 'ArrowDown' ? 1 : -1)];
-    if (target) {
-      event.preventDefault();
-      stepTo(target.path);
-    }
-  };
-
-  return (
-    <AppContent className="flex h-full w-full min-w-0 flex-col">
-      <div className="flex h-full min-h-0 w-full min-w-0 flex-col" onKeyDown={onKeyDown}>
-        {commit && file ? (
-          <>
-            {hosted ? null : (
-              <div className="shrink-0 border-b border-border-subtle px-4 py-2.5">
-                <FileHeader commit={commit} file={file} order={order} host={host} onStep={stepTo} />
-              </div>
-            )}
-            <DiffBody
-              key={file.path}
-              commit={commit}
-              file={file}
-              tab={tab}
-              store={store}
-              split={false}
-            />
-          </>
-        ) : (
-          <DiffSkeleton />
-        )}
-      </div>
-    </AppContent>
-  );
-}
-
-function FileDetailHeader({ data, params }: SecondaryScreenProps<ChangesData, { path: string }>) {
-  const manifest = useManifest(data.sha);
-  const commit = manifest.data;
-  const file = commit?.files.find((candidate) => candidate.path === params.path);
-  if (!commit || !file) {
-    return null;
-  }
-
-  const order = resolvedTab(commit, data.store.tab(data.sha)).model.order;
-
-  return (
-    <FileHeader
-      commit={commit}
-      file={file}
-      order={order}
-      host={data.host}
-      onStep={(path) => data.store.stepFile?.(path)}
-    />
-  );
-}
-
-const wrapAction = (store: ViewerStore) => ({
-  id: 'wrap-lines',
-  label: translateNow('workspaceFileViewer.wrapLines'),
-  icon: WrapText,
-  presentation: 'icon' as const,
-  direct: 'wide' as const,
-  checked: store.prefs.wrap,
-  onPress: () => store.updatePrefs((prefs) => ({ ...prefs, wrap: !prefs.wrap })),
-});
 
 /**
- * The viewer as a Secondary stack: a root tab per commit in a Session (D4), pushed onto a
- * history's stack (D5); `changes-file` is the one-column file screen (§4.3).
+ * The viewer as a Secondary stack: a root tab per commit in a Session (D4), pushed onto a history's
+ * stack, or replacing Now's Secondary. One screen: no file screen any more.
  */
-export const changesStack = defineSecondaryStack<ChangesRoot, ChangesData, ChangesPages>({
+export const changesStack = defineSecondaryStack<
+  ChangesRoot,
+  ChangesData,
+  { changes: Record<never, never> }
+>({
   id: 'changes-viewer-mock',
   initial: 'changes',
   instanceId: ({ sha }) => `commit:${sha}`,
-  tabLabel: ({ sha }) => changesTitle(sha),
-  useData: ({ sha, host, title }) => {
+  tabLabel: ({ step, attempt }) => changesTabLabel(step, attempt),
+  useData: (root) => {
     const store = useViewerStore();
 
-    return { status: 'ready', data: { sha, host, title, store } };
+    return { status: 'ready', data: { ...root, store } };
   },
   screens: {
     changes: {
       get title() {
-        return rootTitle ?? copyNow('Changes', 'Zmiany');
+        return screenTitle ?? copyNow('Changes', 'Zmiany');
       },
-      breadcrumbLabel: () => rootTitle ?? copyNow('Changes', 'Zmiany'),
-      detailHeader: ChangesDetailHeader,
-      actions: ({ data }) => [wrapAction(data.store)],
+      breadcrumbLabel: () => screenTitle ?? copyNow('Changes', 'Zmiany'),
       component: ChangesScreen,
-    },
-    'changes-file': {
-      get title() {
-        return fileTitle ?? copyNow('File', 'Plik');
-      },
-      breadcrumbLabel: ({ path }) => nameOf(path),
-      detailHeader: FileDetailHeader,
-      actions: ({ data }) => [wrapAction(data.store)],
-      component: FileScreen,
     },
   },
 });

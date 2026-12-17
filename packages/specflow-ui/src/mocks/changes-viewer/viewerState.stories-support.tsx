@@ -1,9 +1,17 @@
 /*
- * PRESENTATION MOCK ONLY (#418): the viewer's state that outlives its screens (selection, toggles,
- * filter, loaded large files per tab; Unified/Split, tree hidden and Wrap lines per device), the
- * fake source with controllable loading, and the mock's copy helper.
+ * PRESENTATION MOCK ONLY (#418): the viewer's state that outlives its screen (expanded cards,
+ * records group, loaded large files and Full width per tab; Split view and Wrap lines per device),
+ * the fake source (a manifest per commit and a progressive patch loader, contract §8) and the
+ * mock's copy helper.
  */
-import { createContext, useContext, useState, useSyncExternalStore, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react';
 import { getI18n, useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { TooltipProvider } from '@nevo/ui';
@@ -33,28 +41,28 @@ export function copyNow(en: string, polish: string): string {
 }
 
 /* ------------------------------------------------------------------------------------------------
- * State that outlives the screens.
+ * State that outlives the screen.
  * ---------------------------------------------------------------------------------------------- */
 
 export interface TabState {
-  readonly selected?: string;
-  /** Folder paths open; undefined: the default (all open up to 50 files, else the selected path). */
+  /** Cards the user expanded or collapsed; undefined: the initial expansion of contract §5.3. */
   readonly expanded?: ReadonlySet<string>;
-  readonly recordsExpanded?: ReadonlySet<string>;
+  /** The SpecFlow records group; undefined: closed (open when the commit has only records). */
   readonly recordsOpen?: boolean;
-  readonly filter: string;
   /** Large files the user loaded (Load diff), for as long as the tab lives. */
   readonly loaded: ReadonlySet<string>;
-  /** The row to focus when the tree screen mounts again (Back from the file screen). */
-  readonly returnFocus?: string;
+  /** Full width is pressed (the Primary hidden, contract §4.4). */
+  readonly fullWidth?: boolean;
   /** The viewer already took the widest Secondary since it opened (O2). */
   readonly widened?: boolean;
 }
 
 export interface Prefs {
+  /** Split view, remembered per device; shown only while the viewer is at least 1 100 px. */
   readonly split: boolean;
-  readonly treeHidden: boolean;
-  readonly wrap: boolean;
+  /** Wrap lines on wide layouts (default off) and narrow ones (default on), contract §4.3. */
+  readonly wrapWide: boolean;
+  readonly wrapNarrow: boolean;
 }
 
 export interface ViewerSeed {
@@ -67,18 +75,13 @@ export class ViewerStore {
   private readonly listeners = new Set<() => void>();
   private readonly tabs = new Map<string, TabState>();
   prefs: Prefs;
-  /**
-   * Replaces the open file screen with another file. The open file screen registers it: the
-   * workspace's detail header row renders outside the stack screen, where no navigation exists.
-   */
-  stepFile: ((path: string) => void) | undefined;
   /** Viewer screens shown: the Full Task workspace splits dynamically while there is one. */
   viewersShown = 0;
 
   constructor(seed: ViewerSeed = {}) {
-    this.prefs = { split: false, treeHidden: false, wrap: false, ...seed.prefs };
+    this.prefs = { split: false, wrapWide: false, wrapNarrow: true, ...seed.prefs };
     for (const [sha, tab] of Object.entries(seed.tabs ?? {})) {
-      this.tabs.set(sha, { filter: '', loaded: new Set(), ...tab });
+      this.tabs.set(sha, { loaded: new Set(), ...tab });
     }
   }
 
@@ -91,7 +94,7 @@ export class ViewerStore {
   getVersion = () => this.version;
 
   tab(sha: string): TabState {
-    return this.tabs.get(sha) ?? { filter: '', loaded: new Set() };
+    return this.tabs.get(sha) ?? { loaded: new Set() };
   }
 
   updateTab(sha: string, change: (tab: TabState) => TabState) {
@@ -105,22 +108,16 @@ export class ViewerStore {
   }
 
   /** A viewer screen is shown until the returned call; the last one gone closes the viewer. */
-  showViewer(): () => void {
+  showViewer(sha: string): () => void {
     this.viewersShown += 1;
     this.emit();
 
     return () => {
       this.viewersShown -= 1;
+      // Full width belongs to the viewer screen: leaving it restores the split (§4.4), and the
+      // viewer opens wide again next time.
+      this.tabs.set(sha, { ...this.tab(sha), fullWidth: false, widened: false });
       this.emit();
-      // A screen replacing another (tree ⇄ file) mounts right after: only a viewer that stays
-      // gone was closed, and opens wide again next time.
-      setTimeout(() => {
-        if (this.viewersShown === 0) {
-          for (const [sha, tab] of this.tabs) {
-            this.tabs.set(sha, { ...tab, widened: false });
-          }
-        }
-      }, 0);
     };
   }
 
@@ -134,57 +131,6 @@ export class ViewerStore {
 
 const StoreContext = createContext<ViewerStore | null>(null);
 
-/* ------------------------------------------------------------------------------------------------
- * The fake source (contract §11): manifest per sha, one patch per file, controllable timing.
- * ---------------------------------------------------------------------------------------------- */
-
-export interface MockSourceOptions {
-  /** How long a read takes, in ms. */
-  readonly delayMs?: number;
-  /** The manifest never answers (its skeleton stays). */
-  readonly holdManifest?: boolean;
-  /** No file diff answers (its skeleton stays). */
-  readonly holdFiles?: boolean;
-}
-
-interface SourceContextValue extends MockSourceOptions {
-  /** Reads per path, so the error file fails its first read only (Retry then loads). */
-  readonly attempts: Map<string, number>;
-}
-
-const SourceContext = createContext<SourceContextValue>({ attempts: new Map() });
-
-export class MockReadError extends Error {
-  constructor(readonly code: 'not-found' | 'unavailable' | 'denied' | 'file') {
-    super(code);
-  }
-}
-
-const never = () => new Promise<never>(() => undefined);
-const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-
-export function MockChangesProvider({
-  seed,
-  source,
-  children,
-}: {
-  readonly seed?: ViewerSeed;
-  readonly source?: MockSourceOptions;
-  readonly children: ReactNode;
-}) {
-  const [store] = useState(() => new ViewerStore(seed));
-  const [attempts] = useState(() => new Map<string, number>());
-
-  return (
-    <StoreContext.Provider value={store}>
-      <SourceContext.Provider value={{ ...source, attempts }}>
-        {/* The application's root provides it; the story hosts render without the app root. */}
-        <TooltipProvider>{children}</TooltipProvider>
-      </SourceContext.Provider>
-    </StoreContext.Provider>
-  );
-}
-
 /** The store, re-rendering the caller on every change. */
 export function useViewerStore(): ViewerStore {
   const store = useContext(StoreContext);
@@ -196,6 +142,28 @@ export function useViewerStore(): ViewerStore {
 
   return store;
 }
+
+/* ------------------------------------------------------------------------------------------------
+ * The fake source (contract §8 and §13): the manifest of a commit, then patches in batches.
+ * ---------------------------------------------------------------------------------------------- */
+
+export interface MockSourceOptions {
+  /** How long a manifest read or a patch batch takes, in ms. */
+  readonly delayMs?: number;
+  /** The manifest never answers (its skeleton stays). */
+  readonly holdManifest?: boolean;
+  /** Only explicit requests (expand, Jump to file, Load diff, Retry) answer; the rest wait. */
+  readonly holdQueued?: boolean;
+}
+
+export class MockReadError extends Error {
+  constructor(readonly code: 'not-found' | 'unavailable' | 'denied' | 'file') {
+    super(code);
+  }
+}
+
+const never = () => new Promise<never>(() => undefined);
+const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 export function useManifest(sha: string) {
   const source = useContext(SourceContext);
@@ -224,46 +192,214 @@ export function useManifest(sha: string) {
   });
 }
 
-/** The patch of one file; `enabled: false` for files that show a line instead (binary, …). */
-export function usePatch(commit: CommitFixture, path: string, enabled: boolean) {
-  const source = useContext(SourceContext);
+/** 1 an explicit request; 2 an expanded card on screen or one viewport below; 3 the rest. */
+export type PatchPriority = 1 | 2 | 3;
 
-  return useQuery<string, MockReadError>({
-    queryKey: ['changes-viewer-mock', 'patch', commit.sha, path, source.holdFiles === true],
-    queryFn: async () => {
-      if (source.holdFiles) {
-        return never();
-      }
+export type PatchState =
+  | { readonly status: 'waiting' }
+  | { readonly status: 'ready'; readonly patch: string }
+  | { readonly status: 'failed' };
 
-      await delay(source.delayMs ?? 250);
-      const reads = (source.attempts.get(path) ?? 0) + 1;
-      source.attempts.set(path, reads);
+const BATCH = 15;
+const JOIN_MS = 20;
+
+/**
+ * The legacy Changes panel's loader with its gaps fixed: wanted paths wait in three priorities,
+ * requests within 20 ms join one batch of up to 15 paths, an explicit request goes ahead of queued
+ * background batches, and what was read stays cached by sha + path (a commit never changes).
+ */
+export class PatchLoader {
+  private readonly states = new Map<string, PatchState>();
+  private readonly wanted = new Map<string, PatchPriority>();
+  private readonly listeners = new Set<() => void>();
+  private readonly reads = new Map<string, number>();
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private busy = false;
+  private version = 0;
+  /** The batches served, in order (paths and priority): what the Loading story shows. */
+  readonly served: { readonly priority: PatchPriority; readonly paths: readonly string[] }[] = [];
+
+  constructor(
+    private readonly commit: CommitFixture,
+    private readonly options: MockSourceOptions,
+  ) {}
+
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+
+    return () => this.listeners.delete(listener);
+  };
+
+  getVersion = () => this.version;
+
+  state(path: string): PatchState {
+    return this.states.get(path) ?? { status: 'waiting' };
+  }
+
+  /** Wants a path at a priority; a higher priority (lower number) wins, a lower one never demotes. */
+  want(path: string, priority: PatchPriority) {
+    const current = this.states.get(path);
+    if (current?.status === 'ready' || (current?.status === 'failed' && priority !== 1)) {
+      return;
+    }
+
+    if (current?.status === 'failed') {
+      this.states.delete(path);
+      this.emit();
+    }
+
+    const queued = this.wanted.get(path);
+    if (queued === undefined || priority < queued) {
+      this.wanted.set(path, priority);
+    }
+
+    this.schedule();
+  }
+
+  private schedule() {
+    if (this.timer !== undefined || this.busy) {
+      return;
+    }
+
+    this.timer = setTimeout(() => {
+      this.timer = undefined;
+      void this.serve();
+    }, JOIN_MS);
+  }
+
+  private async serve() {
+    const queue = [...this.wanted.entries()].filter(
+      ([, priority]) => priority === 1 || !this.options.holdQueued,
+    );
+    if (queue.length === 0) {
+      return;
+    }
+
+    const priority = Math.min(...queue.map(([, p]) => p)) as PatchPriority;
+    // In list order within the priority: the manifest's order is the list's.
+    const order = this.commit.files.map((file) => file.path);
+    const paths = queue
+      .filter(([, p]) => p === priority)
+      .map(([path]) => path)
+      .sort((a, b) => order.indexOf(a) - order.indexOf(b))
+      .slice(0, BATCH);
+    for (const path of paths) {
+      this.wanted.delete(path);
+    }
+
+    this.busy = true;
+    await delay(priority === 1 ? 180 : (this.options.delayMs ?? 450));
+    for (const path of paths) {
+      const reads = (this.reads.get(path) ?? 0) + 1;
+      this.reads.set(path, reads);
+      // The error file answers with a server error: retried once by itself, then it fails until
+      // the owner's Retry (an explicit request) reads it again.
       if (path === STATE_FILES.error && reads === 1) {
-        throw new MockReadError('file');
+        this.wanted.set(path, priority);
+      } else if (path === STATE_FILES.error && reads === 2) {
+        this.states.set(path, { status: 'failed' });
+      } else {
+        this.states.set(path, {
+          status: 'ready',
+          patch:
+            path === STATE_FILES.large ? largeLockfilePatch() : (this.commit.patches[path] ?? ''),
+        });
       }
+    }
 
-      if (path === STATE_FILES.large) {
-        return largeLockfilePatch();
-      }
+    this.served.push({ priority, paths });
+    this.busy = false;
+    this.emit();
+    this.schedule();
+  }
 
-      return commit.patches[path] ?? '';
-    },
-    enabled,
-    staleTime: Infinity,
-    retry: false,
-  });
+  private emit() {
+    this.version += 1;
+    for (const listener of this.listeners) {
+      listener();
+    }
+  }
+}
+
+interface SourceContextValue extends MockSourceOptions {
+  readonly loaders: Map<string, PatchLoader>;
+}
+
+const SourceContext = createContext<SourceContextValue>({ loaders: new Map() });
+
+/** The commit's loader (one per commit for the life of the story: the page's cache). */
+export function usePatchLoader(commit: CommitFixture | undefined): PatchLoader | null {
+  const source = useContext(SourceContext);
+  let loader = commit ? source.loaders.get(commit.sha) : undefined;
+  if (commit && !loader) {
+    loader = new PatchLoader(commit, source);
+    source.loaders.set(commit.sha, loader);
+  }
+
+  useSyncExternalStore(loader?.subscribe ?? noSubscription, loader?.getVersion ?? noVersion);
+
+  return loader ?? null;
+}
+
+const noSubscription = () => () => undefined;
+const noVersion = () => 0;
+
+/** One file's patch state, wanted at `priority` while `wanted` (a collapsed card wants nothing). */
+export function usePatch(
+  loader: PatchLoader,
+  path: string,
+  wanted: boolean,
+  priority: PatchPriority,
+): PatchState {
+  useEffect(() => {
+    if (wanted) {
+      loader.want(path, priority);
+    }
+  }, [loader, path, wanted, priority]);
+
+  return loader.state(path);
+}
+
+export function MockChangesProvider({
+  seed,
+  source,
+  children,
+}: {
+  readonly seed?: ViewerSeed;
+  readonly source?: MockSourceOptions;
+  readonly children: ReactNode;
+}) {
+  const [store] = useState(() => new ViewerStore(seed));
+  const [loaders] = useState(() => new Map<string, PatchLoader>());
+
+  return (
+    <StoreContext.Provider value={store}>
+      <SourceContext.Provider value={{ ...source, loaders }}>
+        {/* The application's root provides it; the story hosts render without the app root. */}
+        <TooltipProvider>{children}</TooltipProvider>
+      </SourceContext.Provider>
+    </StoreContext.Provider>
+  );
 }
 
 /* ------------------------------------------------------------------------------------------------
- * Autopilot: lets a story start at a later step (an entry already pressed, a file already open),
+ * Autopilot: lets a story start at a later step (an entry already pressed, a file already chosen),
  * so every captured state is reachable directly; everything stays interactive by hand.
  * ---------------------------------------------------------------------------------------------- */
 
 export interface Autopilot {
   /** Press this entry's "View changes" (or Context's Changes row) once it is shown. */
   readonly open?: 'session-conversation' | 'history' | 'now' | 'context';
-  /** Then open this file (selected, or pushed as the file screen in one column). */
-  readonly file?: string;
+  /** Then choose this file in Jump to file. */
+  readonly jump?: string;
+  /** Then open Jump to file (and type this search when given). */
+  readonly picker?: { readonly search?: string };
+  /** Press Full width. */
+  readonly fullWidth?: boolean;
+  /** Press Collapse all. */
+  readonly collapseAll?: boolean;
+  /** Scroll the viewer by this many px once the cards are shown. */
+  readonly scroll?: number;
 }
 
 let plan: Autopilot = {};

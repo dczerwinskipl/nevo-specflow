@@ -1,8 +1,8 @@
 /*
- * PRESENTATION MOCK ONLY (#418, contract §6 and D11): @git-diff-view restyled to CodeView's look.
- * Every colour is a DS token: the code surface and its gutter band (codeViewTheme.ts), added and
- * removed lines as status tints (10 %, changed words 25 %), CodeView's code highlight for syntax.
- * Scoped to `.nevo-diff`; the library's own light and dark palettes are replaced, not extended.
+ * PRESENTATION MOCK ONLY (#418, contract §7): @git-diff-view restyled to the contract's renderer.
+ * Every colour is a DS token: the code surface and its gutter (codeViewTheme.ts), added and removed
+ * rows as status tints, CodeView's code highlight for syntax. Scoped to `.nevo-diff`; the library's
+ * own light and dark palettes are replaced, not extended.
  */
 
 .nevo-diff {
@@ -10,10 +10,14 @@
   --nevo-diff-surface: var(--color-workspace-material);
   --nevo-diff-band: linear-gradient(var(--color-surface-subtle), var(--color-surface-subtle));
   --nevo-diff-field: linear-gradient(var(--color-surface-control), var(--color-surface-control));
+  /* Dark: added and removed rows 10 %, changed words 25 % (contract §7.1). */
   --nevo-diff-add: color-mix(in srgb, var(--color-status-success) 10%, transparent);
   --nevo-diff-del: color-mix(in srgb, var(--color-status-danger) 10%, transparent);
   --nevo-diff-add-word: color-mix(in srgb, var(--color-status-success) 25%, transparent);
   --nevo-diff-del-word: color-mix(in srgb, var(--color-status-danger) 25%, transparent);
+  /* The gutter of a changed row carries the row's tint at half its strength (§7.2). */
+  --nevo-diff-add-gutter: color-mix(in srgb, var(--color-status-success) 5%, transparent);
+  --nevo-diff-del-gutter: color-mix(in srgb, var(--color-status-danger) 5%, transparent);
 
   background: var(--nevo-diff-field), var(--nevo-diff-surface);
   color: var(--color-content-primary);
@@ -21,18 +25,20 @@
 
 /*
  * Light: the success hue is lighter than the danger hue against a white field, so the same mix
- * reads weaker; added rows take more of it to read as strong as removed rows (and stronger than
- * the grey hunk header and split filler rows).
+ * reads weaker; added rows take more of it to read as strong as removed rows (§7.1).
  */
 .nevo-diff[data-diff-theme='light'] {
   --nevo-diff-add: color-mix(in srgb, var(--color-status-success) 22%, transparent);
   --nevo-diff-del: color-mix(in srgb, var(--color-status-danger) 11%, transparent);
   --nevo-diff-add-word: color-mix(in srgb, var(--color-status-success) 40%, transparent);
   --nevo-diff-del-word: color-mix(in srgb, var(--color-status-danger) 26%, transparent);
+  --nevo-diff-add-gutter: color-mix(in srgb, var(--color-status-success) 11%, transparent);
+  --nevo-diff-del-gutter: color-mix(in srgb, var(--color-status-danger) 6%, transparent);
 }
 
 .nevo-diff .diff-tailwindcss-wrapper[data-theme] .diff-style-root {
-  --diff-border--: var(--color-border-subtle);
+  /* The split divider (§7.3): 1 px border-default between old and new. */
+  --diff-border--: var(--color-border-default);
   --diff-plain-content--: transparent;
   --diff-expand-content--: transparent;
   --diff-empty-content--: var(--color-surface-subtle);
@@ -41,16 +47,17 @@
   --diff-add-content-highlight--: var(--nevo-diff-add-word);
   --diff-del-content-highlight--: var(--nevo-diff-del-word);
   /* Line numbers: the band itself is painted below (opaque, so code scrolled sideways passes
-     under the pinned numbers); the tints of added and removed rows lie over it. */
+     under the pinned numbers); half the row's tint lies over it on changed rows. */
   --diff-plain-lineNumber--: transparent;
   --diff-expand-lineNumber--: transparent;
-  --diff-add-lineNumber--: var(--nevo-diff-add);
-  --diff-del-lineNumber--: var(--nevo-diff-del);
-  --diff-plain-lineNumber-color--: var(--color-content-muted);
-  --diff-expand-lineNumber-color--: var(--color-content-muted);
-  --diff-hunk-content--: var(--color-surface-subtle);
-  --diff-hunk-lineNumber--: var(--color-surface-subtle);
-  --diff-hunk-lineNumber-hover--: var(--color-surface-hover);
+  --diff-add-lineNumber--: var(--nevo-diff-add-gutter);
+  --diff-del-lineNumber--: var(--nevo-diff-del-gutter);
+  --diff-plain-lineNumber-color--: var(--color-content-secondary);
+  --diff-expand-lineNumber-color--: var(--color-content-secondary);
+  /* Hunk headers: no band (§7.3), on the code surface. */
+  --diff-hunk-content--: transparent;
+  --diff-hunk-lineNumber--: transparent;
+  --diff-hunk-lineNumber-hover--: transparent;
   --diff-hunk-content-color--: var(--color-content-muted);
 
   background: transparent;
@@ -72,26 +79,91 @@
   line-height: var(--text-code-md--line-height);
 }
 
-/* The gutter band: CodeView's surface-subtle over the code surface, opaque. */
+/*
+ * The gutter (§7.2): numbers in content-secondary (the library dims context numbers to half; that
+ * is undone, so every number meets 4.5:1) on the opaque surface-subtle band, tabular.
+ */
 .nevo-diff .diff-tailwindcss-wrapper .diff-line-num,
 .nevo-diff .diff-tailwindcss-wrapper .diff-line-old-num,
-.nevo-diff .diff-tailwindcss-wrapper .diff-line-new-num {
+.nevo-diff .diff-tailwindcss-wrapper .diff-line-new-num,
+.nevo-diff .diff-tailwindcss-wrapper .diff-line-hunk-action {
   background-image: var(--nevo-diff-band), var(--nevo-diff-field);
   background-color: var(--nevo-diff-surface);
-  color: var(--color-content-muted);
+  color: var(--color-content-secondary) !important;
   border-color: transparent;
+  font-variant-numeric: tabular-nums;
 }
 
-.nevo-diff .diff-tailwindcss-wrapper [data-state='diff'] .diff-line-num,
-.nevo-diff .diff-tailwindcss-wrapper [data-state='diff'] .diff-line-old-num,
-.nevo-diff .diff-tailwindcss-wrapper [data-state='diff'] .diff-line-new-num {
-  color: var(--color-content-secondary);
+.nevo-diff .diff-tailwindcss-wrapper .diff-line-num > div,
+.nevo-diff .diff-tailwindcss-wrapper [data-line-num] {
+  opacity: 1 !important;
 }
 
-/* Hunk headers: one quiet row, mono, muted. */
-.nevo-diff .diff-tailwindcss-wrapper [data-state='hunk'] td,
-.nevo-diff .diff-tailwindcss-wrapper [data-state='hunk'] .diff-line-hunk-content {
+/* No hidden-context expansion (O4): the hunk row's expand controls are not offered. */
+.nevo-diff .diff-tailwindcss-wrapper .diff-line-hunk-action > * {
+  display: none;
+}
+
+/*
+ * Hunk headers (§7.3): one code-line-high row on the code surface, "@@ -28,7 +28,9 @@" and the
+ * function context in muted mono at code-sm, a 1 px border-subtle line above except the first.
+ */
+.nevo-diff .diff-tailwindcss-wrapper [data-state='hunk'] td {
+  height: var(--text-code-md--line-height);
+  padding-block: 0;
   color: var(--color-content-muted);
+  font-size: var(--text-code-sm);
+}
+
+.nevo-diff .diff-tailwindcss-wrapper [data-state='hunk'] .diff-line-hunk-content > div {
+  font-size: var(--text-code-sm);
+  line-height: var(--text-code-md--line-height);
+}
+
+.nevo-diff .diff-tailwindcss-wrapper tbody > tr[data-state='hunk']:not(:first-child) td {
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+/* Split (§7.3): the empty side of a row is surface-subtle without tint; the divider is 1 px. */
+.nevo-diff .diff-tailwindcss-wrapper .diff-split-line {
+  width: 1px !important;
+}
+
+/*
+ * Unified on a viewer under 640 px (§7.2): one number column, the new number for added and context
+ * rows and the old number for removed rows, as wide as the largest number plus 1 ch.
+ */
+.nevo-diff--one-gutter .diff-tailwindcss-wrapper .diff-line-num,
+.nevo-diff--one-gutter .diff-tailwindcss-wrapper .diff-line-hunk-action {
+  width: calc(var(--diff-aside-width--) + 1ch + 6px) !important;
+  min-width: calc(var(--diff-aside-width--) + 1ch + 6px) !important;
+  max-width: calc(var(--diff-aside-width--) + 1ch + 6px) !important;
+  padding-inline: 0.5ch 3px !important;
+}
+
+.nevo-diff--one-gutter .diff-tailwindcss-wrapper .diff-line-num > div > span {
+  display: none !important;
+}
+
+.nevo-diff--one-gutter .diff-tailwindcss-wrapper .diff-line-num > div > [data-line-new-num],
+.nevo-diff--one-gutter
+  .diff-tailwindcss-wrapper
+  .diff-line-num
+  > div:not(:has([data-line-new-num]))
+  > [data-line-old-num] {
+  display: inline-block !important;
+  width: 100% !important;
+}
+
+/*
+ * Wrap (§7.4). Off: a line never breaks (the card scrolls sideways). On: whitespace first, then the
+ * break opportunities the wrapper adds after punctuation and between camelCase words, anywhere only
+ * for a token longer than the whole line (the library's own rule is "break anywhere").
+ */
+.nevo-diff--wrap .diff-tailwindcss-wrapper .diff-line-content-item,
+.nevo-diff--wrap .diff-tailwindcss-wrapper .diff-line-hunk-content > div {
+  word-break: normal !important;
+  overflow-wrap: anywhere;
 }
 
 /*

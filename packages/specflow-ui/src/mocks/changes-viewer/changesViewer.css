@@ -1,0 +1,17 @@
+/*
+ * PRESENTATION MOCK ONLY (#418, contract §4.4): Full width. DS gap: `AppWorkspace` cannot hide its
+ * Primary on a Secondary screen's request. While the viewer is pressed to Full width the mock marks
+ * the document, and the split workspace hides its Primary and splitter; the Secondary (its tab strip
+ * included) takes the whole workspace. The ratio is untouched, so releasing it restores the split.
+ */
+html[data-changes-full-width] [data-layout='split'] > [data-workspace-surface='primary'],
+html[data-changes-full-width] [data-layout='split'] > [role='separator'] {
+  display: none !important;
+}
+
+html[data-changes-full-width] [data-layout='split'] > [data-workspace-surface='secondary'] {
+  flex: 1 1 auto !important;
+  width: 100% !important;
+  max-width: none !important;
+  border-inline-start-width: 0 !important;
+}

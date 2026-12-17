@@ -1,15 +1,17 @@
 /*
- * PRESENTATION MOCK ONLY (#418, contract §6 and D11): the `shared/diff-view` wrapper the
- * implementation will own. `@git-diff-view/react` renders the patch; `diffView.css` restyles it to
- * CodeView's look (mono tokens, gutter band, status tints, syntax colours) in both themes.
+ * PRESENTATION MOCK ONLY (#418, contract §7): the `shared/diff-view` wrapper the implementation will
+ * own. `@git-diff-view/react` renders the patch; `diffView.css` gives it the contract's look
+ * (CodeView type and syntax colours, readable gutter, light hunk headers, divided split, one number
+ * column on a narrow viewer, the wrap rules) in both themes.
  */
+import { useLayoutEffect, useRef } from 'react';
 import { DiffModeEnum, DiffView } from '@git-diff-view/react';
 import { highlighter } from '@git-diff-view/lowlight';
 import '@git-diff-view/react/styles/diff-view-pure.css';
 import './diffView.css';
 import { cn, useTheme } from '@nevo/ui';
 
-/** The language of a file by its name; unknown files are plain (contract §6 "Type"). */
+/** The language of a file by its name; unknown files are plain. */
 function languageOf(path: string): string {
   const name = path.slice(path.lastIndexOf('/') + 1).toLowerCase();
   const extension = name.includes('.') ? name.slice(name.lastIndexOf('.') + 1) : '';
@@ -31,8 +33,41 @@ function languageOf(path: string): string {
 }
 
 /**
- * One file's unified or split diff. Its own region scrolls both ways (the line numbers stay pinned
- * sideways); `wrap` wraps long lines at the column.
+ * Wrap on (§7.4): a token longer than the rest of the line breaks after `.`, `/`, `,`, `(`, `-`,
+ * `_`, `::` or between the words of a camelCase name before it breaks anywhere. The library renders
+ * the text itself, so the mock adds the break opportunities (zero-width spaces) to its text nodes;
+ * the implementation's wrapper renders them with the text.
+ */
+const BREAK_AFTER = /([./,(\-_]|::)(?=\S)/g;
+const CAMEL = /([a-z])(?=[A-Z])/g;
+const ZWSP = '​';
+
+function addBreakOpportunities(root: HTMLElement) {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const nodes: Text[] = [];
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const parent = node.parentElement;
+    if (parent?.closest('.diff-line-content-item') && !parent.closest('[data-operator]')) {
+      nodes.push(node as Text);
+    }
+  }
+
+  for (const node of nodes) {
+    const text = node.nodeValue ?? '';
+    if (text.includes(ZWSP)) {
+      continue;
+    }
+
+    const next = text.replace(BREAK_AFTER, `$1${ZWSP}`).replace(CAMEL, `$1${ZWSP}`);
+    if (next !== text) {
+      node.nodeValue = next;
+    }
+  }
+}
+
+/**
+ * One file's unified or split diff. Its own region scrolls sideways (the line numbers stay pinned);
+ * the viewer's list scrolls vertically.
  */
 export function DiffPane({
   path,
@@ -40,6 +75,7 @@ export function DiffPane({
   patch,
   mode,
   wrap,
+  narrow,
   label,
 }: {
   readonly path: string;
@@ -47,21 +83,39 @@ export function DiffPane({
   readonly patch: string;
   readonly mode: 'unified' | 'split';
   readonly wrap: boolean;
-  /** The scroll region's accessible name ("Diff of examples/…/Program.cs"). */
+  /** The viewer is under 640 px: one line-number column (§7.2). */
+  readonly narrow: boolean;
+  /** The scroll region's accessible name ("Diff of src/Identity.Api/Program.cs"). */
   readonly label: string;
 }) {
   const { resolvedTheme } = useTheme();
   const lang = languageOf(path);
+  const ref = useRef<HTMLDivElement | null>(null);
+
+  useLayoutEffect(() => {
+    const node = ref.current;
+    if (!node || !wrap) {
+      return;
+    }
+
+    addBreakOpportunities(node);
+    // Highlighting may replace the text after the first paint.
+    const frame = requestAnimationFrame(() => addBreakOpportunities(node));
+
+    return () => cancelAnimationFrame(frame);
+  });
 
   return (
     <div
-      // A focusable scroll region: keyboard users scroll the diff (contract §9).
+      ref={ref}
+      // A focusable scroll region: keyboard users scroll the diff sideways (contract §10).
       tabIndex={0}
       role="region"
       aria-label={label}
       className={cn(
-        'nevo-diff min-h-0 flex-1 overflow-auto outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring',
+        'nevo-diff min-w-0 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring',
         wrap && 'nevo-diff--wrap',
+        narrow && mode === 'unified' && 'nevo-diff--one-gutter',
       )}
       data-changes-diff=""
       data-diff-theme={resolvedTheme === 'light' ? 'light' : 'dark'}

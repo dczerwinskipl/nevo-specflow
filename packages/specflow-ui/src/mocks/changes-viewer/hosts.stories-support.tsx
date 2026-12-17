@@ -19,6 +19,7 @@ import {
   ChangesEntryPreviewProvider,
   type ChangesEntryPreview,
   type CommitEntryPlacement,
+  type HandoffRecordInput,
   type OpenSecondaryStack,
 } from '../../shared/changes-entry';
 import { productIcons } from '../../shared/product-icons';
@@ -39,12 +40,8 @@ import {
 } from '../../features/tasks/execution/agent/agentAttempt.stories-support';
 import { SESSION_ID } from '../../features/tasks/execution/agent/agentStart.stories-support';
 import { WorkflowExecutionFixture } from '../../features/tasks/execution/ProjectWorkflowExecution.stories-support';
-import {
-  changesStack,
-  changesTitle,
-  showChangesTitle,
-  type ChangesHost,
-} from './ChangesViewer.stories-support';
+import { changesStack, showChangesTitle, type ChangesHost } from './ChangesViewer.stories-support';
+import { SessionHandoffRecord } from './HandoffRecord.stories-support';
 import { commitFixture } from './fixtures.stories-support';
 import {
   MockChangesProvider,
@@ -74,11 +71,11 @@ function useOpenChanges(placement: CommitEntryPlacement | 'context', open?: Open
       placement === 'history' ? 'history' : placement === 'now' ? 'now' : 'session';
     // The entry point names its attempt: the identity's title before the manifest is read.
     const attempt = commitFixture(sha);
-    const title = attempt
-      ? `${attempt.stepTitle} · ${copyNow('attempt', 'próba')} ${attempt.attempt}`
-      : changesTitle(sha);
-    const root = { sha, host, title };
-    showChangesTitle(sha);
+    const step = attempt?.stepTitle ?? 'Implementation';
+    const number = attempt?.attempt ?? 1;
+    const title = `${step} · ${copyNow('attempt', 'próba')} ${number}`;
+    const root = { sha: attempt?.sha ?? sha, host, title, step, attempt: number };
+    showChangesTitle(title);
     if (placement === 'history' && stack) {
       return void stack.navTo(changesStack, root);
     }
@@ -108,6 +105,25 @@ function ViewChanges({ sha, placement }: { sha: string; placement: CommitEntryPl
   );
 }
 
+/** The redesigned hand-off record in the real conversation; its commit row opens the viewer. */
+function HandoffEntry({ input }: { input: HandoffRecordInput }) {
+  const open = useOpenChanges('session-conversation');
+  const commit = input.history?.items.find(
+    (item) =>
+      item.kind === 'attempt' &&
+      item.step === input.attempt.stepId &&
+      item.attempt === input.attempt.attempt,
+  );
+  const sha = commit?.kind === 'attempt' ? commit.agent?.work.commit.sha : undefined;
+  useEffect(() => {
+    if (sha && takeAutopilot('open', 'session-conversation')) {
+      open(sha);
+    }
+  });
+
+  return <SessionHandoffRecord input={input} onViewChanges={open} />;
+}
+
 /** Context "Changes": one row per committed attempt of the Session, newest first (§3.2). */
 function ContextChanges({ sha, open }: { sha: string; open: OpenSecondaryStack }) {
   const copy = useCopy();
@@ -128,12 +144,9 @@ function ContextChanges({ sha, open }: { sha: string; open: OpenSecondaryStack }
         <ContextNavigationRow
           icon={productIcons.commit}
           label={`${commit.stepTitle} · ${copy('attempt', 'próba')} ${commit.attempt}`}
-          count={
-            <span className="font-mono text-body-sm">
-              {commit.sha.slice(0, 7)}
-              {commit.workInProgress ? ` · ${copy('work in progress', 'praca w toku')}` : ''}
-            </span>
-          }
+          {...(commit.workInProgress
+            ? { secondary: copy('Work in progress', 'Praca w toku') }
+            : {})}
           onClick={() => openChanges(commit.sha)}
         />
       </InformationList>
@@ -153,6 +166,7 @@ function PreviewScope({ sha, children }: { sha?: string; children: ReactNode }) 
       ...(sha
         ? {
             sessionContextSection: ({ open }) => <ContextChanges sha={sha} open={open} />,
+            handoffRecord: (input) => <HandoffEntry input={input} />,
           }
         : {}),
       ...(viewerShown ? { taskWorkspaceSplit: 'dynamic' as const } : {}),

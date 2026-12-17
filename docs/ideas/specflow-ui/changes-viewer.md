@@ -12,18 +12,21 @@ tags:
   - changes
   - commit
   - attempt
+  - hand-off
   - secondary
   - storybook
 read_when:
   - implementing or reviewing the Changes viewer of an agent attempt commit (#418)
+  - changing the attempt hand-off record in the Session conversation
   - adding an entry point that shows what a commit, branch or checkout changed
   - building the Storybook mock of the Changes viewer
   - planning the Runtime read of a commit's changed files and patches
 summary: >
-  Proposal: UX contract for one shared Changes viewer (file tree plus one file's unified or split
-  diff, lazy per file), first opened for a managed attempt's commit from the Session and from Task
-  and Activity history; hosts, entry points and copy (en/pl), anatomy by pane width, tree and diff
-  rules, states, keyboard, future sources, data the UI needs and the Storybook story matrix.
+  Proposal (round 2): one shared Changes viewer, a scrolling list of collapsible file diffs with
+  Jump to file, one sticky toolbar and progressive diff loading, first opened for a managed
+  attempt's commit from the Session and from Task and Activity history; the redesigned hand-off
+  record of the Session conversation (status, commit, next step) with its full state inventory;
+  hosts, copy (en/pl), states, data the UI needs, component map and the Storybook story matrix.
 related:
   - ideas.specflow-ui
   - product.specflow.ui.full-session
@@ -35,424 +38,652 @@ related:
 
 # Changes viewer UX contract (#418)
 
-`status: draft` — the UX contract for the Storybook mock and the implementation of #418. Once the
-owner accepts the mock and it ships, the accepted rules move into
+`status: draft`, round 2. The owner rejected round 1 (a permanent file tree beside one file's
+diff, PR #425) and kept its architecture: one shared viewer for every source, its hosts and entry
+points, the renderer, the SpecFlow records group, the data needs and the DS gaps. This round
+replaces the viewer's composition and the Session's hand-off record. Once the owner accepts the
+mock and it ships, the accepted rules move into
 [Full Session](../../product/specflow/ui/full-session.md) and
-[Manual workflow execution](../../product/specflow/ui/workflow-execution.md) and this note keeps
-only what is still open.
+[Manual workflow execution](../../product/specflow/ui/workflow-execution.md) (its "The hand-off
+record" section is replaced by section 11 here), and this note keeps only what is still open.
 
 ## 1. Goal and scope
 
-The owner wants to see **what an agent attempt changed in the code**: the files of its commit and
-each file's diff, from the places that already name that commit.
+The owner wants to see **what an agent attempt changed in the code**, usually the whole commit
+in one pass, from the places that already name that commit.
 
 User questions, in first-scan order:
 
-1. Which commit is this, of which step and attempt? (identity line)
-2. How big is it, and which files did it touch? (counts, file tree)
-3. What changed in this file? (diff of the selected file)
-4. Which of these files are SpecFlow's own bookkeeping? (records group, collapsed)
+1. Which commit is this, of which step and attempt? (identity)
+2. How big is it? (files changed, lines added and removed)
+3. What changed, file after file? (the list of file diffs, read by scrolling)
+4. Where is a particular file? (Jump to file)
+5. Which of these files are SpecFlow's own bookkeeping? (records group, collapsed)
 
 **In scope (first delivery):** a committed managed attempt (`AgentAttemptWork.commit.state ===
 'committed'` with a `sha`), the commit compared with its first parent, opened from the Session
-(conversation hand-off record, Context) and from the Task history and Activity history. The
-existing Session and Task attribution of attempts is used as is.
+(the conversation's hand-off record, Context) and from the Task history and Activity history; the
+redesign of the hand-off record (section 11).
 
-**Out of scope now (designed only as sources, section 10):** branch comparison, uncommitted
-working-tree changes, all attempts of a Session together, Turn changes. No comments, staging,
-reverting or editing from the viewer.
+**Out of scope now (designed only as sources, section 12):** branch comparison, uncommitted
+working-tree changes, all attempts of a Session together, Turn changes. No comments, Viewed marks,
+staging, reverting or editing from the viewer.
 
 ## 2. Decisions
 
-| #   | Decision                                                                                                                                                                                                                                                       | Why                                                                                                                                                                           |
-| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| D1  | One shared viewer, `ChangesViewer`, for every source; a host gives it a source and an identity.                                                                                                                                                                | One kind of information, one place of detailed presentation, any number of entry points.                                                                                      |
-| D2  | The diff area shows **one selected file at a time**, with Previous file / Next file. No stacked all-files page.                                                                                                                                                | Lazy loading is per file by construction, tree selection equals what is shown, works in a 330 px pane and on a phone, and a 140-file commit costs one mounted diff.           |
-| D3  | Layout follows the viewer's **own width** (container query), not the viewport: two columns from 640 px (a 240 px tree and the diff), one column below.                                                                                                         | The viewer opens wide at 1440 (about 800 px, O2), can be narrowed to a 330 px Secondary, fills a phone screen and future full pages.                                          |
-| D4  | Session: a **root tab per commit** (label "Changes · 37ca67b"); opening the same commit again activates its tab.                                                                                                                                               | Full Session rule: a root tab's identity is the object it shows (as Result and Work history tabs).                                                                            |
-| D5  | Task history and Activity history: **pushed onto the history stack** (Back to the history). From Now's Last completed: replaces the Secondary.                                                                                                                 | Exactly the Feedback view's placement, the established precedent for evidence of one attempt ("dependent detail stays on its root's stack").                                  |
-| D6  | Unified by default; Split is offered when the diff column is at least 720 px. The choice is remembered for the user across viewers.                                                                                                                            | At 1440 the wide viewer (O2) gives the diff about 560 px beside the tree: split would show about 35 characters a side. Hiding the tree gives the diff about 800 px and Split. |
-| D7  | The tree reuses the Documents tree rows and `commitTree` chain collapsing, with the commit dialog's status letters and tones, plus +N −M counts.                                                                                                               | Same data, same component: the commit dialog and the Documents tree already define how changed paths look.                                                                    |
-| D8  | SpecFlow records (`specification.yaml`, `.execution/**`, `tasks/index.yaml`, `tasks/<id>/task.yaml`) are one collapsed group at the bottom.                                                                                                                    | Owner requirement: collapsed but reachable. The history never lists them; the viewer shows a real commit, so it cannot hide paths.                                            |
-| D9  | Paths are always repository-relative. The full path is never truncated in the file header (it wraps at `/`); folder labels in the tree may shorten in the middle, with the full path in their tooltip; file names in the tree are never shortened (they wrap). | Three `Program.cs` in different folders must read as three files.                                                                                                             |
-| D10 | No line cap. A file over the large-diff threshold shows "Load diff" before rendering; a binary file shows a line, not a diff.                                                                                                                                  | Owner: no arbitrary limit. An explicit load keeps a 40 000-line lockfile from freezing the panel without hiding it.                                                           |
-| D11 | The diff renderer is `@git-diff-view/react` restyled to the CodeView look: mono tokens, gutter band, status tints, app theme.                                                                                                                                  | The legacy renderer is proven; its look must be CodeView's, never its own hard-coded dark theme.                                                                              |
-| D12 | The conversation and history commit lines carry no file counts or +/−: "Committed · 37ca67b" and **View changes ›**.                                                                                                                                           | The attempt's commit counts mix SpecFlow records with documents; exact counts need the manifest read, which belongs to the viewer, not to every conversation entry.           |
-| D13 | No entry point exists where there is no commit (not committed, commit pending or failed, commit without a `sha`).                                                                                                                                              | Prevent, don't recover: the viewer never opens onto "nothing to show".                                                                                                        |
+| #   | Decision                                                                                                                                                                                                                                     | Why                                                                                                                                       |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | One shared viewer, `ChangesViewer`, for every source; a host gives it a source and an identity.                                                                                                                                              | One kind of information, one place of detailed presentation, any number of entry points.                                                  |
+| D2  | The viewer is **one scrolling list of collapsible file diffs**, one under another, with **Jump to file** in the toolbar. No permanently visible file tree.                                                                                   | Owner (round 1): a review goes through the whole commit; the diff is the whole panel; the same model works at 1440 and on a phone.        |
+| D3  | Diffs load **progressively** (legacy model): the manifest first, then patches for expanded files near the viewport, explicit expand or jump first, background batches after; collapsed files never mount the renderer.                       | Legacy Nevo did this; a 140-file commit costs only what is on screen.                                                                     |
+| D4  | Session: a **root tab per commit**; opening the same commit again activates its tab. Task history and Activity history: **pushed onto the history stack**. From Now (O1): replaces the Secondary.                                            | Full Session rule (a root tab's identity is its object) and the Feedback view's placement for evidence of one attempt. Kept from round 1. |
+| D5  | The viewer **opens wide** (the Secondary at its widest share, the conversation or page keeping 400 px); **Full width** in the toolbar hides the Primary until restored.                                                                      | O2 (owner, round 1) stays; Full width is the owner's "expand" (section 4.4).                                                              |
+| D6  | **Unified** always; **Split** is offered only while the viewer is at least 1 100 px wide (at 1440 that means Full width). The choice is remembered per device.                                                                               | Below 1 100 px a side holds fewer than about 65 characters of code: round 1 showed Split there is not useful.                             |
+| D7  | The **sha is shown once**, in the viewer's identity, copyable. Tab labels and Back labels never carry it.                                                                                                                                    | Round 1 showed it in the tab and the header.                                                                                              |
+| D8  | **One count everywhere:** "N files changed" counts every file of the commit, SpecFlow records included, and so do the +/− totals; the list shows the other files as cards and the records as one group whose header carries its count.       | Header, picker and list always add up (round 1: "5 files" in the header, 3 in the tree).                                                  |
+| D9  | A path is shown as **folder muted + file name strong**; the full path is always _available_ (tooltip, accessible name, Copy path, the file's ⋯ menu) and is shortened on screen from the middle of the folder, never in the file name first. | Owner: available, not always displayed; three `Program.cs` still read as three files because their folders stay visible.                  |
+| D10 | Status letter (A, M, D, R, C, T) **leads** and the `+N −M` counts **trail**, in the same places in a file header and a picker row.                                                                                                           | Round 1 placed them differently in the tree and the header.                                                                               |
+| D11 | No line cap. A file over the large-diff threshold shows **Load diff** inside its card; binary and other non-text changes are one line inside the card.                                                                                       | Owner: no arbitrary limit; an explicit load keeps a 40 000-line lockfile from freezing the panel.                                         |
+| D12 | The renderer is `@git-diff-view/react` + lowlight behind a product wrapper, with the token choices of section 7 (lighter hunk headers, readable gutter, divided split).                                                                      | The legacy renderer is proven; its look is defined here, not inherited from the library.                                                  |
+| D13 | No entry point exists where there is no commit with a `sha`.                                                                                                                                                                                 | Prevent, don't recover: the viewer never opens onto "nothing to show".                                                                    |
+| D14 | The Session's **hand-off record** is three rows: what happened (with ⋯), the commit (View changes), the next step or Session. Specification and Task routes move to ⋯ (section 11).                                                          | Owner (round 1): the record says what happened and what's next; it is not another navigation menu.                                        |
 
-Rejected (history only): a standalone page of rounded cards or accordions with whole diffs and
-blue panels (the earlier proposal); all files stacked with sticky headers (D2: needs scroll sync,
-virtualisation and a mounted diff per visible file, and fails in a 330 px pane).
+Rejected (history only): a permanent tree beside one selected file with Previous / Next (round 1;
+the diff got about 37 % of the screen and every file needed a click); a standalone page of
+rounded cards with blue panels (the earlier proposal).
 
 ## 3. Hosts and entry points
 
-The icon of the commit is the product dictionary's **Commit** (`GitCommitHorizontal`). Entry text
-actions use `TextAction chevron="navigate"`: "View changes ›" / "Pokaż zmiany ›".
+The icon of a commit is the product dictionary's **Commit** (`GitCommitHorizontal`). Entry text
+actions read "View changes ›" / "Pokaż zmiany ›".
 
-### 3.1 Session conversation: the hand-off record
+### 3.1 Session conversation
 
-In the attempt's hand-off record (`AttemptHandoffEntry`), directly under the lead
-("Implementation · Done"), one muted `body-sm` line, before "Handed off to: …":
+The hand-off record's commit row (section 11). On a split layout it opens or activates the
+Session's root tab for the commit; without a split (phone, desktop under 840 px) it pushes the
+viewer over the conversation (Back "Back to <Session title>" / "Wróć do: <tytuł sesji>"); the
+Composer draft and the conversation scroll survive.
 
-| State of `commit`                           | Line (en)                                                    | Line (pl)                                                       |
-| ------------------------------------------- | ------------------------------------------------------------ | --------------------------------------------------------------- |
-| committed with `sha`                        | Committed · `37ca67b` **View changes ›**                     | Zacommitowane · `37ca67b` **Pokaż zmiany ›**                    |
-| committed by the owner                      | Committed by you · `37ca67b` **View changes ›**              | Zapisane w commicie przez Ciebie · `37ca67b` **Pokaż zmiany ›** |
-| suspended or interrupted (work in progress) | Committed as work in progress · `37ca67b` **View changes ›** | Zapisane jako praca w toku · `37ca67b` **Pokaż zmiany ›**       |
-| pending, failed, none, no `sha`             | no line (the notice and Now say it)                          | —                                                               |
-
-The record's layout rule stays: no icon, the action at the end of its line (under it on a narrow
-phone). The `sha` is mono. The words come from the existing
-`workflowExecution.attemptHistory.committed*` keys. On a split layout the action opens or activates
-the tab "Changes · 37ca67b"; below the split width it pushes the viewer over the conversation
-(Back "Back to <Session title>" / "Wróć do: <tytuł sesji>"); the Composer draft and the
-conversation scroll survive.
+The root tab's label is "Changes · <step> <attempt>" ("Changes · Implementation 2" / "Zmiany ·
+Implementation 2"), its tooltip "Changes of Implementation · attempt 2" / "Zmiany: Implementation ·
+próba 2". No sha (D7).
 
 ### 3.2 Session Context: the Changes section
 
-The Planned-areas row **Files / Changes** becomes a real section **Changes** ("Zmiany"), placed after
-**Work** and before **Planned areas**:
+Kept from round 1. A section **Changes** ("Zmiany") after **Work** and before **Planned areas**:
+one `ContextNavigationRow` per committed attempt of this Session, newest first, Commit icon,
+"Implementation · attempt 1" (pl "próba 1") and a work-in-progress commit's secondary line "Work
+in progress" / "Praca w toku". The row opens the same tab as the conversation's **View changes**.
+The section is omitted while there is no committed attempt; while the history loads it shows one
+skeleton row at its final height. Planned areas no longer lists Files / Changes (O3). On a phone,
+Context is pushed from the header; a Changes row pushes the viewer on the same flow.
 
-- one row per committed attempt of this Session (`session.stepAttempts` with the history's commit),
-  newest first: Commit icon, "Implementation · attempt 1" (pl "Implementation · próba 1"), and the
-  short `sha` trailing in mono `content-muted`; a work-in-progress commit adds "work in progress" /
-  "praca w toku" to its trailing label;
-- the row opens the same tab as the conversation's **View changes** for that commit;
-- the section is omitted while there is no committed attempt (before Start, a standalone Session, a
-  plain chat Session); while the history loads it shows one skeleton row at its final height;
-- Planned areas no longer lists Files / Changes (owner decision O3).
-
-On Narrow, Context is pushed from the header; a Changes row pushes the viewer onto the same flow.
+The Context row does not show the sha either: the step and attempt identify the commit within the
+Session, and the viewer shows the sha.
 
 ### 3.3 Task history and Activity history
 
-The attempt's `CommittedRow` ("Committed · 05f9d80", with its Commit icon) gets **View changes ›**
-at the end of the same line. The same component serves the Specification's Activity history
-(`WorkflowHistoryEntry`), so both get it. The viewer is **pushed onto the history stack**: on a
-split layout the detail header row shows `←` "Back to Task history" / "Wróć do: Historia zadania"
-(or Activity history), and Back returns to the history at its scroll with the row's action focused.
-On Narrow the history is a stacked screen and the viewer is pushed over it with the header Back.
+Kept from round 1. The attempt's `CommittedRow` ("Committed · 05f9d80") gets **View changes ›** at
+the end of its line; the same component serves the Specification's Activity history. The viewer is
+pushed onto the history stack: the detail header row shows `←` "Back to Task history" / "Wróć do:
+Historia zadania" (or Activity history), and Back returns to the history at its scroll with the
+row's action focused. The history keeps its own rule: its "N changed files" rows never list
+SpecFlow records and do not each open the viewer (O5).
 
-The history keeps its own rule: the "N changed files" row still lists documents and files and still
-never lists SpecFlow records. The changed-files rows do not each link into the viewer (O5).
+### 3.4 Now's Last completed (O1, open)
 
-### 3.4 Now's Last completed (owner decision O1)
-
-Recommended: Now's newest result of a committed attempt gets **View changes ›**. Where Now shows
-**Last completed** (the Task's history has the finished attempt, the usual case), it is the first
-link of that row, before Session ›; where Now shows the **Last hand-off** with its commit line
-("[commit] 3 documents · 3ca401a"), it ends that line. Opened from Now it replaces the Secondary (on a phone, it is pushed
-over the Overview or Task page), and Back or Close returns to Now, as the Feedback view does. This
-needs the owner to amend "one chevron per block" to "one navigating action per kind of detail".
-Until decided the mock shows it in one story only.
+Recommended: Now's newest committed result gets **View changes ›**, the first link of the Last
+completed row before Session ›, or at the end of the Last hand-off's commit line where Now shows
+that. Opened from Now it replaces the Secondary (pushed over the page on a phone); Back or Close
+returns to Now, as the Feedback view does. Until decided the mock shows it in one story only.
 
 ### 3.5 Result preview
 
-The Result preview tab already shows "Work committed · sha7"; it gets the same **View changes ›**,
-opening the commit's tab beside it (no new rule: it reuses 3.1's action).
+The Result preview tab's "Work committed · sha7" gets the same **View changes ›**, opening the
+commit's tab beside it.
+
+### 3.6 Where the hand-off record's look does not apply
+
+Now's Last hand-off and Last completed and the history's attempt rows are different components
+with their own established rules (one chevron per block on Now; a timeline in the history). They
+share with the hand-off record only: the Commit icon, the short sha in mono, **View changes ›**
+and the hand-off tones (done, blocking, waiting). They do not adopt the three-row card: Now is a
+summary block and the history a timeline, and neither is a conversation event.
 
 ## 4. Viewer anatomy
 
-### 4.1 Identity (top of the viewer, every width)
-
-The viewer heads itself (a root tab has no detail header row; pushed in a history it fills the
-`detailHeader`). Two lines, no card, no band:
-
-- Line 1, `title-sm`: Commit icon (`sm`, `content-secondary`) and the source title, "Implementation ·
-  attempt 1" (the step title from the definition and the attempt number; pl "próba"). Long titles
-  wrap; never truncated.
-- Line 2, metadata `body-sm` `content-muted`: `CopyableIdentifier` of the short `sha` (copies the
-  full `sha`) · "12 files" / "12 plików" · "+140 −37" (the `+` count `status-success`, the `−` count
-  `status-danger`, words in the accessible name: "140 lines added, 37 removed"). Where the host does
-  not already name the subject (Activity history of a Task attempt), the Task title follows as
-  "Task: Migrate ExampleApp". A work-in-progress commit adds "Work in progress, not verified" /
-  "Praca w toku, niezweryfikowana" in the attention tone with its words.
-- Line 2's end, on a two-column viewer: the **Unified / Split** `SegmentedControl` (size `sm`) and
-  the **Hide file tree** icon toggle (pressed while the tree is hidden). On one column neither shows.
-- The page toggle **Wrap lines** is an icon action of the screen header per the page-toggle rule
-  (in the rail's actions on a split layout, the header's ⋯ on a phone); default off.
-
-### 4.2 Wide pane (two columns, viewer width ≥ 640 px)
+### 4.1 Regions, top to bottom
 
 ```text
-┌ rail: Kontekst │ Zmiany · 37ca67b ×                                        [wrap] ┐
-│ [commit] Implementation · próba 1                                                 │
-│ 37ca67b ⧉ · 12 plików · +140 −37                     [Ujednolicony|Obok siebie] ▯ │
-├─────────────────────────┬─────────────────────────────────────────────────────────┤
-│ [Filtruj pliki       ]  │ M  Program.cs  +6 −3                ‹  2 z 12  ›  ⧉  ↗  │
-│ ▾ examples/ExampleApp   │ examples/ExampleApp/NEvo.ExampleApp.ServiceA.Api/       │
-│   ▾ NEvo…Identity.Api  ├─────────────────────────────────────────────────────────┤
-│       Program.cs +1−2 M │ @@ -28,7 +28,8 @@ builder.Services.AddNEvo(nevo =>      │
-│   ▾ NEvo…ServiceA.Api  │ 28 28   builder.Services.AddNEvo(nevo =>                │
-│ ▌     Program.cs +6−3 M │ 30    − // legacy transaction configuration             │
-│   ▾ NEvo…ServiceB.Api  │    30 + cqrs.AddTransactionalMessaging();               │
-│       Program.cs +4−2 M │ …                                                       │
-│ ▸ Rekordy SpecFlow (2)  │                                                         │
-└─────────────────────────┴─────────────────────────────────────────────────────────┘
+┌ Zmiany · Implementation 2 ×                                                        ┐
+│ [commit] Implementation · próba 2                                     37ca67b ⧉    │  identity (scrolls away)
+│ Zmieniono 5 plików  +14 −11                                                        │
+├────────────────────────────────────────────────────────────────────────────────────┤
+│ [☰ Przejdź do pliku ▾]                                       [⫼] [↩] [⇕] [⤢]       │  toolbar (sticky)
+├────────────────────────────────────────────────────────────────────────────────────┤
+│ ▾ M  src/Identity.Api/ Program.cs                                 +4 −2   ⧉   ⋯    │  file header (sticky)
+│   @@ -28,7 +28,9 @@ builder.Services.AddNEvo(nevo =>                               │
+│ 28 28    builder.Services.AddNEvo(nevo =>                                          │
+│ 30     − cqrs.UseLegacyOutbox();                                                   │
+│    30  + cqrs.AddTransactionalMessaging();                                         │
+├────────────────────────────────────────────────────────────────────────────────────┤
+│ ▸ M  src/ServiceA.Api/ Program.cs                                 +4 −4   ⧉   ⋯    │
+│ ▸ M  src/ServiceB.Api/ Program.cs                                 +4 −2   ⧉   ⋯    │
+│ ▸  Rekordy SpecFlow  2                                                             │  group header band
+└────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- **Opening width (O2)**: opening the viewer (a Session's Changes tab; pushed in Task history or
-  Activity history; from Now) sets the Secondary to the widest share the workspace allows, the
-  conversation or page keeping its minimum (400 px). At 1440 that is about 800 px: two columns, the
-  first code file selected and its diff shown. Dragging the divider afterwards is the user's own
-  width; the next opening is wide again.
-- Tree column: 240 px at every two-column width; its own scroll; a 1 px `border-subtle` divider to
-  the diff column. No inner splitter.
-- Diff column: the file header (does not scroll), then the diff (scrolls both ways).
-- Hide file tree gives the diff the whole width; the file header's Previous / Next still step
-  through files. The tree comes back with the same toggle; the choice is remembered.
+1. **Identity** (scrolls away; never sticky):
+   - where the workspace splits: row 1, Commit icon (`sm`, `content-secondary`), the source title
+     "Implementation · attempt 2" in `title-sm` (wraps, never truncated), and at the row's end the
+     short sha as `CopyableIdentifier` (mono, copies the full sha); row 2, `body-sm`
+     `content-secondary` "5 files changed" / "Zmieniono 5 plików", then `+14` in `status-success`
+     and `−11` in `status-danger` (accessible text "14 lines added, 11 removed"). A
+     work-in-progress commit adds on row 2 "Work in progress, not verified" / "Praca w toku,
+     niezweryfikowana" in the attention tone. Where the host does not already name the subject
+     (Activity history of a Task attempt), row 2 ends with "Task: <title>";
+   - without a split (phone, desktop under 840 px), and wherever the screen has its own header
+     with the title (pushed on Task history, replacing the Secondary from Now), the header carries the title
+     ("Implementation · attempt 2"), and the viewer starts with one row: sha ⧉, then "5 files
+     changed +14 −11" (and the work-in-progress words on a second line only when present). The
+     title is never shown twice.
+2. **Toolbar** (sticky at the top of the viewer's scroll), one row, every diff-wide action and
+   nothing else: section 4.3.
+3. **File list**: one card per non-record file, in tree order (depth first, folders before files,
+   alphabetical by path, as the picker groups them), then the **SpecFlow records** group. Each
+   card's header is sticky under the toolbar while its card is on screen. Sections 5 and 8.
 
-### 4.3 Narrow pane (one column, viewer width < 640 px)
+The viewer has one vertical scroll (the Secondary body); each expanded card's code scrolls
+sideways on its own, its gutter pinned.
 
-The same screen shows identity, filter and tree at full width. Choosing a file **pushes** the
-file screen onto the same tab or flow (`changes-file`): its detail header row (split) or stacked
-header shows `←` "Back to Changes · 37ca67b" / "Wróć do: Zmiany · 37ca67b" and the file header as
-`detailHeader`; Previous / Next replace the file in place, so Back always returns to the tree with
-that file's row selected and focused. Unified only.
+### 4.2 Widths
 
-Resizing never pushes or pops: a file screen pushed in one column stays until Back, and the root
-then shows two columns with that file selected if it now has the width.
+The viewer adapts to its **own width** (container), the workspace's split decides only where the
+title sits (4.1):
 
-### 4.4 Phone (375)
+| Viewer width | File header                     | Gutter (unified)           | Split offered |
+| ------------ | ------------------------------- | -------------------------- | ------------- |
+| ≥ 1 100 px   | one line                        | old and new number columns | yes           |
+| 640–1 099 px | one line                        | old and new number columns | no            |
+| < 640 px     | two lines at most (section 5.1) | one number column          | no            |
 
-Conversation → **Pokaż zmiany** → viewer root (stacked header: Back named for the Session, title
-"Zmiany · 37ca67b"; identity; filter; tree) → a file → file screen (Back "Wróć do: Zmiany ·
-37ca67b"; file header with the full path wrapping; Previous / Next with "2 z 12"; unified diff
-scrolling sideways inside its region, Wrap lines in the header ⋯). Rows and icon actions keep 44 px
-touch targets. The floating ☰/⋯ overlap stays as decided (#208).
+At 1440 the viewer opens at about 750 px (D5): one-line headers, unified. Full width gives it
+about 1 150 px: Split becomes available.
 
-## 5. Tree rules
+### 4.3 Toolbar
 
-- **Rows** are the Documents tree rows (`TreeFolderRow`, `TreeDocumentRow`: their indent, glyph slot,
-  selection and roving focus), built by `commitTree` (single-folder chains collapsed into one row,
-  "src/Api/Controllers"). A file row: format icon (a registered document: its document-type icon),
-  file name, then trailing `+N −M` (mono `body-xs`, success and danger tones) and the status letter
-  in its fixed column (A success, M attention, D danger, R info, the commit dialog's tones). The
-  trailing parts need a trailing-slot extension of the tree row (component map).
-- **Names stay distinguishable at 240 px.** A file name is never truncated: when the name and its
-  `+N −M` do not both fit, the counts give way (the status letter always stays; the counts remain
-  in the file header and in the row's spoken text). A name that does not fit even without its
-  counts **wraps**, breaking after `.`, `-` or `_` or between the words of a camelCase name
-  (anywhere as a last resort), and the row grows in height; rename and copy notes under a row
-  wrap the same way. A folder label that does not fit
-  is shortened in the **middle**, in one style at every level: its first segment, an ellipsis and
-  the longest distinguishing tail that fits ("NEvo…Identity.Api", "specs…/tasks/t-04"), with the
-  full path in its tooltip. When every changed file
-  sits under one folder, that folder ("examples/ExampleApp/") is named once above the tree instead
-  of as its first level, saving one indent for every row. Middle truncation and a folder tooltip
-  need a tree-row extension (component map).
-- **Order**: folders before files, alphabetical, as the Documents tree. All changed files that are
-  not SpecFlow records form one tree; registered documents sit in it under their folder.
-- **SpecFlow records** follow as one `DisclosureToggle` row "SpecFlow records (3)" / "Rekordy
-  SpecFlow (3)", collapsed. Open, it lists them as a tree in the same rows. Their files are never
-  prefetched while collapsed.
-- **Renamed**: the row sits under the new path, shows the new name, and a muted note line under it
-  "Renamed from <old path>" / "Poprzednio: <stara ścieżka>". Copied files read "Copied from …" /
-  "Skopiowany z …".
-- **Expansion**: with up to 50 non-record files every folder starts open; above that, folders start
-  collapsed except the path to the selected file. The user's toggles are kept while the tab lives.
-- **Selection**: on open, the first file of the tree in visible order (a non-record file); a commit
-  with only records opens the group and selects its first file. The selected row is the tree's
-  selected state, not a highlight colour of its own.
-- **Tooltip**: every row's full repository path.
-- **Filter**: `TreeSearchBar` at the top of the tree column, placeholder "Filter files" /
-  "Filtruj pliki"; case-insensitive substring of the full path (old path of a rename too); folders
-  with matches open; the records group opens while it holds matches. No match: `TreeSearchEmpty`
-  "No files match “{{query}}”" / "Żaden plik nie pasuje do „{{query}}”", description "The filter
-  searches file paths." / "Filtr przeszukuje ścieżki plików.", action "Clear filter" / "Wyczyść
-  filtr". The identity counts never change with the filter. The selected file stays shown while it
-  is filtered out of the tree.
+Left to right; icon actions are ghost `IconButton sm` with their words as accessible name and
+tooltip, toggles show their pressed state; 44 px touch targets on coarse pointers.
 
-## 6. Diff area rules
+| Control                   | en / pl                                                              | Where                                            | Behaviour                                                                                                                                                                                           |
+| ------------------------- | -------------------------------------------------------------------- | ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Jump to file ▾ (button)   | "Jump to file" / "Przejdź do pliku"                                  | always; fills the free width on a phone          | opens the picker (section 6)                                                                                                                                                                        |
+| Split view (toggle)       | "Split view" / "Widok obok siebie"                                   | only while the viewer is ≥ 1 100 px              | unified ↔ split; remembered per device; when the viewer narrows below 1 100 px the control leaves and the diff shows unified, and the remembered Split comes back with the width                    |
+| Wrap lines (toggle)       | "Wrap lines" / "Zawijaj wiersze"                                     | always, also on a phone                          | section 7.4; remembered per device separately for narrow (< 840 px) and wide layouts (the Documents source editor's rule); default off on wide, on on narrow                                        |
+| Collapse all / Expand all | "Collapse all" / "Zwiń wszystkie", "Expand all" / "Rozwiń wszystkie" | always                                           | one button whose label and icon say what it does: Collapse all while any card is expanded, else Expand all; applies to the cards of open groups (the records' cards only while their group is open) |
+| Full width (toggle)       | "Full width" / "Pełna szerokość"                                     | only where the workspace splits (not on a phone) | section 4.4                                                                                                                                                                                         |
 
-- **File header** (WorkspaceFileViewer's header pattern): status letter, file name `label-md`,
-  `+N −M`; under it the folder path in mono `body-sm` `content-muted`, wrapping at `/`, never
-  truncated; a rename shows "old/path/Name.cs → new/path/Name.cs". Icon actions (ghost
-  `IconButton sm`, words as accessible name and tooltip): **Previous file** / **Poprzedni plik**,
-  the position "2 of 12" / "2 z 12", **Next file** / **Następny plik** (Previous and Next follow
-  the tree's visible order including an open records group, disabled at the ends), **Copy path** /
-  **Kopiuj ścieżkę**, and in a Session host **Open current version** / **Otwórz bieżącą wersję**
-  (opens the Session's file viewer tab for that path; absent for a deleted file and outside a
-  Session).
-- **Lines**: unified has an old and a new line-number gutter; split one per side. The gutter is
-  CodeView's band (`surface-subtle` over the code surface, `content-muted` numbers). A `+`/`−`
-  marker column always shows, so colour never stands alone. The tints are per theme so added and
-  removed rows read equally strong, and both stronger than the grey hunk header and split filler
-  rows: dark, added `status-success` 10 % and removed `status-danger` 10 % over the surface,
-  changed words 25 %; light, added 22 % and removed 11 %, changed words 40 % and 26 % (the success
-  hue is lighter against a white field).
-- **Hunk headers**: one row on `surface-subtle`, mono `content-muted`, "@@ -28,7 +28,8 @@" and the
-  function context Git gives. No hidden-context expansion in the first delivery (O4).
-- **Type**: CodeView's mono font, `text-code-md` size and line height; syntax colours from CodeView's
-  code highlight (keyword, type and built-in `content-link`; attribute and property
+No ⋯ overflow in the toolbar: four controls fit at 330 px, three on a phone.
+
+### 4.4 Full width
+
+- **Session (split):** pressed, the Primary (header and conversation) is hidden and the Secondary,
+  with its tab strip, takes the whole workspace; pressed again, the previous ratio comes back.
+  Switching to another root tab, closing the tab or leaving the Session restores the split
+  (Full width belongs to the viewer screen, not to the workspace).
+- **Task page and Activity (pushed on the history stack):** the same: the Task page is hidden
+  while the viewer shows Full width; Back restores the split and returns to the history.
+- **Phone, desktop under 840 px:** no control; the viewer already is the whole screen.
+- Keyboard: the toggle's state is `aria-pressed`; focus stays on it. Esc does not leave Full
+  width (Esc closes the picker and menus only).
+
+`AppWorkspace` has no such capability today (only the dynamic and fixed splits and the 400 px
+Primary minimum): a DS extension, section 14.
+
+### 4.5 Phone (375 × 812)
+
+Conversation → **View changes** in the hand-off record → viewer pushed over the conversation:
+stacked header (Back named for the Session, title "Implementation · attempt 2", ⋯ with the Session's
+own actions), then the identity row (sha ⧉ · 5 files changed +14 −11, 28 px), the sticky toolbar
+([Jump to file ▾] [Wrap] [Collapse all], 44 px), the first card's header (two lines at most, 48 px)
+and its first hunk.
+
+**Budget:** from the bottom of the stacked header to the first hunk header at most **120 px**
+(about 15 % of 812): 28 + 44 + 48. Once scrolled, only the toolbar (44) and the current card's
+header (48) stay: 92 px.
+
+## 5. File cards
+
+### 5.1 File header
+
+The header is one button (the card's disclosure, `aria-expanded`), except its trailing actions.
+
+- **Order:** chevron (▸ / ▾), status letter in a fixed 1-character column (A `status-success`, M
+  `status-attention`, D `status-danger`, R and C `status-info`, T `content-secondary`; spoken
+  "Added", "Modified", "Deleted", "Renamed", "Copied", "Type changed"), the path, then trailing
+  `+N −M` (mono `body-xs`, success and danger tones, spoken "4 lines added, 2 removed"), then the
+  per-file actions.
+- **Path, viewer ≥ 640 px, one line:** the folder ("src/Identity.Api/") in mono `body-sm`
+  `content-muted`, then the file name in `label-md` `content-primary`. When they do not fit, the
+  folder is shortened in the middle (first segment, "…", the longest tail that fits:
+  "examples/…/NEvo.ExampleApp.ServiceA.Api/"); when the name alone does not fit, the folder shows
+  only "…/" and the name is shortened in its middle keeping its extension.
+- **Path, viewer < 640 px, two lines at most:** line 1 the folder (muted, shortened in the middle
+  to one line); line 2 status letter, file name (shortened in the middle keeping its extension
+  when it does not fit), counts and actions. A file at the repository root has one line.
+- **Full path:** the header's tooltip and accessible name ("Program.cs, src/Identity.Api, modified,
+  4 lines added, 2 removed, collapsed"), Copy path, and the first line of the file's ⋯ menu, which
+  shows it whole (wrapping at `/`).
+- **Per-file actions**, on the same row, never a row of their own:
+  - viewer ≥ 640 px: **Copy path** (icon `copy`, "Copy path" / "Kopiuj ścieżkę") and ⋯;
+  - viewer < 640 px: ⋯ only.
+  - ⋯ ("File actions" / "Akcje pliku"): the full path (text), **Copy path**, in a Session host
+    **Open current version** / "Otwórz bieżącą wersję" (the Session's file viewer tab; absent for a
+    deleted file and outside a Session).
+- **Renamed or copied:** the header shows the new path; the expanded card's first line, inside the
+  card above the first hunk, says "Renamed from src/Old/Name.cs" / "Poprzednio: src/Old/Name.cs"
+  ("Copied from …" / "Skopiowano z …"), muted `body-sm`, wrapping at `/`.
+- **Height:** collapsed card 40 px (wide) or 48 px (two lines); the header keeps that height when
+  sticky.
+
+### 5.2 Card body (expanded)
+
+The diff (section 7) or, in place of it, one muted line in the card with its action (section 9's
+file states). A collapsed card renders only its header and never mounts the renderer.
+
+### 5.3 Initial expansion
+
+- At most **50 non-record files and at most 3 000 changed lines** (sum of their additions and
+  deletions, large files of section 9 left out because they show Load diff): every card starts
+  expanded.
+- Above either: every card starts collapsed except the first.
+- The SpecFlow records group always starts collapsed (open when the commit has only records); its
+  cards start collapsed when it opens.
+- A large file (section 9) starts expanded or collapsed by the same rule, but its body shows Load
+  diff, not the diff.
+- The user's toggles are kept while the tab (or pushed screen) lives.
+
+### 5.4 SpecFlow records group
+
+After the last card, the **grouped-list header band** (`OperationalGroupHeader`, the one group
+header of the Specifications, Tasks and Overview lists): disclosure chevron, "SpecFlow records" /
+"Rekordy SpecFlow", count "2". No tone. Open, its cards (`specification.yaml`, `.execution/**`,
+`tasks/index.yaml`, `tasks/<id>/task.yaml`) follow it in the same form as every other card. It
+never looks like a link and never navigates. Its files are never fetched while it is closed.
+
+## 6. Jump to file
+
+### 6.1 Surface
+
+- Viewer ≥ 640 px: a `Popover` anchored to the button, 360 px wide (the viewer's width minus
+  24 px when narrower), at most 60 % of the viewport high, its list scrolling inside.
+- Viewer < 640 px or a coarse pointer: a bottom sheet (`Drawer side="bottom"`), its heading the
+  identity title (whole, wrapping) and "5 files changed", rows at 44 px.
+
+### 6.2 Contents
+
+- **Search** (`TreeSearchBar`, "Find a file" / "Znajdź plik") when the commit has more than 8
+  files; focused on open with a fine pointer, not on a phone (the keyboard would cover the list).
+  Case-insensitive substring of the full path, and of the old path of a rename.
+- **Grouped list**, in the list's order: a folder heading (mono `body-xs` `content-muted`, the
+  folder path shortened in the middle, full in its tooltip) and its files as rows: status letter,
+  file name (`body-md`), trailing `+N −M` (D10). The records follow under the heading "SpecFlow
+  records (2)"; their rows are listed even while the group is closed in the viewer.
+- The row of the card currently at the top of the viewer is marked (`aria-current`, the selected
+  row surface).
+- No match: `TreeSearchEmpty` "No files match “{{query}}”" / "Żaden plik nie pasuje do „{{query}}”",
+  action "Clear search" / "Wyczyść wyszukiwanie".
+- The counts in the sheet heading and the viewer never change with the search.
+
+### 6.3 Choosing a file
+
+Closes the picker, opens the records group when needed, expands the card if collapsed, scrolls so
+its header sits right under the toolbar, gives its patch the first place in the loading queue and
+moves focus to its header. Keyboard: Up / Down through rows (headings skipped), Enter chooses,
+Esc closes and returns focus to the button.
+
+## 7. Renderer
+
+### 7.1 Type and colours
+
+- CodeView's mono font, `text-code-md` size and line height; syntax colours from CodeView's code
+  highlight (keyword, type and built-in `content-link`; attribute and property
   `content-link-hover`; string `status-success`; number and literal `status-attention`; comment
-  `content-muted` italic; function, class and parameter names in the text colour; Markdown headings,
-  list markers, inline code and links as CodeView's Markdown). No colour of the library's own
-  palettes remains in either theme; language from the file name, unknown files plain. Light and dark
-  follow the app theme; the code surface is opaque under Glass.
-- **Scrolling**: the diff scrolls on its own both ways; the gutter stays pinned sideways. No wrap by
-  default; Wrap lines wraps at the column.
-- **Loading**: only the selected file's diff is mounted. After the manifest, the selected file
-  loads first, then the next 10 files in visible order are prefetched in batches; collapsed records,
-  binary and large files are never prefetched.
+  `content-muted` italic; names in the text colour; Markdown as CodeView's). No colour of the
+  library's palettes remains in either theme. The code surface is opaque under Glass.
+- Added and removed rows: dark, `status-success` 10 % and `status-danger` 10 % over the surface,
+  changed words 25 %; light, added 22 % and removed 11 %, changed words 40 % and 26 %. A `+`/`−`
+  marker column always shows, so colour never stands alone.
 
-## 7. Unified and split
+### 7.2 Gutter
 
-- Default **Unified**; the user's choice is remembered for all viewers on this device.
-- **Split** needs a diff column of at least 720 px. Below it, the Split segment is
-  `aria-disabled` (still focusable) with the tooltip and description "Split needs a wider panel:
-  drag the divider or hide the file tree." / "Widok obok siebie wymaga szerszego panelu: przeciągnij
-  separator albo ukryj drzewo plików.", and the diff shows unified; when the width returns, the
-  remembered Split comes back by itself.
-- One column (viewer < 640 px, every phone): no control, unified only.
-- Labels: "Unified" / "Ujednolicony", "Split" / "Obok siebie" (O6).
+- Numbers in `content-secondary` (not `content-muted`) on `surface-subtle`, right-aligned,
+  `tabular-nums`; at least 4.5:1 against the gutter in both themes (the mock review measures it).
+- Each number column is as wide as the file's largest line number plus 1 ch of padding, never a
+  fixed width.
+- **Unified, viewer ≥ 640 px:** old and new number columns, then the marker column.
+- **Unified, viewer < 640 px:** **one** number column: the new number for added and context rows,
+  the old number for removed rows; then the marker column. With three-digit numbers the gutter is
+  about 40 px.
+- On added and removed rows the gutter carries the row's tint at half its strength, so the row
+  reads as one line.
 
-## 8. States
+### 7.3 Hunk headers and split
 
-The identity line keeps its place in every state; skeletons have the final height. When the commit cannot be read, the identity shows the title and the short id only, no skeleton.
+- **Hunk header:** no band. One code-line-high row on the code surface: "@@ -28,7 +28,9 @@" and
+  Git's function context in mono `text-code-sm` `content-muted`; a 1 px `border-subtle` line
+  above it except under the file header. No hidden-context expansion (O4).
+- **Split:** each side has its own gutter; a 1 px `border-default` vertical divider separates old
+  (left) from new (right); a side with no line on a row is `surface-subtle` without tint. The
+  sides scroll sideways together.
 
-| State                                    | Shows (en)                                                                                                                                                                   | pl                                                                                                                         |
-| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| Manifest loading                         | title line real (from the host) and the short id; the other facts of the meta line a skeleton, the header as tall as loaded; 6 tree skeleton rows; diff skeleton of 12 lines | —                                                                                                                          |
-| File diff loading                        | real file header; 12 skeleton lines in the diff                                                                                                                              | —                                                                                                                          |
-| File diff failed                         | `InlineNote` danger in the diff: "The diff of this file could not be loaded." **Retry**                                                                                      | "Nie udało się wczytać diffu tego pliku." **Spróbuj ponownie**                                                             |
-| Commit not in the repository             | `EmptyState`: "This commit is not in the repository" / "Commit 37ca67b is not on any branch of this checkout any more, for example after a rewrite of the branch." No retry. | "Tego commita nie ma w repozytorium" / "Commita 37ca67b nie ma już w tym repozytorium, na przykład po przepisaniu gałęzi." |
-| Git or repository unavailable            | `EmptyState`: "The repository cannot be read right now" / the Runtime's reason; **Retry**                                                                                    | "Nie można teraz odczytać repozytorium"; **Spróbuj ponownie**                                                              |
-| Not allowed                              | `EmptyState`: "You cannot view this repository's files."                                                                                                                     | "Nie możesz przeglądać plików tego repozytorium."                                                                          |
-| Binary file                              | "Binary file, no text diff. 12 KB → 14 KB."                                                                                                                                  | "Plik binarny, bez diffu tekstowego. 12 KB → 14 KB."                                                                       |
-| Large file (over the threshold)          | "This diff is large: 4 210 lines changed." **Load diff**                                                                                                                     | "Ten diff jest duży: zmieniono 4210 wierszy." **Wczytaj diff**                                                             |
-| Renamed, content unchanged               | "Renamed without content changes."                                                                                                                                           | "Zmieniono nazwę bez zmian w treści."                                                                                      |
-| Mode only                                | "Only the file mode changed: 100644 → 100755."                                                                                                                               | "Zmienił się tylko tryb pliku: 100644 → 100755."                                                                           |
-| Submodule or symlink                     | "Submodule commit changed: a1b2c3d → e4f5a6b." / "Symbolic link target changed: old → new."                                                                                  | "Zmienił się commit submodułu: …" / "Zmienił się cel dowiązania: …"                                                        |
-| Added / deleted file                     | the whole file as added / removed lines (the threshold applies)                                                                                                              | —                                                                                                                          |
-| Empty commit                             | `EmptyState` inline: "This commit changed no files."                                                                                                                         | "Ten commit nie zmienił żadnych plików."                                                                                   |
-| Only SpecFlow records                    | records group open, first selected; quiet line under the identity: "Only SpecFlow records changed."                                                                          | "Zmieniły się tylko rekordy SpecFlow."                                                                                     |
-| Filter without match                     | section 5                                                                                                                                                                    | section 5                                                                                                                  |
-| 100+ files                               | folders collapsed but the selected path; counts exact; prefetch limited to 10 ahead                                                                                          | —                                                                                                                          |
-| Not committed, pending, failed, no `sha` | no entry point (D13)                                                                                                                                                         | —                                                                                                                          |
+### 7.4 Wrap
 
-**Large-diff threshold** (for the implementer): a file is large when its manifest `additions +
-deletions` exceed **2 000 lines** or its patch exceeds **256 KB**. Load diff renders it in full;
-the loaded state lasts while the tab lives. A commit is immutable, so the manifest and patches are
-read once per `sha` and never refreshed; there is no stale state.
+- **Off:** a line never breaks; the card's code scrolls sideways (the gutter pinned). Identifiers
+  are never broken.
+- **On:** lines wrap at whitespace first; a token longer than the remaining line breaks after `.`,
+  `/`, `,`, `(`, `-`, `_`, `::` or between the words of a camelCase name; anywhere only as a last
+  resort (a token longer than the whole line). Continuation lines have no number and keep the
+  row's tint.
 
-Stress cases the mock must render: a path of eight folders with 40-character names; a step title of
-120 characters; three `Program.cs`; a 140-file commit; a minified line of 20 000 characters
-(scrolls, never wraps the gutter); a phone at 375 for each.
+## 8. Loading
 
-## 9. Keyboard and accessibility
+The legacy Changes panel's model, with its gaps fixed:
 
-- Tree: `role="tree"` with roving focus (`useRovingTree`): Up/Down, Left/Right collapse/expand,
-  Home/End, Enter or Space selects the file (two columns: shows it, focus stays in the tree; one
-  column: pushes the file screen and focus moves to the file name). The selected row is
-  `aria-selected`. Status letters have names ("Modified", "Zmodyfikowany"; Added, Deleted, Renamed);
-  counts read "6 lines added, 3 removed".
-- **Alt+↓ / Alt+↑** go to the next / previous file while focus is in the viewer outside the filter
-  field; the buttons show them in their tooltips.
-- The diff is a focusable scroll region named "Diff of examples/…/Program.cs"; `+`/`−` markers are
-  in the text, not only in colour.
-- Back returns focus to the row or action that opened the screen. Errors are passive `InlineNote`s
-  (no live region). The disabled Split keeps focus and announces its reason.
+- **Manifest first.** The identity's counts and every card's header come from the manifest of
+  the commit; nothing waits for patches.
+- **Priority:** (1) an explicit request: a card expanded by the user, Jump to file, Load diff,
+  Retry; (2) expanded cards within the viewport and one viewport below; (3) background batches of
+  up to 15 paths, in list order, for the remaining expanded cards. Requests within 20 ms join one
+  batch. A newer explicit request goes ahead of queued background batches; a set change never
+  restarts the queue.
+- **Never fetched:** collapsed cards, the closed records group, large files before Load diff,
+  binary and other non-text files.
+- **Cache** by `sha` + path for the life of the page; a commit is immutable, so there is no stale
+  state and no refresh. Retry once on a server error, never on a 4xx.
+- **Placeholders:** an expanded card waiting for its patch shows skeleton lines, as many as its
+  additions + deletions (at most one viewport), so the scroll does not jump when it arrives;
+  content arriving above the viewport never moves what the user reads (scroll anchoring).
+- A rendered diff far from the viewport (more than three viewports) may be replaced by a
+  placeholder of its measured height; that is not visible to the user.
 
-## 10. Future sources
+## 9. States
 
-`ChangesViewer` takes a **source** and a host-supplied **identity**; tree, diff, states and
-keyboard do not depend on the source.
+The identity keeps its place in every state; skeletons have the final height.
 
-| Source                    | Identity header                                                                                     | Freshness                                                        | Later entry points                                                                                                                 |
-| ------------------------- | --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `commit` (now)            | Commit icon, "Implementation · attempt 1", `sha`                                                    | immutable by `sha`                                               | section 3                                                                                                                          |
-| `range` (base → head)     | Changes icon (`GitCompare`), "main → feature/x" with both `sha`s copyable                           | immutable when both are `sha`s; a ref is resolved once and named | Repository's View incoming commits, the update preview of #264 (replacing its copyable `git diff`), a Specification's whole branch |
-| `working-tree`            | Uncommitted files icon (`FileDiff`), "Uncommitted · <branch>", "Read 10:42"                         | live: re-read on focus, with the read time                       | Repository's Working tree **View changes**, the Specification's Changes area (`/specs/:specId/changes`)                            |
-| `commits` (Session total) | Session icon, "All changes of this session", "3 commits" with the commits listed under a disclosure | immutable by its `sha`s                                          | Session Context's Changes section header ("All changes")                                                                           |
-| `turn`                    | needs its own design: no historical file contents are stored per Turn                               | —                                                                | a Turn's Work block                                                                                                                |
+### 9.1 Commit states
 
-Tab identity is the source key (`commit:<sha>`, `range:<base>..<head>`, …). A future full-width
-host (the Changes area) uses the same component; the two-column layout then simply has more width.
+| State                         | Shows (en)                                                                                                                                                     | pl                                                                                                                         |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Manifest loading              | title (from the host) and sha real; counts a skeleton; toolbar real but Jump to file disabled; 5 skeleton card headers                                         | —                                                                                                                          |
+| Commit not in the repository  | `EmptyState`: "This commit is not in the repository" / "Commit 37ca67b is not in this checkout any more, for example after a rewrite of the branch." No retry. | "Tego commita nie ma w repozytorium" / "Commita 37ca67b nie ma już w tym repozytorium, na przykład po przepisaniu gałęzi." |
+| Git or repository unavailable | `EmptyState`: "The repository cannot be read right now", the Runtime's reason; **Retry**                                                                       | "Nie można teraz odczytać repozytorium"; **Spróbuj ponownie**                                                              |
+| Not allowed                   | `EmptyState`: "You cannot view this repository's files."                                                                                                       | "Nie możesz przeglądać plików tego repozytorium."                                                                          |
+| Empty commit                  | `EmptyState` inline: "This commit changed no files."                                                                                                           | "Ten commit nie zmienił żadnych plików."                                                                                   |
+| Only SpecFlow records         | records group open; quiet line under the identity: "Only SpecFlow records changed."                                                                            | "Zmieniły się tylko rekordy SpecFlow."                                                                                     |
 
-## 11. Data the UI needs
+In the error states the toolbar is not shown and the identity has the title and sha only.
+
+### 9.2 File states (inside the card, one muted `body-sm` line in place of the diff)
+
+| State                 | en                                                                         | pl                                                             |
+| --------------------- | -------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| Patch loading         | skeleton lines (section 8)                                                 | —                                                              |
+| Patch failed          | `InlineNote` danger "The diff of this file could not be loaded." **Retry** | "Nie udało się wczytać diffu tego pliku." **Spróbuj ponownie** |
+| Large file            | "This diff is large: 4 210 lines changed." **Load diff**                   | "Ten diff jest duży: zmieniono 4210 wierszy." **Wczytaj diff** |
+| Binary                | "Binary file, no text diff. 12 KB → 14 KB."                                | "Plik binarny, bez diffu tekstowego. 12 KB → 14 KB."           |
+| Renamed, content same | "Renamed without content changes."                                         | "Zmieniono nazwę bez zmian w treści."                          |
+| Mode only             | "Only the file mode changed: 100644 → 100755."                             | "Zmienił się tylko tryb pliku: 100644 → 100755."               |
+| Submodule             | "Submodule commit changed: a1b2c3d → e4f5a6b."                             | "Zmienił się commit submodułu: a1b2c3d → e4f5a6b."             |
+| Symbolic link         | "Symbolic link target changed: old → new."                                 | "Zmienił się cel dowiązania: old → new."                       |
+| Added / deleted       | the whole file as added / removed rows (the large threshold applies)       | —                                                              |
+
+**Large-diff threshold:** a file's manifest additions + deletions above **2 000 lines** or a patch
+above **256 KB**. Load diff renders it in full; loaded stays loaded while the tab lives.
+
+Not committed, commit pending or failed, committed without a sha: no entry point (D13).
+
+### 9.3 Stress cases the mock must render
+
+A path of eight folders with 40-character names; a 120-character step title; three `Program.cs`;
+a 140-file commit; a 20 000-character minified line (wrap off scrolls; wrap on wraps without
+breaking the gutter); a phone at 375 for each.
+
+## 10. Keyboard and accessibility
+
+- The list is a sequence of `section`s, each named by its file, its header a heading (`h3`)
+  holding the disclosure button. Tab moves through headers and their actions; a collapsed card's
+  body is not in the tab order.
+- **Alt+↓ / Alt+↑** move focus to the next / previous file header (scrolling it under the
+  toolbar) while focus is in the viewer outside a text field; the Jump to file tooltip names them.
+- An expanded card's code is a focusable scroll region named "Diff of src/Identity.Api/Program.cs";
+  `+`/`−` markers are text, not only colour.
+- Back returns focus to what opened the screen. Errors are passive `InlineNote`s (no live region).
+
+## 11. The hand-off record in the Session conversation
+
+The flat entry at the end of the Turn that finished an attempt (`AttemptHandoffEntry`, for the
+latest attempt and earlier ones alike). Its facts and their sources stay those of
+[workflow-execution.md, "The hand-off record"](../../product/specflow/ui/workflow-execution.md):
+the subject's workflow history only, never the projection, so it reads the same however far the
+workflow moved since. Only its composition changes; it replaces that section's layout ("no icons,
+no buttons with a border, actions as link-style text at the end of their line").
+
+### 11.1 Structure
+
+The record keeps its current container in the conversation (the bordered entry, no shadow). Inside,
+up to three rows on the `ContextNavigationRow` geometry (icon track, text with an optional
+secondary line, trailing track), separated by 1 px `border-subtle` dividers:
+
+```text
+┌──────────────────────────────────────────────────────────┐
+│ ✓  Implementation · Done                              ⋯   │  1 what happened
+│    Handed off to Review                                   │
+├──────────────────────────────────────────────────────────┤
+│ ⊸  37ca67b                              View changes  ›   │  2 the commit
+├──────────────────────────────────────────────────────────┤
+│ 💬 Review                                              ›   │  3 what's next
+│    Claude · Opus 5.5                                      │
+└──────────────────────────────────────────────────────────┘
+```
+
+1. **What happened** (always): the hand-off mark of Now's Last hand-off (`done` circle-check
+   success, `blocking` circle-alert attention, `waiting` clock info) plus a quiet `ended` mark
+   (circle, `content-muted`; the registry has no circle-dot outside the notes dictionary) for an attempt that ended without a result; title "<step> ·
+   <result>" in `label-md` (the result as the definition names it; "done" is never said before the
+   workflow took it); a secondary line saying where the work went (11.3); and at the end the ⋯
+   menu ("More actions" / "Więcej akcji"): **Open the Specification**, **Open the Task** (a Task's
+   attempt), and nothing else. A viewer gets the same menu.
+2. **The commit** (only `commit.state === 'committed'` with a `sha`): Commit icon, the short sha in
+   mono, a secondary line only for the variants below, and trailing "View changes ›" in the link
+   colour; the whole row opens the viewer (accessible name "View changes of commit 37ca67b").
+3. **What's next** (only when there is something to name, 11.3): an icon for its kind, the next
+   step or place as the label, its executor as the secondary line, a chevron only when the row
+   opens something.
+
+A row that has nothing to say is omitted with its divider; the record never shows an empty row or
+a placeholder. Row 1 is never omitted.
+
+### 11.2 Commit row variants
+
+| `commit`                                   | Row 2                                                                                                                     |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| committed with `sha`                       | "37ca67b", View changes ›                                                                                                 |
+| committed by the owner (`by: 'owner'`)     | "37ca67b", secondary "Committed by you" / "Zapisane w commicie przez Ciebie", View changes ›                              |
+| suspended or interrupted, `work: 'commit'` | "37ca67b", secondary "Work in progress, not verified" / "Praca w toku, niezweryfikowana" (attention tone), View changes › |
+| suspended or interrupted, records only     | "37ca67b", secondary "Only SpecFlow records" / "Tylko rekordy SpecFlow", View changes ›                                   |
+| committed without `sha` (nothing new)      | omitted                                                                                                                   |
+| `pending`                                  | omitted (the Composer notice says "Saving the result")                                                                    |
+| `failed`                                   | omitted (the Composer notice says "The result was not saved" and leads to the Task's Retry)                               |
+| `none`                                     | omitted                                                                                                                   |
+
+### 11.3 State inventory
+
+Every state the record renders today, re-homed; nothing is dropped. "Now" is where today's record
+shows it.
+
+| #   | State (history facts)                                                | Today                                                                            | Row 1 mark · title · secondary                                                                             | Row 2                | Row 3                                                                                                 | ⋯                            |
+| --- | -------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | -------------------- | ----------------------------------------------------------------------------------------------------- | ---------------------------- |
+| 1   | Handed off, next step's agent ran in another Session                 | "Handed off to: Review", "Reviewer · Claude · Opus 5.5" + Open session           | done · "Implementation · Done" · "Handed off to Review"                                                    | commit               | chat icon, "Review", "Claude · Opus 5.5", › opens that Session                                        | Spec, Task                   |
+| 2   | Handed off, next step ran in this Session                            | "Handed off to: Review", "Reviewer · In this session"                            | done · … · "Handed off to Review"                                                                          | commit               | chat icon, "Review", "In this session", no chevron                                                    | Spec, Task                   |
+| 3   | Handed off, next step not started                                    | "Handed off to: Review" (latest: + Open the Specification button, Open the Task) | done · … · "Handed off to Review"                                                                          | commit               | omitted (the Composer notice offers the start when one is possible)                                   | Spec, Task                   |
+| 4   | Handed back to you (your own attempt of the next step)               | "Handed back to you: Review"                                                     | done · … · "Handed back to you: Review" / "Przekazano Tobie: Review"                                       | commit               | omitted                                                                                               | Spec, Task                   |
+| 5   | Handed off to another person                                         | "Handed off to: Review", their name                                              | done · … · "Handed off to Review"                                                                          | commit               | person icon, "Review", their name, no chevron                                                         | Spec, Task                   |
+| 6   | Handed off, then the owner returned before the next step started     | "Handed off to: Review", "Returned to Implementation"                            | blocking · … · "Handed off to Review"                                                                      | commit               | return icon (`undo-2`), "Returned to Implementation" / "Cofnięte do kroku Implementation", no chevron | Spec, Task                   |
+| 7   | Returned by the owner during the attempt                             | "Returned to Implementation"                                                     | blocking · "<step> · Attempt N ended" · "Returned to Implementation"                                       | commit               | omitted                                                                                               | Spec, Task                   |
+| 8   | A `fail` result handed off (changes requested)                       | as 1–5, result "Changes required"                                                | blocking · "Review · Changes required" · "Handed off to Implementation"                                    | commit               | as 1–5                                                                                                | Spec, Task                   |
+| 9   | Result waiting for your confirmation (an earlier attempt's record)   | "… · Done · Waiting for your confirmation"                                       | waiting · "<step> · <result>" · "Waiting for your confirmation" / "Czeka na Twoje potwierdzenie"           | commit               | omitted (Confirm and Reject are the Composer notice's and Now's)                                      | Spec, Task                   |
+| 10  | Result rejected                                                      | "… · Result rejected"                                                            | blocking · "<step> · <result>" · "Result rejected" / "Wynik odrzucony"                                     | commit               | omitted                                                                                               | Spec, Task                   |
+| 11  | Completed the workflow                                               | "Task workflow completed" + Open the Specification button, Open the Task link    | done · "<step> · <result>" · "Task workflow completed" (Specification: "Specification workflow completed") | commit               | Specification icon, the Specification's title, "Specification" / "Specyfikacja", › opens it           | Task (a Task's)              |
+| 12  | Abandoned the workflow                                               | "Task workflow abandoned" + routes                                               | ended · … · "Task workflow abandoned"                                                                      | commit               | as 11                                                                                                 | Task                         |
+| 13  | Attempt goes on in another Session                                   | "This attempt goes on in another session." + Open session                        | ended · "<step> · Attempt N ended" · "This attempt goes on in another session."                            | —                    | chat icon, "<step>", its agent ("Claude · Opus 5.5"), › opens that Session                            | Spec, Task                   |
+| 14  | Ended without a result (interrupted, abandoned, taken over, unknown) | "<step> · Attempt N ended"                                                       | ended · "<step> · Attempt N ended" · none                                                                  | commit (WIP variant) | omitted                                                                                               | Spec, Task                   |
+| 15  | Latest attempt handed off, nothing waits here                        | adds Open the Specification (button) and Open the Task (link)                    | as 1–5                                                                                                     | commit               | as 1–5                                                                                                | Spec, Task                   |
+| 16  | History not read yet                                                 | nothing                                                                          | nothing (a record never says less first and more later)                                                    | —                    | —                                                                                                     | —                            |
+| 17  | History read failed or the attempt missing from it                   | "<step> · Attempt N ended"                                                       | ended · "<step> · Attempt N ended" · none                                                                  | —                    | —                                                                                                     | Spec, Task                   |
+| 18  | Archived Specification (history not read)                            | "<step> · Attempt N ended"                                                       | as 17                                                                                                      | —                    | —                                                                                                     | Spec, Task (archived routes) |
+
+Notes:
+
+- The secondary line of row 1 uses "Handed off to Review" (en, without the colon) and keeps
+  "Przekazano do: Review" (pl).
+- Rows 1 and 3 name the step twice in state 1 ("Handed off to Review", row 3 "Review"): row 1 says
+  where the work went, row 3 who took it and where to follow it. When the next step has not
+  started, row 3 is omitted, so only row 1 names it.
+- Specification and Task routes leave the record body in every state (they were a button and a
+  link in states 11, 12 and 15). In states 11 and 12 the Specification is the way on, so it is
+  row 3.
+
+### 11.4 The Composer notice is not this record
+
+`StepOutcomeNotice` above the Composer (saving the result, the result not saved, a result to
+confirm with Confirm and Reject, the next step to start with Run agent) keeps its layout: it is
+the one place that acts, decided in #316 and #329. When it settles, the same attempt's record
+appears in the conversation in the form above. It shows no commit row; a result to confirm reaches
+its commit through the Result preview (3.5).
+
+### 11.5 Widths
+
+The record is as wide as the conversation column. At 375 the rows keep one line where they fit;
+a long step or result wraps to two lines in row 1 (the full text in the tooltip and accessible
+name); row 2's "View changes" never wraps (the sha is 7 characters); row 3's secondary line wraps
+to two lines at most. Rows keep 44 px touch targets.
+
+## 12. Future sources
+
+`ChangesViewer` takes a **source** and a host-supplied **identity**; the list, cards, picker,
+loading, states and keyboard do not depend on the source.
+
+| Source                    | Identity                                                                    | Freshness                                                      | Later entry points                                                                                      |
+| ------------------------- | --------------------------------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `commit` (now)            | Commit icon, "Implementation · attempt 2", sha                              | immutable by sha                                               | section 3                                                                                               |
+| `range` (base → head)     | `GitCompare` icon, "main → feature/x", both shas copyable                   | immutable when both are shas; a ref is resolved once and named | Repository's View incoming commits, the update preview of #264, a Specification's whole branch          |
+| `working-tree`            | `FileDiff` icon, "Uncommitted · <branch>", "Read 10:42"                     | live: re-read on focus, with the read time                     | Repository's Working tree **View changes**, the Specification's Changes area (`/specs/:specId/changes`) |
+| `commits` (Session total) | Session icon, "All changes of this session", "3 commits" under a disclosure | immutable by its shas                                          | Session Context's Changes section header ("All changes")                                                |
+| `turn`                    | needs its own design: no historical file contents are stored per Turn       | —                                                              | a Turn's Work block                                                                                     |
+
+Tab identity is the source key (`commit:<sha>`, `range:<base>..<head>`, …). A full-width host (the
+Changes area) uses the same component.
+
+## 13. Data the UI needs
 
 There is no diff read today (`CheckoutGitApi` has state and commit only). The UX depends on these
-facts, keyed by commit `sha` and path; the exact contract belongs in `docs/reference/api/`.
+facts, keyed by commit sha and path; the exact contract belongs in `docs/reference/api/`.
 
-- **Manifest** per commit: the commit's `sha` and first parent (an empty tree for a root commit);
-  per file `path`, `previousPath`, `status` (added, modified, deleted, renamed, copied, type change),
-  `additions`, `deletions`, `binary`, `oldMode`/`newMode`, `oldSize`/`newSize` (binary and threshold
-  lines), `kind` (`code` | `document` | `specflow-record`, the Engine's existing grouping),
-  `documentType` when registered (its icon); totals. Errors as codes for: commit not found, Git
-  unavailable, not allowed.
+- **Manifest** per commit: the sha and first parent (an empty tree for a root commit); per file
+  `path`, `previousPath`, `status` (added, modified, deleted, renamed, copied, type change),
+  `additions`, `deletions`, `binary`, `oldMode`/`newMode`, `oldSize`/`newSize`, `kind` (`code` |
+  `document` | `specflow-record`, the Engine's existing grouping), `documentType` when registered;
+  totals over every file (D8). Errors as codes for: commit not found, Git unavailable, not
+  allowed.
 - **Patches**: a batch read for a list of paths of one commit, each the unified patch with hunk
   headers, or `tooLarge` with its size unless the read asks for it in full.
-- Host identity (step title, attempt, subject, work-in-progress, by owner) comes from the existing
+- **Hand-off record:** nothing new; the subject's workflow history already has the attempt's
+  `work.commit`, `transitionTarget` and the next record.
+- Host identity (step title, attempt, subject, work in progress, by owner) comes from the existing
   history items; the viewer reads nothing of the workflow.
 
-## 12. Component and ownership map
+## 14. Component and ownership map
 
-| Region                      | Decision                                                                                                                                                                          | Owner                                         | Blocks                      |
-| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- | --------------------------- |
-| Viewer composition          | product-owned composition, `features/git` capability (viewer, sources, stacks)                                                                                                    | specflow-ui                                   | —                           |
-| Tree rows                   | reuse `TreeFolderRow` / `TreeDocumentRow`; extend them with a trailing change summary slot, middle truncation of a folder label and a folder path tooltip                         | specflow-ui `shared/document-tree`            | yes, for the tree           |
-| Tree building, status tones | reuse `commitTree` and the commit dialog's status tones, moved to a shared place                                                                                                  | specflow-ui `features/git`                    | —                           |
-| Filter, empty filter        | reuse `TreeSearchBar`, `TreeSearchEmpty`                                                                                                                                          | specflow-ui                                   | —                           |
-| Unified / Split             | reuse `SegmentedControl`; add a reusable option state `aria-disabled` with a reason                                                                                               | nevo-ui (DS extension)                        | yes, for Split below 720 px |
-| Identity                    | `CopyableIdentifier`, typography tokens, Commit icon from `productIcons`                                                                                                          | existing                                      | —                           |
-| File header                 | WorkspaceFileViewer's header pattern (product)                                                                                                                                    | specflow-ui                                   | —                           |
-| Diff                        | `@git-diff-view/react` + lowlight behind a `shared/diff-view` wrapper on CodeView tokens                                                                                          | specflow-ui `shared`                          | —                           |
-| States                      | `EmptyState`, `InlineNote`, `Skeleton`, `Button`                                                                                                                                  | nevo-ui                                       | —                           |
-| Session tab, Task/Spec push | `defineSecondaryStack` screens `changes` and `changes-file`; history stacks get both screens                                                                                      | specflow-ui                                   | —                           |
-| Opening width (O2)          | a Secondary screen asks for the widest presentation when it opens (dynamic split; the Task page's fixed split)                                                                    | nevo-ui `AppWorkspace` (DS extension)         | yes, for O2                 |
-| Screen header title         | a stacked or pushed screen's header title (and Back label) from its params: "Zmiany · 37ca67b", the file name; the mock keeps the titles of the viewer shown last in module state | nevo-ui `defineSecondaryStack` (DS extension) | no (mock workaround)        |
-| File-type glyphs            | no shared file-type glyph mapping exists (binary, image, lockfile, symlink, submodule); rows use the code, document and record glyphs                                             | specflow-ui                                   | —                           |
+| Region                    | Decision                                                                                                                                                 | Owner                                         | Blocks               |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- | -------------------- |
+| Viewer composition        | product-owned composition, `features/git` capability (viewer, sources, stacks)                                                                           | specflow-ui                                   | —                    |
+| Toolbar                   | `IconButton` (pressed state for toggles), `Button` for Jump to file; product composition                                                                 | nevo-ui / specflow-ui                         | —                    |
+| File card header          | product composition; middle shortening of a folder path and of a file name keeping its extension (shared helper with the Documents tree's folder labels) | specflow-ui `features/git`                    | —                    |
+| Records group header      | reuse `OperationalGroupHeader` as is                                                                                                                     | specflow-ui `shared/operational-list`         | —                    |
+| Jump to file              | `Popover` / `Drawer side="bottom"`, `TreeSearchBar`, `TreeSearchEmpty`; the grouped rows are product-owned                                               | nevo-ui / specflow-ui                         | —                    |
+| Identity                  | `CopyableIdentifier`, typography tokens, Commit icon from `productIcons`                                                                                 | existing                                      | —                    |
+| Diff                      | `@git-diff-view/react` + lowlight behind a `shared/diff-view` wrapper on CodeView tokens (section 7)                                                     | specflow-ui `shared`                          | —                    |
+| States                    | `EmptyState`, `InlineNote`, `Skeleton`, `Button`                                                                                                         | nevo-ui                                       | —                    |
+| Session tab, history push | `defineSecondaryStack` screen `changes` (no file screen any more)                                                                                        | specflow-ui                                   | —                    |
+| Opening wide (O2)         | a Secondary screen asks for the widest presentation when it opens (dynamic split; the Task page's fixed split)                                           | nevo-ui `AppWorkspace` (DS extension)         | yes, for D5          |
+| Full width                | a Secondary screen hides the Primary while it asks to (the tab strip stays) and restores the previous ratio when it stops asking or leaves               | nevo-ui `AppWorkspace` (DS extension)         | yes, for Full width  |
+| Screen header from params | a pushed or stacked screen's title (and its Back label) from its params ("Implementation · attempt 2")                                                   | nevo-ui `defineSecondaryStack` (DS extension) | no (mock workaround) |
+| Hand-off record rows      | the `ContextNavigationRow` geometry moves from the Session's Context to a shared product row (`shared/`), used by Context and the record                 | specflow-ui                                   | —                    |
+| Hand-off marks            | reuse `LastHandoff`'s `HandoffTone` marks; add the quiet `ended` mark                                                                                    | specflow-ui `features/tasks`                  | —                    |
 
-## 13. Storybook story matrix (mock)
+Removed from round 1: the tree-row trailing slot and middle-truncation extension, the
+`SegmentedControl` disabled option with a reason, the `changes-file` screen.
 
-Title `SpecFlow/Screens/Changes viewer (mock)`, fixtures in a `*.stories-support.tsx`: the three
-`Program.cs` commit (3 code files, 2 records), a 140-file commit and a states commit. Interactive
-stories start in the real Managed Session and Full Task screens with fake services.
+## 15. Storybook story matrix (mock)
 
-| #   | Story                     | Viewport | Theme | Locale | Demonstrates                                                                                                                                                                                                                                    |
-| --- | ------------------------- | -------- | ----- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | `SessionOpensChanges`     | 1440     | dark  | pl     | Managed Session; play clicks **Pokaż zmiany** in the hand-off record: tab "Zmiany · 37ca67b" opened wide (O2), tree + unified, first file selected; picks the second `Program.cs`; Context's Changes row activates the same tab (no duplicate). |
-| 2   | `SessionSplitWide`        | 1440     | light | en     | Story 1's tab with the splitter at its maximum and the tree hidden: Split; then the tree shown again: Split disabled with its reason.                                                                                                           |
-| 3   | `SessionPhone`            | 375      | dark  | pl     | Conversation → Pokaż zmiany → tree → file → Next file → Back to the tree (row focused) → Back to the conversation.                                                                                                                              |
-| 4   | `TaskHistoryOpensChanges` | 1440     | light | pl     | Full Task with Task history open; **Pokaż zmiany** on "Zacommitowane · 3f9a1c7" pushes the viewer, opened wide; Back returns to the history at its scroll.                                                                                      |
-| 5   | `TaskPhone`               | 375      | light | en     | Task page → history toggle → View changes → tree → file; the Back labels along the way.                                                                                                                                                         |
-| 6   | `LastHandoffOpensChanges` | 1440     | dark  | en     | O1 preview: Now's Last completed **View changes ›** → viewer replaces the Secondary; Close returns to Now.                                                                                                                                      |
-| 7   | `NarrowPane`              | 1440     | dark  | en     | Viewer in a 480 px Secondary (one column): tree, pushed file screen with the detail header row; widening shows two columns with the file selected.                                                                                              |
-| 8   | `LargeCommit`             | 1440     | dark  | en     | 140 files: collapsed folders, counts, filter "Program" → three rows, then a filter without match.                                                                                                                                               |
-| 9   | `FileStates`              | 1440     | light | en     | One commit, a control to select: renamed only, binary, mode only, added, deleted, large (Load diff), per-file error with Retry, submodule.                                                                                                      |
-| 10  | `Loading`                 | 1440     | dark  | en     | Manifest skeleton, then file diff skeleton (loaders held).                                                                                                                                                                                      |
-| 11  | `CommitUnreadable`        | 1440     | light | pl     | Commit not in the repository; Git unavailable with Retry; empty commit; only SpecFlow records.                                                                                                                                                  |
-| 12  | `PhoneStress`             | 375      | dark  | pl     | Long paths, a 120-character step title, a work-in-progress commit, Wrap lines on, a 20 000-character line.                                                                                                                                      |
+Title `SpecFlow/Screens/Changes viewer (mock)`, fixtures in `*.stories-support.tsx`: the three
+`Program.cs` commit (3 code files, 2 records, 5 files +14 −11), a 140-file commit, a file-states
+commit and a commit-states set. Interactive stories start in the real Managed Session and Full
+Task screens with fake services. "Captures" are the theme screenshots for owner review.
 
-Every story is reviewed in both themes for contrast of the added/removed tints and syntax colours
-before owner review; the matrix lists the theme each story is captured in.
+| #   | Story                       | Viewport | Locale | Captures     | Demonstrates                                                                                                                                                                                                                    |
+| --- | --------------------------- | -------- | ------ | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | `SessionOpensChanges`       | 1440     | pl     | dark + light | Conversation's hand-off record → **Pokaż zmiany** → tab opened wide: identity, toolbar, all three cards expanded, records group closed; scrolled: sticky toolbar and file header; Context's Changes row activates the same tab. |
+| 2   | `SessionFullWidth`          | 1440     | en     | dark + light | Story 1's tab → **Full width**: conversation hidden, Split view appears and is turned on; Wrap lines; Full width again restores the split.                                                                                      |
+| 3   | `SessionPhone`              | 375      | pl     | dark + light | Conversation with the hand-off record → viewer (budget of 4.5 measured) → Jump to file sheet → a file → Wrap lines on → Back to the conversation.                                                                               |
+| 4   | `TaskHistoryOpensChanges`   | 1440     | pl     | light + dark | Full Task, Task history → **Pokaż zmiany** on "Zacommitowane · 3f9a1c7" pushes the viewer opened wide; Full width; Back returns to the history at its scroll.                                                                   |
+| 5   | `TaskPhone`                 | 375      | en     | light        | Task page → history → View changes → viewer → Collapse all → Back labels along the way.                                                                                                                                         |
+| 6   | `LargeCommit`               | 1440     | en     | dark         | 140 files: all collapsed but the first; Jump to file with search "Program" → three rows grouped by folder → choose the second → expanded, scrolled, loaded first; a search without match.                                       |
+| 7   | `LargeCommitPhone`          | 375      | en     | dark         | Story 6's picker as a bottom sheet, search not focused, choose a file.                                                                                                                                                          |
+| 8   | `FileStates`                | 1440     | en     | light        | One list with every file state of 9.2 as cards: renamed only, renamed with changes (note line), binary, mode only, added, deleted, large (Load diff), failed (Retry), submodule, symbolic link.                                 |
+| 9   | `Loading`                   | 1440     | en     | dark         | Manifest skeleton, then cards with patch skeletons at their estimated heights; a jump during background loading is served first (loaders held).                                                                                 |
+| 10  | `CommitStates`              | 1440     | pl     | light        | Commit not in the repository; Git unavailable with Retry; not allowed; empty commit; only SpecFlow records (group open).                                                                                                        |
+| 11  | `PhoneStress`               | 375      | pl     | dark         | Eight-folder paths (two-line headers, middle-shortened), a 120-character title (stacked header and sheet heading), a work-in-progress commit, wrap off and on, a 20 000-character line.                                         |
+| 12  | `HandoffGallery`            | 1440     | en     | dark + light | Every state of 11.3 (1–18) and every commit variant of 11.2, each labelled with its number, in the conversation column.                                                                                                         |
+| 13  | `HandoffGalleryPhone`       | 375      | pl     | dark + light | Story 12 at 375 in Polish.                                                                                                                                                                                                      |
+| 14  | `LastCompletedOpensChanges` | 1440     | en     | dark         | O1 preview: Now's Last completed **View changes ›** → viewer replaces the Secondary; Close returns to Now.                                                                                                                      |
 
-## 14. Owner decisions
+Every capture is checked in both themes for the gutter contrast (7.2), the tints and syntax
+colours, and at 375 for the header budget (4.5) before owner review.
 
-1. **O1 Now entry.** Add **View changes ›** to Now's Last completed, as its first link before
-   Session › (and to the Last hand-off's commit line where Now shows that; opens like View feedback). Recommendation: yes, amending "one chevron per block" to "one navigating action
-   per kind of detail"; the latest commit is most often looked at from Now.
-2. **O2 Opening width — decided: "Changes tab opens wide".** Opening the viewer sets the Secondary
-   to the widest share the workspace allows (the conversation or page keeps its minimum), so at
-   1440 it shows two columns with the first code file's diff; Split is reached by hiding the tree.
-   This amends the "new tab opens 50/50" rule for Changes tabs and needs a DS hook: a Secondary
-   screen (root tab or pushed screen) asking for the widest presentation when it opens, on the
-   dynamic split and on the Task page's fixed split alike. The mock presses End on the splitter
-   and switches the Task page to the dynamic split while the viewer shows.
-3. **O3 Planned-area row.** Replace Context's planned "Files / Changes" with the real Changes section
-   and drop the placeholder (browsing the Session's files stays reachable from file references).
-   Recommendation: yes.
-4. **O4 Hidden context.** Expanding unchanged lines around hunks needs both file versions from the
+## 16. Owner decisions
+
+Decided by the owner (kept): O2 the viewer opens wide; the list-of-diffs model, Jump to file and
+progressive loading (round 1 feedback); the hand-off record's three rows with Specification and
+Task in ⋯ (round 1 feedback); no counts in the conversation (the sketch's commit row has none).
+
+Still open, each with a recommendation:
+
+1. **O1 View changes in Now.** Should Now's Last completed get **View changes ›** as its first
+   link before Session › (and the Last hand-off's commit line where Now shows that), opening like
+   View feedback? This amends "one chevron per block" to "one navigating action per kind of
+   detail". Recommendation: yes; the latest commit is most often looked at from Now.
+2. **O3 Planned-area row.** Replace Session Context's planned "Files / Changes" row with the real
+   Changes section (3.2) and drop the placeholder? Browsing the Session's files stays reachable
+   from file references. Recommendation: yes.
+3. **O4 Hidden context.** Expanding unchanged lines around hunks needs both file versions from the
    Runtime. Recommendation: defer; patches with Git's default 3 lines of context first.
-5. **O5 History file rows.** Whether each "N changed files" row in the history opens the viewer at
-   that file. Recommendation: not now; one **View changes** per commit.
-6. **O6 Polish labels.** "Ujednolicony" / "Obok siebie" for Unified / Split, "Rekordy SpecFlow" for
-   SpecFlow records, "Pokaż zmiany" for View changes. Recommendation: accept, or give the words you
-   use. The existing commit labels stay as they are for now; they say the same thing three ways:
-   "Committed · 3f9a1c7" / "Zacommitowane · 3f9a1c7" (Task history, the conversation's hand-off
-   record), "Work committed" / "Praca zatwierdzona" (Now's Last hand-off) and "Work committed" /
-   "Praca zacommitowana" (the attempt notice). Owner: one wording.
-7. **O7 Counts in the conversation.** The hand-off record shows "Committed · 37ca67b" without "3
-   files · +11 −7" (D12; the prototype had them). Recommendation: no counts there; the viewer's
-   identity line has the exact ones.
+4. **O5 History file rows.** Should each "N changed files" row in Task history open the viewer
+   scrolled to that file? With the list model this is a Jump to file on open, cheap to add later.
+   Recommendation: not now; one **View changes** per commit.
+5. **O8 Row 1's title words.** The sketch says "Implementation completed". Results are configured
+   per workflow ("Done", "Changes required", "Approved"), and "completed" is never said before the
+   workflow took the result, so row 1 shows "Implementation · Done" with its mark, and the
+   secondary line "Handed off to Review". Recommendation: keep "<step> · <result>"; a fixed verb
+   would be wrong for "Changes required".
+6. **O9 Role in row 3.** Decided for the mock (coordinator, following the owner's sketch): row 3
+   reads "Review / Claude · Opus 5.5", without the configured role ("Reviewer"). Owner to confirm
+   with the mock.
+7. **O6 Polish words.** "Przejdź do pliku" (Jump to file), "Widok obok siebie" (Split view),
+   "Zawijaj wiersze" (Wrap lines), "Pełna szerokość" (Full width), "Rekordy SpecFlow" (SpecFlow
+   records), "Pokaż zmiany" (View changes), "Zmieniono 5 plików" (5 files changed).
+   Recommendation: accept, or give the words you use. The existing commit wordings still say the
+   same thing three ways ("Committed · 3f9a1c7" / "Zacommitowane", Now's "Work committed" /
+   "Praca zatwierdzona", the attempt notice's "Praca zacommitowana"); the hand-off record no
+   longer adds a fourth (its row shows the sha alone). Pick one wording for a later cleanup.

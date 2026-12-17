@@ -535,6 +535,7 @@ export const STATE_FILES = {
   submodule: 'vendor/nevo-contracts',
   symlink: 'config/current',
   copied: 'src/Messaging/Inbox/InboxOptions.cs',
+  renamedChanged: 'src/Messaging/Outbox/TransactionalOutbox.cs',
 } as const;
 
 export type StateFile = keyof typeof STATE_FILES;
@@ -688,6 +689,35 @@ function statesCommit(): CommitFixture {
           },
         ],
         { previousPath: 'src/Messaging/Outbox/OutboxOptions.cs' },
+      ),
+      patches,
+    ),
+    changed(
+      {
+        path: STATE_FILES.renamedChanged,
+        previousPath: 'src/Messaging/Outbox/Outbox.cs',
+        status: 'R',
+        kind: 'code',
+      },
+      filePatch(
+        STATE_FILES.renamedChanged,
+        [
+          {
+            oldStart: 3,
+            newStart: 3,
+            context: 'namespace NEvo.Messaging.Outbox;',
+            lines: [
+              '-public sealed class Outbox(IOutboxStore store) : IOutbox',
+              '+public sealed class TransactionalOutbox(IOutboxStore store, TimeProvider clock) : IOutbox',
+              ' {',
+              '     public Task EnqueueAsync(object message, CancellationToken token) =>',
+              '-        store.AddAsync(message, token);',
+              '+        store.AddAsync(message, clock.GetUtcNow(), token);',
+              ' }',
+            ],
+          },
+        ],
+        { previousPath: 'src/Messaging/Outbox/Outbox.cs' },
       ),
       patches,
     ),

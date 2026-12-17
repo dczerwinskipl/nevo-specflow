@@ -6163,11 +6163,12 @@
       "file": "docs/ideas/specflow-ui/changes-viewer.md",
       "read_when": [
         "implementing or reviewing the Changes viewer of an agent attempt commit (#418)",
+        "changing the attempt hand-off record in the Session conversation",
         "adding an entry point that shows what a commit, branch or checkout changed",
         "building the Storybook mock of the Changes viewer",
         "planning the Runtime read of a commit's changed files and patches"
       ],
-      "summary": "Proposal: UX contract for one shared Changes viewer (file tree plus one file's unified or split diff, lazy per file), first opened for a managed attempt's commit from the Session and from Task and Activity history; hosts, entry points and copy (en/pl), anatomy by pane width, tree and diff rules, states, keyboard, future sources, data the UI needs and the Storybook story matrix.",
+      "summary": "Proposal (round 2): one shared Changes viewer, a scrolling list of collapsible file diffs with Jump to file, one sticky toolbar and progressive diff loading, first opened for a managed attempt's commit from the Session and from Task and Activity history; the redesigned hand-off record of the Session conversation (status, commit, next step) with its full state inventory; hosts, copy (en/pl), states, data the UI needs, component map and the Storybook story matrix.",
       "related": [
         "ideas.specflow-ui",
         "product.specflow.ui.full-session",
@@ -6186,6 +6187,7 @@
         "changes",
         "commit",
         "attempt",
+        "hand-off",
         "secondary",
         "storybook"
       ]

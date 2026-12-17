@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatFileSize } from './DocumentFileViews';
+import { formatFileSize } from './formatFileSize';
 
 describe('formatFileSize', () => {
   it('uses the byte symbol below a kilobyte and kB / MB with one decimal above', () => {

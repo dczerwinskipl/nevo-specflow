@@ -7,11 +7,11 @@ import { cn, useTheme } from '@nevo/ui';
 import { languageOf } from './language';
 import { useCodeColumns, useHangingIndent } from './useWrapLayout';
 import {
-  fittingWordLength,
+  fittingRunWidth,
   installBreakOpportunities,
   lineNumberDigits,
   withLongWordBreaks,
-  wordLengths,
+  runWidths,
   ZWSP,
 } from './wrapBreaks';
 
@@ -48,15 +48,35 @@ function copyWithoutBreaks(event: ClipboardEvent<HTMLDivElement>) {
 }
 
 /**
- * The renderer's own scroll containers become focusable, so keyboard users scroll a long line
- * sideways with the arrow keys (they are what scrolls, not the pane's root).
+ * The renderer's own scroll containers become focusable while a line overflows them, so keyboard
+ * users scroll a long line sideways with the arrow keys (they are what scrolls, not the pane's
+ * root). A diff whose lines all fit is no tab stop.
  */
 function useFocusableScrollers(root: HTMLElement | null, rendered: unknown) {
   useEffect(() => {
-    for (const scroller of root?.querySelectorAll<HTMLElement>('.diff-table-scroll-container') ??
-      []) {
-      scroller.tabIndex = 0;
+    if (!root) {
+      return undefined;
     }
+
+    const update = () => {
+      for (const scroller of root.querySelectorAll<HTMLElement>('.diff-table-scroll-container')) {
+        if (scroller.scrollWidth > scroller.clientWidth) {
+          scroller.tabIndex = 0;
+        } else {
+          scroller.removeAttribute('tabindex');
+        }
+      }
+    };
+
+    update();
+    if (typeof ResizeObserver === 'undefined') {
+      return undefined;
+    }
+
+    const observer = new ResizeObserver(update);
+    observer.observe(root);
+
+    return () => observer.disconnect();
   }, [root, rendered]);
 }
 
@@ -81,9 +101,9 @@ export function DiffPane({
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
   const digits = useMemo(() => lineNumberDigits(patch), [patch]);
   const columns = useCodeColumns(wrap ? root : null, { digits, mode, narrow });
-  const lengths = useMemo(() => (wrap ? wordLengths(patch) : []), [patch, wrap]);
-  // The text changes only when the line's width passes the length of a word of the patch.
-  const fitting = fittingWordLength(lengths, columns);
+  const widths = useMemo(() => (wrap ? runWidths(patch) : []), [patch, wrap]);
+  // The text changes only when the line's width passes the width of a run of the patch.
+  const fitting = fittingRunWidth(widths, columns);
   const text = useMemo(
     () => (wrap ? withLongWordBreaks(patch, fitting) : patch),
     [patch, wrap, fitting],

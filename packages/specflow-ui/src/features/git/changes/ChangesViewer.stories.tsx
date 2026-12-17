@@ -110,6 +110,7 @@ export const LargeCommit: Story = {
 };
 
 export const LargeCommitPhone: Story = {
+  tags: ['visual'],
   args: { sha: LARGE_SHA },
   globals: phone,
 };
@@ -136,28 +137,38 @@ export const FileStates: Story = {
 
 /** The patches never answer: expanded cards keep skeletons at their expected heights. */
 export const LoadingPatches: Story = {
+  tags: ['visual'],
   args: { holdPatches: true },
 };
 
 /** The manifest never answers: the toolbar shows with Jump to file disabled, five header skeletons. */
 export const LoadingManifest: Story = {
+  tags: ['visual'],
   args: { holdManifest: true },
 };
 
-export const CommitNotFound: Story = { args: { sha: NOT_FOUND_SHA, locale: 'pl' } };
-export const RepositoryUnavailable: Story = { args: { sha: UNAVAILABLE_SHA, locale: 'pl' } };
-export const NotAllowed: Story = { args: { sha: DENIED_SHA, locale: 'pl' } };
-export const EmptyCommit: Story = { args: { sha: EMPTY_SHA, locale: 'pl' } };
+export const CommitNotFound: Story = {
+  tags: ['visual'],
+  args: { sha: NOT_FOUND_SHA, locale: 'pl' },
+};
+export const RepositoryUnavailable: Story = {
+  tags: ['visual'],
+  args: { sha: UNAVAILABLE_SHA, locale: 'pl' },
+};
+export const NotAllowed: Story = { tags: ['visual'], args: { sha: DENIED_SHA, locale: 'pl' } };
+export const EmptyCommit: Story = { tags: ['visual'], args: { sha: EMPTY_SHA, locale: 'pl' } };
 /** Only SpecFlow records changed: the group is open, its cards collapsed. */
-export const OnlyRecords: Story = { args: { sha: RECORDS_SHA, locale: 'pl' } };
+export const OnlyRecords: Story = { tags: ['visual'], args: { sha: RECORDS_SHA, locale: 'pl' } };
 
 /** Phone, Polish: eight-folder paths, a 120-character title, work in progress, a 20 000-character line. */
 export const PhoneStress: Story = {
+  tags: ['visual'],
   args: { sha: STRESS_SHA, locale: 'pl' },
   globals: phone,
 };
 
 export const ProgramCsPhone: Story = {
+  tags: ['visual'],
   args: { locale: 'pl' },
   globals: phone,
 };

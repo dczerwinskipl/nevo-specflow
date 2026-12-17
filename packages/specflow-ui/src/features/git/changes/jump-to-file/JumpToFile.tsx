@@ -1,4 +1,5 @@
 import {
+  useDeferredValue,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -59,7 +60,12 @@ function byFolder(files: readonly CommitChangedFile[]) {
   const groups = new Map<string, CommitChangedFile[]>();
   for (const file of files) {
     const folder = folderOf(file.path);
-    groups.set(folder, [...(groups.get(folder) ?? []), file]);
+    const group = groups.get(folder);
+    if (group) {
+      group.push(file);
+    } else {
+      groups.set(folder, [file]);
+    }
   }
 
   return [...groups.entries()];
@@ -111,8 +117,16 @@ function JumpList({
   const listRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const searchable = fileCount > SEARCH_FROM;
-  const code = byFolder(model.code.filter((file) => matches(file, query)));
-  const records = model.records.filter((file) => matches(file, query));
+  // A keystroke updates the field at once; the list follows when React has time (5 000 files).
+  const filter = useDeferredValue(query);
+  const code = useMemo(
+    () => byFolder(model.code.filter((file) => matches(file, filter))),
+    [model, filter],
+  );
+  const records = useMemo(
+    () => model.records.filter((file) => matches(file, filter)),
+    [model, filter],
+  );
 
   useLayoutEffect(() => {
     if (autoFocusSearch && searchable) {
@@ -194,7 +208,7 @@ function JumpList({
       >
         {code.length === 0 && records.length === 0 ? (
           <TreeSearchEmpty
-            title={t('git.changes.noMatch', { query })}
+            title={t('git.changes.noMatch', { query: filter })}
             description={t('git.changes.noMatchDescription')}
             clearLabel={t('git.changes.clearSearch')}
             onClear={() => onQuery('')}

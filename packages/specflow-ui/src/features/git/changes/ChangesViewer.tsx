@@ -1,4 +1,13 @@
-import { useCallback, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
+import {
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CommitChanges, CommitChangedFile } from '@nevo/specflow-contracts/documents';
 import {
@@ -54,8 +63,26 @@ export interface ChangesViewerProps {
   readonly onOpenCurrentVersion?: ((path: string) => void) | undefined;
 }
 
+const COARSE_POINTER = '(pointer: coarse)';
+
+function subscribeCoarsePointer(onChange: () => void): () => void {
+  if (typeof matchMedia !== 'function') {
+    return () => undefined;
+  }
+
+  const query = matchMedia(COARSE_POINTER);
+  query.addEventListener('change', onChange);
+
+  return () => query.removeEventListener('change', onChange);
+}
+
+function coarsePointer(): boolean {
+  return typeof matchMedia === 'function' && matchMedia(COARSE_POINTER).matches;
+}
+
+/** A touch-first pointer, followed as it changes (a tablet's keyboard attached or removed). */
 function useCoarsePointer(): boolean {
-  return typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  return useSyncExternalStore(subscribeCoarsePointer, coarsePointer, () => false);
 }
 
 interface ViewerFrame {
@@ -114,7 +141,13 @@ export function ChangesViewer({ source, identity, onOpenCurrentVersion }: Change
   };
 
   const facts = (totals?: CommitChanges['totals'], loading = false) => (
-    <IdentityFacts sha={source.sha} identity={identity} totals={totals} loading={loading} />
+    <IdentityFacts
+      sha={source.sha}
+      identity={identity}
+      totals={totals}
+      loading={loading}
+      oneLine={narrow}
+    />
   );
 
   let content: ReactNode;
@@ -335,15 +368,22 @@ function LoadedList({
     [updateTab, initial],
   );
 
+  // The sections' callbacks stay the same across toggles (memoised sections re-render alone):
+  // they read the current sets from here.
+  const current = useRef({ expanded, loaded });
+  useLayoutEffect(() => {
+    current.current = { expanded, loaded };
+  }, [expanded, loaded]);
+
   const toggle = useCallback(
     (file: CommitChangedFile) => {
-      const opening = !expanded.has(file.path);
+      const opening = !current.current.expanded.has(file.path);
       setExpanded([file.path], opening);
       if (opening) {
-        hydration.request(file, loaded.has(file.path));
+        hydration.request(file, current.current.loaded.has(file.path));
       }
     },
-    [expanded, loaded, hydration, setExpanded],
+    [hydration, setExpanded],
   );
 
   const loadDiff = useCallback(

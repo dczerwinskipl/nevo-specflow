@@ -6,6 +6,7 @@ import { Button, InlineNote, Skeleton, Typography } from '@nevo/ui';
 import { DiffPane } from '../diff/DiffPane';
 import { useFilePatch, type FileHydration } from '../loading/useFileHydration';
 import { estimatedDiffRows, expectedDiffHeight } from '../loading/skeleton';
+import { formatFileSize } from '../../../../shared/file-size/formatFileSize';
 
 /** How every diff of the list is shown: decided once by the viewer. */
 export interface DiffPresentation {
@@ -17,22 +18,8 @@ export interface DiffPresentation {
   readonly viewportLines: number;
 }
 
-/** "12 kB", "1.4 MB": a size in the owner's locale. */
-function formatSize(bytes: number, locale: string | undefined): string {
-  if (bytes < 1000) {
-    return `${new Intl.NumberFormat(locale).format(bytes)} B`;
-  }
-
-  const [value, unit] =
-    bytes < 1000 * 1000 ? [bytes / 1000, 'kilobyte'] : [bytes / (1000 * 1000), 'megabyte'];
-
-  return new Intl.NumberFormat(locale, {
-    style: 'unit',
-    unit,
-    unitDisplay: 'short',
-    maximumFractionDigits: 1,
-  }).format(value);
-}
+/** The skeleton lines drawn at most: the rest of its height stays empty (a few nodes per card). */
+const SKELETON_LINES = 6;
 
 /** Lines standing for a patch on its way, at the height its diff is expected to take (§8). */
 function DiffSkeleton({
@@ -51,7 +38,7 @@ function DiffSkeleton({
       data-changes-skeleton=""
       style={{ height: rows * presentation.lineHeight }}
     >
-      {Array.from({ length: rows }, (_, index) => (
+      {Array.from({ length: Math.min(rows, SKELETON_LINES) }, (_, index) => (
         <div
           key={index}
           className="flex items-center gap-3 px-3"
@@ -97,7 +84,7 @@ function lineOf(file: CommitChangedFile, t: TFunction, locale?: string) {
   if (file.binary) {
     const sizes = [file.oldSize, file.newSize]
       .filter((size): size is number => size !== undefined)
-      .map((size) => formatSize(size, locale))
+      .map((size) => formatFileSize(size, locale))
       .join(' → ');
 
     return sizes ? t('git.changes.binary', { sizes }) : t('git.changes.binaryNoSize');
@@ -207,7 +194,7 @@ export function FileBody({
     }
 
     if (patch.state === 'too-large') {
-      const size = formatSize(patch.limitBytes, locale);
+      const size = formatFileSize(patch.limitBytes, locale);
 
       return patch.limit === 'hard' ? (
         <BodyLine>{t('git.changes.tooLargeHard', { size })}</BodyLine>

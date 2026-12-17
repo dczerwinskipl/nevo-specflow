@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronsDownUp, ChevronsUpDown, Columns2 } from 'lucide-react';
+import { Columns2, ListChevronsDownUp, ListChevronsUpDown } from 'lucide-react';
 import { IconButton, cn, type IconGlyph } from '@nevo/ui';
 import { CHANGES_TOOLBAR_HEIGHT } from '../list/FileSection';
 import { useElementWidth } from '../useElementSize';
@@ -80,11 +80,11 @@ export function ChangesToolbarActions({
         />
       ) : null}
       <Toggle icon="wrap" label={t('git.changes.wrapLines')} pressed={wrap} onPress={onWrap} />
-      {/* Chevrons that close in (collapse) or open out (expand): never a glyph that reads as Close. */}
+      {/* A list with chevrons that close in (collapse) or open out (expand): never a glyph that reads as Close. */}
       <IconButton
         size="sm"
         variant="ghost"
-        icon={anyExpanded ? ChevronsDownUp : ChevronsUpDown}
+        icon={anyExpanded ? ListChevronsDownUp : ListChevronsUpDown}
         aria-label={toggleAllLabel}
         title={toggleAllLabel}
         className="pointer-coarse:size-11"

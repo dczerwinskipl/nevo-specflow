@@ -1,4 +1,4 @@
-import { useCallback, useId, useMemo, useState } from 'react';
+import { memo, useCallback, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Copy } from 'lucide-react';
 import type { CommitChangedFile } from '@nevo/specflow-contracts/documents';
@@ -112,12 +112,15 @@ function FileActions({
 
 function FileHeader({
   file,
+  toggleId,
   expanded,
   narrow,
   onToggle,
   onOpenCurrentVersion,
 }: {
   readonly file: CommitChangedFile;
+  /** The toggle's id: it names the file's section. */
+  readonly toggleId: string;
   readonly expanded: boolean;
   readonly narrow: boolean;
   readonly onToggle: () => void;
@@ -158,6 +161,7 @@ function FileHeader({
       <h3 className="flex min-w-0 flex-1 self-stretch">
         <button
           type="button"
+          id={toggleId}
           data-changes-file-toggle={file.path}
           aria-expanded={expanded}
           title={file.path}
@@ -240,9 +244,10 @@ export interface FileSectionProps {
 /**
  * One file of the list (contract §5): a section named by its path, its sticky header the
  * disclosure, its body (only while expanded) the diff or one line in its place. A collapsed card
- * renders its header alone and never mounts the renderer or reads its patch.
+ * renders its header alone and never mounts the renderer or reads its patch. Memoised: toggling
+ * one file re-renders that section alone.
  */
-export function FileSection({
+export const FileSection = memo(function FileSection({
   file,
   expanded,
   loaded,
@@ -254,6 +259,7 @@ export function FileSection({
   onOpenCurrentVersion,
   watch,
 }: FileSectionProps) {
+  const toggleId = useId();
   const watched = useCallback(
     (card: HTMLElement | null) => (card && watch ? watch(card) : undefined),
     [watch],
@@ -262,12 +268,13 @@ export function FileSection({
   return (
     <section
       ref={watched}
-      aria-label={file.path}
+      aria-labelledby={toggleId}
       className="-mt-px min-w-0"
       data-changes-card={file.path}
     >
       <FileHeader
         file={file}
+        toggleId={toggleId}
         expanded={expanded}
         narrow={narrow}
         onToggle={() => onToggle(file)}
@@ -285,4 +292,4 @@ export function FileSection({
       ) : null}
     </section>
   );
-}
+});

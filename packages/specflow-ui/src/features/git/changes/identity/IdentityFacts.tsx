@@ -16,6 +16,7 @@ export function IdentityFacts({
   identity,
   totals,
   loading = false,
+  oneLine = false,
 }: {
   readonly sha: string;
   readonly identity: ChangesIdentity;
@@ -23,14 +24,26 @@ export function IdentityFacts({
   readonly totals?: CommitChanges['totals'] | undefined;
   /** The manifest is on its way: the counts are a skeleton. */
   readonly loading?: boolean;
+  /** A narrow viewer: the attempt's title on one line, the whole title in its tooltip. */
+  readonly oneLine?: boolean;
 }) {
   const { t } = useTranslation();
+  const title = t('git.changes.attemptTitle', { step: identity.step, attempt: identity.attempt });
 
   return (
     <>
-      <span className="min-w-0 text-label-md text-content-primary [overflow-wrap:anywhere]">
-        {t('git.changes.attemptTitle', { step: identity.step, attempt: identity.attempt })}
-      </span>
+      {oneLine ? (
+        <span className="w-full min-w-0 text-label-md text-content-primary">
+          <span aria-hidden="true" title={title} className="block truncate">
+            {title}
+          </span>
+          <span className="sr-only">{title}</span>
+        </span>
+      ) : (
+        <span className="min-w-0 text-label-md text-content-primary [overflow-wrap:anywhere]">
+          {title}
+        </span>
+      )}
       <CopyableIdentifier
         className="shrink-0"
         value={sha}

@@ -15,11 +15,9 @@ export function commitStateOf(error: unknown): Exclude<CommitStateKind, 'empty'>
       return 'denied';
     }
 
-    if (
-      error.kind === 'not-found' ||
-      error.code === 'COMMIT_NOT_FOUND' ||
-      error.code === 'SPEC_NOT_FOUND'
-    ) {
+    // Only the commit itself missing reads "not in the repository"; any other 404 (the
+    // Specification, a route) is the generic state below.
+    if (error.code === 'COMMIT_NOT_FOUND') {
       return 'not-found';
     }
   }

@@ -8,7 +8,7 @@ import {
 
 import { GitCapabilityError } from '../../../git/errors';
 import { OUTPUT_LIMIT_REASON } from '../../../git/process';
-import { DIFF_OPTIONS, comparedTrees, gitFailureCause, readCommitParent, readGit } from './git';
+import { diffTreeOf, gitFailureCause, readCommitParent, readGit } from './git';
 import { filePatchOf } from './parse';
 
 /** Patch processes one request runs at a time. */
@@ -62,11 +62,7 @@ export async function readCommitFilePatches(
         const output = await readGit(
           root,
           [
-            'diff-tree',
-            '-p',
-            '-U3',
-            ...DIFF_OPTIONS,
-            ...comparedTrees(sha, parent),
+            ...diffTreeOf(sha, parent, ['-p', '-U3']),
             '--',
             ...(previousPath !== undefined ? [previousPath, path] : [path]),
           ],

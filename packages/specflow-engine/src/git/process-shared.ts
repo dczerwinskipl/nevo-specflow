@@ -24,10 +24,12 @@ function currentGitExecutable(): string {
 
 /**
  * The only Git environment variables an Engine command may set itself: a temporary index (never the
- * user's), and the fixed identity and dates of an Engine-made object, so a repeated step writes the
- * same object. Every other `GIT_*` variable is removed.
+ * user's), the fixed identity and dates of an Engine-made object, so a repeated step writes the
+ * same object, and no system-wide attributes file for a read whose result must not depend on the
+ * Git installation. Every other `GIT_*` variable is removed.
  */
 export type GitProcessEnvName =
+  | 'GIT_ATTR_NOSYSTEM'
   | 'GIT_INDEX_FILE'
   | 'GIT_AUTHOR_NAME'
   | 'GIT_AUTHOR_EMAIL'

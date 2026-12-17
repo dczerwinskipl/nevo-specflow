@@ -157,3 +157,38 @@ describe('readCommitFilePatches', () => {
     ).rejects.toMatchObject({ code: 'COMMIT_NOT_FOUND' });
   });
 });
+
+describe('attributes', () => {
+  it("reads a commit the same in any checkout state, with the attributes of the commit's tree", async () => {
+    const read = async (sha: string) => ({
+      manifest: await readCommitManifest(root, sha, DIRECTORY),
+      patches: await readCommitFilePatches(root, sha, { files: [{ path: 'mod.txt' }] }),
+    });
+    const before = await read(second);
+    expect(before.manifest.files.find((file) => file.path === 'mod.txt')).toMatchObject({
+      binary: false,
+      additions: 1,
+      deletions: 1,
+    });
+
+    // Attributes of the checkout (staged, then in the working tree) and of the user's config.
+    await write('.gitattributes', '*.txt -diff\n');
+    git(['add', '.gitattributes']);
+    await write('.gitattributes', '*.txt binary\n');
+    await write('.git/user-attributes', '*.txt -diff\n');
+    git(['config', 'core.attributesFile', join(root, '.git/user-attributes')]);
+    try {
+      expect(await read(second)).toEqual(before);
+
+      // Attributes the commit itself declares apply to it.
+      await write('mod.txt', 'a\nB\nC\n');
+      git(['commit', '-q', '-m', 'third', '--', '.gitattributes', 'mod.txt']);
+      const third = await readCommitManifest(root, git(['rev-parse', 'HEAD']), DIRECTORY);
+      expect(third.files.find((file) => file.path === 'mod.txt')).toMatchObject({ binary: true });
+    } finally {
+      git(['config', '--unset', 'core.attributesFile']);
+      await rm(join(root, '.git/user-attributes'), { force: true });
+    }
+    // Five reads and a commit: about 20 Git processes, several seconds on a Windows host.
+  }, 60_000);
+});

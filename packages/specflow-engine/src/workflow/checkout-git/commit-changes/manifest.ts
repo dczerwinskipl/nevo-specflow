@@ -4,7 +4,7 @@ import { GitCapabilityError } from '../../../git/errors';
 import { sha256Hex } from '../../../hash';
 import { createLocalGitClient } from '../../../version-control/git/client';
 import { isSpecFlowRecord } from '../../agent/history/records';
-import { DIFF_OPTIONS, comparedTrees, readCommitParent, readGit } from './git';
+import { diffTreeOf, readCommitParent, readGit } from './git';
 import {
   parseBlobContents,
   parseDiffTree,
@@ -23,16 +23,7 @@ async function readDiffTree(
   sha: string,
   parent: string | null,
 ): Promise<DiffTreeChange[]> {
-  return parseDiffTree(
-    await readGit(root, [
-      'diff-tree',
-      '-z',
-      '--raw',
-      '--numstat',
-      ...DIFF_OPTIONS,
-      ...comparedTrees(sha, parent),
-    ]),
-  );
+  return parseDiffTree(await readGit(root, diffTreeOf(sha, parent, ['-z', '--raw', '--numstat'])));
 }
 
 /**

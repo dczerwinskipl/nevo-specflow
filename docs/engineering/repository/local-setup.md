@@ -27,7 +27,7 @@ related:
 | Node.js  | `.nvmrc` / root `engines.node`         | One supported runtime line for contributors and CI. |
 | Corepack | current enough to activate pinned pnpm | Do not maintain a separate global pnpm version.     |
 | pnpm     | root `packageManager`                  | Deliberately remains on pnpm 10; see ADR 0011.      |
-| Git      | recent                                 | Required by repository/product flows.               |
+| Git      | 2.40 or newer                          | Required by repository/product flows.               |
 
 ```bash
 corepack enable
@@ -206,7 +206,7 @@ The script clones the **committed** state of the current branch inside the conta
 bind mount, so it uses the container's own filesystem), installs the pinned pnpm and runs the
 command. Uncommitted changes are not included, so commit first. Options: `--ref <branch>`,
 `--memory <size>` (default `10g`), `--cpus <n>` (default `6`), `--image <name>` (default
-`node:24-bookworm`). Docker Desktop (or any Docker engine) is required; run it from Git Bash on
+`node:24-trixie`, whose Git meets the 2.40 minimum; `bookworm` ships 2.39). Docker Desktop (or any Docker engine) is required; run it from Git Bash on
 Windows.
 
 Use the host for fast unit tests and the test you are iterating on; use Linux for real-Git files,

@@ -10,11 +10,19 @@ export const COMMIT_READ_TIMEOUT_MS = 60_000;
 
 /**
  * Every read is plumbing with the result fixed by these options, never by the user's Git config:
- * no replace objects, literal pathspecs, unquoted non-ASCII paths, no external diff or textconv, no
- * colour, the `a/` and `b/` prefixes.
+ * no replace objects, literal pathspecs, unquoted non-ASCII paths, no user (`core.attributesFile`)
+ * or system (`GIT_ATTR_NOSYSTEM`) attributes file, no external diff or textconv, no colour, the
+ * `a/` and `b/` prefixes.
  */
-const BASE = ['--no-replace-objects', '--literal-pathspecs', '-c', 'core.quotePath=false'] as const;
-export const DIFF_OPTIONS = [
+const BASE = [
+  '--no-replace-objects',
+  '--literal-pathspecs',
+  '-c',
+  'core.quotePath=false',
+  '-c',
+  'core.attributesFile=',
+] as const;
+const DIFF_OPTIONS = [
   '-r',
   '-M',
   '-C',
@@ -39,6 +47,7 @@ export async function readGit(
     maxOutputBytes: READ_MAX_BYTES,
     timeoutMs: COMMIT_READ_TIMEOUT_MS,
     ...options,
+    env: { ...options.env, GIT_ATTR_NOSYSTEM: '1' },
   });
   if (result.exitCode !== 0) {
     throw new GitCapabilityError(
@@ -64,9 +73,27 @@ export async function readCommitParent(root: string, sha: string): Promise<strin
   return found.parent;
 }
 
-/** The trees `diff-tree` compares: the first parent and the commit, or the empty tree (`--root`). */
-export function comparedTrees(sha: string, parent: string | null): string[] {
-  return parent === null ? ['--root', sha] : [parent, sha];
+/**
+ * The `git diff-tree` of the commit `sha` against its first parent, or the empty tree (`--root`),
+ * with `options` (the output format). Attributes (`-diff`, `binary`, a diff driver) come from the
+ * commit's own tree (`--attr-source`, Git 2.40 or newer), never from the checkout's working tree or
+ * index, so the same commit reads the same in any checkout state. The commit's tree, not its
+ * parent's: a commit that adds `*.dat -diff` with a `.dat` file is shown as its author declared,
+ * as `git show` in a checkout of that commit would. `$GIT_DIR/info/attributes` still applies: Git
+ * has no option to skip it.
+ */
+export function diffTreeOf(
+  sha: string,
+  parent: string | null,
+  options: readonly string[],
+): string[] {
+  return [
+    `--attr-source=${sha}`,
+    'diff-tree',
+    ...options,
+    ...DIFF_OPTIONS,
+    ...(parent === null ? ['--root', sha] : [parent, sha]),
+  ];
 }
 
 /**

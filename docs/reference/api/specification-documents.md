@@ -100,6 +100,13 @@ headers. See [document read and revision semantics](../../architecture/runtime/d
     its size; `missing` means the commit does not change the file. A file is read exactly as
     named: a renamed file named without its `previousPath` reads as created, and a `previousPath`
     the commit does not pair with `path` reads as `missing`.
+  - The manifest and the patches of one `sha` are the same in any state of the checkout, so a
+    client may cache them for good. Git attributes (`-diff`, `binary`, a diff driver) come from the
+    commit's own tree (`git --attr-source=<sha>`, so the Runtime needs Git 2.40 or newer; an older
+    Git fails the read with `git-failed`), never from the checkout's `.gitattributes` or index; the
+    user's `core.attributesFile` and the system attributes file are not read. External diff and
+    textconv are off. `$GIT_DIR/info/attributes` still applies, because Git has no option to skip
+    it: a change to that file changes later reads of the same commit.
   - Known limits: the 256 KiB and 16 MiB caps count Git's whole output for the file's paths,
     including parts that are then left out (a copy's modified source, the files of a directory
     that replaced the file), so a small patch can rarely be `too-large`. A path containing `\`,

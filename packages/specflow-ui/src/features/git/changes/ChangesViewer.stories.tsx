@@ -131,6 +131,47 @@ export const LargeCommit: Story = {
 };
 
 /**
+ * 140 files: Jump to file to a file far down the list, whose card was never mounted (past the first
+ * 100 headers) nor rendered, reads it, brings it under the toolbar and focuses it.
+ */
+export const LargeCommitJumpFar: Story = {
+  tags: ['contract'],
+  args: { sha: LARGE_SHA },
+  play: async ({ canvasElement }) => {
+    const root = await viewer(canvasElement);
+    const view = within(root);
+    const chosen = 'src/Modules/Search/NEvo.Search.Application/Commands.cs';
+    await expect(root.querySelector(`[data-changes-card="${chosen}"]`)).toBeNull();
+    await userEvent.click(view.getByRole('button', { name: '140 files, jump to file' }));
+    const picker = within(await within(document.body).findByRole('dialog'));
+    await userEvent.type(picker.getByRole('searchbox'), 'Search.Application/Commands');
+    await userEvent.click(await picker.findByRole('button', { name: /Commands\.cs/ }));
+    const card = await waitFor(() => {
+      const found = root.querySelector<HTMLElement>(`[data-changes-card="${chosen}"]`);
+      if (!found) {
+        throw new Error('The chosen card is not mounted yet');
+      }
+
+      return found;
+    });
+    await waitFor(() => expect(card.querySelector('.diff-line')).toBeTruthy());
+    await waitFor(() =>
+      expect(canvasElement.ownerDocument.activeElement).toBe(
+        root.querySelector(`[data-changes-file-toggle="${chosen}"]`),
+      ),
+    );
+    await waitFor(() => {
+      const toolbar = root.querySelector('[data-changes-toolbar]')?.getBoundingClientRect();
+      const top = card.getBoundingClientRect().top;
+
+      return expect(Math.abs(top - (toolbar?.bottom ?? 0))).toBeLessThanOrEqual(2);
+    });
+    root.scrollTop = 0;
+    await waitFor(() => expect(root.scrollTop).toBe(0));
+  },
+};
+
+/**
  * 5 040 files (the 140 under 36 roots): the benchmark's commit
  * (tools/benchmarks/changes-viewer). No play and no tags: the test runs and Chromatic skip it.
  */

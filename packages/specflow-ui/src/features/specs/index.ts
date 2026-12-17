@@ -14,4 +14,3 @@ export type { SpecificationWorkSectionContext } from './extensions/specification
 export { SpecificationAggregatePage } from './pages/SpecificationAggregatePage';
 export { useDocumentsSummaryExpanded } from './SpecificationStateProvider';
 export { useCommitHistoryPanelChoice } from './SpecificationStateProvider';
-export { useHistoryPanel } from './workspace/useActivityHistoryPanel';

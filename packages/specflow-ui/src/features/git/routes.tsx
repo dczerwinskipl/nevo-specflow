@@ -1,7 +1,7 @@
 import { createRoute } from '@tanstack/react-router';
 import { AppWorkspaceProvider } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
-import { SpecificationAggregatePage } from '../specs';
+import { SpecificationAggregatePage, useCommitHistoryPanelChoice } from '../specs';
 import { specificationRoute } from '../specs/routes';
 import { parseSpecificationCollection } from '../../app/router/search';
 
@@ -44,11 +44,13 @@ function RepositoryRouteScreen() {
   const { specId } = repositoryRoute.useParams();
   const { collection } = repositoryRoute.useSearch();
   const navigate = repositoryRoute.useNavigate();
+  const panelChoice = useCommitHistoryPanelChoice(specId);
 
   return (
     <AppWorkspaceProvider scopeKey={specId}>
       <CommitHistoryLinksProvider
         value={{
+          panelChoice,
           onOpenTask: (taskSpecId, taskId) =>
             void navigate({
               to: '/specs/$specId/tasks/$taskId',

@@ -16,20 +16,31 @@ import {
 import { useTranslation } from 'react-i18next';
 import { translateNow } from '../../../i18n/message';
 import { productIcons } from '../../../shared/product-icons';
-import { useCommitHistoryPanelChoice, useHistoryPanel } from '../../specs';
+import { useHistoryPanel } from '../../../shared/history-panel/useHistoryPanel';
 import { useSpecificationWorkspace } from '../../specs/read-model';
 import { useCommitHistorySection } from './CommitHistory';
 import { useBranchCommits } from './queries';
 
-/** Where the commit history's links lead: given by the screen that shows it (its routes). */
+/**
+ * What the screen showing the commit history wires in (its routes): where its links lead, and the
+ * visit's remembered show/hide choice of the panel.
+ */
 export interface CommitHistoryLinks {
   readonly onOpenTask: (specId: string, taskId: string) => void;
+  readonly panelChoice: readonly [boolean | undefined, (open: boolean) => void];
 }
 
 const CommitHistoryLinksContext = createContext<CommitHistoryLinks | null>(null);
 
 /** Gives the commit history, on the Secondary or on its stacked screen, the screen's links. */
 export const CommitHistoryLinksProvider = CommitHistoryLinksContext.Provider;
+
+const NO_CHOICE: CommitHistoryLinks['panelChoice'] = [undefined, () => undefined];
+
+/** The remembered panel choice the screen wires in (none outside a wired screen). */
+function useCommitHistoryPanelChoiceOf(): CommitHistoryLinks['panelChoice'] {
+  return useContext(CommitHistoryLinksContext)?.panelChoice ?? NO_CHOICE;
+}
 
 /** The history read for a Specification, with its Tasks and Sessions named from the workspace. */
 function useCommitHistory(specId: string) {
@@ -150,7 +161,7 @@ export function useCommitHistoryPanel(specId: string): {
   const first = commits.data?.pages[0];
   // Known once Git answered (a failed read shows the panel's error only when opened).
   const hasEntries = first !== undefined ? first.total > 0 : commits.isError ? false : undefined;
-  const panel = useHistoryPanel(useCommitHistoryPanelChoice(specId), hasEntries);
+  const panel = useHistoryPanel(useCommitHistoryPanelChoiceOf(), hasEntries);
   const title = useCommitHistoryTitle(specId);
   const label = t('git.history.title');
 

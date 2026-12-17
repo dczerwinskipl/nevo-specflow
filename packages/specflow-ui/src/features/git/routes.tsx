@@ -57,7 +57,8 @@ function RepositoryRouteScreen() {
             }),
         }}
       >
-        <RepositoryPage specId={specId} />
+        {/* Keyed: another Specification starts from its own panel default, as the Overview does. */}
+        <RepositoryPage key={specId} specId={specId} />
       </CommitHistoryLinksProvider>
     </AppWorkspaceProvider>
   );

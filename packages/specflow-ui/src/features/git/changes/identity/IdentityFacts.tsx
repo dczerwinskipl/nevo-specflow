@@ -7,7 +7,7 @@ import { shortSha, type ChangesIdentity } from './identity';
 
 /**
  * The viewer's identity (changes-viewer.md, "Identity and toolbar"): the attempt
- * ("Implementation · attempt 2"), the copyable short sha, "5 files changed" and `+14 −11`, then the
+ * ("Implementation · attempt 2"), the copyable short sha and `+14 −11` (the number of files is on the Jump to file pill), then the
  * work-in-progress words and the Task where the host does not name it. The attempt shows in every
  * host: a stacked layout's tab row names only the commit.
  */
@@ -52,12 +52,10 @@ export function IdentityFacts({
         copiedLabel={t('git.changes.shaCopied')}
         failedLabel={t('git.changes.copyFailed')}
       />
-      {loading ? <Skeleton className="h-3 w-44" /> : null}
+      {loading ? <Skeleton className="h-3 w-20" /> : null}
       {totals && totals.files > 0 ? (
-        <span className="inline-flex items-baseline gap-2 whitespace-nowrap">
-          {t('git.changes.filesChanged', { count: totals.files })}
-          <Counts additions={totals.additions} deletions={totals.deletions} />
-        </span>
+        // The number of files is the Jump to file pill's: only the totals here.
+        <Counts additions={totals.additions} deletions={totals.deletions} />
       ) : null}
       {identity.workInProgress ? (
         <span className="inline-flex items-center gap-1 text-status-attention">

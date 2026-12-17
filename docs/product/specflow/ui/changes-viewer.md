@@ -103,8 +103,8 @@ its top, 44 px on every pointer:
 - **Separation:** the toolbar is part of the surface, with no border or band of its own. Only once
   content scrolls under it does it become an opaque bar with the scroll edge's shadow below it.
 - **Identity in a row of its own:** on a phone (see [Phone layout](#phone-layout)) and in the
-  commit-level states, the attempt, the short sha as a copyable identifier, "5 files changed" and
-  `+14 −11` form the identity above the list, with no toolbar in it.
+  commit-level states, the attempt, the short sha as a copyable identifier and `+14 −11` form the
+  identity above the list, with no toolbar in it; the number of files is on the Jump to file pill.
 - **Remembered per device:** Split view; Wrap lines separately for wide and narrow layouts (the
   Documents source editor's rule), off on wide and on on narrow by default. When the viewer narrows
   below 1 100 px Split leaves and the diff shows unified; the remembered Split comes back with the

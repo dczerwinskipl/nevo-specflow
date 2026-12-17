@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react';
+import { useLayoutEffect, useMemo, type ReactNode } from 'react';
 import {
   WorkspaceHeaderIdentity,
   defineSecondaryStack,
@@ -32,9 +32,21 @@ interface ChangesScreenData extends ChangesStackParams {
 function ChangesHeader({ data }: { readonly data: ChangesScreenData }) {
   const stacked = useWorkspaceLayout().mode === 'stacked';
   const title = translateNow('git.changes.title');
+  const { setHeaderWithoutCommit } = data.chrome;
+  // Shown in a pane, this header names the screen but not the commit (a root-tab strip, whose
+  // tab names the commit, renders instead of it): the viewer's toolbar then shows the short sha.
+  useLayoutEffect(() => {
+    if (stacked) {
+      return undefined;
+    }
+
+    setHeaderWithoutCommit(true);
+
+    return () => setHeaderWithoutCommit(false);
+  }, [stacked, setHeaderWithoutCommit]);
 
   if (!stacked) {
-    // Generic on purpose: the viewer's identity row names the attempt in every layout (a root tab
+    // Generic on purpose: the viewer's toolbar names the attempt in every layout (a root tab
     // has no header), so the header says only which screen this is.
     return <WorkspaceHeaderIdentity headingLevel={2} icon={productIcons.commit} title={title} />;
   }

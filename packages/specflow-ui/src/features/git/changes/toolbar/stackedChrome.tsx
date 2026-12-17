@@ -18,14 +18,32 @@ export interface ChangesChrome {
   readonly floating: HTMLElement | null;
   readonly setHeader: (element: HTMLElement | null) => void;
   readonly setFloating: (element: HTMLElement | null) => void;
+  /**
+   * A pane's header names the screen "Changes", without the commit: the viewer is pushed onto a
+   * history or replaces Now, or is the only root tab. False while a root-tab strip shows instead,
+   * whose tab reads "Changes · 37ca67b" (the workspace then does not render the screen's header).
+   */
+  readonly headerWithoutCommit: boolean;
+  readonly setHeaderWithoutCommit: (shown: boolean) => void;
 }
 
 /** The chrome of one screen entry (`useData` of the Changes stack: header and viewer share it). */
 export function useChangesChrome(): ChangesChrome {
   const [header, setHeader] = useState<HTMLElement | null>(null);
   const [floating, setFloating] = useState<HTMLElement | null>(null);
+  const [headerWithoutCommit, setHeaderWithoutCommit] = useState(false);
 
-  return useMemo(() => ({ header, floating, setHeader, setFloating }), [header, floating]);
+  return useMemo(
+    () => ({
+      header,
+      floating,
+      setHeader,
+      setFloating,
+      headerWithoutCommit,
+      setHeaderWithoutCommit,
+    }),
+    [header, floating, headerWithoutCommit],
+  );
 }
 
 /**

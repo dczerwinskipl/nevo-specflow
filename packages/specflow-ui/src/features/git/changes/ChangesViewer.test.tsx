@@ -207,6 +207,8 @@ describe('the Changes viewer', () => {
       floating,
       setHeader: () => undefined,
       setFloating: () => undefined,
+      headerWithoutCommit: false,
+      setHeaderWithoutCommit: () => undefined,
     };
     const api = createFakeCommitChangesApi({
       commits: { [FAKE_SHA]: fakeManifest(manyFiles(51)) },

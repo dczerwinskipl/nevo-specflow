@@ -125,6 +125,8 @@ interface ViewerFrame extends ScrollFrame {
   /** The host's identity of the commit and its sha: the pane's toolbar names them. */
   readonly identity: ChangesIdentity;
   readonly sha: string;
+  /** The pane's header names only the screen (no tab names the commit): the toolbar shows the sha. */
+  readonly showSha: boolean;
 }
 
 const NOTHING_COVERED = () => 0;
@@ -177,6 +179,7 @@ export function ChangesViewer({
     stacked,
     identity,
     sha: source.sha,
+    showSha: chrome?.headerWithoutCommit ?? false,
     toolbar: {
       splitOffered,
       split: preferences.split,
@@ -297,6 +300,7 @@ function ViewerHead({
     <ChangesToolbar
       identity={frame.identity}
       sha={frame.sha}
+      showSha={frame.showSha}
       totals={totals}
       jump={jump}
       actions={actions}

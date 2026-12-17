@@ -79,7 +79,10 @@ its top, 44 px on every pointer:
 - **Left:** the attempt ("Implementation · attempt 2" / "Implementation · próba 2"); it truncates
   first, with the whole title as its tooltip. A work-in-progress commit adds the attention icon
   ("Work in progress, not verified" as its tooltip and spoken name); a host that does not name the
-  Task adds "Task: …", muted.
+  Task adds "Task: …", muted. Where no tab names the commit (the viewer is pushed onto a Task or
+  Activity history, replaces Now, or is a Session's only root tab, so the screen header reads just
+  "Changes"), the short sha follows the title, muted and monospaced; it truncates and disappears
+  before the title does.
 - **Right:** the **files pill** ("5 files" / "5 plików" with the list icon and a chevron, the same
   control as on a phone), which opens [Jump to file](#jump-to-file); the commit's `+14 −11` in the
   success and danger tones; a subtle separator; Split view (only while the viewer is at least
@@ -88,10 +91,8 @@ its top, 44 px on every pointer:
   Jump to file and the list always add up. The buttons are the Documents screen's tool buttons
   (small ghost icon buttons, their words as accessible name and tooltip, a toggle that is on on
   the selected surface); touch targets reach 44 px by the design system's hit area.
-- **⋯** holds **Copy commit id** (the full sha) and is headed by the attempt and the short sha. The
-  row does not repeat the sha: a Session's root tab already reads "Changes · 37ca67b". Where the
-  viewer is pushed onto a history or replaces Now, the screen header reads "Changes", and the short
-  sha shows only at the head of ⋯ and in the commit-level states.
+- **⋯** holds **Copy commit id** (the full sha) and is headed by the attempt and the short sha. Under a
+  root-tab strip the row leaves the sha out: the viewer's tab already reads "Changes · 37ca67b".
 - **By the viewer's own width**, never the window's: the diff actions (Split, Wrap, Collapse all)
   stay in the row while the title keeps at least 120 px beside everything else (from about 470 px
   of viewer width with Full width shown, about 440 px without it). Below that they move into ⋯ as

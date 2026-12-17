@@ -19,7 +19,7 @@ import { LocalizationProvider, createSpecFlowI18n } from '../../../../i18n';
 import { createSpecFlowAppServices } from '../../../../services';
 import { changesStack } from '../../../git';
 import { storyCommitChangesApi } from '../../../git/changes/ChangesViewer.stories-support';
-import { PROGRAM_SHA } from '../../../git/changes/fixtures.stories-support';
+import { PROGRAM_SHA, TASK_SHA } from '../../../git/changes/fixtures.stories-support';
 import { CommittedRow } from '../agent/AttemptChanges';
 import { SessionChangesSection } from '../../contributions/session-context/SessionChangesSection';
 import { commitChangesOf } from './commitChanges';
@@ -224,24 +224,69 @@ function Navigation() {
 
 const tabTitles = () => navigation?.tabs.tabs.map((tab) => tab.title) ?? [];
 
+function renderWorkspace() {
+  render(
+    <Providers mode="project">
+      <AppShell navigation={<div />}>
+        <AppWorkspaceProvider>
+          <AppWorkspace>
+            <AppWorkspace.Primary header={<WorkspaceHeader title="Session" />}>
+              <Navigation />
+            </AppWorkspace.Primary>
+          </AppWorkspace>
+        </AppWorkspaceProvider>
+      </AppShell>
+    </Providers>,
+  );
+}
+
+/** The short sha in the viewer's compact toolbar row, `null` where the row omits it. */
+const toolbarSha = () =>
+  document.querySelector('[data-changes-toolbar] [data-changes-sha]')?.textContent ?? null;
+
 describe('the commit tab', () => {
   it('opening the same commit twice activates its one tab', async () => {
-    render(
-      <Providers mode="project">
-        <AppShell navigation={<div />}>
-          <AppWorkspaceProvider>
-            <AppWorkspace>
-              <AppWorkspace.Primary header={<WorkspaceHeader title="Session" />}>
-                <Navigation />
-              </AppWorkspace.Primary>
-            </AppWorkspace>
-          </AppWorkspaceProvider>
-        </AppShell>
-      </Providers>,
-    );
+    renderWorkspace();
     await act(async () => void (await navigation?.openTab(changesStack, target)));
     await waitFor(() => expect(tabTitles()).toEqual(['Changes · 37ca67b']));
     await act(async () => void (await navigation?.openTab(changesStack, target)));
     expect(tabTitles()).toEqual(['Changes · 37ca67b']);
+  });
+
+  // A split-capable width: the viewer is in a pane, with its compact toolbar row.
+  const splitWidth = () =>
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      width: 1400,
+      height: 800,
+      x: 0,
+      y: 0,
+      top: 0,
+      left: 0,
+      right: 1400,
+      bottom: 800,
+      toJSON: () => ({}),
+    });
+
+  it('names the short sha in the toolbar of a pushed viewer, whose header reads only "Changes"', async () => {
+    splitWidth();
+    renderWorkspace();
+    await act(async () => void (await navigation?.open(changesStack, target)));
+    await waitFor(() => expect(toolbarSha()).toBe('37ca67b'));
+  });
+
+  it('leaves the sha out of the toolbar under a root-tab strip, whose tab names the commit', async () => {
+    splitWidth();
+    renderWorkspace();
+    await act(async () => void (await navigation?.openTab(changesStack, target)));
+    await act(
+      async () =>
+        void (await navigation?.openTab(changesStack, {
+          ...target,
+          source: { ...target.source, sha: TASK_SHA },
+        })),
+    );
+    await waitFor(() => expect(tabTitles()).toEqual(['Changes · 37ca67b', 'Changes · 3f9a1c7']));
+    await waitFor(() => expect(document.querySelector('[data-changes-toolbar]')).not.toBeNull());
+    expect(toolbarSha()).toBeNull();
   });
 });

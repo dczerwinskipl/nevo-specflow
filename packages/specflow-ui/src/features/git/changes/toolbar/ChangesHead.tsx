@@ -177,13 +177,15 @@ function MenuToggle({
  * The pane's one compact toolbar row (changes-viewer.md, "Identity and toolbar"), sticky at the
  * viewer's top: the attempt on the left (it truncates); on the right the files pill (Jump to file),
  * the commit's `+N −M`, a separator, the diff actions, Full width where the workspace splits and ⋯
- * with Copy commit id. The sha itself is not repeated: the tab names the commit, and ⋯ names it
- * over its items. When the viewer is too narrow for the diff actions beside a readable title, they
- * move into ⋯: the row never wraps.
+ * with Copy commit id. The short sha follows the title, muted, only where no tab names the commit
+ * (`showSha`: the viewer is pushed onto a history or replaces Now, and the header reads "Changes");
+ * it truncates before the title. ⋯ names the commit over its items. When the viewer is too narrow
+ * for the diff actions beside a readable title, they move into ⋯: the row never wraps.
  */
 export function ChangesToolbar({
   identity,
   sha,
+  showSha,
   totals,
   jump,
   actions,
@@ -191,6 +193,8 @@ export function ChangesToolbar({
 }: {
   readonly identity: ChangesIdentity;
   readonly sha: string;
+  /** No tab names the commit (the header reads "Changes"): the row shows the short sha. */
+  readonly showSha: boolean;
   /** `undefined` while the manifest loads: the counts are a skeleton. */
   readonly totals: CommitChanges['totals'] | undefined;
   /** The files pill with its picker (`JumpToFile`). */
@@ -275,6 +279,15 @@ export function ChangesToolbar({
           <span className="min-w-0 truncate text-label-md text-content-primary" title={title}>
             {title}
           </span>
+          {showSha ? (
+            // Shrinks well ahead of the title (flex shrink is weighted by width): it gives way first.
+            <span
+              className="min-w-0 shrink-[100] truncate font-mono text-content-secondary"
+              data-changes-sha=""
+            >
+              {shortSha(sha)}
+            </span>
+          ) : null}
           {identity.workInProgress ? (
             <span
               className="inline-flex shrink-0 text-status-attention"

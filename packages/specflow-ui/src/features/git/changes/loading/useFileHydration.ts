@@ -130,5 +130,5 @@ export function useFilePatch(hydration: FileHydration, file: CommitChangedFile, 
     enabled: near && (need === 'batch' || need === 'full'),
   });
 
-  return { need, query, ref };
+  return { need, query, ref, near };
 }

@@ -1,4 +1,4 @@
-import { useMemo, useState, type ClipboardEvent } from 'react';
+import { useEffect, useMemo, useState, type ClipboardEvent } from 'react';
 import { DiffModeEnum, DiffView } from '@git-diff-view/react';
 import { highlighter } from '@git-diff-view/lowlight';
 import '@git-diff-view/react/styles/diff-view-pure.css';
@@ -7,11 +7,11 @@ import { cn, useTheme } from '@nevo/ui';
 import { languageOf } from './language';
 import { useCodeColumns, useHangingIndent } from './useWrapLayout';
 import {
-  fittingWordLength,
+  fittingRunWidth,
   installBreakOpportunities,
   lineNumberDigits,
   withLongWordBreaks,
-  wordLengths,
+  runWidths,
   ZWSP,
 } from './wrapBreaks';
 
@@ -48,6 +48,42 @@ function copyWithoutBreaks(event: ClipboardEvent<HTMLDivElement>) {
 }
 
 /**
+ * The renderer's own scroll containers become focusable while a line overflows them, so keyboard
+ * users scroll a long line sideways with the arrow keys (they are what scrolls, not the pane's
+ * root). A diff whose lines all fit is no tab stop.
+ */
+function useFocusableScrollers(root: HTMLElement | null, rendered: unknown) {
+  useEffect(() => {
+    if (!root) {
+      return undefined;
+    }
+
+    const update = () => {
+      for (const scroller of root.querySelectorAll<HTMLElement>('.diff-table-scroll-container')) {
+        if (scroller.scrollWidth > scroller.clientWidth) {
+          scroller.tabIndex = 0;
+        } else {
+          scroller.removeAttribute('tabindex');
+        }
+      }
+    };
+
+    // The observer reports each scroller once laid out (and again on a resize), so the sizes are
+    // read after layout instead of forcing it while a list mounts many diffs.
+    if (typeof ResizeObserver === 'undefined') {
+      update();
+
+      return undefined;
+    }
+
+    const observer = new ResizeObserver(update);
+    observer.observe(root);
+
+    return () => observer.disconnect();
+  }, [root, rendered]);
+}
+
+/**
  * One file's unified or split diff (`@git-diff-view/react`, highlighted by lowlight) on the code
  * surface of both themes. Its own region scrolls sideways (the line numbers stay pinned); the
  * list scrolls vertically. Far from the viewport the browser skips its rendering
@@ -68,9 +104,9 @@ export function DiffPane({
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
   const digits = useMemo(() => lineNumberDigits(patch), [patch]);
   const columns = useCodeColumns(wrap ? root : null, { digits, mode, narrow });
-  const lengths = useMemo(() => (wrap ? wordLengths(patch) : []), [patch, wrap]);
-  // The text changes only when the line's width passes the length of a word of the patch.
-  const fitting = fittingWordLength(lengths, columns);
+  const widths = useMemo(() => (wrap ? runWidths(patch) : []), [patch, wrap]);
+  // The text changes only when the line's width passes the width of a run of the patch.
+  const fitting = fittingRunWidth(widths, columns);
   const text = useMemo(
     () => (wrap ? withLongWordBreaks(patch, fitting) : patch),
     [patch, wrap, fitting],
@@ -85,16 +121,15 @@ export function DiffPane({
     };
   }, [path, previousPath, text]);
   useHangingIndent(wrap ? root : null, mode, text);
+  useFocusableScrollers(root, `${mode}:${String(wrap)}:${text}`);
 
   return (
     <div
       ref={setRoot}
-      // A focusable scroll region: keyboard users scroll the diff sideways.
-      tabIndex={0}
       role="region"
       aria-label={label}
       className={cn(
-        'nevo-diff nevo-diff--contained min-w-0 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring',
+        'nevo-diff nevo-diff--contained min-w-0',
         wrap && 'nevo-diff--wrap',
         narrow && mode === 'unified' && 'nevo-diff--one-gutter',
       )}

@@ -4,12 +4,12 @@ import { languageOf } from './language';
 import { codeColumns, leadingColumns } from './useWrapLayout';
 import {
   breakAfterPunctuation,
-  breakLongWords,
+  breakLongRuns,
   breakTemplateContent,
-  fittingWordLength,
+  fittingRunWidth,
   lineNumberDigits,
   withLongWordBreaks,
-  wordLengths,
+  runWidths,
   ZWSP,
 } from './wrapBreaks';
 
@@ -93,15 +93,44 @@ describe('breakAfterPunctuation', () => {
   });
 });
 
-describe('breakLongWords', () => {
-  it('breaks a word longer than the line between camelCase words and after - or _', () => {
-    expect(shown(breakLongWords('MessagingOutboxConfiguration', 10))).toBe(
+describe('breakLongRuns', () => {
+  it('breaks a run longer than a continuation line between camelCase words and after - or _', () => {
+    expect(shown(breakLongRuns('MessagingOutboxConfiguration', 10))).toBe(
       'Messaging|Outbox|Configuration',
     );
-    expect(shown(breakLongWords('very-long_name', 5))).toBe('very-|long_|name');
-    expect(shown(breakLongWords('MessagingOutboxConfiguration a.b', 40))).toBe(
+    expect(shown(breakLongRuns('very-long_name', 5))).toBe('very-|long_|name');
+    expect(shown(breakLongRuns('MessagingOutboxConfiguration a.b', 40))).toBe(
       'MessagingOutboxConfiguration a.b',
     );
+  });
+
+  it('measures the run to the next opportunity, less the hanging indent', () => {
+    const line = '        cqrs.AddHandlersFromAssemblyContaining<Program>();';
+    const fitting = fittingRunWidth(
+      runWidths(`@@ -1 +1 @@
++${line}`),
+      45,
+    );
+    const broken = breakLongRuns(line, fitting);
+
+    expect(shown(broken)).toBe('        cqrs.Add|Handlers|From|Assembly|Containing<Program>();');
+    // Every piece between two opportunities fits a continuation line (45 less 8 + 2 of hang).
+    const pieces = breakAfterPunctuation(broken.trim()).split(ZWSP);
+    expect(Math.max(...pieces.map((piece) => piece.length))).toBeLessThanOrEqual(35);
+  });
+
+  it('leaves a run that fits a continuation line alone', () => {
+    const line = '    options.UseOutbox(settings);';
+    expect(
+      breakLongRuns(
+        line,
+        fittingRunWidth(
+          runWidths(`@@ -1 +1 @@
++${line}`),
+          45,
+        ),
+      ),
+    ).toBe(line);
   });
 });
 
@@ -138,18 +167,18 @@ describe('withLongWordBreaks', () => {
     ]);
   });
 
-  it('measures the words of the code lines only', () => {
-    expect(wordLengths(patch)).toEqual([1, 3, 4, 17]);
+  it('measures the runs of the code lines only, with their hanging indent', () => {
+    expect(runWidths(patch)).toEqual([3, 4, 6, 7, 20]);
   });
 });
 
-describe('fittingWordLength', () => {
+describe('fittingRunWidth', () => {
   it('is the longest word that fits, stable between two word lengths', () => {
-    expect(fittingWordLength([3, 12, 40], 30)).toBe(12);
-    expect(fittingWordLength([3, 12, 40], 39)).toBe(12);
-    expect(fittingWordLength([3, 12, 40], 40)).toBe(40);
-    expect(fittingWordLength([3, 12, 40], 2)).toBe(0);
-    expect(fittingWordLength([3, 12, 40], Infinity)).toBe(40);
+    expect(fittingRunWidth([3, 12, 40], 30)).toBe(12);
+    expect(fittingRunWidth([3, 12, 40], 39)).toBe(12);
+    expect(fittingRunWidth([3, 12, 40], 40)).toBe(40);
+    expect(fittingRunWidth([3, 12, 40], 2)).toBe(0);
+    expect(fittingRunWidth([3, 12, 40], Infinity)).toBe(40);
   });
 });
 

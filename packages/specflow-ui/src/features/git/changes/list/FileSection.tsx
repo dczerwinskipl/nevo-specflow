@@ -138,7 +138,7 @@ function FileHeader({
       className={cn(
         'sticky z-[5] flex min-w-0 items-center gap-2 border-y border-border-subtle bg-workspace-material pr-1.5 pl-2',
         // The whole row is the focus ring's frame (keyboard focus only), and it shows the
-        // selected-row surface for a moment after a jump (contract §6.3).
+        // selected-row surface for a moment after a jump (Jump to file).
         'has-[[data-changes-file-toggle]:focus-visible]:outline-2 has-[[data-changes-file-toggle]:focus-visible]:-outline-offset-2 has-[[data-changes-file-toggle]:focus-visible]:outline-focus-ring',
         'transition-[background-color] duration-700 data-[jumped]:bg-surface-selected data-[jumped]:duration-0',
         twoLines ? 'h-12' : 'h-10',
@@ -235,7 +235,7 @@ export interface FileSectionProps {
 }
 
 /**
- * One file of the list (contract §5): a section named by its path, its sticky header the
+ * One file of the list (changes-viewer.md, "The list of file diffs"): a section named by its path, its sticky header the
  * disclosure, its body (only while expanded) the diff or one line in its place. A collapsed card
  * renders its header alone and never mounts the renderer or reads its patch. Memoised: toggling
  * one file re-renders that section alone.

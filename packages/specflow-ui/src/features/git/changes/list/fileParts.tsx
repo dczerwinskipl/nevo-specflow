@@ -3,7 +3,7 @@ import type { TFunction } from 'i18next';
 import type { CommitChangeStatus } from '@nevo/specflow-contracts/documents';
 import { cn } from '@nevo/ui';
 
-/** The status tones of contract §5.1. */
+/** The status tones of the file header (changes-viewer.md, "The list of file diffs"). */
 const STATUS_TONE: Record<CommitChangeStatus, string> = {
   A: 'text-status-success',
   M: 'text-status-attention',

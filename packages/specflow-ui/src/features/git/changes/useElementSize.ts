@@ -9,7 +9,7 @@ const UNMEASURED: ElementSize = { width: 0, height: 0 };
 
 /**
  * An element's rendered size, kept current by a `ResizeObserver` (0 until it is measured). The
- * viewer's presentation depends on its own width (contract §4.2), not the window's.
+ * viewer's presentation depends on its own width, not the window's.
  */
 export function useElementSize(element: Element | null): ElementSize {
   const [size, setSize] = useState(UNMEASURED);

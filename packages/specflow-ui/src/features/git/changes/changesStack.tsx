@@ -14,9 +14,9 @@ export interface ChangesStackParams {
 }
 
 /**
- * The viewer as a Secondary stack (contract §3, D4): a Session's root tab per commit (the same
+ * The viewer as a Secondary stack (changes-viewer.md, "Where the viewer opens"): a Session's root tab per commit (the same
  * commit opened again activates its tab: the instance is the source's key), or pushed onto a
- * history's stack. It opens wide (O2). Its tab reads "Changes · 37ca67b", a pushed or stacked
+ * history's stack. It opens wide. Its tab reads "Changes · 37ca67b", a pushed or stacked
  * header "Changes"; the viewer's identity row names the attempt in every layout, once.
  */
 export const changesStack = defineSecondaryStack<

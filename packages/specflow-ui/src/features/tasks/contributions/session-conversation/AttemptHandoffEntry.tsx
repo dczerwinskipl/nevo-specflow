@@ -63,7 +63,7 @@ export function AttemptHandoffEntry({
     : history.data
       ? { state: 'read', history: history.data }
       : { state: 'failed' };
-  // View changes (§3.1): the commit's root tab beside the conversation (the same tab again on a
+  // View changes: the commit's root tab beside the conversation (the same tab again on a
   // second press); without a split the viewer is pushed over the conversation, Back returns to it.
   const changes =
     changesOffered && history.data

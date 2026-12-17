@@ -5,7 +5,7 @@ import { productIcons } from '../../../../shared/product-icons';
 import { sourceUnavailableCause } from '../api';
 import { shortSha } from '../identity/identity';
 
-/** The commit-level states of contract §9.1 that replace the list. */
+/** The commit-level states (changes-viewer.md, "States") that replace the list. */
 export type CommitStateKind = 'not-found' | 'unavailable' | 'denied' | 'empty';
 
 /** What a manifest read's failure means to the owner. */
@@ -27,7 +27,7 @@ export function commitStateOf(error: unknown): Exclude<CommitStateKind, 'empty'>
 }
 
 /**
- * One layout for every commit-level state (contract §9.1): the pane's `EmptyState` with its icon,
+ * One layout for every commit-level state: the pane's `EmptyState` with its icon,
  * title and one explanatory line, Retry only where reading again can help.
  */
 export function CommitState({

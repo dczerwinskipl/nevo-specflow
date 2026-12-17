@@ -49,8 +49,8 @@ export interface HandoffNext {
 }
 
 /**
- * What the hand-off record says, row by row (changes-viewer.md §11, with the owner's round-2
- * corrections); a row with nothing to say is absent. Row 1 is "<step> · <result>" with its mark, an
+ * What the hand-off record says, row by row (workflow-execution.md, "The hand-off
+ * record"); a row with nothing to say is absent. Row 1 is "<step> · <result>" with its mark, an
  * optional secondary line saying where the work went (only when row 3 does not name it) and the ⋯
  * routes; row 2 the commit; row 3 what's next.
  */
@@ -60,7 +60,7 @@ export interface HandoffModel {
   /** The result as the definition names it, or the attempt's state ("Attempt 2 ended"). */
   readonly result: string;
   readonly secondary?: string;
-  /** Only a committed attempt with a sha (§11.2); `note` for its variants. */
+  /** Only a committed attempt with a sha; `note` for its variants. */
   readonly commit?: {
     readonly sha: string;
     readonly note?: string;
@@ -82,7 +82,7 @@ function successorOf(items: readonly HistoryItem[], sequence: number): HistoryIt
   );
 }
 
-/** Row 2 (§11.2): only a committed attempt with a sha; its variants say whose or how complete. */
+/** Row 2: only a committed attempt with a sha; its variants say whose or how complete. */
 function commitOf(t: TFunction, item: AttemptItem): HandoffModel['commit'] {
   const commit = item.agent?.work.commit;
   if (commit?.state !== 'committed' || !commit.sha) {

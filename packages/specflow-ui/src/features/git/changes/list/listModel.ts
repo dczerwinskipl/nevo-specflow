@@ -1,12 +1,12 @@
 import type { CommitChangedFile } from '@nevo/specflow-contracts/documents';
 import { isLargeFile } from '../loading/patchNeed';
 
-/** Every card starts expanded up to this many non-record files (contract §5.3)… */
+/** Every card starts expanded up to this many non-record files (changes-viewer.md, "The list of file diffs")… */
 export const INITIAL_EXPANDED_FILES = 50;
 /** …and up to this many changed lines in them, large files left out. */
 export const INITIAL_EXPANDED_LINES = 3000;
 
-/** The viewer's list of a commit: its cards, then the SpecFlow records group (contract §4.1). */
+/** The viewer's list of a commit: its cards, then the SpecFlow records group. */
 export interface ChangesListModel {
   /** Every non-record file, in tree order: one card each. */
   readonly code: readonly CommitChangedFile[];
@@ -51,7 +51,7 @@ export function changesListModel(files: readonly CommitChangedFile[]): ChangesLi
 }
 
 /**
- * The cards that start expanded (contract §5.3): every non-record card while the commit has at
+ * The cards that start expanded: every non-record card while the commit has at
  * most 50 of them and 3 000 changed lines (a large file shows Load diff, not its lines, so it does
  * not count); above either only the first. The records' cards start collapsed.
  */

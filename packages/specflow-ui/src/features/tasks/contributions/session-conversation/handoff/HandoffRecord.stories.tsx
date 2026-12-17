@@ -12,8 +12,8 @@ import { handoffCommitVariants, handoffStates, type HandoffCase } from './handof
 import { HandoffRecord } from './HandoffRecord';
 
 /**
- * The hand-off record of the Session conversation (changes-viewer.md §11, #418): every state of
- * §11.3 and every commit row variant of §11.2, each derived from its workflow history facts by
+ * The hand-off record of the Session conversation (workflow-execution.md, "The hand-off record", #418): every state of
+ * its states table and every commit row variant, each derived from its workflow history facts by
  * `deriveHandoff` and shown in the conversation's bordered entry, in the conversation's column.
  */
 function Gallery({ onViewChanges }: { readonly onViewChanges: (sha: string) => void }) {
@@ -52,7 +52,7 @@ function Gallery({ onViewChanges }: { readonly onViewChanges: (sha: string) => v
       <div className="mx-auto grid max-w-[720px] gap-5 px-4 py-6">
         {handoffStates.map(item)}
         <Typography as="h2" variant="title-sm" className="pt-4 text-content-primary">
-          Commit row variants (§11.2)
+          Commit row variants
         </Typography>
         {handoffCommitVariants.map(item)}
       </div>

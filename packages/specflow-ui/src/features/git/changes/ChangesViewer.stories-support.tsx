@@ -23,7 +23,6 @@ import { StoryLocalization } from '../../../i18n/StoryLocalization';
 import { createSpecFlowAppServices } from '../../../services';
 import type { CommitChangesApi } from './api';
 import { changesStack } from './changesStack';
-import { ChangesViewer } from './ChangesViewer';
 import {
   DENIED_SHA,
   NOT_FOUND_SHA,
@@ -39,8 +38,8 @@ import type { ChangesIdentity } from './identity/identity';
 /*
  * The Changes viewer (#418) against an in-memory Runtime: the fixture commits as the Runtime's
  * manifests and patches, opened as a Session-like root tab of a real `AppWorkspace` (a stand-in
- * Primary, the pinned Context tab, the viewer's tab opened wide). The entry points and the real
- * hosts are T7's.
+ * Primary, the pinned Context tab, the viewer's tab opened wide). The entry points in the real
+ * hosts are in `features/tasks/execution/changes/ChangesEntryPoints.stories.tsx`.
  */
 
 export const STORY_SPEC_ID = 'example-app-messaging';
@@ -364,30 +363,6 @@ export function ChangesViewerFixture(args: ChangesStoryArgs) {
             <StoryWorkspace key={JSON.stringify({ ...args, theme: undefined })} args={args} />
           </AppWorkspaceProvider>
         </AppShell>
-      </div>
-    </StoryProviders>
-  );
-}
-
-/** The viewer alone in a pane of a given width (component stories and tests). */
-export function ChangesViewerPane({
-  args,
-  api,
-  width,
-}: {
-  readonly args: ChangesStoryArgs;
-  readonly api: CommitChangesApi;
-  readonly width?: number;
-}) {
-  const commit = commitFixture(args.sha);
-
-  return (
-    <StoryProviders args={args} api={api}>
-      <div className="h-dvh" style={width ? { width } : undefined}>
-        <ChangesViewer
-          source={{ kind: 'commit', specId: STORY_SPEC_ID, sha: args.sha }}
-          identity={commit ? identityOf(commit) : { step: 'Implementation', attempt: 1 }}
-        />
       </div>
     </StoryProviders>
   );

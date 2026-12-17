@@ -3,13 +3,13 @@
  * shape the stories turn into the Runtime's manifests and patches (ChangesViewer.stories-support.tsx).
  */
 
-/** Git's change kinds, as the manifest of contract §11 names them. */
+/** Git's change kinds, as the commit changes manifest names them. */
 export type ChangeStatus = 'A' | 'M' | 'D' | 'R' | 'C' | 'T';
 
-/** The Engine's grouping of a changed path (contract §11 `kind`). */
+/** The Engine's grouping of a changed path (the manifest's `kind`). */
 export type ChangeKind = 'code' | 'document' | 'specflow-record';
 
-/** What a file's diff area shows instead of (or before) lines (contract §8). */
+/** What a file's diff area shows instead of (or before) lines (changes-viewer.md, "States"). */
 export type FileSpecial =
   'binary' | 'rename-only' | 'mode-only' | 'submodule' | 'symlink' | 'large' | 'error';
 
@@ -36,7 +36,7 @@ export interface CommitFixture {
   readonly workInProgress?: boolean;
   readonly files: readonly ChangedFile[];
   readonly patches: Readonly<Record<string, string>>;
-  /** The commit cannot be read (contract §8). */
+  /** The commit cannot be read (changes-viewer.md, "States"). */
   readonly unreadable?: 'not-found' | 'unavailable' | 'denied';
 }
 
@@ -518,7 +518,7 @@ function largeCommit(): CommitFixture {
 }
 
 /* ------------------------------------------------------------------------------------------------
- * 4. The states commit: one file per diff-area state of contract §8.
+ * 4. The states commit: one file per file state of changes-viewer.md, "States".
  * ---------------------------------------------------------------------------------------------- */
 
 export const STATES_SHA = 'c7d3e9f1a2b4c6d8e0f1a3b5c7d9e1f3a5b7c9d1';
@@ -905,9 +905,4 @@ for (const commit of [
 /** A commit by its full or abbreviated sha. */
 export function commitFixture(sha: string): CommitFixture | undefined {
   return Object.values(commits).find((commit) => commit.sha.startsWith(sha));
-}
-
-/** A file's patch in any fixture commit (the mock's "current version" reads its new side). */
-export function patchOf(path: string): string | undefined {
-  return Object.values(commits).find((commit) => commit.patches[path] !== undefined)?.patches[path];
 }

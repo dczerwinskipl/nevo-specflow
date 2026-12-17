@@ -202,7 +202,7 @@ function ResultScreen({ data }: { readonly data: ResultPreviewData }) {
           {...(commit ? { commit } : {})}
           {...(changes
             ? {
-                // The commit's own tab beside this one (§3.5); pushed here without a split.
+                // The commit's own tab beside this one; pushed here without a split.
                 onViewChanges: {
                   sha: changes.source.sha,
                   open: () =>

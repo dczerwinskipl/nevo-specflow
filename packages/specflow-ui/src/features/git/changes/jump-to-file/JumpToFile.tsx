@@ -30,7 +30,7 @@ import { Counts, StatusLetter } from '../list/fileParts';
 import type { ChangesListModel } from '../list/listModel';
 import { folderOf, nameOf, shortenFolder } from '../list/pathShortening';
 
-/** A commit with more files than this offers a search (contract §6.2). */
+/** A commit with more files than this offers a search. */
 const SEARCH_FROM = 8;
 
 export interface JumpToFileProps {
@@ -354,7 +354,7 @@ function JumpList({
 }
 
 /**
- * Jump to file (contract §6): the commit's files grouped by folder, the records last, with a
+ * Jump to file (changes-viewer.md, "Jump to file"): the commit's files grouped by folder, the records last, with a
  * search from nine files on; a popover from 640 px, a bottom sheet below or on a coarse pointer.
  * Choosing a row closes it and hands the file to the viewer.
  */

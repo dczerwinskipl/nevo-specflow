@@ -115,7 +115,7 @@ export const LargeCommitPhone: Story = {
   globals: phone,
 };
 
-/** Every file state of contract §9.2 in one commit. */
+/** Every file state of changes-viewer.md "States" in one commit. */
 export const FileStates: Story = {
   tags: ['contract'],
   args: { sha: STATES_SHA },

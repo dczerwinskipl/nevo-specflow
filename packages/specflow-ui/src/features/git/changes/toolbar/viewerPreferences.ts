@@ -4,7 +4,7 @@ import { createLocalPreference } from '../../../../shared/state/localPreference'
 export const CHANGES_VIEWER_PREFERENCES_KEY = 'nevo-specflow.changes.viewer';
 
 /**
- * Split view and Wrap lines are remembered per device (contract §4.3). Wrap lines is kept per pane
+ * Split view and Wrap lines are remembered per device. Wrap lines is kept per pane
  * class, the Documents source editor's rule: a narrow pane (no split) and a wide one are read
  * differently, so it starts off on wide layouts and on on narrow ones.
  */

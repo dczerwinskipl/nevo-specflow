@@ -53,7 +53,7 @@ export interface ChangesToolbarActionsProps {
   readonly onFullWidth: () => void;
 }
 
-/** The diff-wide actions (contract §4.3) after Jump to file: Split, Wrap, Collapse all, Full width. */
+/** The diff-wide actions after Jump to file: Split, Wrap, Collapse all, Full width. */
 export function ChangesToolbarActions({
   splitOffered,
   split,
@@ -104,7 +104,7 @@ export function ChangesToolbarActions({
 }
 
 /**
- * The identity and the sticky toolbar (contract §4.1, §4.3 and the owner's correction): in a wide
+ * The identity and the sticky toolbar (changes-viewer.md, "Identity and toolbar"): in a wide
  * pane the identity's facts and the actions share ONE sticky toolbar row; only when they do not fit
  * on one line does the identity take a row of its own above the toolbar, which then scrolls away.
  * A phone (the sheet layout, Jump to file filling the free width) always uses two rows.

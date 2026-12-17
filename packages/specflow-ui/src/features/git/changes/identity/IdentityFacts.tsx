@@ -6,7 +6,7 @@ import { Counts } from '../list/fileParts';
 import { shortSha, type ChangesIdentity } from './identity';
 
 /**
- * The viewer's identity (contract §4.1 with the owner's correction): the attempt
+ * The viewer's identity (changes-viewer.md, "Identity and toolbar"): the attempt
  * ("Implementation · attempt 2"), the copyable short sha, "5 files changed" and `+14 −11`, then the
  * work-in-progress words and the Task where the host does not name it. The attempt shows in every
  * host: a stacked layout's tab row names only the commit.

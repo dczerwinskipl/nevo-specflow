@@ -21,7 +21,7 @@ export interface DiffPresentation {
 /** The skeleton lines drawn at most: the rest of its height stays empty (a few nodes per card). */
 const SKELETON_LINES = 6;
 
-/** Lines standing for a patch on its way, at the height its diff is expected to take (§8). */
+/** Lines standing for a patch on its way, at the height its diff is expected to take (changes-viewer.md, "Loading"). */
 function DiffSkeleton({
   file,
   presentation,
@@ -72,7 +72,7 @@ export function BodyPlaceholder({
   );
 }
 
-/** One muted line in place of the diff, with its action where there is one (§9.2). */
+/** One muted line in place of the diff, with its action where there is one (changes-viewer.md, "States"). */
 function BodyLine({
   children,
   action,
@@ -143,7 +143,7 @@ function lineOf(file: CommitChangedFile, t: TFunction, locale?: string) {
 
 /**
  * An expanded card's body: the diff, a skeleton at its expected height while the patch is on its
- * way, or one line in its place (contract §9.2). Its element is the one the list's viewport
+ * way, or one line in its place (changes-viewer.md, "States"). Its element is the one the list's viewport
  * watcher follows: the patch is read once the body comes near the viewport, unless an explicit
  * request or the background preload read it first.
  */

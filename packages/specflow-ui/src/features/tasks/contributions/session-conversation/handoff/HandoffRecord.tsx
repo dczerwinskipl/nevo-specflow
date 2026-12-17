@@ -33,7 +33,7 @@ export interface HandoffRecordProps {
 }
 
 /**
- * The hand-off record of one ended attempt in the Session conversation (changes-viewer.md §11): up
+ * The hand-off record of one ended attempt in the Session conversation (workflow-execution.md, "The hand-off record"): up
  * to three rows on the shared navigation row geometry, separated by hairlines. 1, what happened
  * ("Implementation · Done", ⋯ with the subject's routes); 2, the commit (View changes); 3, what's
  * next ("Handed off to Review", its executor). A row with nothing to say is absent.
@@ -108,7 +108,7 @@ export function HandoffRecord({
             title={title}
           >
             {/* When both do not fit, "· result" goes to a second line; neither is cut unless it
-                alone is wider than the row (§11.1). */}
+                alone is wider than the row. */}
             <span className="min-w-0 max-w-full truncate">{model.step}</span>{' '}
             <span className="min-w-0 max-w-full truncate">{`· ${model.result}`}</span>
           </Typography>

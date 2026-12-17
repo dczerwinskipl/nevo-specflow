@@ -11,7 +11,7 @@ export function useChangesViewerOffered(): boolean {
 }
 
 /**
- * "View changes ›" of a committed attempt (changes-viewer.md §3): the same text action in every
+ * "View changes ›" of a committed attempt (changes-viewer.md, "Where the viewer opens"): the same text action in every
  * host. Rendered only in the project Runtime; the caller renders it only for a commit with a sha.
  * `focusKey` lets Back return focus to it after its screen was replaced or remounted.
  */

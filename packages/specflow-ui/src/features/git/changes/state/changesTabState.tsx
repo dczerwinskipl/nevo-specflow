@@ -6,7 +6,7 @@ import {
 } from '../../../../shared/state/keyedStore';
 
 /**
- * What the owner changed in one viewer (contract §5.3: "the user's toggles are kept while the tab
+ * What the owner changed in one viewer ("the owner's toggles are kept while the tab
  * lives"), by the source's key. Visit-scoped and never persisted: a commit opened again in the
  * same visit comes back as it was left.
  */

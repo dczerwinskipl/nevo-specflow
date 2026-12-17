@@ -39,7 +39,7 @@ export function sessionCommits(
 }
 
 /**
- * Session Context's "Changes" (changes-viewer.md §3.2, O3): one row per committed attempt of this
+ * Session Context's "Changes" (full-session.md, "Context"): one row per committed attempt of this
  * Session, newest first ("Implementation · attempt 1", a work-in-progress commit's secondary line),
  * each opening the commit's Changes viewer, the same tab as the conversation's View changes. One
  * skeleton row while the histories load; a warning note (with the commits that could be read) when

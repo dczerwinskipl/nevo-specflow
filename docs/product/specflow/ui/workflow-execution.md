@@ -13,13 +13,16 @@ read_when:
   - changing Close specification or Abandon specification
   - changing Run with agent (its Now block states, dialog, Stop, Continue, Take over, owner confirmation)
   - changing what Close lists as uncommitted changes
+  - changing the attempt hand-off record in the Session conversation or where View changes is offered
 summary: >
   How a person runs a Specification and its Tasks entirely in the UI, without any Session: the
   projection-driven Now block with one main action, the Finish, Return and first-start dialogs, exit
   gates, Task authoring on the Full Task page (documents in the Secondary, context, dependencies,
   details), the lifecycle actions, Close and Abandon with grouped blockers, and Run with agent (the
-  start dialog, attempt states, the attempt commit, owner confirmation, take over and history).
+  start dialog, attempt states, the attempt commit and its View changes entry points, the Session's
+  hand-off record, owner confirmation, take over and history).
 related:
+  - product.specflow.ui.changes-viewer
   - product.specflow.ui.specification-overview
   - product.specflow.ui.interaction-model
   - product.specflow.ui.shell-geometry
@@ -160,8 +163,10 @@ In reading order:
    screen (the subject on the Overview), one facts line "result · executor · age" (on the Overview
    "step · result · executor · age": the same information in the same form on both screens; the
    executor is the agent's tool or the person; a rejection reads "Rejected by ‹person›", never as
-   done, without a separate executor; a `fail` result in the attention tone), then **View result ›** only when the result has feedback and **Session** when
-   the attempt has a Session the viewer may open. "N earlier results" on the label line expands the
+   done, without a separate executor; a `fail` result in the attention tone), then **View changes
+   ›** only when the result's attempt committed (see [The attempt's changes](#the-attempts-changes)),
+   **View result ›** only when the result has feedback and **Session** when the attempt has a
+   Session the viewer may open. "N earlier results" on the label line expands the
    others in place. The Task screen reads its own workflow history and applies the record rule the
    workspace's `recentResults` applies (an attempt of a work step that ended with a transition,
    confirmed, rejected or needing no confirmation; a result that waits for the owner's confirmation
@@ -170,11 +175,12 @@ In reading order:
    shown; the Last hand-off stays the component of the step's own row on other surfaces.
 7. **Last hand-off** (the Specification and the Task, one shared component): under a divider, the
    label "Last hand-off", then one row: a status mark and the result as its title ("Breakdown
-   approved"); the row opens nothing (one chevron per block, View feedback's; the work history is
-   the header's History action); under it one line each for the step
+   approved"); the row opens nothing (one navigating action per kind of detail, View changes' and
+   View feedback's; the work history is the header's History action); under it one line each for the step
    ("Review the breakdown"), who handed it over ("Claude Code · Opus 5.5") and when ("Nov 25, 5:09
    PM"); then what the attempt committed, with the Commit icon ("[commit] 3 documents · 3ca401a",
-   from the history read, when an agent's attempt committed); then **View feedback ›** when the
+   from the history read, when an agent's attempt committed) and **View changes ›** at the end of
+   that line; then **View feedback ›** when the
    hand-off left feedback, which opens the shared [Feedback view](#feedback) directly. The
    feedback is never previewed here: no fade, no cut fragment, no nested Show/Open (owner review,
    PR 169: one kind of information has one place of detailed presentation, with any number of
@@ -996,48 +1002,72 @@ decision 2026-12-09).
 
 **The hand-off record.** Every entry in the conversation, for the Session's latest attempt and its
 earlier ones alike, is one record of an event that happened (owner decision 2026-12-09, round 3),
-rendered by one component. It answers three questions, each from the subject's workflow history
-only, never from the projection or the next attempt this Session ran, so it reads the same however
-far the workflow moved since (the next step running, the workflow completed, later rework):
+rendered by one component. Every part comes from the subject's workflow history only, never from
+the projection or the next attempt this Session ran, so it reads the same however far the workflow
+moved since (the next step running, the workflow completed, later rework):
 
 | Part                                                      | From                                                                   |
 | --------------------------------------------------------- | ---------------------------------------------------------------------- |
 | What finished, with what result ("Implementation · Done") | the finished attempt's record                                          |
-| Who the work was handed to ("Handed off to: Review")      | the transition it performed (`transitionTarget`)                       |
-| Where it goes on (recipient and Session)                  | the actor of the target step's attempt right after it, once it started |
-| "Task workflow completed" and the ways on                 | only an attempt whose transition ended the workflow                    |
+| The commit                                                | the attempt's `work.commit`                                            |
+| Where the work went ("Handed off to Review")              | the transition it performed (`transitionTarget`)                       |
+| Who took it and where it goes on                          | the actor of the target step's attempt right after it, once it started |
+| "Task workflow completed"                                 | only an attempt whose transition ended the workflow                    |
 | "Returned to Implementation"                              | the owner's Return, its own record                                     |
 
 The history's attempt items carry `transitionTarget` (`{kind: 'step', step, stepTitle}` or
 `{kind: 'terminal', outcome}`), resolved by the engine from the run's pinned definition the history
 already loads, and only for a transition that was performed: a result still waiting for
 confirmation, or rejected, hands nothing off. The recipient is the subject's next history record
-(by sequence) when it is an attempt of the target step; nothing is stored for it. Layout (mock
-owner-dogfood-3523 B): no icons, no buttons with a border, actions as link-style text at the end of
-their line (under it on a narrow phone):
+(by sequence) when it is an attempt of the target step; nothing is stored for it.
 
-- the next step runs in **another Session**: "Handed off to: Review", then one muted line with the
-  role and the agent that ran it ("Reviewer · Claude · Opus 5.5", from its attempt record and its
-  Session) and **Open session** at its end;
-- the next step ran **in this Session**: "Handed off to: Review" and "Reviewer · In this session",
-  no link;
-- the next step **has not started**: "Handed off to: Review" alone (never the step's default
-  provider or model);
-- the next step went **back to the owner** (their own attempt): "Handed back to you: Review";
-  another person: "Handed off to: Review" and their name;
-- the owner **returned** the work before the next step started: "Handed off to: Review" and
-  "Returned to Implementation"; returned during the attempt: "Returned to Implementation";
-- the attempt **completed the workflow**: "Task workflow completed" (or Specification, or
-  abandoned), only in that attempt's Session, and the ways on: **Open the
-  Specification** first, the one bordered (secondary) button of the records since nothing waits
-  here, then **Open the Task** as a link; a Specification's attempt has Open the Specification
-  only.
+The record shows nothing until the history answered: it never says less first and more later. It
+has up to three rows on the shared navigation row geometry (icon, text with an optional secondary
+line, trailing chevron or ⋯), separated by hairlines. A row with nothing to say is left out with
+its divider; row 1 is always there.
 
-The ways on are also on the record of the Session's **last** attempt when it handed
-its work to the next step and nothing waits above the Composer: **Open the Specification** as the
-button, then **Open the Task** as a link. Beside a decision or a start the notice above the
-Composer offers (Confirm and Reject, Run agent), both are links on a line of their own; a viewer
-gets links only.
+1. **What happened:** a mark, the title "<step> · <result>" (the result as the definition names
+   it; when both do not fit on one line, "· <result>" moves to a second line, and each is cut only
+   when it alone is wider than the row, the full title in its tooltip), a secondary line saying
+   where the work went only when row 3 does not name it, and ⋯ ("More actions") with **Open the
+   Specification** and, for a Task's attempt, **Open the Task**, each landing on that subject's Now.
+   A viewer gets the same menu. The marks are the Last hand-off's (`done` circle-check success,
+   `blocking` circle-alert attention, `waiting` clock info) plus `ended` (a quiet circle-minus: the
+   attempt ended without a result) and `continues` (circle-arrow-right, info: the attempt did not
+   end). A `fail` result is `blocking`, as everywhere a result appears.
+2. **The commit**, only for a commit that is `committed` with a `sha`: the Commit icon, the short
+   sha in mono and **View changes ›**, which opens the commit in the
+   [Changes viewer](changes-viewer.md) (a root tab beside the conversation, the same tab again on a
+   second press; pushed over the conversation without a split). The whole row is the action. A
+   secondary line only for these variants: "Committed by you" (the owner's commit), "Work in
+   progress, not verified" in the attention tone (a suspended or interrupted attempt that committed
+   its work), "Only SpecFlow records" (a suspended or interrupted attempt that committed only
+   SpecFlow's records). A commit pending, failed, without a sha or none has no row: the Composer
+   notice says what is saved. Where the viewer is not offered (the demo) the row only names the
+   commit.
+3. **What's next**, only when there is someone or somewhere to name: an icon for its kind (Session,
+   person, return, Specification), the label, its executor as the secondary line (never a role),
+   and a chevron only when the row opens something.
+
+| History facts                                                       | Row 1: mark · title · secondary                                                                                                            | Row 3                                                                       |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------- |
+| Handed off, the next step's agent ran in another Session            | done · "Implementation · Done"                                                                                                             | "Handed off to Review", the agent ("Claude · Opus 5.5"), opens that Session |
+| Handed off, the next step ran in this Session                       | done · "Implementation · Done"                                                                                                             | "Handed off to Review", "In this session", opens nothing                    |
+| Handed off, the next step not started                               | done · … · "Handed off to Review"                                                                                                          | none (the Composer notice offers the start when one is possible)            |
+| Handed back to the owner (their own attempt of the next step)       | done · … · "Handed back to you: Review"                                                                                                    | none                                                                        |
+| Handed off to another person                                        | done · …                                                                                                                                   | "Handed off to Review", their name, opens nothing                           |
+| Handed off, then returned by the owner before the next step started | blocking · … · "Handed off to Review"                                                                                                      | "Returned to Implementation", opens nothing                                 |
+| Returned by the owner during the attempt                            | blocking · "Implementation · Attempt 2 ended" · "Returned to Implementation"                                                               | none                                                                        |
+| Result waiting for the owner's confirmation                         | waiting · "Implementation · Proposed: Done" · "Waiting for your confirmation"                                                              | none (Confirm and Reject are the Composer notice's and Now's)               |
+| Result rejected                                                     | blocking · "Implementation · Result rejected" · "Proposed: Done"                                                                           | none                                                                        |
+| Completed or abandoned the workflow                                 | done (`ended` when abandoned) · … · "Task workflow completed" (or Specification, or abandoned)                                             | "Specification", opens it; ⋯ keeps only Open the Task                       |
+| The attempt goes on in another Session                              | continues · "Implementation · attempt 2"                                                                                                   | "Goes on in another session", its agent, opens that Session; no commit row  |
+| Ended without a result                                              | ended · "Implementation · Attempt 2 ended" · "Suspended before a result", "Interrupted before a result" or "Ended without a result"        | none                                                                        |
+| History unreadable, attempt not in it, or archived Specification    | ended · "Implementation · Attempt 2 ended" · "History could not be read", "This attempt is not in the history" or "Specification archived" | none; no commit row                                                         |
+
+The step is named once: in row 3 with "Handed off to" (muted) when the row names who took the work,
+else in row 1's secondary line. The record never offers a start or a decision: those are the
+Composer notice's (its states follow), which keeps its own layout and shows no commit row; a result to confirm reaches its commit through the Result preview.
 
 In Polish the UI
 calls a workflow attempt "próba" everywhere (the brief's header "Review · próba 3" included). Four states are worded apart, and "done" or "completed" is never said before the
@@ -1232,6 +1262,29 @@ id>` on `<branch>`: N documents and N files." Without an id (every path already 
   for the agent’s work in this specification to be committed first…") use their own words, never
   the generic failure.
 
+### The attempt's changes
+
+A committed attempt (a commit that is `committed` with a `sha`) offers **View changes ›**, which
+opens its commit in the [Changes viewer](changes-viewer.md). Only the project Runtime offers it (the
+demo has no checkout), and nothing offers it without a sha.
+
+- **Task Now:** Last completed (each result whose attempt committed, read from the Task's history),
+  the Last hand-off's commit line and the commit line of the agent's result waiting for
+  confirmation.
+- **Specification Now:** the Last hand-off's commit line, the commit line of the agent's result
+  waiting for confirmation, and Last completed for the Specification's own results. A Task's result
+  in the Specification's Last completed has no View changes: the workspace's recent results carry no
+  commit, and the Specification Now does not read each Task's history for one.
+- From Now the viewer replaces the Secondary, as the [Feedback view](#feedback) does; Back or Close
+  returns to Now.
+- **Task history and Activity history:** the attempt's "Committed · 05f9d80" row has **View changes
+  ›** on a line of its own under it. The viewer is pushed onto the history's stack, opened wide;
+  Back returns to the history. The history's changed-files rows do not each open the viewer.
+- **Session:** the hand-off record's commit row (above, [Continue from the agent's
+  Session](#continue-from-the-agents-session)), Session Context's Changes section
+  ([Full Session](full-session.md#context)) and the Result preview's commit line open the commit's
+  root tab beside the conversation.
+
 ### Pending owner confirmation
 
 The attempt is finished and committed before the owner decides. The agent's Session offers the same
@@ -1241,8 +1294,8 @@ Confirm and Reject in its notice, with a preview of the result
 - The agent-work row reads "Ready for your confirmation" (yellow, "Claude Code", no time: one line on a phone)
   with **Confirm** (main) and **Reject**, the Session in its ⋯; under the step's purpose
   the agent's result in the Last hand-off component, labelled "The agent's result" (its result,
-  the agent and the time on their own lines, what its commit holds, in the info tone, and View
-  feedback, which opens the [Feedback view](#feedback) of that attempt), then an info note with what Confirm applies ("Confirming approves the 5 draft tasks
+  the agent and the time on their own lines, what its commit holds, in the info tone, with **View
+  changes ›** at the end of that line, and View feedback, which opens the [Feedback view](#feedback) of that attempt), then an info note with what Confirm applies ("Confirming approves the 5 draft tasks
   (t-01 to t-05) and moves to <next>.", **See Tasks**; "records the agent's decisions on N tasks"
   when it proposes decisions on Tasks; "completes the workflow" or "ends the workflow as abandoned"
   when it ends the run). When the owner wrote to the agent and it finished before getting some of
@@ -1494,7 +1547,8 @@ Specification's NOW and the Session's workflow notice (no navigation through the
   has any: "N changed files" (the registered documents first, as links where they open, then the
   other files; each by file name with its folder relative to the Specification, never the repeated
   `specs/active/<slug>/` prefix) and "N tasks" (Task titles as links, the first four, then "N more
-  tasks"); then its commit as one row, "Committed · cac3c46". A failed commit shows the Now block's
+  tasks"); then its commit as one row, "Committed · cac3c46", with **View changes ›** under it
+  ([The attempt's changes](#the-attempts-changes)). A failed commit shows the Now block's
   note with **Retry commit**; work an attempt that ended without its own result left in the
   checkout reads "Kept in the checkout, not committed". The owner's Confirm or Reject of its result
   is a line of the attempt, after the agent ("[person-check] Confirmed by you · 5:09 PM", "Rejected

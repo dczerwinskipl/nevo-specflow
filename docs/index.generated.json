@@ -6159,24 +6159,20 @@
     {
       "id": "ideas.specflow-ui.changes-viewer",
       "type": "product",
-      "title": "Changes viewer UX contract (#418)",
+      "title": "Changes viewer — open items (#418)",
       "status": "draft",
       "file": "docs/ideas/specflow-ui/changes-viewer.md",
       "read_when": [
-        "implementing or reviewing the Changes viewer of an agent attempt commit (#418)",
-        "changing the attempt hand-off record in the Session conversation",
-        "adding an entry point that shows what a commit, branch or checkout changed",
-        "building the Storybook mock of the Changes viewer",
-        "planning the Runtime read of a commit's changed files and patches"
+        "adding a source of changes beyond one attempt commit (a branch range, the working tree, a Session's commits, a Turn)",
+        "deciding the deferred Changes viewer items (hidden context, opening a file from the history)",
+        "fixing a known limitation of the shipped Changes viewer"
       ],
-      "summary": "Proposal (round 2): one shared Changes viewer, a scrolling list of collapsible file diffs with Jump to file, one sticky toolbar and progressive diff loading, first opened for a managed attempt's commit from the Session and from Task and Activity history; the redesigned hand-off record of the Session conversation (status, commit, next step) with its full state inventory; hosts, copy (en/pl), states, data the UI needs, component map and the Storybook story matrix.",
+      "summary": "Proposal: what remains open after the Changes viewer of an attempt commit shipped (#418): future sources (branch range, uncommitted working tree, a Session's commits, a Turn), the deferred hidden-context expansion and per-file history links, design-system gaps (root tab description, app navigation collapse), the commit-wording cleanup, Task results in the Specification's Now without a commit, and the known limitations of scroll anchoring, patch caching and Windows paths.",
       "related": [
         "ideas.specflow-ui",
-        "product.specflow.ui.full-session",
+        "product.specflow.ui.changes-viewer",
         "product.specflow.ui.workflow-execution",
-        "product.specflow.ui.interaction-model",
-        "design-system.implementation.react.secondary-navigation",
-        "ideas.specflow-ui.navigation-route-model"
+        "design-system.implementation.react.workspace-dynamic-split"
       ],
       "scope": "specflow",
       "areas": [
@@ -6187,10 +6183,9 @@
         "diff",
         "changes",
         "commit",
-        "attempt",
-        "hand-off",
-        "secondary",
-        "storybook"
+        "range",
+        "working-tree",
+        "hidden-context"
       ]
     },
     {
@@ -6975,6 +6970,42 @@
       ]
     },
     {
+      "id": "product.specflow.ui.changes-viewer",
+      "type": "product",
+      "title": "Changes viewer",
+      "status": "current",
+      "file": "docs/product/specflow/ui/changes-viewer.md",
+      "read_when": [
+        "changing the Changes viewer of an agent attempt commit or one of its entry points",
+        "changing how a commit's file diffs are listed, rendered, loaded or cached in the UI",
+        "adding a new source of changes (a branch, the working tree, a Session's commits)"
+      ],
+      "summary": "The Changes viewer of an agent attempt commit compared with its first parent: where it opens (Session root tab \"Changes · sha7\", pushed over Task and Activity history, replacing the Secondary from Now), the identity and one-row toolbar, the list of collapsible file diffs with hairline separation, Jump to file, the SpecFlow records group, Load diff for large files, commit and file states, progressive loading, cache identity, scroll anchoring and wrap rules.",
+      "related": [
+        "product.specflow.ui.full-session",
+        "product.specflow.ui.workflow-execution",
+        "reference.api.specification-documents",
+        "design-system.implementation.react.workspace-dynamic-split",
+        "design-system.implementation.react.secondary-navigation",
+        "ideas.specflow-ui.changes-viewer"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow"
+      ],
+      "tags": [
+        "diff",
+        "changes",
+        "commit",
+        "attempt",
+        "jump-to-file",
+        "load-diff",
+        "progressive-loading",
+        "secondary"
+      ]
+    },
+    {
       "id": "product.specflow.ui.create-archetypes",
       "type": "product",
       "title": "Create Specification archetype selection",
@@ -7220,6 +7251,7 @@
       "summary": "The implemented Full Session contract: chat rules, one Work block per Turn, Commentary-grouped Work history on the DS Timeline, ToolAction header and code blocks, Runtime-owned work modes in the Composer, refused vs unknown-outcome commands, starting a Session inside the Session shell, per-object Secondary tabs, Context section order and availability notes, Session actions, archived/view-only/deleted Sessions and the unknown-Turn-outcome notice.",
       "related": [
         "product.specflow.ui.ai-session-ux",
+        "product.specflow.ui.changes-viewer",
         "product.specflow.ui.interaction-model",
         "product.specflow.ui.shell-geometry",
         "design-system.implementation.react.workspace-dynamic-split",
@@ -7512,10 +7544,12 @@
         "changing the first-start confirmation, Finish or Return dialogs, or exit gates in the UI",
         "changing Close specification or Abandon specification",
         "changing Run with agent (its Now block states, dialog, Stop, Continue, Take over, owner confirmation)",
-        "changing what Close lists as uncommitted changes"
+        "changing what Close lists as uncommitted changes",
+        "changing the attempt hand-off record in the Session conversation or where View changes is offered"
       ],
-      "summary": "How a person runs a Specification and its Tasks entirely in the UI, without any Session: the projection-driven Now block with one main action, the Finish, Return and first-start dialogs, exit gates, Task authoring on the Full Task page (documents in the Secondary, context, dependencies, details), the lifecycle actions, Close and Abandon with grouped blockers, and Run with agent (the start dialog, attempt states, the attempt commit, owner confirmation, take over and history).",
+      "summary": "How a person runs a Specification and its Tasks entirely in the UI, without any Session: the projection-driven Now block with one main action, the Finish, Return and first-start dialogs, exit gates, Task authoring on the Full Task page (documents in the Secondary, context, dependencies, details), the lifecycle actions, Close and Abandon with grouped blockers, and Run with agent (the start dialog, attempt states, the attempt commit and its View changes entry points, the Session's hand-off record, owner confirmation, take over and history).",
       "related": [
+        "product.specflow.ui.changes-viewer",
         "product.specflow.ui.specification-overview",
         "product.specflow.ui.interaction-model",
         "product.specflow.ui.shell-geometry",

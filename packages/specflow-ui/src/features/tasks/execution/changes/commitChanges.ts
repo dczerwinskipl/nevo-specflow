@@ -31,7 +31,7 @@ export interface CommittedAttempt {
 
 /**
  * The viewer's target of a committed attempt, `undefined` without a committed sha. A suspended or
- * interrupted attempt that committed its work holds work in progress (the record's §11.2 rule); a
+ * interrupted attempt that committed its work holds work in progress (the hand-off record's rule); a
  * commit of only SpecFlow's records is not work in progress.
  */
 export function commitChangesOf(attempt: CommittedAttempt): CommitChangesTarget | undefined {

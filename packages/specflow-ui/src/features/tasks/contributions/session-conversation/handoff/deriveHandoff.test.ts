@@ -37,7 +37,7 @@ const state = (id: string) => byId(handoffStates, id);
 const both = 'specification, task';
 const agent = 'Claude · Opus 5.5';
 
-describe('deriveHandoff, every state of the hand-off record (§11.3)', () => {
+describe('deriveHandoff, every state of the hand-off record', () => {
   it.each([
     [
       '1',
@@ -274,7 +274,7 @@ describe('deriveHandoff, every state of the hand-off record (§11.3)', () => {
   });
 });
 
-describe('deriveHandoff, the commit row variants (§11.2)', () => {
+describe('deriveHandoff, the commit row variants', () => {
   it.each([
     ['C1', '37ca67b / Committed by you', false],
     ['C2', '37ca67b / Work in progress, not verified', true],

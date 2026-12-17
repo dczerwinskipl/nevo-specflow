@@ -1,5 +1,5 @@
 /*
- * The Changes viewer's entry points (#418, changes-viewer.md §3) in the real application: the
+ * The Changes viewer's entry points (#418, changes-viewer.md, "Where the viewer opens") in the real application: the
  * Managed Session at `/sessions/:id` (the hand-off record's View changes, Context's Changes) and
  * the Full Task page (Task history, Now). Both run on `WorkflowExecutionFixture`
  * (`finished-committed`) with the Changes viewer's in-memory Runtime (`storyCommitChangesApi`).

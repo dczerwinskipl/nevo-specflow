@@ -7,7 +7,7 @@ export const folderOf = (path: string) =>
 
 /**
  * One rule for every folder shown on one line (a file header, a picker heading), never cutting a
- * word (contract §5.1): whole folders leave from the middle first
+ * word (changes-viewer.md, "The list of file diffs"): whole folders leave from the middle first
  * ("examples/…/NEvo.ExampleApp.Identity.Api/"), then the first one too
  * ("…/NEvo.ExampleApp.Identity.Api/"); a last folder that alone does not fit loses words from its
  * left at a ".", "-" or "_" ("…/…Identity.Api/"). `fits` measures a candidate.
@@ -49,7 +49,7 @@ export function shortenFolder(folder: string, fits: (text: string) => boolean): 
 
 /**
  * "Messaging…Configuration.cs": a file name shortened in its middle at word boundaries (camelCase,
- * ".", "-", "_"), its extension kept, never inside a word (contract §5.1). The longest fitting
+ * ".", "-", "_"), its extension kept, never inside a word. The longest fitting
  * candidate wins.
  */
 export function shortenName(name: string, fits: (text: string) => boolean): string {

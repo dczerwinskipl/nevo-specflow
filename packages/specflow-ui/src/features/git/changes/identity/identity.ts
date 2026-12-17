@@ -2,7 +2,7 @@ import { translateNow } from '../../../../i18n/message';
 
 /**
  * What the host knows about the commit it opens: the viewer reads nothing of the workflow
- * (contract §13). Facts of the attempt's history: its step, its number, whether its commit holds
+ * (changes-viewer.md). Facts of the attempt's history: its step, its number, whether its commit holds
  * work in progress, and the subject where the host does not already name it.
  */
 export interface ChangesIdentity {

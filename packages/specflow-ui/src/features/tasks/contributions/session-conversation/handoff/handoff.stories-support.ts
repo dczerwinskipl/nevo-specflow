@@ -2,7 +2,7 @@ import type { WorkflowActor, WorkflowHistory } from '@nevo/specflow-contracts/wo
 import type { HandoffInput } from './deriveHandoff';
 
 /*
- * The hand-off record's states (changes-viewer.md §11.3, 1 to 18) and commit row variants (§11.2,
+ * The hand-off record's states (workflow-execution.md, "The hand-off record"; numbered 1 to 18 here) and commit row variants (§11.2,
  * C1 to C5) as the subject's workflow history has them: the facts `deriveHandoff` reads. Shared by
  * its table test and the record's gallery story.
  */
@@ -95,7 +95,7 @@ const implementationInput = (history: HandoffInput['history']): HandoffInput => 
 });
 
 export interface HandoffCase {
-  /** "1" to "18" (§11.3), "C1" to "C5" (§11.2). */
+  /** "1" to "18" (the states), "C1" to "C5" (the commit row variants). */
   readonly id: string;
   readonly name: string;
   /** Absent: the history is not read yet, and the record shows nothing (16). */

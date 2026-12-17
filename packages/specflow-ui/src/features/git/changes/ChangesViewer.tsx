@@ -45,7 +45,7 @@ import {
 } from './toolbar/viewerPreferences';
 import { useElementSize } from './useElementSize';
 
-/** Viewer widths of contract §4.2: Split is offered from 1 100 px, one-line headers from 640 px. */
+/** Viewer widths (changes-viewer.md, "Diff presentation"): Split is offered from 1 100 px, one-line headers from 640 px. */
 const SPLIT_FROM = 1100;
 const WIDE_FROM = 640;
 /** One code line (`text-code-md`'s line height, 1.25rem), in px. */
@@ -102,7 +102,7 @@ interface ViewerFrame {
 type ChangesToolbarParts = Parameters<typeof ChangesToolbarActions>[0];
 
 /**
- * The Changes viewer (contract §4–§10): the commit's identity, one sticky toolbar and the scrolling
+ * The Changes viewer (docs/product/specflow/ui/changes-viewer.md): the commit's identity, one sticky toolbar and the scrolling
  * list of collapsible file diffs, then the SpecFlow records group. It takes a source and the host's
  * identity of it and reads only the source's manifest and patches; it adapts to its own width.
  */
@@ -306,7 +306,7 @@ function cardAtTop(scroller: HTMLElement | null): string | undefined {
 
 /**
  * Scrolls a card's header right under the toolbar and gives it focus, with the selected-row
- * surface for a moment (contract §6.3, Alt+↓/↑). The focus ring follows keyboard use only
+ * surface for a moment (Jump to file, Alt+↓/↑). The focus ring follows keyboard use only
  * (`:focus-visible`).
  */
 function revealCard(scroller: HTMLElement | null, path: string) {
@@ -473,7 +473,7 @@ function LoadedList({
       !anyExpanded,
     );
 
-  // Alt+↓ / Alt+↑: the next or previous file header, outside a text field (contract §10).
+  // Alt+↓ / Alt+↑: the next or previous file header, outside a text field (changes-viewer.md, "Keyboard and accessibility").
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!event.altKey || (event.key !== 'ArrowDown' && event.key !== 'ArrowUp')) {
       return;

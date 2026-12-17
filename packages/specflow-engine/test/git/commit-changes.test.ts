@@ -38,6 +38,7 @@ beforeAll(async () => {
   await write('bin.dat', Buffer.from([0, 1, 2, 0]));
   await write('mode.sh', 'echo\n');
   await write('big.txt', 'x\n');
+  await write('tc', 'plain\n');
   git(['add', '-A']);
   git(['commit', '-q', '-m', 'root']);
   first = git(['rev-parse', 'HEAD']);
@@ -53,6 +54,9 @@ beforeAll(async () => {
   git(['update-index', '--chmod=+x', 'mode.sh']);
   const target = git(['hash-object', '-w', '--stdin'], 'mod.txt');
   git(['update-index', '--add', '--cacheinfo', `120000,${target},link`]);
+  // A type change: the file `tc` becomes a symbolic link.
+  const linkTarget = git(['hash-object', '-w', '--stdin'], 'target');
+  git(['update-index', '--cacheinfo', `120000,${linkTarget},tc`]);
   git(['commit', '-q', '-m', 'second']);
   second = git(['rev-parse', 'HEAD']);
 });
@@ -76,6 +80,7 @@ describe('readCommitManifest', () => {
       ['M', 'mod.txt', 'code'],
       ['M', 'mode.sh', 'code'],
       ['A', `${DIRECTORY}/specification.yaml`, 'specflow-record'],
+      ['T', 'tc', 'code'],
       ['R', 'żółw new.txt', 'code'],
     ]);
     const byPath = new Map(manifest.files.map((file) => [file.path, file]));
@@ -91,7 +96,13 @@ describe('readCommitManifest', () => {
       additions: 0,
       deletions: 0,
     });
-    expect(manifest.totals.files).toBe(9);
+    expect(byPath.get('tc')).toMatchObject({
+      object: 'symlink',
+      oldMode: '100644',
+      newMode: '120000',
+      symlink: { newTarget: 'target' },
+    });
+    expect(manifest.totals.files).toBe(10);
   });
 
   it('compares a root commit with the empty tree, and refuses an unknown commit', async () => {
@@ -106,13 +117,15 @@ describe('readCommitManifest', () => {
 });
 
 describe('readCommitFilePatches', () => {
-  it('reads a batch, a rename, a missing file and a large file in full', async () => {
+  it('reads a batch: a rename, a type change, a missing file and a large file in full', async () => {
     const batch = await readCommitFilePatches(root, second, {
       files: [
         { path: 'mod.txt' },
         { path: 'żółw new.txt', previousPath: 'old name.txt' },
         { path: 'żółw new.txt' },
         { path: 'big.txt' },
+        { path: 'tc' },
+        { path: 'unchanged-or-absent.txt' },
       ],
     });
 
@@ -122,8 +135,16 @@ describe('readCommitFilePatches', () => {
     expect(batch.files[1]!.state === 'patch' && batch.files[1]!.patch).toContain(
       'rename from old name.txt',
     );
-    expect(batch.files[2]).toEqual({ path: 'żółw new.txt', state: 'missing' });
+    // Named without its source, the renamed file reads as Git sees that path alone: created.
+    expect(batch.files[2]).toMatchObject({ path: 'żółw new.txt', state: 'patch' });
+    expect(batch.files[2]!.state === 'patch' && batch.files[2]!.patch).toContain('new file mode');
     expect(batch.files[3]).toMatchObject({ state: 'too-large', limit: 'threshold' });
+    // The type change is one patch of Git's deletion and creation of the path.
+    expect(batch.files[4]).toMatchObject({ path: 'tc', state: 'patch' });
+    const typeChange = batch.files[4]!.state === 'patch' ? batch.files[4]!.patch : '';
+    expect(typeChange).toContain('deleted file mode 100644');
+    expect(typeChange).toContain('new file mode 120000');
+    expect(batch.files[5]).toEqual({ path: 'unchanged-or-absent.txt', state: 'missing' });
 
     const full = await readCommitFilePatches(root, second, {
       files: [{ path: 'big.txt' }],

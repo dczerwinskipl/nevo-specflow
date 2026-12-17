@@ -5,7 +5,8 @@ import {
   parseCommitObject,
   parseDiffTree,
   parseObjectSizes,
-  selectFilePatch,
+  filePatchOf,
+  LINK_TARGET_MAX,
 } from './parse';
 
 const Z = '0'.repeat(40);
@@ -138,34 +139,74 @@ describe('parseCommitObject', () => {
 });
 
 describe('object reads', () => {
-  it('reads sizes and blob contents by byte length', () => {
+  it('reads sizes, and link targets to the next header, capped', () => {
     expect(parseObjectSizes(`${A} blob 12\n${B} blob 14\n`)).toEqual(
       new Map([
         [A, 12],
         [B, 14],
       ]),
     );
-    // A multi-byte target and a target with a newline.
-    expect(parseBlobContents(`${A} blob 7\nżółw\n${B} blob 3\na\nb\n`)).toEqual(
+    // A multi-byte target, a target with a newline, a non-UTF-8 one (decoded with U+FFFD, so its
+    // characters no longer match the byte size) and a long one.
+    const long = 'x'.repeat(LINK_TARGET_MAX + 1);
+    expect(
+      parseBlobContents(
+        `${A} blob 7\nżółw\n${B} blob 3\na\nb\n${S} blob 1\n�\n${Z} blob ${long.length}\n${long}\n`,
+        [A, B, S, Z],
+      ),
+    ).toEqual(
       new Map([
-        [A, 'żółw'],
-        [B, 'a\nb'],
+        [A, { target: 'żółw', truncated: false }],
+        [B, { target: 'a\nb', truncated: false }],
+        [S, { target: '�', truncated: false }],
+        [Z, { target: 'x'.repeat(LINK_TARGET_MAX), truncated: true }],
       ]),
     );
-    expect(() => parseBlobContents(`${A} blob 9\nshort\n`)).toThrow(/length/u);
+    expect(() => parseBlobContents(`${A} missing\n`, [A])).toThrow(/blob header/u);
+    expect(() => parseBlobContents(`${A} blob 1\nx\n`, [B])).toThrow(/another object/u);
   });
 });
 
-describe('selectFilePatch', () => {
-  const modified =
-    'diff --git a/src.txt b/src.txt\nindex 1..2 100644\n--- a/src.txt\n+++ b/src.txt\n@@ -1 +1,2 @@\n l1\n+diff --git x\n';
-  const copy =
-    'diff --git a/src.txt b/copy.txt\nsimilarity index 100%\ncopy from src.txt\ncopy to copy.txt\n';
+describe('filePatchOf', () => {
+  const section = (from: string, to: string, body: string) => `diff --git ${from} ${to}\n${body}`;
+  const modified = section(
+    'a/src.txt',
+    'b/src.txt',
+    '--- a/src.txt\n+++ b/src.txt\n@@ -1 +1,2 @@\n l1\n+diff --git x\n',
+  );
+  const copy = section(
+    'a/src.txt',
+    'b/copy.txt',
+    'similarity index 100%\ncopy from src.txt\ncopy to copy.txt\n',
+  );
 
-  it('is the one file patch, or the copy beside its modified source', () => {
-    expect(selectFilePatch(modified)).toBe(modified);
-    expect(selectFilePatch(copy + modified)).toBe(copy);
-    expect(() => selectFilePatch('')).toThrow(/no file patch/u);
-    expect(() => selectFilePatch(modified + modified)).toThrow(/several/u);
+  it('is the sections naming exactly the file', () => {
+    expect(filePatchOf(modified, 'src.txt', undefined)).toBe(modified);
+    // A copy beside its modified source.
+    expect(filePatchOf(copy + modified, 'copy.txt', 'src.txt')).toBe(copy);
+    // A type change: Git's deletion and creation of the path, together.
+    const deleted = section(
+      'a/tc',
+      'b/tc',
+      'deleted file mode 100644\n--- a/tc\n+++ /dev/null\n@@ -1 +0,0 @@\n-plain\n',
+    );
+    const created = section(
+      'a/tc',
+      'b/tc',
+      'new file mode 120000\n--- /dev/null\n+++ b/tc\n@@ -0,0 +1 @@\n+target\n',
+    );
+    expect(filePatchOf(deleted + created, 'tc', undefined)).toBe(deleted + created);
+    // A file replaced by a directory: the directory's files are other changes.
+    const removed = section('a/foo', 'b/foo', 'deleted file mode 100644\n');
+    const inside = section('a/foo/bar', 'b/foo/bar', 'new file mode 100644\n');
+    expect(filePatchOf(removed + inside, 'foo', undefined)).toBe(removed);
+  });
+
+  it('matches quoted names, and is undefined for a file the commit does not change', () => {
+    const quoted = section('"a/t\\tq\\"x\\\\ż"', '"b/t\\tq\\"x\\\\ż"', 'new file mode 100644\n');
+    expect(filePatchOf(quoted, 't\tq"x\\ż', undefined)).toBe(quoted);
+    expect(filePatchOf('', 'src.txt', undefined)).toBeUndefined();
+    expect(filePatchOf(modified, 'src.txt', 'old.txt')).toBeUndefined();
+    expect(() => filePatchOf('fatal: x\n', 'src.txt', undefined)).toThrow(/no file patch/u);
   });
 });

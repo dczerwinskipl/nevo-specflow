@@ -1,77 +1,24 @@
 import type { CommitChangedFile, CommitChanges } from '@nevo/specflow-contracts/documents';
 
 import { GitCapabilityError } from '../../../git/errors';
-import { executeGit, type GitReadOptions } from '../../../git/process';
 import { sha256Hex } from '../../../hash';
-import { DocumentError } from '../../../specs/document-rules/errors';
 import { createLocalGitClient } from '../../../version-control/git/client';
 import { isSpecFlowRecord } from '../../agent/history/records';
+import { DIFF_OPTIONS, comparedTrees, readCommitParent, readGit } from './git';
 import {
   parseBlobContents,
-  parseCommitObject,
   parseDiffTree,
   parseObjectSizes,
+  UNEXPECTED_OUTPUT_REASON,
   type DiffTreeChange,
+  type LinkTarget,
 } from './parse';
-
-/** The manifest's and the object reads' output cap. */
-const MANIFEST_MAX_BYTES = 16 * 1024 * 1024;
-
-/**
- * Every read is plumbing with the result fixed by these options, never by the user's Git config:
- * no replace objects, literal pathspecs, unquoted paths, no external diff or textconv, no colour.
- */
-const BASE = ['--no-replace-objects', '--literal-pathspecs', '-c', 'core.quotePath=false'] as const;
-export const DIFF_OPTIONS = [
-  '-r',
-  '-M',
-  '-C',
-  '--no-commit-id',
-  '--no-ext-diff',
-  '--no-textconv',
-  '--no-color',
-] as const;
 
 const SYMLINK_MODE = '120000';
 const GITLINK_MODE = '160000';
 
-/** A read-only Git process in `root`; a non-zero exit is a failure of the repository read. */
-export async function readGit(
-  root: string,
-  args: readonly string[],
-  options: GitReadOptions = {},
-): Promise<string> {
-  const result = await executeGit(root, [...BASE, ...args], {
-    maxOutputBytes: MANIFEST_MAX_BYTES,
-    ...options,
-  });
-  if (result.exitCode !== 0) {
-    throw new GitCapabilityError('GIT_OPERATION_FAILED', 'Git could not read the commit.');
-  }
-
-  return result.stdout;
-}
-
-/** The commit `sha` and its first parent (`null`: a root commit); `COMMIT_NOT_FOUND` without it. */
-export async function readCommitParent(root: string, sha: string): Promise<string | null> {
-  const found = parseCommitObject(
-    await readGit(root, ['cat-file', '--batch'], { stdin: `${sha}\n` }),
-    sha,
-  );
-  if (found.state === 'missing') {
-    throw new DocumentError('COMMIT_NOT_FOUND', 'The commit is not in the repository.');
-  }
-
-  return found.parent;
-}
-
-/** The trees `diff-tree` compares: the first parent and the commit, or the empty tree (`--root`). */
-export function comparedTrees(sha: string, parent: string | null): string[] {
-  return parent === null ? ['--root', sha] : [parent, sha];
-}
-
 /** Every changed path of the commit compared with its first parent, with its line counts. */
-export async function readDiffTree(
+async function readDiffTree(
   root: string,
   sha: string,
   parent: string | null,
@@ -146,14 +93,18 @@ export async function readCommitManifest(
       : new Map<string, number>(),
     links.size > 0
       ? readGit(root, ['cat-file', '--batch'], { stdin: [...links].join('\n') + '\n' }).then(
-          parseBlobContents,
+          (output) => parseBlobContents(output, [...links]),
         )
-      : new Map<string, string>(),
+      : new Map<string, LinkTarget>(),
   ]);
   const required = <T>(map: ReadonlyMap<string, T>, object: string): T => {
     const value = map.get(object);
     if (value === undefined) {
-      throw new GitCapabilityError('GIT_OPERATION_FAILED', 'A changed object is missing.');
+      throw new GitCapabilityError(
+        'GIT_OPERATION_FAILED',
+        'A changed object is missing.',
+        UNEXPECTED_OUTPUT_REASON,
+      );
     }
 
     return value;
@@ -168,7 +119,8 @@ export async function readCommitManifest(
     const oldSize = sizeOf(oldMode, oldObject);
     const newSize = sizeOf(newMode, newObject);
     const gitlink = oldMode === GITLINK_MODE || newMode === GITLINK_MODE;
-    const symlink = oldMode === SYMLINK_MODE || newMode === SYMLINK_MODE;
+    const oldLink = oldMode === SYMLINK_MODE ? required(targets, oldObject!) : undefined;
+    const newLink = newMode === SYMLINK_MODE ? required(targets, newObject!) : undefined;
 
     return {
       path: change.path,
@@ -190,11 +142,12 @@ export async function readCommitManifest(
             },
           }
         : {}),
-      ...(symlink
+      ...(oldLink || newLink
         ? {
             symlink: {
-              ...(oldMode === SYMLINK_MODE ? { oldTarget: required(targets, oldObject!) } : {}),
-              ...(newMode === SYMLINK_MODE ? { newTarget: required(targets, newObject!) } : {}),
+              ...(oldLink ? { oldTarget: oldLink.target } : {}),
+              ...(newLink ? { newTarget: newLink.target } : {}),
+              ...(oldLink?.truncated || newLink?.truncated ? { truncated: true as const } : {}),
             },
           }
         : {}),

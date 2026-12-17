@@ -20,7 +20,8 @@ export async function isAttemptCommitOf(
     ...snapshot.runs.map((entry) => entry.value.run),
   ];
   for (const run of runs) {
-    for (const record of run.attempts) {
+    // Newest first: the commits a viewer opens are mostly recent ones.
+    for (const record of [...run.attempts].reverse()) {
       const binding = agentAttemptBindingOf(record);
       if (binding === undefined) {
         continue;

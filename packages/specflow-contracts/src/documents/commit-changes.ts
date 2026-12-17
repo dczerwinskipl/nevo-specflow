@@ -64,10 +64,18 @@ export const CommitChangedFileSchema = Type.Object(
         { additionalProperties: false },
       ),
     ),
-    /** The targets of a symbolic link, on the sides that are one. */
+    /**
+     * The targets of a symbolic link, on the sides that are one: at most 4096 characters each
+     * (`truncated` when a target is longer); a target that is not UTF-8 carries replacement
+     * characters.
+     */
     symlink: Type.Optional(
       Type.Object(
-        { oldTarget: Type.Optional(Type.String()), newTarget: Type.Optional(Type.String()) },
+        {
+          oldTarget: Type.Optional(Type.String({ maxLength: 4096 })),
+          newTarget: Type.Optional(Type.String({ maxLength: 4096 })),
+          truncated: Type.Optional(Type.Literal(true)),
+        },
         { additionalProperties: false },
       ),
     ),
@@ -131,8 +139,16 @@ export type CommitPatchesRequest = Static<typeof CommitPatchesRequestSchema>;
  * - `patch`: Git's unified patch text of the file (its `diff --git` header included, 3 context
  *   lines) and its size in bytes;
  * - `too-large`: the patch exceeds `limitBytes`, the 256 KiB `threshold` (ask again with `full`)
- *   or the 16 MiB `hard` cap of a full read (never sent);
- * - `missing`: the commit changes no such file (with that `previousPath`).
+ *   or the 16 MiB `hard` cap of a full read (never sent). The patch's own size is not known: the
+ *   read stops at the limit, so a client says "more than <limitBytes>", never a size;
+ * - `missing`: the commit changes no such file (with that `previousPath`);
+ * - `unavailable`: this file's patch could not be read; the other files of the batch are not
+ *   affected. `cause`: `git-timeout`, `output-limit`, `git-output-unexpected`,
+ *   `repository-unavailable`, `git-unavailable` or `git-failed` (open: a client shows one generic
+ *   message for a cause it does not know). Asking again may help.
+ *
+ * A type change (a file that became a symbolic link, for example) is Git's deletion and creation of
+ * the path, both in one `patch`.
  */
 export const CommitFilePatchSchema = Type.Union([
   Type.Object(
@@ -155,6 +171,14 @@ export const CommitFilePatchSchema = Type.Union([
   ),
   Type.Object(
     { path: CommitPathSchema, state: Type.Literal('missing') },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      path: CommitPathSchema,
+      state: Type.Literal('unavailable'),
+      cause: Type.String({ minLength: 1, maxLength: 100 }),
+    },
     { additionalProperties: false },
   ),
 ]);

@@ -17,6 +17,7 @@ import { resolveSpecificationForRead } from '../../../specs/discovery';
 import { SPECIFICATION_ROOT } from '../../../specs/repository';
 import { readProjectGitPolicy } from '../../../version-control/worktrees/config';
 import type { AgentAttemptDependencies } from '../../agent/dependencies';
+import { gitFailureCause } from './git';
 import { readCommitManifest } from './manifest';
 import { readCommitFilePatches } from './patches';
 import { isAttemptCommitOf } from './provenance';
@@ -65,14 +66,18 @@ async function openAttemptCommit(
   };
 }
 
-/** A Git failure of the read is the repository being unreadable now. */
+/**
+ * A Git failure of a commit-wide read is the repository being unreadable now, with why
+ * (`gitFailureCause`: a timeout, the output cap, unexpected output, no repository, no Git, a failed
+ * read). A patch's own failure stays with its file (`readCommitFilePatches`).
+ */
 async function readingRepository<T>(read: () => Promise<T>): Promise<T> {
   try {
     return await read();
   } catch (error) {
     if (error instanceof GitCapabilityError) {
       throw new DocumentError('SPEC_SOURCE_UNAVAILABLE', 'The repository cannot be read.', {
-        cause: 'git-unavailable',
+        cause: gitFailureCause(error),
       });
     }
 

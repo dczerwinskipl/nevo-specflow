@@ -10,8 +10,15 @@ import { GitCapabilityError } from '../../../git/errors';
 const OBJECT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
 const ABSENT_MODE = '000000';
 
+/** The `GitCapabilityError.reason` of output these readers did not ask for. */
+export const UNEXPECTED_OUTPUT_REASON = 'unexpected-output';
+
 function unexpected(what: string): never {
-  throw new GitCapabilityError('GIT_OPERATION_FAILED', `Unexpected Git output: ${what}.`);
+  throw new GitCapabilityError(
+    'GIT_OPERATION_FAILED',
+    `Unexpected Git output: ${what}.`,
+    UNEXPECTED_OUTPUT_REASON,
+  );
 }
 
 /** One changed path of `git diff-tree --raw --numstat -z`, raw and numstat joined. */
@@ -220,69 +227,119 @@ export function parseObjectSizes(output: string): Map<string, number> {
   return sizes;
 }
 
+/** Longest symbolic link target the manifest carries, in characters. */
+export const LINK_TARGET_MAX = 4096;
+
+/** A symbolic link's target; `truncated` past {@link LINK_TARGET_MAX}. */
+export interface LinkTarget {
+  readonly target: string;
+  readonly truncated: boolean;
+}
+
 /**
- * `git cat-file --batch` of blobs (`<id> <type> <size>\n<content>\n` each): their contents, read by
- * byte length.
+ * `git cat-file --batch` of the blobs `ids`, in that order (`<id> blob <size>\n<content>\n` each):
+ * each content runs to the next blob's header, so a target that is not UTF-8 keeps replacement
+ * characters rather than failing the read.
  */
-export function parseBlobContents(output: string): Map<string, string> {
-  const bytes = Buffer.from(output, 'utf8');
-  const contents = new Map<string, string>();
+export function parseBlobContents(output: string, ids: readonly string[]): Map<string, LinkTarget> {
+  const contents = new Map<string, LinkTarget>();
   let offset = 0;
-  while (offset < bytes.length) {
-    const end = bytes.indexOf(0x0a, offset);
-    if (end < 0) {
+  ids.forEach((id, index) => {
+    const end = output.indexOf('\n', offset);
+    if (end < 0 || !/^[0-9a-f]+ blob \d+$/u.test(output.slice(offset, end))) {
       unexpected('a blob header');
     }
 
-    const match = /^([0-9a-f]+) blob (\d+)$/u.exec(bytes.subarray(offset, end).toString('utf8'));
-    if (!match || !OBJECT_ID.test(match[1]!)) {
-      unexpected('a blob header');
+    if (!output.startsWith(`${id} blob `, offset)) {
+      unexpected('another object');
     }
 
     const start = end + 1;
-    const stop = start + Number(match[2]);
-    if (stop >= bytes.length || bytes[stop] !== 0x0a) {
+    const next = ids[index + 1];
+    const stop =
+      next === undefined
+        ? output.endsWith('\n') && output.length > start
+          ? output.length - 1
+          : -1
+        : output.indexOf(`\n${next} blob `, start);
+    if (stop < start) {
       unexpected('a blob length');
     }
 
-    contents.set(match[1]!, bytes.subarray(start, stop).toString('utf8'));
+    const content = output.slice(start, stop);
+    contents.set(id, {
+      target: content.slice(0, LINK_TARGET_MAX),
+      truncated: content.length > LINK_TARGET_MAX,
+    });
     offset = stop + 1;
-  }
+  });
 
   return contents;
 }
 
+const C_ESCAPES: Readonly<Record<string, string>> = {
+  '\x07': '\\a',
+  '\b': '\\b',
+  '\t': '\\t',
+  '\n': '\\n',
+  '\v': '\\v',
+  '\f': '\\f',
+  '\r': '\\r',
+  '"': '\\"',
+  '\\': '\\\\',
+};
+
 /**
- * The one file patch of `git diff-tree -p` limited to one file's paths. Limited to a copy and its
- * source, Git also prints the source's own change: the copy is the section with `copy from`.
+ * A name as Git prints it in a patch header with `core.quotePath=false`: as is, or in double quotes
+ * with C escapes when it holds a quote, a backslash or a control character.
  */
-export function selectFilePatch(output: string): string {
+export function quoteGitName(name: string): string {
+  // eslint-disable-next-line no-control-regex -- control characters are what Git quotes
+  if (!/["\\\x00-\x1f\x7f]/u.test(name)) {
+    return name;
+  }
+
+  let quoted = '"';
+  for (const character of name) {
+    const code = character.charCodeAt(0);
+    quoted +=
+      C_ESCAPES[character] ??
+      (code < 0x20 || code === 0x7f ? '\\' + code.toString(8).padStart(3, '0') : character);
+  }
+
+  return quoted + '"';
+}
+
+/**
+ * The patch of one file from `git diff-tree -p` limited to its paths: the sections whose header
+ * names exactly its paths (`a/<previousPath or path> b/<path>`). A type change is two such sections
+ * (the deletion and the creation), kept together; sections of other changes the pathspec matched
+ * (a copy's modified source, the files of a directory that replaced the file) are left out.
+ * `undefined`: the commit changes no such file.
+ */
+export function filePatchOf(
+  output: string,
+  path: string,
+  previousPath: string | undefined,
+): string | undefined {
+  if (output === '') {
+    return undefined;
+  }
+
   const starts: number[] = [];
   const header = /^diff --git /gmu;
   for (let match = header.exec(output); match !== null; match = header.exec(output)) {
     starts.push(match.index);
   }
 
-  if (starts.length === 0 || starts[0] !== 0) {
+  if (starts[0] !== 0) {
     unexpected('no file patch');
   }
 
-  const sections = starts.map((start, index) => output.slice(start, starts[index + 1]));
-  if (sections.length === 1) {
-    return sections[0]!;
-  }
+  const expected = `diff --git ${quoteGitName(`a/${previousPath ?? path}`)} ${quoteGitName(`b/${path}`)}\n`;
+  const sections = starts
+    .map((start, index) => output.slice(start, starts[index + 1]))
+    .filter((section) => section.startsWith(expected));
 
-  const copies = sections.filter((section) => /^copy from /mu.test(extendedHeaderOf(section)));
-  if (copies.length !== 1) {
-    unexpected('several file patches');
-  }
-
-  return copies[0]!;
-}
-
-/** The lines of a file patch before its content (`---`, `Binary files`, or a hunk). */
-function extendedHeaderOf(section: string): string {
-  const end = section.search(/^(?:--- |Binary files |@@ )/mu);
-
-  return end < 0 ? section : section.slice(0, end);
+  return sections.length === 0 ? undefined : sections.join('');
 }

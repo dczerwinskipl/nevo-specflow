@@ -29,12 +29,17 @@ export const branchUpdateKeys = {
     ] as const,
   commits: (specId: string) => ['git', 'branch-update', specId, 'commits'] as const,
   incoming: (specId: string) => ['git', 'branch-update', specId, 'incoming'] as const,
+  /** Outside `all`: the invalidation after a command never reads it again. */
+  progress: (specId: string, operationId: string) =>
+    ['git', 'branch-update-progress', specId, operationId] as const,
 };
 
 /** While an update runs or an agent resolves, how often a visible screen reads it again. */
 const ACTIVE_REFRESH_MS = 5_000;
 /** The newest commits the history shows before Show more. */
 export const COMMITS_PAGE = 50;
+/** How often the status is read while an Update branch request is in flight. */
+const PROGRESS_REFRESH_MS = 500;
 
 /**
  * Stages the Engine is changing Git in, without the owner: they end on their own, so the screen
@@ -74,6 +79,33 @@ export function useBranchUpdateStatus(specId: string) {
     refetchOnWindowFocus: true,
     refetchInterval: (query) => (isActive(query.state.data) ? ACTIVE_REFRESH_MS : false),
   });
+}
+
+/**
+ * The stage of the update `operationId` while its request is in flight (`active`): the status read
+ * again every half second, apart from the screen's status so the dialog keeps its preview. It names
+ * the operation once the Engine reserved it; before that the Engine is still checking the branch.
+ * Not read at all while no request is in flight.
+ */
+export function useBranchUpdateProgress(
+  specId: string,
+  operationId: string | undefined,
+  active: boolean,
+): string | undefined {
+  const api = useBranchUpdateApi();
+  const progress = useQuery({
+    queryKey: branchUpdateKeys.progress(specId, operationId ?? ''),
+    queryFn: ({ signal }) => api.status(specId, signal),
+    enabled: active && operationId !== undefined,
+    retry: false,
+    refetchInterval: active ? PROGRESS_REFRESH_MS : false,
+    gcTime: 0,
+  });
+  const data = progress.data;
+
+  return data?.kind === 'operation' && data.operation.operationId === operationId
+    ? data.operation.stage
+    : undefined;
 }
 
 /**

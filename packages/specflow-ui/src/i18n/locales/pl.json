@@ -4609,6 +4609,24 @@
       "newCommits_other": "{{count}} nowego commita w {{integration}}",
       "update": "Aktualizuj gałąź",
       "updating": "Aktualizowanie…",
+      "progress": {
+        "label": "Postęp aktualizacji gałęzi",
+        "checking": {
+          "title": "Sprawdzanie gałęzi",
+          "running": "Porównujemy gałąź z {{integration}} jeszcze raz",
+          "done": "Nic się nie zmieniło od podglądu"
+        },
+        "merging": {
+          "title": "Scalanie {{integration}}",
+          "running": "Scalamy {{integration}} z gałęzią",
+          "done": "Scalono bez konfliktów"
+        },
+        "committing": {
+          "title": "Zapisywanie scalenia w commicie",
+          "running": "Tworzymy commit scalenia",
+          "done": "Commit scalenia utworzony"
+        }
+      },
       "blockerUncommitted_one": "{{count}} niezacommitowany plik. Najpierw go zacommituj lub odłóż.",
       "blockerUncommitted_few": "{{count}} niezacommitowane pliki. Najpierw je zacommituj lub odłóż.",
       "blockerUncommitted_many": "{{count}} niezacommitowanych plików. Najpierw je zacommituj lub odłóż.",

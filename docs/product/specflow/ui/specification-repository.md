@@ -91,6 +91,12 @@ need confirming: other Specifications in the same checkout, Project Home files u
 the runs that stop because their workflow changed, and stashes that may not apply cleanly
 afterwards. If the branch changed since the preview, the dialog says so and offers Refresh.
 
+While the update runs, the dialog shows its steps as Create shows its own: **Checking the branch**
+(the Engine compares the branch with `main` again before it reserves the update, often the longest
+part), **Merging `main`** and **Committing the merge**, each with a spinner while it runs and a
+check once done. The steps come from the update's status, read every half second only while the
+request is in flight. A merge that stops in conflicts closes the dialog and shows them.
+
 ### Update from start point
 
 Under **Advanced**, for a branch whose start commit the integration branch may contain by content

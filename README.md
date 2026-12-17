@@ -23,11 +23,11 @@ Manage Specifications, Tasks, documents, agent sessions, decisions, and code cha
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/specflow-hero-dark.webp">
-    <img src="./assets/readme/specflow-hero.webp" alt="Nevo SpecFlow product showcase: Single sign-on Specification overview on desktop alongside an active Claude session on mobile" width="960">
+    <img src="./assets/readme/specflow-hero.webp" alt="Nevo SpecFlow product showcase: Persistence Rework and Transactional Consistency overview on desktop alongside a Claude Code implementation session on mobile" width="960">
   </picture>
 </p>
 
-<p align="center"><sub>Screenshots show Nevo SpecFlow UI with demonstration data.</sub></p>
+<p align="center"><sub>Screenshots show Nevo SpecFlow running on the NEvo .NET repository alongside a live Changes viewer capture.</sub></p>
 
 ## How it works
 
@@ -60,6 +60,13 @@ Workflows, Task types, document types, Specification archetypes, and agent arche
 
 Non-trivial changes start as a **Specification** with an archetype that declares required and suggested documents. Specifications break down into **Tasks**, each running its own workflow, with execution controls to stop an agent, take over manually, or resume an interrupted attempt.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/specflow-documents-dark.webp">
+    <img src="./assets/readme/specflow-documents.webp" alt="Specification Documents screen for Persistence Rework and Transactional Consistency showing the document tree, overview.md, properties, and contents outline" width="880">
+  </picture>
+</p>
+
 ### Human decisions
 
 When an agent hits an open question or spots an issue outside its Task, it records a **Note** (`issue` or `idea`). Escalated Notes surface under **Needs you** and block Specification completion until the owner decides. Review steps can also return a Task to implementation with required feedback.
@@ -67,18 +74,18 @@ When an agent hits an open question or spots an issue outside its Task, it recor
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/specflow-notes-decision-dark.webp">
-    <img src="./assets/readme/specflow-notes-decision.webp" alt="Specification Notes screen showing an escalated issue awaiting owner decision with observation details, recommendation, and Decide action" width="880">
+    <img src="./assets/readme/specflow-notes-decision.webp" alt="Specification Notes screen showing an open issue about unapproved DefaultSchema constants with Resolve and Decide actions and source file references" width="880">
   </picture>
 </p>
 
 ### Coding agents
 
-Run workflow steps with an agent or open a Specification-scoped **Session** linked to Tasks, Documents, and **Work history**. You can send guidance while an agent works, inspect what it read or changed, and continue from where an interrupted run left off.
+Run workflow steps with an agent or open a Specification-scoped **Session** linked to Tasks, Documents, and **Work history**. You can send guidance while an agent works, inspect every file read, search, edit, and command, and continue from where an interrupted run left off.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/specflow-session-dark.webp">
-    <img src="./assets/readme/specflow-session.webp" alt="Managed Session screen showing Claude inspecting src/auth/callback.ts with Work history and linked Specification context" width="880">
+    <img src="./assets/readme/specflow-session.webp" alt="Managed Session screen showing Claude Code migrating ExampleApp, the commit and Review handoff to Antigravity, and Work history expanding 16 tool actions" width="880">
   </picture>
 </p>
 

@@ -1,21 +1,19 @@
-import { useEffect, useMemo, useState, type ClipboardEvent } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { DiffModeEnum, DiffView } from '@git-diff-view/react';
 import { highlighter } from '@git-diff-view/lowlight';
 import '@git-diff-view/react/styles/diff-view-pure.css';
 import './diffView.css';
 import { cn, useTheme } from '@nevo/ui';
 import { languageOf } from './language';
-import { useCodeColumns, useHangingIndent } from './useWrapLayout';
+import { useCodeColumns, useWrappedLines } from './useWrapLayout';
 import {
   fittingRunWidth,
   installBreakOpportunities,
   lineNumberDigits,
-  withLongWordBreaks,
   runWidths,
-  ZWSP,
 } from './wrapBreaks';
 
-// Break opportunities are written by the renderer, after highlighting, in every diff.
+// Break opportunities are `<wbr>` elements the renderer writes after highlighting, in every diff.
 installBreakOpportunities();
 
 export interface DiffPaneProps {
@@ -38,19 +36,44 @@ export interface DiffPaneProps {
   readonly estimatedHeight: number;
 }
 
-/** What is copied from a diff is the code: without the break opportunities. */
-function copyWithoutBreaks(event: ClipboardEvent<HTMLDivElement>) {
-  const text = window.getSelection()?.toString() ?? '';
-  if (text.includes(ZWSP)) {
-    event.preventDefault();
-    event.clipboardData.setData('text/plain', text.replaceAll(ZWSP, ''));
+/** The renderer's horizontal scroll container: one in unified mode, one per side in split. */
+const SCROLLER = '.diff-table-scroll-container';
+
+function updateFocusable(scroller: HTMLElement) {
+  if (scroller.scrollWidth > scroller.clientWidth) {
+    scroller.tabIndex = 0;
+  } else {
+    scroller.removeAttribute('tabindex');
   }
+}
+
+/** The scroller each observed element decides: the scroller itself, or the table inside it. */
+const scrollerOf = new WeakMap<Element, HTMLElement>();
+let scrollerObserver: ResizeObserver | undefined;
+
+/** One observer for the scrollers of every diff. */
+function observeScrollers(): ResizeObserver {
+  scrollerObserver ??= new ResizeObserver((entries) => {
+    for (const entry of entries) {
+      const scroller = scrollerOf.get(entry.target);
+      if (scroller) {
+        updateFocusable(scroller);
+      }
+    }
+  });
+
+  return scrollerObserver;
 }
 
 /**
  * The renderer's own scroll containers become focusable while a line overflows them, so keyboard
  * users scroll a long line sideways with the arrow keys (they are what scrolls, not the pane's
  * root). A diff whose lines all fit is no tab stop.
+ *
+ * Each scroller and the table inside it are observed: a scroller overflows when its table grows
+ * (lines rendered, a diff laid out again after the browser skipped it) as well as when it shrinks,
+ * neither of which needs to change the pane's own size. The observer reports each once laid out,
+ * so the sizes are read after layout instead of forcing it while a list mounts many diffs.
  */
 function useFocusableScrollers(root: HTMLElement | null, rendered: unknown) {
   useEffect(() => {
@@ -58,28 +81,24 @@ function useFocusableScrollers(root: HTMLElement | null, rendered: unknown) {
       return undefined;
     }
 
-    const update = () => {
-      for (const scroller of root.querySelectorAll<HTMLElement>('.diff-table-scroll-container')) {
-        if (scroller.scrollWidth > scroller.clientWidth) {
-          scroller.tabIndex = 0;
-        } else {
-          scroller.removeAttribute('tabindex');
-        }
-      }
-    };
-
-    // The observer reports each scroller once laid out (and again on a resize), so the sizes are
-    // read after layout instead of forcing it while a list mounts many diffs.
+    const scrollers = [...root.querySelectorAll<HTMLElement>(SCROLLER)];
     if (typeof ResizeObserver === 'undefined') {
-      update();
+      scrollers.forEach(updateFocusable);
 
       return undefined;
     }
 
-    const observer = new ResizeObserver(update);
-    observer.observe(root);
+    const observed = scrollers.flatMap((scroller) => {
+      const table = scroller.firstElementChild;
+      const elements = table ? [scroller, table] : [scroller];
+      elements.forEach((element) => scrollerOf.set(element, scroller));
 
-    return () => observer.disconnect();
+      return elements;
+    });
+    const observer = observeScrollers();
+    observed.forEach((element) => observer.observe(element));
+
+    return () => observed.forEach((element) => observer.unobserve(element));
   }, [root, rendered]);
 }
 
@@ -105,23 +124,20 @@ export function DiffPane({
   const digits = useMemo(() => lineNumberDigits(patch), [patch]);
   const columns = useCodeColumns(wrap ? root : null, { digits, mode, narrow });
   const widths = useMemo(() => (wrap ? runWidths(patch) : []), [patch, wrap]);
-  // The text changes only when the line's width passes the width of a run of the patch.
+  // The in-word opportunities change only when the line's width passes the width of a run.
   const fitting = fittingRunWidth(widths, columns);
-  const text = useMemo(
-    () => (wrap ? withLongWordBreaks(patch, fitting) : patch),
-    [patch, wrap, fitting],
-  );
   const data = useMemo(() => {
     const fileLang = languageOf(path);
 
     return {
       oldFile: { fileName: previousPath ?? path, fileLang },
       newFile: { fileName: path, fileLang },
-      hunks: [text],
+      // The patch as read: break opportunities are only ever added to the rendered lines.
+      hunks: [patch],
     };
-  }, [path, previousPath, text]);
-  useHangingIndent(wrap ? root : null, mode, text);
-  useFocusableScrollers(root, `${mode}:${String(wrap)}:${text}`);
+  }, [path, previousPath, patch]);
+  useWrappedLines(wrap ? root : null, mode, patch, fitting);
+  useFocusableScrollers(root, `${mode}:${String(wrap)}:${patch}`);
 
   return (
     <div
@@ -135,7 +151,6 @@ export function DiffPane({
       )}
       style={{ containIntrinsicBlockSize: `auto ${String(Math.round(estimatedHeight))}px` }}
       data-diff-theme={theme}
-      onCopy={copyWithoutBreaks}
     >
       <DiffView
         key={`${mode}:${wrap ? 'wrap' : 'nowrap'}`}

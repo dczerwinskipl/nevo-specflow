@@ -26,6 +26,7 @@ import { JumpToFile } from './jump-to-file/JumpToFile';
 import { useScrollAnchoring } from './loading/scrollAnchoring';
 import { useFileHydration } from './loading/useFileHydration';
 import type { DiffPresentation } from './list/FileBody';
+import { FileMenuProvider } from './list/FileMenu';
 import { PathFitProvider, usePathFit } from './list/pathFit';
 import { useProgressiveBodies, useProgressiveCount } from './list/progressiveMount';
 import {
@@ -402,8 +403,8 @@ function LoadedList({
   }, [spacer, scroller, mounted, ensureMounted]);
 
   /** Mounts a card and its body at once, then scrolls it under the toolbar. */
-  const reveal = (path: string) => {
-    const index = files.findIndex((file) => file.path === path);
+  const reveal = (path: string, list: readonly CommitChangedFile[] = files) => {
+    const index = list.findIndex((file) => file.path === path);
     if (index >= 0) {
       ensureMounted(index + 1);
     }
@@ -456,14 +457,16 @@ function LoadedList({
   );
 
   const choose = (file: CommitChangedFile) => {
-    if (file.kind === 'specflow-record' && !recordsOpen) {
+    // A record chosen while the records are closed opens them: it is found in the list they make.
+    const opening = file.kind === 'specflow-record' && !recordsOpen;
+    if (opening) {
       updateTab((current) => ({ ...current, recordsOpen: true }));
     }
 
     setExpanded([file.path], true);
     release(file.path);
     hydration.request(file, loaded.has(file.path));
-    reveal(file.path);
+    reveal(file.path, opening ? [...model.code, ...model.records] : files);
   };
 
   const anyExpanded = files.some((file) => expanded.has(file.path));
@@ -505,7 +508,6 @@ function LoadedList({
       presentation={presentation}
       onToggle={toggle}
       onLoadDiff={loadDiff}
-      onOpenCurrentVersion={onOpenCurrentVersion}
       bodyReady={released.has(file.path)}
       watch={anchoring.watch}
     />
@@ -549,24 +551,28 @@ function LoadedList({
           {t('git.changes.onlyRecords')}
         </Typography>
       ) : null}
-      <div ref={setContent} data-changes-list="">
-        <PathFitProvider value={pathFit}>
-          {codeShown.map(section)}
-          {allCodeShown && model.records.length > 0 ? (
-            <div className="pt-3" data-changes-records={recordsOpen ? 'open' : 'closed'}>
-              {/* Full width, its chevron and label on the cards' chevron and path columns. */}
-              <OperationalGroupHeader
-                className="rounded-none pl-1"
-                label={t('git.changes.records')}
-                count={model.records.length}
-                expanded={recordsOpen}
-                headingTag="h3"
-                onToggle={() => updateTab((current) => ({ ...current, recordsOpen: !recordsOpen }))}
-              />
-            </div>
-          ) : null}
-          {recordsShown.map(section)}
-        </PathFitProvider>
+      <div ref={setContent} className="relative" data-changes-list="">
+        <FileMenuProvider list={content} onOpenCurrentVersion={onOpenCurrentVersion}>
+          <PathFitProvider value={pathFit}>
+            {codeShown.map(section)}
+            {allCodeShown && model.records.length > 0 ? (
+              <div className="pt-3" data-changes-records={recordsOpen ? 'open' : 'closed'}>
+                {/* Full width, its chevron and label on the cards' chevron and path columns. */}
+                <OperationalGroupHeader
+                  className="rounded-none pl-1"
+                  label={t('git.changes.records')}
+                  count={model.records.length}
+                  expanded={recordsOpen}
+                  headingTag="h3"
+                  onToggle={() =>
+                    updateTab((current) => ({ ...current, recordsOpen: !recordsOpen }))
+                  }
+                />
+              </div>
+            ) : null}
+            {recordsShown.map(section)}
+          </PathFitProvider>
+        </FileMenuProvider>
         {mounted < files.length ? (
           // The cards still to mount, at a header's height each.
           <div

@@ -1,15 +1,16 @@
-import { memo, useCallback, useEffect, useId, useRef, useState } from 'react';
+import { memo, useCallback, useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Copy } from 'lucide-react';
 import type { CommitChangedFile } from '@nevo/specflow-contracts/documents';
-import { Icon, IconButton, MenuItem, MenuNote, MenuSeparator, OverflowMenu, cn } from '@nevo/ui';
+import { Icon, IconButton, cn } from '@nevo/ui';
 import { copyText } from '../../../../shared/clipboard/copyText';
 import { expectedDiffHeight } from '../loading/skeleton';
 import type { FileHydration } from '../loading/useFileHydration';
 import { BodyPlaceholder, FileBody, type DiffPresentation } from './FileBody';
+import { FileMenuButton } from './FileMenu';
 import { Counts, StatusLetter } from './fileParts';
 import { useFittedPath } from './pathFit';
-import { folderOf, nameOf } from './pathShortening';
+import { folderOf } from './pathShortening';
 
 /** The sticky toolbar's height: a sticky file header sits right under it. */
 export const CHANGES_TOOLBAR_HEIGHT = 44;
@@ -21,35 +22,15 @@ const TWO_LINE_HEADER_HEIGHT = 48;
 /** A file header's disclosure button: Jump to file and Alt+↓/↑ focus it. */
 export const CHANGES_FILE_TOGGLE_SELECTOR = '[data-changes-file-toggle]';
 
-// Memoised: expanding or collapsing a card re-renders its header, not its menu.
+// Memoised: expanding or collapsing a card re-renders its header, not its actions.
 const FileActions = memo(function FileActions({
   file,
   narrow,
-  onOpenCurrentVersion,
 }: {
   readonly file: CommitChangedFile;
   readonly narrow: boolean;
-  readonly onOpenCurrentVersion?: ((path: string) => void) | undefined;
 }) {
   const { t } = useTranslation();
-  const pathNoteId = useId();
-  const copyPath = () => void copyText(file.path);
-  // The menu mounts on the first sign of use (pointer over, focus, press): a mounted menu listens
-  // on the document for every key, which thousands of headers cannot afford.
-  const [armed, setArmed] = useState<'no' | 'yes' | 'focus' | 'open'>('no');
-  const trigger = useRef<HTMLButtonElement | null>(null);
-  useEffect(() => {
-    if (armed === 'focus' || armed === 'open') {
-      trigger.current?.focus();
-      if (armed === 'open') {
-        trigger.current?.dispatchEvent(
-          new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
-        );
-      }
-
-      setArmed('yes');
-    }
-  }, [armed]);
 
   return (
     <span className="flex shrink-0 items-center">
@@ -60,43 +41,10 @@ const FileActions = memo(function FileActions({
           icon={Copy}
           aria-label={t('git.changes.copyPath')}
           title={t('git.changes.copyPath')}
-          onClick={copyPath}
+          onClick={() => void copyText(file.path)}
         />
       )}
-      {armed === 'no' ? (
-        <IconButton
-          size="sm"
-          variant="ghost"
-          icon="ellipsis"
-          aria-label={t('git.changes.fileActions')}
-          aria-haspopup="menu"
-          title={t('git.changes.fileActions')}
-          onPointerEnter={() => setArmed('yes')}
-          onFocus={() => setArmed('focus')}
-          onClick={() => setArmed('open')}
-        />
-      ) : (
-        <OverflowMenu
-          ref={trigger}
-          size="sm"
-          label={nameOf(file.path)}
-          triggerLabel={t('git.changes.fileActions')}
-          title={t('git.changes.fileActions')}
-        >
-          <MenuNote id={pathNoteId} className="font-mono text-body-sm [overflow-wrap:anywhere]">
-            {file.path}
-          </MenuNote>
-          <MenuSeparator />
-          <MenuItem leadingIcon={Copy} onSelect={copyPath}>
-            {t('git.changes.copyPath')}
-          </MenuItem>
-          {onOpenCurrentVersion && file.status !== 'D' ? (
-            <MenuItem leadingIcon="open-full" onSelect={() => onOpenCurrentVersion(file.path)}>
-              {t('git.changes.openCurrentVersion')}
-            </MenuItem>
-          ) : null}
-        </OverflowMenu>
-      )}
+      <FileMenuButton file={file} />
     </span>
   );
 });
@@ -107,7 +55,6 @@ function FileHeader({
   expanded,
   narrow,
   onToggle,
-  onOpenCurrentVersion,
 }: {
   readonly file: CommitChangedFile;
   /** The toggle's id: it names the file's section. */
@@ -115,7 +62,6 @@ function FileHeader({
   readonly expanded: boolean;
   readonly narrow: boolean;
   readonly onToggle: () => void;
-  readonly onOpenCurrentVersion?: ((path: string) => void) | undefined;
 }) {
   const fitted = useFittedPath(file);
   const folder = folderOf(file.path);
@@ -208,7 +154,7 @@ function FileHeader({
       {changed ? (
         <Counts additions={file.additions} deletions={file.deletions} className="text-body-sm" />
       ) : null}
-      <FileActions file={file} narrow={narrow} onOpenCurrentVersion={onOpenCurrentVersion} />
+      <FileActions file={file} narrow={narrow} />
     </div>
   );
 }
@@ -224,7 +170,6 @@ export interface FileSectionProps {
   readonly presentation: DiffPresentation;
   readonly onToggle: (file: CommitChangedFile) => void;
   readonly onLoadDiff: (file: CommitChangedFile) => void;
-  readonly onOpenCurrentVersion?: ((path: string) => void) | undefined;
   /**
    * An expanded card may mount its diff body (the list releases many expanded bodies a few at a
    * time); until then it holds the body's expected height.
@@ -249,7 +194,6 @@ export const FileSection = memo(function FileSection({
   presentation,
   onToggle,
   onLoadDiff,
-  onOpenCurrentVersion,
   bodyReady = true,
   watch,
 }: FileSectionProps) {
@@ -280,7 +224,6 @@ export const FileSection = memo(function FileSection({
         expanded={expanded}
         narrow={narrow}
         onToggle={() => onToggle(file)}
-        onOpenCurrentVersion={onOpenCurrentVersion}
       />
       {expanded && !bodyReady ? <BodyPlaceholder file={file} presentation={presentation} /> : null}
       {expanded && bodyReady ? (

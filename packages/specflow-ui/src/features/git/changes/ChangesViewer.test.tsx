@@ -169,6 +169,34 @@ describe('the Changes viewer', () => {
     expect(call?.paths.length).toBeLessThanOrEqual(2);
   });
 
+  it('mounts and focuses a record chosen in Jump to file while the records are closed', async () => {
+    const record = fakeChangedFile('specs/active/x/specification.yaml', {
+      kind: 'specflow-record',
+    });
+    // The spacer of cards still to mount is never reached: the jump alone mounts the record.
+    class FarSpacerObserver extends NearIntersectionObserver {
+      override observe(target: Element) {
+        if (!target.hasAttribute('data-changes-pending')) {
+          super.observe(target);
+        }
+      }
+    }
+    vi.stubGlobal('IntersectionObserver', FarSpacerObserver);
+    const api = createFakeCommitChangesApi({
+      commits: { [FAKE_SHA]: fakeManifest([...manyFiles(3), record]) },
+    });
+    renderViewer(api);
+    await waitFor(() => expect(expandedPaths()).toHaveLength(3));
+    expect(toggle(record.path)).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Jump to file' }));
+    const picker = within(await screen.findByRole('dialog'));
+    fireEvent.click(picker.getByRole('button', { name: /specification\.yaml/ }));
+
+    await waitFor(() => expect(document.activeElement).toBe(toggle(record.path)));
+    expect(toggle(record.path)?.getAttribute('aria-expanded')).toBe('true');
+  });
+
   it('collapses and expands every card', async () => {
     const api = createFakeCommitChangesApi({
       commits: {

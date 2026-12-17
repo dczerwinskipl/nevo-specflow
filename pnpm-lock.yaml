@@ -11,6 +11,11 @@ overrides:
   fast-uri@>=3.0.0 <4.0.0: ^3.1.9
   fast-uri@>=4.0.0: ^4.2.3
 
+patchedDependencies:
+  '@yornaath/batshit@0.14.0':
+    hash: 9594698807f4e2a480cb96350fe2f330a8f60c04c032664ebb01f1b8f9fe5abb
+    path: patches/@yornaath__batshit@0.14.0.patch
+
 importers:
 
   .:
@@ -464,7 +469,7 @@ importers:
         version: 1.171.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@yornaath/batshit':
         specifier: 0.14.0
-        version: 0.14.0
+        version: 0.14.0(patch_hash=9594698807f4e2a480cb96350fe2f330a8f60c04c032664ebb01f1b8f9fe5abb)
       i18next:
         specifier: 27.2.11
         version: 27.2.11(typescript@6.0.3)
@@ -7565,7 +7570,7 @@ snapshots:
 
   '@yornaath/batshit-devtools@1.7.1': {}
 
-  '@yornaath/batshit@0.14.0':
+  '@yornaath/batshit@0.14.0(patch_hash=9594698807f4e2a480cb96350fe2f330a8f60c04c032664ebb01f1b8f9fe5abb)':
     dependencies:
       '@yornaath/batshit-devtools': 1.7.1
 

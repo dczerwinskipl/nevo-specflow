@@ -62,6 +62,8 @@ export function createPatchReader(
     return previousPath === undefined ? { path } : { path, previousPath };
   };
 
+  // batshit 0.14.0 (the latest release) marked the wrong batch settled, so a settled batch and its
+  // patches stayed in its queue for the batcher's life: `patches/@yornaath__batshit@0.14.0.patch`.
   const batcher = create<CommitFilePatch[], string, CommitFilePatch>({
     name: `commit-patches:${repository}:${sha}`,
     // One file's cancellation never aborts the request the other files share: the batch is not

@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { CommitChangedFile } from '@nevo/specflow-contracts/documents';
-import { estimatedDiffHeight, estimatedDiffRows } from './skeleton';
+import {
+  estimatedDiffHeight,
+  estimatedDiffRows,
+  expectedDiffHeight,
+  expectedDiffRows,
+} from './skeleton';
 
 const file = (change: Partial<CommitChangedFile> = {}): CommitChangedFile => ({
   path: 'src/Program.cs',
@@ -38,5 +43,10 @@ describe('skeleton estimate', () => {
         viewportLines: 30,
       }),
     ).toBe(620);
+  });
+
+  it('expects the whole diff, uncapped, for the height of a diff never rendered', () => {
+    expect(expectedDiffRows(file({ additions: 900 }), 'unified')).toBe(900 + 2 + 6 + 1);
+    expect(expectedDiffHeight(file({ additions: 900 }), 'unified', 20)).toBe(909 * 20);
   });
 });

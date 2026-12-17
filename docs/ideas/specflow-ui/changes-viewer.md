@@ -104,9 +104,13 @@ Session's root tab for the commit; without a split (phone, desktop under 840 px)
 viewer over the conversation (Back "Back to <Session title>" / "Wróć do: <tytuł sesji>"); the
 Composer draft and the conversation scroll survive.
 
-The root tab's label is "Changes · <step>, attempt <n>" ("Changes · Implementation, attempt 2" /
-"Zmiany · Implementation, próba 2"), the attempt said in the same words as everywhere else. No sha
-(D7). (The tab strip has no tooltip today; a DS gap, not needed for the label.)
+The root tab's label is "Changes · <step> · attempt <n>" ("Changes · Implementation · attempt 2"
+/ "Zmiany · Implementation · próba 2"), with the same separator and attempt words as the screen
+title. No sha (D7). The tab sizes to its content up to the strip's cap for every root tab (240 px,
+as the Task key and Work history tabs). When the label is wider, only the step name is shortened,
+at its end ("Zmiany · Impleme… · próba 2"); "Changes" and the attempt part stay whole. The strip's
+tooltip and the tab's accessible name are the label it shows: a root tab cannot carry a longer
+description today (DS gap, section 14).
 
 ### 3.2 Session Context: the Changes section
 
@@ -377,8 +381,9 @@ Esc closes and returns focus to the button.
 ### 7.3 Hunk headers and split
 
 - **Hunk header:** no band. One code-line-high row on the code surface: "@@ -28,7 +28,9 @@" and
-  Git's function context in mono `text-code-sm` `content-muted`; a 1 px `border-subtle` line
-  above it except under the file header. No hidden-context expansion (O4).
+  Git's function context in mono `body-sm` `content-muted`; a 1 px `border-subtle` line
+  above it except under the file header. It never wraps, with wrap on or off: one line, cut at
+  its end with an ellipsis. No hidden-context expansion (O4).
 - **Split:** each side has its own gutter; a 1 px `border-default` vertical divider separates old
   (left) from new (right); a side with no line on a row is `surface-subtle` without tint. The
   sides scroll sideways together.
@@ -387,9 +392,10 @@ Esc closes and returns focus to the button.
 
 - **Off:** a line never breaks; the card's code scrolls sideways (the gutter pinned). Identifiers
   are never broken.
-- **On:** lines wrap at whitespace first; a token longer than the remaining line breaks after `.`,
-  `/`, `,`, `(`, `-`, `_`, `::` or between the words of a camelCase name; anywhere only as a last
-  resort (a token longer than the whole line). Continuation lines have no number, keep the
+- **On:** a line breaks at whitespace or after `.`, `(`, `,`, `/` or `::` ("options.UseOutbox(" is
+  not split inside the name). Only a single identifier longer than the whole line also breaks
+  between the words of a camelCase name or after `-` / `_`; anywhere only as a last resort.
+  Hunk headers never wrap (7.3). Continuation lines have no number, keep the
   row's tint and hang: they start at the line's own indentation plus 2 ch.
 
 ## 8. Loading
@@ -498,8 +504,9 @@ secondary line, trailing track), separated by 1 px `border-subtle` dividers:
 1. **What happened** (always): the hand-off mark of Now's Last hand-off (`done` circle-check
    success, `blocking` circle-alert attention, `waiting` clock info) plus a quiet `ended` mark
    (circle-minus, `content-muted`; never a bare circle, which reads as an unchecked option) for an attempt that ended without a result; title "<step> ·
-   <result>" in `label-md` on one line (where it does not fit, the step name is shortened at its
-   end and the result stays whole; the full title is the tooltip) (the result as the definition names it; "done" is never said before the
+   <result>" in `label-md` on one line where it fits; otherwise "· <result>" moves to a second line
+   (step name on the first). Either part is shortened at its end only when it alone is wider than
+   the row; the full title is the tooltip (the result as the definition names it; "done" is never said before the
    workflow took it); a secondary line saying where the work went (11.3); and at the end the ⋯
    menu ("More actions" / "Więcej akcji"): **Open the Specification**, **Open the Task** (a Task's
    attempt), and nothing else. A viewer gets the same menu.
@@ -614,22 +621,23 @@ facts, keyed by commit sha and path; the exact contract belongs in `docs/referen
 
 ## 14. Component and ownership map
 
-| Region                    | Decision                                                                                                                                                 | Owner                                         | Blocks               |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- | -------------------- |
-| Viewer composition        | product-owned composition, `features/git` capability (viewer, sources, stacks)                                                                           | specflow-ui                                   | —                    |
-| Toolbar                   | `IconButton` (pressed state for toggles), `Button` for Jump to file; product composition                                                                 | nevo-ui / specflow-ui                         | —                    |
-| File card header          | product composition; middle shortening of a folder path and of a file name keeping its extension (shared helper with the Documents tree's folder labels) | specflow-ui `features/git`                    | —                    |
-| Records group header      | reuse `OperationalGroupHeader` as is                                                                                                                     | specflow-ui `shared/operational-list`         | —                    |
-| Jump to file              | `Popover` / `Drawer side="bottom"`, `TreeSearchBar`, `TreeSearchEmpty`; the grouped rows are product-owned                                               | nevo-ui / specflow-ui                         | —                    |
-| Identity                  | `CopyableIdentifier`, typography tokens, Commit icon from `productIcons`                                                                                 | existing                                      | —                    |
-| Diff                      | `@git-diff-view/react` + lowlight behind a `shared/diff-view` wrapper on CodeView tokens (section 7)                                                     | specflow-ui `shared`                          | —                    |
-| States                    | `EmptyState`, `InlineNote`, `Skeleton`, `Button`                                                                                                         | nevo-ui                                       | —                    |
-| Session tab, history push | `defineSecondaryStack` screen `changes` (no file screen any more)                                                                                        | specflow-ui                                   | —                    |
-| Opening wide (O2)         | a Secondary screen asks for the widest presentation when it opens (dynamic split; the Task page's fixed split)                                           | nevo-ui `AppWorkspace` (DS extension)         | yes, for D5          |
-| Full width                | a Secondary screen hides the Primary while it asks to (the tab strip stays) and restores the previous ratio when it stops asking or leaves               | nevo-ui `AppWorkspace` (DS extension)         | yes, for Full width  |
-| Screen header from params | a pushed or stacked screen's title (and its Back label) from its params ("Implementation · attempt 2")                                                   | nevo-ui `defineSecondaryStack` (DS extension) | no (mock workaround) |
-| Hand-off record rows      | the `ContextNavigationRow` geometry moves from the Session's Context to a shared product row (`shared/`), used by Context and the record                 | specflow-ui                                   | —                    |
-| Hand-off marks            | reuse `LastHandoff`'s `HandoffTone` marks; add the quiet `ended` mark                                                                                    | specflow-ui `features/tasks`                  | —                    |
+| Region                    | Decision                                                                                                                                                                       | Owner                                         | Blocks               |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------- | -------------------- |
+| Viewer composition        | product-owned composition, `features/git` capability (viewer, sources, stacks)                                                                                                 | specflow-ui                                   | —                    |
+| Toolbar                   | `IconButton` (pressed state for toggles), `Button` for Jump to file; product composition                                                                                       | nevo-ui / specflow-ui                         | —                    |
+| File card header          | product composition; middle shortening of a folder path and of a file name keeping its extension (shared helper with the Documents tree's folder labels)                       | specflow-ui `features/git`                    | —                    |
+| Records group header      | reuse `OperationalGroupHeader` as is                                                                                                                                           | specflow-ui `shared/operational-list`         | —                    |
+| Jump to file              | `Popover` / `Drawer side="bottom"`, `TreeSearchBar`, `TreeSearchEmpty`; the grouped rows are product-owned                                                                     | nevo-ui / specflow-ui                         | —                    |
+| Identity                  | `CopyableIdentifier`, typography tokens, Commit icon from `productIcons`                                                                                                       | existing                                      | —                    |
+| Diff                      | `@git-diff-view/react` + lowlight behind a `shared/diff-view` wrapper on CodeView tokens (section 7)                                                                           | specflow-ui `shared`                          | —                    |
+| States                    | `EmptyState`, `InlineNote`, `Skeleton`, `Button`                                                                                                                               | nevo-ui                                       | —                    |
+| Session tab, history push | `defineSecondaryStack` screen `changes` (no file screen any more)                                                                                                              | specflow-ui                                   | —                    |
+| Opening wide (O2)         | a Secondary screen asks for the widest presentation when it opens (dynamic split; the Task page's fixed split)                                                                 | nevo-ui `AppWorkspace` (DS extension)         | yes, for D5          |
+| Full width                | a Secondary screen hides the Primary while it asks to (the tab strip stays) and restores the previous ratio when it stops asking or leaves                                     | nevo-ui `AppWorkspace` (DS extension)         | yes, for Full width  |
+| Screen header from params | a pushed or stacked screen's title (and its Back label) from its params ("Implementation · attempt 2")                                                                         | nevo-ui `defineSecondaryStack` (DS extension) | no (mock workaround) |
+| Root tab description      | a stack gives its root tab a full label for the tooltip and accessible name when the shown label is shortened (`ItemTab.description` exists; the root strip does not pass one) | nevo-ui `AppWorkspace` (DS extension)         | no                   |
+| Hand-off record rows      | the `ContextNavigationRow` geometry moves from the Session's Context to a shared product row (`shared/`), used by Context and the record                                       | specflow-ui                                   | —                    |
+| Hand-off marks            | reuse `LastHandoff`'s `HandoffTone` marks; add the quiet `ended` mark                                                                                                          | specflow-ui `features/tasks`                  | —                    |
 
 Removed from round 1: the tree-row trailing slot and middle-truncation extension, the
 `SegmentedControl` disabled option with a reason, the `changes-file` screen.

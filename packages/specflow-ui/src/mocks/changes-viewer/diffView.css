@@ -121,6 +121,18 @@
   line-height: var(--text-code-md--line-height);
 }
 
+/* A hunk header never wraps, wrap on or off: one line, cut with an ellipsis (§7.4). */
+.nevo-diff .diff-tailwindcss-wrapper [data-state='hunk'] .diff-line-hunk-content {
+  max-width: 0;
+}
+
+.nevo-diff .diff-tailwindcss-wrapper [data-state='hunk'] .diff-line-hunk-content,
+.nevo-diff .diff-tailwindcss-wrapper [data-state='hunk'] .diff-line-hunk-content * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap !important;
+}
+
 .nevo-diff .diff-tailwindcss-wrapper tbody > tr[data-state='hunk']:not(:first-child) td {
   border-top: 1px solid var(--color-border-subtle);
 }

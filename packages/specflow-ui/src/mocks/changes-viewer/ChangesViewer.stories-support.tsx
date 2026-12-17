@@ -168,9 +168,52 @@ function filesChanged(copy: Copy, count: number): string {
   );
 }
 
-/** The tab's label: "Changes · Implementation 2" (no sha, D7). */
+/**
+ * Room for a root tab's label: the strip's tabs are at most 240 px wide (`ITEM_TAB_MAX_WIDTH`, the
+ * same for Task key and Work history tabs), less the rail tab's 12 px start and 32 px close slot.
+ */
+const TAB_LABEL_ROOM = 240 - 12 - 32 - 2;
+let tabCanvas: CanvasRenderingContext2D | null | undefined;
+
+function tabTextWidth(text: string) {
+  if (tabCanvas === undefined) {
+    tabCanvas =
+      typeof document === 'undefined' ? null : document.createElement('canvas').getContext('2d');
+  }
+
+  if (!tabCanvas) {
+    return text.length * 7.4;
+  }
+
+  const family =
+    getComputedStyle(document.documentElement).getPropertyValue('--font-sans').trim() ||
+    'sans-serif';
+  tabCanvas.font = `400 14px ${family}`;
+
+  return tabCanvas.measureText(text).width;
+}
+
+/**
+ * The tab's label: "Changes · Implementation · attempt 2" (no sha, D7), the same separator as the
+ * screen title. When it is wider than a tab may be, only the step name is shortened, at its end;
+ * "Changes" and the attempt stay whole (§3.1).
+ */
 export function changesTabLabel(step: string, attempt: number): string {
-  return `${copyNow('Changes', 'Zmiany')} · ${step}, ${copyNow('attempt', 'próba')} ${attempt}`;
+  const head = `${copyNow('Changes', 'Zmiany')} · `;
+  const tail = ` · ${copyNow('attempt', 'próba')} ${attempt}`;
+  if (tabTextWidth(head + step + tail) <= TAB_LABEL_ROOM) {
+    return head + step + tail;
+  }
+
+  let keep = step.length - 1;
+  while (
+    keep > 1 &&
+    tabTextWidth(`${head}${step.slice(0, keep).trimEnd()}…${tail}`) > TAB_LABEL_ROOM
+  ) {
+    keep -= 1;
+  }
+
+  return `${head}${step.slice(0, keep).trimEnd()}…${tail}`;
 }
 
 /** "+6 −3": the counts in their tones, the words as the accessible name. */

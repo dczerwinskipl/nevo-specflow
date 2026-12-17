@@ -165,13 +165,14 @@ export function HandoffRecordView({
             <Typography
               as="span"
               variant="label-md"
-              className="flex min-w-0 items-baseline text-content-primary"
+              className="flex min-w-0 flex-wrap items-baseline gap-x-1 text-content-primary"
               title={model.title}
             >
-              {/* A long step name gives way first; the result stays readable (§11.1). */}
-              <span className="min-w-0 truncate">{titleStep}</span>
+              {/* When both do not fit, "· result" goes to a second line; neither is cut unless it
+                  alone is wider than the row (§11.1). */}
+              <span className="min-w-0 max-w-full truncate">{titleStep}</span>
               {titleResult ? (
-                <span className="shrink-0 whitespace-pre">{` · ${titleResult}`}</span>
+                <span className="min-w-0 max-w-full truncate">{`· ${titleResult}`}</span>
               ) : null}
             </Typography>
           }

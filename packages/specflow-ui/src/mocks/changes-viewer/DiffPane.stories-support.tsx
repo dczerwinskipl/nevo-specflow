@@ -33,34 +33,52 @@ function languageOf(path: string): string {
 }
 
 /**
- * Wrap on (§7.4): a token longer than the rest of the line breaks after `.`, `/`, `,`, `(`, `-`,
- * `_`, `::` or between the words of a camelCase name before it breaks anywhere. The library renders
- * the text itself, so the mock adds the break opportunities (zero-width spaces) to its text nodes;
- * the implementation's wrapper renders them with the text.
+ * Wrap on (§7.4): a line breaks at whitespace or after `.`, `(`, `,`, `/` or `::` first. Only a
+ * single identifier longer than the line also breaks between camelCase words or after `-` / `_`.
+ * The library renders the text itself, so the mock adds the break opportunities (zero-width spaces)
+ * to its text nodes; the implementation's wrapper renders them with the text.
  */
-const BREAK_AFTER = /([./,(\-_]|::)(?=\S)/g;
-const CAMEL = /([a-z])(?=[A-Z])/g;
+const BREAK_AFTER = /([.,(/]|::)(?=\S)/g;
+const WORD = /[A-Za-z0-9_$-]+/g;
+const INSIDE_WORD = /([a-z0-9])(?=[A-Z])|([-_])(?=[A-Za-z0-9])/g;
 const ZWSP = '​';
 
-function addBreakOpportunities(root: HTMLElement) {
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  const nodes: Text[] = [];
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    const parent = node.parentElement;
-    if (parent?.closest('.diff-line-content-item') && !parent.closest('[data-operator]')) {
-      nodes.push(node as Text);
-    }
+/** Characters that fit on a continuation line of this code line (after its hanging indent). */
+let measure: CanvasRenderingContext2D | null | undefined;
+
+function columnsOf(item: HTMLElement) {
+  measure ??= document.createElement('canvas').getContext('2d');
+  const style = getComputedStyle(item);
+  if (!measure) {
+    return Infinity;
   }
 
-  for (const node of nodes) {
-    const text = node.nodeValue ?? '';
-    if (text.includes(ZWSP)) {
-      continue;
-    }
+  measure.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+  const ch = measure.measureText('0').width;
+  const width =
+    item.clientWidth - parseFloat(style.paddingInlineStart) - parseFloat(style.paddingInlineEnd);
 
-    const next = text.replace(BREAK_AFTER, `$1${ZWSP}`).replace(CAMEL, `$1${ZWSP}`);
-    if (next !== text) {
-      node.nodeValue = next;
+  return ch > 0 ? Math.max(8, Math.floor(width / ch)) : Infinity;
+}
+
+function addBreakOpportunities(root: HTMLElement) {
+  for (const item of root.querySelectorAll<HTMLElement>('.diff-line-content-item')) {
+    const columns = columnsOf(item);
+    const walker = document.createTreeWalker(item, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (node.parentElement?.closest('[data-operator]')) {
+        continue;
+      }
+
+      const text = (node.nodeValue ?? '').replaceAll(ZWSP, '');
+      const next = text
+        .replace(WORD, (word) =>
+          word.length > columns ? word.replace(INSIDE_WORD, `$1$2${ZWSP}`) : word,
+        )
+        .replace(BREAK_AFTER, `$1${ZWSP}`);
+      if (next !== node.nodeValue) {
+        node.nodeValue = next;
+      }
     }
   }
 }
@@ -112,12 +130,12 @@ export function DiffPane({
       return;
     }
 
-    addBreakOpportunities(node);
     hangWrappedLines(node);
+    addBreakOpportunities(node);
     // Highlighting may replace the text after the first paint.
     const frame = requestAnimationFrame(() => {
-      addBreakOpportunities(node);
       hangWrappedLines(node);
+      addBreakOpportunities(node);
     });
 
     return () => cancelAnimationFrame(frame);

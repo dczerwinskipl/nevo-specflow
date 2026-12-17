@@ -239,8 +239,10 @@ Retry only where it can help). The toolbar is not shown and the identity shows t
 | Submodule, symbolic link                     | "Submodule commit changed: a1b2c3d → e4f5a6b.", "Symbolic link target changed: …"                   |
 | Empty file, no content change                | "Empty file, no content.", "No content changes."                                                    |
 
-Files without a text diff (binary, symbolic link, submodule, a rename or a mode change without
-content changes) are answered from the manifest and never read.
+Files without a text diff (binary, a symbolic link's or a submodule's own change, a rename or a
+mode change without content changes) are answered from the manifest and never read. A type change
+(a file that became a symbolic link or a submodule, or back) is read like a text change: its diff
+shows the removed lines and then the new target or commit, as one hunk.
 
 ## Loading
 

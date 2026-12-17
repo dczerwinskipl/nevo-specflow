@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react';
 
 /**
- * The sticky toolbar's height, a CSS variable the viewer sets: 44 px, 60 px on a touch screen,
- * where its controls are 44 px tall and keep 8 px above and below. A sticky file header sits right
- * under it.
+ * The sticky toolbar's height, a CSS variable the viewer sets: 44 px on every pointer (its small
+ * controls reach 44 px touch targets by the DS hit area, as the workspace header's do). A sticky
+ * file header sits right under it.
  */
-export const CHANGES_TOOLBAR_HEIGHT_CLASS =
-  '[--changes-toolbar-height:44px] pointer-coarse:[--changes-toolbar-height:60px]';
+export const CHANGES_TOOLBAR_HEIGHT_CLASS = '[--changes-toolbar-height:44px]';
 export const CHANGES_TOOLBAR_HEIGHT = 'var(--changes-toolbar-height)';
 
 /**

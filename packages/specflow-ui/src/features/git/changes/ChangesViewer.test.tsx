@@ -25,6 +25,14 @@ import {
 } from './fixtures.stories-support';
 import type { CommitChangesApi } from './api';
 
+/** The page a stacked layout scrolls (`useAppContentScrollOwner`); `null`: the viewer scrolls itself. */
+let scrollOwner: { element: HTMLElement; coveredTop: () => number } | null = null;
+
+vi.mock('@nevo/ui', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@nevo/ui')>()),
+  useAppContentScrollOwner: () => scrollOwner,
+}));
+
 /* The list's viewport watcher: every observed card body is near at once (jsdom has no layout). */
 class NearIntersectionObserver {
   constructor(private readonly callback: IntersectionObserverCallback) {}
@@ -46,6 +54,8 @@ class NearIntersectionObserver {
 
 /** The viewer's width as its `ResizeObserver` reads it. */
 let viewerWidth = 800;
+/** Cards laid out below the top, by path (every other box sits at the top). */
+let cardTops: Record<string, number> = {};
 
 beforeEach(() => {
   stubLayoutApis();
@@ -55,14 +65,15 @@ beforeEach(() => {
     this: HTMLElement,
   ) {
     const width = this.hasAttribute('data-changes-viewer') ? viewerWidth : 0;
+    const top = cardTops[this.dataset.changesCard ?? ''] ?? 0;
 
     return {
       width,
       height: 800,
-      top: 0,
+      top,
       left: 0,
       right: width,
-      bottom: 800,
+      bottom: top + 800,
       x: 0,
       y: 0,
     } as DOMRect;
@@ -81,6 +92,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   viewerWidth = 800;
+  cardTops = {};
+  scrollOwner = null;
 });
 
 function renderViewer(api: CommitChangesApi, sha = FAKE_SHA) {
@@ -167,6 +180,39 @@ describe('the Changes viewer', () => {
     // The chosen file is not left behind the other cards: it is read in its own explicit request.
     const call = api.calls.find((candidate) => candidate.paths.includes('src/f42.ts'));
     expect(call?.paths.length).toBeLessThanOrEqual(2);
+  });
+
+  it('scrolls the page a stacked layout scrolls to a file chosen in Jump to file', async () => {
+    // A phone: the pushed screen's page scrolls, the viewer is part of it (no scroll of its own).
+    const page = document.createElement('div');
+    let pageScrollTop = 0;
+    Object.defineProperty(page, 'scrollTop', {
+      get: () => pageScrollTop,
+      set: (value: number) => {
+        pageScrollTop = value;
+      },
+    });
+    document.body.append(page);
+    scrollOwner = { element: page, coveredTop: () => 0 };
+    cardTops = { 'src/f42.ts': 900 };
+    const api = createFakeCommitChangesApi({
+      commits: { [FAKE_SHA]: fakeManifest(manyFiles(51)) },
+    });
+    renderViewer(api);
+    await waitFor(() => expect(expandedPaths()).toEqual(['src/f00.ts']));
+    expect(document.querySelector('[data-changes-viewer]')?.className).not.toContain(
+      'overflow-y-auto',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Jump to file' }));
+    const picker = within(await screen.findByRole('dialog'));
+    fireEvent.change(picker.getByRole('searchbox'), { target: { value: 'f42' } });
+    fireEvent.click(picker.getByRole('button', { name: /f42\.ts/ }));
+
+    // The header lands under the 44 px toolbar (one pixel under its line).
+    await waitFor(() => expect(pageScrollTop).toBe(900 - 44 + 1));
+    expect(toggle('src/f42.ts')?.getAttribute('aria-expanded')).toBe('true');
+    page.remove();
   });
 
   it('mounts and focuses a record chosen in Jump to file while the records are closed', async () => {

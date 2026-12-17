@@ -1,0 +1,265 @@
+import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Icon, MenuItem, OverflowMenu, Spinner, Typography, cn, type IconGlyph } from '@nevo/ui';
+import { NavigationRow } from '../../../../../shared/navigation-row';
+import { productIcons } from '../../../../../shared/product-icons';
+import { HANDOFF_MARKS, type HandoffMark } from '../../../execution/progress/handoffMarks';
+import { openSubjectLabel } from '../sessionStepState';
+import type { HandoffModel } from './deriveHandoff';
+
+/**
+ * The rows of the hand-off family (workflow-execution.md, "The hand-off record"): the record in the
+ * conversation and the step notice above the Composer are both made of them, on the shared
+ * navigation row geometry, separated by hairlines.
+ */
+
+const divider = 'border-t border-border-subtle first:border-t-0';
+
+const chevron = (
+  <Icon name="chevron-right" size="sm" className="relative text-content-muted" aria-hidden="true" />
+);
+
+/** The rows' list, inset as the Composer's text. */
+export function HandoffRows({ children }: { readonly children: ReactNode }) {
+  return <ul className="grid">{children}</ul>;
+}
+
+/** The ⋯ menu's routes: Open the Specification, Open the Task (a Task's attempt). */
+export type HandoffMenuRoute = HandoffModel['menu'][number];
+
+/**
+ * Row 1, what happened: its mark, "<step> · <result>", an optional secondary line and ⋯ with the
+ * subject's routes (none: no ⋯).
+ */
+export function HandoffSummaryRow({
+  mark,
+  step,
+  result,
+  secondary,
+  menu,
+  taskId,
+  onOpenSpecification,
+  onOpenTask,
+}: {
+  readonly mark: HandoffMark;
+  readonly step: string;
+  readonly result: string;
+  readonly secondary?: ReactNode;
+  readonly menu: readonly HandoffMenuRoute[];
+  readonly taskId: string | undefined;
+  readonly onOpenSpecification: () => void;
+  readonly onOpenTask: () => void;
+}) {
+  const { t } = useTranslation();
+  const icon = HANDOFF_MARKS[mark];
+  const title = `${step} · ${result}`;
+  const moreActions = t('common.moreActions');
+
+  return (
+    <NavigationRow
+      className={divider}
+      leading={<Icon name={icon.name} size="md" aria-hidden="true" className={icon.className} />}
+      leadingAlign={secondary ? 'first-line' : 'center'}
+      trailing={
+        menu.length > 0 ? (
+          // The ⋯ sits on the trailing track, centred on it like the chevrons below.
+          <span className="relative -mx-2 flex justify-center self-start">
+            <OverflowMenu size="sm" label={title} triggerLabel={moreActions} title={moreActions}>
+              {menu.map((route) => (
+                <MenuItem
+                  key={route}
+                  onSelect={route === 'task' ? onOpenTask : onOpenSpecification}
+                >
+                  {openSubjectLabel(t, route === 'task' ? taskId : undefined)}
+                </MenuItem>
+              ))}
+            </OverflowMenu>
+          </span>
+        ) : undefined
+      }
+    >
+      <Typography
+        as="span"
+        variant="label-md"
+        className="flex min-w-0 flex-wrap items-baseline gap-x-1 text-content-primary"
+        title={title}
+      >
+        {/* When both do not fit, "· result" goes to a second line; neither is cut unless it
+            alone is wider than the row. */}
+        <span className="min-w-0 max-w-full truncate">{step}</span>{' '}
+        <span className="min-w-0 max-w-full truncate">{`· ${result}`}</span>
+      </Typography>
+      {secondary ? (
+        <Typography
+          as="span"
+          variant="body-sm"
+          className="min-w-0 text-content-muted [overflow-wrap:anywhere]"
+        >
+          {secondary}
+        </Typography>
+      ) : null}
+    </NavigationRow>
+  );
+}
+
+/**
+ * Row 2, the commit: the short sha and View changes ›, the whole row the action (absent: the row only
+ * names the commit), with its variant's note.
+ */
+export function HandoffCommitRow({
+  commit,
+  onViewChanges,
+}: {
+  readonly commit: NonNullable<HandoffModel['commit']>;
+  readonly onViewChanges?: ((sha: string) => void) | undefined;
+}) {
+  const { t } = useTranslation();
+  const short = commit.sha.slice(0, 7);
+
+  return (
+    <NavigationRow
+      className={divider}
+      leading={<Icon name={productIcons.commit} size="md" aria-hidden="true" />}
+      leadingClassName="text-content-muted"
+      leadingAlign={commit.note ? 'first-line' : 'center'}
+      trailing={
+        onViewChanges ? (
+          // With a note line, the chevron stays on the line of "View changes".
+          commit.note ? (
+            <span className="relative flex h-5 items-center self-start pt-0.5">{chevron}</span>
+          ) : (
+            chevron
+          )
+        ) : undefined
+      }
+      // The row's text is its accessible name ("37ca67b View changes"): what it shows is what it
+      // is called.
+      {...(onViewChanges ? { onClick: () => onViewChanges(commit.sha) } : {})}
+    >
+      <span className="flex min-w-0 items-baseline justify-between gap-x-3">
+        <Typography as="span" variant="body-md" className="font-mono text-content-primary">
+          {short}
+        </Typography>
+        {onViewChanges ? (
+          <>
+            {' '}
+            <Typography
+              as="span"
+              variant="body-md"
+              className="shrink-0 whitespace-nowrap text-content-link"
+            >
+              {t('git.changes.viewChanges')}
+            </Typography>
+          </>
+        ) : null}
+      </span>
+      {commit.note ? (
+        <>
+          {' '}
+          <Typography
+            as="span"
+            variant="body-sm"
+            className={cn(
+              'min-w-0',
+              commit.attention ? 'text-status-attention' : 'text-content-muted',
+            )}
+          >
+            {commit.note}
+          </Typography>
+        </>
+      ) : null}
+    </NavigationRow>
+  );
+}
+
+/**
+ * Row 2 in its place while the commit has no sha yet: the work is being saved (the compact busy
+ * mark after the words) or was not saved (attention tone). Nothing to open.
+ */
+export function HandoffCommitStateRow({
+  state,
+  children,
+}: {
+  readonly state: 'saving' | 'failed';
+  readonly children: ReactNode;
+}) {
+  return (
+    <NavigationRow
+      className={divider}
+      leading={<Icon name={productIcons.commit} size="md" aria-hidden="true" />}
+      leadingClassName="text-content-muted"
+    >
+      <Typography
+        as="span"
+        variant="body-md"
+        className={cn(
+          'inline-flex min-w-0 items-center gap-2',
+          state === 'failed' ? 'text-status-attention' : 'text-content-primary',
+        )}
+      >
+        {children}
+        {state === 'saving' ? <Spinner size="sm" /> : null}
+      </Typography>
+    </NavigationRow>
+  );
+}
+
+/**
+ * Row 3 and its kin, where it goes on: an icon for its kind, the label after an optional muted
+ * prefix ("Handed off to", "Next:"), a secondary line, and a chevron only when the row opens
+ * something. The row's text is its accessible name ("Next: Review Reviewer or manually").
+ */
+export function HandoffNextRow({
+  icon,
+  prefix,
+  label,
+  secondary,
+  onOpen,
+  wrapSecondary = false,
+}: {
+  readonly icon: IconGlyph;
+  readonly prefix?: string | undefined;
+  readonly label: string;
+  readonly secondary?: ReactNode;
+  readonly onOpen?: (() => void) | undefined;
+  /** The secondary line keeps every line (what Confirm does); else two at most (a long name). */
+  readonly wrapSecondary?: boolean;
+}) {
+  return (
+    <NavigationRow
+      className={divider}
+      leading={<Icon name={icon} size="md" aria-hidden="true" />}
+      leadingClassName="text-content-muted"
+      leadingAlign={secondary ? 'first-line' : 'center'}
+      {...(onOpen ? { onClick: onOpen, trailing: chevron } : {})}
+    >
+      <Typography
+        as="span"
+        variant="body-md"
+        className="min-w-0 text-content-primary [overflow-wrap:anywhere]"
+      >
+        {prefix ? (
+          <>
+            <span className="text-content-muted">{prefix}</span>{' '}
+          </>
+        ) : null}
+        {label}
+      </Typography>
+      {secondary ? (
+        <>
+          {' '}
+          <Typography
+            as="span"
+            variant="body-sm"
+            className={cn(
+              'min-w-0 text-content-muted [overflow-wrap:anywhere]',
+              !wrapSecondary && 'line-clamp-2',
+            )}
+          >
+            {secondary}
+          </Typography>
+        </>
+      ) : null}
+    </NavigationRow>
+  );
+}

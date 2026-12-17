@@ -106,6 +106,24 @@ function commitOf(t: TFunction, item: AttemptItem): HandoffModel['commit'] {
 }
 
 /**
+ * Row 2 of `step`#`attempt` in a subject's history, as the record shows it: only a committed
+ * attempt with a sha (the step notice's commit row reads the same).
+ */
+export function attemptCommitIn(
+  t: TFunction,
+  history: WorkflowHistory | undefined,
+  step: string,
+  attempt: number,
+): HandoffModel['commit'] {
+  const item = history?.items.find(
+    (candidate): candidate is AttemptItem =>
+      candidate.kind === 'attempt' && candidate.step === step && candidate.attempt === attempt,
+  );
+
+  return item ? commitOf(t, item) : undefined;
+}
+
+/**
  * The hand-off record of one ended attempt of the Session, from its subject's workflow history only
  * (never where the workflow is now), so it reads the same however far the workflow moved since.
  * The next step is named once: row 3 when it names who took the work, else row 1's secondary line.

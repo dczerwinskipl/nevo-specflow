@@ -802,7 +802,7 @@ const implementCompleted = historyOf(
 );
 
 const runWithAgent = () => screen.queryByRole('button', { name: 'Run in a new session' });
-const previewLink = () => screen.queryByRole('button', { name: 'Review – preview the next step' });
+const previewLink = () => screen.queryByRole('button', { name: /^Next: Review / });
 const buttons = () =>
   screen
     .queryAllByRole('button')
@@ -819,12 +819,16 @@ describe('after this Session’s attempt ended', () => {
     expect(screen.getByText('Reviewer or manually')).toBeTruthy();
     // The purpose and how it runs are in the preview, not here.
     expect(screen.queryByText(/Review of the change|does not see this conversation/)).toBeNull();
-    // Beside the start, the ways on are links (spec §5.7).
+    // The hand-off record's rows: the ways on are in row 1's ⋯, the next step's row opens its
+    // preview, and the start is the one action.
     expect(buttons()).toEqual([
-      'Review',
+      'More actions',
+      'Next: Review Reviewer or manually',
+      'Run in a new session',
+    ]);
+    expect(recordMenu(screen.getByRole('region', { name: 'Implementation' }))).toEqual([
       'Open the Specification',
       'Open the Task',
-      'Run in a new session',
     ]);
   });
 
@@ -866,7 +870,7 @@ describe('after this Session’s attempt ended', () => {
     expect(screen.getByText('Implementer or manually')).toBeTruthy();
   });
 
-  it('leads the ways on with View changes of the attempt’s commit, only when it committed', async () => {
+  it('shows the attempt’s commit as its own row with View changes, only when it committed', async () => {
     const sha = '02f8a1c9d3e4b5a6978877665544332211009988';
     const committed = (commit: object) =>
       historyOf({
@@ -878,12 +882,11 @@ describe('after this Session’s attempt ended', () => {
       history: committed({ state: 'committed', runs: 1, sha }),
     });
 
-    const viewChanges = await screen.findByRole('button', { name: 'View changes' });
+    const viewChanges = await screen.findByRole('button', { name: '02f8a1c View changes' });
     expect(buttons()).toEqual([
-      'Review',
-      'View changes',
-      'Open the Specification',
-      'Open the Task',
+      'More actions',
+      '02f8a1c View changes',
+      'Next: Review Reviewer or manually',
       'Run in a new session',
     ]);
     fireEvent.click(viewChanges);
@@ -896,7 +899,7 @@ describe('after this Session’s attempt ended', () => {
     });
     await screen.findByRole('button', { name: 'Run in a new session' });
     await settle();
-    expect(screen.queryByRole('button', { name: 'View changes' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /View changes/ })).toBeNull();
   });
 
   it('leaves a step only the owner does to the step: no Run with agent, only the hand-off', async () => {
@@ -915,9 +918,8 @@ describe('after this Session’s attempt ended', () => {
     await read();
     expect(await screen.findByText('Review')).toBeTruthy();
     expect(buttons()).toEqual([
-      'Review',
-      'Open the Specification',
-      'Open the Task',
+      'More actions',
+      'Next: Review Agent or manually',
       'Run in a new session',
     ]);
   });
@@ -929,7 +931,8 @@ describe('after this Session’s attempt ended', () => {
     expect(await screen.findByTitle('Implementation · The agent finished')).toBeTruthy();
     expect(screen.getByText('Saving the result')).toBeTruthy();
     expect(container.textContent).not.toMatch(/done|complete/i);
-    expect(buttons()).toEqual([]);
+    // Nothing to do here: only the ways on, in the ⋯.
+    expect(buttons()).toEqual(['More actions']);
     const reads = taskActions.mock.calls.length;
     act(() => {
       vi.advanceTimersByTime(POLL_MS);
@@ -942,8 +945,12 @@ describe('after this Session’s attempt ended', () => {
     renderNotice(finished({ reason: 'attempt-commit-failed', code: 'GIT_COMMIT_FAILED' }));
 
     expect(await screen.findByText('The result was not saved')).toBeTruthy();
-    // Its Retry commit is on the Task's NOW: that route leads, the Specification follows (§5.7).
-    expect(buttons()).toEqual(['Open the Task', 'Open the Specification']);
+    // Its Retry commit is on the Task's NOW: that route is the one action, the ⋯ keeps the
+    // Specification.
+    expect(buttons()).toEqual(['More actions', 'Open the Task']);
+    expect(recordMenu(screen.getByRole('region', { name: 'Implementation' }))).toEqual([
+      'Open the Specification',
+    ]);
   });
 
   it('says a result waits for the owner’s acceptance, never that the step is done', async () => {
@@ -953,15 +960,14 @@ describe('after this Session’s attempt ended', () => {
     expect(container.textContent).toContain('Result to confirm:');
     expect(screen.getByText('Confirming moves to Review.')).toBeTruthy();
     expect(container.textContent).not.toMatch(/complete/i);
-    // The result's name opens its preview; Confirm and Reject are the Now block's own, here too.
+    // The result's row opens its preview; Confirm and Reject are the Now block's own, here too.
     expect(buttons()).toEqual([
-      'Done',
-      'Open the Specification',
-      'Open the Task',
+      'More actions',
+      'Result to confirm: Done Confirming moves to Review.',
       'Reject',
       'Confirm',
     ]);
-    expect(screen.getByRole('button', { name: 'Done – preview the result' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Result to confirm: Done/ })).toBeTruthy();
   });
 
   it('confirms the result the owner was shown: its step, attempt and what Confirm applies', async () => {
@@ -1014,27 +1020,34 @@ describe('after this Session’s attempt ended', () => {
     renderNotice(awaitingAcceptance({ reason: 'attempt-commit-pending' }));
 
     expect(await screen.findByText('Saving the result')).toBeTruthy();
-    expect(buttons()).toEqual(['Done']);
+    expect(buttons()).toEqual(['More actions', 'Result to confirm: Done']);
     cleanup();
 
     renderNotice(awaitingAcceptance({ reason: 'attempt-commit-failed' }));
 
     expect(await screen.findByText('The result was not saved')).toBeTruthy();
-    expect(buttons()).toEqual(['Done', 'Open the Task', 'Open the Specification']);
+    expect(buttons()).toEqual(['More actions', 'Result to confirm: Done', 'Open the Task']);
   });
 
   it('gives a viewer the way to the step, never the decision', async () => {
     renderNotice(awaitingAcceptance(), { canManage: false });
 
     expect(await screen.findByText('Confirming moves to Review.')).toBeTruthy();
-    // A viewer's ways on are links, the Specification first (spec §5.7).
-    expect(buttons()).toEqual(['Done', 'Open the Specification', 'Open the Task']);
+    // A viewer gets the rows and the ways on in the ⋯, no decision.
+    expect(buttons()).toEqual([
+      'More actions',
+      'Result to confirm: Done Confirming moves to Review.',
+    ]);
+    expect(recordMenu(screen.getByRole('region', { name: 'Implementation' }))).toEqual([
+      'Open the Specification',
+      'Open the Task',
+    ]);
   });
 
   it('opens the result’s preview beside the Session: its files and where each decision leads', async () => {
     renderNotice(awaitingAcceptance());
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Done – preview the result' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Result to confirm: Done/ }));
 
     await waitFor(() => expect(screen.getByTestId('tabs').textContent).toBe('Result'));
     const preview = await screen.findByRole('heading', { name: 'Implementation', level: 2 });
@@ -1085,7 +1098,7 @@ describe('after this Session’s attempt ended', () => {
       position: { ...waiting!, confirms: { approvesDrafts: ['t-05', 't-06'] } },
     });
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Done – preview the result' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Result to confirm: Done/ }));
 
     await waitFor(() =>
       expect(document.querySelector('[data-result-reject-leads]')?.textContent).toMatch(
@@ -1170,7 +1183,10 @@ describe('after this Session’s attempt ended', () => {
     expect(await screen.findByTitle('Implementation · Done')).toBeTruthy();
     expect(screen.queryByText(/Saving/)).toBeNull();
     expect(screen.getByText('Waiting for another agent’s work to be saved')).toBeTruthy();
-    expect(buttons()).toEqual(['Review', 'Open the Specification', 'Open the Task']);
+    expect(buttons()).toEqual([
+      'More actions',
+      'Next: Review Waiting for another agent’s work to be saved',
+    ]);
   });
 
   it('reads again while the start waits for another Task’s commit, and offers Run with agent once it ran', async () => {
@@ -1195,7 +1211,11 @@ describe('after this Session’s attempt ended', () => {
     expect(
       screen.getByText('Another agent’s work was not saved – retry it from its step'),
     ).toBeTruthy();
-    expect(buttons()).toEqual(['Review', 'Open the Task', 'Open the Specification']);
+    expect(buttons()).toEqual([
+      'More actions',
+      'Next: Review Another agent’s work was not saved – retry it from its step',
+      'Open the Task',
+    ]);
   });
 
   it('says a later step this Session ran is being saved, not done (a reused Session)', async () => {
@@ -2047,7 +2067,7 @@ describe('the next step’s preview', () => {
   it('opens in the existing tabs with the step in full, and once only', async () => {
     renderNotice(finished());
 
-    fireEvent.click(await screen.findByRole('button', { name: /preview the next step/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Next: / }));
     const step = await preview();
     expect(step.getByRole('heading', { name: 'Review', level: 2 })).toBeTruthy();
     expect(step.getByText('Reviewer or manually')).toBeTruthy();
@@ -2090,7 +2110,7 @@ describe('the next step’s preview', () => {
         Promise.resolve({ position: { step: 'review' }, agent: agentOptions.review }),
     });
 
-    fireEvent.click(await screen.findByRole('button', { name: /preview the next step/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Next: / }));
     fireEvent.click((await preview()).getByRole('button', { name: 'Run in a new session' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByRole('heading', { name: /Review/ })).toBeTruthy();
@@ -2118,7 +2138,7 @@ describe('the next step’s preview', () => {
         Promise.resolve({ position: { step: 'review' }, agent: agentOptions.review }),
     });
 
-    fireEvent.click(await screen.findByRole('button', { name: /preview the next step/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Next: / }));
     fireEvent.click((await preview()).getByRole('button', { name: 'Run in a new session' }));
     const dialog = await screen.findByRole('dialog');
     await within(dialog).findByRole('radio', { name: /Claude/ });
@@ -2148,7 +2168,7 @@ describe('the next step’s preview', () => {
 
   it('keeps its step when the workflow moves on, says so and offers no start', async () => {
     const { taskActions, client } = renderNotice(finished());
-    fireEvent.click(await screen.findByRole('button', { name: /preview the next step/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Next: / }));
     const step = await preview();
     expect(step.getByRole('button', { name: 'Run in a new session' })).toBeTruthy();
 
@@ -2182,7 +2202,7 @@ describe('the next step’s preview', () => {
   it('says why no agent starts while a commit holds the Specification', async () => {
     renderNotice(heldBy(finished(), { reason: 'attempt-commit-pending' }));
 
-    fireEvent.click(await screen.findByRole('button', { name: /preview the next step/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Next: / }));
     const step = await preview();
 
     expect(step.getByText('Waiting for another agent’s work to be saved')).toBeTruthy();
@@ -2192,7 +2212,7 @@ describe('the next step’s preview', () => {
   it('opens over the Session below the split width, which stays mounted under it', async () => {
     const { container } = renderNotice(finished(), { width: 600 });
 
-    fireEvent.click(await screen.findByRole('button', { name: /preview the next step/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Next: / }));
 
     expect((await preview()).getByText('Review of the change.')).toBeTruthy();
     // The Session (its draft and conversation position) is not unmounted by the screen over it.

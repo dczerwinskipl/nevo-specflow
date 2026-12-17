@@ -465,7 +465,7 @@ function VariantFrame({ variant }: { readonly variant: Variant }) {
         runtimeInfoApi: { getInfo: () => Promise.resolve({ dataMode: 'project' as const }) },
         taskAuthoringApi: {
           ...defaults.taskAuthoringApi,
-          taskActions: () => Promise.resolve(projection),
+          taskActions: () => Promise.resolve(galleryProjection(variant.id, projection)),
         },
         taskApi: { ...defaults.taskApi, getTask: () => Promise.resolve(resultTask()) },
         workflowExecutionApi: {
@@ -513,6 +513,25 @@ function VariantFrame({ variant }: { readonly variant: Variant }) {
       </RouterContextProvider>
     </QueryClientProvider>
   );
+}
+
+/**
+ * The Continue notice is named by the step the projection says is active: each Continue variant of
+ * the gallery gets its own name, as the outcome variants do through their attempt (a Session has one).
+ */
+function galleryProjection(
+  id: string,
+  projection: WorkflowActionProjection,
+): WorkflowActionProjection {
+  const { position } = projection;
+  if (!id.startsWith('continue-') || position.kind !== 'active') {
+    return projection;
+  }
+
+  return {
+    ...projection,
+    position: { ...position, step: { ...position.step, title: `Implementation (${id})` } },
+  };
 }
 
 function Gallery() {

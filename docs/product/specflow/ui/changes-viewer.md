@@ -107,10 +107,12 @@ screen's mobile header and floating navigation, with the same components and Gla
   identity follows under the header.
 - **After scrolling:** once the header has scrolled away, the floating navigation row takes its
   place at the top of the viewport: Back, the files pill and the actions, each in its own Glass
-  group. No space is reserved for it; the content scrolls under it.
-- **Under the Secondary's tab strip** (a Session's Context tab and this one), the header shows the
-  tabs, so the pill and the actions are the list's first row, above the identity, until the
-  floating row takes over.
+  group. No space is reserved for it; the content scrolls under it, and the workspace surface
+  fades in behind the row so no text shows above or between its groups.
+- **Under a tab strip:** every phone entry point pushes the viewer, so a phone never shows the
+  Secondary's tab strip. A desktop window narrowed to the stacked layout while the Secondary holds
+  two root tabs (Context and this one) does: the header shows the tabs, so the pill and the actions
+  are the list's first row, above the identity, until the floating row takes over.
 - **Files pill** opens Jump to file as a bottom sheet (see [Jump to file](#jump-to-file)). Split
   view and Full width are not offered.
 - The error and empty states show Back alone in the header.

@@ -14,7 +14,8 @@ import {
 } from './fixtures.stories-support';
 
 /*
- * The Changes viewer (#418) on its own tab of a real workspace, against an in-memory Runtime: the
+ * The Changes viewer (#418) in a real workspace, opened as a Session opens it (a tab where it
+ * splits, pushed on a phone), against an in-memory Runtime: the
  * three Program.cs commit, a 140-file commit with Jump to file, every file state, the loading
  * skeletons, every commit state and a phone stress case. The hosts' entry points are stories of
  * their own screens.

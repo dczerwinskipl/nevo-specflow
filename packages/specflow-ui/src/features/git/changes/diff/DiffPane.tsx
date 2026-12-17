@@ -87,6 +87,11 @@ const RESTORE_FRAMES = 10;
  * Hands the diff's height and horizontal scroll to `memory` while it is rendered, and gives a diff
  * rendered again the scroll it had. The positions are followed as they change (a scroll event), so
  * nothing is read from a diff that is being removed.
+ *
+ * The restore tries again each frame (up to {@link RESTORE_FRAMES}) until the scrollers exist and
+ * their lines are wide enough to take the position. A scroll event of its own (the position it
+ * just set, or the nearest the scroller could take) does not replace the remembered target; any
+ * other scroll is the reader's, which ends the restore.
  */
 function useDiffMemory(root: HTMLElement | null, memory: DiffMemory | undefined) {
   useLayoutEffect(() => {
@@ -98,39 +103,66 @@ function useDiffMemory(root: HTMLElement | null, memory: DiffMemory | undefined)
     const scrollers = () => [...root.querySelectorAll<HTMLElement>(SCROLLER)];
     let lefts = memory.takeScroll() ?? [];
     let frame: number | undefined;
-    // The lines may be laid out a frame or two later (highlighting): try until they are.
-    const restore = (left: number) => {
-      const wanted = lefts;
-      let pending = false;
-      scrollers().forEach((scroller, index) => {
-        const target = wanted[index] ?? 0;
-        if (target > 0 && Math.abs(scroller.scrollLeft - target) > 1) {
-          scroller.scrollLeft = target;
-          pending ||= Math.abs(scroller.scrollLeft - target) > 1;
-        }
-      });
-      frame = pending && left > 0 ? requestAnimationFrame(() => restore(left - 1)) : undefined;
+    // While the restore runs: the position it last left each scroller at.
+    let restoring: Map<HTMLElement, number> | undefined;
+    const settle = () => {
+      if (frame !== undefined) {
+        cancelAnimationFrame(frame);
+        frame = undefined;
+      }
+
+      restoring = undefined;
     };
 
-    if (lefts.length > 0) {
+    // The scrollers or their lines may come a frame or two later (highlighting): try until they do.
+    const restore = (left: number) => {
+      frame = undefined;
+      const all = scrollers();
+      let done = all.length > 0;
+      all.forEach((scroller, index) => {
+        const target = lefts[index] ?? 0;
+        if (target > 0 && Math.abs(scroller.scrollLeft - target) > 1) {
+          scroller.scrollLeft = target;
+          restoring?.set(scroller, scroller.scrollLeft);
+          done &&= Math.abs(scroller.scrollLeft - target) <= 1;
+        }
+      });
+      if (done || left <= 0) {
+        restoring = undefined;
+      } else {
+        frame = requestAnimationFrame(() => restore(left - 1));
+      }
+    };
+
+    if (lefts.some((left) => left > 0)) {
+      restoring = new Map();
       restore(RESTORE_FRAMES);
     }
 
     const onScroll = (event: Event) => {
       const all = scrollers();
-      if (all.includes(event.target as HTMLElement)) {
-        lefts = all.map((scroller) => scroller.scrollLeft);
+      const scroller = event.target as HTMLElement;
+      if (!all.includes(scroller)) {
+        return;
       }
+
+      const own = restoring?.get(scroller);
+      if (own !== undefined && Math.abs(scroller.scrollLeft - own) <= 1) {
+        return;
+      }
+
+      if (restoring) {
+        settle();
+      }
+
+      lefts = all.map((each) => each.scrollLeft);
     };
 
     root.addEventListener('scroll', onScroll, { capture: true, passive: true });
 
     return () => {
       root.removeEventListener('scroll', onScroll, { capture: true });
-      if (frame !== undefined) {
-        cancelAnimationFrame(frame);
-      }
-
+      settle();
       memory.keepScroll(lefts);
       stop();
     };

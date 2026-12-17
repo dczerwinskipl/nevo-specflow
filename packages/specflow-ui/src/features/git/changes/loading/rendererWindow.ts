@@ -8,7 +8,12 @@
 export const ENTER_VIEWPORTS = 1;
 export const LEAVE_VIEWPORTS = 3;
 
-const margin = (viewports: number) => `${String(viewports * 100)}% 0px`;
+/**
+ * The observers' vertical margin: `viewports` heights of the scroll container, in px. A percentage
+ * would be resolved against the container's width, also above and below.
+ */
+export const windowMargin = (height: number, viewports: number) =>
+  `${String(Math.round(height * viewports))}px 0px`;
 
 /** A body's diff while it is rendered, and what it leaves behind when it is not. */
 interface Watched {
@@ -31,7 +36,9 @@ interface Height {
  * observers, and a resize lays all of them out again (#430).
  *
  * - One `IntersectionObserver` tells a body it came within {@link ENTER_VIEWPORTS}; a second one
- *   follows only the rendered bodies and tells them they went past {@link LEAVE_VIEWPORTS}.
+ *   follows only the rendered bodies and tells them they went past {@link LEAVE_VIEWPORTS}. Their
+ *   margins are the scroll container's height times those; when its height changes both observers
+ *   are made again (a margin cannot change) and follow the same bodies.
  * - A body that holds the focus or a part of the selection stays rendered until it no longer does
  *   (checked again on each notice of either observer).
  * - One `ResizeObserver` records each rendered diff's height per layout: a far card keeps that
@@ -47,6 +54,8 @@ interface Height {
 export class RendererWindow {
   private enter: IntersectionObserver | undefined;
   private leave: IntersectionObserver | undefined;
+  /** Follows the scroll container's height, which the observers' margins are made of. */
+  private frame: ResizeObserver | undefined;
   private sizes: ResizeObserver | undefined;
   private readonly watched = new Map<Element, Watched>();
   /** The bodies whose diff is rendered: what {@link release} looks at. */
@@ -55,16 +64,38 @@ export class RendererWindow {
   private readonly heights = new Map<string, Height>();
   private readonly scrolls = new Map<string, { layout: string; lefts: readonly number[] }>();
 
-  /** Observes within `root`, replacing an earlier root. */
+  /** Observes within `root` (the list's scroll container), replacing an earlier root. */
   connect(root: Element): void {
     this.disconnect();
+    let height = root.clientHeight;
+    this.observe(root, height);
+    if (typeof ResizeObserver !== 'undefined') {
+      this.frame = new ResizeObserver(() => {
+        if (root.clientHeight !== height) {
+          height = root.clientHeight;
+          this.observe(root, height);
+        }
+      });
+      this.frame.observe(root);
+    }
+  }
+
+  disconnect(): void {
+    this.frame?.disconnect();
+    this.frame = undefined;
+    this.unobserve();
+  }
+
+  /** Makes both observers for a container `height` tall and gives them the watched bodies. */
+  private observe(root: Element, height: number): void {
+    this.unobserve();
     this.enter = new IntersectionObserver((entries) => this.entered(entries), {
       root,
-      rootMargin: margin(ENTER_VIEWPORTS),
+      rootMargin: windowMargin(height, ENTER_VIEWPORTS),
     });
     this.leave = new IntersectionObserver((entries) => this.left(entries), {
       root,
-      rootMargin: margin(LEAVE_VIEWPORTS),
+      rootMargin: windowMargin(height, LEAVE_VIEWPORTS),
     });
     for (const [element, state] of this.watched) {
       this.enter.observe(element);
@@ -74,7 +105,7 @@ export class RendererWindow {
     }
   }
 
-  disconnect(): void {
+  private unobserve(): void {
     this.enter?.disconnect();
     this.leave?.disconnect();
     this.enter = undefined;

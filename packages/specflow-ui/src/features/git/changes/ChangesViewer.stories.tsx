@@ -13,6 +13,7 @@ import {
   STRESS_SHA,
   UNAVAILABLE_SHA,
 } from './fixtures.stories-support';
+import { updateChangesViewerPreferences } from './toolbar/viewerPreferences';
 
 /*
  * The Changes viewer (#418) in a real workspace, opened as a Session opens it (a tab where it
@@ -135,6 +136,67 @@ export const LargeCommit: Story = {
  */
 export const HugeCommit: Story = {
   args: { sha: HUGE_SHA },
+};
+
+/**
+ * 140 files on a phone with Wrap off: a diff scrolled sideways, unmounted far from the viewport and
+ * rendered again on the way back, is where the reader left it (the renderer window).
+ */
+export const SidewaysScrollAfterRemount: Story = {
+  tags: ['contract'],
+  args: { sha: LARGE_SHA },
+  globals: phone,
+  play: async ({ canvasElement }) => {
+    const root = await viewer(canvasElement);
+    // The list scrolls with the page that holds the viewer on a phone.
+    let list: HTMLElement | null = root;
+    while (list && !['auto', 'scroll'].includes(getComputedStyle(list).overflowY)) {
+      list = list.parentElement;
+    }
+
+    const page = list ?? root;
+    // Wrap lines is in the phone's ⋯ menu; the stored preference is what it changes.
+    updateChangesViewerPreferences({ wrapNarrow: false });
+    try {
+      // Open the next cards too: one of their diffs is wider than the phone.
+      for (const toggle of [
+        ...root.querySelectorAll<HTMLElement>('[data-changes-file-toggle]'),
+      ].slice(1, 6)) {
+        await userEvent.click(toggle);
+      }
+
+      const path = await waitFor(
+        () => {
+          const wide = [...root.querySelectorAll<HTMLElement>('.diff-table-scroll-container')].find(
+            (candidate) => candidate.scrollWidth > candidate.clientWidth + 40,
+          );
+          const card = wide?.closest<HTMLElement>('[data-changes-card]');
+          if (!card) {
+            throw new Error('No rendered diff scrolls sideways yet');
+          }
+
+          return card.dataset.changesCard!;
+        },
+        { timeout: 5000 },
+      );
+      const scroller = () =>
+        root.querySelector<HTMLElement>(
+          `[data-changes-card="${path}"] .diff-table-scroll-container`,
+        );
+      scroller()!.scrollLeft = 40;
+      await waitFor(() => expect(scroller()!.scrollLeft).toBe(40));
+      // Two frames: the diff hears its scroll event before it is unmounted.
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+      page.scrollTop = page.scrollHeight;
+      await waitFor(() => expect(scroller()).toBeNull(), { timeout: 5000 });
+      page.scrollTop = 0;
+      await waitFor(() => expect(scroller()?.scrollLeft).toBe(40), { timeout: 5000 });
+    } finally {
+      page.scrollTop = 0;
+      updateChangesViewerPreferences({ wrapNarrow: true });
+    }
+  },
 };
 
 export const LargeCommitPhone: Story = {

@@ -2,17 +2,24 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RendererWindow } from './rendererWindow';
 
-/* The window's two IntersectionObservers, by their margin: `enter` (1 viewport) and `leave` (3). */
-const observers = new Map<
-  string,
-  { callback: IntersectionObserverCallback; observed: Set<Element> }
->();
+/*
+ * The window's two IntersectionObservers, made in pairs: `enter` (1 viewport) first, then `leave`
+ * (3). `made` keeps every one made, with its margin.
+ */
+interface Observed {
+  readonly callback: IntersectionObserverCallback;
+  readonly observed: Set<Element>;
+  readonly margin: string | undefined;
+}
+const observers = new Map<'enter' | 'leave', Observed>();
+const made: Observed[] = [];
 
 class TestIntersectionObserver {
-  private readonly own: { callback: IntersectionObserverCallback; observed: Set<Element> };
+  private readonly own: Observed;
   constructor(callback: IntersectionObserverCallback, options: IntersectionObserverInit) {
-    this.own = { callback, observed: new Set() };
-    observers.set(options.rootMargin === '100% 0px' ? 'enter' : 'leave', this.own);
+    this.own = { callback, observed: new Set(), margin: options.rootMargin };
+    observers.set(made.length % 2 === 0 ? 'enter' : 'leave', this.own);
+    made.push(this.own);
   }
   observe(element: Element) {
     this.own.observed.add(element);
@@ -40,6 +47,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   observers.clear();
+  made.length = 0;
   document.body.replaceChildren();
 });
 
@@ -98,6 +106,60 @@ describe('RendererWindow', () => {
     document.getSelection()!.removeAllRanges();
     notice('enter', element, false);
     expect(changes).toEqual([true, false]);
+  });
+
+  it('measures the window in heights of the scroll container, whatever its width', () => {
+    let resized: () => void = () => undefined;
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: ResizeObserverCallback) {
+          resized = () => callback([], this as unknown as ResizeObserver);
+        }
+        observe() {
+          return undefined;
+        }
+        disconnect() {
+          return undefined;
+        }
+      },
+    );
+    const panel = (width: number, height: { value: number }) => {
+      const root = document.createElement('div');
+      Object.defineProperty(root, 'clientWidth', { get: () => width });
+      Object.defineProperty(root, 'clientHeight', { get: () => height.value });
+
+      return root;
+    };
+
+    const margins = () => made.slice(-2).map((observer) => observer.margin);
+
+    // A phone: tall and narrow.
+    new RendererWindow().connect(panel(390, { value: 780 }));
+    expect(margins()).toEqual(['780px 0px', '2340px 0px']);
+
+    // A wide, short pane.
+    const height = { value: 800 };
+    const renderers = new RendererWindow();
+    const { element } = body();
+    renderers.watch(element, () => undefined);
+    renderers.connect(panel(1600, height));
+    expect(margins()).toEqual(['800px 0px', '2400px 0px']);
+    notice('enter', element, true);
+
+    // Its height changes: both observers are made again, with the same bodies.
+    height.value = 500;
+    resized();
+    expect(made).toHaveLength(6);
+    expect(margins()).toEqual(['500px 0px', '1500px 0px']);
+    expect(made[2]!.observed.size).toBe(0);
+    expect(made[3]!.observed.size).toBe(0);
+    expect(observers.get('enter')!.observed.has(element)).toBe(true);
+    expect(observers.get('leave')!.observed.has(element)).toBe(true);
+
+    // A change of width alone keeps them.
+    resized();
+    expect(made).toHaveLength(6);
   });
 
   it('gives a far diff the height it rendered at and its scroll positions in the same layout back once', () => {

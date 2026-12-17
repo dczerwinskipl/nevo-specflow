@@ -1,0 +1,84 @@
+diff --git a/dist/index.esm.js b/dist/index.esm.js
+index 76bbbd651c0ead0a8e1dd6f18a4358f8ff949759..51948a4e6595625ba2ee2a03afe70fd0281fa58d 100644
+--- a/dist/index.esm.js
++++ b/dist/index.esm.js
+@@ -37,6 +37,8 @@ const create = (config) => {
+         queue.push(current);
+     };
+     const fetchBatch = () => {
++        // The batch being sent: `current` moves on to the next batch before this one settles.
++        const sent = current;
+         current.state = "in-transit";
+         const currentSeq = current.seq;
+         const req = config.fetcher([...current.batch], current.abortController.signal);
+@@ -45,12 +47,12 @@ const create = (config) => {
+         nextBatch();
+         req
+             .then((data) => {
+-            current.state = "complete";
++            sent.state = "complete";
+             devtools?.data({ seq: currentSeq, data });
+             currentRequest.resolve(data);
+         })
+             .catch((error) => {
+-            current.state = "error";
++            sent.state = "error";
+             devtools?.error({ seq: currentSeq, error });
+             currentRequest.reject(error);
+         })
+diff --git a/dist/index.js b/dist/index.js
+index f673fd48f9edaf59b4fbfc809b8079f37b760c59..71cffbeb7f2fbb9cadb0164b6b293b1d1d5a5a77 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -39,6 +39,8 @@ const create = (config) => {
+         queue.push(current);
+     };
+     const fetchBatch = () => {
++        // The batch being sent: `current` moves on to the next batch before this one settles.
++        const sent = current;
+         current.state = "in-transit";
+         const currentSeq = current.seq;
+         const req = config.fetcher([...current.batch], current.abortController.signal);
+@@ -47,12 +49,12 @@ const create = (config) => {
+         nextBatch();
+         req
+             .then((data) => {
+-            current.state = "complete";
++            sent.state = "complete";
+             devtools?.data({ seq: currentSeq, data });
+             currentRequest.resolve(data);
+         })
+             .catch((error) => {
+-            current.state = "error";
++            sent.state = "error";
+             devtools?.error({ seq: currentSeq, error });
+             currentRequest.reject(error);
+         })
+diff --git a/dist/index.mjs b/dist/index.mjs
+index b43900cc52accf7a3245fb33d924dd6d6bbbc2cd..3a931e64bca41f44e202f5763abb51bcd727e95c 100644
+--- a/dist/index.mjs
++++ b/dist/index.mjs
+@@ -37,6 +37,8 @@ const create = (config) => {
+         queue.push(current);
+     };
+     const fetchBatch = () => {
++        // The batch being sent: `current` moves on to the next batch before this one settles.
++        const sent = current;
+         current.state = "in-transit";
+         const currentSeq = current.seq;
+         const req = config.fetcher([...current.batch], current.abortController.signal);
+@@ -45,12 +47,12 @@ const create = (config) => {
+         nextBatch();
+         req
+             .then((data) => {
+-            current.state = "complete";
++            sent.state = "complete";
+             devtools?.data({ seq: currentSeq, data });
+             currentRequest.resolve(data);
+         })
+             .catch((error) => {
+-            current.state = "error";
++            sent.state = "error";
+             devtools?.error({ seq: currentSeq, error });
+             currentRequest.reject(error);
+         })

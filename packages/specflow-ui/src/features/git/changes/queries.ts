@@ -1,0 +1,78 @@
+import { queryOptions, useQuery } from '@tanstack/react-query';
+import type { CommitChangedFile } from '@nevo/specflow-contracts/documents';
+import { useAppServices } from '../../../app/useAppServices';
+import { isApiError } from '../../../api';
+import { PatchUnavailableError, type PatchReader } from './loading/patchReader';
+import type { ChangesSource } from './source';
+
+/**
+ * Cache identities. One query client serves one Runtime (one project) and is cleared when the
+ * signed-in identity changes, so a key needs no project. A patch is keyed by the repository the
+ * manifest was read in, the commit and the path: two Specifications of one repository share a
+ * commit's patches, two repositories never do.
+ */
+export const commitChangesKeys = {
+  manifest: (specId: string, sha: string) => ['git', 'changes', 'manifest', specId, sha] as const,
+  patch: (repository: string, sha: string, path: string, full: boolean) =>
+    ['git', 'changes', 'patch', repository, sha, path, full ? 'full' : 'batched'] as const,
+};
+
+/** A failure the same read may not repeat: the server's (5xx), the network's, a file's Git read. */
+function isServerFailure(error: unknown): boolean {
+  if (error instanceof PatchUnavailableError) {
+    return true;
+  }
+
+  if (!isApiError(error) || error.reason === 'not-in-runtime') {
+    return false;
+  }
+
+  return (
+    error.kind === 'network' ||
+    error.kind === 'timeout' ||
+    (error.status !== undefined && error.status >= 500)
+  );
+}
+
+/**
+ * Retry once on a server or network failure, never on a refusal (4xx): a commit's changes never
+ * change, so a refusal stays a refusal. After that, only the owner's Retry reads again.
+ */
+export function retryOnceOnServerFailure(failureCount: number, error: unknown): boolean {
+  return failureCount < 1 && isServerFailure(error);
+}
+
+/**
+ * The manifest of a commit: every changed file without content. A commit is immutable: read once,
+ * never stale, never refreshed.
+ */
+export function useCommitManifest(source: ChangesSource) {
+  const { commitChangesApi } = useAppServices();
+
+  return useQuery({
+    queryKey: commitChangesKeys.manifest(source.specId, source.sha),
+    queryFn: ({ signal }) => commitChangesApi.manifest(source.specId, source.sha, signal),
+    staleTime: Infinity,
+    retry: retryOnceOnServerFailure,
+  });
+}
+
+const PATCH_GC_TIME_MS = 5 * 60_000;
+
+/**
+ * One file's patch, batched or full. Every reader of a file (its card, the background preload, an
+ * explicit request) shares this query, so a file is read once however many ask.
+ */
+export function patchQueryOptions(reader: PatchReader, file: CommitChangedFile, full: boolean) {
+  return queryOptions({
+    queryKey: commitChangesKeys.patch(reader.repository, reader.sha, file.path, full),
+    // A batched read ignores the query's signal: the request is shared with other files. A full
+    // read is the file's own request and is cancelled with its query.
+    queryFn: ({ signal }) => reader.read(file, full, full ? signal : undefined),
+    staleTime: Infinity,
+    // Kept while its card is mounted; 5 min after the viewer closes it goes, which bounds the
+    // memory of a large commit ("life of the page" would keep every patch ever read).
+    gcTime: PATCH_GC_TIME_MS,
+    retry: retryOnceOnServerFailure,
+  });
+}

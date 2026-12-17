@@ -71,6 +71,9 @@
       "glob@^13.0.0": "14.0.6",
       "fast-uri@>=3.0.0 <4.0.0": "^3.1.9",
       "fast-uri@>=4.0.0": "^4.2.3"
+    },
+    "patchedDependencies": {
+      "@yornaath/batshit@0.14.0": "patches/@yornaath__batshit@0.14.0.patch"
     }
   }
 }

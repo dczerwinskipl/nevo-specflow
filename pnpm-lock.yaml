@@ -11,6 +11,11 @@ overrides:
   fast-uri@>=3.0.0 <4.0.0: ^3.1.9
   fast-uri@>=4.0.0: ^4.2.3
 
+patchedDependencies:
+  '@yornaath/batshit@0.14.0':
+    hash: 9594698807f4e2a480cb96350fe2f330a8f60c04c032664ebb01f1b8f9fe5abb
+    path: patches/@yornaath__batshit@0.14.0.patch
+
 importers:
 
   .:
@@ -462,6 +467,9 @@ importers:
       '@tanstack/react-router':
         specifier: 1.171.0
         version: 1.171.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@yornaath/batshit':
+        specifier: 0.14.0
+        version: 0.14.0(patch_hash=9594698807f4e2a480cb96350fe2f330a8f60c04c032664ebb01f1b8f9fe5abb)
       i18next:
         specifier: 27.2.11
         version: 27.2.11(typescript@6.0.3)
@@ -2963,6 +2971,12 @@ packages:
 
   '@vue/shared@3.5.47':
     resolution: {integrity: sha512-MrIBiAoWPEs9NBg2ZElTghaUMDfpVL+Zbogw31saY9vmHXShBncOAUzuYkAVASRWB3AsDhgCcn8L9LDG7Lez2Q==}
+
+  '@yornaath/batshit-devtools@1.7.1':
+    resolution: {integrity: sha512-AyttV1Njj5ug+XqEWY1smV45dTWMlWKtj1B8jcFYgBKUFyUlF/qEhD+iP1E5UaRYW6hQRYD9T2WNDwFTrOMWzQ==}
+
+  '@yornaath/batshit@0.14.0':
+    resolution: {integrity: sha512-0I+xMi5JoRs3+qVXXhk2AmsEl43MwrG+L+VW+nqw/qQqMFtgRPszLaxhJCfsBKnjfJ0gJzTI1Q9Q9+y903HyHQ==}
 
   '@yuku-toolchain/darwin-arm64@0.30.1':
     resolution: {integrity: sha512-Z5HPRP/iE8PX60dhwCchXBrlX8uHEVKQoBGt9kpJhy0e0iuA00B4vvMabbiL3/DH17wVJoasEFnXGdH30T0/Qw==}
@@ -7553,6 +7567,12 @@ snapshots:
       '@vue/shared': 3.5.47
 
   '@vue/shared@3.5.47': {}
+
+  '@yornaath/batshit-devtools@1.7.1': {}
+
+  '@yornaath/batshit@0.14.0(patch_hash=9594698807f4e2a480cb96350fe2f330a8f60c04c032664ebb01f1b8f9fe5abb)':
+    dependencies:
+      '@yornaath/batshit-devtools': 1.7.1
 
   '@yuku-toolchain/darwin-arm64@0.30.1':
     optional: true

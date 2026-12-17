@@ -36,6 +36,7 @@
     "@nevo/ui": "workspace:*",
     "@tanstack/react-query": "5.108.7",
     "@tanstack/react-router": "1.171.0",
+    "@yornaath/batshit": "0.14.0",
     "i18next": "27.2.11",
     "lucide-react": "1.90.0",
     "react": "19.3.1",

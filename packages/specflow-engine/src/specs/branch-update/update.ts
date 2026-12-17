@@ -81,9 +81,13 @@ export async function updateBranch(
     return { kind: 'operation', operation: await viewOf(engine, replay) };
   }
 
-  const target = await resolveBranchUpdateTarget(engine, request.specId);
-  // Before the Create journal that proves it expires (the preview only derives it).
-  await backfillCreatedFor(engine, target.workspace);
+  const resolved = await resolveBranchUpdateTarget(engine, request.specId);
+  // Before the Create journal that proves it expires (the preview only derives it). The write
+  // moves the registry revision the plan pins: the target is read again after it, or the
+  // reservation would refuse the update's own write as a changed checkout.
+  const target = (await backfillCreatedFor(engine, resolved.workspace))
+    ? await resolveBranchUpdateTarget(engine, request.specId)
+    : resolved;
   const seen = await previewForTarget(engine, target);
   assertUpdatable(seen);
   if (seen.relation?.upToDate === true) {

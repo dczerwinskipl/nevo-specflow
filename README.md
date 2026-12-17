@@ -29,14 +29,22 @@ Define your development workflows in Git, from requirements and design through i
 
 <p align="center"><sub>Screenshots show Nevo SpecFlow running on the NEvo .NET repository.</sub></p>
 
+**At a glance**
+
+- **Configurable workflows in Git:** start with three steps or define custom types, gates, and approvals.
+- **Context-aware execution:** build step-specific briefs, reuse sessions with incremental updates, or isolate independent review.
+- **Multi-agent handoffs:** pass architecture, Task scope, commits, and review feedback across Claude Code, Codex, and Antigravity.
+- **Shared project knowledge:** browse and search repository documentation with keyword, semantic, and hybrid retrieval.
+- **Human control & self-hosting:** resolve escalated Notes, inspect committed diffs, and steer work from desktop or mobile.
+
 ## Start simple. Evolve your workflow.
 
-Nevo SpecFlow does not lock you into one methodology or force a heavy process onto small changes. Workflows are YAML definitions in `.nevo/definitions/`—you can start with three steps and add structure as your needs grow.
+Nevo SpecFlow does not lock you into one methodology or force a heavy process onto small changes. Workflows live as YAML in `.nevo/definitions/`, so you can start with a lightweight loop and add structure when a project needs it.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/workflow-evolution-dark.webp">
-    <img src="./assets/readme/workflow-evolution.webp" alt="Workflow progression examples: Start simple (Plan, Implement, Review on one Specification), Add structure (Requirements, Design, Tasks, Dependencies), Evolve your workflow (Custom types, roles, gates, and approvals)" width="900">
+    <img src="./assets/readme/workflow-evolution.webp" alt="Workflow progression examples: Start simple (Plan, Implement, Review), Add structure (Requirements, Design, Breakdown, Task A/B/C, Acceptance), Evolve your workflow (Custom workflows, Specialized roles, Quality gates, Required deliverables, Task dependencies, Human approvals)" width="820">
   </picture>
 </p>
 
@@ -63,40 +71,25 @@ Non-trivial changes start as a **Specification** with an archetype (`feature`, `
 
 ## Context management
 
-Nevo SpecFlow assembles each step's brief around three design goals:
+Each step brief is assembled around three design goals: **completeness** for the task at hand, **relevance** to the current role and scope, and **efficiency** when continuing an existing session.
 
-- **Completeness:** give the agent the requirements, scope, and prior results needed for the current step.
-- **Relevance:** narrow context to the current role, step, and Task instead of dumping an entire project history.
-- **Efficiency:** avoid repeating unchanged sections when continuing an existing session.
-
-Context quality still depends on how clearly Specifications, Tasks, and document references are prepared. Rather than forwarding a single prompt, Nevo combines inline instructions, structured state, explicit references, and on-demand retrieval from these sources:
-
-- **Built-in Nevo instructions:** rules, allowed operations, execution boundaries, result reporting, and Note handling.
-- **Configurable definitions:** step instructions, agent archetypes, session reuse vs. fresh-session policies, and gates.
-- **Project knowledge:** repository instructions, project documentation, and CLI retrieval commands.
-- **Specification & Task context:** requirements, design decisions, Task scope, acceptance criteria, and document or code references.
-- **Previous work:** dependent Task results, earlier attempts, handoffs, review feedback, and commit or artifact references.
-- **Human input:** owner messages, answers to agent questions, decisions, and review feedback.
-- **Session state:** existing native conversation, previously delivered brief sections, and context updates.
-
-### Incremental context delivery
-
-When continuing an existing native conversation, Nevo tracks which brief sections were already delivered. A new conversation receives a full brief; subsequent turns receive new or changed sections, identify withdrawn context when it no longer applies, and can omit unchanged sections while repeating essential instructions where needed. The agent can still retrieve additional documents and sections on demand.
+Rather than forwarding raw chat transcripts, Nevo combines repository instructions, workflow rules, Specification and Task context, prior handoffs, and human decisions into a step brief—and tracks delivery history so continued sessions receive incremental updates instead of repeating unchanged sections. Agents can also search and read additional documentation on demand.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/context-assembly-dark.webp">
-    <img src="./assets/readme/context-assembly.webp" alt="Context assembly and delivery diagram showing six context sources feeding full or incremental briefs to an AI coding agent, with a First turn vs Continued session comparison" width="840">
+    <img src="./assets/readme/context-assembly.webp" alt="Context assembly and delivery diagram showing Instructions and Working knowledge feeding Context assembly, Session state feeding Context delivery, Agent retrieval on demand, and Recorded work feeding back into subsequent work" width="820">
   </picture>
 </p>
 
 ## Agent collaboration
 
-Agents do not share a single chat transcript. They work through structured handoffs and recorded state managed by Nevo SpecFlow:
+Agents do not share a single chat transcript. They work through structured handoffs and recorded state managed by Nevo SpecFlow, from planning through implementation and review:
 
-- **Specification deliverables** (requirements, architecture, decisions, plans) stay separate from **Task deliverables** (code, tests, documentation).
-- **Workflow handoffs** carry execution results, review feedback, and artifact references across steps and providers.
-- **Execution records** preserve attempts, commits, workflow position, and session history independently of any conversation.
+- **Solution designer** writes architecture and design decisions → **Nevo-managed context**
+- **Task planner** defines Task scope, dependencies, and context references → **Nevo-managed context**
+- **Implementer** delivers code, tests, and execution results → **Nevo-managed context**
+- **Reviewer** verifies the work and returns findings and feedback → **Nevo-managed context**
 
 <p align="center">
   <picture>
@@ -150,9 +143,9 @@ If an agent run stops or is interrupted, you can stop, take over manually, or re
 Alongside Specification documents, your repository's general documentation lives in one shared knowledge base for both people and agents:
 
 - **Built-in Documentation reader:** browse project docs, headings, and related links, distinguishing current rules from proposals.
-- **Keyword, semantic, and hybrid search:** search by keywords, enable configurable embeddings for semantic retrieval, and fall back cleanly to lexical search when embeddings are not configured.
+- **Keyword, semantic, and hybrid RAG retrieval:** search by keywords, enable configurable embeddings for semantic retrieval, and fall back cleanly to lexical search when embeddings are not configured.
 - **Workspace-aware:** browse and search documentation in any authorized workspace, including uncommitted local changes.
-- **Agent CLI retrieval:** agents query the same index with `nevo-specflow docs` (`find`, `search`, `get --content id#sectionId`) to load only the sections they need.
+- **Section-level agent retrieval:** agents query the same documentation index through the CLI to retrieve relevant documents and specific sections without loading entire files.
 
 <p align="center">
   <picture>

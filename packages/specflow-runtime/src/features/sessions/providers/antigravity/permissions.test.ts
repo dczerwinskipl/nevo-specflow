@@ -443,6 +443,18 @@ describe('native Antigravity hook policy', () => {
     expect(cmd.decision).toEqual({ decision: 'allow' });
     expect(cmd.interaction).toBeUndefined();
 
+    await expect(
+      prepareAntigravityPermission(
+        f.hook('run_command', {
+          CommandLine: 'dotnet test',
+          WaitMsBeforeAsync: 5000,
+          toolSummary: 'Run dotnet test',
+          BypassSandbox: 'false',
+        }),
+        unrestricted,
+      ),
+    ).rejects.toThrow('Unsupported native background command.');
+
     const outsidePath = join(f.root, 'outside-host.txt');
     const outsideWrite = await prepareAntigravityPermission(
       f.hook('write_file', { Path: outsidePath, Content: 'hi', Overwrite: true }),

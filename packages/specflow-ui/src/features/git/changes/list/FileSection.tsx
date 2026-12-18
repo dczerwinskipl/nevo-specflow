@@ -216,18 +216,23 @@ export const FileSection = memo(function FileSection({
     (card: HTMLElement | null) => (card && watch ? watch(card) : undefined),
     [watch],
   );
+  // The height its diff took in this layout (kept across a tab switch), else the expected one.
+  const measured = hydration.window.heightOf(file.path, presentation.layout);
 
   return (
     <section
       ref={watched}
       aria-labelledby={toggleId}
       // Off screen the browser skips the card's layout and paint at its last size; before it was
-      // ever rendered, at its header's height and its diff's expected height.
+      // ever rendered (in this mount), at its header's height and its diff's measured or expected
+      // height.
       className="-mt-px min-w-0 [content-visibility:auto]"
       style={{
         containIntrinsicBlockSize: `auto ${String(
           (narrow ? TWO_LINE_HEADER_HEIGHT : HEADER_HEIGHT) +
-            (expanded ? expectedDiffHeight(file, presentation.mode, presentation.lineHeight) : 0),
+            (expanded
+              ? (measured ?? expectedDiffHeight(file, presentation.mode, presentation.lineHeight))
+              : 0),
         )}px`,
       }}
       data-changes-card={file.path}
@@ -240,7 +245,9 @@ export const FileSection = memo(function FileSection({
         sticky={stickyHeader}
         onToggle={() => onToggle(file)}
       />
-      {expanded && !bodyReady ? <BodyPlaceholder file={file} presentation={presentation} /> : null}
+      {expanded && !bodyReady ? (
+        <BodyPlaceholder file={file} presentation={presentation} height={measured} />
+      ) : null}
       {expanded && bodyReady ? (
         <FileBody
           file={file}

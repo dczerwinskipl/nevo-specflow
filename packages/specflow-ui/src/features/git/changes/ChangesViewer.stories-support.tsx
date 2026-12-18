@@ -35,6 +35,7 @@ import {
   type CommitFixture,
 } from './fixtures.stories-support';
 import type { ChangesIdentity } from './identity/identity';
+import { ChangesViewerStateProvider } from './state/changesTabState';
 
 /*
  * The Changes viewer (#418) against an in-memory Runtime: the fixture commits as the Runtime's
@@ -362,7 +363,8 @@ function StoryProviders({
       <TestServicesRouterContext services={services}>
         <StoryLocalization locale={args.locale}>
           <ThemeOverride theme={args.theme} />
-          {children}
+          {/* The visit's viewer state, as the application keeps it: a tab shown again comes back as it was left. */}
+          <ChangesViewerStateProvider>{children}</ChangesViewerStateProvider>
         </StoryLocalization>
       </TestServicesRouterContext>
     </QueryClientProvider>

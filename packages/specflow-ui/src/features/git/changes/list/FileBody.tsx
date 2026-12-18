@@ -18,6 +18,8 @@ export interface DiffPresentation {
   readonly lineHeight: number;
   /** How many code lines one viewport of the list holds: a skeleton is at most that high. */
   readonly viewportLines: number;
+  /** The layout the diffs are measured in (`diffLayout`): the read, the list's width, mode, Wrap. */
+  readonly layout: string;
 }
 
 /**
@@ -193,7 +195,7 @@ export function FileBody({
   const locale = i18n.resolvedLanguage;
   // A rendered diff's height depends on how it is laid out: one recorded in another layout is not
   // used for the placeholder.
-  const layout = `${presentation.mode}:${String(presentation.wrap)}:${String(narrow)}`;
+  const { layout } = presentation;
   const rendererWindow = hydration.window;
   const memory: DiffMemory = useMemo(
     () => ({

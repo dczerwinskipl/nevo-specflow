@@ -4,6 +4,7 @@ import {
   useKeyedStoreValue,
   type KeyedStore,
 } from '../../../../shared/state/keyedStore';
+import type { RendererGeometry } from '../loading/rendererWindow';
 
 /**
  * What the owner changed in one viewer ("the owner's toggles are kept while the tab
@@ -17,6 +18,8 @@ export interface ChangesTabState {
   readonly recordsOpen?: boolean;
   /** Large files whose Load diff the owner pressed. */
   readonly loaded?: ReadonlySet<string>;
+  /** What the list's render window measured: a tab shown again sizes its far diffs as they were. */
+  readonly geometry?: RendererGeometry;
 }
 
 type ChangesTabStore = KeyedStore<ChangesTabState>;

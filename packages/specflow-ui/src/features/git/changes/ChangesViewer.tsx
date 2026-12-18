@@ -28,6 +28,7 @@ import { OperationalGroupHeader } from '../../../shared/operational-list';
 import { IdentityFacts } from './identity/IdentityFacts';
 import type { ChangesIdentity } from './identity/identity';
 import { FilesPill, JumpToFile, JumpToFileSheet, type JumpFiles } from './jump-to-file/JumpToFile';
+import { diffLayout } from './loading/rendererWindow';
 import { useScrollAnchoring } from './loading/scrollAnchoring';
 import { SKELETON_BAR } from './loading/skeleton';
 import { useFileHydration } from './loading/useFileHydration';
@@ -180,10 +181,11 @@ export function ChangesViewer({
   useSecondaryPresentation({ primaryHidden: split && fullWidth });
   const manifest = useCommitManifest(source);
   // Where the viewer scrolls itself, the workspace remembers it (a tab shown again, Back from a
-  // file). The list's height is known once the manifest answers: every card is laid out from then
-  // (a skeleton sized as its diff), and `ScrollAnchoring` keeps the reader in place as cards fill.
+  // file). The list's height is known once the manifest answers and the viewer's width is measured
+  // (the layout its diffs' heights were kept in): every card is laid out from then (a skeleton
+  // sized as its diff), and `ScrollAnchoring` keeps the reader in place as cards fill.
   useWorkspaceScrollMemory(owner ? null : viewer, 'changes', {
-    ready: manifest.data !== undefined || manifest.isError,
+    ready: ownSize.width > 0 && (manifest.data !== undefined || manifest.isError),
   });
 
   const width = size.width;
@@ -523,7 +525,21 @@ function LoadedList({
     () => (recordsOpen ? [...model.code, ...model.records] : model.code),
     [model, recordsOpen],
   );
-  const hydration = useFileHydration({ source, manifest, files, expanded, loaded, root: scroller });
+  const hydration = useFileHydration({
+    source,
+    manifest,
+    files,
+    expanded,
+    loaded,
+    root: scroller,
+    geometry: tab.geometry,
+  });
+  // The window's measurements stay with the tab: shown again, its placeholders keep their heights
+  // before the workspace puts the scroll offset back.
+  useEffect(() => {
+    const { geometry } = hydration.window;
+    updateTab((current) => (current.geometry === geometry ? current : { ...current, geometry }));
+  }, [hydration.window, updateTab]);
   // Cards above the list's top (under the toolbar or the floating row) keep what is read in place.
   const coveredTop = useCallback(
     () =>
@@ -584,8 +600,14 @@ function LoadedList({
   };
 
   const presentation: DiffPresentation = useMemo(
-    () => ({ mode, wrap, lineHeight: CODE_LINE_HEIGHT, viewportLines: frame.viewportLines }),
-    [mode, wrap, frame.viewportLines],
+    () => ({
+      mode,
+      wrap,
+      lineHeight: CODE_LINE_HEIGHT,
+      viewportLines: frame.viewportLines,
+      layout: diffLayout(manifest.readKey, frame.width, mode, wrap),
+    }),
+    [mode, wrap, frame.viewportLines, manifest.readKey, frame.width],
   );
 
   const setExpanded = useCallback(

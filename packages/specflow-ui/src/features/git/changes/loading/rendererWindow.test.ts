@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { RendererWindow } from './rendererWindow';
+import { RendererWindow, diffLayout } from './rendererWindow';
 
 /*
  * The window's two IntersectionObservers, made in pairs: `enter` (1 viewport) first, then `leave`
@@ -217,5 +217,62 @@ describe('RendererWindow', () => {
     renderers.keepScroll('a.ts', 'unified:false:false', [120, 40]);
     expect(renderers.takeScroll('a.ts', 'unified:true:false')).toBeUndefined();
     expect(renderers.takeScroll('a.ts', 'unified:false:false')).toBeUndefined();
+  });
+
+  describe('measurements kept in the tab state', () => {
+    const layout = diffLayout('read-1', 900, 'unified', false);
+
+    /** A window that measured a.ts at 432 px and kept a.ts's horizontal scroll, in `layout`. */
+    function measured() {
+      let report: ResizeObserverCallback = () => undefined;
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(callback: ResizeObserverCallback) {
+            report = callback;
+          }
+          observe() {
+            return undefined;
+          }
+          unobserve() {
+            return undefined;
+          }
+        },
+      );
+      const renderers = new RendererWindow();
+      const { element } = body();
+      renderers.measure(element, 'a.ts', layout);
+      report(
+        [
+          {
+            target: element,
+            borderBoxSize: [{ blockSize: 432 }],
+          } as unknown as ResizeObserverEntry,
+        ],
+        {} as ResizeObserver,
+      );
+      renderers.keepScroll('a.ts', layout, [120]);
+
+      return renderers;
+    }
+
+    it('survive a tab switch: the next window of the list starts from them', () => {
+      const shownAgain = new RendererWindow(measured().geometry);
+
+      expect(shownAgain.heightOf('a.ts', layout)).toBe(432);
+      expect(shownAgain.takeScroll('a.ts', layout)).toEqual([120]);
+    });
+
+    it.each([
+      ['the width', diffLayout('read-1', 640, 'unified', false)],
+      ['Wrap', diffLayout('read-1', 900, 'unified', true)],
+      ['the mode', diffLayout('read-1', 900, 'split', false)],
+      ['the read', diffLayout('read-2', 900, 'unified', false)],
+    ])('are not used once %s changed', (_change, changed) => {
+      const shownAgain = new RendererWindow(measured().geometry);
+
+      expect(shownAgain.heightOf('a.ts', changed)).toBeUndefined();
+      expect(shownAgain.takeScroll('a.ts', changed)).toBeUndefined();
+    });
   });
 });

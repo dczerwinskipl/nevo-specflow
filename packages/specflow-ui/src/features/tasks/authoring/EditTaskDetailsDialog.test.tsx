@@ -13,7 +13,7 @@ import { EditTaskDetailsDialog } from './EditTaskDetailsDialog';
 afterEach(cleanup);
 
 describe('EditTaskDetailsDialog', () => {
-  it('saves title and summary against the revision it was opened at', async () => {
+  it('saves title against the revision it was opened at', async () => {
     const editTask = vi.fn(() => Promise.resolve({ taskId: TASK, revision: 'rev-2' }));
     const onOpenChange = vi.fn();
     renderWithAuthoring(
@@ -23,7 +23,7 @@ describe('EditTaskDetailsDialog', () => {
         typeTitle="UI"
         open
         onOpenChange={onOpenChange}
-        current={{ revision: 'rev-1', title: 'Return users', summary: '' }}
+        current={{ revision: 'rev-1', title: 'Return users' }}
         reload={() => Promise.resolve(undefined)}
       />,
       fakeTaskAuthoringApi({ editTask }),
@@ -37,7 +37,6 @@ describe('EditTaskDetailsDialog', () => {
     expect(editTask).toHaveBeenCalledWith(SPEC, TASK, {
       expectedRevision: 'rev-1',
       title: 'Return users to where they were',
-      summary: null,
     });
     // The Task Type is shown, never editable.
     expect(screen.getByText('UI')).toBeTruthy();
@@ -45,9 +44,7 @@ describe('EditTaskDetailsDialog', () => {
 
   it('keeps the edits on a revision conflict and loads the latest version on request', async () => {
     const editTask = vi.fn(() => Promise.reject(refusal('WORKFLOW_TASK_REVISION_CONFLICT')));
-    const reload = vi.fn(() =>
-      Promise.resolve({ revision: 'rev-2', title: 'Changed elsewhere', summary: 'New summary' }),
-    );
+    const reload = vi.fn(() => Promise.resolve({ revision: 'rev-2', title: 'Changed elsewhere' }));
     renderWithAuthoring(
       <EditTaskDetailsDialog
         specId={SPEC}
@@ -55,7 +52,7 @@ describe('EditTaskDetailsDialog', () => {
         typeTitle="UI"
         open
         onOpenChange={vi.fn()}
-        current={{ revision: 'rev-1', title: 'Return users', summary: '' }}
+        current={{ revision: 'rev-1', title: 'Return users' }}
         reload={reload}
       />,
       fakeTaskAuthoringApi({ editTask }),
@@ -78,7 +75,6 @@ describe('EditTaskDetailsDialog', () => {
     expect(editTask).toHaveBeenLastCalledWith(SPEC, TASK, {
       expectedRevision: 'rev-2',
       title: 'Changed elsewhere',
-      summary: 'New summary',
     });
   });
 });

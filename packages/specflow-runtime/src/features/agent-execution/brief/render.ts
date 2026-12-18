@@ -1554,12 +1554,6 @@ function renderTask(
     `Task: ${oneLine(task.title)} (type ${oneLine(task.type)})`,
     `Scope: \`${TASK_MAIN_DOCUMENT.path}\` is this Task's scope, the source of truth for what to do and when it is done; read it first${where}. It is the first entry of the Task context.`,
     ...taskScopeRule(scope),
-    ...(task.summary
-      ? [
-          `Summary: a one-line label of the Task, not its scope; where it and \`${TASK_MAIN_DOCUMENT.path}\` differ, \`${TASK_MAIN_DOCUMENT.path}\` applies.`,
-          untrusted('task.summary', task.summary, reads.stepContextJson),
-        ]
-      : []),
     ...(task.typeInstructions
       ? [untrusted('task.typeInstructions', task.typeInstructions, reads.stepContextJson)]
       : []),

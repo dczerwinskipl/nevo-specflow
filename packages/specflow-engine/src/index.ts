@@ -132,6 +132,7 @@ export {
   readSpecificationDocument,
   readSpecificationDocumentTree,
   readTaskDocument,
+  readTaskDocumentPrefix,
   readTaskDocuments,
   type TaskDocumentListing,
   type TaskDocuments,

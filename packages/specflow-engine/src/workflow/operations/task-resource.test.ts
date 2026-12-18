@@ -70,13 +70,11 @@ describe('a Task without a Specification run', () => {
   it('is created, edited, approved, started and finished by hand', async () => {
     const dependencies = memoryDependencies(catalogue);
     const created = await create(dependencies, 'api', {
-      summary: '  The API.  ',
       context: [{ kind: 'path', path: 'packages/**/*.ts', required: true }],
     });
 
     expect(created.task).toMatchObject({
       taskId: 'api',
-      summary: 'The API.',
       status: 'draft',
       origin: { kind: 'manual', actorId: 'owner' },
       documents: [{ id: 'task', path: 'task.md', type: 'task' }],
@@ -85,7 +83,7 @@ describe('a Task without a Specification run', () => {
     expect(dependencies.store.applied).toEqual([
       expect.objectContaining({
         index: { expected: null, next: { tasks: [{ id: 'api' }] } },
-        documents: [{ taskId: 'api', path: 'task.md', text: '# API\n\nThe API.\n' }],
+        documents: [{ taskId: 'api', path: 'task.md', text: '# API\n' }],
       }),
     ]);
     expect(dependencies.store.applied[0]?.runs).toBeUndefined();
@@ -95,18 +93,16 @@ describe('a Task without a Specification run', () => {
       taskId: 'api',
       expectedRevision: created.revision,
       title: 'API v2',
-      summary: null,
       actor: owner,
     });
     expect(edited.task).toMatchObject({ title: 'API v2', type: 'implementation' });
-    expect(edited.task.summary).toBeUndefined();
     // The generated task.md is its baseline; a metadata edit neither rewrites it nor its record.
     const baseline = [
       {
         id: 'task',
         path: 'task.md',
         type: 'task',
-        baselineRevision: sha256Hex('# API\n\nThe API.\n'),
+        baselineRevision: sha256Hex('# API\n'),
       },
     ];
     expect(created.task.documents).toEqual(baseline);

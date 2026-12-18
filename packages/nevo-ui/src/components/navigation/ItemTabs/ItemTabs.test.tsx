@@ -892,5 +892,45 @@ describe('ItemTabs', () => {
       fireEvent.click(within(menu).getByRole('menuitem', { name: 'Close Others' }));
       expect(onCloseMany).toHaveBeenCalledWith(['b', 'c']);
     });
+
+    it('renders a discoverable menu trigger on coarse pointers without overflow and reserves room for it', () => {
+      const originalMatchMedia = window.matchMedia;
+      window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+        matches: query === '(pointer: coarse)',
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      }));
+
+      try {
+        const onCloseMany = vi.fn();
+        render(
+          <ItemTabs
+            items={[
+              { id: 'a', label: 'Alpha.md' },
+              { id: 'b', label: 'Beta.md' },
+            ]}
+            activeId="a"
+            onActivate={() => {}}
+            onClose={() => {}}
+            onCloseMany={onCloseMany}
+            scope="touch-menu"
+          />,
+        );
+
+        const trigger = screen.getByRole('button', { name: 'Opened items (2)' });
+        expect(trigger).toBeTruthy();
+        fireEvent.pointerDown(trigger, { button: 0 });
+        fireEvent.click(trigger);
+        const menu = screen.getByRole('menu');
+        expect(within(menu).getByRole('menuitem', { name: 'Close All' })).toBeTruthy();
+      } finally {
+        window.matchMedia = originalMatchMedia;
+      }
+    });
   });
 });

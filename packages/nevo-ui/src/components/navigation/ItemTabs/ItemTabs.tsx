@@ -2,6 +2,7 @@ import {
   forwardRef,
   useCallback,
   useState,
+  useSyncExternalStore,
   type HTMLAttributes,
   type KeyboardEvent,
   type Ref,
@@ -37,6 +38,7 @@ import {
   type ItemTabsLabels,
 } from './itemTabsTypes';
 import {
+  ITEM_TABS_OVERFLOW_WIDTH,
   ITEM_TABS_RAIL_SWITCHER_BELOW,
   ITEM_TABS_SWITCHER_BELOW,
   fitItemTabs,
@@ -392,6 +394,29 @@ function assignRef<T>(ref: Ref<T> | undefined, value: T | null) {
   }
 }
 
+const COARSE_POINTER_QUERY = '(pointer: coarse)';
+
+function readCoarsePointer() {
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia(COARSE_POINTER_QUERY).matches
+    : false;
+}
+
+function subscribeCoarsePointer(onChange: () => void) {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return () => undefined;
+  }
+
+  const media = window.matchMedia(COARSE_POINTER_QUERY);
+  media.addEventListener('change', onChange);
+
+  return () => media.removeEventListener('change', onChange);
+}
+
+function useCoarsePointer() {
+  return useSyncExternalStore(subscribeCoarsePointer, readCoarsePointer, () => false);
+}
+
 /**
  * Tab strip for a set of opened items, hosted in a workspace header. Controlled and content-blind:
  * the host owns the items and the active id, and renders the tab panel (see `getItemTabPanelId`).
@@ -449,17 +474,28 @@ export const ItemTabs = forwardRef<HTMLDivElement, ItemTabsProps>(function ItemT
 
   const switcher =
     variant === 'switcher' || (variant === 'auto' && width !== undefined && width < switcherBelow);
+  const coarsePointer = useCoarsePointer();
+  const showTouchMenu =
+    coarsePointer && Boolean(onCloseMany) && items.some((item) => item.closable !== false);
   const naturalWidths = items.map((item) =>
     itemTabNaturalWidth(item.label, tabChrome(item), labelWidths[item.id], metrics),
   );
   const naturalById = new Map(items.map((item, index) => [item.id, naturalWidths[index]!]));
-  const { visible, widths, overflowing } = fitItemTabs(
-    items,
-    width ?? naturalWidths.reduce((sum, natural) => sum + natural, 0),
-    activeId,
-    naturalWidths,
-    metrics,
-  );
+  const totalNaturalWidth = naturalWidths.reduce((sum, natural) => sum + natural, 0);
+  const fitWithTouchRoom =
+    showTouchMenu && width !== undefined
+      ? fitItemTabs(
+          items,
+          Math.max(0, width - ITEM_TABS_OVERFLOW_WIDTH),
+          activeId,
+          naturalWidths,
+          metrics,
+        )
+      : null;
+  const { visible, widths, overflowing } =
+    fitWithTouchRoom && !fitWithTouchRoom.overflowing
+      ? fitWithTouchRoom
+      : fitItemTabs(items, width ?? totalNaturalWidth, activeId, naturalWidths, metrics);
   const tabStopId =
     focused && visible.some((item) => item.id === focused)
       ? focused
@@ -650,13 +686,13 @@ export const ItemTabs = forwardRef<HTMLDivElement, ItemTabsProps>(function ItemT
               <OpenedMenuBody {...menu} items={hidden} heading={labels.moreHeading} />
             </MenuContent>
           </Menu>
-        ) : onCloseMany && items.some((item) => item.closable !== false) ? (
+        ) : showTouchMenu ? (
           <Menu>
             <MenuTrigger asChild>
               <button
                 type="button"
                 aria-label={labels.openedMenu(items.length)}
-                className="hidden h-control-height-compact cursor-pointer items-center justify-center rounded-control px-1.5 text-label-sm text-content-muted hover:bg-surface-hover hover:text-content-primary focus-visible:outline-2 focus-visible:outline-focus-ring pointer-coarse:inline-flex"
+                className="inline-flex h-control-height-compact cursor-pointer items-center justify-center rounded-control px-1.5 text-label-sm text-content-muted hover:bg-surface-hover hover:text-content-primary focus-visible:outline-2 focus-visible:outline-focus-ring"
               >
                 <Icon name="chevron-down" size="sm" />
               </button>

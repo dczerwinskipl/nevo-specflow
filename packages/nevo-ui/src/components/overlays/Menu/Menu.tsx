@@ -201,7 +201,9 @@ export const MenuItem = forwardRef<ComponentRef<typeof DropdownMenu.Item>, MenuI
           >
             <Icon name={leadingIcon} size="sm" />
           </span>
-        ) : null}
+        ) : (
+          <span aria-hidden="true" data-menu-leading-spacer="" />
+        )}
         {described ? (
           <span className="grid min-w-0 flex-1 gap-0.5">
             <Typography

@@ -12,6 +12,8 @@ async function loadShippedFonts(): Promise<void> {
   await Promise.all([
     document.fonts.load('400 14px Inter', 'Abc'),
     document.fonts.load('400 14px Inter', 'ąćęłńóśźż'),
+    document.fonts.load('italic 400 14px Inter', 'Abc'),
+    document.fonts.load('italic 400 14px Inter', 'ąćęłńóśźż'),
   ]);
   await document.fonts.ready;
 }

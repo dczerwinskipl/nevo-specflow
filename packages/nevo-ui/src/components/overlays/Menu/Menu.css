@@ -35,3 +35,15 @@
     animation: none;
   }
 }
+
+/* Shared icon-column alignment: when any item in a menu renders a leading icon, items without one
+   reserve the same icon width so all labels align on one axis; iconless menus reserve nothing. */
+[data-menu-leading-spacer] {
+  display: none;
+  width: var(--spacing-icon-sm);
+  flex-shrink: 0;
+}
+
+.menu-content:has([data-design-slot='leadingIcon']) [data-menu-leading-spacer] {
+  display: inline-flex;
+}

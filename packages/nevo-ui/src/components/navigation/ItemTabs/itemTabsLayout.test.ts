@@ -33,8 +33,8 @@ describe('itemTabNaturalWidth', () => {
       ITEM_TAB_PADDING_START + ITEM_TAB_PADDING_END,
     );
     // A measured 80 px label: 80 + 1 spare pixel against the rounded offsetWidth.
-    expect(itemTabNaturalWidth('Historia pracy', {}, 80)).toBe(42 + 81);
-    expect(itemTabNaturalWidth('Kontekst', { closable: false }, 52)).toBe(20 + 53);
+    expect(itemTabNaturalWidth('Historia pracy', {}, 80)).toBe(44 + 81);
+    expect(itemTabNaturalWidth('Kontekst', { closable: false }, 52)).toBe(24 + 53);
   });
 
   it('follows the content: a short label gives a narrower tab than a long one', () => {
@@ -46,8 +46,8 @@ describe('itemTabNaturalWidth', () => {
   it('clamps to 64-240 px and estimates the label when it was not measured', () => {
     expect(itemTabNaturalWidth('A', { closable: false }, 8)).toBe(ITEM_TAB_MIN_WIDTH);
     expect(itemTabNaturalWidth('x'.repeat(200), {}, 1200)).toBe(ITEM_TAB_MAX_WIDTH);
-    expect(itemTabNaturalWidth('abcdefghij', {})).toBe(42 + 64);
-    expect(itemTabNaturalWidth('abcdefghij', {}, 0)).toBe(42 + 64);
+    expect(itemTabNaturalWidth('abcdefghij', {})).toBe(44 + 68);
+    expect(itemTabNaturalWidth('abcdefghij', {}, 0)).toBe(44 + 68);
   });
 });
 
@@ -80,6 +80,25 @@ describe('fitItemTabs', () => {
     expect(fit.widths.every((width) => width > ITEM_TAB_COMPRESSED_WIDTH)).toBe(true);
   });
 
+  it('guarantees trailing trigger room when reserveTrigger is true even at boundary widths', () => {
+    const natural = [120, 120];
+    // 240 px fits in 260 px without reserveTrigger, but leaves only 20 px (< 52 px) for the trigger.
+    const withoutReserve = fitItemTabs(items(2), 260, 'i0', natural);
+    expect(withoutReserve.overflowing).toBe(false);
+    expect(used(withoutReserve.widths)).toBe(240);
+
+    // With reserveTrigger, 260 - 52 = 208 px overflows cleanly and reserves 52 px (never 104 px).
+    const withReserve = fitItemTabs(items(2), 260, 'i0', natural, itemTabMetrics(), true);
+    expect(withReserve.overflowing).toBe(true);
+    expect(withReserve.visible.map((item) => item.id)).toEqual(['i0']);
+    expect(used(withReserve.widths)).toBeLessThanOrEqual(260 - ITEM_TABS_OVERFLOW_WIDTH);
+
+    // When tabs fit inside available - 52 px, all tabs stay visible and leave >= 52 px.
+    const fitsWithReserve = fitItemTabs(items(2), 300, 'i0', natural, itemTabMetrics(), true);
+    expect(fitsWithReserve.overflowing).toBe(false);
+    expect(used(fitsWithReserve.widths)).toBeLessThanOrEqual(300 - ITEM_TABS_OVERFLOW_WIDTH);
+  });
+
   it('never lets tabs plus gaps exceed the available width', () => {
     for (const n of [1, 2, 3, 5, 8, 12]) {
       for (let available = 100; available <= 1400; available += 7) {
@@ -98,8 +117,11 @@ describe('fitItemTabs', () => {
 
   it('counts the gap when deciding whether all tabs fit', () => {
     const natural = [100, 100, 100];
-    expect(fitItemTabs(items(3), 300, 'i0', natural).overflowing).toBe(true);
-    expect(fitItemTabs(items(3), 300 + 2 * ITEM_TAB_GAP, 'i0', natural).overflowing).toBe(false);
+    const gapped = { ...itemTabMetrics(), gap: 2 };
+    expect(fitItemTabs(items(3), 300, 'i0', natural, gapped).overflowing).toBe(true);
+    expect(fitItemTabs(items(3), 300 + 2 * gapped.gap, 'i0', natural, gapped).overflowing).toBe(
+      false,
+    );
   });
 
   it('always keeps the active tab visible, replacing the last visible ones', () => {
@@ -164,14 +186,15 @@ describe('rail metrics (the split Secondary editor tabs)', () => {
     expect(itemTabNaturalWidth('Kontekst', { closable: false }, 52, rail)).toBe(24 + 53);
   });
 
-  it('fits tabs without the 2 px gap the header strip keeps between them', () => {
+  it('fits tabs without a gap in both rail and header densities', () => {
     const natural = [100, 100, 100];
     const widths = (metrics?: ReturnType<typeof itemTabMetrics>) =>
       fitItemTabs(items(3), 300, 'i0', natural, metrics);
-    // Touching tabs exactly fill 300 px; with 2 px gaps they would not fit and would shrink.
+    // Touching tabs (gap: 0) exactly fill 300 px in both unified densities.
     expect(widths(rail).widths).toEqual(natural);
     expect(widths(rail).overflowing).toBe(false);
-    expect(widths().widths).not.toEqual(natural);
+    expect(widths().widths).toEqual(natural);
+    expect(widths().overflowing).toBe(false);
   });
 
   it('keeps the shrink-then-overflow order: widest tabs to 120 px, then the Opened menu', () => {

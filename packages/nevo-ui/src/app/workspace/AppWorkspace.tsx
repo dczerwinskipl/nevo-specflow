@@ -118,6 +118,7 @@ function withSecondaryTabStrip(
   closeTab: (id: string) => Promise<boolean>,
   tabsScope: string,
   density: 'header' | 'rail',
+  closingLock: { closing: boolean; bulkClosing: boolean },
   tabLabels?: AppWorkspaceLabels['secondaryTabs'],
 ): AppWorkspaceSurface {
   const items: readonly ItemTab[] = tabs.tabs.map((tab) => ({
@@ -126,6 +127,45 @@ function withSecondaryTabStrip(
     closable: tab.closable,
   }));
   const shownTitle = tabs.tabs.find((tab) => tab.id === shownTabId)?.title;
+  const closeOne = async (id: string) => {
+    if (closingLock.closing) {
+      return false;
+    }
+
+    closingLock.closing = true;
+    try {
+      return await closeTab(id);
+    } finally {
+      closingLock.closing = false;
+    }
+  };
+
+  const closeSingle = (id: string) => {
+    if (closingLock.bulkClosing || closingLock.closing) {
+      return;
+    }
+
+    void closeOne(id);
+  };
+
+  const closeMany = (ids: readonly string[]) => {
+    if (closingLock.bulkClosing || closingLock.closing) {
+      return;
+    }
+
+    closingLock.bulkClosing = true;
+    void (async () => {
+      try {
+        for (const id of ids) {
+          if (!(await closeOne(id))) {
+            break;
+          }
+        }
+      } finally {
+        closingLock.bulkClosing = false;
+      }
+    })();
+  };
 
   return {
     ...surface,
@@ -144,7 +184,8 @@ function withSecondaryTabStrip(
               activeId={shownTabId}
               items={items}
               onActivate={(id) => void activateTab(id)}
-              onClose={(id) => void closeTab(id)}
+              onClose={closeSingle}
+              onCloseMany={closeMany}
               scope={tabsScope}
               switcherBelow={SECONDARY_TABS_SWITCHER_BELOW}
               density={density}
@@ -1366,6 +1407,7 @@ function AppWorkspaceRoot({
     showSecondaryTabStrip && shownSecondaryTabId
       ? getItemTabId(secondaryTabsScope, shownSecondaryTabId)
       : undefined;
+  const secondaryClosingLockRef = useRef({ closing: false, bulkClosing: false });
   const secondaryPresentationWithStrip: WorkspaceSecondaryPresentation | undefined =
     secondaryPresentationBase && showSecondaryTabStrip && workspace && secondaryTabsState
       ? {
@@ -1379,6 +1421,7 @@ function AppWorkspaceRoot({
             secondaryTabsScope,
             // Split: the compact root-tab rail. Stacked keeps its 56px header (mobile unchanged).
             state.mode === 'split' ? 'rail' : 'header',
+            secondaryClosingLockRef.current,
             labelsProp?.secondaryTabs,
           ),
         }

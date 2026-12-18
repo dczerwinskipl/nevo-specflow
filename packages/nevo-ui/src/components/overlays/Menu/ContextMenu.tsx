@@ -100,7 +100,9 @@ export const ContextMenuItem = forwardRef<
         <span className="inline-flex shrink-0" {...designSlot('MenuItem', 'leadingIcon')}>
           <Icon name={leadingIcon} size="sm" />
         </span>
-      ) : null}
+      ) : (
+        <span aria-hidden="true" data-menu-leading-spacer="" />
+      )}
       <Typography
         className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-current"
         {...designSlot('MenuItem', 'label')}

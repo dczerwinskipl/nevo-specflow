@@ -18,21 +18,21 @@ export const ITEM_TABS_OVERFLOW_WIDTH = 52;
 export const ITEM_TABS_RAIL_SWITCHER_BELOW =
   2 * ITEM_TAB_COMPRESSED_WIDTH + ITEM_TABS_OVERFLOW_WIDTH;
 /** Space between tabs (px). Coupled to the `gap-0.5` on the tablist and on the close-slot layer. */
-export const ITEM_TAB_GAP = 2;
+export const ITEM_TAB_GAP = 0;
 /**
- * Pixels around the label. Coupled to the tab classes: `pl-2.5` (10) before the glyph or label, the
- * 16 px `sm` glyph plus `gap-2` (8), and at the end either `pr-8` (32, the slot reserved for the x of
- * a closable tab) or `pr-2.5` (10). Change them together.
+ * Pixels around the label. Coupled to the tab classes: `pl-3` (12) before the glyph or label, the
+ * 14 px glyph plus `gap-2` (8), and at the end either `pr-8` (32, the slot reserved for the x of
+ * a closable tab) or `pr-3` (12). Change them together.
  */
-export const ITEM_TAB_PADDING_START = 10;
-export const ITEM_TAB_GLYPH = 16 + 8;
+export const ITEM_TAB_PADDING_START = 12;
+export const ITEM_TAB_GLYPH = 14 + 8;
 export const ITEM_TAB_CLOSE_SLOT = 32;
-export const ITEM_TAB_PADDING_END = 10;
+export const ITEM_TAB_PADDING_END = 12;
 /**
- * Average glyph width (text-label-sm), used only where the label cannot be measured (no layout,
- * for example jsdom or the first render before measurement).
+ * Average glyph width (text-tab, 13px Inter), used only where the label cannot be measured (no
+ * layout, for example jsdom or the first render before measurement).
  */
-export const ITEM_TAB_CHAR_WIDTH = 6.4;
+export const ITEM_TAB_CHAR_WIDTH = 6.8;
 
 /** The numbers that depend on a tab's look: the chrome around the label and the space between tabs. */
 export interface ItemTabMetrics {
@@ -44,8 +44,8 @@ export interface ItemTabMetrics {
   charWidth: number;
 }
 
-/** `header` (the Documents strip): rounded tabs 2 px apart, 12 px / 600 labels. */
-const HEADER_METRICS: ItemTabMetrics = {
+/** Unified editor-tab metrics shared by `header` and `rail` densities. */
+const SHARED_METRICS: ItemTabMetrics = {
   gap: ITEM_TAB_GAP,
   paddingStart: ITEM_TAB_PADDING_START,
   glyph: ITEM_TAB_GLYPH,
@@ -54,24 +54,10 @@ const HEADER_METRICS: ItemTabMetrics = {
   charWidth: ITEM_TAB_CHAR_WIDTH,
 };
 
-/**
- * `rail` (the split Secondary's editor tabs): square tabs that touch (separated by their own 1 px
- * edge, inside the width), 12 px padding, a 14 px glyph plus `gap-2`, 14 px / 400 labels. Coupled
- * to the rail tab classes in `ItemTabs.tsx` (`pl-3`, `pr-8` / `pr-3`, `text-body-md`).
- */
-const RAIL_METRICS: ItemTabMetrics = {
-  gap: 0,
-  paddingStart: 12,
-  glyph: 14 + 8,
-  closeSlot: ITEM_TAB_CLOSE_SLOT,
-  paddingEnd: 12,
-  charWidth: 7.4,
-};
-
 export type ItemTabDensity = 'header' | 'rail';
 
-export function itemTabMetrics(density: ItemTabDensity = 'header'): ItemTabMetrics {
-  return density === 'rail' ? RAIL_METRICS : HEADER_METRICS;
+export function itemTabMetrics(_density: ItemTabDensity = 'header'): ItemTabMetrics {
+  return SHARED_METRICS;
 }
 
 export interface FitItem {
@@ -95,7 +81,7 @@ export interface ItemTabsFit<T extends FitItem> {
 /** Pixels a tab needs around its label. */
 export function itemTabChromeWidth(
   { closable = true, glyph = false }: ItemTabChrome,
-  metrics: ItemTabMetrics = HEADER_METRICS,
+  metrics: ItemTabMetrics = SHARED_METRICS,
 ) {
   return (
     metrics.paddingStart +
@@ -112,7 +98,7 @@ export function itemTabNaturalWidth(
   label: string,
   chrome: ItemTabChrome,
   labelWidth?: number,
-  metrics: ItemTabMetrics = HEADER_METRICS,
+  metrics: ItemTabMetrics = SHARED_METRICS,
 ) {
   const text =
     labelWidth !== undefined && labelWidth > 0
@@ -175,7 +161,8 @@ export function fitItemTabs<T extends FitItem>(
   available: number,
   activeId: string | null,
   naturalWidths?: readonly number[],
-  metrics: ItemTabMetrics = HEADER_METRICS,
+  metrics: ItemTabMetrics = SHARED_METRICS,
+  reserveTrigger = false,
 ): ItemTabsFit<T> {
   const gap = metrics.gap;
   const natural = items.map(
@@ -183,10 +170,13 @@ export function fitItemTabs<T extends FitItem>(
       naturalWidths?.[index] ?? itemTabNaturalWidth(item.label, {}, undefined, metrics),
   );
   const floor = natural.map((width) => Math.min(width, ITEM_TAB_COMPRESSED_WIDTH));
-  if (items.length <= 1 || totalWidth(floor, gap) <= available) {
-    const widths = compress(natural, available, gap);
-    if (items.length === 1 && widths[0]! > available) {
-      widths[0] = Math.max(ITEM_TAB_MIN_WIDTH, Math.floor(available));
+  const nonOverflowRoom = reserveTrigger
+    ? Math.max(0, available - ITEM_TABS_OVERFLOW_WIDTH)
+    : available;
+  if (items.length <= 1 || totalWidth(floor, gap) <= nonOverflowRoom) {
+    const widths = compress(natural, nonOverflowRoom, gap);
+    if (items.length === 1 && widths[0]! > nonOverflowRoom) {
+      widths[0] = Math.max(ITEM_TAB_MIN_WIDTH, Math.floor(nonOverflowRoom));
     }
 
     return { visible: items, widths, overflowing: false };
@@ -249,7 +239,7 @@ export function maxLabelChars(
   tabWidth: number,
   naturalWidth: number,
   chrome: ItemTabChrome,
-  metrics: ItemTabMetrics = HEADER_METRICS,
+  metrics: ItemTabMetrics = SHARED_METRICS,
 ) {
   if (tabWidth >= naturalWidth) {
     return undefined;

@@ -4768,6 +4768,8 @@
       "behindWord": "w tyle",
       "comparedLocalShort": "Porównanie z lokalną {{integration}}",
       "viewIncoming": "Pokaż przychodzące commity",
+      "viewBranchChanges": "Pokaż zmiany gałęzi",
+      "viewIncomingChanges": "Pokaż przychodzące zmiany",
       "merging": "Trwa scalanie {{integration}} do tej gałęzi",
       "conflictFiles_one": "Pliki z konfliktem ({{count}})",
       "conflictFiles_few": "Pliki z konfliktem ({{count}})",
@@ -4905,6 +4907,12 @@
       "viewChanges": "Pokaż zmiany",
       "sessionUnreadable": "Nie udało się wczytać commitów tej sesji.",
       "attemptTitle": "{{step}} · próba {{attempt}}",
+      "branchChangesTitle": "Zmiany gałęzi",
+      "incomingChangesTitle": "Przychodzące zmiany",
+      "rangeBase": "baza",
+      "rangeBaseHint": "Wspólna baza z {{integration}} (merge base)",
+      "copyBaseSha": "Kopiuj identyfikator bazy",
+      "copyHeadSha": "Kopiuj identyfikator końca",
       "toolbar": "Akcje diffu",
       "linesCounts_one": "dodano {{count}} wiersz, usunięto {{removed}}",
       "linesCounts_few": "dodano {{count}} wiersze, usunięto {{removed}}",
@@ -4982,7 +4990,10 @@
       "deniedTitle": "Nie możesz przeglądać tych zmian",
       "deniedDescription": "Przeglądanie plików repozytorium wymaga dostępu do plików tego projektu.",
       "emptyTitle": "Brak zmienionych plików",
-      "emptyDescription": "Commit {{sha}} zapisuje krok bez zmiany żadnego pliku."
+      "emptyDescription": "Commit {{sha}} zapisuje krok bez zmiany żadnego pliku.",
+      "rangeNotFoundTitle": "Tych zmian nie ma w repozytorium",
+      "rangeNotFoundDescription": "Zakresu {{base}} → {{head}} nie ma już w tym repozytorium, na przykład po przepisaniu gałęzi.",
+      "rangeEmptyDescription": "Między {{base}} a {{head}} nie różni się żaden plik."
     }
   },
   "agentNotes": {

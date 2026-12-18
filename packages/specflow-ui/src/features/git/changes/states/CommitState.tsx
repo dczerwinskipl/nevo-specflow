@@ -4,6 +4,7 @@ import { isApiError } from '../../../../api';
 import { productIcons } from '../../../../shared/product-icons';
 import { sourceUnavailableCause } from '../api';
 import { shortSha } from '../identity/identity';
+import type { ChangesSource } from '../source';
 
 /** The commit-level states (changes-viewer.md, "States") that replace the list. */
 export type CommitStateKind = 'not-found' | 'unavailable' | 'denied' | 'empty';
@@ -32,18 +33,22 @@ export function commitStateOf(error: unknown): Exclude<CommitStateKind, 'empty'>
  */
 export function CommitState({
   kind,
-  sha,
+  source,
   error,
   onRetry,
 }: {
   readonly kind: CommitStateKind;
-  readonly sha: string;
+  readonly source: ChangesSource;
   /** The manifest read's failure: the Runtime's reason of an unavailable repository. */
   readonly error?: unknown;
   readonly onRetry: () => void;
 }) {
   const { t } = useTranslation();
-  const short = shortSha(sha);
+  const range =
+    source.kind === 'range'
+      ? { base: shortSha(source.base), head: shortSha(source.head) }
+      : undefined;
+  const short = source.kind === 'commit' ? shortSha(source.sha) : '';
 
   switch (kind) {
     case 'not-found':
@@ -51,8 +56,12 @@ export function CommitState({
         <EmptyState
           variant="pane"
           icon="circle-alert"
-          title={t('git.changes.notFoundTitle')}
-          description={t('git.changes.notFoundDescription', { sha: short })}
+          title={range ? t('git.changes.rangeNotFoundTitle') : t('git.changes.notFoundTitle')}
+          description={
+            range
+              ? t('git.changes.rangeNotFoundDescription', range)
+              : t('git.changes.notFoundDescription', { sha: short })
+          }
           data-changes-state={kind}
         />
       );
@@ -70,9 +79,13 @@ export function CommitState({
       return (
         <EmptyState
           variant="pane"
-          icon={productIcons.commit}
+          icon={range ? productIcons.changes : productIcons.commit}
           title={t('git.changes.emptyTitle')}
-          description={t('git.changes.emptyDescription', { sha: short })}
+          description={
+            range
+              ? t('git.changes.rangeEmptyDescription', range)
+              : t('git.changes.emptyDescription', { sha: short })
+          }
           data-changes-state={kind}
         />
       );

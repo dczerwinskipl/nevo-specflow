@@ -102,8 +102,9 @@ The current feature-owned resources are:
   to `developer` and `admin`, never to `viewer`). It MUST be checked at the project scope
   `{ projectId }` only, so a `{projectId, specId}`, `{specId}` or `{sessionId}` assignment never
   satisfies it. Today it lets a Specification's commit changes reads open every commit reachable
-  from the Specification's branch, not only its agent attempt commits; both reads still require
-  `spec.view` ([ADR 0039](../../decisions/0039-branch-commits-readable-with-repository-view.md)).
+  from the Specification's branch, not only its agent attempt commits, and the range reads of the
+  branch against its integration branch (#428 B4), which have no other route; all of them still
+  require `spec.view` ([ADR 0039](../../decisions/0039-branch-commits-readable-with-repository-view.md)).
 
 There is intentionally no `spec.list` capability. A Specs collection endpoint requires the subject
 to possess `spec.view` in at least one scope, then filters rows with target-specific `spec.view`

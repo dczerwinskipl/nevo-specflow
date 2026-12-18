@@ -65,6 +65,8 @@ function heldApi(manifest: CommitChanges) {
   const calls: HeldCall[] = [];
   const api: CommitChangesApi = {
     manifest: () => Promise.resolve(manifest),
+    rangeManifest: () => Promise.reject(new Error('not a range')),
+    rangePatches: () => Promise.reject(new Error('not a range')),
     patches: (_specId, sha, request) =>
       new Promise<CommitPatches>((resolve) => {
         calls.push({

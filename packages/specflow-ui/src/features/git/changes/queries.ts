@@ -3,7 +3,8 @@ import type { CommitChangedFile } from '@nevo/specflow-contracts/documents';
 import { useAppServices } from '../../../app/useAppServices';
 import { isApiError } from '../../../api';
 import { PatchUnavailableError, type PatchReader } from './loading/patchReader';
-import type { ChangesSource } from './source';
+import { readSourceManifest } from './api';
+import { sourceRevision, type ChangesSource } from './source';
 
 /**
  * Cache identities. One query client serves one Runtime (one project) and is cleared when the
@@ -13,9 +14,20 @@ import type { ChangesSource } from './source';
  * local diff settings is never mixed with a manifest read under these.
  */
 export const commitChangesKeys = {
-  manifest: (specId: string, sha: string) => ['git', 'changes', 'manifest', specId, sha] as const,
-  patch: (repository: string, readKey: string, sha: string, path: string, full: boolean) =>
-    ['git', 'changes', 'patch', repository, readKey, sha, path, full ? 'full' : 'batched'] as const,
+  /** `revision`: the commit's sha, or a range's `<base>..<head>` (`sourceRevision`). */
+  manifest: (specId: string, revision: string) =>
+    ['git', 'changes', 'manifest', specId, revision] as const,
+  patch: (repository: string, readKey: string, revision: string, path: string, full: boolean) =>
+    [
+      'git',
+      'changes',
+      'patch',
+      repository,
+      readKey,
+      revision,
+      path,
+      full ? 'full' : 'batched',
+    ] as const,
 };
 
 /** A failure the same read may not repeat: the server's (5xx), the network's, a file's Git read. */
@@ -55,8 +67,9 @@ export function useCommitManifest(source: ChangesSource) {
   const { commitChangesApi } = useAppServices();
 
   return useQuery({
-    queryKey: commitChangesKeys.manifest(source.specId, source.sha),
-    queryFn: ({ signal }) => commitChangesApi.manifest(source.specId, source.sha, signal),
+    queryKey: commitChangesKeys.manifest(source.specId, sourceRevision(source)),
+    // A range is read by its pinned commits, as a commit is: the same answer until the read key moves.
+    queryFn: ({ signal }) => readSourceManifest(commitChangesApi, source, signal),
     staleTime: Infinity,
     refetchOnMount: 'always',
     retry: retryOnceOnServerFailure,
@@ -74,7 +87,7 @@ export function patchQueryOptions(reader: PatchReader, file: CommitChangedFile, 
     queryKey: commitChangesKeys.patch(
       reader.repository,
       reader.readKey,
-      reader.sha,
+      reader.revision,
       file.path,
       full,
     ),

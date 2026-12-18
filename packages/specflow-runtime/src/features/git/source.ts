@@ -5,12 +5,16 @@ import type {
   CommitChanges,
   CommitPatches,
   CommitPatchesRequest,
+  RangeChanges,
+  RangePatches,
 } from '@nevo/specflow-contracts/documents';
 import {
   commitCheckoutFiles,
   readCheckoutGitState,
   readCommitChanges,
   readCommitPatches,
+  readRangeChanges,
+  readRangePatches,
   type AgentAttemptDependencies,
   type CommitReadAccess,
   type SpecFlowEngine,
@@ -43,6 +47,24 @@ export interface CheckoutGitSource {
     request: CommitPatchesRequest,
     access: CommitReadAccess,
   ): Promise<CommitPatches>;
+  /**
+   * The manifest of the range `base`..`head` of the branch against its integration branch (#428
+   * B4), when it is readable under `access`; hidden files as for a commit.
+   */
+  rangeChanges(
+    specId: string,
+    base: string,
+    head: string,
+    access: CommitReadAccess,
+  ): Promise<RangeChanges>;
+  /** The patches of a batch of the range's files; a hidden file's is `missing`. */
+  rangePatches(
+    specId: string,
+    base: string,
+    head: string,
+    request: CommitPatchesRequest,
+    access: CommitReadAccess,
+  ): Promise<RangePatches>;
 }
 
 /** The production source over an opened Engine and its agent attempt operations. */
@@ -99,6 +121,12 @@ export function createEngineCheckoutGitSource(
         hiddenCommitPaths,
         access,
       );
+    },
+    async rangeChanges(specId, base, head, access) {
+      return readRangeChanges(engine, specId, base, head, hiddenCommitPaths, access);
+    },
+    async rangePatches(specId, base, head, request, access) {
+      return readRangePatches(engine, specId, base, head, request, hiddenCommitPaths, access);
     },
   };
 }

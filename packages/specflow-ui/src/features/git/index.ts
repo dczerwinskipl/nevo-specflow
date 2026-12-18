@@ -5,6 +5,6 @@ export { CheckoutRepository } from './repository/CheckoutRepository';
 /** The Changes viewer of a commit (#418): the viewer, its Secondary stack and their inputs. */
 export { ChangesViewer, type ChangesViewerProps } from './changes/ChangesViewer';
 export { changesStack, type ChangesStackParams } from './changes/changesStack';
-export type { ChangesSource } from './changes/source';
+export type { ChangesSource, CommitChangesSource } from './changes/source';
 export { changesTitle, type ChangesIdentity } from './changes/identity/identity';
 export { ViewChangesAction, useChangesViewerOffered } from './changes/ViewChangesAction';

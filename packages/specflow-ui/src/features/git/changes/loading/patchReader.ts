@@ -1,12 +1,12 @@
 import { create, windowedFiniteBatchScheduler } from '@yornaath/batshit';
 import {
   COMMIT_PATCHES_BATCH_MAX,
-  type CommitChanges,
   type CommitChangedFile,
   type CommitFilePatch,
 } from '@nevo/specflow-contracts/documents';
 import { isApiError } from '../../../../api';
-import type { CommitChangesApi } from '../api';
+import { readSourcePatches, type ChangesManifest, type CommitChangesApi } from '../api';
+import { sourceRevision, type ChangesSource } from '../source';
 
 /** Reads asked for within this window join one patches request. */
 export const PATCH_BATCH_WINDOW_MS = 20;
@@ -30,7 +30,7 @@ export class PatchUnavailableError extends Error {
 }
 
 /**
- * Reads the patches of one commit of one repository. Batched reads of up to 15 files: every read
+ * Reads the patches of one source (a commit, a range) of one repository. Batched reads of up to 15 files: every read
  * asked for within 20 ms joins one request, and a full batch leaves at once. A full read (Load
  * diff) is one file alone, past the size threshold.
  */
@@ -39,7 +39,8 @@ export interface PatchReader {
   readonly repository: string;
   /** The manifest's read key: sent with every request and part of every patch's cache identity. */
   readonly readKey: string;
-  readonly sha: string;
+  /** The commits read (`sourceRevision`): part of every patch's cache identity. */
+  readonly revision: string;
   read(file: CommitChangedFile, full: boolean, signal?: AbortSignal): Promise<FilePatch>;
 }
 
@@ -51,11 +52,12 @@ export interface PatchReader {
  */
 export function createPatchReader(
   api: CommitChangesApi,
-  specId: string,
-  manifest: CommitChanges,
+  source: ChangesSource,
+  manifest: ChangesManifest,
   onStale: () => void,
 ): PatchReader {
-  const { sha, repository, readKey } = manifest;
+  const { repository, readKey } = manifest;
+  const revision = sourceRevision(source);
   let stale = false;
   const request = async (
     files: { path: string; previousPath?: string }[],
@@ -63,7 +65,12 @@ export function createPatchReader(
     signal?: AbortSignal,
   ) => {
     try {
-      return await api.patches(specId, sha, { readKey, files, ...(full ? { full } : {}) }, signal);
+      return await readSourcePatches(
+        api,
+        source,
+        { readKey, files, ...(full ? { full } : {}) },
+        signal,
+      );
     } catch (error) {
       if (!stale && isApiError(error) && error.code === 'COMMIT_READ_STALE') {
         stale = true;
@@ -91,11 +98,11 @@ export function createPatchReader(
 
   // batshit 0.14.0 (the latest release) marked the wrong batch settled, so a settled batch and its
   // patches stayed in its queue for the batcher's life: `patches/@yornaath__batshit@0.14.0.patch`.
-  const batcher = create<CommitFilePatch[], string, CommitFilePatch>({
-    name: `commit-patches:${repository}:${sha}`,
+  const batcher = create<readonly CommitFilePatch[], string, CommitFilePatch>({
+    name: `commit-patches:${repository}:${revision}`,
     // One file's cancellation never aborts the request the other files share: the batch is not
     // bound to a query's signal, and what it reads lands in the cache.
-    fetcher: async (paths, signal) => (await request(paths.map(named), false, signal)).files,
+    fetcher: (paths, signal) => request(paths.map(named), false, signal),
     // A path the answer leaves out is not a change of this commit: `missing`, never undefined.
     resolver: (files, path) =>
       files.find((file) => file.path === path) ?? { path, state: 'missing' },
@@ -116,7 +123,7 @@ export function createPatchReader(
   return {
     repository,
     readKey,
-    sha,
+    revision,
     read: async (file, full, signal) => {
       if (!full) {
         return settle(await batcher.fetch(file.path));
@@ -124,7 +131,7 @@ export function createPatchReader(
 
       const answer = await request([named(file.path)], true, signal);
 
-      return settle(answer.files[0] ?? { path: file.path, state: 'missing' });
+      return settle(answer[0] ?? { path: file.path, state: 'missing' });
     },
   };
 }

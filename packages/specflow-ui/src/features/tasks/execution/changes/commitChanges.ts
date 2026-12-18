@@ -1,6 +1,6 @@
 import type { RecentResult } from '@nevo/specflow-contracts/specs/workspace';
 import type { WorkflowHistory } from '@nevo/specflow-contracts/workflow';
-import type { ChangesStackParams } from '../../../git';
+import type { ChangesStackParams, CommitChangesSource } from '../../../git';
 
 type AttemptItem = Extract<WorkflowHistory['items'][number], { kind: 'attempt' }>;
 
@@ -10,7 +10,9 @@ type AttemptItem = Extract<WorkflowHistory['items'][number], { kind: 'attempt' }
  * never rendered, so the viewer never opens onto nothing. `initialPath`: a history's file row opens
  * it at that file.
  */
-export type CommitChangesTarget = Pick<ChangesStackParams, 'source' | 'identity' | 'initialPath'>;
+export type CommitChangesTarget = Pick<ChangesStackParams, 'identity' | 'initialPath'> & {
+  readonly source: CommitChangesSource;
+};
 
 /** How a Now, history or Session host opens a target: a tab, a push or a replaced Secondary. */
 export type OpenCommitChanges = (target: CommitChangesTarget) => void;

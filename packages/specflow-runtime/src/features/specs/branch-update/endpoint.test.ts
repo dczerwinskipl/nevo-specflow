@@ -185,9 +185,10 @@ describe('branch update routes', () => {
     });
     try {
       const read = await app.inject({ method: 'GET', url: `/api/specs/${SPEC}/branch-update` });
-      expect(read.json()).toMatchObject({ canUpdate: false });
+      expect(read.json()).toMatchObject({ canUpdate: false, canCompare: false });
       expect(asked).toMatchObject([
         { capability: 'spec.update-branch', scope: { projectId: PROJECT, specId: SPEC } },
+        { capability: 'repository.view', scope: { projectId: PROJECT } },
       ]);
     } finally {
       await app.close();
@@ -372,5 +373,61 @@ describe('the commit list tells a reader whether they may open each commit (#428
 
   it('is false for the incoming commits, which are not on the branch', async () => {
     expect(await listFor('developer', { projectId: PROJECT }, 'incoming')).toBe(false);
+  });
+});
+
+describe('the status tells a reader whether they may compare the branch (#428 B4)', () => {
+  /** The real authorization with the built-in roles: one developer or viewer at the given scope. */
+  async function canCompareFor(
+    role: 'viewer' | 'developer',
+    scope: Readonly<Record<string, string>>,
+  ) {
+    const subject = { kind: 'user' as const, id: role };
+    const authorization = createAuthorization({
+      resources: [
+        SpecCapabilities,
+        SessionCapabilities,
+        DocsCapabilities,
+        WorkspaceCapabilities,
+        SettingsCapabilities,
+        ProjectGitCapabilities,
+        RepositoryCapabilities,
+      ],
+      roles: specFlowRoleCapabilities(),
+      assignments: [{ subject, role, scope }],
+    });
+    vi.mocked(readBranchUpdateStatus).mockResolvedValue({
+      kind: 'preview',
+      preview: {
+        specId: SPEC,
+        workspaceId: 'workspace-1',
+        checkout: 'linked',
+        blockers: [],
+        consequences: [],
+        fingerprint: 'f'.repeat(64),
+      },
+    } as unknown as Awaited<ReturnType<typeof readBranchUpdateStatus>>);
+    const app = Fastify({ ajv: RUNTIME_FASTIFY_OPTIONS.ajv });
+    registerSharedContracts(app);
+    registerRuntimeErrorHandler(app);
+    app.decorateRequest('authz', {
+      getter: () => createRequestAuthorization({ mode: 'subject', subject }, authorization),
+    });
+    void app.register(specsBranchUpdateEndpoint, { engine, resolver: resolverMock().resolver });
+    try {
+      const read = await app.inject({ method: 'GET', url: `/api/specs/${SPEC}/branch-update` });
+      expect(read.statusCode, read.body).toBe(200);
+
+      return read.json<{ readonly canCompare: boolean }>().canCompare;
+    } finally {
+      await app.close();
+    }
+  }
+
+  it('is true only for repository.view at the project', async () => {
+    expect(await canCompareFor('viewer', { projectId: PROJECT })).toBe(false);
+    expect(await canCompareFor('developer', { projectId: PROJECT })).toBe(true);
+    expect(await canCompareFor('developer', { projectId: PROJECT, specId: SPEC })).toBe(false);
+    expect(await canCompareFor('developer', { specId: SPEC })).toBe(false);
   });
 });

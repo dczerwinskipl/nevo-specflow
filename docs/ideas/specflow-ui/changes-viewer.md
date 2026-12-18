@@ -42,18 +42,22 @@ This note keeps only what is still open.
 ## Future sources
 
 The viewer takes a **source** and a host-supplied **identity**; the list, file sections, Jump to
-file, loading, states and keyboard do not depend on the source. Only `commit` exists today.
+file, loading, states and keyboard do not depend on the source. `commit` and `range` exist today.
 
-| Source                    | Identity                                                                    | Freshness                                                      | Later entry points                                                                                      |
-| ------------------------- | --------------------------------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `range` (base → head)     | `GitCompare` icon, "main → feature/x", both shas copyable                   | immutable when both are shas; a ref is resolved once and named | Repository's incoming commits, the branch update preview, a Specification's whole branch                |
-| `working-tree`            | `FileDiff` icon, "Uncommitted · <branch>", "Read 10:42"                     | live: re-read on focus, with the read time                     | Repository's Working tree **View changes**, the Specification's Changes area (`/specs/:specId/changes`) |
-| `commits` (Session total) | Session icon, "All changes of this session", "3 commits" under a disclosure | immutable by its shas                                          | Session Context's Changes section header ("All changes")                                                |
-| `turn`                    | needs its own design: no historical file contents are stored per Turn       | —                                                              | a Turn's Work block                                                                                     |
+| Source                    | Identity                                                                                   | Freshness                                                | Later entry points                                                                                              |
+| ------------------------- | ------------------------------------------------------------------------------------------ | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `range` (base → head)     | **Delivered (#428 B4).** `GitCompare` icon, "base 3c1a2b4 → feature/x", both shas copyable | immutable: both pinned to shas when the action is chosen | Repository's Branch status (View branch changes, View incoming changes); the start-point dialog's files not yet |
+| `working-tree`            | `FileDiff` icon, "Uncommitted · <branch>", "Read 10:42"                                    | live: re-read on focus, with the read time               | Repository's Working tree **View changes**, the Specification's Changes area (`/specs/:specId/changes`)         |
+| `commits` (Session total) | Session icon, "All changes of this session", "3 commits" under a disclosure                | immutable by its shas                                    | Session Context's Changes section header ("All changes")                                                        |
+| `turn`                    | needs its own design: no historical file contents are stored per Turn                      | —                                                        | a Turn's Work block                                                                                             |
 
-The tab identity is the source key (`commit:<sha>` today; `range:<base>..<head>`, …). A full-width
+The tab identity is the source key (`commit:<sha>`, `range:<base>..<head>`, …). A full-width
 host (the Changes area) would use the same component. Each new source needs its own Runtime read;
-the commit read serves only attempt commits of the Specification.
+the commit read serves attempt commits and, with `repository.view`, the branch's commits; the range
+read serves only a range of the branch against its integration branch from a common ancestor
+([ADR 0039](../../architecture/decisions/0039-branch-commits-readable-with-repository-view.md)). A
+diff of the start-point dialog's files (start commit → integration head) is not such a range: its
+base is not a common ancestor, so it needs its own read and rule.
 
 ## Deferred decisions
 

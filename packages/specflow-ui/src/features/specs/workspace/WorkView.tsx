@@ -132,8 +132,9 @@ export function WorkView({ specId, data, stale = false }: WorkViewProps) {
   const description = (
     <div
       key="description"
+      data-overview-description=""
       className={cn(
-        'min-w-0 pb-2 empty:hidden [&>*:first-child]:mt-0',
+        'min-w-0 pt-3 pb-2 empty:hidden [&>*:first-child]:mt-0',
         twoColumns && mainColumnItem,
       )}
     >

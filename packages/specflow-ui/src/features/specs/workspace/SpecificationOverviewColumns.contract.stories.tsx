@@ -120,7 +120,12 @@ function assertColumnsStartTogether(canvasElement: HTMLElement, mainSelector: st
   const first = [...secondary(canvasElement).children].find((child) => child.childNodes.length);
   assert(first, 'Secondary has a section.');
   const secondaryTop = first.querySelector('section')!.getBoundingClientRect().top;
-  const mainTop = top(canvasElement, mainSelector);
+  const description = canvasElement.querySelector<HTMLElement>('[data-overview-description]');
+  const descriptionContent = description?.firstElementChild as HTMLElement | null;
+  const mainTop =
+    descriptionContent && descriptionContent.getBoundingClientRect().height > 0
+      ? descriptionContent.getBoundingClientRect().top
+      : top(canvasElement, mainSelector);
   assert(
     Math.abs(secondaryTop - mainTop) <= 1,
     `Both columns start on one line (Main ${mainTop}, Secondary ${secondaryTop}).`,
@@ -198,12 +203,14 @@ export const TwoColumnsAt1040: Story = {
     // Secondary is 320 px wide.
     const width = secondary(canvasElement).getBoundingClientRect().width;
     assert(Math.abs(width - 320) <= 1, `Secondary is 320 px wide (${width}).`);
+    const description = canvasElement.querySelector<HTMLElement>('[data-overview-description]');
+    const mainLeadTop =
+      description && description.getBoundingClientRect().height > 0
+        ? description.getBoundingClientRect().top
+        : attentionBlock.getBoundingClientRect().top;
     assert(
-      Math.abs(
-        secondary(canvasElement).getBoundingClientRect().top -
-          attentionBlock.getBoundingClientRect().top,
-      ) <= 1,
-      'Secondary starts on the line of Requires attention.',
+      Math.abs(secondary(canvasElement).getBoundingClientRect().top - mainLeadTop) <= 1,
+      'Secondary starts on the line of the first Main block.',
     );
   },
 };

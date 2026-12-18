@@ -1,8 +1,8 @@
 /**
- * A committed agent attempt's changes, read for the owner (ADR 0029's Git view of a Specification):
- * the manifest of an attempt commit compared with its first parent, and the unified patches of a
- * batch of its files. Only an attempt commit of the Specification or one of its Tasks is readable
- * (`isAttemptCommitOf`), checked before any repository content is read. Reads only.
+ * A commit's changes, read for the owner (ADR 0029's Git view of a Specification, ADR 0039): the
+ * manifest of a commit compared with its first parent, and the unified patches of a batch of its
+ * files. Which commits are readable depends on the reader's {@link CommitReadAccess} and is checked
+ * before any repository content is read. Reads only.
  */
 import type {
   CommitChanges,
@@ -18,7 +18,7 @@ import { resolveSpecificationForRead } from '../../../specs/discovery';
 import { SPECIFICATION_ROOT } from '../../../specs/repository';
 import { readProjectGitPolicy } from '../../../version-control/worktrees/config';
 import type { AgentAttemptDependencies } from '../../agent/dependencies';
-import { gitFailureCause } from './git';
+import { gitFailureCause, isReachableFromHead } from './git';
 import { readCommitManifest } from './manifest';
 import { readCommitFilePatches } from './patches';
 import { isAttemptCommitOf } from './provenance';
@@ -34,16 +34,28 @@ type Dependencies = Pick<AgentAttemptDependencies, 'workflow' | 'journal'>;
 export type HiddenCommitPaths = (root: string) => Promise<(path: string) => boolean>;
 
 /**
- * The repository root of the Specification and its folder when its attempts ran
- * (`specs/active/<slug>`: an archived Specification has moved since), once `sha` is proven an
- * attempt commit of it. `SPEC_SOURCE_UNAVAILABLE` with Git off or its checkout unavailable,
- * `COMMIT_NOT_FOUND` for any other commit.
+ * Which commits of a Specification its reader may open (ADR 0039). `attempts`: only a commit an
+ * agent attempt of the Specification or of one of its Tasks recorded (`isAttemptCommitOf`).
+ * `branch`: those, and every commit reachable from the HEAD of the Specification's checkout (its
+ * branch's history, commits already in the integration branch included), for a reader who may read
+ * the project's repository. Any other commit reads exactly as an unknown one.
  */
-async function openAttemptCommit(
+export type CommitReadAccess = 'attempts' | 'branch';
+
+/**
+ * The repository root of the Specification and its folder when its attempts ran
+ * (`specs/active/<slug>`: an archived Specification has moved since), once `sha` is proven readable
+ * under `access`: reachable from the checkout's HEAD first with `branch` access (one Git process,
+ * cheaper than the attempts' journals), then an attempt commit of it. `SPEC_SOURCE_UNAVAILABLE`
+ * with Git off or its checkout unavailable, `COMMIT_NOT_FOUND` for any other commit, with one
+ * message whatever the reason, so a reader cannot tell a commit elsewhere from an unknown one.
+ */
+async function openReadableCommit(
   engine: SpecFlowEngine,
   dependencies: Dependencies,
   specId: string,
   sha: string,
+  access: CommitReadAccess,
 ): Promise<{ readonly root: string; readonly directory: string }> {
   const policy = (await readProjectGitPolicy(engine.context)).policy;
   if (!policy.enabled) {
@@ -61,10 +73,14 @@ async function openAttemptCommit(
     );
   }
 
-  if (!(await isAttemptCommitOf(dependencies, specId, sha))) {
+  const readable =
+    (access === 'branch' &&
+      (await readingRepository(() => isReachableFromHead(found.workspaceRoot, sha)))) ||
+    (await isAttemptCommitOf(dependencies, specId, sha));
+  if (!readable) {
     throw new DocumentError(
       'COMMIT_NOT_FOUND',
-      'The commit is not an agent attempt commit of this Specification.',
+      'The commit is not readable through this Specification.',
     );
   }
 
@@ -109,11 +125,11 @@ async function readingRepository<T>(read: () => Promise<T>): Promise<T> {
 }
 
 /**
- * The manifest of the agent attempt commit `sha` of the Specification `specId` (`CommitChanges`).
- * Errors: `DOCUMENT_OPERATION_INVALID` (not a full commit id), `SPEC_NOT_FOUND`,
- * `SPEC_SOURCE_UNAVAILABLE` (`git-version-unsupported` below Git 2.41), `COMMIT_NOT_FOUND` (not an
- * attempt commit of it, or the object is gone). A file `hidden` names on either path is listed
- * `hidden`.
+ * The manifest of the commit `sha` of the Specification `specId` (`CommitChanges`), readable under
+ * `access` (an attempt commit by default). Errors: `DOCUMENT_OPERATION_INVALID` (not a full commit
+ * id), `SPEC_NOT_FOUND`, `SPEC_SOURCE_UNAVAILABLE` (`git-version-unsupported` below Git 2.41),
+ * `COMMIT_NOT_FOUND` (not readable under `access`, or the object is gone). A file `hidden` names on
+ * either path is listed `hidden`.
  */
 export async function readCommitChanges(
   engine: SpecFlowEngine,
@@ -121,9 +137,10 @@ export async function readCommitChanges(
   specId: string,
   sha: string,
   hidden: HiddenCommitPaths,
+  access: CommitReadAccess = 'attempts',
 ): Promise<CommitChanges> {
   assertCommitSha(sha);
-  const { root, directory } = await openAttemptCommit(engine, dependencies, specId, sha);
+  const { root, directory } = await openReadableCommit(engine, dependencies, specId, sha, access);
 
   return readingRepository(async () => {
     await assertCommitReadSupported(root);
@@ -133,11 +150,12 @@ export async function readCommitChanges(
 }
 
 /**
- * The patches of a batch of files of the agent attempt commit `sha` of the Specification `specId`
- * (`CommitPatches`). The errors of {@link readCommitChanges}; `DOCUMENT_OPERATION_INVALID` also for
- * a request outside its rules (1 to 15 unique files, `full` with exactly one, the manifest's
- * `readKey`), and `COMMIT_READ_STALE` when the repository's read key has changed since. A hidden
- * file is answered `missing`, as an unknown one is.
+ * The patches of a batch of files of the commit `sha` of the Specification `specId`
+ * (`CommitPatches`), readable under `access` as {@link readCommitChanges}. The errors of
+ * {@link readCommitChanges}; `DOCUMENT_OPERATION_INVALID` also for a request outside its rules (1
+ * to 15 unique files, `full` with exactly one, the manifest's `readKey`), and `COMMIT_READ_STALE`
+ * when the repository's read key has changed since. A hidden file is answered `missing`, as an
+ * unknown one is.
  */
 export async function readCommitPatches(
   engine: SpecFlowEngine,
@@ -146,10 +164,11 @@ export async function readCommitPatches(
   sha: string,
   request: CommitPatchesRequest,
   hidden: HiddenCommitPaths,
+  access: CommitReadAccess = 'attempts',
 ): Promise<CommitPatches> {
   assertCommitSha(sha);
   assertPatchesRequest(request);
-  const { root } = await openAttemptCommit(engine, dependencies, specId, sha);
+  const { root } = await openReadableCommit(engine, dependencies, specId, sha, access);
 
   return readingRepository(async () => {
     await assertCommitReadSupported(root);

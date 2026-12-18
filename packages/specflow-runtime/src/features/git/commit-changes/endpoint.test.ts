@@ -1,16 +1,31 @@
-// The attempt commit changes routes over a fake source (no Git): View at the Specification scope,
-// the boundary validation, the document refusals and the shapes. The Engine read behind them:
-// specflow-engine test/git/commit-changes.test.ts.
-import type { CommitChanges, CommitPatches } from '@nevo/specflow-contracts/documents';
-import { DocumentError, type SpecFlowEngine } from '@nevo/specflow-engine';
+// The commit changes routes over a fake source (no Git): View at the Specification scope, the
+// caller's read access (repository.view at the project scope only), the boundary validation, the
+// document refusals and the shapes. The Engine reads behind them: specflow-engine
+// test/git/commit-changes.test.ts and test/workflow/commit-read-access.git.test.ts.
+import { createAuthorization } from '@nevo/authorization';
+import {
+  RepositoryCapabilities,
+  type CommitChanges,
+  type CommitPatches,
+} from '@nevo/specflow-contracts/documents';
+import { SessionCapabilities } from '@nevo/specflow-contracts/sessions';
+import { SettingsCapabilities } from '@nevo/specflow-contracts/settings';
+import { ProjectGitCapabilities, SpecCapabilities } from '@nevo/specflow-contracts/specs';
+import { DocsCapabilities } from '@nevo/specflow-contracts/docs';
+import { WorkspaceCapabilities } from '@nevo/specflow-contracts/workspaces';
+import { DocumentError, type CommitReadAccess, type SpecFlowEngine } from '@nevo/specflow-engine';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { RUNTIME_FASTIFY_OPTIONS } from '../../../server/app';
+import { specFlowRoleCapabilities } from '../../../server/roles';
 import { registerRuntimeErrorHandler } from '../../../server/error-handler';
 import { registerSharedContracts } from '../../../server/shared-contracts';
 import { AuthorizationForbiddenError } from '../../auth/authorization/errors';
-import type { RequestAuthorization } from '../../auth/authorization/request-authorization';
+import {
+  createRequestAuthorization,
+  type RequestAuthorization,
+} from '../../auth/authorization/request-authorization';
 import { createGitFeature } from '../feature';
 import { createEngineCheckoutGitSource, type CheckoutGitSource } from '../source';
 
@@ -77,9 +92,13 @@ function fakeSource(overrides: Partial<CommitSource> = {}) {
   return source;
 }
 
-/** Records every capability check; `refuse` makes each one forbidden. */
-function listen(source: CheckoutGitSource | undefined, refuse = false) {
+/**
+ * Records every required capability check (`refuse` makes each one forbidden) and every advisory
+ * `can` (the read access), which `repository` answers.
+ */
+function listen(source: CheckoutGitSource | undefined, refuse = false, repository = false) {
   const checks: { capability: string; scope: unknown }[] = [];
+  const asked: { capability: string; scope: unknown }[] = [];
   const app = Fastify({ ajv: RUNTIME_FASTIFY_OPTIONS.ajv });
   registerSharedContracts(app);
   registerRuntimeErrorHandler(app);
@@ -93,6 +112,11 @@ function listen(source: CheckoutGitSource | undefined, refuse = false) {
             throw new AuthorizationForbiddenError();
           }
         },
+        can: (check: { capability: string; scope: unknown }) => {
+          asked.push({ capability: check.capability, scope: check.scope });
+
+          return repository;
+        },
       }) as unknown as RequestAuthorization,
   });
   void createGitFeature({ ...(source ? { source } : {}), projectId: () => PROJECT }).register?.(
@@ -100,7 +124,7 @@ function listen(source: CheckoutGitSource | undefined, refuse = false) {
   );
   apps.push(app);
 
-  return { app, checks };
+  return { app, checks, asked };
 }
 
 const apps: FastifyInstance[] = [];
@@ -117,7 +141,7 @@ describe('attempt commit changes routes', () => {
     expect(manifest.statusCode, manifest.body).toBe(200);
     expect(manifest.json()).toEqual(changes);
     expect(manifest.headers['cache-control']).toBe('no-store');
-    expect(source.commitChanges).toHaveBeenCalledWith(SPEC, SHA);
+    expect(source.commitChanges).toHaveBeenCalledWith(SPEC, SHA, 'attempts');
 
     const request = {
       readKey: KEY,
@@ -126,7 +150,7 @@ describe('attempt commit changes routes', () => {
     const batch = await app.inject({ method: 'POST', url: patchesUrl(), payload: request });
     expect(batch.statusCode, batch.body).toBe(200);
     expect(batch.json()).toEqual(patches);
-    expect(source.commitPatches).toHaveBeenCalledWith(SPEC, SHA, request);
+    expect(source.commitPatches).toHaveBeenCalledWith(SPEC, SHA, request, 'attempts');
 
     const full = await app.inject({
       method: 'POST',
@@ -134,16 +158,38 @@ describe('attempt commit changes routes', () => {
       payload: { readKey: KEY, files: [{ path: 'big.txt' }], full: true },
     });
     expect(full.statusCode, full.body).toBe(200);
-    expect(source.commitPatches).toHaveBeenLastCalledWith(SPEC, SHA, {
-      readKey: KEY,
-      files: [{ path: 'big.txt' }],
-      full: true,
-    });
+    expect(source.commitPatches).toHaveBeenLastCalledWith(
+      SPEC,
+      SHA,
+      { readKey: KEY, files: [{ path: 'big.txt' }], full: true },
+      'attempts',
+    );
 
     expect(checks).toEqual(
       Array.from({ length: 3 }, () => ({
         capability: 'spec.view',
         scope: { projectId: PROJECT, specId: SPEC },
+      })),
+    );
+  });
+
+  it('read with branch access only for repository.view, asked at the project scope alone', async () => {
+    const source = fakeSource();
+    const { app, checks, asked } = listen(source, false, true);
+
+    const manifest = await app.inject(changesUrl());
+    const request = { readKey: KEY, files: [{ path: 'src/Program.cs' }] };
+    const batch = await app.inject({ method: 'POST', url: patchesUrl(), payload: request });
+
+    expect([manifest.statusCode, batch.statusCode]).toEqual([200, 200]);
+    expect(source.commitChanges).toHaveBeenCalledWith(SPEC, SHA, 'branch');
+    expect(source.commitPatches).toHaveBeenCalledWith(SPEC, SHA, request, 'branch');
+    // spec.view still guards both routes; repository.view is never asked at a Specification scope.
+    expect(checks.map((check) => check.capability)).toEqual(['spec.view', 'spec.view']);
+    expect(asked).toEqual(
+      Array.from({ length: 2 }, () => ({
+        capability: 'repository.view',
+        scope: { projectId: PROJECT },
       })),
     );
   });
@@ -322,5 +368,166 @@ describe('attempt commit changes routes', () => {
     expect(batch.statusCode).toBe(413);
     expect(batch.json()).toMatchObject({ code: 'DOCUMENT_TOO_LARGE' });
     expect(source.commitPatches).toHaveBeenCalledTimes(1);
+  });
+});
+
+type Grant =
+  | 'viewer-project'
+  | 'developer-spec'
+  | 'developer-project-spec'
+  | 'developer-project'
+  | 'developer-global'
+  | 'admin-project'
+  | 'repository-only';
+
+const ATTEMPT = '1'.repeat(40);
+/** A commit of the Specification's branch that no attempt of it recorded. */
+const BRANCH = '2'.repeat(40);
+/** A commit on another branch only: not reachable from the Specification's HEAD. */
+const ELSEWHERE = '3'.repeat(40);
+const UNKNOWN = '4'.repeat(40);
+
+/**
+ * The Engine's rule as the routes rely on it (the rule itself on real Git: specflow-engine
+ * test/workflow/commit-read-access.git.test.ts): an attempt commit under any access, a commit
+ * reachable from the branch only under `branch`, anything else the one `COMMIT_NOT_FOUND`.
+ */
+function ruleSource() {
+  const readable = (sha: string, access: CommitReadAccess) =>
+    sha === ATTEMPT || (access === 'branch' && sha === BRANCH);
+  const refuse = () =>
+    Promise.reject(
+      new DocumentError(
+        'COMMIT_NOT_FOUND',
+        'The commit is not readable through this Specification.',
+      ),
+    );
+
+  return fakeSource({
+    commitChanges: vi.fn<CommitSource['commitChanges']>((_specId, sha, access) =>
+      readable(sha, access) ? Promise.resolve({ ...changes, sha }) : refuse(),
+    ),
+    commitPatches: vi.fn<CommitSource['commitPatches']>((_specId, sha, _request, access) =>
+      readable(sha, access) ? Promise.resolve({ ...patches, sha }) : refuse(),
+    ),
+  });
+}
+
+/** The Runtime's real authorization with the built-in roles, one subject per grant. */
+function listenAs(grant: Grant) {
+  const subject = { kind: 'user' as const, id: grant };
+  const assignment: { readonly role: string; readonly scope: Readonly<Record<string, string>> } = {
+    'viewer-project': { role: 'viewer', scope: { projectId: PROJECT } },
+    'developer-spec': { role: 'developer', scope: { specId: SPEC } },
+    'developer-project-spec': { role: 'developer', scope: { projectId: PROJECT, specId: SPEC } },
+    'developer-project': { role: 'developer', scope: { projectId: PROJECT } },
+    'developer-global': { role: 'developer', scope: {} },
+    'admin-project': { role: 'admin', scope: { projectId: PROJECT } },
+    'repository-only': { role: 'repository', scope: { projectId: PROJECT } },
+  }[grant];
+  const authorization = createAuthorization({
+    resources: [
+      SpecCapabilities,
+      SessionCapabilities,
+      DocsCapabilities,
+      WorkspaceCapabilities,
+      SettingsCapabilities,
+      ProjectGitCapabilities,
+      RepositoryCapabilities,
+    ],
+    roles: {
+      ...specFlowRoleCapabilities(),
+      // Not a built-in role: repository.view alone, to show it opens no route by itself.
+      repository: [RepositoryCapabilities.capabilities.View],
+    },
+    assignments: [{ subject, ...assignment }],
+  });
+  const source = ruleSource();
+  const app = Fastify({ ajv: RUNTIME_FASTIFY_OPTIONS.ajv });
+  registerSharedContracts(app);
+  registerRuntimeErrorHandler(app);
+  app.decorateRequest('authz', {
+    getter: () => createRequestAuthorization({ mode: 'subject', subject }, authorization),
+  });
+  void createGitFeature({ source, projectId: () => PROJECT }).register?.(app);
+  apps.push(app);
+
+  const read = async (sha: string) => {
+    const manifest = await app.inject(changesUrl(sha));
+    const batch = await app.inject({
+      method: 'POST',
+      url: patchesUrl(sha),
+      payload: { readKey: KEY, files: [{ path: 'src/Program.cs' }] },
+    });
+
+    return { manifest, batch };
+  };
+
+  return { read, source };
+}
+
+describe('which commits a caller reads (#428, ADR 0039)', () => {
+  it('a viewer reads the attempt commits only: a branch commit reads as an unknown sha', async () => {
+    const { read, source } = listenAs('viewer-project');
+
+    const attempt = await read(ATTEMPT);
+    expect([attempt.manifest.statusCode, attempt.batch.statusCode]).toEqual([200, 200]);
+
+    const branch = await read(BRANCH);
+    const unknown = await read(UNKNOWN);
+    expect([branch.manifest.statusCode, branch.batch.statusCode]).toEqual([404, 404]);
+    expect(branch.manifest.json()).toMatchObject({ code: 'COMMIT_NOT_FOUND' });
+    expect(branch.manifest.body).toBe(unknown.manifest.body);
+    expect(branch.batch.body).toBe(unknown.batch.body);
+    expect(source.commitChanges).toHaveBeenCalledWith(SPEC, BRANCH, 'attempts');
+  });
+
+  it.each(['developer-spec', 'developer-project-spec'] as const)(
+    'a Specification-scoped repository.view (%s) does not count: a branch commit is 404',
+    async (grant) => {
+      const { read, source } = listenAs(grant);
+
+      const attempt = await read(ATTEMPT);
+      expect([attempt.manifest.statusCode, attempt.batch.statusCode]).toEqual([200, 200]);
+      const branch = await read(BRANCH);
+      expect([branch.manifest.statusCode, branch.batch.statusCode]).toEqual([404, 404]);
+      expect(branch.manifest.body).toBe((await read(UNKNOWN)).manifest.body);
+      expect(source.commitPatches).toHaveBeenCalledWith(
+        SPEC,
+        BRANCH,
+        expect.anything(),
+        'attempts',
+      );
+    },
+  );
+
+  it.each(['developer-project', 'developer-global', 'admin-project'] as const)(
+    'a project-wide repository.view (%s) reads the branch commits; a commit elsewhere is 404 as an unknown one',
+    async (grant) => {
+      const { read, source } = listenAs(grant);
+
+      for (const sha of [ATTEMPT, BRANCH]) {
+        const commit = await read(sha);
+        expect([commit.manifest.statusCode, commit.batch.statusCode], sha).toEqual([200, 200]);
+        expect(commit.manifest.json<CommitChanges>().sha).toBe(sha);
+      }
+
+      const elsewhere = await read(ELSEWHERE);
+      const unknown = await read(UNKNOWN);
+      expect([elsewhere.manifest.statusCode, elsewhere.batch.statusCode]).toEqual([404, 404]);
+      expect(elsewhere.manifest.body).toBe(unknown.manifest.body);
+      expect(elsewhere.batch.body).toBe(unknown.batch.body);
+      expect(source.commitChanges).toHaveBeenCalledWith(SPEC, BRANCH, 'branch');
+      expect(source.commitPatches).toHaveBeenCalledWith(SPEC, BRANCH, expect.anything(), 'branch');
+    },
+  );
+
+  it('repository.view alone opens neither route: spec.view still guards them', async () => {
+    const { read, source } = listenAs('repository-only');
+
+    const branch = await read(BRANCH);
+    expect([branch.manifest.statusCode, branch.batch.statusCode]).toEqual([403, 403]);
+    expect(source.commitChanges).not.toHaveBeenCalled();
+    expect(source.commitPatches).not.toHaveBeenCalled();
   });
 });

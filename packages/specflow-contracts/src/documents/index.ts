@@ -16,6 +16,7 @@ export * from './tree';
 export * from './uncommitted';
 export * from './checkout-git';
 export * from './commit-changes';
+export * from './repository-capabilities';
 export * from './vocabulary';
 export * from './workflow-definition-files';
 export * from './agent-permission-rules';

@@ -21,7 +21,7 @@ import { SessionLink } from '../../../sessions';
 import { AttemptCommitNote, commitReason, type AttemptCommitView } from './AttemptCommitNote';
 import { AttemptChanges, CommittedRow } from './AttemptChanges';
 import { historyItemChanges, type OpenCommitChanges } from '../changes/commitChanges';
-import { useChangesViewerOffered } from '../changes/ViewChangesAction';
+import { useChangesViewerOffered } from '../../../git';
 import { SessionProviderIcon } from '../../../sessions';
 import { committedFacts } from './useAttemptCommit';
 import { useAgentAttemptCommands } from './useAgentAttemptCommands';

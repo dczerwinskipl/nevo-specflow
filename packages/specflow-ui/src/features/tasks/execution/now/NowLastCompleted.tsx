@@ -9,7 +9,7 @@ import { useAgentTitles } from '../agent/modelTitles';
 import { useOpenSession } from '../agent/useOpenSession';
 import { isFailResult, personLabel, transitionLabel } from '../presentation';
 import { useViewer } from '../useViewer';
-import { ViewChangesAction, useChangesViewerOffered } from '../changes/ViewChangesAction';
+import { ViewChangesAction, useChangesViewerOffered } from '../../../git';
 import type { CommitChangesTarget, OpenCommitChanges } from '../changes/commitChanges';
 import { NowFacts, NowRow, nowToneText } from './NowRows';
 

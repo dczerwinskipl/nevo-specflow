@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
-import { useRuntimeMode } from '../../../../app/useRuntimeMode';
-import { TextAction } from '../../../../shared/actions';
+import { useRuntimeMode } from '../../../app/useRuntimeMode';
+import { TextAction } from '../../../shared/actions';
 
 /**
  * Whether this Runtime offers the Changes viewer: only the project Runtime reads a checkout's
@@ -11,8 +11,8 @@ export function useChangesViewerOffered(): boolean {
 }
 
 /**
- * "View changes ›" of a committed attempt (changes-viewer.md, "Where the viewer opens"): the same text action in every
- * host. Rendered only in the project Runtime; the caller renders it only for a commit with a sha.
+ * "View changes ›" of a committed attempt or a branch commit (changes-viewer.md, "Where the viewer
+ * opens"): the same text action in every host. Rendered only in the project Runtime; the caller renders it only for a commit with a sha.
  * `focusKey` lets Back return focus to it after its screen was replaced or remounted.
  */
 export function ViewChangesAction({

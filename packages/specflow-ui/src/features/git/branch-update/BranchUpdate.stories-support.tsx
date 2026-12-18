@@ -707,6 +707,7 @@ export function fakeBranchUpdateApi(
         total: all.length,
         commits: [...page],
         ...(next ? { nextCursor: next } : {}),
+        canViewChanges: input.range === 'branch',
       });
     },
   };
@@ -864,7 +865,7 @@ export function RepositoryScreenFixture({
       />
       {historyOpen ? (
         <div className="max-w-content-standard border-t border-divider-section">
-          <CommitHistoryPanel specId={SPEC_ID} />
+          <CommitHistoryPanel specId={SPEC_ID} onViewChanges={() => undefined} />
         </div>
       ) : null}
     </div>

@@ -213,7 +213,10 @@ export function ChangesToolbar({
   const filesWidth = useElementWidth(filesElement);
   const tailWidth = useElementWidth(tailElement);
   const actionsWidth = useElementWidth(measuredActions);
-  const title = t('git.changes.attemptTitle', { step: identity.step, attempt: identity.attempt });
+  const title =
+    identity.kind === 'attempt'
+      ? t('git.changes.attemptTitle', { step: identity.step, attempt: identity.attempt })
+      : identity.title;
   // The diff actions stay in the row while the title keeps its least width beside everything else.
   const actionsInline =
     width <= 0 ||
@@ -288,7 +291,7 @@ export function ChangesToolbar({
               {shortSha(sha)}
             </span>
           ) : null}
-          {identity.workInProgress ? (
+          {identity.kind === 'attempt' && identity.workInProgress ? (
             <span
               className="inline-flex shrink-0 text-status-attention"
               title={t('git.changes.workInProgress')}

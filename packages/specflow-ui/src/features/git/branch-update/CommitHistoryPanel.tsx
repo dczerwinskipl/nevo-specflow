@@ -10,6 +10,7 @@ import {
   type SecondaryData,
   type SecondaryScreenProps,
   useSecondaryNavigation,
+  useSecondaryStack,
   useWorkspaceCapabilities,
   type WorkspaceHeaderAction,
 } from '@nevo/ui';
@@ -18,7 +19,8 @@ import { translateNow } from '../../../i18n/message';
 import { productIcons } from '../../../shared/product-icons';
 import { useHistoryPanel } from '../../../shared/history-panel/useHistoryPanel';
 import { useSpecificationWorkspace } from '../../specs/read-model';
-import { useCommitHistorySection } from './CommitHistory';
+import { changesStack } from '../changes/changesStack';
+import { useCommitHistorySection, type OpenBranchCommitChanges } from './CommitHistory';
 import { useBranchCommits } from './queries';
 
 /**
@@ -43,7 +45,7 @@ function useCommitHistoryPanelChoiceOf(): CommitHistoryLinks['panelChoice'] {
 }
 
 /** The history read for a Specification, with its Tasks and Sessions named from the workspace. */
-function useCommitHistory(specId: string) {
+function useCommitHistory(specId: string, onViewChanges: OpenBranchCommitChanges) {
   const data = useSpecificationWorkspace(specId).data;
   const links = useContext(CommitHistoryLinksContext);
 
@@ -53,6 +55,7 @@ function useCommitHistory(specId: string) {
       data?.taskGroups.flatMap((group) => group.tasks).find((task) => task.id === taskId)?.title,
     sessionTitle: (sessionId) => data?.sessions.find((session) => session.id === sessionId)?.title,
     onOpenTask: (taskSpecId, taskId) => links?.onOpenTask(taskSpecId, taskId),
+    onViewChanges,
   });
 }
 
@@ -66,11 +69,18 @@ function useCommitHistoryTitle(specId: string): string {
 
 /**
  * The branch's commit history as the Repository's history panel shows it, the same on the split
- * Secondary and on the stacked screen: what the list is, then the commits.
+ * Secondary and on the stacked screen: what the list is, then the commits. `onViewChanges`: how its
+ * host opens a commit's changes, as the Activity history's.
  */
-export function CommitHistoryPanel({ specId }: { readonly specId: string }) {
+export function CommitHistoryPanel({
+  specId,
+  onViewChanges,
+}: {
+  readonly specId: string;
+  readonly onViewChanges: OpenBranchCommitChanges;
+}) {
   const { t } = useTranslation();
-  const history = useCommitHistory(specId);
+  const history = useCommitHistory(specId, onViewChanges);
 
   return (
     <aside
@@ -115,10 +125,16 @@ function CommitHistoryHeader({
 function CommitHistoryScreen({
   data,
 }: SecondaryScreenProps<{ readonly specId: string }, CommitHistoryPages['history']>) {
+  const stack = useSecondaryStack<CommitHistoryPages>();
+
   return (
     <AppContent className="w-content-standard max-w-full">
       <AppWorkspaceBody padding="none" scroll="area">
-        <CommitHistoryPanel specId={data.specId} />
+        {/* A commit's changes are pushed, opened wide: Back returns to the history. */}
+        <CommitHistoryPanel
+          specId={data.specId}
+          onViewChanges={(target) => void stack.navTo(changesStack, target)}
+        />
       </AppWorkspaceBody>
     </AppContent>
   );
@@ -190,7 +206,11 @@ export function useCommitHistoryPanel(specId: string): {
       >
         <AppContent>
           <AppWorkspaceBody padding="none" scroll="area">
-            <CommitHistoryPanel specId={specId} />
+            {/* Over the history, as the Activity history's: Back or Close returns to it. */}
+            <CommitHistoryPanel
+              specId={specId}
+              onViewChanges={(target) => void secondaryNavigation.open(changesStack, target)}
+            />
           </AppWorkspaceBody>
         </AppContent>
       </AppWorkspace.Secondary>

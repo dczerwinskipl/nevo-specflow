@@ -643,6 +643,12 @@ export const BranchCommitPageSchema = Type.Object(
     total: Type.Integer({ minimum: 0 }),
     commits: Type.Array(BranchCommitSchema),
     nextCursor: Type.Optional(Type.String()),
+    /**
+     * Whether the caller may open the changes of every listed commit: `range=branch` and
+     * `repository.view` at the project. Its own attempt commits stay readable under `spec.view`
+     * where the workflow histories open them.
+     */
+    canViewChanges: Type.Boolean(),
   },
   closed,
 );

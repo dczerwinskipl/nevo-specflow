@@ -7,6 +7,7 @@ import {
   Spinner,
   Timeline,
   Typography,
+  cn,
   type TimelineTone,
 } from '@nevo/ui';
 import { GitMerge, User, type LucideIcon } from 'lucide-react';
@@ -16,10 +17,17 @@ import { agentDisplayName } from '../../../shared/agents/agentDisplayName';
 import { productIcons } from '../../../shared/product-icons';
 import { SessionLink, SessionProviderIcon, useAgentCatalogue } from '../../sessions';
 import { historyDay } from '../../../shared/operations/panel/historyDay';
+import type { ChangesStackParams } from '../changes/changesStack';
+import { ViewChangesAction } from '../changes/ViewChangesAction';
 import { branchUpdateRefusal, type BranchCommit } from './api';
 import { branchUpdateKeys, useBranchCommits } from './queries';
 
 type CommitKind = 'agent' | 'owner' | 'record' | 'update';
+
+/** What a commit entry opens the Changes viewer with: the commit and its subject (and Task). */
+export type OpenBranchCommitChanges = (
+  target: Pick<ChangesStackParams, 'source' | 'identity'>,
+) => void;
 
 const COMMIT_MARK: Record<CommitKind, { readonly icon: LucideIcon; readonly tone: TimelineTone }> =
   {
@@ -81,7 +89,8 @@ function AgentLine({
  * The branch's own commits (`main..HEAD`), newest first, grouped by day like the workflow history:
  * the time of day, the Git author and the short SHA on each entry; an agent attempt's Task and agent
  * as its trailers record them; an update merge's resolver agents. Read-only; Show more reads the
- * next page.
+ * next page. View changes at the end of an entry's commit line, only where the Runtime says the
+ * caller may read every listed commit (`canViewChanges`) and the host opens the viewer.
  */
 export function CommitHistoryList({
   specId,
@@ -94,6 +103,8 @@ export function CommitHistoryList({
   taskTitle,
   sessionTitle = () => undefined,
   onOpenTask,
+  canViewChanges = false,
+  onViewChanges,
   now = new Date(),
 }: {
   readonly specId: string;
@@ -108,6 +119,10 @@ export function CommitHistoryList({
   /** A resolver Session's title, while the Specification lists it. */
   readonly sessionTitle?: (sessionId: string) => string | undefined;
   readonly onOpenTask: (specId: string, taskId: string) => void;
+  /** The page's `canViewChanges`: the caller may open the changes of every listed commit. */
+  readonly canViewChanges?: boolean;
+  /** Opens a commit's changes; absent: no entry offers View changes. */
+  readonly onViewChanges?: OpenBranchCommitChanges | undefined;
   readonly now?: Date;
 }) {
   const { t, i18n } = useTranslation();
@@ -144,6 +159,22 @@ export function CommitHistoryList({
               const record = commit.specflow;
               const task = record?.task;
               const resolvers = kind === 'update' ? (record?.resolvers ?? []) : [];
+              const taskName = task
+                ? (taskTitle(task.taskId) ?? task.taskId.slice(0, 8))
+                : undefined;
+              // The viewer names a branch commit by its subject, and by its Task when it has one.
+              const viewChanges =
+                canViewChanges && onViewChanges
+                  ? () =>
+                      onViewChanges({
+                        source: { kind: 'commit', specId, sha: commit.sha },
+                        identity: {
+                          kind: 'commit',
+                          title: commit.subject,
+                          ...(taskName !== undefined ? { subject: taskName } : {}),
+                        },
+                      })
+                  : undefined;
 
               return (
                 <Timeline.Item key={commit.sha}>
@@ -160,9 +191,27 @@ export function CommitHistoryList({
                     }
                   >
                     <div className="grid min-w-0 gap-1" data-branch-commit={kind}>
-                      <Typography as="p" variant="body-sm" className="text-content-muted">
-                        {time.format(new Date(commit.authoredAt))} · {commit.author.name} ·{' '}
-                        <span className="font-mono">{commit.shortSha}</span>
+                      <Typography
+                        as="p"
+                        variant="body-sm"
+                        className={cn(
+                          'text-content-muted',
+                          viewChanges && 'flex flex-wrap items-center gap-2',
+                        )}
+                      >
+                        <span>
+                          {time.format(new Date(commit.authoredAt))} · {commit.author.name} ·{' '}
+                          <span className="font-mono">{commit.shortSha}</span>
+                        </span>
+                        {/* At the end of the commit line, as an attempt's in the workflow history. */}
+                        {viewChanges ? (
+                          <ViewChangesAction
+                            sha={commit.sha}
+                            onOpen={viewChanges}
+                            className="ml-auto shrink-0"
+                            actionClassName="min-h-6"
+                          />
+                        ) : null}
                       </Typography>
                       {kind === 'update' ? (
                         <Typography
@@ -214,9 +263,7 @@ export function CommitHistoryList({
                           <TextAction
                             onClick={() => onOpenTask(task.specId ?? specId, task.taskId)}
                           >
-                            {t('git.history.task', {
-                              task: taskTitle(task.taskId) ?? task.taskId.slice(0, 8),
-                            })}
+                            {t('git.history.task', { task: taskName })}
                           </TextAction>
                         </p>
                       ) : null}
@@ -256,11 +303,14 @@ export function useCommitHistorySection({
   taskTitle,
   sessionTitle,
   onOpenTask,
+  onViewChanges,
 }: {
   readonly specId: string;
   readonly taskTitle: (taskId: string) => string | undefined;
   readonly sessionTitle?: (sessionId: string) => string | undefined;
   readonly onOpenTask: (specId: string, taskId: string) => void;
+  /** Opens a commit's changes where the screen hosts the viewer. */
+  readonly onViewChanges?: OpenBranchCommitChanges | undefined;
 }):
   | { readonly title: string; readonly description?: string; readonly content: ReactNode }
   | undefined {
@@ -323,6 +373,8 @@ export function useCommitHistorySection({
         taskTitle={taskTitle}
         {...(sessionTitle ? { sessionTitle } : {})}
         onOpenTask={onOpenTask}
+        canViewChanges={first.canViewChanges}
+        onViewChanges={onViewChanges}
       />
     ),
   };

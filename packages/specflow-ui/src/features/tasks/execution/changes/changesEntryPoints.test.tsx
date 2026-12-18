@@ -132,13 +132,13 @@ describe('commitChangesOf', () => {
       }),
     ).toEqual({
       source: { kind: 'commit', specId: 'spec-1', sha: SHA },
-      identity: { step: 'Implementation', attempt: 2, workInProgress: true },
+      identity: { kind: 'attempt', step: 'Implementation', attempt: 2, workInProgress: true },
     });
     // Only SpecFlow's records were committed: not the agent's work in progress.
     expect(
       commitChangesOf({ ...base, commit: { state: 'committed', sha: SHA, suspended: {} } })
-        ?.identity.workInProgress,
-    ).toBeUndefined();
+        ?.identity,
+    ).not.toHaveProperty('workInProgress');
   });
 });
 
@@ -162,6 +162,7 @@ describe('recentResultChanges', () => {
     expect(recentResultChanges('spec-1', taskResult({ sha: SHA, workInProgress: true }))).toEqual({
       source: { kind: 'commit', specId: 'spec-1', sha: SHA },
       identity: {
+        kind: 'attempt',
         step: 'Implementation',
         attempt: 2,
         workInProgress: true,
@@ -174,7 +175,7 @@ describe('recentResultChanges', () => {
         ...taskResult({ sha: SHA }),
         subject: { kind: 'specification' },
       })?.identity,
-    ).toEqual({ step: 'Implementation', attempt: 2 });
+    ).toEqual({ kind: 'attempt', step: 'Implementation', attempt: 2 });
   });
 });
 
@@ -197,7 +198,7 @@ describe("Last completed in the Specification's Now", () => {
     fireEvent.click(await screen.findByRole('button', { name: 'View changes' }));
     expect(onViewChanges).toHaveBeenCalledWith({
       source: { kind: 'commit', specId: 'spec-1', sha: SHA },
-      identity: { step: 'Implementation', attempt: 2, subject: 'Sign-in API' },
+      identity: { kind: 'attempt', step: 'Implementation', attempt: 2, subject: 'Sign-in API' },
     });
     expect(onHistory).not.toHaveBeenCalled();
   });
@@ -273,7 +274,7 @@ describe('Session Context Changes', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Implementation · attempt 2/ }));
     expect(open).toHaveBeenCalledWith(changesStack, {
       source: { kind: 'commit', specId: 'spec-1', sha: SHA },
-      identity: { step: 'Implementation', attempt: 2 },
+      identity: { kind: 'attempt', step: 'Implementation', attempt: 2 },
     });
   });
 });
@@ -281,7 +282,7 @@ describe('Session Context Changes', () => {
 let navigation: ReturnType<typeof useSecondaryNavigation> | undefined;
 const target = {
   source: { kind: 'commit' as const, specId: 'spec-1', sha: PROGRAM_SHA },
-  identity: { step: 'Implementation', attempt: 2 },
+  identity: { kind: 'attempt' as const, step: 'Implementation', attempt: 2 },
 };
 
 /** Keeps the workspace's navigation for the test to open the commit's tab with. */

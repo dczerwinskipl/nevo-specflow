@@ -35,6 +35,7 @@ import {
   ContinueReadinessSchema,
   SpecCapabilities,
 } from '@nevo/specflow-contracts/specs';
+import { RepositoryCapabilities } from '@nevo/specflow-contracts/documents';
 import { SessionCapabilities } from '@nevo/specflow-contracts/sessions';
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import type { FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastify';
@@ -473,7 +474,7 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
         tags,
         summary: "List the commits of a Specification's branch",
         description:
-          "`range=branch`: the branch's own commits since it left its integration branch; `range=incoming`: what an update would bring in. Newest first, paged with `cursor`; each Engine commit carries its SpecFlow record (kind, attempt, Task, agent, resolver Sessions)." +
+          "`range=branch`: the branch's own commits since it left its integration branch; `range=incoming`: what an update would bring in. Newest first, paged with `cursor`; each Engine commit carries its SpecFlow record (kind, attempt, Task, agent, resolver Sessions). `canViewChanges`: the caller may open the changes of every listed commit, true only for `range=branch` with `repository.view` at the project scope `{projectId}` (a Specification- or Session-scoped grant does not count)." +
           REFUSALS,
         params: BranchUpdateSpecParamsSchema,
         querystring: BranchCommitsQuerySchema,
@@ -481,14 +482,27 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
       },
     },
     (request, reply) =>
-      answer(reply, (current) =>
-        readBranchCommits(current, {
+      answer(reply, async (current) => {
+        const page = await readBranchCommits(current, {
           specId: request.params.specId,
           range: request.query.range,
           ...(request.query.limit !== undefined ? { limit: Number(request.query.limit) } : {}),
           ...(request.query.cursor !== undefined ? { cursor: request.query.cursor } : {}),
-        }),
-      ),
+        });
+        const project = projectId();
+        // The branch's own commits are reachable from its HEAD: the changes reads open each of them
+        // for a project-wide `repository.view` (ADR 0039); incoming commits are not on the branch.
+        const canViewChanges =
+          page.range === 'branch' &&
+          project !== undefined &&
+          request.authz.can({
+            resource: RepositoryCapabilities,
+            capability: RepositoryCapabilities.capabilities.View,
+            scope: { projectId: project },
+          });
+
+        return { ...page, canViewChanges };
+      }),
   );
 
   done();

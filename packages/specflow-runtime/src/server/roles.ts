@@ -2,6 +2,7 @@ import type { CapabilityId } from '@nevo/authorization';
 
 import type { SpecFlowRoleId } from '../features/auth';
 import { DocsCapabilities } from '../features/docs';
+import { RepositoryCapabilities } from '../features/git';
 import { SessionCapabilities } from '../features/sessions';
 import { SettingsCapabilities } from '../features/settings';
 import { SpecCapabilities, ProjectGitCapabilities } from '../features/specs';
@@ -10,7 +11,8 @@ import { WorkspaceCapabilities } from '../features/workspaces';
 /**
  * The built-in product role policy. Capabilities stay granular: none implies another, so a role is
  * only the set it lists. `spec.start-session` associates a new Session with a Specification and
- * implies no Session capability.
+ * implies no Session capability. `repository.view` (any commit of a Specification's branch, ADR
+ * 0039) is the developer's and the admin's, never the viewer's.
  */
 export function specFlowRoleCapabilities(): Readonly<
   Record<SpecFlowRoleId, readonly CapabilityId[]>
@@ -34,6 +36,7 @@ export function specFlowRoleCapabilities(): Readonly<
     SessionCapabilities.capabilities.Manage,
     SessionCapabilities.capabilities.Delete,
     SessionCapabilities.capabilities.ExecuteWrite,
+    RepositoryCapabilities.capabilities.View,
   ] as const;
 
   return {

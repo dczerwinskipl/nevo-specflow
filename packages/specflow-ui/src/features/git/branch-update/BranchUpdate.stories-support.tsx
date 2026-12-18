@@ -707,6 +707,7 @@ export function fakeBranchUpdateApi(
         total: all.length,
         commits: [...page],
         ...(next ? { nextCursor: next } : {}),
+        canViewChanges: input.range === 'branch',
       });
     },
   };
@@ -864,7 +865,7 @@ export function RepositoryScreenFixture({
       />
       {historyOpen ? (
         <div className="max-w-content-standard border-t border-divider-section">
-          <CommitHistoryPanel specId={SPEC_ID} />
+          <CommitHistoryPanel specId={SPEC_ID} onViewChanges={() => undefined} />
         </div>
       ) : null}
     </div>
@@ -882,21 +883,27 @@ export function BranchUpdateFixture({
   readonly historyOpen?: boolean;
 }) {
   const [queryClient] = useState(() => createSpecFlowQueryClient());
-  const services = useMemo(
-    () =>
-      branchUpdateServices(
-        fakeBranchUpdateApi(
-          branchUpdateScenarios[scenario](),
-          scenario === 'long-names' ? { commits: LONG_COMMITS } : {},
-        ),
-        scenario === 'agent-limit'
-          ? limitStoppedSession(LIMIT_RESETS_AT)
-          : scenario === 'resolving'
-            ? 'pending'
-            : undefined,
+  const services = useMemo(() => {
+    const base = branchUpdateServices(
+      fakeBranchUpdateApi(
+        branchUpdateScenarios[scenario](),
+        scenario === 'long-names' ? { commits: LONG_COMMITS } : {},
       ),
-    [scenario],
-  );
+      scenario === 'agent-limit'
+        ? limitStoppedSession(LIMIT_RESETS_AT)
+        : scenario === 'resolving'
+          ? 'pending'
+          : undefined,
+    );
+
+    // The commit history's View changes is the project Runtime's (the demo has no checkout).
+    return historyOpen
+      ? {
+          ...base,
+          runtimeInfoApi: { getInfo: () => Promise.resolve({ dataMode: 'project' as const }) },
+        }
+      : base;
+  }, [scenario, historyOpen]);
 
   return (
     <QueryClientProvider client={queryClient}>

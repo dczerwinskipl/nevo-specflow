@@ -1,3 +1,4 @@
+import { RepositoryCapabilities } from '@nevo/specflow-contracts/documents';
 import { openAgentAttempts, type SpecFlowEngine } from '@nevo/specflow-engine';
 
 import type { RuntimeFeature } from '../runtime-feature';
@@ -19,12 +20,12 @@ export interface GitFeatureDependencies {
 
 /**
  * The owner's Git of a Specification's checkout (ADR 0029): the state behind the Repository block,
- * the commit of chosen files and the changes of an agent attempt commit. The demo Runtime has no
+ * the commit of chosen files and the changes of a commit (ADR 0039, which owns `repository.view`). The demo Runtime has no
  * checkout: without an Engine the routes are unavailable, and the Repository block stays hidden.
  */
 export function createGitFeature(dependencies: GitFeatureDependencies = {}): RuntimeFeature {
   return {
-    authorizationResources: [],
+    authorizationResources: [RepositoryCapabilities],
     register(app) {
       const { engine } = dependencies;
       const source =

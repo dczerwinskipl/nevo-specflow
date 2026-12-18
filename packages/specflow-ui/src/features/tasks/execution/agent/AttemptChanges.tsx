@@ -7,7 +7,7 @@ import { TextAction } from '../../../../shared/actions';
 import { productIcons } from '../../../../shared/product-icons';
 import { pathParts } from '../../../../shared/paths/pathParts';
 import { useSupportSectionChoice } from '../../authoring/supportSectionState';
-import { ViewChangesAction, useChangesViewerOffered } from '../changes/ViewChangesAction';
+import { ViewChangesAction, useChangesViewerOffered } from '../../../git';
 
 /** A Task list opens with this many titles; the rest wait behind "N more tasks". */
 const TASKS_SHOWN = 4;

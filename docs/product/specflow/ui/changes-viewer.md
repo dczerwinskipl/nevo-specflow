@@ -7,13 +7,13 @@ scope: specflow
 areas: [ui, workflow]
 tags: [diff, changes, commit, attempt, jump-to-file, load-diff, progressive-loading, secondary]
 read_when:
-  - changing the Changes viewer of an agent attempt commit or one of its entry points
+  - changing the Changes viewer of an agent attempt commit or a branch commit, or one of its entry points
   - changing how a commit's file diffs are listed, rendered, loaded or cached in the UI
   - adding a new source of changes (a branch, the working tree, a Session's commits)
 summary: >
-  The Changes viewer of an agent attempt commit compared with its first parent: where it opens
-  (Session root tab "Changes · sha7", pushed over Task and Activity history, replacing the
-  Secondary from Now), the pane's one compact toolbar row (narrow panes move actions into ⋯), the phone controls (files pill and actions
+  The Changes viewer of an agent attempt commit, or of a commit of the Specification's branch,
+  compared with its first parent: where it opens (Session root tab "Changes · sha7", pushed over
+  Task, Activity and the Repository's commit history, replacing the Secondary from Now), the pane's one compact toolbar row (narrow panes move actions into ⋯), the phone controls (files pill and actions
   in the header and the floating row), the list of collapsible file diffs with hairline separation,
   Jump to file, the SpecFlow records group, Load diff for large files,
   commit and file states, progressive loading, cache identity, scroll anchoring and wrap rules.
@@ -28,18 +28,23 @@ related:
 
 # Changes viewer
 
-The Changes viewer shows what one agent attempt commit changed, compared with its first parent (the
-empty tree for a root commit): every changed file as a collapsible diff in one scrolling list. It
-reads the commit through the
+The Changes viewer shows what one commit changed, compared with its first parent (the empty tree
+for a root commit; a merge commit's first parent): every changed file as a collapsible diff in one
+scrolling list. It reads the commit through the
 [commit changes and patches reads](../../../reference/api/specification-documents.md), which serve
-only commits that an agent attempt of the Specification or one of its Tasks recorded.
+the commits that an agent attempt of the Specification or one of its Tasks recorded, and, to a user
+who may read the project's repository (`repository.view`), every commit of the Specification's
+branch ([ADR 0039](../../../architecture/decisions/0039-branch-commits-readable-with-repository-view.md)).
 
-The viewer is offered only by the project Runtime (the demo has no checkout) and only for an attempt
-whose commit is `committed` with a `sha`. No entry point is rendered without one, so the viewer never
-opens onto nothing. A commit is immutable: the viewer never refreshes and has no stale state.
+The viewer is offered only by the project Runtime (the demo has no checkout), only for an attempt
+whose commit is `committed` with a `sha`, and on the Repository's commit history only where the
+Runtime says the user may read its commits. No entry point is rendered without one, so the viewer
+never opens onto nothing. A commit is immutable: the viewer never refreshes and has no stale state.
 
-The viewer reads nothing of the workflow. The host gives it the commit and the attempt that made it
-(step title, attempt number, whether the commit holds work in progress).
+The viewer reads nothing of the workflow. The host gives it the commit and how to name it: the
+attempt that made it (step title, attempt number, whether the commit holds work in progress), or,
+for a commit of the branch's history, the commit's subject and the Task its SpecFlow record
+names.
 
 ## Where the viewer opens
 
@@ -52,11 +57,13 @@ that file.
 | --------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
 | The Session conversation's hand-off record (its commit row) and next-step notice, Session Context's Changes section, the Result preview | a root tab of the Session's Secondary; without a split it is pushed over the conversation |
 | Task history and Activity history ("Committed · sha7", and a file of the attempt's "N changed files")                                   | pushed onto the history's stack; Back returns to the history                              |
+| The Repository's commit history (each entry's commit line)                                                                              | pushed over the history; Back returns to the history                                      |
 | Now: Last completed, Last hand-off, the agent's result waiting for confirmation                                                         | replaces the Secondary, as the Feedback view does; Back or Close returns to Now           |
 
 Where each entry point sits is owned by its screen: Session Context's Changes section by
 [Full Session](full-session.md#context); the hand-off record, the Result preview, Now and the
-histories by [Manual workflow execution](workflow-execution.md#the-attempts-changes).
+histories by [Manual workflow execution](workflow-execution.md#the-attempts-changes); the commit
+history by [Specification Repository](specification-repository.md#commit-history).
 
 - **One tab per commit.** A root tab's identity is the commit (`commit:<sha>`): opening the same
   commit again activates its tab. The tab reads "Changes · 37ca67b" ("Zmiany · 37ca67b"); a pushed
@@ -83,7 +90,8 @@ histories by [Manual workflow execution](workflow-execution.md#the-attempts-chan
 In a pane (tablet and desktop alike) the viewer is headed by **one compact toolbar row**, sticky at
 its top, 44 px on every pointer:
 
-- **Left:** the attempt ("Implementation · attempt 2" / "Implementation · próba 2"); it truncates
+- **Left:** the attempt ("Implementation · attempt 2" / "Implementation · próba 2"), or a branch
+  commit's subject, with "Task: …" muted when its SpecFlow record names a Task; it truncates
   first, with the whole title as its tooltip. A work-in-progress commit adds the attention icon
   ("Work in progress, not verified" as its tooltip and spoken name); a host that does not name the
   Task adds "Task: …", muted (the Specification's Now passes it for a Task's result in Last
@@ -318,8 +326,10 @@ closed records group, large files before Load diff and files without a text diff
 The viewer is the `features/git/changes/` capability of `@nevo/specflow-ui`, its renderer
 (`@git-diff-view/react` with lowlight) included under `features/git/changes/diff/`. The renderer is
 not in `shared/`: only this feature renders diffs, and code moves to `shared/` when a second feature
-needs it ([code organization](../../../engineering/shared/code-organization.md)). The entry points
-are the workflow's, under `features/tasks/`.
+needs it ([code organization](../../../engineering/shared/code-organization.md)). The View
+changes action is the viewer's (`features/git/changes/ViewChangesAction.tsx`); the entry points are
+the workflow's, under `features/tasks/`, and the commit history's, under
+`features/git/branch-update/`.
 
 Open items (more sources, hidden context, known limitations) are in the
 [Changes viewer idea note](../../../ideas/specflow-ui/changes-viewer.md).

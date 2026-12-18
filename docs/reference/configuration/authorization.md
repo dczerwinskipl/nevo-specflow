@@ -103,6 +103,12 @@ Session capabilities at `{projectId, sessionId}` for a standalone Session and
 - a `{sessionId}` assignment covers that one Session (a `developer` there reads the provider
   catalogue for it to steer its Turns) and cannot create another.
 
+`repository.view` (read the project's repository content and history) is checked at
+`{projectId}` only: a `{projectId: P}` or global `developer` or `admin` assignment opens the changes
+of every commit of a Specification's branch, while a Specification- or Session-scoped assignment
+keeps the attempt-only rule, its agent attempt commits
+([ADR 0039](../../architecture/decisions/0039-branch-commits-readable-with-repository-view.md)).
+
 Two Session capabilities gate provider authority rather than Session access:
 `session.execute-write` admits write-mode create, Turn start and interaction responses (denial,
 cancel and reconcile need only `session.manage`), and `session.view-provider-limits` admits reading
@@ -116,7 +122,7 @@ The exact rule is in [Runtime authorization](../../architecture/runtime/auth/aut
 - `developer`: viewer capabilities plus `spec.create`, `spec.manage`, `spec.close-worktree`,
   `spec.close-specification`, `spec.start-session`, `spec.update-branch`, `session.create`,
   `session.manage`,
-  `session.delete`, `session.execute-write`;
+  `session.delete`, `session.execute-write`, `repository.view`;
 - `admin`: developer capabilities plus `session.view-provider-limits`, `settings.view`,
   `settings.manage`, `project-git.integrate`, `project-git.close-workspace`.
 

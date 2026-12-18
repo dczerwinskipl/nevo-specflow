@@ -7,7 +7,7 @@ import { shortSha, type ChangesIdentity } from './identity';
 
 /**
  * The viewer's identity (changes-viewer.md, "Identity and toolbar"): the attempt
- * ("Implementation · attempt 2"), the copyable short sha and `+14 −11` (the number of files is on the Jump to file pill), then the
+ * ("Implementation · attempt 2") or a branch commit's subject, the copyable short sha and `+14 −11` (the number of files is on the Jump to file pill), then the
  * work-in-progress words and the Task where the host does not name it. The attempt shows in every
  * host: a stacked layout's tab row names only the commit.
  */
@@ -28,7 +28,10 @@ export function IdentityFacts({
   readonly oneLine?: boolean;
 }) {
   const { t } = useTranslation();
-  const title = t('git.changes.attemptTitle', { step: identity.step, attempt: identity.attempt });
+  const title =
+    identity.kind === 'attempt'
+      ? t('git.changes.attemptTitle', { step: identity.step, attempt: identity.attempt })
+      : identity.title;
 
   return (
     <>
@@ -57,7 +60,7 @@ export function IdentityFacts({
         // The number of files is the Jump to file pill's: only the totals here.
         <Counts additions={totals.additions} deletions={totals.deletions} />
       ) : null}
-      {identity.workInProgress ? (
+      {identity.kind === 'attempt' && identity.workInProgress ? (
         <span className="inline-flex items-center gap-1 text-status-attention">
           <Icon name="triangle-alert" size="sm" aria-hidden="true" />
           {t('git.changes.workInProgress')}

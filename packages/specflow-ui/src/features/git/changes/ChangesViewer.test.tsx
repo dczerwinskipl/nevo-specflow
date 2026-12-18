@@ -113,7 +113,11 @@ function renderViewer(
           <ThemeProvider defaultPreference="light" storageKey="changes-viewer-test">
             <ChangesViewer
               source={{ kind: 'commit', specId: 'spec-1', sha }}
-              identity={commit ? identityOf(commit) : { step: 'Implementation', attempt: 2 }}
+              identity={
+                commit
+                  ? identityOf(commit)
+                  : { kind: 'attempt', step: 'Implementation', attempt: 2 }
+              }
               chrome={chrome}
               initialPath={opened?.initialPath}
               openKey={opened?.openKey}

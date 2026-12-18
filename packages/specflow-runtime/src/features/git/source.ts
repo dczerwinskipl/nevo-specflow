@@ -12,14 +12,15 @@ import {
   readCommitChanges,
   readCommitPatches,
   type AgentAttemptDependencies,
+  type CommitReadAccess,
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
 
 import { hiddenCommitPaths } from './commit-changes/hidden-paths';
 
 /**
- * What the Git routes ask: the Engine's checkout Git state, the owner's commit, and the changes of an
- * agent attempt commit of the Specification.
+ * What the Git routes ask: the Engine's checkout Git state, the owner's commit, and the changes of a
+ * commit of the Specification readable under the caller's access.
  */
 export interface CheckoutGitSource {
   state(specId: string): Promise<CheckoutGitState>;
@@ -30,12 +31,18 @@ export interface CheckoutGitSource {
     principal: string,
   ): Promise<CheckoutCommitResult>;
   /**
-   * The manifest of the attempt commit `sha` compared with its first parent; a file the Session
-   * file viewer's exclusions name on either path is listed hidden.
+   * The manifest of the commit `sha` compared with its first parent, when it is readable under
+   * `access` (`CommitReadAccess`); a file the Session file viewer's exclusions name on either path
+   * is listed hidden.
    */
-  commitChanges(specId: string, sha: string): Promise<CommitChanges>;
-  /** The patches of a batch of the attempt commit's files; a hidden file's is `missing`. */
-  commitPatches(specId: string, sha: string, request: CommitPatchesRequest): Promise<CommitPatches>;
+  commitChanges(specId: string, sha: string, access: CommitReadAccess): Promise<CommitChanges>;
+  /** The patches of a batch of the commit's files; a hidden file's is `missing`. */
+  commitPatches(
+    specId: string,
+    sha: string,
+    request: CommitPatchesRequest,
+    access: CommitReadAccess,
+  ): Promise<CommitPatches>;
 }
 
 /** The production source over an opened Engine and its agent attempt operations. */
@@ -72,10 +79,17 @@ export function createEngineCheckoutGitSource(
         released: [...result.released],
       };
     },
-    async commitChanges(specId, sha) {
-      return readCommitChanges(engine, await openAttempts(), specId, sha, hiddenCommitPaths);
+    async commitChanges(specId, sha, access) {
+      return readCommitChanges(
+        engine,
+        await openAttempts(),
+        specId,
+        sha,
+        hiddenCommitPaths,
+        access,
+      );
     },
-    async commitPatches(specId, sha, request) {
+    async commitPatches(specId, sha, request, access) {
       return readCommitPatches(
         engine,
         await openAttempts(),
@@ -83,6 +97,7 @@ export function createEngineCheckoutGitSource(
         sha,
         request,
         hiddenCommitPaths,
+        access,
       );
     },
   };

@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Button, Spinner, useSecondaryNavigation, useWorkspaceCapabilities } from '@nevo/ui';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import type { SessionWorkflowNoticeContext } from '../../../sessions';
-import { changesStack } from '../../../git';
+import { changesStack, useChangesViewerOffered } from '../../../git';
 import { useAppServices } from '../../../../app/useAppServices';
 import { productIcons } from '../../../../shared/product-icons';
 import type { WorkflowSubjectRef } from '../../execution/api';
@@ -16,7 +16,6 @@ import { useResultConfirmation } from '../../execution/agent/useResultConfirmati
 import { confirmGoesToLine } from '../../execution/agent/ConfirmationParts';
 import { workflowHistoryKey } from '../../execution/agent/useAttemptCommit';
 import { attemptChangesIn } from '../../execution/changes/commitChanges';
-import { useChangesViewerOffered } from '../../execution/changes/ViewChangesAction';
 import { attemptCommitIn, type HandoffModel } from './handoff/deriveHandoff';
 import {
   HandoffCommitRow,

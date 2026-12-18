@@ -1,7 +1,7 @@
 import { Icon, InformationList, Typography } from '@nevo/ui';
 import { OperationalRow } from '../../../../shared/operational-list';
 import { productIcons } from '../../../../shared/product-icons';
-import { ViewChangesAction } from '../changes/ViewChangesAction';
+import { ViewChangesAction } from '../../../git';
 import { FeedbackLink } from '../feedback/FeedbackParts';
 import { HANDOFF_MARKS, type HandoffTone } from './handoffMarks';
 

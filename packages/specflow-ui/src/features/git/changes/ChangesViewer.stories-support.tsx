@@ -129,6 +129,7 @@ export function manifestOf(commit: CommitFixture): CommitChanges {
 /** The host's identity of a fixture commit. */
 export function identityOf(commit: CommitFixture): ChangesIdentity {
   return {
+    kind: 'attempt',
     step: commit.stepTitle,
     attempt: commit.attempt,
     ...(commit.workInProgress ? { workInProgress: true } : {}),
@@ -301,7 +302,8 @@ function StoryWorkspace({ args }: { readonly args: ChangesStoryArgs }) {
   const { supportsSplit, measured } = useWorkspaceCapabilities();
   const commit = commitFixture(args.sha);
   const identity = useMemo(
-    () => (commit ? identityOf(commit) : { step: 'Implementation', attempt: 1 }),
+    (): ChangesIdentity =>
+      commit ? identityOf(commit) : { kind: 'attempt', step: 'Implementation', attempt: 1 },
     [commit],
   );
   const opened = useRef(false);

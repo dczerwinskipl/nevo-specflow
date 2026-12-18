@@ -67,7 +67,7 @@ export function TaskScopeRow({
   };
 
   return (
-    <div className="mt-3 grid min-w-0 border-y border-divider" data-task-scope="">
+    <div className="grid min-w-0 border-t border-divider pt-1" data-task-scope="">
       <div className="flex min-h-11 min-w-0 items-center gap-2 py-1.5">
         <Icon
           name={productIcons.document.item}

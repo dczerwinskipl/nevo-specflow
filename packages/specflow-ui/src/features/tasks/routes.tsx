@@ -8,6 +8,7 @@ import {
   specificationParentTarget,
   taskBackParent,
 } from '../../app/navigation/backParent';
+import { productIcons } from '../../shared/product-icons';
 import { useSpecificationTask } from './useSpecificationTask';
 import { SpecificationTaskPage } from './pages/SpecificationTaskPage';
 import { TasksScreen } from './list/TasksScreen';
@@ -65,6 +66,7 @@ function SpecificationTasksRouteScreen() {
     <SpecificationAggregatePage
       specId={specId}
       title={t('specification.viewTasks')}
+      icon={productIcons.task.collection}
       section="tasks"
     >
       {(data) => (

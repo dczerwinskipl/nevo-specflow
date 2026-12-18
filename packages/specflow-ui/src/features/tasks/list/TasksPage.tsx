@@ -120,8 +120,10 @@ export function TasksPage({
     : needle && listed > 0
       ? t('taskOverview.page.shown', { matched: visible, total: listed })
       : undefined;
-  const totalTasks = view.filter?.total ?? view.progress?.total ?? listed;
-  const showProgress = Boolean(view.progress && totalTasks > 0);
+  const progressCount = view.progress
+    ? view.progress.total + (view.progress.cancelled ?? 0) + (view.progress.ended ?? 0)
+    : 0;
+  const showProgress = Boolean(view.progress && progressCount > 0);
   const inProgressCount =
     inProgress ??
     (!view.filter

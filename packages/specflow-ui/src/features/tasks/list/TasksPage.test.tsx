@@ -361,4 +361,44 @@ describe('Tasks page', () => {
       collection: 'current',
     });
   });
+
+  it('keeps the progress bar visible when all tasks are cancelled', () => {
+    const view = taskListViewOf(controlCenterTaskList('waiting'));
+    const cancelledOnly = {
+      ...view,
+      groups: view.groups.filter((group) => group.id === 'cancelled'),
+      progress: { total: 0, completed: 0, cancelled: 1 },
+    };
+    const { container } = renderPage({ state: { status: 'ready', view: cancelledOnly } });
+
+    expect(screen.getByText('0 of 0 tasks done')).not.toBeNull();
+    expect(screen.getByText('1 cancelled')).not.toBeNull();
+    expect(container.querySelector('[data-progress-representation="distribution"]')).not.toBeNull();
+  });
+
+  it('keeps the specification-wide progress bar unchanged while filtering or searching', () => {
+    const full = taskListViewOf(controlCenterTaskList('waiting'));
+    const filtered = {
+      ...full,
+      groups: full.groups.filter((group) => group.id === 'on-hold'),
+      filter: { blocking: 'specification' as const, matched: 1, total: 7 },
+    };
+    renderPage({
+      blocking: true,
+      inProgress: 1,
+      ready: 0,
+      state: { status: 'ready', view: filtered },
+    });
+
+    expect(screen.getByText('1 of 6 tasks done')).not.toBeNull();
+    expect(screen.getByText('1 in progress · 1 cancelled · 1 on hold')).not.toBeNull();
+    expect(screen.getByText('1 of 7 shown')).not.toBeNull();
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Filter tasks' }), {
+      target: { value: 'non-existent' },
+    });
+    expect(screen.getByText('1 of 6 tasks done')).not.toBeNull();
+    expect(screen.getByText('1 in progress · 1 cancelled · 1 on hold')).not.toBeNull();
+    expect(screen.getByText('0 of 7 shown')).not.toBeNull();
+  });
 });

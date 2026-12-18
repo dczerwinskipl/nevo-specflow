@@ -182,7 +182,8 @@ describe.skipIf(!supported)('readCommitFilePatches', () => {
     await expect(
       readCommitFilePatches(root, 'f'.repeat(40), { readKey, files: [{ path: 'mod.txt' }] }, none),
     ).rejects.toMatchObject({ code: 'COMMIT_NOT_FOUND' });
-  });
+    // About fifteen Git processes: about 6 s on Windows, like the reads below.
+  }, 60_000);
 
   it('reads the patch of a path containing a backslash, made outside Windows', async () => {
     // Built from objects (no checkout can hold `a\b.txt` on Windows): `a\b.txt` and `a/b.txt`.

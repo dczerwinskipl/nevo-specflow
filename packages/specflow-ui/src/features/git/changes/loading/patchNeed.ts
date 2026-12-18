@@ -5,9 +5,9 @@ import {
 
 /**
  * What a file's card needs from the patches read:
- * - `none`: the card shows one line from the manifest alone (a hidden file, binary, a symbolic link's or a
- *   submodule's own change, a rename or a mode change without content changes); it is never
- *   requested;
+ * - `none`: the card shows one line from the manifest alone (a hidden file, binary, a symbolic
+ *   link's or a submodule's own change, a rename or a mode change without content changes); it is
+ *   never requested;
  * - `batch`: its patch is read with other files, in batches;
  * - `load-diff`: a large file; nothing is read until the owner presses Load diff;
  * - `full`: Load diff was pressed; it is read alone, past the size threshold.

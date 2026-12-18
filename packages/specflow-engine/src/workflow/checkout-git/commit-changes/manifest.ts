@@ -46,8 +46,9 @@ function objectOf(mode: string | undefined): CommitChangedFile['object'] {
  * folder `directory` (`isSpecFlowRecord`). A file whose path or previous path `isHidden` names is
  * listed `hidden` with its paths, status, object and kind alone: no line counts, modes, sizes,
  * link targets or gitlink ids, and none of its objects is read. `COMMIT_NOT_FOUND` when the
- * repository has no such commit. Reads only. `readKey` is taken before the changes are read, so a setting changed during
- * the read makes the next patches request stale rather than leaving it unnoticed.
+ * repository has no such commit. Reads only. `readKey` is taken before the changes are read, so a
+ * setting changed during the read makes the next patches request stale rather than leaving it
+ * unnoticed.
  */
 export async function readCommitManifest(
   root: string,

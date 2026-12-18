@@ -2,9 +2,17 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { loadNevoIgnorePatterns } from '../../workspaces';
 import { hiddenCommitPaths } from './hidden-paths';
+
+// The real loader, with a seam to make one read fail.
+vi.mock('../../workspaces', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../workspaces')>();
+
+  return { ...actual, loadNevoIgnorePatterns: vi.fn(actual.loadNevoIgnorePatterns) };
+});
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -48,11 +56,18 @@ describe('hiddenCommitPaths', () => {
     expect(isHidden('src/a.ts')).toBe(false);
   });
 
-  it('keeps the built-in rules when the .nevoignore cannot be read', async () => {
+  it('keeps the built-in rules when the .nevoignore is not a file', async () => {
     const root = await checkout();
     await mkdir(join(root, '.nevoignore'));
     const isHidden = await hiddenCommitPaths(root);
 
     expect(SECRETS.filter(isHidden)).toEqual(SECRETS);
+  });
+
+  it('fails closed when the .nevoignore exists but its read fails', async () => {
+    const denied = Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
+    vi.mocked(loadNevoIgnorePatterns).mockRejectedValueOnce(denied);
+
+    await expect(hiddenCommitPaths(await checkout())).rejects.toBe(denied);
   });
 });

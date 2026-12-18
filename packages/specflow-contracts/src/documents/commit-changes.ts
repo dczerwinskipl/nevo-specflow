@@ -170,6 +170,10 @@ export type CommitPatchesRequest = Static<typeof CommitPatchesRequestSchema>;
  *   `repository-unavailable`, `git-unavailable` or `git-failed` (open: a client shows one generic
  *   message for a cause it does not know). Asking again may help.
  *
+ * Hiding is decided for the whole request, not per file: when the exclusion rules (a `.nevoignore`
+ * that exists but cannot be read) or the commit's renames and copies that pair a path with a hidden
+ * one cannot be read, the whole request fails closed; no file is answered.
+ *
  * A type change (a file that became a symbolic link, for example) is Git's deletion and creation of
  * the path, both in one `patch`. A file is read exactly as named: a renamed file named without its
  * `previousPath` reads as created; a `previousPath` the commit does not pair with `path` reads as

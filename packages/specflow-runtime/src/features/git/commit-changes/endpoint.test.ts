@@ -209,6 +209,23 @@ describe('attempt commit changes routes', () => {
     expect(batch.json()).toMatchObject({ code: 'SPEC_SOURCE_UNAVAILABLE' });
   });
 
+  it('fail the whole request closed when the exclusion rules cannot be read', async () => {
+    // What the source rejects with when `.nevoignore` exists but cannot be read (`hidden-paths`).
+    const denied = () =>
+      Promise.reject(Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' }));
+    const { app } = listen(fakeSource({ commitChanges: denied, commitPatches: denied }));
+
+    const manifest = await app.inject(changesUrl());
+    const batch = await app.inject({
+      method: 'POST',
+      url: patchesUrl(),
+      payload: { readKey: KEY, files: [{ path: 'private/notes.md' }] },
+    });
+
+    expect([manifest.statusCode, batch.statusCode]).toEqual([500, 500]);
+    expect(batch.body).not.toContain('"state"');
+  });
+
   it('answer a patches request whose read key changed with 409 COMMIT_READ_STALE', async () => {
     const source = fakeSource({
       commitPatches: () =>

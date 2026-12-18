@@ -129,15 +129,15 @@ describe('ItemTabs', () => {
     });
     const width = (name: string, index = 0) =>
       Number.parseFloat(screen.getAllByRole('tab', { name })[index]!.parentElement!.style.width);
-    // jsdom has no layout, so the label is estimated (6.4 px a character); a browser measures it.
-    expect(width('Planning')).toBe(42 + 51);
-    expect(width('Historia pracy agenta')).toBe(42 + 134);
+    // jsdom has no layout, so the label is estimated (7.4 px a character); a browser measures it.
+    expect(width('Planning')).toBe(44 + 59);
+    expect(width('Historia pracy agenta')).toBe(44 + 155);
     // No close slot on a non-closable tab: symmetric padding instead.
-    expect(width('Planning', 1)).toBe(20 + 51);
-    expect(screen.getAllByRole('tab', { name: 'Planning' })[1]!.className).toContain('pr-2.5');
+    expect(width('Planning', 1)).toBe(24 + 59);
+    expect(screen.getAllByRole('tab', { name: 'Planning' })[1]!.className).toContain('pr-3');
 
     const active = screen.getAllByRole('tab', { name: 'Planning' })[0]!;
-    expect(active.className).toContain('border-b-action-primary');
+    expect(active.className).toContain('before:bg-action-primary');
     expect(active.className).toContain('text-content-primary');
     expect(active.className).not.toMatch(/\bbg-surface-control\b|rounded-t/);
     expect(active.className).toContain('whitespace-nowrap');
@@ -188,8 +188,9 @@ describe('ItemTabs', () => {
       expect(files!.className).toContain('bg-tab-strip');
       expect(files!.className).toContain('border-b-border-subtle');
       expect(files!.className).toContain('border-t-transparent');
-      // Pinned Context: no x, a pin in the trailing slot (which it keeps, like a closable tab).
-      expect(context!.className).toContain('pr-8');
+      // Pinned Context: no x, no pin icon, symmetric pr-3 padding (no 32px close slot reserved).
+      expect(context!.className).toContain('pr-3');
+      expect(context!.className).not.toContain('pr-8');
       expect(screen.queryByRole('button', { name: 'Close Context' })).toBeNull();
       expect(document.querySelectorAll('[data-item-pinned="true"]')).toHaveLength(1);
       // Every closable rail tab shows its x at rest, not only the active or hovered one.
@@ -203,8 +204,8 @@ describe('ItemTabs', () => {
       const width = (name: string) =>
         Number.parseFloat(screen.getByRole('tab', { name }).parentElement!.style.width);
       expect(width('Work history')).toBe(44 + Math.round('Work history'.length * 7.4));
-      // The pinned tab keeps the trailing slot for its pin, so it is sized like a closable tab.
-      expect(width('Context')).toBe(44 + Math.round('Context'.length * 7.4));
+      // Pinned tab reserves no close slot, so it uses symmetric padding (24px chrome).
+      expect(width('Context')).toBe(24 + Math.round('Context'.length * 7.4));
     });
 
     it('sizes a tab from the unrounded label width so a fractional label is not truncated', () => {
@@ -248,11 +249,11 @@ describe('ItemTabs', () => {
       expect(screen.queryByRole('tab')).toBeNull();
     });
 
-    it('keeps the header density unchanged: underline, rounded, 2px apart', () => {
+    it('unifies header visual language with rail while keeping 56px header height', () => {
       renderTabs({ items: railItems, activeId: 'history' });
-      expect(screen.getByRole('tablist').className).toContain('gap-0.5');
+      expect(screen.getByRole('tablist').className).not.toContain('gap-0.5');
       expect(screen.getByRole('tab', { name: 'Work history' }).className).toContain(
-        'border-b-action-primary',
+        'before:bg-action-primary',
       );
       expect(screen.getByRole('tablist').parentElement!.className).not.toContain('h-tab-rail');
     });
@@ -662,7 +663,7 @@ describe('ItemTabs', () => {
       }
 
       expect(rows[0]!.querySelector('[title="Close"]')).toBeNull();
-      expect(rows[0]!.querySelector('svg')).toBeTruthy();
+      expect(rows[0]!.querySelector('svg')).toBeNull();
     });
 
     it('names the empty state when nothing is active', () => {
@@ -778,6 +779,112 @@ describe('ItemTabs', () => {
         labels: { switcher: ({ label, count }) => `${label}: otwarte ${count}` },
       });
       expect(screen.getByRole('button', { name: 'a.md: otwarte 1' })).toBeTruthy();
+    });
+  });
+
+  describe('context menu and bulk tab management', () => {
+    it('opens context menu on right-click without activating the target tab and hides Close Saved when unsupported', async () => {
+      const onActivate = vi.fn();
+      const onCloseMany = vi.fn();
+      const items = [
+        makeItem('pinned', { label: 'Context', closable: false }),
+        makeItem('a', { label: 'a.md' }),
+        makeItem('b', { label: 'b.md', dirty: true }),
+        makeItem('c', { label: 'c.md' }),
+      ];
+      renderTabs({
+        items,
+        activeId: 'b',
+        onActivate,
+        onCloseMany,
+        supportsCloseSaved: false,
+      });
+
+      const tabA = screen.getByRole('tab', { name: 'a.md' });
+      fireEvent.contextMenu(tabA, { clientX: 10, clientY: 10 });
+      const menu = await screen.findByRole('menu', { name: 'Actions for a.md' });
+      expect(onActivate).not.toHaveBeenCalled();
+
+      // Close Saved is hidden when supportsCloseSaved is false.
+      expect(within(menu).queryByRole('menuitem', { name: 'Close Saved' })).toBeNull();
+      // To the left of a.md is only the permanent Context tab -> Close to the Left is disabled.
+      expect(
+        within(menu)
+          .getByRole('menuitem', { name: 'Close to the Left' })
+          .getAttribute('aria-disabled'),
+      ).toBe('true');
+
+      fireEvent.click(within(menu).getByRole('menuitem', { name: 'Close to the Right' }));
+      expect(onCloseMany).toHaveBeenCalledWith(['b', 'c']);
+    });
+
+    it('includes overflowed tabs in Close to the Right and respects supportsCloseSaved', async () => {
+      containerWidth = 300;
+      const onCloseMany = vi.fn();
+      const items = [
+        makeItem('a', { label: 'alpha-very-long.md' }),
+        makeItem('b', { label: 'beta-very-long.md', dirty: true }),
+        makeItem('c', { label: 'gamma-very-long.md' }),
+        makeItem('d', { label: 'delta-very-long.md' }),
+      ];
+      renderTabs({
+        items,
+        activeId: 'a',
+        density: 'rail',
+        onCloseMany,
+        supportsCloseSaved: true,
+      });
+
+      const tabA = screen.getByRole('tab', { name: 'alpha-very-long.md' });
+      fireEvent.contextMenu(tabA, { clientX: 10, clientY: 10 });
+      const menu = await screen.findByRole('menu', { name: 'Actions for alpha-very-long.md' });
+      fireEvent.click(within(menu).getByRole('menuitem', { name: 'Close Saved' }));
+      // b is dirty, so only saved tabs a, c, d qualify (including overflowed c and d).
+      expect(onCloseMany).toHaveBeenCalledWith(['a', 'c', 'd']);
+    });
+
+    it('disables Close on permanent tabs in context menu', async () => {
+      const onCloseMany = vi.fn();
+      renderTabs({
+        items: [makeItem('pinned', { label: 'Context', closable: false }), makeItem('a')],
+        activeId: 'pinned',
+        onCloseMany,
+      });
+
+      fireEvent.contextMenu(screen.getByRole('tab', { name: 'Context' }), {
+        clientX: 10,
+        clientY: 10,
+      });
+      const menu = await screen.findByRole('menu', { name: 'Actions for Context' });
+      expect(
+        within(menu).getByRole('menuitem', { name: 'Close' }).getAttribute('aria-disabled'),
+      ).toBe('true');
+      expect(
+        within(menu).getByRole('menuitem', { name: 'Close Others' }).getAttribute('aria-disabled'),
+      ).not.toBe('true');
+    });
+
+    it('exposes Manage tabs actions without repeating the active document name in the switcher menu', async () => {
+      const onCloseMany = vi.fn();
+      renderTabs({
+        variant: 'switcher',
+        items: [makeItem('a', { dirty: true }), makeItem('b'), makeItem('c')],
+        activeId: 'a',
+        onCloseMany,
+        supportsCloseSaved: true,
+      });
+
+      fireEvent.pointerDown(screen.getByRole('button', { name: /opened$/ }), {
+        button: 0,
+        ctrlKey: false,
+        pointerType: 'mouse',
+      });
+      const menu = await screen.findByRole('menu');
+      expect(within(menu).getByText('Manage tabs')).toBeTruthy();
+      expect(within(menu).getByRole('menuitem', { name: 'Close Others' })).toBeTruthy();
+      expect(within(menu).getByRole('menuitem', { name: 'Close Saved' })).toBeTruthy();
+      fireEvent.click(within(menu).getByRole('menuitem', { name: 'Close Others' }));
+      expect(onCloseMany).toHaveBeenCalledWith(['b', 'c']);
     });
   });
 });

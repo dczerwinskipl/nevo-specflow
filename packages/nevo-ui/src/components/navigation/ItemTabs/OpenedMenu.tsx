@@ -1,8 +1,8 @@
 import { Fragment } from 'react';
 import { cn } from '../../../lib';
 import { Icon } from '../../foundations/Icon';
-import { MenuItem, MenuLabel } from '../../overlays/Menu';
-import type { ItemTab, ItemTabsLabels } from './itemTabsTypes';
+import { MenuItem, MenuLabel, MenuSeparator } from '../../overlays/Menu';
+import { itemTabBulkCloseIds, type ItemTab, type ItemTabsLabels } from './itemTabsTypes';
 
 export function DirtyDot({ className }: { className?: string }) {
   return (
@@ -18,24 +18,33 @@ const distinctDescription = (item: ItemTab) =>
 
 export interface OpenedMenuProps {
   items: readonly ItemTab[];
+  /** Full tab collection (used for bulk close actions even when this menu lists only hidden tabs). */
+  allItems?: readonly ItemTab[];
   heading: string;
   activeId: string | null;
   labels: ItemTabsLabels;
   onActivate: (id: string) => void;
   onClose: (id: string) => void;
+  onCloseMany?: (ids: readonly string[]) => void;
+  supportsCloseSaved?: boolean;
 }
 
 export function OpenedMenuBody({
   items,
+  allItems = items,
   heading,
   activeId,
   labels,
   onActivate,
   onClose,
+  onCloseMany,
+  supportsCloseSaved = false,
 }: OpenedMenuProps) {
   // Rows are two lines only when some item has a description (a path); a list without any keeps
   // one-line rows instead of a blank second line under every label.
   const twoLine = items.some((item) => item.description !== undefined);
+  const bulkTargetId = activeId ?? allItems[0]?.id ?? null;
+  const bulk = itemTabBulkCloseIds(allItems, bulkTargetId);
 
   return (
     <>
@@ -91,14 +100,7 @@ export function OpenedMenuBody({
                * 44px on coarse pointers. A non-closable item has no close path: it shows its pin in
                * the same slot (as on the rail), so every row's label column ends at one edge.
                */}
-              {item.closable === false ? (
-                <span
-                  aria-hidden="true"
-                  className="grid size-6 shrink-0 place-items-center text-content-muted pointer-coarse:size-11"
-                >
-                  <Icon name="pin" size="sm" />
-                </span>
-              ) : (
+              {item.closable === false ? null : (
                 <span
                   aria-hidden="true"
                   title={labels.menuClose}
@@ -133,6 +135,23 @@ export function OpenedMenuBody({
           ) : null}
         </Fragment>
       ))}
+      {onCloseMany ? (
+        <>
+          <MenuSeparator />
+          <MenuLabel>{labels.manageTabs}</MenuLabel>
+          <MenuItem disabled={bulk.others.length === 0} onSelect={() => onCloseMany(bulk.others)}>
+            {labels.closeOthers}
+          </MenuItem>
+          {supportsCloseSaved ? (
+            <MenuItem disabled={bulk.saved.length === 0} onSelect={() => onCloseMany(bulk.saved)}>
+              {labels.closeSaved}
+            </MenuItem>
+          ) : null}
+          <MenuItem disabled={bulk.all.length === 0} onSelect={() => onCloseMany(bulk.all)}>
+            {labels.closeAll}
+          </MenuItem>
+        </>
+      ) : null}
     </>
   );
 }

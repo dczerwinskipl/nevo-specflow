@@ -61,8 +61,10 @@ export interface DocumentTabs {
    * a failure of the question is a refusal and `closeFailed` tells the user.
    */
   requestClose: (id: string) => Promise<boolean>;
-  /** Closes every tab and shows the list. Callers ask about unsaved changes first. */
+  /** Closes every tab sequentially through `requestClose`, stopping on cancel or save failure. */
   closeAll: () => Promise<boolean>;
+  /** Closes the given tabs sequentially through `requestClose`, stopping on cancel or save failure. */
+  closeTabs: (ids: readonly string[]) => Promise<boolean>;
   /** Closes the tabs of deleted documents and drops their drafts; the user already confirmed. */
   removeTabs: (ids: readonly string[]) => Promise<void>;
   /**
@@ -202,6 +204,7 @@ function TabsHost({
   const answer = useRef<((decision: boolean | 'discard') => void) | null>(null);
   // A close is in flight (question, save, navigation): a second one is refused, not queued.
   const closing = useRef(false);
+  const bulkClosing = useRef(false);
   const mounted = useRef(false);
   const canCloseRef = useRef<(id: string) => Promise<boolean>>(() => Promise.resolve(false));
 
@@ -209,12 +212,15 @@ function TabsHost({
     scope: specId,
     canClose: (id) => canCloseRef.current(id),
   });
-  const { open: ensureOpen, close: closeNow, closeAll: closeEvery, replace: replaceItem } = opened;
+  const { open: ensureOpen, close: closeNow, replace: replaceItem } = opened;
   const ids = useMemo(() => opened.items.map((item) => item.id), [opened.items]);
-  // Event-time reads: closing outlives the render that started it.
-  const latest = useRef({ ids, documentId, requestClose: opened.requestClose });
+  // Event-time reads: closing outlives the render that started it, and sequential bulk closes
+  // may run back-to-back before React commits the previous `useLayoutEffect`.
+  const liveIdsRef = useRef(ids);
+  const latest = useRef({ documentId, requestClose: opened.requestClose });
   useLayoutEffect(() => {
-    latest.current = { ids, documentId, requestClose: opened.requestClose };
+    liveIdsRef.current = ids;
+    latest.current = { documentId, requestClose: opened.requestClose };
   });
 
   // The route is the source of the active tab: a document in the URL always has its tab.
@@ -259,7 +265,8 @@ function TabsHost({
 
   const show = useCallback(
     async (id: string, options?: { replace?: boolean }) => {
-      const { ids: openIds, documentId: shown } = latest.current;
+      const openIds = liveIdsRef.current;
+      const { documentId: shown } = latest.current;
       if (id === shown) {
         return;
       }
@@ -272,7 +279,8 @@ function TabsHost({
   /** Moves the route off a tab that is about to close; false when the navigation did not happen. */
   const leave = useCallback(
     async (id: string) => {
-      const { ids: openIds, documentId: shown } = latest.current;
+      const openIds = liveIdsRef.current;
+      const { documentId: shown } = latest.current;
       if (shown !== id) {
         return true;
       }
@@ -347,9 +355,16 @@ function TabsHost({
   const requestClose = useCallback(async (id: string) => {
     try {
       const closed = await latest.current.requestClose(id);
-      if (closed && mounted.current) {
-        setCloseFailed(false);
-        setCloseBusy(false);
+      if (closed) {
+        liveIdsRef.current = liveIdsRef.current.filter((openId) => openId !== id);
+        if (latest.current.documentId === id) {
+          latest.current.documentId = neighbourOf(liveIdsRef.current, id);
+        }
+
+        if (mounted.current) {
+          setCloseFailed(false);
+          setCloseBusy(false);
+        }
       }
 
       return closed;
@@ -363,20 +378,43 @@ function TabsHost({
     }
   }, []);
 
-  const closeAll = useCallback(async () => {
-    await goTo(undefined, true);
-    if (routeShows()) {
-      return false;
-    }
+  const closeTabs = useCallback(
+    async (targets: readonly string[]) => {
+      if (bulkClosing.current || closing.current) {
+        if (mounted.current) {
+          setCloseBusy(true);
+        }
 
-    closeEvery();
+        return false;
+      }
 
-    return true;
-  }, [goTo, routeShows, closeEvery]);
+      bulkClosing.current = true;
+      try {
+        for (const id of targets) {
+          if (!liveIdsRef.current.includes(id)) {
+            continue;
+          }
+
+          const closed = await requestClose(id);
+          if (!closed) {
+            return false;
+          }
+        }
+
+        return true;
+      } finally {
+        bulkClosing.current = false;
+      }
+    },
+    [requestClose],
+  );
+
+  const closeAll = useCallback(() => closeTabs([...liveIdsRef.current]), [closeTabs]);
 
   const removeTabs = useCallback(
     async (removed: readonly string[]) => {
-      const { ids: openIds, documentId: shown } = latest.current;
+      const openIds = liveIdsRef.current;
+      const { documentId: shown } = latest.current;
       for (const id of removed) {
         store.remove(specId, id);
       }
@@ -394,7 +432,8 @@ function TabsHost({
 
   const follow = useCallback(
     async (from: string, to: string) => {
-      const { ids: openIds, documentId: shown } = latest.current;
+      const openIds = liveIdsRef.current;
+      const { documentId: shown } = latest.current;
       if (!openIds.includes(from)) {
         return;
       }
@@ -428,6 +467,7 @@ function TabsHost({
       show,
       requestClose,
       closeAll,
+      closeTabs,
       removeTabs,
       follow,
       closeFailed,
@@ -445,6 +485,7 @@ function TabsHost({
       show,
       requestClose,
       closeAll,
+      closeTabs,
       removeTabs,
       follow,
       closeFailed,

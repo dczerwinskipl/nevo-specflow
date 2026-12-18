@@ -116,6 +116,15 @@ function withSecondaryTabStrip(
     closable: tab.closable,
   }));
   const shownTitle = tabs.tabs.find((tab) => tab.id === shownTabId)?.title;
+  const closeMany = (ids: readonly string[]) => {
+    void (async () => {
+      for (const id of ids) {
+        if (!(await closeTab(id))) {
+          break;
+        }
+      }
+    })();
+  };
 
   return {
     ...surface,
@@ -135,6 +144,7 @@ function withSecondaryTabStrip(
               items={items}
               onActivate={(id) => void activateTab(id)}
               onClose={(id) => void closeTab(id)}
+              onCloseMany={closeMany}
               scope={tabsScope}
               switcherBelow={SECONDARY_TABS_SWITCHER_BELOW}
               density={density}

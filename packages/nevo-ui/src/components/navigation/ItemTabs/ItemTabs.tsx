@@ -17,11 +17,26 @@ import { Button } from '../../actions/Button';
 import { Spinner } from '../../feedback/Spinner';
 import { Icon } from '../../foundations/Icon';
 import { typographyVariantClasses } from '../../foundations/Typography/Typography';
-import { Menu, MenuContent, MenuTrigger } from '../../overlays/Menu';
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger,
+  Menu,
+  MenuContent,
+  MenuSeparator,
+  MenuTrigger,
+} from '../../overlays/Menu';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../overlays/Tooltip';
 import { DirtyDot, OpenedMenuBody, type OpenedMenuProps } from './OpenedMenu';
 import { useCloseFocus } from './useCloseFocus';
-import { resolveLabels, statusText, type ItemTab, type ItemTabsLabels } from './itemTabsTypes';
+import {
+  itemTabBulkCloseIds,
+  resolveLabels,
+  statusText,
+  type ItemTab,
+  type ItemTabsLabels,
+} from './itemTabsTypes';
 import {
   ITEM_TABS_RAIL_SWITCHER_BELOW,
   ITEM_TABS_SWITCHER_BELOW,
@@ -48,6 +63,16 @@ export interface ItemTabsProps extends Omit<
   onActivate: (id: string) => void;
   /** Called for every close trigger (x, Delete, middle-click, menu). Guards belong to the host. */
   onClose: (id: string) => void;
+  /**
+   * Optional bulk-close handler for context and overflow/switcher menus. When omitted, bulk-close
+   * actions are hidden. Hosts must route each id through their single-tab close guard sequentially.
+   */
+  onCloseMany?: (ids: readonly string[]) => void;
+  /**
+   * Whether the workspace supports "Close Saved" (e.g. Documents). Omitted/false hides the action
+   * in workspaces without a saved/dirty model (e.g. Session Secondary).
+   */
+  supportsCloseSaved?: boolean;
   /**
    * Prefix tying tabs to the host-rendered panels: a tab `id` is `getItemTabId(scope, id)` and the
    * active tab controls `getItemTabPanelId(scope, id)`.
@@ -106,12 +131,11 @@ function MiddleTruncate({ text, maxChars }: { text: string; maxChars?: number })
 }
 
 /** The chrome around a tab's label, shared by its classes and its width (`itemTabChromeWidth`). */
-function tabChrome(item: ItemTab, density: ItemTabDensity): ItemTabChrome {
+function tabChrome(item: ItemTab): ItemTabChrome {
   return {
-    // `closable` reserves the trailing slot. On the rail a pinned (non-closable) tab shows its pin
-    // there, so it keeps the slot too.
-    closable: item.closable !== false || density === 'rail',
-    // The dirty dot stands in the glyph slot of an iconless tab (the rail), so it reserves it too.
+    // Pinned / permanent tabs (`closable === false`) reserve no close slot.
+    closable: item.closable !== false,
+    // The dirty dot stands in the glyph slot of an iconless tab, so it reserves it too.
     glyph:
       Boolean(item.icon) ||
       item.state === 'loading' ||
@@ -145,6 +169,7 @@ function ItemGlyph({ item, badge = true }: { item: ItemTab; badge?: boolean }) {
 interface TabProps {
   density: ItemTabDensity;
   item: ItemTab;
+  allItems: readonly ItemTab[];
   active: boolean;
   tabbable: boolean;
   width: number;
@@ -152,8 +177,10 @@ interface TabProps {
   naturalWidth: number;
   scope: string;
   labels: ItemTabsLabels;
+  supportsCloseSaved: boolean;
   onActivate: (id: string) => void;
   onClose: (id: string) => void;
+  onCloseMany?: (ids: readonly string[]) => void;
   onHover: (id: string | null) => void;
   onFocusChange: (id: string | null) => void;
 }
@@ -161,21 +188,24 @@ interface TabProps {
 function Tab({
   density,
   item,
+  allItems,
   active,
   tabbable,
   width,
   naturalWidth,
   scope,
   labels,
+  supportsCloseSaved,
   onActivate,
   onClose,
+  onCloseMany,
   onHover,
   onFocusChange,
 }: TabProps) {
   const status = statusText(item, labels);
   const muted = item.state === 'missing' || item.state === 'loading';
-  const chrome = tabChrome(item, density);
-  const rail = density === 'rail';
+  const chrome = tabChrome(item);
+  const bulk = onCloseMany ? itemTabBulkCloseIds(allItems, item.id) : null;
 
   return (
     <div
@@ -186,93 +216,120 @@ function Tab({
       onPointerEnter={() => onHover(item.id)}
       onPointerLeave={() => onHover(null)}
     >
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <button
-            type="button"
-            role="tab"
-            id={getItemTabId(scope, item.id)}
-            aria-selected={active}
-            aria-controls={active ? getItemTabPanelId(scope, item.id) : undefined}
-            tabIndex={tabbable ? 0 : -1}
-            data-item-id={item.id}
-            data-state={active ? 'active' : 'inactive'}
-            onClick={() => onActivate(item.id)}
-            onMouseDown={(event) => {
-              // Keeps middle-click from starting browser autoscroll.
-              if (event.button === 1) {
-                event.preventDefault();
-              }
-            }}
-            onAuxClick={(event) => {
-              if (event.button === 1) {
-                event.preventDefault();
-                if (item.closable !== false) {
-                  onClose(item.id);
-                }
-              }
-            }}
-            onFocus={() => onFocusChange(item.id)}
-            onBlur={() => onFocusChange(null)}
-            className={cn(
-              'flex min-w-0 flex-1 cursor-pointer items-center gap-2 whitespace-nowrap border-solid',
-              'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring',
-              fastColorTransitionClassName,
-              rail
-                ? cn(
-                    // Editor tab. `pl-3`, the glyph gap and `pr-8`/`pr-3` are the rail metrics'
-                    // numbers (`itemTabMetrics`). 1px separator on every end edge; the active tab
-                    // is the panel's own surface (no fill, no bottom border) under a 2px primary
-                    // accent, the inactive ones sit on the darker strip with its bottom divider.
-                    // The accent is a pseudo-element over the 1px top border, so activating a tab
-                    // never moves its label.
-                    typographyVariantClasses['body-md'],
-                    'relative border-y border-r border-r-border-subtle pl-3',
-                    chrome.closable ? 'pr-8' : 'pr-3',
-                    active
-                      ? "border-t-border-subtle border-b-transparent text-content-primary before:pointer-events-none before:absolute before:inset-x-0 before:-top-px before:h-0.5 before:bg-action-primary before:content-['']"
-                      : cn(
-                          'border-t-transparent border-b-border-subtle bg-tab-strip hover:bg-surface-hover hover:text-content-primary',
-                          muted ? 'text-content-muted' : 'text-content-secondary',
-                        ),
-                  )
-                : cn(
-                    // `pl-2.5`, the glyph gap and `pr-8`/`pr-2.5` are `itemTabChromeWidth`'s numbers.
-                    'border-b-2 border-transparent pl-2.5 text-label-sm hover:bg-surface-hover hover:text-content-primary',
-                    chrome.closable ? 'pr-8' : 'pr-2.5',
-                    // The active tab is the primary underline plus primary text, nothing else: no
-                    // fill, no rounded card. A fill (on every tab, or only on the active one) read
-                    // as a row of separate buttons and competed with the underline. Inactive tabs
-                    // are plain secondary text until hovered.
-                    active
-                      ? 'border-b-action-primary text-content-primary'
-                      : muted
-                        ? 'text-content-muted'
-                        : 'text-content-secondary',
-                  ),
-            )}
+      <ContextMenu>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <ContextMenuTrigger asChild>
+              <button
+                type="button"
+                role="tab"
+                id={getItemTabId(scope, item.id)}
+                aria-selected={active}
+                aria-controls={active ? getItemTabPanelId(scope, item.id) : undefined}
+                tabIndex={tabbable ? 0 : -1}
+                data-item-id={item.id}
+                data-item-pinned={item.closable === false ? 'true' : undefined}
+                data-state={active ? 'active' : 'inactive'}
+                onClick={() => onActivate(item.id)}
+                onMouseDown={(event) => {
+                  // Keeps middle-click from starting browser autoscroll.
+                  if (event.button === 1) {
+                    event.preventDefault();
+                  }
+                }}
+                onAuxClick={(event) => {
+                  if (event.button === 1) {
+                    event.preventDefault();
+                    if (item.closable !== false) {
+                      onClose(item.id);
+                    }
+                  }
+                }}
+                onFocus={() => onFocusChange(item.id)}
+                onBlur={() => onFocusChange(null)}
+                className={cn(
+                  'relative flex min-w-0 flex-1 cursor-pointer items-center gap-2 whitespace-nowrap border-y border-r border-solid border-r-border-subtle pl-3',
+                  'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring',
+                  fastColorTransitionClassName,
+                  typographyVariantClasses['body-md'],
+                  chrome.closable ? 'pr-8' : 'pr-3',
+                  active
+                    ? "border-t-border-subtle border-b-transparent text-content-primary before:pointer-events-none before:absolute before:inset-x-0 before:-top-px before:h-0.5 before:bg-action-primary before:content-['']"
+                    : cn(
+                        'border-t-transparent border-b-border-subtle bg-tab-strip hover:bg-surface-hover hover:text-content-primary',
+                        muted ? 'text-content-muted' : 'text-content-secondary',
+                      ),
+                )}
+              >
+                <ItemGlyph item={item} />
+                <MiddleTruncate
+                  text={item.label}
+                  maxChars={maxLabelChars(
+                    item.label,
+                    width,
+                    naturalWidth,
+                    chrome,
+                    itemTabMetrics(density),
+                  )}
+                />
+                {status ? <span className="sr-only">({status})</span> : null}
+              </button>
+            </ContextMenuTrigger>
+          </TooltipTrigger>
+          <TooltipContent>
+            <span className="block">{item.description ?? item.label}</span>
+            {item.closable !== false ? (
+              <span className="block text-content-muted">{labels.closeHint}</span>
+            ) : null}
+          </TooltipContent>
+        </Tooltip>
+        <ContextMenuContent aria-label={labels.tabActions(item.label)}>
+          <ContextMenuItem
+            leadingIcon="close"
+            disabled={item.closable === false}
+            onSelect={() => onClose(item.id)}
           >
-            <ItemGlyph item={item} />
-            <MiddleTruncate
-              text={item.label}
-              maxChars={maxLabelChars(
-                item.label,
-                width,
-                naturalWidth,
-                chrome,
-                itemTabMetrics(density),
-              )}
-            />
-            {status ? <span className="sr-only">({status})</span> : null}
-          </button>
-        </TooltipTrigger>
-        <TooltipContent>
-          <span className="block">{item.description ?? item.label}</span>
-          {item.closable !== false ? (
-            <span className="block text-content-muted">{labels.closeHint}</span>
+            {labels.menuClose}
+          </ContextMenuItem>
+          {bulk && onCloseMany ? (
+            <>
+              <ContextMenuItem
+                disabled={bulk.others.length === 0}
+                onSelect={() => onCloseMany(bulk.others)}
+              >
+                {labels.closeOthers}
+              </ContextMenuItem>
+              <ContextMenuItem
+                disabled={bulk.left.length === 0}
+                onSelect={() => onCloseMany(bulk.left)}
+              >
+                {labels.closeLeft}
+              </ContextMenuItem>
+              <ContextMenuItem
+                disabled={bulk.right.length === 0}
+                onSelect={() => onCloseMany(bulk.right)}
+              >
+                {labels.closeRight}
+              </ContextMenuItem>
+              <MenuSeparator />
+              {supportsCloseSaved ? (
+                <ContextMenuItem
+                  disabled={bulk.saved.length === 0}
+                  onSelect={() => onCloseMany(bulk.saved)}
+                >
+                  {labels.closeSaved}
+                </ContextMenuItem>
+              ) : null}
+              <ContextMenuItem
+                disabled={bulk.all.length === 0}
+                onSelect={() => onCloseMany(bulk.all)}
+              >
+                {labels.closeAll}
+              </ContextMenuItem>
+            </>
           ) : null}
-        </TooltipContent>
-      </Tooltip>
+        </ContextMenuContent>
+      </ContextMenu>
     </div>
   );
 }
@@ -304,15 +361,6 @@ function CloseSlot({
 
   return (
     <div className="pointer-events-none relative h-full shrink-0" style={{ width }}>
-      {item.closable === false && rail ? (
-        <span
-          aria-hidden="true"
-          className="absolute right-1 top-1/2 grid size-6 -translate-y-1/2 place-items-center text-content-muted"
-          data-item-pinned="true"
-        >
-          <Icon name="pin" size="sm" />
-        </span>
-      ) : null}
       {item.closable !== false ? (
         <span className="absolute right-1 top-1/2 size-6 -translate-y-1/2">
           <button
@@ -360,6 +408,8 @@ export const ItemTabs = forwardRef<HTMLDivElement, ItemTabsProps>(function ItemT
     activeId,
     onActivate,
     onClose: onCloseItem,
+    onCloseMany,
+    supportsCloseSaved = false,
     scope,
     activation = 'manual',
     variant = 'auto',
@@ -376,10 +426,8 @@ export const ItemTabs = forwardRef<HTMLDivElement, ItemTabsProps>(function ItemT
   const switcherBelow =
     switcherBelowProp ?? (rail ? ITEM_TABS_RAIL_SWITCHER_BELOW : ITEM_TABS_SWITCHER_BELOW);
   const metrics = itemTabMetrics(density);
-  // The rail draws its own bottom divider (on the inactive tabs and the strip), so it is the full
-  // `--spacing-tab-rail`; the header root leaves the 1px divider its host row draws.
   const rootHeight = rail ? 'h-tab-rail' : 'h-[calc(3.5rem-1px)]';
-  const tabHeight = rail ? 'h-full' : 'h-control-height-default';
+  const tabHeight = 'h-full';
   const stripClassName = 'bg-tab-strip border-b border-border-subtle';
   const { width, element: root, setElement } = useElementWidth();
   const labelSignature = items.map((item) => `${item.id}\u0000${item.label}`).join('\u0001');
@@ -402,7 +450,7 @@ export const ItemTabs = forwardRef<HTMLDivElement, ItemTabsProps>(function ItemT
   const switcher =
     variant === 'switcher' || (variant === 'auto' && width !== undefined && width < switcherBelow);
   const naturalWidths = items.map((item) =>
-    itemTabNaturalWidth(item.label, tabChrome(item, density), labelWidths[item.id], metrics),
+    itemTabNaturalWidth(item.label, tabChrome(item), labelWidths[item.id], metrics),
   );
   const naturalById = new Map(items.map((item, index) => [item.id, naturalWidths[index]!]));
   const { visible, widths, overflowing } = fitItemTabs(
@@ -453,11 +501,14 @@ export const ItemTabs = forwardRef<HTMLDivElement, ItemTabsProps>(function ItemT
 
   const menu: OpenedMenuProps = {
     items,
+    allItems: items,
     heading: labels.openedHeading,
     activeId,
     labels,
     onActivate,
     onClose: onCloseFromMenu,
+    onCloseMany,
+    supportsCloseSaved,
   };
   // The overflow menu holds only what the strip could not show; the switcher (no strip) holds all.
   const hidden = items.filter((item) => !visible.includes(item));
@@ -519,12 +570,7 @@ export const ItemTabs = forwardRef<HTMLDivElement, ItemTabsProps>(function ItemT
     <div
       {...props}
       ref={setRef}
-      className={cn(
-        'relative flex w-full min-w-0',
-        rail ? 'items-stretch' : 'items-end',
-        rootHeight,
-        className,
-      )}
+      className={cn('relative flex w-full min-w-0 items-stretch', rootHeight, className)}
     >
       {/* Measures every label in the tab font, so a tab is exactly as wide as its own text. Clipped
           to nothing: it never takes space or widens a scroll container. */}
@@ -534,10 +580,7 @@ export const ItemTabs = forwardRef<HTMLDivElement, ItemTabsProps>(function ItemT
       >
         <div
           ref={setMeasureLayer}
-          className={cn(
-            'flex w-max whitespace-pre',
-            rail ? typographyVariantClasses['body-md'] : 'text-label-sm',
-          )}
+          className={cn('flex w-max whitespace-pre', typographyVariantClasses['body-md'])}
         >
           {items.map((item) => (
             <span key={item.id} {...measureAttribute(item.id)}>
@@ -551,7 +594,7 @@ export const ItemTabs = forwardRef<HTMLDivElement, ItemTabsProps>(function ItemT
           role="tablist"
           aria-label={labels.tablist}
           aria-orientation="horizontal"
-          className={cn('flex min-w-0 items-stretch', !rail && 'gap-0.5', tabHeight)}
+          className={cn('flex min-w-0 items-stretch', tabHeight)}
           onKeyDown={onKeyDown}
         >
           {visible.map((item, index) => (
@@ -559,26 +602,23 @@ export const ItemTabs = forwardRef<HTMLDivElement, ItemTabsProps>(function ItemT
               key={item.id}
               density={density}
               item={item}
+              allItems={items}
               active={item.id === activeId}
               tabbable={item.id === tabStopId}
               width={widths[index]!}
               naturalWidth={naturalById.get(item.id)!}
               scope={scope}
               labels={labels}
+              supportsCloseSaved={supportsCloseSaved}
               onActivate={onActivate}
               onClose={onClose}
+              onCloseMany={onCloseMany}
               onHover={setHovered}
               onFocusChange={setFocused}
             />
           ))}
         </div>
-        <div
-          className={cn(
-            'pointer-events-none absolute bottom-0 left-0 flex',
-            !rail && 'gap-0.5',
-            tabHeight,
-          )}
-        >
+        <div className={cn('pointer-events-none absolute bottom-0 left-0 flex', tabHeight)}>
           {visible.map((item, index) => (
             <CloseSlot
               key={item.id}
@@ -593,39 +633,28 @@ export const ItemTabs = forwardRef<HTMLDivElement, ItemTabsProps>(function ItemT
           ))}
         </div>
       </TooltipProvider>
-      {rail || overflowing ? (
-        // Rail: the strip continues past the last tab (its fill and bottom divider) and carries the
-        // menu. Header: just the menu trigger after the tabs.
-        <div
-          className={cn(
-            'flex items-center',
-            rail
-              ? cn('min-w-0 flex-1 justify-end pr-1', stripClassName)
-              : cn('shrink-0 pl-1', tabHeight),
-          )}
-        >
-          {overflowing ? (
-            <Menu>
-              <MenuTrigger asChild>
-                <button
-                  type="button"
-                  className="inline-flex h-control-height-compact cursor-pointer items-center gap-0.5 rounded-control px-1.5 text-label-sm text-content-muted hover:bg-surface-hover hover:text-content-primary focus-visible:outline-2 focus-visible:outline-focus-ring"
-                >
-                  <Icon name="chevron-down" size="sm" />
-                  {/* The visible count is a shorthand of the name, which assistive technology reads
-                    in full; an `aria-label` would leave the visible "3" outside the name
-                    (WCAG 2.5.3, axe label-content-name-mismatch). */}
-                  <span aria-hidden="true">{hidden.length}</span>
-                  <span className="sr-only">{labels.moreMenu(hidden.length)}</span>
-                </button>
-              </MenuTrigger>
-              <MenuContent align="end" className="w-80" onCloseAutoFocus={onCloseAutoFocus}>
-                <OpenedMenuBody {...menu} items={hidden} heading={labels.moreHeading} />
-              </MenuContent>
-            </Menu>
-          ) : null}
-        </div>
-      ) : null}
+      <div className={cn('flex min-w-0 flex-1 items-center justify-end pr-1', stripClassName)}>
+        {overflowing ? (
+          <Menu>
+            <MenuTrigger asChild>
+              <button
+                type="button"
+                className="inline-flex h-control-height-compact cursor-pointer items-center gap-0.5 rounded-control px-1.5 text-label-sm text-content-muted hover:bg-surface-hover hover:text-content-primary focus-visible:outline-2 focus-visible:outline-focus-ring"
+              >
+                <Icon name="chevron-down" size="sm" />
+                {/* The visible count is a shorthand of the name, which assistive technology reads
+                  in full; an `aria-label` would leave the visible "3" outside the name
+                  (WCAG 2.5.3, axe label-content-name-mismatch). */}
+                <span aria-hidden="true">{hidden.length}</span>
+                <span className="sr-only">{labels.moreMenu(hidden.length)}</span>
+              </button>
+            </MenuTrigger>
+            <MenuContent align="end" className="w-80" onCloseAutoFocus={onCloseAutoFocus}>
+              <OpenedMenuBody {...menu} items={hidden} heading={labels.moreHeading} />
+            </MenuContent>
+          </Menu>
+        ) : null}
+      </div>
     </div>
   );
 });

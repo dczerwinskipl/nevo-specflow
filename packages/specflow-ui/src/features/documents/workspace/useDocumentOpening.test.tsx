@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook } from '@testing-library/react';
-import { createRef, StrictMode, type RefObject } from 'react';
+import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useDocumentOpening } from './useDocumentOpening';
 
@@ -36,14 +36,9 @@ const deferred = () => {
 
 const flush = () => act(() => Promise.resolve());
 
-function render(
-  initial: string | undefined,
-  strict = false,
-  requestRef: RefObject<(() => Promise<boolean>) | null> = createRef(),
-) {
+function render(initial: string | undefined, strict = false) {
   return renderHook(
-    ({ documentId }: { documentId?: string }) =>
-      useDocumentOpening({ specId: 's', documentId, requestRef }),
+    ({ documentId }: { documentId?: string }) => useDocumentOpening({ specId: 's', documentId }),
     { initialProps: { documentId: initial }, ...(strict ? { wrapper: StrictMode } : {}) },
   );
 }
@@ -186,31 +181,6 @@ describe('useDocumentOpening narrow tabs', () => {
   });
 });
 
-describe('useDocumentOpening discards', () => {
-  afterEach(cleanup);
-
-  it('commits the allowed discard only when the tabs really closed', async () => {
-    mocks.supportsSplit = true;
-    mocks.controller = {
-      open: vi.fn(() => Promise.resolve()),
-      close: vi.fn(() => Promise.resolve()),
-    };
-    const commit = { current: vi.fn() };
-    const ask = { current: vi.fn(() => Promise.resolve(true)) };
-    const view = renderHook(() =>
-      useDocumentOpening({ specId: 's', documentId: 'A', requestRef: ask, commitRef: commit }),
-    );
-    mocks.tabs.closeAll.mockResolvedValueOnce(false);
-    act(() => view.result.current.closeAll());
-    await flush();
-    expect(commit.current).not.toHaveBeenCalled();
-    mocks.tabs.closeAll.mockResolvedValueOnce(true);
-    act(() => view.result.current.closeAll());
-    await flush();
-    expect(commit.current).toHaveBeenCalledTimes(1);
-  });
-});
-
 describe('useDocumentOpening tabs', () => {
   beforeEach(() => {
     mocks.supportsSplit = true;
@@ -231,16 +201,10 @@ describe('useDocumentOpening tabs', () => {
     expect(mocks.tabs.show).toHaveBeenCalledTimes(1);
   });
 
-  it('closes every tab only after the one question is answered yes', async () => {
-    const answers = [false, true];
-    const ask = { current: vi.fn(() => Promise.resolve(answers.shift()!)) };
-    const view = render('A', false, ask);
+  it('closes every tab directly through the per-tab closeAll guard', async () => {
+    const view = render('A');
     act(() => view.result.current.closeAll());
     await flush();
-    expect(mocks.tabs.closeAll).not.toHaveBeenCalled();
-    act(() => view.result.current.closeAll());
-    await flush();
-    expect(ask.current).toHaveBeenCalledTimes(2);
     expect(mocks.tabs.closeAll).toHaveBeenCalledTimes(1);
   });
 });

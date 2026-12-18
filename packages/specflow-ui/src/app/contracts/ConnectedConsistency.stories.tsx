@@ -640,7 +640,7 @@ export const ClosingADirtyDocumentAsksFirst: Story = {
     await userEvent.click(input);
     await userEvent.keyboard('{Control>}{End}{/Control}{Enter}Unsaved line');
     // Close all (the document's ... menu; the tab rail has no region close) closes every tab,
-    // asking once about the unsaved documents.
+    // asking per dirty tab via the tabs provider.
     const close = () =>
       invokeDocumentAction(
         within(canvasElement.querySelector<HTMLElement>('[data-workspace-surface="secondary"]')!),
@@ -652,21 +652,21 @@ export const ClosingADirtyDocumentAsksFirst: Story = {
     // Keep editing: the pane and the draft stay.
     await close();
     let choice = await dialog();
-    for (const name of ['Kontynuuj edycję', 'Odrzuć wszystkie', 'Zapisz wszystkie']) {
+    for (const name of ['Kontynuuj edycję', 'Odrzuć zmiany', 'Zapisz']) {
       await expect(within(choice).getByRole('button', { name })).toBeVisible();
     }
 
-    await expect(within(choice).getAllByRole('listitem')).toHaveLength(1);
+    await expect(choice).toHaveTextContent('specification.md');
     await userEvent.click(within(choice).getByRole('button', { name: 'Kontynuuj edycję' }));
     await waitFor(() => expect(document.querySelector('[role="alertdialog"]')).toBeNull());
     await expect(canvas.getByRole('textbox', { name: 'Treść specification.md' })).toHaveTextContent(
       'Unsaved line',
     );
 
-    // Discard all: every tab closes and the draft is gone.
+    // Discard changes: every tab closes and the draft is gone.
     await close();
     choice = await dialog();
-    await userEvent.click(within(choice).getByRole('button', { name: 'Odrzuć wszystkie' }));
+    await userEvent.click(within(choice).getByRole('button', { name: 'Odrzuć zmiany' }));
     await waitFor(() =>
       expect(canvas.queryByRole('textbox', { name: 'Treść specification.md' })).toBeNull(),
     );

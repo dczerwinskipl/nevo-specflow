@@ -650,6 +650,21 @@ export const ItemTabs = forwardRef<HTMLDivElement, ItemTabsProps>(function ItemT
               <OpenedMenuBody {...menu} items={hidden} heading={labels.moreHeading} />
             </MenuContent>
           </Menu>
+        ) : onCloseMany && items.some((item) => item.closable !== false) ? (
+          <Menu>
+            <MenuTrigger asChild>
+              <button
+                type="button"
+                aria-label={labels.openedMenu(items.length)}
+                className="hidden h-control-height-compact cursor-pointer items-center justify-center rounded-control px-1.5 text-label-sm text-content-muted hover:bg-surface-hover hover:text-content-primary focus-visible:outline-2 focus-visible:outline-focus-ring pointer-coarse:inline-flex"
+              >
+                <Icon name="chevron-down" size="sm" />
+              </button>
+            </MenuTrigger>
+            <MenuContent align="end" className="w-80" onCloseAutoFocus={onCloseAutoFocus}>
+              <OpenedMenuBody {...menu} items={items} heading={labels.openedHeading} />
+            </MenuContent>
+          </Menu>
         ) : null}
       </div>
     </div>

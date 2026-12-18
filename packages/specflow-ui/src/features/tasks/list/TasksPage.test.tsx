@@ -59,8 +59,10 @@ describe('Tasks page', () => {
     expect(row(container, 'T-03')?.textContent).toContain(
       'Waiting for Token exchange endpoint and session cookie',
     );
-    // The progress is the section count; Done is collapsed by its configuration (the default).
-    expect(screen.getByText('1 of 6 done · 1 cancelled · 1 on hold')).not.toBeNull();
+    // The progress is the shared TaskProgress bar; Done is collapsed by its configuration (the default).
+    expect(screen.getByText('1 of 6 tasks done')).not.toBeNull();
+    expect(screen.getByText('1 in progress · 1 cancelled · 1 on hold')).not.toBeNull();
+    expect(container.querySelector('[data-progress-representation="distribution"]')).not.toBeNull();
     // No duplicate "Tasks" heading inside the page (SpecificationAggregatePage owns the h1).
     expect(screen.queryByRole('heading', { name: 'Tasks' })).toBeNull();
     expect(row(container, 'T-01')).toBeNull();
@@ -358,5 +360,94 @@ describe('Tasks page', () => {
     expect(validateTasksSearch({ blocking: 'T-04,T-05', group: '../x' })).toEqual({
       collection: 'current',
     });
+  });
+
+  it('keeps the progress bar visible when all tasks are cancelled', () => {
+    const view = taskListViewOf(controlCenterTaskList('waiting'));
+    const cancelledOnly = {
+      ...view,
+      groups: view.groups.filter((group) => group.id === 'cancelled'),
+      progress: { total: 0, completed: 0, cancelled: 1 },
+    };
+    const { container } = renderPage({ state: { status: 'ready', view: cancelledOnly } });
+
+    expect(screen.getByText('0 of 0 tasks done')).not.toBeNull();
+    expect(screen.getByText('1 cancelled')).not.toBeNull();
+    expect(container.querySelector('[data-progress-representation="distribution"]')).not.toBeNull();
+  });
+
+  it('keeps the specification-wide progress bar unchanged while filtering or searching', () => {
+    const full = taskListViewOf(controlCenterTaskList('waiting'));
+    const filtered = {
+      ...full,
+      groups: full.groups.filter((group) => group.id === 'on-hold'),
+      filter: { blocking: 'specification' as const, matched: 1, total: 7 },
+    };
+    renderPage({
+      blocking: true,
+      inProgress: 1,
+      ready: 0,
+      state: { status: 'ready', view: filtered },
+    });
+
+    expect(screen.getByText('1 of 6 tasks done')).not.toBeNull();
+    expect(screen.getByText('1 in progress · 1 cancelled · 1 on hold')).not.toBeNull();
+    expect(screen.getByText('1 of 7 shown')).not.toBeNull();
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Filter tasks' }), {
+      target: { value: 'non-existent' },
+    });
+    expect(screen.getByText('1 of 6 tasks done')).not.toBeNull();
+    expect(screen.getByText('1 in progress · 1 cancelled · 1 on hold')).not.toBeNull();
+    expect(screen.getByText('0 of 7 shown')).not.toBeNull();
+  });
+
+  it('falls back gracefully when workspace taskOverview counts are unavailable', () => {
+    const full = taskListViewOf(controlCenterTaskList('waiting'));
+    const filtered = {
+      ...full,
+      groups: full.groups.filter((group) => group.id === 'on-hold'),
+      filter: { blocking: 'specification' as const, matched: 1, total: 7 },
+    };
+
+    // Unfiltered without explicit inProgress/ready props derives counts from view.groups.
+    const { rerender, container } = renderPage({
+      state: { status: 'ready', view: full },
+    });
+    expect(screen.getByText('1 of 6 tasks done')).not.toBeNull();
+    expect(screen.getByText('1 in progress · 1 cancelled · 1 on hold')).not.toBeNull();
+
+    // Filtered without workspace counts still keeps the specification progress bar from view.progress.
+    rerender(
+      <LocalizationProvider instance={createSpecFlowI18n('en')}>
+        <TasksPage
+          state={{ status: 'ready', view: filtered }}
+          blocking
+          fullTaskHref={(taskId) => `/specs/sso/tasks/${taskId}`}
+          onOpenTask={vi.fn()}
+          onClearFilter={vi.fn()}
+        />
+      </LocalizationProvider>,
+    );
+    expect(screen.getByText('1 of 6 tasks done')).not.toBeNull();
+    expect(screen.getByText('1 cancelled · 1 on hold')).not.toBeNull();
+    expect(container.querySelector('[data-progress-representation="distribution"]')).not.toBeNull();
+  });
+
+  it.each([
+    ['working', 'Agent working'],
+    ['stopped', 'Agent stopped'],
+    ['outcome-unknown', 'The agent’s outcome is unknown'],
+  ] as const)('renders activeWorks state %s in TaskRow', (workState, expectedLabel) => {
+    const view = taskListViewOf(controlCenterTaskList('waiting'));
+    const workStateOf = (taskId: string) => (taskId === 'T-02' ? workState : undefined);
+    const { container } = renderPage({
+      state: { status: 'ready', view },
+      workStateOf,
+    });
+
+    const t02 = row(container, 'T-02');
+    expect(t02?.textContent).toContain(expectedLabel);
+    expect(t02?.querySelector('[data-task-work-state]')).not.toBeNull();
   });
 });

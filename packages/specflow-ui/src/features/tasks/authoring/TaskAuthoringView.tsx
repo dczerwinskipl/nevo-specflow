@@ -68,11 +68,12 @@ const opensColumn = '[&>*:first-child]:border-t-0 [&>*:first-child]:pt-0';
 
 /**
  * The project-mode Task screen (spec §5.2): the identity (title, "Task · type" with the copyable
- * key, the one-line summary, the Task scope row) above Main and Secondary. Main reads NOW →
+ * key, the one-line summary) above Main and Secondary. Main reads Task scope (`task.md`) → NOW →
  * Sessions; Secondary reads Depends on → Documents → Context → Notes → Repository. From 1040 px of
  * content width (down to 1024 px shrinking) they stand side by side (`useMainSecondaryLayout`);
- * below it one column keeps that order with Secondary last. Every edit is allowed by the Task
- * projection; the Engine decides and refuses, the page only renders.
+ * below it one column keeps that order with Secondary last. Expanding or collapsing `task.md` stays
+ * in Main and never shifts Secondary. Every edit is allowed by the Task projection; the Engine
+ * decides and refuses, the page only renders.
  *
  * The identity, Main and Secondary stay keyed children of one parent, so a crossing moves them
  * without remounting, and focus is kept.
@@ -206,12 +207,6 @@ export function TaskAuthoringView({
           {statusChangeReason ? `: ${statusChangeReason}` : null}
         </InlineNote>
       ) : null}
-      <TaskScopeRow
-        specId={specId}
-        taskId={task.id}
-        taskTitle={task.title || task.id}
-        onEdit={onOpenDocument}
-      />
       {lifecycleError ? (
         <div className="mt-3">
           {lifecycleError instanceof StashDropFailed ? (
@@ -238,7 +233,21 @@ export function TaskAuthoringView({
       ) : null}
     </div>
   );
-  // The Now block, directly under the identity; a cancelled Task has no workflow section.
+  // `task.md` opens Main, directly under the identity (aligned with Secondary's top).
+  const scope = (
+    <div
+      key="scope"
+      className={cn('grid min-w-0 gap-3 pb-3 empty:hidden', twoColumns && mainColumnItem)}
+    >
+      <TaskScopeRow
+        specId={specId}
+        taskId={task.id}
+        taskTitle={task.title || task.id}
+        onEdit={onOpenDocument}
+      />
+    </div>
+  );
+  // The Now block, directly under the Task scope; a cancelled Task has no workflow section.
   const now =
     projection && nowShown ? (
       <div key="now" className={cn('min-w-0', twoColumns && mainColumnItem)}>
@@ -286,7 +295,7 @@ export function TaskAuthoringView({
       key="secondary"
       ref={setSecondary}
       className={
-        twoColumns ? cn('col-start-2 row-span-3 row-start-2 min-w-0', opensColumn) : secondaryInline
+        twoColumns ? cn('col-start-2 row-span-4 row-start-2 min-w-0', opensColumn) : secondaryInline
       }
       data-task-column="secondary"
     >
@@ -355,10 +364,11 @@ export function TaskAuthoringView({
         flexible, so Secondary (spanning the rows under the identity) never stretches Main's rows. */}
       <div
         className={
-          twoColumns ? cn(mainSecondaryGrid, 'grid-rows-[auto_auto_auto_1fr]') : singleColumn
+          twoColumns ? cn(mainSecondaryGrid, 'grid-rows-[auto_auto_auto_auto_1fr]') : singleColumn
         }
       >
         {identity}
+        {scope}
         {now}
         {sessions}
         {secondary}

@@ -8,6 +8,7 @@ import { specFlowRoleCapabilities } from '../../src/server/roles';
 import { DocsCapabilities } from '../../src/features/docs';
 import { SettingsCapabilities } from '../../src/features/settings';
 import { WorkspaceCapabilities } from '../../src/features/workspaces';
+import { RepositoryCapabilities } from '@nevo/specflow-contracts/documents';
 import { taskReadEndpoint } from '../../src/features/tasks/endpoint';
 import { specificationWorkspaceEndpoint } from '../../src/features/specs/workspace/endpoint';
 import { PageLeases } from '../../src/features/tasks/reads/page-leases';
@@ -78,6 +79,7 @@ async function fixture(role: Role, grant: Scope | undefined) {
       ProjectGitCapabilities,
       DocsCapabilities,
       WorkspaceCapabilities,
+      RepositoryCapabilities,
     ],
     roles: specFlowRoleCapabilities(),
     assignments: grant ? [{ subject, role, scope: grant }] : [],

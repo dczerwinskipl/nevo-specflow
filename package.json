@@ -49,7 +49,9 @@
     "chromatic": "pnpm --filter nevo-repo-storybook chromatic",
     "test:storybook": "pnpm --filter nevo-repo-storybook test",
     "figma:export": "pnpm --filter nevo-figma-project export",
-    "figma:build-plugin": "turbo run build:plugin --filter=nevo-figma-project"
+    "figma:build-plugin": "turbo run build:plugin --filter=nevo-figma-project",
+    "brand:build": "node tools/brand/build.mjs",
+    "brand:check": "node tools/brand/build.mjs --check"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

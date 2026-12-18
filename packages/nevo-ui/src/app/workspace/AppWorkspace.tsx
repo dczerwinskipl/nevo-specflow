@@ -53,7 +53,12 @@ import { SecondaryDetailHeaderRow } from './SecondaryDetailHeaderRow';
 import { SecondaryDetailHeaderHostContext } from './secondaryDetailHeaderHost';
 import { WorkspaceHeaderIdentityOverrideProvider } from './workspaceHeaderIdentityOverride';
 import { SecondaryBreadcrumbRow } from './SecondaryBreadcrumbRow';
-import { secondaryScrollKey, useSecondaryScrollMemory } from './secondaryScrollMemory';
+import {
+  scrollMemoryPanelAttributes,
+  secondaryScrollKey,
+  useSecondaryScrollRegistry,
+} from './secondaryScrollMemory';
+import { ScrollMemoryRegistryContext } from '../../components/layout/ScrollArea/scrollMemoryRegistration';
 import {
   SecondaryPresentationContext,
   useSecondaryPresentationRegistry,
@@ -806,8 +811,9 @@ function RuntimeSurfaceRegion({
   tabPanelLabelledBy?: string;
   /**
    * Split layout, Secondary only: `(tab id, stack entry)` identity under which the workspace
-   * remembers the scroll offsets inside this tab panel and restores them when the entry is shown
-   * again (see `secondaryScrollMemory.ts`). Stacked layouts keep their own scroll reset.
+   * remembers the offsets of the scroll containers registered inside this tab panel and restores
+   * them when the entry is shown again (see `secondaryScrollMemory.ts`). Stacked layouts keep their
+   * own scroll reset.
    */
   scrollMemoryKey?: string;
   trailingAction?: ReactNode;
@@ -817,7 +823,10 @@ function RuntimeSurfaceRegion({
   const showHeader =
     surface.header !== undefined || leadingAction !== undefined || trailingAction !== undefined;
   const panelRef = useRef<HTMLDivElement>(null);
-  useSecondaryScrollMemory(panelRef, stackedVisual ? undefined : scrollMemoryKey);
+  const scrollRegistry = useSecondaryScrollRegistry(
+    panelRef,
+    stackedVisual ? undefined : scrollMemoryKey,
+  );
 
   if (stackedVisual) {
     if (!mobileRuntime?.mounted) {
@@ -893,13 +902,16 @@ function RuntimeSurfaceRegion({
                 id={tabPanelId}
                 ref={panelRef}
                 role={tabPanelId ? 'tabpanel' : undefined}
+                {...scrollMemoryPanelAttributes(scrollRegistry)}
               >
-                {contentNavigation}
-                {contentNavigation ? (
-                  <div className="min-h-0 flex-1 overflow-clip">{surface.content}</div>
-                ) : (
-                  surface.content
-                )}
+                <ScrollMemoryRegistryContext.Provider value={scrollRegistry}>
+                  {contentNavigation}
+                  {contentNavigation ? (
+                    <div className="min-h-0 flex-1 overflow-clip">{surface.content}</div>
+                  ) : (
+                    surface.content
+                  )}
+                </ScrollMemoryRegistryContext.Provider>
               </div>
             </SecondaryDetailHeaderHostContext.Provider>
           </SurfaceBoundary>

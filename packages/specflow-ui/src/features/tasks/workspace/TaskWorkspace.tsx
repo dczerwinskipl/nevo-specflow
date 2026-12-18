@@ -88,7 +88,8 @@ function Workspace({ onBack }: { readonly onBack?: () => void }) {
         }
       >
         <AppContent className="w-full max-w-full">
-          <AppWorkspaceBody padding="none" scroll="area">
+          {/* The history restores its own position (`useWorkspaceScroll`). */}
+          <AppWorkspaceBody padding="none" scroll="area" scrollMemoryId={false}>
             <TaskWorkspaceHistory onMaterial={openMaterial} />
           </AppWorkspaceBody>
         </AppContent>

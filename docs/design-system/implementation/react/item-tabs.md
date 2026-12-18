@@ -189,4 +189,5 @@ Secondary stack screens pass `menu` through their definition; see
    tabs render through `ItemTabs`, whose items already carry an optional `closable` flag (`false`
    for a pinned root tab; `useOpenedItems` skips such items in `close`, `requestClose` and
    `closeAll`). The Secondary tab collection itself is owned by `WorkspaceContext`, not by
-   `useOpenedItems`: it also carries each tab's flow, leave guards and scroll memory.
+   `useOpenedItems`: it also carries each tab's flow, leave guards and the scroll memory of its
+   registered scroll containers.

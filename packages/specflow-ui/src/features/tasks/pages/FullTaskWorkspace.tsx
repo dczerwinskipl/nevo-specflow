@@ -103,7 +103,8 @@ function HistoryScreen({ data }: SecondaryScreenProps<TaskContextData, Record<ne
 
   return (
     <AppContent className="w-content-standard max-w-full">
-      <AppWorkspaceBody padding="none" scroll="area">
+      {/* The history restores its own position (`restoreScrollPosition`). */}
+      <AppWorkspaceBody padding="none" scroll="area" scrollMemoryId={false}>
         <TaskHistory
           specId={data.specId}
           taskId={data.task.id}

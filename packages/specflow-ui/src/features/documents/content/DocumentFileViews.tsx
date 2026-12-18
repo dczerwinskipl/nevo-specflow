@@ -32,7 +32,12 @@ export function DocumentImageView({
   // A large image is fitted to the area; a small one keeps its size at the top left, on the same
   // reading edge as a file's information (no lone image in the middle of an empty panel).
   return actualSize ? (
-    <ScrollArea direction="both" className="min-h-0 flex-1" contentClassName="p-6">
+    <ScrollArea
+      direction="both"
+      className="min-h-0 flex-1"
+      contentClassName="p-6"
+      scrollMemoryId="file"
+    >
       {image}
     </ScrollArea>
   ) : (
@@ -62,7 +67,7 @@ export function DocumentFileView({
   onDownload: () => void;
 }) {
   return (
-    <ScrollArea className="min-h-0 flex-1">
+    <ScrollArea className="min-h-0 flex-1" scrollMemoryId="file">
       <div className="max-w-content-narrow p-6">
         <DocumentFileSummary document={document} onDownload={onDownload} />
       </div>

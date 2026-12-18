@@ -178,6 +178,8 @@ export function DocsArticleView({
           direction="both"
           className="min-h-0 flex-1"
           contentClassName={documentPanelPaddingClassName}
+          // The reading position is the article's own (`useReadingPosition`, by history entry).
+          scrollMemoryId={false}
           viewportRef={setPanel}
         >
           <DocumentReadingColumns

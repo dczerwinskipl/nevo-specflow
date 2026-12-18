@@ -124,8 +124,8 @@ changes, independent of route/URL.
 
 Explicitly **not** owned state, because it must not influence the above (section 6): which page is
 active inside a tab's local stack, dependent-detail depth, or any Session/product runtime fact (new
-message, new Work, new Turn). The scroll offsets inside a tab are remembered per `(tab id, stack
-entry)` and restored when it is shown again (see
+message, new Work, new Turn). The offsets of the scroll containers a tab's screens register are
+remembered per `(tab id, stack entry)` and restored when it is shown again (see
 [Secondary navigation, "Root tabs lifecycle"](secondary-navigation.md#root-tabs-lifecycle)), but
 they never feed the sizing/side state above; selection and drafts remain product state.
 

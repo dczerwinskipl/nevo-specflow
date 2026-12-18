@@ -22,6 +22,7 @@ import {
   useSecondaryPresentation,
   useWorkspaceCapabilities,
   useWorkspaceLayout,
+  useWorkspaceScrollMemory,
 } from '@nevo/ui';
 import { OperationalGroupHeader } from '../../../shared/operational-list';
 import { IdentityFacts } from './identity/IdentityFacts';
@@ -178,6 +179,12 @@ export function ChangesViewer({
   const split = layout.mode === 'split';
   useSecondaryPresentation({ primaryHidden: split && fullWidth });
   const manifest = useCommitManifest(source);
+  // Where the viewer scrolls itself, the workspace remembers it (a tab shown again, Back from a
+  // file). The list's height is known once the manifest answers: every card is laid out from then
+  // (a skeleton sized as its diff), and `ScrollAnchoring` keeps the reader in place as cards fill.
+  useWorkspaceScrollMemory(owner ? null : viewer, 'changes', {
+    ready: manifest.data !== undefined || manifest.isError,
+  });
 
   const width = size.width;
   const narrow = width > 0 && width < WIDE_FROM;

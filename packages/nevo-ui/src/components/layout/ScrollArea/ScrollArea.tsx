@@ -11,6 +11,7 @@ import {
 } from 'react';
 
 import { cn } from '../../../lib';
+import { useWorkspaceScrollMemory } from './scrollMemoryRegistration';
 
 export type ScrollAreaDirection = 'horizontal' | 'vertical' | 'both';
 export type ScrollAreaEdge = 'left' | 'right' | 'top' | 'bottom';
@@ -34,6 +35,15 @@ export interface ScrollAreaProps extends Omit<
   labelRole?: 'region' | 'group';
   onEdgesChange?: (edges: ScrollAreaEdges) => void;
   onScroll?: UIEventHandler<HTMLDivElement>;
+  /**
+   * Registers the viewport with the workspace scroll memory under this id (a Secondary tab panel
+   * remembers its offset), or opts it out (`false`). Unset declares nothing: inside a Secondary
+   * tab panel a vertical scroller must do one or the other (component-tree-and-scrolling.md,
+   * "Scroll memory registration").
+   */
+  scrollMemoryId?: string | false;
+  /** See `useWorkspaceScrollMemory`'s `ready`: the content is complete (default `true`). */
+  scrollMemoryReady?: boolean;
   startEdge?: EdgeVisibility;
   viewportClassName?: string;
   viewportRef?: Ref<HTMLDivElement>;
@@ -108,6 +118,8 @@ export const ScrollArea = forwardRef<HTMLDivElement, ScrollAreaProps>(function S
     labelRole = 'region',
     onEdgesChange,
     onScroll,
+    scrollMemoryId,
+    scrollMemoryReady,
     startEdge = 'auto',
     style,
     tabIndex = 0,
@@ -122,6 +134,7 @@ export const ScrollArea = forwardRef<HTMLDivElement, ScrollAreaProps>(function S
   const contentRef = useRef<HTMLDivElement>(null);
   const edgesRef = useRef<ScrollAreaEdges>(hiddenEdges);
   const frameRef = useRef<number | null>(null);
+  useWorkspaceScrollMemory(internalViewportRef, scrollMemoryId, { ready: scrollMemoryReady });
 
   const update = useCallback(() => {
     frameRef.current = null;

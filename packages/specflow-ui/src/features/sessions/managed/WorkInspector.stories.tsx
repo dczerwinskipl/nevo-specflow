@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
+import { expectScrollMemoryCoverage, secondaryScrollMemoryPanel } from '@nevo/ui/testing';
 import type { ManagedSessionsApi } from './api';
 import { settleViewport } from '../../../test-support/viewportSettle.stories-support';
 import {
@@ -357,6 +358,8 @@ export const ToolActionDetails: Story = {
     await expect(canvas.getByText(/420 ms/)).toBeVisible();
     await expect(canvas.getByText('Niepowodzenie')).toBeVisible();
     await expect(await canvas.findByText(/AssertionError/)).toBeVisible();
+    // The actions list is remembered; the nested code blocks are opted out.
+    expectScrollMemoryCoverage(secondaryScrollMemoryPanel(canvasElement.ownerDocument));
   },
 };
 
@@ -408,6 +411,8 @@ export const ProgressiveLoadingAtScale: Story = {
     await canvas.findAllByText(/narrowing the admission failure…/);
     const initialCount = canvas.getAllByText(/narrowing the admission failure…/).length;
     await expect(canvas.queryByText(/Phase 0: narrowing/)).not.toBeInTheDocument();
+    // The Work list is remembered by the workspace.
+    expectScrollMemoryCoverage(secondaryScrollMemoryPanel(canvasElement.ownerDocument));
 
     const viewport = canvasElement.querySelector<HTMLElement>(
       '[data-workspace-surface="secondary"] .scroll-area-viewport',

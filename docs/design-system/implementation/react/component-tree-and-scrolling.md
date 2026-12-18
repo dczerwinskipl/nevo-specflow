@@ -6,8 +6,9 @@ status: current
 scope: nevo-ui
 read_when:
   - implementing or reviewing tree recipes, shared document-tree panes, docked search, empty search results and scrolling-region semantics
+  - adding a scroll container to a Secondary screen, or registering it with (or opting it out of) the workspace scroll memory
 summary: >-
-  Component contracts for tree recipes, shared document-tree panes, docked search, empty search results and scrolling-region semantics.
+  Component contracts for tree recipes, shared document-tree panes, docked search, empty search results, scrolling-region semantics and the scroll memory registration of Secondary scroll containers.
 related:
   - design-system.implementation.react.component-guidelines
   - design-system.implementation.react.component-authoring-contract
@@ -180,3 +181,45 @@ contains focusable items (for example a navigation `nav`) wraps its list in `Scr
 `className="min-h-0 flex-1"` and `tabIndex={-1}` and no `aria-label`, so it adds no Tab stop and no extra
 `region` landmark. The AppShell drawer renders the product navigation directly in `DrawerContent` (no `DrawerBody`), so the
 product navigation list is the single scroller in both the persistent aside and the drawer.
+
+### Scroll memory registration
+
+A split Secondary tab panel remembers scroll offsets (see
+[Secondary navigation, "Root tabs lifecycle"](secondary-navigation.md#root-tabs-lifecycle)), but only
+of the scroll containers a screen registers. Nothing scans the DOM: an unregistered container is not
+remembered and opens at the top.
+
+- **Main scroller.** `AppWorkspaceBody` registers its scroller as `body` while it owns the scroll
+  (`scrollMemoryId` changes the id, `false` opts it out). A screen without `AppWorkspaceBody`
+  registers its `ScrollArea` with `scrollMemoryId="<id>"`, or a native scroller with
+  `useWorkspaceScrollMemory(elementOrRef, '<id>')`.
+- **Nested scrollers** (a file list beside the text, a guidance column, a code block with a height
+  cap) are remembered only when they register an id of their own. Otherwise they declare
+  `scrollMemoryId={false}`, `useWorkspaceScrollMemory(..., false)` or spread `scrollMemoryOptOut`.
+- **Ids** are chosen by the screen and stay stable across remounts; the panel key (tab id and stack
+  entry) already separates tabs and entries. A duplicate id in one panel warns in development and
+  the last registration wins.
+- **Own panel only.** The panel element carries its registry's identity
+  (`scrollMemoryPanelAttributes(registry)`). A container registers only when the nearest marked panel
+  around it is that registry's own panel. A container in a portal, or one laid out in another panel
+  nested inside or around it, is not registered and gets no attribute.
+- **Screens that restore their own position** (a reading position, an editor anchor, an entry-based
+  history position) opt the container out, so it is never restored twice. A screen that restores it
+  only on some mounts (a list brought to a focused entry, a file opened at a line) registers with
+  `{ restore: false }` or opts out on those mounts.
+- **Once per id.** Only the first registration of an id with ready content in a panel mount
+  restores; a later one under the same id (another view of the screen, such as source versus
+  rendered, or a re-registration) opens where it is and only records. One view's offset never jumps
+  into another. A restore torn down while it still waits for content (new readiness, a StrictMode
+  remount) is taken over by the next registration of the id.
+- **Readiness.** The restore follows the content: it is applied as soon as the registered container
+  can hold the offset, watching the container and its children grow (`ResizeObserver`). Content that
+  arrives in pieces declares `ready: false` (`scrollMemoryReady` on `ScrollArea` and
+  `AppWorkspaceBody`) until it is complete. A wheel, touch, key or pointer press in the panel cancels
+  every waiting restore. A 10 s limit is only a safety net for content that stays shorter than before.
+- **Coverage.** Stories of Secondary screens call `expectScrollMemoryCoverage(panel)` from
+  `@nevo/ui/testing` once the screen shows overflowing content (`secondaryScrollMemoryPanel()` finds
+  the panel): every vertical scroller with overflowing content must be registered or opted out. This
+  test-only scan is the prevention for a forgotten registration; ESLint keeps `@nevo/ui/testing` out
+  of production code.
+  `SecondaryScrollMemory.contract.stories.tsx` is the reference.

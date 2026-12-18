@@ -148,9 +148,13 @@ describe('message catalogues', () => {
     // everything below that prefix, except the two prefixes whose subtree is wider than what is
     // built: those list the keys they really build.
     const broad = new Set(['specifications.', 'taskDetails.']);
-    const dynamicPrefixes = [...text.matchAll(/[`'"]([A-Za-z0-9_.-]+\.)(?:\$\{|['"`]\s*\+)/g)]
-      .map((match) => match[1] ?? '')
-      .filter((prefix) => !broad.has(prefix));
+    const dynamicPrefixes = [
+      ...new Set(
+        [...text.matchAll(/[`'"]([A-Za-z0-9_.-]+\.)(?:\$\{|['"`]\s*\+)/g)].map(
+          (match) => match[1] ?? '',
+        ),
+      ),
+    ].filter((prefix) => !broad.has(prefix));
     const built = [
       ...['noResults', 'emptyCurrent', 'emptyArchive'].flatMap((kind) => [
         `specifications.${kind}`,
@@ -159,12 +163,17 @@ describe('message catalogues', () => {
       'taskDetails.startedAt',
       'taskDetails.completedAt',
     ];
-    const quotes = ["'", '"', '`'];
+    // Every quoted run of key characters in the sources, read in one pass (a lookahead, so runs that
+    // share a quote are all found): the same answer as searching the text for each quoted key,
+    // without one search of the whole source per key.
+    const quoted = new Set(
+      [...text.matchAll(/(?=(['"`])([A-Za-z0-9_.-]+)\1)/g)].map((match) => match[2] ?? ''),
+    );
     const unused = [...catalogueBases].filter(
       (key) =>
         !built.includes(key) &&
         !dynamicPrefixes.some((prefix) => key.startsWith(prefix)) &&
-        !quotes.some((quote) => text.includes(`${quote}${key}${quote}`)),
+        !quoted.has(key),
     );
     expect(unused).toEqual([]);
   });

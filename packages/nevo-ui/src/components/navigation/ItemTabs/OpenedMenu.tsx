@@ -151,7 +151,11 @@ export function OpenedMenuBody({
               {labels.closeSaved}
             </MenuItem>
           ) : null}
-          <MenuItem disabled={bulk.all.length === 0} onSelect={() => onCloseMany(bulk.all)}>
+          <MenuItem
+            leadingIcon="close"
+            disabled={bulk.all.length === 0}
+            onSelect={() => onCloseMany(bulk.all)}
+          >
             {labels.closeAll}
           </MenuItem>
         </>

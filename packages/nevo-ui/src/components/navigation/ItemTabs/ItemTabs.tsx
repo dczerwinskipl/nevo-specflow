@@ -320,6 +320,7 @@ function Tab({
                 </ContextMenuItem>
               ) : null}
               <ContextMenuItem
+                leadingIcon="close"
                 disabled={bulk.all.length === 0}
                 onSelect={() => onCloseMany(bulk.all)}
               >

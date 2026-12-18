@@ -10,6 +10,7 @@ import { readProjectGitPolicy } from '../../version-control/worktrees/config';
 import { lstat } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { runReadRequest } from '../../project/request-verification-memo';
 import { readWorkspaceRegistry } from '../../project/workspace/registry/registry';
 import {
   isAcceptedDirtyPath,
@@ -446,13 +447,16 @@ function waitsOf(input: {
   };
 }
 
-/** {@link readCheckoutGitFacts}, as the owner sees it. */
+/**
+ * {@link readCheckoutGitFacts}, as the owner sees it. A read request: the Specification lookups
+ * verify the checkout from disk, and the only Git processes are the facts' own (status, branch).
+ */
 export async function readCheckoutGitState(
   engine: SpecFlowEngine,
   dependencies: Pick<AgentAttemptDependencies, 'workflow' | 'journal'>,
   specId: string,
 ): Promise<CheckoutGitState> {
-  const facts = await readCheckoutGitFacts(engine, dependencies, specId);
+  const facts = await runReadRequest(() => readCheckoutGitFacts(engine, dependencies, specId));
 
   return 'git' in facts ? facts : facts.state;
 }

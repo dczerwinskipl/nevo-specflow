@@ -81,8 +81,8 @@ headers. See [document read and revision semantics](../../architecture/runtime/d
   uncommitted file by kind and what waits); `POST /api/specs/{specId}/git/commit` commits chosen
   files of it as the owner, a failed or taken-over agent attempt's work included
   ([ADR 0029](../../architecture/decisions/0029-owner-commit-of-checkout-files.md)).
-- `GET /api/specs/{specId}/git/commits/{sha}/changes` reads the files an agent attempt commit
-  changes compared with its first parent (the empty tree for a root commit): status letter,
+- `GET /api/specs/{specId}/git/commits/{sha}/changes` reads the files a commit of the
+  Specification changes compared with its first parent (the empty tree for a root commit): status letter,
   previous path of a rename or copy, line counts, binary flag, modes, object kind, kind (`code` or
   `specflow-record`), totals over every file, an opaque `repository` identity for client caches
   and the `readKey` it was read under; no patch content.
@@ -91,9 +91,14 @@ headers. See [document read and revision semantics](../../architecture/runtime/d
   order. It is a POST only because a batch of long paths does not fit a URL: it reads and
   never writes.
   - Both need View, as the Git state does. `sha` is the full 40 or 64 character commit id (a ref
-    name or a short id is a 400). Only a commit that an agent attempt of the Specification or one
-    of its Tasks recorded is readable; any other, or a commit object no longer in the repository,
-    is `COMMIT_NOT_FOUND` (404). Git off, an unavailable checkout, a Git older than 2.41 or an
+    name or a short id is a 400). Readable: a commit that an agent attempt of the Specification or
+    one of its Tasks recorded, and, for a caller with `repository.view` at the project scope
+    `{projectId}` (a Specification- or Session-scoped grant does not count), any commit reachable
+    from the HEAD of the Specification's checkout: a merge commit (compared with its first parent)
+    and commits already in the integration branch included
+    ([ADR 0039](../../architecture/decisions/0039-branch-commits-readable-with-repository-view.md)).
+    Any other commit, or a commit object no longer in the repository, is `COMMIT_NOT_FOUND` (404),
+    with one body whatever the reason. Git off, an unavailable checkout, a Git older than 2.41 or an
     unreadable repository is `SPEC_SOURCE_UNAVAILABLE` (503) with `details.cause`: `git-off`,
     `checkout-unavailable`, `git-version-unsupported`, `git-timeout`, `output-limit`,
     `git-output-unexpected`, `repository-unavailable`, `git-unavailable` or `git-failed`.

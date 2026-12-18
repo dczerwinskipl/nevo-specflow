@@ -12,6 +12,7 @@ import type {
   WorkflowTransition,
 } from '@nevo/specflow-engine';
 import type { TaskResourceFacts } from '@nevo/specflow-contracts/tasks';
+import { summarizeTaskDocument } from '../detail/task-summary';
 
 import type {
   Availability,
@@ -120,7 +121,7 @@ export function resourceFactsOf(entry: InspectedTask, facts: TaskFacts): TaskRes
 export function definitionFactsOf(
   basis: InspectionBasis,
   entry: InspectedTask,
-  document: Availability<{ id: string; revision: string } | null>,
+  document: Availability<{ id: string; revision: string; text?: string } | null>,
 ): TaskDefinitionFacts {
   const { record } = entry;
   const titles = new Map(
@@ -129,6 +130,10 @@ export function definitionFactsOf(
   const taskType = basis.catalogue.taskType(record.type);
   const workflow = record.run?.workflow.id ?? taskType?.workflow;
   const facts = factsOf(basis, record.taskId);
+  const documentRef: Availability<{ id: string; revision: string } | null> =
+    document.state === 'available' && document.data
+      ? { state: 'available', data: { id: document.data.id, revision: document.data.revision } }
+      : document;
 
   return {
     identity: identityOf(basis, record.taskId),
@@ -137,10 +142,12 @@ export function definitionFactsOf(
     task: { id: record.taskId, title: record.title, status: taskStatusOf(facts) },
     acceptanceCriteria: [],
     ...(workflow !== undefined ? { workflow } : {}),
-    summary: record.summary ?? null,
+    summary: summarizeTaskDocument(
+      document.state === 'available' ? document.data?.text : undefined,
+    ),
     group: null,
     taskType: { id: record.type, label: taskType?.title ?? record.type },
-    document,
+    document: documentRef,
     dependencies: record.dependsOn.map((taskId) => ({
       taskId,
       // A dependency that is broken has no readable title; its id stands in.

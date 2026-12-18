@@ -659,3 +659,188 @@ describe('the group filter', () => {
     expect(empty.filter).toEqual({ group: 'on-hold', matched: 0, total: 4 });
   });
 });
+
+describe('changesRequested projection', () => {
+  const workflowDefinition = {
+    steps: [
+      {
+        id: 'implement',
+        title: 'Implement',
+        kind: 'work',
+        transitions: [{ id: 'done', label: 'Ready', target: { kind: 'step', step: 'review' } }],
+      },
+      {
+        id: 'review',
+        title: 'Review',
+        kind: 'work',
+        transitions: [
+          { id: 'pass', label: 'Pass', result: 'pass', target: { kind: 'done' } },
+          {
+            id: 'fail',
+            label: 'Fail',
+            result: 'fail',
+            target: { kind: 'step', step: 'implement' },
+          },
+        ],
+      },
+    ],
+  };
+
+  function basisWithRuns(
+    entries: {
+      taskId: string;
+      facts: TaskFacts;
+      attempts: unknown[];
+    }[],
+  ) {
+    const all: Record<string, TaskFacts> = {};
+    const tasks = entries.map(({ taskId, facts: taskFacts, attempts }) => {
+      all[taskId] = taskFacts;
+
+      return {
+        record: {
+          taskId,
+          title: `Title ${taskId}`,
+          type: 'implementation',
+          dependsOn: [],
+          run: {
+            workflow: { id: 'flow', revision: 'r1' },
+            position: taskFacts.position,
+            attempts,
+            returns: [],
+          },
+        },
+        definition: workflowDefinition,
+      };
+    });
+    const inspection = {
+      specId: SPEC,
+      tasks,
+      brokenTasks: [],
+      attention: [],
+    } as unknown as ExecutionInspection;
+    const reading = {
+      specId: SPEC,
+      inspection,
+      broken: [],
+      facts: {
+        get: (taskId: string) => all[taskId],
+        [Symbol.iterator]: () => Object.entries(all)[Symbol.iterator](),
+      },
+      progress: { total: tasks.length, completed: 0, inProgress: tasks.length, onHold: 0 },
+    } as unknown as ExecutionReading;
+
+    const workflowCatalogue = {
+      taskType: (id: string) => catalogue.taskType(id),
+      workflow: (id: string) => (id === 'flow' ? workflowDefinition : undefined),
+    } as unknown as ExecutionCatalogue;
+
+    return {
+      specId: SPEC,
+      catalogue: workflowCatalogue,
+      reading,
+    } as unknown as Parameters<typeof taskListOf>[0];
+  }
+
+  const attempt = (
+    sequence: number,
+    step: string,
+    transitionId: string,
+    endedAt: string,
+    extra: object = {},
+  ) => ({
+    step,
+    attempt: 1,
+    sequence,
+    startedAt: endedAt,
+    endedAt,
+    actor: { class: 'human', details: { actorId: 'owner', trust: 'local' } },
+    outcome: {
+      kind: 'transition',
+      transition: transitionId,
+      ...(transitionId === 'fail' ? { result: 'fail' } : {}),
+      artifacts: [],
+    },
+    ...extra,
+  });
+
+  it('marks changesRequested for rejected or fail results even beyond a 10-task recent window', () => {
+    const extraTasks = Array.from({ length: 12 }, (_, index) => ({
+      taskId: `other-${String(index).padStart(2, '0')}`,
+      facts: facts({ position: { state: 'ready', step: 'review' } }),
+      attempts: [
+        attempt(1, 'implement', 'done', `2026-12-01T12:${String(index).padStart(2, '0')}:00.000Z`),
+      ],
+    }));
+
+    const basis = basisWithRuns([
+      ...extraTasks,
+      {
+        taskId: 't-rejected',
+        facts: facts({ position: { state: 'ready', step: 'implement' } }),
+        attempts: [
+          attempt(1, 'implement', 'done', '2026-12-01T08:00:00.000Z', {
+            confirmation: {
+              state: 'rejected',
+              at: '2026-12-01T08:05:00.000Z',
+              actor: { actorId: 'owner' },
+            },
+          }),
+        ],
+      },
+      {
+        taskId: 't-failed',
+        facts: facts({ position: { state: 'ready', step: 'implement' } }),
+        attempts: [attempt(1, 'review', 'fail', '2026-12-01T08:10:00.000Z')],
+      },
+    ]);
+
+    const rows = taskListOf(basis, {}).groups.flatMap((group) => group.tasks);
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    expect(byId.get('t-rejected')).toMatchObject({ changesRequested: true });
+    expect(byId.get('t-failed')).toMatchObject({ changesRequested: true });
+  });
+
+  it('clears changesRequested after a subsequent confirmed/pass result', () => {
+    const basis = basisWithRuns([
+      {
+        taskId: 't-cleared',
+        facts: facts({ position: { state: 'ready', step: 'review' } }),
+        attempts: [
+          attempt(1, 'review', 'fail', '2026-12-01T08:00:00.000Z'),
+          attempt(2, 'implement', 'done', '2026-12-01T09:00:00.000Z', {
+            confirmation: {
+              state: 'confirmed',
+              at: '2026-12-01T09:05:00.000Z',
+              actor: { actorId: 'owner' },
+            },
+          }),
+        ],
+      },
+    ]);
+
+    const row = taskListOf(basis, {}).groups.flatMap((group) => group.tasks)[0];
+    expect(row && 'changesRequested' in row ? row.changesRequested : undefined).toBeUndefined();
+  });
+
+  it('clears changesRequested when the current step no longer matches the handed-to step', () => {
+    const basis = basisWithRuns([
+      {
+        taskId: 't-moved',
+        facts: facts({ position: { state: 'ready', step: 'review' } }),
+        attempts: [
+          attempt(1, 'implement', 'done', '2026-12-01T08:00:00.000Z', {
+            confirmation: {
+              state: 'rejected',
+              at: '2026-12-01T08:05:00.000Z',
+              actor: { actorId: 'owner' },
+            },
+          }),
+        ],
+      },
+    ]);
+
+    const row = taskListOf(basis, {}).groups.flatMap((group) => group.tasks)[0];
+    expect(row && 'changesRequested' in row ? row.changesRequested : undefined).toBeUndefined();
+  });
+});

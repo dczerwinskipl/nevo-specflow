@@ -232,7 +232,6 @@ export const TaskManifestFileSchema = closed({
   /** Equals the Task folder name. */
   id: taskId(),
   title: text(TASK_TITLE_MAX_LENGTH),
-  summary: Type.Optional(text(TASK_SUMMARY_MAX_LENGTH)),
   /** The task type id; immutable after creation. */
   type: Type.String({ pattern: CATALOGUE_ID_PATTERN }),
   status: Type.Union([

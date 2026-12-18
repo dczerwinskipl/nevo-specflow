@@ -119,6 +119,11 @@ export const TaskListRowSchema = Type.Object({
   holdReason: Type.Optional(
     Type.String({ minLength: 1, maxLength: TASK_STATUS_REASON_MAX_LENGTH }),
   ),
+  /**
+   * True when the Task is ready on a step after a failed or rejected result, independent of the
+   * workspace `recentResults` window.
+   */
+  changesRequested: Type.Optional(Type.Boolean()),
   attention: RowAttention,
 });
 export type TaskListRow = Static<typeof TaskListRowSchema>;

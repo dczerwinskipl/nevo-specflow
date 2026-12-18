@@ -10,7 +10,6 @@ import {
   useMainSecondaryLayout,
   workspaceSectionDivider,
 } from '../../../shared/workspace-section';
-import { DocumentDescription } from '../../documents';
 import type { TaskResourceFacts } from '@nevo/specflow-contracts/tasks';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import type { SpecificationWorkspaceData } from '../../specs/read-model';
@@ -234,17 +233,12 @@ export function TaskAuthoringView({
       ) : null}
     </div>
   );
-  // The Task's summary and `task.md` open Main, directly under the identity (aligned with Secondary's top).
+  // `task.md` opens Main, directly under the identity (aligned with Secondary's top).
   const scope = (
     <div
       key="scope"
       className={cn('grid min-w-0 gap-3 pb-3 empty:hidden', twoColumns && mainColumnItem)}
     >
-      {task.snapshot?.summary ? (
-        <div className="min-w-0 [&>*:first-child]:mt-0" data-task-summary="">
-          <DocumentDescription intro={task.snapshot.summary} />
-        </div>
-      ) : null}
       <TaskScopeRow
         specId={specId}
         taskId={task.id}

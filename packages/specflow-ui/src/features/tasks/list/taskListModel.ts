@@ -17,6 +17,8 @@ export interface TaskListRowView {
   readonly stepId?: string;
   /** Where its run stands (`facts.position.state`): `ready` after a step is a Task to continue. */
   readonly runState?: TaskListRow['facts']['position']['state'];
+  /** The Task's latest result on its ready step requested changes (fail or rejected). */
+  readonly changesRequested?: boolean;
   readonly dependsOn?: readonly string[];
   /** The status line's id (`draft`, `waiting`, …) and lifecycle. */
   readonly statusId: string;
@@ -88,6 +90,7 @@ export function taskRowViewOf(task: TaskListEntry): TaskListRowView {
     typeId: task.type.id,
     ...('step' in task.facts.position ? { stepId: task.facts.position.step } : {}),
     runState: task.facts.position.state,
+    ...(task.changesRequested ? { changesRequested: true } : {}),
     dependsOn: task.dependsOn,
     ...(task.holdReason !== undefined ? { holdReason: task.holdReason } : {}),
     ...(task.facts.dependencyWait && task.facts.dependencyWait.waitingFor.length > 0

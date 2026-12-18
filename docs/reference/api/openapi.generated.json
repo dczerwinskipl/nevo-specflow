@@ -71358,6 +71358,9 @@
                                       "minLength": 1,
                                       "maxLength": 16384
                                     },
+                                    "changesRequested": {
+                                      "type": "boolean"
+                                    },
                                     "attention": {
                                       "type": "object",
                                       "required": [
@@ -73761,11 +73764,6 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 200
-                  },
-                  "summary": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 4000
                   },
                   "type": {
                     "type": "string",
@@ -78417,7 +78415,7 @@
         "tags": [
           "Tasks"
         ],
-        "description": "Edit one Task using expectedRevision (compare-and-swap) under spec.manage. Type is immutable; only supplied fields change. context:null restores the Engine default, summary:null clears the summary; dependency/context edits may be refused after Task start. The actor is derived from request.authz, never the body. Conflict uses the shared WorkflowError; successful response returns the new revision.",
+        "description": "Edit one Task using expectedRevision (compare-and-swap) under spec.manage. Type is immutable; only supplied fields change. context:null restores the Engine default; dependency/context edits may be refused after Task start. The actor is derived from request.authz, never the body. Conflict uses the shared WorkflowError; successful response returns the new revision.",
         "requestBody": {
           "required": true,
           "content": {
@@ -78438,18 +78436,6 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 200
-                  },
-                  "summary": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 4000
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
                   },
                   "dependsOn": {
                     "type": "array",
@@ -108549,6 +108535,9 @@
                                                           "type": "string",
                                                           "minLength": 1,
                                                           "maxLength": 16384
+                                                        },
+                                                        "changesRequested": {
+                                                          "type": "boolean"
                                                         },
                                                         "attention": {
                                                           "type": "object",

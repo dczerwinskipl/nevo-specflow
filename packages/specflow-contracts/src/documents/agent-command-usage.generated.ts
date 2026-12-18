@@ -865,12 +865,6 @@ export const AGENT_COMMAND_USAGE: Readonly<Record<string, AgentCommandUsage>> = 
         "description": "Print the result as JSON"
       },
       {
-        "flags": "--summary <text>",
-        "long": "--summary",
-        "required": false,
-        "description": "A short summary"
-      },
-      {
         "flags": "--context <kind:value>",
         "long": "--context",
         "required": false,
@@ -913,12 +907,6 @@ export const AGENT_COMMAND_USAGE: Readonly<Record<string, AgentCommandUsage>> = 
         "description": "New title"
       },
       {
-        "flags": "--clear-summary",
-        "long": "--clear-summary",
-        "required": false,
-        "description": "Remove the summary"
-      },
-      {
         "flags": "--depends-on <task-id>",
         "long": "--depends-on",
         "required": false,
@@ -947,12 +935,6 @@ export const AGENT_COMMAND_USAGE: Readonly<Record<string, AgentCommandUsage>> = 
         "long": "--json",
         "required": false,
         "description": "Print the result as JSON"
-      },
-      {
-        "flags": "--summary <text>",
-        "long": "--summary",
-        "required": false,
-        "description": "A short summary"
       },
       {
         "flags": "--context <kind:value>",

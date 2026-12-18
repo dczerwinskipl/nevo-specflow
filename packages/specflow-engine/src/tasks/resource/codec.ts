@@ -222,7 +222,6 @@ export function serializeTaskManifest(manifest: TaskManifest): string {
       schemaVersion: TASK_RESOURCE_SCHEMA_VERSION,
       id: manifest.id,
       title: manifest.title,
-      ...(manifest.summary !== undefined ? { summary: manifest.summary } : {}),
       type: manifest.type,
       status: manifest.status,
       ...(manifest.statusChange !== undefined ? { statusChange: manifest.statusChange } : {}),
@@ -237,10 +236,13 @@ export function serializeTaskManifest(manifest: TaskManifest): string {
 }
 
 /**
- * The first text of `task.md` for a new Task: its title and summary. Later edits go through the
- * Task's documents.
+ * The first text of `task.md` for a new Task: its title and optional initial body. Later edits
+ * go through the Task's documents.
  */
-export function initialTaskDocument(manifest: Pick<TaskManifest, 'title' | 'summary'>): string {
+export function initialTaskDocument(manifest: {
+  readonly title: string;
+  readonly summary?: string;
+}): string {
   return `# ${manifest.title}\n${manifest.summary === undefined ? '' : `\n${manifest.summary}\n`}`;
 }
 

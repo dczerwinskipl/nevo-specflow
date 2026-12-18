@@ -2520,12 +2520,10 @@
       "titleLabel": "Title",
       "titleRequired": "Enter a title.",
       "typeRequired": "Choose a task type.",
-      "summaryLabel": "Summary",
-      "summaryDescription": "One or two sentences for the task list. Write the detail in Task scope.",
       "dependsOnLegend": "Depends on (optional)",
       "create": "Create draft",
       "scopeLabel": "Task scope (optional)",
-      "scopeDescription": "Markdown, saved as the task document (task.md). Leave it empty to start from the title and summary; you can write it later."
+      "scopeDescription": "Markdown, saved as the task document (task.md). Leave it empty to start from the title; you can write it later."
     },
     "page": {
       "draft": "Draft",

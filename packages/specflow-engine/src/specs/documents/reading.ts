@@ -3,7 +3,11 @@
  * registered document summaries and the raw stream. Kept apart from `./index` because the tree
  * reader depends on the archetype catalogue, which itself imports the pure primitives.
  */
-export { readSpecificationDocument, readTaskDocument } from './document-reader';
+export {
+  readSpecificationDocument,
+  readTaskDocument,
+  readTaskDocumentPrefix,
+} from './document-reader';
 export {
   readTaskDocuments,
   type TaskDocumentListing,

@@ -1,8 +1,13 @@
-import type { AttentionItem, BlockingTask, ExecutionReading } from '@nevo/specflow-engine';
+import {
+  recentResultsOf,
+  type AttentionItem,
+  type BlockingTask,
+  type ExecutionReading,
+} from '@nevo/specflow-engine';
 import type { TaskListEntry, TaskListResponse, TaskListRow } from '@nevo/specflow-contracts/tasks';
 
 import { toWire } from '../../workflow';
-import type { InspectionBasis } from '../engine/projection';
+import { workflowOf, type InspectionBasis } from '../engine/projection';
 import { DEFAULT_DASHBOARD_GROUPING, type DashboardGrouping } from './default-grouping';
 import { groupTasks } from './group-tasks';
 import { BROKEN_GROUPING_FACTS, groupingFactsOf, type GroupingFacts } from './grouping-facts';
@@ -27,6 +32,43 @@ export interface TaskBoard {
 }
 
 export const isReadable = (row: TaskListEntry): row is TaskListRow => !('broken' in row);
+
+function isChangesRequested(
+  basis: Pick<InspectionBasis, 'reading' | 'catalogue'>,
+  entry: ExecutionReading['inspection']['tasks'][number],
+  facts: NonNullable<ReturnType<ExecutionReading['facts']['get']>>,
+): boolean {
+  if (facts.position.state !== 'ready' || !entry.record.run) {
+    return false;
+  }
+
+  const definition = workflowOf(basis.catalogue, entry);
+  const newest = recentResultsOf(
+    [
+      {
+        subject: { kind: 'task', taskId: entry.record.taskId, title: entry.record.title },
+        run: entry.record.run,
+        ...(definition ? { definition } : {}),
+      },
+    ],
+    1,
+  ).items[0];
+  if (!newest) {
+    return false;
+  }
+
+  const handedTo =
+    newest.confirmation?.state === 'rejected'
+      ? newest.step
+      : newest.target.kind === 'step'
+        ? newest.target.step
+        : undefined;
+
+  return (
+    handedTo === facts.position.step &&
+    (newest.confirmation?.state === 'rejected' || newest.result?.toLowerCase() === 'fail')
+  );
+}
 
 export function taskBoardOf(
   basis: Pick<InspectionBasis, 'reading' | 'catalogue'>,
@@ -69,6 +111,7 @@ export function taskBoardOf(
             ...(record.status === 'on-hold' && record.statusChange?.reason
               ? { holdReason: record.statusChange.reason }
               : {}),
+            ...(isChangesRequested(basis, entry, facts) ? { changesRequested: true } : {}),
           },
         ]
       : [];

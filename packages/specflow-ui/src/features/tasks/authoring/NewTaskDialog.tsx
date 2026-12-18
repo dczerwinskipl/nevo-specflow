@@ -68,7 +68,6 @@ function NewTaskForm({
   const [type, setType] = useState(taskTypes.length === 1 ? taskTypes[0]!.id : '');
   const [taskId, setTaskId] = useState('');
   const [title, setTitle] = useState('');
-  const [summary, setSummary] = useState('');
   const [scope, setScope] = useState('');
   const [dependsOn, setDependsOn] = useState<readonly string[]>([]);
   const [submitted, setSubmitted] = useState(false);
@@ -88,9 +87,8 @@ function NewTaskForm({
         taskId,
         title: title.trim(),
         type,
-        ...(summary.trim() ? { summary: summary.trim() } : {}),
         // A written scope is the Task's first task.md, as typed; empty sends none (the initial
-        // content from the title and summary).
+        // content from the title).
         ...(scope.trim() ? { document: scope } : {}),
         ...(dependsOn.length > 0 ? { dependsOn: [...dependsOn] } : {}),
       },
@@ -161,15 +159,6 @@ function NewTaskForm({
             {submitted && titleInvalid ? (
               <Field.Error>{t('taskAuthoring.newTask.titleRequired')}</Field.Error>
             ) : null}
-          </Field>
-          <Field>
-            <Field.Label>{t('taskAuthoring.newTask.summaryLabel')}</Field.Label>
-            <TextArea
-              rows={3}
-              value={summary}
-              onChange={(event) => setSummary(event.target.value)}
-            />
-            <Field.Description>{t('taskAuthoring.newTask.summaryDescription')}</Field.Description>
           </Field>
           <Field>
             <Field.Label>{t('taskAuthoring.newTask.scopeLabel')}</Field.Label>

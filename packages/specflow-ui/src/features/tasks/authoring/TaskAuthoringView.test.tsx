@@ -94,7 +94,7 @@ describe('TaskAuthoringView layout', () => {
     expect(headerSpan?.querySelector('[data-task-scope]')).toBeNull();
 
     const mainLead = container.querySelector<HTMLElement>('.col-start-1');
-    expect(mainLead?.querySelector('[data-task-summary]')).not.toBeNull();
+    expect(mainLead?.querySelector('[data-task-summary]')).toBeNull();
     expect(mainLead?.querySelector('[data-task-scope]')).not.toBeNull();
 
     const secondary = container.querySelector<HTMLElement>('[data-task-column="secondary"]');

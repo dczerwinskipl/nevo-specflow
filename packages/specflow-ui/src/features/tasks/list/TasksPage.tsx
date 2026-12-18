@@ -1,18 +1,12 @@
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, Button, EmptyState, InformationList, TextInput, Typography, cn } from '@nevo/ui';
+import { Alert, Button, EmptyState, TextInput, Typography } from '@nevo/ui';
 import { LoadingPresentation } from '../../../app/loading/LoadingPresentation';
-import {
-  FilterChip,
-  collectionContainer,
-  collectionTitleTrackMaxWidth,
-} from '../../../shared/operational-list';
+import { FilterChip } from '../../../shared/operational-list';
 import { WorkspaceSection } from '../../../shared/workspace-section';
-import { progressText } from '../overview/progress';
+import { TaskProgress } from '../execution/progress/TaskProgress';
 import type { EmptyTasks } from '../overview/tasksStepLine';
-import { getGroupTone } from './presentation';
-import { TaskGroupHeader } from './TaskGroupHeader';
-import { TaskRow } from './TaskRow';
+import { TaskGroupList } from './TaskGroupList';
 import type { TaskListView } from './taskListModel';
 import type { ActiveWorkState } from '@nevo/specflow-contracts/specs/workspace';
 import type { TaskStepTitle } from '../read-model';
@@ -47,20 +41,16 @@ export interface TasksPageProps {
   readonly stepTitleOf?: TaskStepTitle;
   /** The state of a Task's open attempt (the workspace's `activeWorks`), for In progress rows. */
   readonly workStateOf?: (taskId: string) => ActiveWorkState | undefined;
+  /** Visit-scoped key prefix (e.g. `specId`) to persist group collapse state across Overview and Tasks. */
+  readonly choiceScope?: string;
+  /** Whether to show the monospace Task key on each row (default true). */
+  readonly showTaskKey?: boolean;
+  /** Specification-wide In progress count (keeps progress bar consistent while filtering). */
+  readonly inProgress?: number;
+  /** Specification-wide Ready to start count (keeps progress bar consistent while filtering). */
+  readonly ready?: number;
 }
 
-const groupHeadingId = (groupId: string) => `task-group-${groupId}-heading`;
-
-/**
- * The Tasks page (`/specs/:specId/tasks`): the full inventory in the Runtime's configured grouping,
- * as delivered, with the Overview's Task rows (`TaskRow`: the group says the state, a row only
- * what adds to it). Collapsed groups follow the
- * configuration and the person's toggles; a search shows every group with a match expanded (its
- * toggle disabled) and clearing it restores them. A `group` filter lists that group's rows only,
- * without a group header (the chip names it). The active filter (blocking or group) is a removable
- * chip. Flagged rows carry the attention overlay under their status. No selection and no bulk
- * actions.
- */
 export function TasksPage({
   state,
   blocking,
@@ -74,11 +64,13 @@ export function TasksPage({
   specificationTitle,
   stepTitleOf,
   workStateOf,
+  choiceScope,
+  showTaskKey = true,
+  inProgress,
+  ready,
 }: TasksPageProps) {
   const { t } = useTranslation();
   const [query, setQuery] = useState('');
-  // The person's own expand/collapse choices; the configuration decides the rest.
-  const [toggled, setToggled] = useState<Readonly<Record<string, boolean>>>({});
 
   const newTask = onNewTask ? (
     <Button size="sm" variant="secondary" leadingIcon="plus" onClick={onNewTask}>
@@ -122,16 +114,24 @@ export function TasksPage({
     .filter((group) => group.rows.length > 0);
   const listed = view.groups.reduce((count, group) => count + group.rows.length, 0);
   const visible = groups.reduce((count, group) => count + group.rows.length, 0);
-  // "N of M shown": N the rows on screen (the filter, then the search), M all the Specification's
-  // Tasks; without either the progress counts the whole inventory instead. The blocking chip keeps
-  // the Runtime's count of what blocks.
-  const count = view.filter
+  // Filtering/search match count ("N of M shown") stays separate from the Specification-wide progress bar.
+  const filteredCount = view.filter
     ? t('taskOverview.page.shown', { matched: visible, total: view.filter.total })
     : needle && listed > 0
       ? t('taskOverview.page.shown', { matched: visible, total: listed })
-      : view.progress && listed > 0
-        ? progressText(view.progress, t)
-        : undefined;
+      : undefined;
+  const progressCount = view.progress
+    ? view.progress.total + (view.progress.cancelled ?? 0) + (view.progress.ended ?? 0)
+    : 0;
+  const showProgress = Boolean(view.progress && progressCount > 0);
+  const inProgressCount =
+    inProgress ??
+    (!view.filter
+      ? view.groups.find((group) => group.id === 'in-progress')?.rows.length
+      : undefined);
+  const readyCount =
+    ready ??
+    (!view.filter ? view.groups.find((group) => group.id === 'ready')?.rows.length : undefined);
   const matched = view.filter?.matched ?? 0;
   // The group's name is the Runtime's (the one group listed); none when nothing matches now.
   const groupName = focusGroup
@@ -154,18 +154,13 @@ export function TasksPage({
             : t('taskOverview.page.clearGroupUnnamed'),
         }
       : undefined;
-  // A search opens every group with a match (the Specifications list's rule): the remembered
-  // choices stay untouched and come back once the search is cleared.
-  const collapsed = (groupId: string, configured: boolean) =>
-    needle ? false : (toggled[groupId] ?? configured);
   // Nothing to search before the Specification has a Task (running or ended alike).
   const searchable = (view.filter?.total ?? listed) > 0;
 
   return (
     <div className="grid gap-4" data-tasks-page="">
-      {/* As wide as the title track the filter matches against (the Specifications list's search). */}
       {searchable || filterChip ? (
-        <div className={cn('grid w-full gap-3', collectionTitleTrackMaxWidth)}>
+        <div className="grid w-full gap-3">
           {searchable ? (
             <TextInput
               aria-label={t('taskOverview.page.filterLabel')}
@@ -175,32 +170,45 @@ export function TasksPage({
               onChange={(event) => setQuery(event.target.value)}
             />
           ) : null}
-          {filterChip ? (
-            <FilterChip
-              text={filterChip.text}
-              clearLabel={filterChip.clear}
-              onClear={onClearFilter}
-              dataAttributes={
-                blocking
-                  ? { 'data-blocking-filter': '' }
-                  : { 'data-group-filter': focusGroup ?? '' }
-              }
-            />
+          {filterChip || filteredCount ? (
+            <div className="flex flex-wrap items-center gap-3">
+              {filterChip ? (
+                <FilterChip
+                  text={filterChip.text}
+                  clearLabel={filterChip.clear}
+                  onClear={onClearFilter}
+                  dataAttributes={
+                    blocking
+                      ? { 'data-blocking-filter': '' }
+                      : { 'data-group-filter': focusGroup ?? '' }
+                  }
+                />
+              ) : null}
+              {filteredCount ? (
+                <Typography as="p" variant="body-sm" className="text-content-secondary">
+                  {filteredCount}
+                </Typography>
+              ) : null}
+            </div>
           ) : null}
         </div>
       ) : null}
       {notice}
       <WorkspaceSection aria-label={t('specification.tasksHeading')}>
-        {count || newTask ? (
-          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-            {count ? (
-              <Typography as="p" variant="body-sm" className="text-content-secondary">
-                {count}
-              </Typography>
+        {showProgress || newTask ? (
+          <div className="flex min-w-0 flex-wrap items-end justify-between gap-4">
+            {showProgress && view.progress ? (
+              <div className="min-w-0 flex-1">
+                <TaskProgress
+                  progress={view.progress}
+                  {...(inProgressCount !== undefined ? { inProgress: inProgressCount } : {})}
+                  {...(readyCount !== undefined ? { ready: readyCount } : {})}
+                />
+              </div>
             ) : (
               <span />
             )}
-            {newTask}
+            {newTask ? <div className="shrink-0">{newTask}</div> : null}
           </div>
         ) : null}
         {listed === 0 && !filterChip ? (
@@ -223,58 +231,19 @@ export function TasksPage({
             {needle ? t('taskOverview.page.noMatch') : t('taskOverview.page.groupEmpty')}
           </Typography>
         ) : (
-          <div
-            className={cn(collectionContainer, 'grid min-w-0 gap-5 @min-[40rem]/collection:gap-6')}
-          >
-            {groups.map((group) => {
-              const rows = (
-                <InformationList id={`task-group-${group.id}`}>
-                  {group.rows.map((row) => (
-                    <TaskRow
-                      key={row.id}
-                      row={row}
-                      fullTaskHref={fullTaskHref(row.id)}
-                      onOpen={onOpenTask}
-                      {...(specificationTitle ? { specificationTitle } : {})}
-                      titleOf={titleOf}
-                      {...(stepTitleOf ? { stepTitleOf } : {})}
-                      {...(workStateOf ? { workStateOf } : {})}
-                    />
-                  ))}
-                </InformationList>
-              );
-              if (focusGroup) {
-                // Filtered to one group: its rows only, the chip names the group.
-                return (
-                  <div key={group.id} className="grid min-w-0" data-task-group={group.id}>
-                    {rows}
-                  </div>
-                );
-              }
-
-              const isCollapsed = collapsed(group.id, group.collapsed);
-              const listId = `task-group-${group.id}`;
-
-              return (
-                <div key={group.id} className="grid min-w-0 gap-2" data-task-group={group.id}>
-                  <div id={groupHeadingId(group.id)} data-group-header="">
-                    <TaskGroupHeader
-                      name={group.name}
-                      count={group.rows.length}
-                      isCollapsed={isCollapsed}
-                      tone={getGroupTone(group)}
-                      controlsId={listId}
-                      searching={Boolean(needle)}
-                      onToggle={() =>
-                        setToggled((previous) => ({ ...previous, [group.id]: !isCollapsed }))
-                      }
-                    />
-                  </div>
-                  {!isCollapsed ? rows : null}
-                </div>
-              );
-            })}
-          </div>
+          <TaskGroupList
+            groups={groups}
+            fullTaskHref={fullTaskHref}
+            onOpenTask={onOpenTask}
+            {...(specificationTitle ? { specificationTitle } : {})}
+            titleOf={titleOf}
+            {...(stepTitleOf ? { stepTitleOf } : {})}
+            {...(workStateOf ? { workStateOf } : {})}
+            {...(choiceScope ? { choiceScope } : {})}
+            searching={Boolean(needle)}
+            {...(focusGroup ? { focusGroup } : {})}
+            showTaskKey={showTaskKey}
+          />
         )}
       </WorkspaceSection>
     </div>

@@ -330,4 +330,20 @@ describe('Specification Overview without Tasks', () => {
     expect(container.querySelector('#preparation-heading')).toBeNull();
     expect(container.querySelector('#resume-heading')).not.toBeNull();
   });
+
+  it('keeps only identity in the full-width header and puts description in Main', () => {
+    const working = createSpecificationWorkspaceFixture('working');
+    const { container } = renderEmpty(working);
+
+    const headerSpan = container.querySelector<HTMLElement>('.col-span-2');
+    expect(headerSpan?.querySelector('[data-page-title]')).not.toBeNull();
+    expect(headerSpan?.querySelector('[data-page-kind]')).not.toBeNull();
+    expect(headerSpan?.textContent).not.toContain('Utrzymać kontekst pracy');
+
+    const mainDescription = container.querySelector<HTMLElement>('.col-start-1');
+    expect(mainDescription?.textContent).toContain('Utrzymać kontekst pracy');
+
+    const secondary = container.querySelector<HTMLElement>('[data-overview-column="secondary"]');
+    expect(secondary?.className).toContain('row-start-2');
+  });
 });

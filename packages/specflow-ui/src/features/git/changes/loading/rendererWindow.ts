@@ -41,10 +41,11 @@ export interface RendererGeometry {
 
 /**
  * The layout a measurement belongs to: one taken under another commit read (`readKey`), list
- * width, diff mode or Wrap never sizes a placeholder or scrolls a diff.
+ * width (whole px: a sub-pixel difference is the same layout), diff mode or Wrap never sizes a
+ * placeholder or scrolls a diff.
  */
 export const diffLayout = (readKey: string, width: number, mode: string, wrap: boolean) =>
-  `${readKey}:${String(width)}:${mode}:${String(wrap)}`;
+  `${readKey}:${String(Math.round(width))}:${mode}:${String(wrap)}`;
 
 /**
  * The window of rendered diffs of one list: which expanded cards render their diff, the heights a

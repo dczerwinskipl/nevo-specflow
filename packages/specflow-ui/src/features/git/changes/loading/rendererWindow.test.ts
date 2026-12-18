@@ -261,6 +261,8 @@ describe('RendererWindow', () => {
 
       expect(shownAgain.heightOf('a.ts', layout)).toBe(432);
       expect(shownAgain.takeScroll('a.ts', layout)).toEqual([120]);
+      // A sub-pixel difference of the width is the same layout.
+      expect(shownAgain.heightOf('a.ts', diffLayout('read-1', 900.4, 'unified', false))).toBe(432);
     });
 
     it.each([

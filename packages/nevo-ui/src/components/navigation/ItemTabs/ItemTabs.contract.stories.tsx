@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import type { ItemTab } from './ItemTabs';
+import { ITEM_TAB_GAP } from './itemTabsLayout';
 import { ItemTabsHost, createItemTab, manyItems, sampleItems } from './ItemTabs.storyFixtures';
 
 const meta = {
@@ -197,7 +198,7 @@ export const OverflowContract: Story = {
       assert(width >= 64 && width <= 240, `A tab is 64-240 px wide (got ${width}).`);
     }
 
-    const used = widths.reduce((sum, width) => sum + width, 0) + (widths.length - 1) * 2;
+    const used = widths.reduce((sum, width) => sum + width, 0) + (widths.length - 1) * ITEM_TAB_GAP;
     assert(used <= 760 - 52, `Tabs leave room for the Opened trigger (used ${used}px).`);
     // Content width, independent of the platform's fonts: a tab narrower than the common cap shows
     // its whole label; only tabs at the cap may truncate it (in the middle).

@@ -168,7 +168,7 @@ function Workspace({ specId, documentId }: { specId: string; documentId?: string
   const operations = useDocumentTreeOperations({ specId });
   const authoring = useDocumentAuthoring(operations);
   const retype = useDocumentRetype(operations);
-  const opening = useDocumentOpening({ specId, documentId, requestRef, commitRef });
+  const opening = useDocumentOpening({ specId, documentId });
   const documentHeader = documentHeaderModel(editor, t, {
     onCloseTab: documentId ? () => void tabs.requestClose(documentId) : undefined,
     onCloseAll: tabs.tabs.length > 0 ? () => opening.closeAll() : undefined,

@@ -461,6 +461,74 @@ describe('closing when navigation or questions get in the way', () => {
     expect(t.text('busy')).toBe('false');
   });
 
+  it('closeAll asks for inactive dirty tabs and stops on Cancel while keeping earlier closed tabs closed', async () => {
+    const t = setup();
+    await ready(t, 'a');
+    await t.click('show-b');
+    await ready(t, 'b');
+    await t.click('edit-active'); // b is dirty
+    await t.click('show-c');
+    await ready(t, 'c'); // c is clean and active
+    await t.click('close-all');
+    // a is clean -> closed; b is dirty -> dialog opens for b.
+    await screen.findByRole('alertdialog');
+    await waitFor(() => expect(t.text('tabs')).toBe('b:ready*,c:ready'));
+    await t.click('Keep editing'); // Cancel
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    // Cancel stopped before c, while a stayed closed.
+    expect(t.text('tabs')).toBe('b:ready*,c:ready');
+  });
+
+  it('closeTabs stops when Save fails and keeps the failed tab open', async () => {
+    const t = setup();
+    t.save.mockRejectedValueOnce(new Error('save failed'));
+    await ready(t, 'a');
+    await t.click('edit-active'); // a is dirty
+    await t.click('show-b');
+    await ready(t, 'b');
+    await t.click('close-all');
+    await screen.findByRole('alertdialog');
+    await t.click('Save changes');
+    await waitFor(() =>
+      expect(screen.getByRole('alertdialog').textContent).toContain('Unable to save'),
+    );
+    await t.click('Keep editing');
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(t.text('tabs')).toBe('a:ready*,b:ready');
+  });
+
+  it('closeTabs blocks concurrent requestClose while a bulk close is in flight', async () => {
+    const t = setup();
+    await ready(t, 'a');
+    await t.click('edit-active'); // a is dirty
+    await t.click('show-b');
+    await ready(t, 'b');
+    await t.click('close-all');
+    await screen.findByRole('alertdialog');
+    await t.click('close-b');
+    await waitFor(() => expect(t.text('busy')).toBe('true'));
+    expect(screen.getAllByRole('alertdialog')).toHaveLength(1);
+    await t.click('Keep editing');
+    await waitFor(() => expect(t.text('busy')).toBe('false'));
+    expect(t.text('tabs')).toBe('a:ready*,b:ready');
+  });
+
+  it('closeTabs moves the active route to the surviving neighbour when closing the active tab first', async () => {
+    const t = setup();
+    await ready(t, 'a');
+    await t.click('show-b');
+    await ready(t, 'b');
+    await t.click('show-c');
+    await ready(t, 'c'); // c is active
+    let ok = false;
+    await act(async () => {
+      ok = await t.seen.tabs!.closeTabs(['c', 'a']);
+    });
+    expect(ok).toBe(true);
+    await waitFor(() => expect(t.text('tabs')).toBe('b:ready'));
+    expect(t.text('active')).toBe('b');
+  });
+
   it('clears the refusal notice once the open question is answered', async () => {
     const t = setup();
     await ready(t, 'a');

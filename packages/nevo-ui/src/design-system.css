@@ -178,6 +178,12 @@
   --text-code-md--line-height: 1.25rem;
   --text-code-md--letter-spacing: 0;
   --text-code-md--font-weight: 400;
+
+  /* Editor tab labels (`ItemTabs` rail and header): 13px / 18px Inter; inactive 400, active 500. */
+  --text-tab: 0.8125rem;
+  --text-tab--line-height: 1.125rem;
+  --text-tab--letter-spacing: 0;
+  --text-tab--font-weight: 400;
 }
 
 :root {

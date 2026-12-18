@@ -41,6 +41,7 @@ import {
   readAgentSessionAttempts,
 } from '../src/testing';
 import { runReadRequest } from '../src/project/request-verification-memo';
+import { isAttemptCommitOf } from '../src/workflow/checkout-git/commit-changes/provenance';
 import { createFilesystemWorkflowStore } from '../src/workflow/state/filesystem-store';
 import {
   parseTaskManifest,
@@ -586,14 +587,19 @@ const SCENARIO_RUNS = 10;
  * Specification and a Task projection (`inspectActionsForRead`, the workflow feature's port) and a
  * Session's `stepAttempts` (`sessionStepAttempts`: `openWorkflow`, `openAgentAttempts` for the
  * journals, then `readAgentSessionAttempts` with the Session limit of 50); plus the opens alone.
- * The synthetic attempts have no journals, so the journal reads find nothing (their cost is in the
- * provenance benchmark).
+ * Also the Changes viewer's provenance check (`isAttemptCommitOf`, as `openAttemptCommit` calls
+ * it) for a commit no attempt made, so it looks up every attempt's journal. The synthetic attempts
+ * have no journals, so the journal reads find nothing (their cost is in the provenance benchmark).
  */
 async function issue333Scenarios(specId: string, sessionId: string) {
   const subject = { kind: 'specification', specId } as const;
   const task = { kind: 'task', specId, taskId: id(0) } as const;
   const open = () => openWorkflow(engine);
+  const attempts = await openAgentAttempts(engine);
   const timed = {
+    'Provenance check': await timeReads(async () => {
+      expect(await isAttemptCommitOf(attempts, specId, 'f'.repeat(40))).toBe(false);
+    }, SCENARIO_RUNS),
     openWorkflow: await timeReads(open, SCENARIO_RUNS),
     openAgentAttempts: await timeReads(() => openAgentAttempts(engine), SCENARIO_RUNS),
     'Specification projection': await timeReads(

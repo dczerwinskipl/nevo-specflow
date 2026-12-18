@@ -1,12 +1,5 @@
 import type { MouseEvent, ReactNode } from 'react';
-import {
-  Icon,
-  Typography,
-  cn,
-  hitAreaBlockClassName,
-  type IconGlyph,
-  type StatusTone,
-} from '@nevo/ui';
+import { Icon, Typography, cn, hitAreaBlockClassName, type StatusTone } from '@nevo/ui';
 
 /**
  * The one row grammar of NOW (both screens, every subject; owner, 2026-12-11): a group label with
@@ -26,24 +19,13 @@ const TEXT_INDENT = 'ml-[calc(var(--spacing-icon-sm)+0.75rem)]';
  */
 const CONTENT_BASIS = 'basis-[calc(12rem-var(--spacing-icon-sm)-0.75rem)]';
 
-export const nowToneText: Record<StatusTone, string> = {
-  neutral: 'text-content-secondary',
-  info: 'text-status-info',
-  success: 'text-status-success',
-  attention: 'text-status-attention',
-  danger: 'text-content-error',
-};
+import {
+  runningMark,
+  taskToneText as nowToneText,
+  type TaskMark as NowMark,
+} from '../../read-model';
 
-export interface NowMark {
-  readonly icon: IconGlyph;
-  readonly className: string;
-}
-
-/** A spinning in-progress mark in the info tone, static under reduced motion. */
-export const runningMark: NowMark = {
-  icon: 'loader',
-  className: cn(nowToneText.info, 'animate-spin motion-reduce:animate-none'),
-};
+export { nowToneText, runningMark, type NowMark };
 
 /** A group of NOW: its label and count on one line (with the group's own link), then its rows. */
 export function NowGroup({

@@ -174,6 +174,14 @@ describe('nextWorkOf', () => {
       result: rejected,
     });
   });
+
+  it('reads changesRequested from the Runtime TaskListRow even when recentResults is empty', () => {
+    const fromRuntime = { ...row('a', ready('implement')), changesRequested: true };
+
+    expect(nextWorkOf(list([fromRuntime]), []).rows[0]?.label).toEqual({
+      kind: 'changes-requested',
+    });
+  });
 });
 
 describe('primaryKeyOf', () => {

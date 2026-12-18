@@ -1,5 +1,8 @@
-import type { IconName, StatusTone } from '@nevo/ui';
+import type { ActiveWorkState } from '@nevo/specflow-contracts/specs/workspace';
+import { cn, type IconGlyph, type IconName, type StatusTone } from '@nevo/ui';
+import type { TFunction } from 'i18next';
 import type { SemanticSupporting } from '../../../shared/operational-list';
+import { productIcons } from '../../../shared/product-icons';
 
 /**
  * The presented status ids of a Task (the Runtime's `TaskStatusLine.id`), the keys of the one status
@@ -121,5 +124,129 @@ export function taskStatusSupporting(
     ...(!presentation.icon && !presentation.indicator ? { reserveMark: true } : {}),
     ...(presentation.iconClassName ? { iconClassName: presentation.iconClassName } : {}),
     ...(presentation.textClassName ? { textClassName: presentation.textClassName } : {}),
+  };
+}
+
+/** Shared status-tone text classes across NOW, Overview, Tasks, and Task Detail. */
+export const taskToneText: Record<StatusTone, string> = {
+  neutral: 'text-content-secondary',
+  info: 'text-status-info',
+  success: 'text-status-success',
+  attention: 'text-status-attention',
+  danger: 'text-content-error',
+};
+
+export interface TaskMark {
+  readonly icon: IconGlyph;
+  readonly className: string;
+}
+
+/** A spinning in-progress mark in the info tone, static under reduced motion. */
+export const runningMark: TaskMark = {
+  icon: 'loader',
+  className: cn(taskToneText.info, SPINNING),
+};
+
+/** A started Task's next step is ready: the start mark of Next. */
+export const readyToContinueMark: TaskMark = {
+  icon: 'circle-play',
+  className: taskToneText.info,
+};
+
+/** A Task whose latest result requested changes (fail or rejected). */
+export const changesRequestedMark: TaskMark = {
+  icon: 'undo',
+  className: taskToneText.attention,
+};
+
+/**
+ * Presentation of an open attempt (`ActiveWorkState`) shared across NOW (`TaskWorkRow`) and
+ * Task lists (`TaskRow`).
+ */
+export const activeWorkLook: Record<
+  ActiveWorkState,
+  { readonly mark: TaskMark; readonly tone: keyof typeof taskToneText }
+> = {
+  working: { mark: runningMark, tone: 'info' },
+  stopping: {
+    mark: {
+      icon: 'loader',
+      className: cn(taskToneText.neutral, SPINNING),
+    },
+    tone: 'neutral',
+  },
+  'waiting-for-owner': {
+    mark: { icon: productIcons.session.item, className: taskToneText.attention },
+    tone: 'attention',
+  },
+  'awaiting-confirmation': {
+    mark: { icon: productIcons.review, className: taskToneText.attention },
+    tone: 'attention',
+  },
+  stopped: {
+    mark: { icon: 'circle-pause', className: taskToneText.attention },
+    tone: 'attention',
+  },
+  'outcome-unknown': {
+    mark: { icon: 'circle-alert', className: taskToneText.danger },
+    tone: 'danger',
+  },
+  'owner-working': {
+    mark: { icon: productIcons.ownerWorking, className: taskToneText.info },
+    tone: 'info',
+  },
+};
+
+export interface InProgressWorkPresentation {
+  readonly mark: TaskMark;
+  readonly text: string;
+  readonly tone?: string;
+}
+
+/**
+ * Resolves the state presentation for an `in-progress` Task with overlapping signals:
+ * 1. An open attempt (`activeWorks`) takes precedence (`working`, `stopped`, `outcome-unknown`, ...).
+ * 2. Otherwise, when `runState === 'ready'`, `changesRequested` takes precedence over `readyToContinue`.
+ */
+export function resolveInProgressWorkState(
+  input: {
+    readonly statusId: string;
+    readonly runState?: string;
+    readonly changesRequested?: boolean;
+    readonly workState?: ActiveWorkState;
+  },
+  t: TFunction,
+): InProgressWorkPresentation | undefined {
+  if (input.statusId !== 'in-progress') {
+    return undefined;
+  }
+
+  if (input.workState) {
+    const look = activeWorkLook[input.workState];
+
+    return {
+      mark: look.mark,
+      text: t(`workflowExecution.now.activeWorks.state.${input.workState}`),
+      ...(look.tone === 'attention' || look.tone === 'danger'
+        ? { tone: taskToneText[look.tone] }
+        : {}),
+    };
+  }
+
+  if (input.runState !== 'ready') {
+    return undefined;
+  }
+
+  if (input.changesRequested) {
+    return {
+      mark: changesRequestedMark,
+      text: t('workflowExecution.nowGrammar.changesRequested'),
+      tone: taskToneText.attention,
+    };
+  }
+
+  return {
+    mark: readyToContinueMark,
+    text: t('taskOverview.row.readyToContinue'),
   };
 }

@@ -39,7 +39,7 @@ export function activeWorkGroup(work: Pick<ActiveWork, 'needsOwner'>): NowGroupI
 export type NextLabel =
   | { readonly kind: 'fresh' }
   | { readonly kind: 'continuation'; readonly step: string }
-  | { readonly kind: 'changes-requested'; readonly result: RecentResult }
+  | { readonly kind: 'changes-requested'; readonly result?: RecentResult }
   | { readonly kind: 'next-step' };
 
 export interface NextRow {
@@ -101,10 +101,15 @@ function stepOfResult(result: RecentResult): string {
  * that is ready now (`stepId`); otherwise (an owner's return since, or no result) it reads "Ready
  * for the next step".
  */
-function labelOf(taskId: string, stepId: string, recent: readonly RecentResult[]): NextLabel {
+function labelOf(
+  taskId: string,
+  stepId: string,
+  recent: readonly RecentResult[],
+  changesRequestedFromList?: boolean,
+): NextLabel {
   const newest = newestResultOf(taskId, recent);
   if (!newest || handedTo(newest) !== stepId) {
-    return { kind: 'next-step' };
+    return changesRequestedFromList ? { kind: 'changes-requested' } : { kind: 'next-step' };
   }
 
   if (requestsChanges(newest)) {
@@ -138,9 +143,9 @@ export function nextWorkOf(
       const { position } = task.facts;
       const humanOnly = task.facts.attention?.reason === 'human-step';
       if (position.state === 'ready') {
-        const label = labelOf(task.id, position.step, recent);
+        const label = labelOf(task.id, position.step, recent, task.changesRequested);
         const stepTitle =
-          label.kind === 'changes-requested'
+          label.kind === 'changes-requested' && label.result
             ? stepOfResult(label.result)
             : (stepTitleOf(task.type.id, position.step) ?? position.step);
         continuations.push({

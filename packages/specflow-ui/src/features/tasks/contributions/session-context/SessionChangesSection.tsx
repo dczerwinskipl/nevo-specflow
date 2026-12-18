@@ -4,7 +4,7 @@ import { InformationList } from '@nevo/ui';
 import type { WorkflowHistory } from '@nevo/specflow-contracts/workflow';
 import { useAppServices } from '../../../../app/useAppServices';
 import { productIcons } from '../../../../shared/product-icons';
-import { attemptTitle, changesStack } from '../../../git';
+import { changesStack, changesTitle, useChangesViewerOffered } from '../../../git';
 import {
   ContextNavigationRow,
   ContextNote,
@@ -14,7 +14,6 @@ import {
 } from '../../../sessions';
 import { workflowHistoryKey } from '../../execution/agent/useAttemptCommit';
 import { attemptChangesIn, type CommitChangesTarget } from '../../execution/changes/commitChanges';
-import { useChangesViewerOffered } from '../../execution/changes/ViewChangesAction';
 
 /** The subjects (`taskId`, none for the Specification) the Session's attempts worked on. */
 function subjectsOf(attempts: SessionWorkflowContextSectionProps['attempts']) {
@@ -102,8 +101,8 @@ export function SessionChangesSection({
             <ContextNavigationRow
               key={target.source.sha}
               icon={productIcons.commit}
-              label={attemptTitle(target.identity)}
-              {...(target.identity.workInProgress
+              label={changesTitle(target.identity)}
+              {...(target.identity.kind === 'attempt' && target.identity.workInProgress
                 ? { secondary: t('git.changes.workInProgress') }
                 : {})}
               onClick={() =>

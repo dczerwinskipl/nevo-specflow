@@ -47,6 +47,7 @@ export function commitChangesOf(attempt: CommittedAttempt): CommitChangesTarget 
   return {
     source: { kind: 'commit', specId: attempt.specId, sha: commit.sha },
     identity: {
+      kind: 'attempt',
       step: attempt.stepTitle,
       attempt: attempt.attempt,
       ...(unfinished?.work === 'commit' ? { workInProgress: true } : {}),
@@ -71,6 +72,7 @@ export function recentResultChanges(
   return {
     source: { kind: 'commit', specId, sha: commit.sha },
     identity: {
+      kind: 'attempt',
       step: item.step.title || item.step.id,
       attempt: item.attempt,
       ...(commit.workInProgress ? { workInProgress: true } : {}),

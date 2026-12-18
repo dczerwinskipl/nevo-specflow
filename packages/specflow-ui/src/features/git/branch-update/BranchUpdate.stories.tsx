@@ -387,6 +387,12 @@ export const CommitHistoryNarrow: Story = {
     );
     await expect(agents).toHaveLength(2);
     await expect(within(canvasElement).getByText('Task TASK-04')).toBeVisible();
+    // The page allows it: every entry offers View changes at the end of its commit line.
+    const history = canvasElement.querySelector<HTMLElement>('[data-repository-history]')!;
+    const entries = history.querySelectorAll('[data-branch-commit]');
+    await expect(
+      await within(history).findAllByRole('button', { name: 'View changes' }),
+    ).toHaveLength(entries.length);
   },
 };
 

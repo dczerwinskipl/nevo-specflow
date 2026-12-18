@@ -181,3 +181,10 @@ model, and the model alone is named when no single provider lists it. Merge comm
 update merge is titled "Update from `main`" and names each resolver Session with its agent. The
 heading line states only the Git fact "Not in `main`'s history": after a squash merge, earlier
 commits may already be in `main` by content.
+
+**View changes ›** at the end of an entry's commit line (time, author, short SHA) opens the
+[Changes viewer](changes-viewer.md) on that commit, a merge commit compared with its first parent.
+It is offered on every entry, or on none: only when the Runtime says the user may read the
+project's repository (`repository.view` granted for the whole project, as to a developer or an
+admin; a viewer or a grant bounded to the Specification sees no View changes here) and only in the
+project Runtime. Like the Activity history's, it is pushed over the history; Back returns to it.

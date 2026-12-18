@@ -5,11 +5,14 @@
  */
 export type ChangesSource = CommitChangesSource;
 
-/** One agent attempt commit of a Specification, compared with its first parent. */
+/**
+ * One commit of a Specification, compared with its first parent: an agent attempt commit of it, or
+ * a commit of its branch for a reader the Runtime lets read the branch (`repository.view`).
+ */
 export interface CommitChangesSource {
   readonly kind: 'commit';
   readonly specId: string;
-  /** The full commit id (40 or 64 hex characters): an attempt commit of the Specification. */
+  /** The full commit id (40 or 64 hex characters). */
   readonly sha: string;
 }
 

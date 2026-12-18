@@ -1,10 +1,16 @@
 import type { WorkspaceCheckout } from '@nevo/specflow-contracts/specs/workspace';
-import { Icon, Typography } from '@nevo/ui';
+import { Icon, Typography, cn } from '@nevo/ui';
 import { GitPullRequest } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { TextAction } from '../../../shared/actions';
 import { productIcons } from '../../../shared/product-icons';
+import {
+  mainColumnItem,
+  mainSecondaryGrid,
+  secondaryInline,
+  useMainSecondaryLayout,
+} from '../../../shared/workspace-section';
 import { type RepoContext } from '../../specs/read-model';
 
 /** What the Working tree section states, when the caller knows more than the repo context. */
@@ -42,18 +48,23 @@ export interface RepositoryViewProps {
   readonly workingTree?: RepositoryWorkingTree;
 }
 
+/** The divider above every section but the first, in either arrangement. */
+const DIVIDER = 'border-t border-divider-section';
+
 /** A flat section of the panel: its heading, then its content. A divider separates sections. */
 function Section({
   title,
   children,
   marker,
+  className,
 }: {
   readonly title?: string;
   readonly children: ReactNode;
   readonly marker: string;
+  readonly className?: string;
 }) {
   return (
-    <section className="grid gap-3 py-4 first:pt-0" data-repository-section={marker}>
+    <section className={cn('grid gap-3 py-4', className)} data-repository-section={marker}>
       {title ? (
         <Typography as="h2" variant="section-title" className="text-content-primary">
           {title}
@@ -77,6 +88,11 @@ function Fact({ label, value }: { readonly label: string; readonly value: string
  * The Repository screen of a Specification (#264 owner concept, 2026-12-16): one flat panel of
  * sections, related facts in columns and each action beside the data it acts on. Repository and
  * checkout; Branch status (with the branch update, while one is open); Working tree; Pull requests.
+ *
+ * On a wide screen (#428, layout A) the work screens' Main + Secondary arrangement
+ * (`useMainSecondaryLayout`, from 1040 px of content width, down to 1024 px shrinking): Repository
+ * and checkout spans both columns, Branch status is Main, Working tree and Pull requests are the
+ * 320 px Secondary. Below it one column of `content-narrow`, in the same DOM order.
  */
 export function RepositoryView({
   repoContext,
@@ -89,6 +105,8 @@ export function RepositoryView({
   workingTree,
 }: RepositoryViewProps) {
   const { t } = useTranslation();
+  // Secondary always holds Working tree: the arrangement follows the content width alone.
+  const { twoColumns, setRoot, setSentinel, setSecondary } = useMainSecondaryLayout(true);
   const unknown = repoContext?.freshness === 'unknown';
   const tree: RepositoryWorkingTree | undefined =
     workingTree ??
@@ -134,11 +152,20 @@ export function RepositoryView({
           </Typography>
         ) : null}
 
+        {/* Measured instead of the content, whose height changes with the arrangement. */}
+        <div ref={setSentinel} aria-hidden="true" className="h-0" />
+        {/* The same keyed children in both arrangements; only the boxes change. */}
         <div
-          className="min-w-0 max-w-content-narrow divide-y divide-divider-section"
+          ref={setRoot}
+          className={cn('min-w-0', twoColumns ? mainSecondaryGrid : 'grid max-w-content-narrow')}
           data-repository-panel=""
+          data-repository-columns={twoColumns ? 2 : 1}
         >
-          <Section marker="checkout">
+          <Section
+            key="checkout"
+            marker="checkout"
+            className={cn('pt-0', twoColumns && 'col-span-2')}
+          >
             <div className="flex min-w-0 items-center gap-3">
               <productIcons.repository
                 aria-hidden="true"
@@ -164,8 +191,14 @@ export function RepositoryView({
                 </span>
               </div>
             </div>
-            {/* Each value starts at its label: a wrapped branch name never moves its neighbour. */}
-            <dl className="m-0 grid items-start gap-x-6 gap-y-3 sm:grid-cols-2">
+            {/* Each value starts at its label: a wrapped branch name never moves its neighbour. As a
+              band across both columns the facts take one row. */}
+            <dl
+              className={cn(
+                'm-0 grid items-start gap-x-6 gap-y-3',
+                twoColumns ? 'grid-cols-3' : 'sm:grid-cols-2',
+              )}
+            >
               <Fact label={t('git.panel.currentBranch')} value={branch ?? t('common.unknown')} />
               <Fact
                 label={t('git.panel.integrationBranch')}
@@ -177,7 +210,12 @@ export function RepositoryView({
             </dl>
           </Section>
 
-          <Section marker="branch-status" title={t('git.panel.branchStatus')}>
+          <Section
+            key="branch-status"
+            marker="branch-status"
+            title={t('git.panel.branchStatus')}
+            className={cn(DIVIDER, twoColumns && cn(mainColumnItem, 'self-start'))}
+          >
             {branchStatus ?? (
               <p className="text-body-sm text-content-secondary">
                 {t('specification.repoNotChecked')}
@@ -185,72 +223,84 @@ export function RepositoryView({
             )}
           </Section>
 
-          <Section marker="working-tree" title={t('git.panel.workingTree')}>
-            <div className="flex min-w-0 items-center gap-3">
-              {known ? (
-                <Icon
-                  name={tree.state === 'clean' ? 'circle-check' : 'circle-alert'}
-                  size="md"
-                  className={
-                    tree.state === 'clean' ? 'text-status-success' : 'text-status-attention'
-                  }
-                />
-              ) : null}
-              {/* The action wraps under the text rather than narrowing it (long Polish lines). */}
-              <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                <div className="grid min-w-0 flex-[1_1_14rem] gap-0.5">
-                  <span className="font-medium text-content-primary">
-                    {!known
-                      ? t('specification.gitLocalChangesUnknown')
-                      : tree.state === 'clean'
-                        ? t('git.panel.clean')
-                        : tree.state === 'merge'
-                          ? t('git.panel.mergeInProgress')
-                          : t('git.panel.uncommittedChanges')}
-                  </span>
-                  {treeLine ? (
-                    <span className="text-body-sm text-content-secondary">{treeLine}</span>
+          {/* Secondary: one column-2 child beside Main; in one column its sections continue it. */}
+          <div
+            key="secondary"
+            ref={setSecondary}
+            className={twoColumns ? 'col-start-2 row-start-2 min-w-0 self-start' : secondaryInline}
+            data-repository-secondary=""
+          >
+            <Section marker="working-tree" title={t('git.panel.workingTree')} className={DIVIDER}>
+              <div className="flex min-w-0 items-center gap-3">
+                {known ? (
+                  <Icon
+                    name={tree.state === 'clean' ? 'circle-check' : 'circle-alert'}
+                    size="md"
+                    className={
+                      tree.state === 'clean' ? 'text-status-success' : 'text-status-attention'
+                    }
+                  />
+                ) : null}
+                {/* The action wraps under the text rather than narrowing it (long Polish lines). */}
+                <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                  <div className="grid min-w-0 flex-[1_1_14rem] gap-0.5">
+                    <span className="font-medium text-content-primary">
+                      {!known
+                        ? t('specification.gitLocalChangesUnknown')
+                        : tree.state === 'clean'
+                          ? t('git.panel.clean')
+                          : tree.state === 'merge'
+                            ? t('git.panel.mergeInProgress')
+                            : t('git.panel.uncommittedChanges')}
+                    </span>
+                    {treeLine ? (
+                      <span className="text-body-sm text-content-secondary">{treeLine}</span>
+                    ) : null}
+                  </div>
+                  {onGoToChanges ? (
+                    <TextAction
+                      chevron="navigate"
+                      className="shrink-0 text-body-sm"
+                      onClick={onGoToChanges}
+                    >
+                      {t('git.repository.viewChanges')}
+                    </TextAction>
                   ) : null}
                 </div>
-                {onGoToChanges ? (
-                  <TextAction
-                    chevron="navigate"
-                    className="shrink-0 text-body-sm"
-                    onClick={onGoToChanges}
-                  >
-                    {t('git.repository.viewChanges')}
-                  </TextAction>
-                ) : null}
               </div>
-            </div>
-          </Section>
-
-          {/* Only a source that knows pull requests (a repository projection) says there are none. */}
-          {repoContext ? (
-            <Section marker="pull-requests" title={t('git.panel.pullRequests')}>
-              {pullRequests.length > 0 ? (
-                <ul className="grid gap-3">
-                  {pullRequests.map((pr) => (
-                    <li key={pr.number} className="flex min-w-0 items-center gap-3">
-                      <GitPullRequest
-                        aria-hidden="true"
-                        // Neutral: no read model carries a pull request's state.
-                        className="block size-icon-md shrink-0 text-content-secondary"
-                      />
-                      <div className="grid min-w-0 gap-0.5">
-                        <span className="text-content-primary [overflow-wrap:anywhere]">
-                          {`#${pr.number} ${pr.title}`}
-                        </span>
-                        <span className="text-body-sm text-content-secondary">{pr.status}</span>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-body-sm text-content-secondary">{t('git.panel.prNone')}</p>
-              )}
             </Section>
-          ) : null}
+
+            {/* Only a source that knows pull requests (a repository projection) says there are none. */}
+            {repoContext ? (
+              <Section
+                marker="pull-requests"
+                title={t('git.panel.pullRequests')}
+                className={DIVIDER}
+              >
+                {pullRequests.length > 0 ? (
+                  <ul className="grid gap-3">
+                    {pullRequests.map((pr) => (
+                      <li key={pr.number} className="flex min-w-0 items-center gap-3">
+                        <GitPullRequest
+                          aria-hidden="true"
+                          // Neutral: no read model carries a pull request's state.
+                          className="block size-icon-md shrink-0 text-content-secondary"
+                        />
+                        <div className="grid min-w-0 gap-0.5">
+                          <span className="text-content-primary [overflow-wrap:anywhere]">
+                            {`#${pr.number} ${pr.title}`}
+                          </span>
+                          <span className="text-body-sm text-content-secondary">{pr.status}</span>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-body-sm text-content-secondary">{t('git.panel.prNone')}</p>
+                )}
+              </Section>
+            ) : null}
+          </div>
         </div>
       </div>
     </div>

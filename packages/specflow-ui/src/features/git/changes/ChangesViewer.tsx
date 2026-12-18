@@ -38,6 +38,7 @@ import { PathFitProvider, usePathFit } from './list/pathFit';
 import { useProgressiveBodies, useProgressiveCount } from './list/progressiveMount';
 import { CHANGES_FILE_TOGGLE_SELECTOR, FileSection } from './list/FileSection';
 import { changesListModel, initialExpanded, type ChangesListModel } from './list/listModel';
+import type { ChangesManifest } from './api';
 import { useCommitManifest } from './queries';
 import { sourceKey, type ChangesSource } from './source';
 import { CommitState, commitStateOf } from './states/CommitState';
@@ -137,9 +138,9 @@ interface ViewerFrame extends ScrollFrame {
    */
   readonly stacked: ChangesChrome | null;
   readonly toolbar: Omit<ChangesToolbarActionsProps, 'anyExpanded' | 'onToggleAll'>;
-  /** The host's identity of the commit and its sha: the pane's toolbar names them. */
+  /** The host's identity of what is shown and its source: the pane's toolbar names them. */
   readonly identity: ChangesIdentity;
-  readonly sha: string;
+  readonly source: ChangesSource;
   /** The pane's header names only the screen (no tab names the commit): the toolbar shows the sha. */
   readonly showSha: boolean;
 }
@@ -202,7 +203,7 @@ export function ChangesViewer({
     sheet: narrow || coarse,
     stacked,
     identity,
-    sha: source.sha,
+    source,
     showSha: chrome?.headerWithoutCommit ?? false,
     toolbar: {
       splitOffered,
@@ -219,7 +220,7 @@ export function ChangesViewer({
 
   const facts = (totals?: CommitChanges['totals'], loading = false) => (
     <IdentityFacts
-      sha={source.sha}
+      source={source}
       identity={identity}
       totals={totals}
       loading={loading}
@@ -234,7 +235,7 @@ export function ChangesViewer({
         <ChangesHead facts={facts()} />
         <CommitState
           kind={commitStateOf(manifest.error)}
-          sha={source.sha}
+          source={source}
           error={manifest.error}
           onRetry={() => void manifest.refetch()}
         />
@@ -246,7 +247,7 @@ export function ChangesViewer({
     content = (
       <>
         <ChangesHead facts={facts()} />
-        <CommitState kind="empty" sha={source.sha} onRetry={() => undefined} />
+        <CommitState kind="empty" source={source} onRetry={() => undefined} />
       </>
     );
   } else {
@@ -325,7 +326,7 @@ function ViewerHead({
   return (
     <ChangesToolbar
       identity={frame.identity}
-      sha={frame.sha}
+      source={frame.source}
       showSha={frame.showSha}
       totals={totals}
       jump={jump}
@@ -502,7 +503,7 @@ function LoadedList({
   openKey,
 }: {
   readonly source: ChangesSource;
-  readonly manifest: CommitChanges;
+  readonly manifest: ChangesManifest;
   readonly frame: ViewerFrame;
   readonly facts: ReactNode;
   readonly mode: DiffPresentation['mode'];

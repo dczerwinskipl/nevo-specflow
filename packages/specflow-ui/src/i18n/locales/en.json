@@ -4768,6 +4768,8 @@
       "behindWord": "behind",
       "comparedLocalShort": "Compared with local {{integration}}",
       "viewIncoming": "View incoming commits",
+      "viewBranchChanges": "View branch changes",
+      "viewIncomingChanges": "View incoming changes",
       "merging": "Merging {{integration}} into this branch",
       "conflictFiles_one": "Conflicted files ({{count}})",
       "conflictFiles_few": "Conflicted files ({{count}})",
@@ -4905,6 +4907,12 @@
       "viewChanges": "View changes",
       "sessionUnreadable": "Couldn’t load this session’s commits.",
       "attemptTitle": "{{step}} · attempt {{attempt}}",
+      "branchChangesTitle": "Branch changes",
+      "incomingChangesTitle": "Incoming changes",
+      "rangeBase": "base",
+      "rangeBaseHint": "Merge base with {{integration}}",
+      "copyBaseSha": "Copy base commit id",
+      "copyHeadSha": "Copy head commit id",
       "toolbar": "Diff actions",
       "linesCounts_one": "{{count}} line added, {{removed}} removed",
       "linesCounts_few": "{{count}} lines added, {{removed}} removed",
@@ -4982,7 +4990,10 @@
       "deniedTitle": "You cannot view these changes",
       "deniedDescription": "Viewing repository files needs access to this project’s files.",
       "emptyTitle": "No files changed",
-      "emptyDescription": "Commit {{sha}} records the step without changing any file."
+      "emptyDescription": "Commit {{sha}} records the step without changing any file.",
+      "rangeNotFoundTitle": "These changes are not in the repository",
+      "rangeNotFoundDescription": "The range {{base}} → {{head}} is not in this checkout any more, for example after a rewrite of a branch.",
+      "rangeEmptyDescription": "No file differs between {{base}} and {{head}}."
     }
   },
   "agentNotes": {

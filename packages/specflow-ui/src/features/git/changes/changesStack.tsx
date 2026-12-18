@@ -8,7 +8,7 @@ import {
 import { translateNow } from '../../../i18n/message';
 import { productIcons } from '../../../shared/product-icons';
 import { ChangesViewer } from './ChangesViewer';
-import { shortSha, type ChangesIdentity } from './identity/identity';
+import { changesTitle, shortSha, type ChangesIdentity } from './identity/identity';
 import { sourceKey, type ChangesSource } from './source';
 import { useChangesChrome, type ChangesChrome } from './toolbar/stackedChrome';
 
@@ -55,7 +55,10 @@ function ChangesHeader({ data }: { readonly data: ChangesScreenData }) {
   if (!stacked) {
     // Generic on purpose: the viewer's toolbar names the attempt in every layout (a root tab
     // has no header), so the header says only which screen this is.
-    return <WorkspaceHeaderIdentity headingLevel={2} icon={productIcons.commit} title={title} />;
+    // A range's mark is the comparison's (GitCompare), a commit's the commit's.
+    const icon = data.source.kind === 'range' ? productIcons.changes : productIcons.commit;
+
+    return <WorkspaceHeaderIdentity headingLevel={2} icon={icon} title={title} />;
   }
 
   return (
@@ -103,7 +106,10 @@ export const changesStack = defineSecondaryStack<
   id: 'git-changes',
   initial: 'changes',
   instanceId: ({ source }) => sourceKey(source),
-  tabLabel: ({ source }) => translateNow('git.changes.tabLabel', { sha: shortSha(source.sha) }),
+  tabLabel: ({ source, identity }) =>
+    source.kind === 'commit'
+      ? translateNow('git.changes.tabLabel', { sha: shortSha(source.sha) })
+      : changesTitle(identity),
   useData: function useChangesScreenData(params) {
     // The header, the floating row and the viewer of one entry share its chrome.
     const chrome = useChangesChrome();

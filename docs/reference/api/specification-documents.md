@@ -146,6 +146,20 @@ headers. See [document read and revision semantics](../../architecture/runtime/d
   - Duplicate paths, or `full` with more than one file, are `DOCUMENT_OPERATION_INVALID` (400); a
     body over 1 MiB is `DOCUMENT_TOO_LARGE` (413), which fits 15 files with a path and a previous
     path of 4096 characters each even when every character is a JSON escape.
+- `GET /api/specs/{specId}/git/compare/{base}/{head}/changes` and
+  `POST /api/specs/{specId}/git/compare/{base}/{head}/patches` read a range of the Specification's
+  branch against its integration branch, `git diff <base> <head>`, in the same shapes with `base`
+  and `head` in place of `sha` and `parent`, the same limits, batch size, causes, exclusions and
+  `readKey` (#428 B4).
+  - Readable only for a caller with `spec.view` and `repository.view` at `{projectId}`: no attempt
+    route, so a viewer or a Specification-scoped grant gets the same 404. Both are full commit ids
+    (else a 400); `head` must be reachable from the checkout's HEAD or from the integration
+    branch's local tip, and `base` an ancestor of `head` and of the other branch's tip (their merge
+    base, as the client pins it). A range pinned this way stays readable while either branch moves
+    forward. Every other range is `COMMIT_NOT_FOUND` (404) with the one body.
+  - The branch update status (`GET /api/specs/{specId}/branch-update`) answers `canCompare`, true
+    with `repository.view` at `{projectId}`, for the Repository's View branch changes and View
+    incoming changes.
 
 Task document writes use the Task-scoped `.../documents` and
 `.../document-operations` routes. Saving content and committing it to Git are

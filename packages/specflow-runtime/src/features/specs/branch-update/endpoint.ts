@@ -218,21 +218,34 @@ export const specsBranchUpdateEndpoint: FastifyPluginCallback<SpecsBranchUpdateE
         tags,
         summary: 'Read the branch update status of a Specification',
         description:
-          "The open update of the Specification's checkout with what Git shows against it (and, waiting in conflicts, the readiness with nothing included), or the preview: the branch against its integration branch, blockers (what, why, what to do), consequences (with the workflow runs a Project Home update stops), the start-point option and the fingerprint the update sends back, and whether the caller may change the branch (`canUpdate`). A pure read: queued document changes of the checkout are named (`documents-pending`, committed by the update first), and failed document commits are the `document-commits-failed` blocker; nothing is committed here." +
+          "The open update of the Specification's checkout with what Git shows against it (and, waiting in conflicts, the readiness with nothing included), or the preview: the branch against its integration branch, blockers (what, why, what to do), consequences (with the workflow runs a Project Home update stops), the start-point option and the fingerprint the update sends back, and whether the caller may change the branch (`canUpdate`) and open its comparisons with the integration branch (`canCompare`: `repository.view` at the project scope `{projectId}`; a Specification- or Session-scoped grant does not count). A pure read: queued document changes of the checkout are named (`documents-pending`, committed by the update first), and failed document commits are the `document-commits-failed` blocker; nothing is committed here." +
           REFUSALS,
         params: BranchUpdateSpecParamsSchema,
         response: { 200: BranchUpdateStatusSchema, ...errors },
       },
     },
     (request, reply) =>
-      answer(reply, async (current) => ({
-        ...(await readBranchUpdateStatus(current, request.params.specId)),
-        canUpdate: request.authz.can({
-          resource: SpecCapabilities,
-          capability: SpecCapabilities.capabilities.UpdateBranch,
-          scope: specScope(projectId(), request.params.specId),
-        }),
-      })),
+      answer(reply, async (current) => {
+        const project = projectId();
+
+        return {
+          ...(await readBranchUpdateStatus(current, request.params.specId)),
+          canUpdate: request.authz.can({
+            resource: SpecCapabilities,
+            capability: SpecCapabilities.capabilities.UpdateBranch,
+            scope: specScope(project, request.params.specId),
+          }),
+          // The comparisons with the integration branch read the repository (ADR 0039): only a
+          // project-wide `repository.view` opens them.
+          canCompare:
+            project !== undefined &&
+            request.authz.can({
+              resource: RepositoryCapabilities,
+              capability: RepositoryCapabilities.capabilities.View,
+              scope: { projectId: project },
+            }),
+        };
+      }),
   );
 
   typed.post(

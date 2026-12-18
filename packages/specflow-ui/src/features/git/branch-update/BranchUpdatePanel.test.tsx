@@ -13,17 +13,21 @@ import { stubLayoutApis } from '../../../../test-support/app/stubLayoutApis';
 import { createSpecFlowQueryClient } from '../../../app/queryClient';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../i18n';
 import {
+  MERGE_BASE,
   SPEC_ID,
   branchUpdateScenarios,
   branchUpdateServices,
   fakeBranchUpdateApi,
   limitStoppedSession,
   operationOf,
+  previewOf,
+  statusOf,
   workingSession,
   readinessOf,
   type BranchUpdateCall,
 } from './BranchUpdate.stories-support';
 import { BranchUpdatePanel } from './BranchUpdatePanel';
+import type { OpenBranchCommitChanges } from './CommitHistory';
 
 afterEach(cleanup);
 
@@ -35,6 +39,7 @@ function renderPanel(
   cancel?: (control: { endTurn?: () => void }) => void,
   control: { endTurn?: () => void; stage?: (path: string) => void } = {},
   changesAvailable = true,
+  onOpenComparison?: OpenBranchCommitChanges,
 ) {
   stubLayoutApis();
   const calls: BranchUpdateCall[] = [];
@@ -69,6 +74,7 @@ function renderPanel(
             onOpenSession={() => undefined}
             onViewChanges={changesAvailable ? () => undefined : undefined}
             onOpenDocuments={() => undefined}
+            onOpenComparison={onOpenComparison}
           />
         </LocalizationProvider>
       </TestServicesRouterContext>
@@ -113,6 +119,7 @@ describe('BranchUpdatePanel', () => {
                 kind: 'operation',
                 operation: operationOf({ operationId: sentId, stage: engine.stage }),
                 canUpdate: true,
+                canCompare: true,
               },
         ),
       update: (_specId, input) => {
@@ -341,6 +348,7 @@ describe('BranchUpdatePanel', () => {
     const calls = renderPanel({
       kind: 'operation',
       canUpdate: true,
+      canCompare: true,
       operation: operationOf(),
       readiness: readinessOf(operationOf().conflicts, []),
     });
@@ -369,6 +377,7 @@ describe('BranchUpdatePanel', () => {
       {
         kind: 'operation',
         canUpdate: true,
+        canCompare: true,
         operation: operationOf(),
         readiness: readinessOf(operationOf().conflicts, []),
       },
@@ -574,5 +583,95 @@ describe('BranchUpdatePanel', () => {
     // The Session's snapshot (the usage-limit outcome of another Turn) has answered by now.
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
     expect(screen.queryByText('The agent stopped.')).toBeNull();
+  });
+
+  describe('the comparisons with the integration branch (#428 B4)', () => {
+    const compare = (status: BranchUpdateStatusView) => {
+      const open = vi.fn<OpenBranchCommitChanges>();
+      renderPanel(status, {}, false, undefined, undefined, {}, true, open);
+
+      return open;
+    };
+
+    const branchChanges = 'View branch changes';
+    const incomingChanges = 'View incoming changes';
+
+    it('offers both sides when the branch is behind, each pinned to its commits', async () => {
+      const preview = previewOf();
+      const integration = preview.integration!;
+      const open = compare(statusOf(preview));
+
+      fireEvent.click(await button(branchChanges));
+      fireEvent.click(await button(incomingChanges));
+
+      expect(open.mock.calls.map(([target]) => target)).toEqual([
+        {
+          source: { kind: 'range', specId: SPEC_ID, base: MERGE_BASE, head: preview.head },
+          identity: {
+            kind: 'range',
+            direction: 'branch',
+            headRef: preview.branch,
+            integration: integration.branch,
+          },
+        },
+        {
+          source: {
+            kind: 'range',
+            specId: SPEC_ID,
+            base: MERGE_BASE,
+            head: integration.commit,
+          },
+          identity: {
+            kind: 'range',
+            direction: 'incoming',
+            headRef: integration.branch,
+            integration: integration.branch,
+          },
+        },
+      ]);
+    });
+
+    it('offers only the branch changes when the branch is ahead and up to date', async () => {
+      compare(branchUpdateScenarios['up-to-date']());
+
+      expect(await button(branchChanges)).toBeTruthy();
+      expect(screen.queryByRole('button', { name: incomingChanges })).toBeNull();
+    });
+
+    it('offers nothing to compare when the branch is even with its integration branch', async () => {
+      compare(
+        statusOf(
+          previewOf({
+            relation: {
+              ahead: 0,
+              behind: 0,
+              upToDate: true,
+              mergeBase: MERGE_BASE,
+              bothSides: { count: 0, paths: [] },
+            },
+          }),
+        ),
+      );
+
+      expect(await screen.findByText(/up to date/iu)).toBeTruthy();
+      expect(screen.queryByRole('button', { name: branchChanges })).toBeNull();
+      expect(screen.queryByRole('button', { name: incomingChanges })).toBeNull();
+    });
+
+    it('offers no comparison while an update is in progress', async () => {
+      compare(branchUpdateScenarios.conflicts());
+
+      expect(await screen.findByText('6 merge conflicts')).toBeTruthy();
+      expect(screen.queryByRole('button', { name: branchChanges })).toBeNull();
+      expect(screen.queryByRole('button', { name: incomingChanges })).toBeNull();
+    });
+
+    it('offers no comparison to a reader without repository.view', async () => {
+      compare({ ...branchUpdateScenarios.behind(), canCompare: false });
+
+      expect(await button('Update branch')).toBeTruthy();
+      expect(screen.queryByRole('button', { name: branchChanges })).toBeNull();
+      expect(screen.queryByRole('button', { name: incomingChanges })).toBeNull();
+    });
   });
 });

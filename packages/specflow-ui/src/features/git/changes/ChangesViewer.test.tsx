@@ -16,6 +16,7 @@ import {
   FAKE_SHA,
 } from './api.stories-support';
 import { ChangesViewer } from './ChangesViewer';
+import { IdentityFacts } from './identity/IdentityFacts';
 import { identityOf, manifestOf, storyCommitChangesApi } from './ChangesViewer.stories-support';
 import {
   NOT_FOUND_SHA,
@@ -446,6 +447,78 @@ describe('the Changes viewer', () => {
     );
 
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(FAKE_SHA));
+  });
+
+  it('names a range by its direction and copies both of its pinned commits (#428 B4)', async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    const base = 'b'.repeat(40);
+    const api = createFakeCommitChangesApi({
+      commits: { [FAKE_SHA]: fakeManifest([fakeChangedFile('src/a.ts')]) },
+    });
+    const rangeManifest = vi.spyOn(api, 'rangeManifest');
+    render(
+      <QueryClientProvider client={createSpecFlowQueryClient()}>
+        <TestServicesRouterContext services={createSpecFlowAppServices({ commitChangesApi: api })}>
+          <LocalizationProvider instance={createSpecFlowI18n('en')}>
+            <ThemeProvider defaultPreference="light" storageKey="changes-viewer-test">
+              <ChangesViewer
+                source={{ kind: 'range', specId: 'spec-1', base, head: FAKE_SHA }}
+                identity={{
+                  kind: 'range',
+                  direction: 'branch',
+                  headRef: 'feat/x',
+                  integration: 'main',
+                }}
+              />
+            </ThemeProvider>
+          </LocalizationProvider>
+        </TestServicesRouterContext>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(expandedPaths()).toHaveLength(1));
+    expect(rangeManifest).toHaveBeenCalledWith('spec-1', base, FAKE_SHA, expect.anything());
+
+    const toolbar = screen.getByRole('toolbar', { name: 'Diff actions' });
+    expect(within(toolbar).getByText('Branch changes')).toBeTruthy();
+    expect(toolbar.querySelector('[data-changes-range="branch"]')?.textContent).toBe(
+      `base ${base.slice(0, 7)} → feat/x`,
+    );
+    for (const [name, sha] of [
+      ['Copy base commit id', base],
+      ['Copy head commit id', FAKE_SHA],
+    ] as const) {
+      fireEvent.keyDown(within(toolbar).getByRole('button', { name: 'More actions' }), {
+        key: 'Enter',
+      });
+      fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name }));
+      await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(sha));
+      await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    }
+  });
+
+  it('in a row of its own, names a range as base → ref with each commit copyable', async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    const base = 'b'.repeat(40);
+    render(
+      <LocalizationProvider instance={createSpecFlowI18n('pl')}>
+        <IdentityFacts
+          source={{ kind: 'range', specId: 'spec-1', base, head: FAKE_SHA }}
+          identity={{ kind: 'range', direction: 'incoming', headRef: 'main', integration: 'main' }}
+          totals={{ files: 2, additions: 4, deletions: 1 }}
+        />
+      </LocalizationProvider>,
+    );
+
+    expect(screen.getByText('Przychodzące zmiany')).toBeTruthy();
+    expect(document.querySelector('[data-changes-range="incoming"]')?.textContent).toContain(
+      `baza${base.slice(0, 7)}→main${FAKE_SHA.slice(0, 7)}`,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Kopiuj identyfikator bazy' }));
+    await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(base));
+    fireEvent.click(screen.getByRole('button', { name: 'Kopiuj identyfikator końca' }));
+    await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(FAKE_SHA));
   });
 
   it('opens a file’s ⋯ on its click and on ↓, never on a press that turns into a scroll', async () => {

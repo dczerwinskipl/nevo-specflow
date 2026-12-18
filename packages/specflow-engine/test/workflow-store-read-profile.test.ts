@@ -1,6 +1,7 @@
 // Opt-in profile of `workflow.store.read(specId)` (#436) on the real Engine: where one read of a
 // Specification's execution state spends its time, and how that grows with the Tasks, the agent
-// attempts and the Specifications of the checkout. Not part of CI: run it with
+// attempts and the Specifications of the checkout. For the A shapes it also times the reads of #333
+// that share the store read (projections, a Session's `stepAttempts`, the workflow opens). Not part of CI: run it with
 // `SPECFLOW_STORE_READ_PROFILE=1 pnpm exec vitest run test/workflow-store-read-profile.test.ts --silent=false`
 // (add `SPECFLOW_STORE_READ_PROFILE_OUT=<file.json>` to keep the raw numbers). The cold-process
 // part needs a current `dist` (`pnpm turbo run build --filter=@nevo/specflow-engine`) and is
@@ -32,7 +33,13 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { describe, expect, it, vi } from 'vitest';
 
-import { createSpecificationForTesting, openWorkflow } from '../src/testing';
+import {
+  createSpecificationForTesting,
+  inspectActionsForRead,
+  openAgentAttempts,
+  openWorkflow,
+  readAgentSessionAttempts,
+} from '../src/testing';
 import { runReadRequest } from '../src/project/request-verification-memo';
 import { createFilesystemWorkflowStore } from '../src/workflow/state/filesystem-store';
 import {
@@ -131,6 +138,42 @@ vi.mock('../src/specs/repository', async (importOriginal) => {
     listWorkspaceSpecifications: timedAsync(
       'discovery.list-specifications',
       original.listWorkspaceSpecifications,
+    ),
+  };
+});
+vi.mock('../src/workflow/state/filesystem-store', async (importOriginal) => {
+  const { timedAsync } = await import('./support/store-read-probe');
+  const original = await importOriginal<typeof import('../src/workflow/state/filesystem-store')>();
+
+  return {
+    ...original,
+    createFilesystemWorkflowStore: (
+      ...args: Parameters<typeof original.createFilesystemWorkflowStore>
+    ) => {
+      const store = original.createFilesystemWorkflowStore(...args);
+
+      return { ...store, read: timedAsync('store.read', store.read.bind(store)) };
+    },
+  };
+});
+vi.mock('../src/specs/definitions/loader', async (importOriginal) => {
+  const { timedAsync } = await import('./support/store-read-probe');
+  const original = await importOriginal<typeof import('../src/specs/definitions/loader')>();
+
+  return {
+    ...original,
+    loadDefinitions: timedAsync('open.load-definitions', original.loadDefinitions),
+  };
+});
+vi.mock('../src/workflow/definitions/catalogue', async (importOriginal) => {
+  const { timedSync } = await import('./support/store-read-probe');
+  const original = await importOriginal<typeof import('../src/workflow/definitions/catalogue')>();
+
+  return {
+    ...original,
+    resolveExecutionCatalogue: timedSync(
+      'open.resolve-catalogue',
+      original.resolveExecutionCatalogue,
     ),
   };
 });
@@ -270,7 +313,7 @@ interface Timed {
   readonly firstProfile: Profile;
 }
 
-async function timeReads(read: () => Promise<unknown>): Promise<Timed> {
+async function timeReads(read: () => Promise<unknown>, runs = RUNS): Promise<Timed> {
   let started = performance.now();
   const { profile: firstProfile } = await record(read);
   const first = performance.now() - started;
@@ -278,7 +321,7 @@ async function timeReads(read: () => Promise<unknown>): Promise<Timed> {
   await read();
   const times: number[] = [];
   const { profile } = await record(async () => {
-    for (let run = 0; run < RUNS; run += 1) {
+    for (let run = 0; run < runs; run += 1) {
       started = performance.now();
       await read();
       times.push(performance.now() - started);
@@ -536,6 +579,46 @@ function coldProcess(specId: string, processes: number) {
   };
 }
 
+const SCENARIO_RUNS = 10;
+
+/**
+ * The reads of #333 as the Runtime makes them, each opening its workflow per request: the
+ * Specification and a Task projection (`inspectActionsForRead`, the workflow feature's port) and a
+ * Session's `stepAttempts` (`sessionStepAttempts`: `openWorkflow`, `openAgentAttempts` for the
+ * journals, then `readAgentSessionAttempts` with the Session limit of 50); plus the opens alone.
+ * The synthetic attempts have no journals, so the journal reads find nothing (their cost is in the
+ * provenance benchmark).
+ */
+async function issue333Scenarios(specId: string, sessionId: string) {
+  const subject = { kind: 'specification', specId } as const;
+  const task = { kind: 'task', specId, taskId: id(0) } as const;
+  const open = () => openWorkflow(engine);
+  const timed = {
+    openWorkflow: await timeReads(open, SCENARIO_RUNS),
+    openAgentAttempts: await timeReads(() => openAgentAttempts(engine), SCENARIO_RUNS),
+    'Specification projection': await timeReads(
+      async () => inspectActionsForRead(await open(), subject),
+      SCENARIO_RUNS,
+    ),
+    'Task projection': await timeReads(
+      async () => inspectActionsForRead(await open(), task),
+      SCENARIO_RUNS,
+    ),
+    'Session stepAttempts': await timeReads(async () => {
+      const attempts = await readAgentSessionAttempts(
+        await open(),
+        (await openAgentAttempts(engine)).journal,
+        specId,
+        sessionId,
+        50,
+      );
+      expect(attempts.length).toBeGreaterThan(0);
+    }, SCENARIO_RUNS),
+  };
+
+  return { timed };
+}
+
 describe.skipIf(!enabled)('workflow.store.read profile (#436)', () => {
   it('splits one read of the execution state into its parts', async () => {
     installProbe();
@@ -600,6 +683,12 @@ describe.skipIf(!enabled)('workflow.store.read profile (#436)', () => {
       }
     }
 
+    // All synthetic attempts keep the seed attempt's Session (its actor), so that Session names
+    // every attempt of the shape, as the Session of #333 named 50.
+    const seedActor = seed.run.run.attempts.findLast((record) => record.hostData)?.actor;
+    const sessionId = seedActor?.class === 'agent' ? seedActor.details.sessionId : undefined;
+    expect(sessionId).toBeDefined();
+    const scenarios: ({ tasks: number } & Awaited<ReturnType<typeof issue333Scenarios>>)[] = [];
     let others = 1;
     const results: {
       shape: Shape;
@@ -659,6 +748,13 @@ describe.skipIf(!enabled)('workflow.store.read profile (#436)', () => {
       }
 
       results.push(entry);
+      if (shape.name === 'A') {
+        scenarios.push({
+          tasks: shape.tasks,
+          ...(await issue333Scenarios(spec.specId, sessionId!)),
+        });
+      }
+
       console.info(
         `${shape.name} T=${shape.tasks} k=${shape.perTask} specs=${shape.others + 1}: ` +
           Object.entries(entry.modes)
@@ -698,6 +794,28 @@ describe.skipIf(!enabled)('workflow.store.read profile (#436)', () => {
       }
     }
 
+    const scenarioLines = [
+      '| Tasks | Scenario | First | Median | p95 | store.read calls | store.read ms | loadDefinitions calls / ms | resolve catalogue ms | Git procs | fs calls |',
+      '| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |',
+    ];
+    for (const row of scenarios) {
+      for (const [name, timed] of Object.entries(row.timed)) {
+        const per = perRead(timed.profile, SCENARIO_RUNS);
+        const span = (key: string) => per.spans[key] ?? { count: 0, inclusive: 0, self: 0 };
+        const reads = span('store:store.read');
+        const definitions = span('store:open.load-definitions');
+        scenarioLines.push(
+          `| ${row.tasks} | ${name} | ${fmt(timed.first)} | ${fmt(timed.median)} | ${fmt(timed.p95)} | ` +
+            `${fmt(reads.count, 0)} | ${fmt(reads.inclusive)} | ${fmt(definitions.count, 0)} / ${fmt(definitions.inclusive)} | ` +
+            `${fmt(span('store:open.resolve-catalogue').inclusive)} | ${fmt(per.git.count, 0)} | ` +
+            `${fmt(per.fsDiscovery.count + per.fsStore.count, 0)} |`,
+        );
+      }
+    }
+
+    console.info(
+      `#333 scenarios, median of ${SCENARIO_RUNS} (ms per read):\n${scenarioLines.join('\n')}`,
+    );
     const a60 = results.find((result) => result.shape.name === 'A' && result.shape.tasks === 60)!;
     const details = Object.fromEntries(
       Object.entries(a60.modes).map(([mode, timed]) => [
@@ -738,7 +856,30 @@ describe.skipIf(!enabled)('workflow.store.read profile (#436)', () => {
     if (process.env.SPECFLOW_STORE_READ_PROFILE_OUT) {
       await writeFile(
         process.env.SPECFLOW_STORE_READ_PROFILE_OUT,
-        JSON.stringify({ results, details, cpu, cold }, null, 1),
+        JSON.stringify(
+          {
+            results,
+            details,
+            cpu,
+            cold,
+            scenarios: scenarios.map((row) => ({
+              tasks: row.tasks,
+              timed: Object.fromEntries(
+                Object.entries(row.timed).map(([name, timed]) => [
+                  name,
+                  {
+                    first: timed.first,
+                    median: timed.median,
+                    p95: timed.p95,
+                    per: perRead(timed.profile, SCENARIO_RUNS),
+                  },
+                ]),
+              ),
+            })),
+          },
+          null,
+          1,
+        ),
       );
     }
   }, 7_200_000);

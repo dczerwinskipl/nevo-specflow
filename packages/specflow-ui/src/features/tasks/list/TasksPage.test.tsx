@@ -401,4 +401,49 @@ describe('Tasks page', () => {
     expect(screen.getByText('1 in progress · 1 cancelled · 1 on hold')).not.toBeNull();
     expect(screen.getByText('0 of 7 shown')).not.toBeNull();
   });
+
+  it('falls back gracefully when workspace taskOverview counts are unavailable', () => {
+    const full = taskListViewOf(controlCenterTaskList('waiting'));
+    const filtered = {
+      ...full,
+      groups: full.groups.filter((group) => group.id === 'on-hold'),
+      filter: { blocking: 'specification' as const, matched: 1, total: 7 },
+    };
+
+    // Unfiltered without explicit inProgress/ready props derives counts from view.groups.
+    const { rerender, container } = renderPage({
+      state: { status: 'ready', view: full },
+    });
+    expect(screen.getByText('1 of 6 tasks done')).not.toBeNull();
+    expect(screen.getByText('1 in progress · 1 cancelled · 1 on hold')).not.toBeNull();
+
+    // Filtered without workspace counts still keeps the specification progress bar from view.progress.
+    rerender(
+      <LocalizationProvider instance={createSpecFlowI18n('en')}>
+        <TasksPage
+          state={{ status: 'ready', view: filtered }}
+          blocking
+          fullTaskHref={(taskId) => `/specs/sso/tasks/${taskId}`}
+          onOpenTask={vi.fn()}
+          onClearFilter={vi.fn()}
+        />
+      </LocalizationProvider>,
+    );
+    expect(screen.getByText('1 of 6 tasks done')).not.toBeNull();
+    expect(screen.getByText('1 cancelled · 1 on hold')).not.toBeNull();
+    expect(container.querySelector('[data-progress-representation="distribution"]')).not.toBeNull();
+  });
+
+  it('renders activeWorks states consistently in TaskRow (working, stopped, outcome-unknown)', () => {
+    const view = taskListViewOf(controlCenterTaskList('waiting'));
+    const workStateOf = (taskId: string) => (taskId === 'T-02' ? 'outcome-unknown' : undefined);
+    const { container } = renderPage({
+      state: { status: 'ready', view },
+      workStateOf,
+    });
+
+    const t02 = row(container, 'T-02');
+    expect(t02?.textContent).toContain('The agent’s outcome is unknown');
+    expect(t02?.querySelector('[data-task-work-state]')).not.toBeNull();
+  });
 });

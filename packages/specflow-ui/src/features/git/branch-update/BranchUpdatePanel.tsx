@@ -14,7 +14,9 @@ import { useNow } from '../../../shared/operations/panel/relativeTime';
 import { outcomeCause } from '../../sessions';
 import { useAgentCatalogue } from '../../sessions';
 import { branchUpdateRefusal, type BranchUpdateAbortReport } from './api';
-import { BranchStatus } from './BranchStatus';
+import { shortSha } from '../changes/identity/identity';
+import { BranchStatus, type BranchComparisons } from './BranchStatus';
+import type { OpenBranchCommitChanges } from './CommitHistory';
 import { Note } from './StatusParts';
 import { EndedNote } from './StatusResults';
 import type {
@@ -105,6 +107,39 @@ function previewView(preview: BranchUpdatePreview): BranchStatusView {
 }
 
 /**
+ * The branch's two comparisons with its integration branch (#428 B4, D7), each pinned to the
+ * preview's commits when the owner chooses it: the branch's changes (merge base → the branch's
+ * HEAD) when it is ahead, the incoming changes (merge base → the integration branch's HEAD) when it
+ * is behind. Two separate diffs from one base, never one; none without a merge base.
+ */
+export function branchComparisons(
+  preview: BranchUpdatePreview,
+  open: OpenBranchCommitChanges,
+): BranchComparisons | undefined {
+  const base = preview.relation?.mergeBase;
+  const integration = preview.integration;
+  if (base === undefined || preview.relation === undefined || integration === undefined) {
+    return undefined;
+  }
+
+  const compare = (direction: 'branch' | 'incoming', head: string, headRef: string) => () =>
+    open({
+      source: { kind: 'range', specId: preview.specId, base, head },
+      identity: { kind: 'range', direction, headRef, integration: integration.branch },
+    });
+  const { head, branch } = preview;
+
+  return {
+    ...(preview.relation.ahead > 0 && head !== undefined
+      ? { onViewBranchChanges: compare('branch', head, branch ?? shortSha(head)) }
+      : {}),
+    ...(preview.relation.behind > 0 && integration.commit !== undefined
+      ? { onViewIncomingChanges: compare('incoming', integration.commit, integration.branch) }
+      : {}),
+  };
+}
+
+/**
  * The Branch status section of the Repository screen (#264): the preview with Update branch, the
  * open update with its resolution, review and conclusion, and how it just ended. Reads follow the
  * TanStack conventions of the app: every command invalidates what it changed, the status is read
@@ -116,6 +151,7 @@ export function BranchUpdatePanel({
   onOpenSession,
   onViewChanges,
   onOpenDocuments,
+  onOpenComparison,
 }: {
   readonly specId: string;
   /** This Specification's Sessions: the ones Resolve with agent may continue in. */
@@ -124,6 +160,11 @@ export function BranchUpdatePanel({
   /** Absent where the Changes page is not available (no repository projection). */
   readonly onViewChanges?: (() => void) | undefined;
   readonly onOpenDocuments: () => void;
+  /**
+   * Opens the Changes viewer on a comparison of the branch with its integration branch (#428 B4),
+   * where the screen hosts the viewer; absent: no comparison offered.
+   */
+  readonly onOpenComparison?: OpenBranchCommitChanges | undefined;
 }) {
   const { t, i18n } = useTranslation();
   const now = useNow();
@@ -575,6 +616,16 @@ export function BranchUpdatePanel({
   };
 
   const startPoint = preview?.startPoint?.status === 'available' ? preview.startPoint : undefined;
+  // Only on a preview the screen shows as ahead, behind or up to date, never while an update runs
+  // (its HEAD and merge base are moving), and only for a reader the Runtime lets compare.
+  const comparisons =
+    data?.kind === 'preview' &&
+    data.canCompare &&
+    onOpenComparison !== undefined &&
+    !commands.update.isPending &&
+    (view.kind === 'behind' || view.kind === 'up-to-date')
+      ? branchComparisons(data.preview, onOpenComparison)
+      : undefined;
 
   if (data === undefined && status.isError) {
     const body = branchUpdateRefusal(status.error);
@@ -612,6 +663,7 @@ export function BranchUpdatePanel({
         counts={lastRelation.current.counts}
         integration={integration}
         actions={actions}
+        comparisons={comparisons}
         readOnly={data?.canUpdate === false}
       />
       {preview ? (

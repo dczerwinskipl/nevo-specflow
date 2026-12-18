@@ -69,7 +69,14 @@ Specification-scoped grant or a viewer can read, and without rebuilding the auth
 
 - Developers and admins open any commit of a Specification's branch; viewers and
   Specification-scoped grants keep the attempt-only rule, so no existing access widens.
-- The capability is the hook for later repository reads (for example a branch comparison), which
-  need their own decision on what they open.
+- The capability is the hook for later repository reads, which need their own decision on what
+  they open.
+- **Branch comparison (#428 B4)** follows the same rule. The range reads
+  (`/git/compare/:base/:head/changes` and `/patches`) need `spec.view` and `repository.view` at
+  `{projectId}`, with no attempt route; `head` must be reachable from the checkout's HEAD or from
+  the integration branch, and `base` an ancestor of both `head` and the other branch's tip, so a
+  range pinned to a merge base stays readable while either branch moves forward. Every other range
+  is the same `404 COMMIT_NOT_FOUND`, and the same exclusions hide its files. The branch update
+  status answers `canCompare` for the Branch status actions.
 - The list's flag is page-wide: a viewer sees no View changes in the Repository's commit list, even
   for an attempt commit it could open from the workflow histories.

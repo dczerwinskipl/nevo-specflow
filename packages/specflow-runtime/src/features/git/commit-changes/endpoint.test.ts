@@ -1,12 +1,15 @@
-// The commit changes routes over a fake source (no Git): View at the Specification scope, the
-// caller's read access (repository.view at the project scope only), the boundary validation, the
-// document refusals and the shapes. The Engine reads behind them: specflow-engine
-// test/git/commit-changes.test.ts and test/workflow/commit-read-access.git.test.ts.
+// The commit and range changes routes over a fake source (no Git): View at the Specification scope,
+// the caller's read access (repository.view at the project scope only), the boundary validation,
+// the document refusals and the shapes. The Engine reads behind them: specflow-engine
+// test/git/commit-changes.test.ts, test/workflow/commit-read-access.git.test.ts and
+// test/workflow/range-read-access.git.test.ts.
 import { createAuthorization } from '@nevo/authorization';
 import {
   RepositoryCapabilities,
   type CommitChanges,
   type CommitPatches,
+  type RangeChanges,
+  type RangePatches,
 } from '@nevo/specflow-contracts/documents';
 import { SessionCapabilities } from '@nevo/specflow-contracts/sessions';
 import { SettingsCapabilities } from '@nevo/specflow-contracts/settings';
@@ -78,7 +81,26 @@ const patches: CommitPatches = {
   ],
 };
 
-type CommitSource = Pick<CheckoutGitSource, 'commitChanges' | 'commitPatches'>;
+const BASE = 'd'.repeat(40);
+const HEAD = 'e'.repeat(40);
+const rangeChangesUrl = (base = BASE, head = HEAD) =>
+  `/api/specs/${SPEC}/git/compare/${base}/${head}/changes`;
+const rangePatchesUrl = (base = BASE, head = HEAD) =>
+  `/api/specs/${SPEC}/git/compare/${base}/${head}/patches`;
+const rangeChanges: RangeChanges = {
+  repository: changes.repository,
+  readKey: KEY,
+  base: BASE,
+  head: HEAD,
+  totals: changes.totals,
+  files: changes.files,
+};
+const rangePatches: RangePatches = { base: BASE, head: HEAD, files: patches.files };
+
+type CommitSource = Pick<
+  CheckoutGitSource,
+  'commitChanges' | 'commitPatches' | 'rangeChanges' | 'rangePatches'
+>;
 
 function fakeSource(overrides: Partial<CommitSource> = {}) {
   const source = {
@@ -86,6 +108,8 @@ function fakeSource(overrides: Partial<CommitSource> = {}) {
     commit: vi.fn(() => Promise.reject(new Error('not expected'))),
     commitChanges: vi.fn<CommitSource['commitChanges']>(() => Promise.resolve(changes)),
     commitPatches: vi.fn<CommitSource['commitPatches']>(() => Promise.resolve(patches)),
+    rangeChanges: vi.fn<CommitSource['rangeChanges']>(() => Promise.resolve(rangeChanges)),
+    rangePatches: vi.fn<CommitSource['rangePatches']>(() => Promise.resolve(rangePatches)),
     ...overrides,
   };
 
@@ -410,6 +434,18 @@ function ruleSource() {
     commitPatches: vi.fn<CommitSource['commitPatches']>((_specId, sha, _request, access) =>
       readable(sha, access) ? Promise.resolve({ ...patches, sha }) : refuse(),
     ),
+    // A range (test/workflow/range-read-access.git.test.ts): only under `branch`, only the
+    // comparison of the branch with its integration branch.
+    rangeChanges: vi.fn<CommitSource['rangeChanges']>((_specId, base, head, access) =>
+      access === 'branch' && base === BASE && head === HEAD
+        ? Promise.resolve(rangeChanges)
+        : refuse(),
+    ),
+    rangePatches: vi.fn<CommitSource['rangePatches']>((_specId, base, head, _request, access) =>
+      access === 'branch' && base === BASE && head === HEAD
+        ? Promise.resolve(rangePatches)
+        : refuse(),
+    ),
   });
 }
 
@@ -463,7 +499,18 @@ function listenAs(grant: Grant) {
     return { manifest, batch };
   };
 
-  return { read, source };
+  const readRange = async (base: string, head: string) => {
+    const manifest = await app.inject(rangeChangesUrl(base, head));
+    const batch = await app.inject({
+      method: 'POST',
+      url: rangePatchesUrl(base, head),
+      payload: { readKey: KEY, files: [{ path: 'src/Program.cs' }] },
+    });
+
+    return { manifest, batch };
+  };
+
+  return { read, readRange, source };
 }
 
 describe('which commits a caller reads (#428, ADR 0039)', () => {
@@ -529,5 +576,99 @@ describe('which commits a caller reads (#428, ADR 0039)', () => {
     expect([branch.manifest.statusCode, branch.batch.statusCode]).toEqual([403, 403]);
     expect(source.commitChanges).not.toHaveBeenCalled();
     expect(source.commitPatches).not.toHaveBeenCalled();
+  });
+});
+
+describe('the ranges of the branch against its integration branch (#428 B4)', () => {
+  it('read the manifest and patches of the pinned range with the caller access', async () => {
+    const source = fakeSource();
+    const { app, checks, asked } = listen(source, false, true);
+
+    const manifest = await app.inject(rangeChangesUrl());
+    expect(manifest.statusCode, manifest.body).toBe(200);
+    expect(manifest.json()).toEqual(rangeChanges);
+    expect(manifest.headers['cache-control']).toBe('no-store');
+    expect(source.rangeChanges).toHaveBeenCalledWith(SPEC, BASE, HEAD, 'branch');
+
+    const request = { readKey: KEY, files: [{ path: 'b.txt', previousPath: 'a.txt' }] };
+    const batch = await app.inject({ method: 'POST', url: rangePatchesUrl(), payload: request });
+    expect(batch.statusCode, batch.body).toBe(200);
+    expect(batch.json()).toEqual(rangePatches);
+    expect(source.rangePatches).toHaveBeenCalledWith(SPEC, BASE, HEAD, request, 'branch');
+
+    expect(checks.map((check) => check.capability)).toEqual(['spec.view', 'spec.view']);
+    expect(asked).toEqual(
+      Array.from({ length: 2 }, () => ({
+        capability: 'repository.view',
+        scope: { projectId: PROJECT },
+      })),
+    );
+  });
+
+  it('refuse a range not named by two full commit ids at the boundary, before reading', async () => {
+    const source = fakeSource();
+    const { app } = listen(source, false, true);
+
+    for (const [base, head] of [
+      ['HEAD', HEAD],
+      [BASE, 'main'],
+      ['abc1234', HEAD],
+      [BASE, 'E'.repeat(40)],
+      [BASE, `${HEAD}~1`],
+      ['g'.repeat(40), HEAD],
+    ] as const) {
+      const manifest = await app.inject(rangeChangesUrl(base, head));
+      const batch = await app.inject({
+        method: 'POST',
+        url: rangePatchesUrl(base, head),
+        payload: { readKey: KEY, files: [{ path: 'a.txt' }] },
+      });
+      expect([manifest.statusCode, batch.statusCode], `${base} ${head}`).toEqual([400, 400]);
+    }
+
+    expect(source.rangeChanges).not.toHaveBeenCalled();
+    expect(source.rangePatches).not.toHaveBeenCalled();
+  });
+
+  it('a viewer and a Specification-scoped grant read no range: the same 404 as an unknown commit', async () => {
+    for (const grant of ['viewer-project', 'developer-spec', 'developer-project-spec'] as const) {
+      const { read, readRange, source } = listenAs(grant);
+
+      const range = await readRange(BASE, HEAD);
+      const unknown = await read(UNKNOWN);
+      expect([range.manifest.statusCode, range.batch.statusCode], grant).toEqual([404, 404]);
+      expect(range.manifest.body, grant).toBe(unknown.manifest.body);
+      expect(range.batch.body, grant).toBe(unknown.batch.body);
+      expect(source.rangeChanges).toHaveBeenCalledWith(SPEC, BASE, HEAD, 'attempts');
+    }
+  });
+
+  it('a project-wide repository.view reads the range; any other range is the same 404', async () => {
+    const { read, readRange, source } = listenAs('developer-project');
+
+    const range = await readRange(BASE, HEAD);
+    expect([range.manifest.statusCode, range.batch.statusCode]).toEqual([200, 200]);
+    expect(range.manifest.json<RangeChanges>()).toMatchObject({ base: BASE, head: HEAD });
+    expect(source.rangePatches).toHaveBeenCalledWith(SPEC, BASE, HEAD, expect.anything(), 'branch');
+
+    const unknown = await read(UNKNOWN);
+    for (const [base, head] of [
+      [BASE, ELSEWHERE],
+      [HEAD, BASE],
+    ] as const) {
+      const other = await readRange(base, head);
+      expect([other.manifest.statusCode, other.batch.statusCode]).toEqual([404, 404]);
+      expect(other.manifest.body).toBe(unknown.manifest.body);
+      expect(other.batch.body).toBe(unknown.batch.body);
+    }
+  });
+
+  it('repository.view alone opens no range: spec.view still guards the routes', async () => {
+    const { readRange, source } = listenAs('repository-only');
+
+    const range = await readRange(BASE, HEAD);
+    expect([range.manifest.statusCode, range.batch.statusCode]).toEqual([403, 403]);
+    expect(source.rangeChanges).not.toHaveBeenCalled();
+    expect(source.rangePatches).not.toHaveBeenCalled();
   });
 });

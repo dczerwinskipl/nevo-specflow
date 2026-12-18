@@ -17,7 +17,9 @@ import {
   type IconGlyph,
 } from '@nevo/ui';
 import { copyText } from '../../../../shared/clipboard/copyText';
-import { shortSha, type ChangesIdentity } from '../identity/identity';
+import { RangeToolbarIdentity } from '../identity/IdentityFacts';
+import { shortSha, useChangesTitle, type ChangesIdentity } from '../identity/identity';
+import type { ChangesSource } from '../source';
 import { Counts } from '../list/fileParts';
 import { useElementWidth } from '../useElementSize';
 import { CHANGES_TOOLBAR_HEIGHT, useScrolledUnder } from './toolbarFrame';
@@ -184,7 +186,7 @@ function MenuToggle({
  */
 export function ChangesToolbar({
   identity,
-  sha,
+  source,
   showSha,
   totals,
   jump,
@@ -192,7 +194,8 @@ export function ChangesToolbar({
   width,
 }: {
   readonly identity: ChangesIdentity;
-  readonly sha: string;
+  /** What is shown: a range names its base and head (`RangeToolbarIdentity`) whatever `showSha`. */
+  readonly source: ChangesSource;
   /** No tab names the commit (the header reads "Changes"): the row shows the short sha. */
   readonly showSha: boolean;
   /** `undefined` while the manifest loads: the counts are a skeleton. */
@@ -213,10 +216,12 @@ export function ChangesToolbar({
   const filesWidth = useElementWidth(filesElement);
   const tailWidth = useElementWidth(tailElement);
   const actionsWidth = useElementWidth(measuredActions);
-  const title =
-    identity.kind === 'attempt'
-      ? t('git.changes.attemptTitle', { step: identity.step, attempt: identity.attempt })
-      : identity.title;
+  const title = useChangesTitle(identity);
+  const range = source.kind === 'range' && identity.kind === 'range' ? source : undefined;
+  const sha = source.kind === 'commit' ? source.sha : source.head;
+  const menuLabel = range
+    ? `${title} · ${shortSha(range.base)} → ${shortSha(range.head)}`
+    : `${title} · ${shortSha(sha)}`;
   // The diff actions stay in the row while the title keeps its least width beside everything else.
   const actionsInline =
     width <= 0 ||
@@ -279,10 +284,14 @@ export function ChangesToolbar({
           className="flex min-w-0 flex-1 items-center gap-2 text-body-sm text-content-secondary"
           data-changes-identity=""
         >
-          <span className="min-w-0 truncate text-label-md text-content-primary" title={title}>
-            {title}
-          </span>
-          {showSha ? (
+          {range && identity.kind === 'range' ? (
+            <RangeToolbarIdentity source={range} identity={identity} title={title} />
+          ) : (
+            <span className="min-w-0 truncate text-label-md text-content-primary" title={title}>
+              {title}
+            </span>
+          )}
+          {showSha && !range ? (
             // Shrinks well ahead of the title (flex shrink is weighted by width): it gives way first.
             <span
               className="min-w-0 shrink-[100] truncate font-mono text-content-secondary"
@@ -300,7 +309,7 @@ export function ChangesToolbar({
               <span className="sr-only">{t('git.changes.workInProgress')}</span>
             </span>
           ) : null}
-          {identity.subject ? (
+          {identity.kind !== 'range' && identity.subject ? (
             <span className="min-w-0 shrink-[2] truncate" title={identity.subject}>
               {t('git.changes.subject', { title: identity.subject })}
             </span>
@@ -333,7 +342,7 @@ export function ChangesToolbar({
             ) : null}
             <OverflowMenu
               size="sm"
-              label={`${title} · ${shortSha(sha)}`}
+              label={menuLabel}
               triggerLabel={t('common.moreActions')}
               title={t('common.moreActions')}
             >
@@ -363,9 +372,20 @@ export function ChangesToolbar({
                   <MenuSeparator />
                 </>
               )}
-              <MenuItem leadingIcon={Copy} onSelect={() => void copyText(sha)}>
-                {t('git.changes.copySha')}
-              </MenuItem>
+              {range ? (
+                <>
+                  <MenuItem leadingIcon={Copy} onSelect={() => void copyText(range.base)}>
+                    {t('git.changes.copyBaseSha')}
+                  </MenuItem>
+                  <MenuItem leadingIcon={Copy} onSelect={() => void copyText(range.head)}>
+                    {t('git.changes.copyHeadSha')}
+                  </MenuItem>
+                </>
+              ) : (
+                <MenuItem leadingIcon={Copy} onSelect={() => void copyText(sha)}>
+                  {t('git.changes.copySha')}
+                </MenuItem>
+              )}
             </OverflowMenu>
           </span>
         </div>

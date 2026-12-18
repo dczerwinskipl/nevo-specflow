@@ -75,13 +75,30 @@ describe('cache identity', () => {
     const client = new QueryClient();
 
     await client.fetchQuery(
-      patchQueryOptions(createPatchReader(api, 'spec-1', first, noStale), file, false),
+      patchQueryOptions(
+        createPatchReader(api, { kind: 'commit', specId: 'spec-1', sha: FAKE_SHA }, first, noStale),
+        file,
+        false,
+      ),
     );
     await client.fetchQuery(
-      patchQueryOptions(createPatchReader(api, 'spec-1', first, noStale), file, false),
+      patchQueryOptions(
+        createPatchReader(api, { kind: 'commit', specId: 'spec-1', sha: FAKE_SHA }, first, noStale),
+        file,
+        false,
+      ),
     );
     await client.fetchQuery(
-      patchQueryOptions(createPatchReader(api, 'spec-2', second, noStale), file, false),
+      patchQueryOptions(
+        createPatchReader(
+          api,
+          { kind: 'commit', specId: 'spec-2', sha: FAKE_SHA },
+          second,
+          noStale,
+        ),
+        file,
+        false,
+      ),
     );
 
     expect(api.calls).toHaveLength(2);
@@ -95,11 +112,29 @@ describe('cache identity', () => {
 
     const first = createFakeCommitChangesApi({ commits: { [FAKE_SHA]: before } });
     await client.fetchQuery(
-      patchQueryOptions(createPatchReader(first, 'spec-1', before, noStale), file, false),
+      patchQueryOptions(
+        createPatchReader(
+          first,
+          { kind: 'commit', specId: 'spec-1', sha: FAKE_SHA },
+          before,
+          noStale,
+        ),
+        file,
+        false,
+      ),
     );
     const second = createFakeCommitChangesApi({ commits: { [FAKE_SHA]: after } });
     await client.fetchQuery(
-      patchQueryOptions(createPatchReader(second, 'spec-1', after, noStale), file, false),
+      patchQueryOptions(
+        createPatchReader(
+          second,
+          { kind: 'commit', specId: 'spec-1', sha: FAKE_SHA },
+          after,
+          noStale,
+        ),
+        file,
+        false,
+      ),
     );
 
     expect([first.calls.length, second.calls.length]).toEqual([1, 1]);

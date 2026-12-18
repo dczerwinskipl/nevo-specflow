@@ -5,6 +5,7 @@ import type {
   CommitChangedFile,
   CommitChanges,
   CommitFilePatch,
+  CommitPatchesRequest,
 } from '@nevo/specflow-contracts/documents';
 import {
   AppShell,
@@ -35,6 +36,7 @@ import {
   type CommitFixture,
 } from './fixtures.stories-support';
 import type { ChangesIdentity } from './identity/identity';
+import type { ChangesSource } from './source';
 import { ChangesViewerStateProvider } from './state/changesTabState';
 
 /*
@@ -205,71 +207,85 @@ export function storyCommitChangesApi(
   const reads = new Map<string, number>();
   const delay = options.delayMs ?? 150;
 
+  const manifest = async (sha: string) => {
+    if (options.holdManifest) {
+      return never();
+    }
+
+    await wait(delay);
+    const refused = refusal(sha);
+    if (refused) {
+      throw refused;
+    }
+
+    const commit = commitFixture(sha);
+    if (!commit) {
+      throw new Error(`No story commit ${sha}`);
+    }
+
+    return manifestOf(commit);
+  };
+
+  const patches = async (sha: string, request: CommitPatchesRequest) => {
+    calls.push({ paths: request.files.map((file) => file.path), full: request.full === true });
+    if (options.holdPatches) {
+      return never();
+    }
+
+    inFlight += 1;
+    try {
+      await wait(delay);
+    } finally {
+      inFlight -= 1;
+    }
+
+    const commit = commitFixture(sha);
+
+    return request.files.map(({ path }): CommitFilePatch => {
+      const count = (reads.get(path) ?? 0) + 1;
+      reads.set(path, count);
+      if (path === STATE_FILES.error && count < 3) {
+        return { path, state: 'unavailable', cause: 'git-timeout' };
+      }
+
+      if (path === STATE_FILES.large) {
+        const patch = largeLockfilePatch();
+
+        return { path, state: 'patch', patch, bytes: patch.length };
+      }
+
+      const patch = commit?.patches[path];
+
+      return patch === undefined
+        ? { path, state: 'missing' }
+        : { path, state: 'patch', patch, bytes: patch.length };
+    });
+  };
+
+  // A range is read as the fixture commit of its head, under the range's shas.
   return {
     calls,
     inFlight: () => inFlight,
-    manifest: async (_specId, sha) => {
-      if (options.holdManifest) {
-        return never();
-      }
+    manifest: (_specId, sha) => manifest(sha),
+    patches: async (_specId, sha, request) => ({ sha, files: await patches(sha, request) }),
+    rangeManifest: async (_specId, base, head) => {
+      const { sha: _sha, parent: _parent, ...body } = await manifest(head);
 
-      await wait(delay);
-      const refused = refusal(sha);
-      if (refused) {
-        throw refused;
-      }
-
-      const commit = commitFixture(sha);
-      if (!commit) {
-        throw new Error(`No story commit ${sha}`);
-      }
-
-      return manifestOf(commit);
+      return { base, head, ...body };
     },
-    patches: async (_specId, sha, request) => {
-      calls.push({ paths: request.files.map((file) => file.path), full: request.full === true });
-      if (options.holdPatches) {
-        return never();
-      }
-
-      inFlight += 1;
-      try {
-        await wait(delay);
-      } finally {
-        inFlight -= 1;
-      }
-
-      const commit = commitFixture(sha);
-
-      return {
-        sha,
-        files: request.files.map(({ path }): CommitFilePatch => {
-          const count = (reads.get(path) ?? 0) + 1;
-          reads.set(path, count);
-          if (path === STATE_FILES.error && count < 3) {
-            return { path, state: 'unavailable', cause: 'git-timeout' };
-          }
-
-          if (path === STATE_FILES.large) {
-            const patch = largeLockfilePatch();
-
-            return { path, state: 'patch', patch, bytes: patch.length };
-          }
-
-          const patch = commit?.patches[path];
-
-          return patch === undefined
-            ? { path, state: 'missing' }
-            : { path, state: 'patch', patch, bytes: patch.length };
-        }),
-      };
-    },
+    rangePatches: async (_specId, base, head, request) => ({
+      base,
+      head,
+      files: await patches(head, request),
+    }),
   };
 }
 
 export interface ChangesStoryArgs {
   readonly sha: string;
   readonly locale: 'en' | 'pl';
+  /** Opens the commit as one side of the branch's comparison, from {@link STORY_RANGE_BASE}. */
+  readonly range?: 'branch' | 'incoming';
   readonly holdManifest?: boolean;
   readonly holdPatches?: boolean;
   /** How long the story's Runtime takes to answer a manifest or patches request, in ms (150). */
@@ -280,6 +296,9 @@ export interface ChangesStoryArgs {
    */
   readonly theme?: 'dark' | 'light';
 }
+
+/** The merge base a range story is pinned from. */
+export const STORY_RANGE_BASE = '3c1a2b4'.padEnd(40, '0');
 
 function ThemeOverride({ theme }: { readonly theme: 'dark' | 'light' | undefined }) {
   const { setPreference } = useTheme();
@@ -301,11 +320,18 @@ function StoryWorkspace({ args }: { readonly args: ChangesStoryArgs }) {
   const navigation = useSecondaryNavigation();
   const { supportsSplit, measured } = useWorkspaceCapabilities();
   const commit = commitFixture(args.sha);
-  const identity = useMemo(
-    (): ChangesIdentity =>
-      commit ? identityOf(commit) : { kind: 'attempt', step: 'Implementation', attempt: 1 },
-    [commit],
-  );
+  const identity = useMemo((): ChangesIdentity => {
+    if (args.range) {
+      return {
+        kind: 'range',
+        direction: args.range,
+        headRef: args.range === 'branch' ? 'feat/checkout-retry' : 'main',
+        integration: 'main',
+      };
+    }
+
+    return commit ? identityOf(commit) : { kind: 'attempt', step: 'Implementation', attempt: 1 };
+  }, [commit, args.range]);
   const opened = useRef(false);
   useRegisterPinnedSecondaryTab(
     supportsSplit ? { title: args.locale === 'pl' ? 'Kontekst' : 'Context' } : null,
@@ -316,15 +342,14 @@ function StoryWorkspace({ args }: { readonly args: ChangesStoryArgs }) {
     }
 
     opened.current = true;
-    const params = {
-      source: { kind: 'commit', specId: STORY_SPEC_ID, sha: args.sha },
-      identity,
-      onOpenCurrentVersion: () => undefined,
-    } as const;
+    const source: ChangesSource = args.range
+      ? { kind: 'range', specId: STORY_SPEC_ID, base: STORY_RANGE_BASE, head: args.sha }
+      : { kind: 'commit', specId: STORY_SPEC_ID, sha: args.sha };
+    const params = { source, identity, onOpenCurrentVersion: () => undefined };
     void (supportsSplit
       ? navigation.openTab(changesStack, params)
       : navigation.open(changesStack, params));
-  }, [navigation, measured, supportsSplit, args.sha, identity]);
+  }, [navigation, measured, supportsSplit, args.sha, args.range, identity]);
 
   return (
     <AppWorkspace fit="available" split="dynamic">

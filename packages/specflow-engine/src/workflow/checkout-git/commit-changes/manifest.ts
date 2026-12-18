@@ -1,4 +1,8 @@
-import type { CommitChangedFile, CommitChanges } from '@nevo/specflow-contracts/documents';
+import type {
+  CommitChangedFile,
+  CommitChanges,
+  RangeChanges,
+} from '@nevo/specflow-contracts/documents';
 
 import { GitCapabilityError } from '../../../git/errors';
 import { sha256Hex } from '../../../hash';
@@ -17,7 +21,7 @@ import {
 const SYMLINK_MODE = '120000';
 const GITLINK_MODE = '160000';
 
-/** Every changed path of the commit compared with its first parent, with its line counts. */
+/** Every changed path of the commit compared with `parent` (its first parent, a range's base), with its line counts. */
 async function readDiffTree(
   root: string,
   sha: string,
@@ -39,6 +43,9 @@ function objectOf(mode: string | undefined): CommitChangedFile['object'] {
   return mode === SYMLINK_MODE ? 'symlink' : mode === GITLINK_MODE ? 'submodule' : 'file';
 }
 
+/** A manifest without what it compares: a commit's (`sha`, `parent`) or a range's (`base`, `head`). */
+type ManifestBody = Omit<CommitChanges, 'sha' | 'parent'>;
+
 /**
  * The manifest of the commit `sha` in the repository of `root`, compared with its first parent:
  * every changed file with its status, line counts, modes, what it holds, the sizes of binary blobs,
@@ -57,6 +64,39 @@ export async function readCommitManifest(
   isHidden: (path: string) => boolean,
 ): Promise<CommitChanges> {
   const [parent, readKey] = await Promise.all([readCommitParent(root, sha), readSettingsKey(root)]);
+
+  return { sha, parent, ...(await readManifest(root, sha, parent, readKey, directory, isHidden)) };
+}
+
+/**
+ * The manifest of the range `base`..`head` (#428 B4): the tree of `head` compared with the tree of
+ * `base`, read exactly as a commit's ({@link readCommitManifest}), with attributes from `head`'s
+ * tree. `COMMIT_NOT_FOUND` when either is not a commit of the repository.
+ */
+export async function readRangeManifest(
+  root: string,
+  base: string,
+  head: string,
+  directory: string,
+  isHidden: (path: string) => boolean,
+): Promise<RangeChanges> {
+  const [, , readKey] = await Promise.all([
+    readCommitParent(root, base),
+    readCommitParent(root, head),
+    readSettingsKey(root),
+  ]);
+
+  return { base, head, ...(await readManifest(root, head, base, readKey, directory, isHidden)) };
+}
+
+async function readManifest(
+  root: string,
+  sha: string,
+  parent: string | null,
+  readKey: string,
+  directory: string,
+  isHidden: (path: string) => boolean,
+): Promise<ManifestBody> {
   const [repository, changes] = await Promise.all([
     repositoryIdentity(root),
     readDiffTree(root, sha, parent),
@@ -181,8 +221,6 @@ export async function readCommitManifest(
   return {
     repository,
     readKey,
-    sha,
-    parent,
     totals: {
       files: files.length,
       additions: files.reduce((sum, file) => sum + file.additions, 0),

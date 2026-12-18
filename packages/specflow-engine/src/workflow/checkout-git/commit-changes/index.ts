@@ -1,26 +1,30 @@
 /**
  * A commit's changes, read for the owner (ADR 0029's Git view of a Specification, ADR 0039): the
  * manifest of a commit compared with its first parent, and the unified patches of a batch of its
- * files. Which commits are readable depends on the reader's {@link CommitReadAccess} and is checked
- * before any repository content is read. Reads only.
+ * files; and the same two reads of a range of the branch against its integration branch (#428 B4).
+ * Which commits and ranges are readable depends on the reader's {@link CommitReadAccess} and is
+ * checked before any repository content is read. Reads only.
  */
 import type {
   CommitChanges,
   CommitPatches,
   CommitPatchesRequest,
+  RangeChanges,
+  RangePatches,
 } from '@nevo/specflow-contracts/documents';
 
-import type { SpecFlowEngine } from '../../../application';
+import { readRegistrySnapshot, type SpecFlowEngine } from '../../../application';
 import { ATTR_SOURCE_MIN_GIT, supportsAttrSource } from '../../../git/attr-source';
 import { GitCapabilityError } from '../../../git/errors';
 import { DocumentError } from '../../../specs/document-rules/errors';
 import { resolveSpecificationForRead } from '../../../specs/discovery';
+import { integrationBranchOf } from '../../../specs/integration-branch';
 import { SPECIFICATION_ROOT } from '../../../specs/repository';
 import { readProjectGitPolicy } from '../../../version-control/worktrees/config';
 import type { AgentAttemptDependencies } from '../../agent/dependencies';
-import { commitNotFound, gitFailureCause, isReachableFromHead } from './git';
-import { readCommitManifest } from './manifest';
-import { readCommitFilePatches } from './patches';
+import { commitNotFound, gitFailureCause, isComparisonOf, isReachableFromHead } from './git';
+import { readCommitManifest, readRangeManifest } from './manifest';
+import { readCommitFilePatches, readRangeFilePatches } from './patches';
 import { isAttemptCommitOf } from './provenance';
 import { assertCommitSha, assertPatchesRequest } from './request';
 
@@ -43,20 +47,10 @@ export type HiddenCommitPaths = (root: string) => Promise<(path: string) => bool
 export type CommitReadAccess = 'attempts' | 'branch';
 
 /**
- * The repository root of the Specification and its folder when its attempts ran
- * (`specs/active/<slug>`: an archived Specification has moved since), once `sha` is proven readable
- * under `access`: reachable from the checkout's HEAD first with `branch` access (one Git process,
- * cheaper than the attempts' journals), then an attempt commit of it. `SPEC_SOURCE_UNAVAILABLE`
- * with Git off or its checkout unavailable, `COMMIT_NOT_FOUND` for any other commit, with one
- * message whatever the reason, so a reader cannot tell a commit elsewhere from an unknown one.
+ * The project's Git policy and the Specification's available checkout; `SPEC_SOURCE_UNAVAILABLE`
+ * with Git off (`git-off`) or the checkout unavailable (`checkout-unavailable`).
  */
-async function openReadableCommit(
-  engine: SpecFlowEngine,
-  dependencies: Dependencies,
-  specId: string,
-  sha: string,
-  access: CommitReadAccess,
-): Promise<{ readonly root: string; readonly directory: string }> {
+async function openCheckout(engine: SpecFlowEngine, specId: string) {
   const policy = (await readProjectGitPolicy(engine.context)).policy;
   if (!policy.enabled) {
     throw new DocumentError('SPEC_SOURCE_UNAVAILABLE', 'Git is off for this project.', {
@@ -73,6 +67,62 @@ async function openReadableCommit(
     );
   }
 
+  return { policy, found };
+}
+
+/**
+ * The repository root of the Specification and its folder (`specs/active/<slug>`) once the range
+ * `base`..`head` is proven one of its checkout's comparisons with its integration branch
+ * (`isComparisonOf`, #428 B4). Only `branch` access reads a range: under `attempts` access, without
+ * an integration branch, or for any range that is not such a comparison, `COMMIT_NOT_FOUND` with
+ * the one message of an unknown commit. The registry is read without Git (`readRegistrySnapshot`).
+ */
+async function openReadableRange(
+  engine: SpecFlowEngine,
+  specId: string,
+  base: string,
+  head: string,
+  access: CommitReadAccess,
+): Promise<{ readonly root: string; readonly directory: string }> {
+  const { policy, found } = await openCheckout(engine, specId);
+  if (access !== 'branch') {
+    throw commitNotFound();
+  }
+
+  const registry = await readRegistrySnapshot(engine);
+  const workspace = registry.workspaces.find((entry) => entry.workspaceId === found.workspaceId);
+  const integration = workspace ? integrationBranchOf(workspace, policy) : undefined;
+  if (
+    integration === undefined ||
+    !(await readingRepository(() =>
+      isComparisonOf(found.workspaceRoot, base, head, integration.branch),
+    ))
+  ) {
+    throw commitNotFound();
+  }
+
+  return {
+    root: found.workspaceRoot,
+    directory: `${SPECIFICATION_ROOT}/active/${found.specification.slug}`,
+  };
+}
+
+/**
+ * The repository root of the Specification and its folder when its attempts ran
+ * (`specs/active/<slug>`: an archived Specification has moved since), once `sha` is proven readable
+ * under `access`: reachable from the checkout's HEAD first with `branch` access (one Git process,
+ * cheaper than the attempts' journals), then an attempt commit of it. `SPEC_SOURCE_UNAVAILABLE`
+ * with Git off or its checkout unavailable, `COMMIT_NOT_FOUND` for any other commit, with one
+ * message whatever the reason, so a reader cannot tell a commit elsewhere from an unknown one.
+ */
+async function openReadableCommit(
+  engine: SpecFlowEngine,
+  dependencies: Dependencies,
+  specId: string,
+  sha: string,
+  access: CommitReadAccess,
+): Promise<{ readonly root: string; readonly directory: string }> {
+  const { found } = await openCheckout(engine, specId);
   const readable =
     (access === 'branch' &&
       (await readingRepository(() => isReachableFromHead(found.workspaceRoot, sha)))) ||
@@ -171,5 +221,58 @@ export async function readCommitPatches(
     await assertCommitReadSupported(root);
 
     return readCommitFilePatches(root, sha, request, await hidden(root));
+  });
+}
+
+/**
+ * The manifest of the range `base`..`head` of the Specification `specId` (`RangeChanges`, #428 B4):
+ * the tree of `head` compared with the tree of `base`, readable under `branch` access when `head`
+ * is reachable from the checkout's HEAD or from its integration branch and `base` is a common
+ * ancestor of `head` and both branches (their merge base, pinned by the client). The errors of
+ * {@link readCommitChanges}; any range outside that rule is `COMMIT_NOT_FOUND` exactly as an
+ * unknown commit. A file `hidden` names on either path is listed `hidden`.
+ */
+export async function readRangeChanges(
+  engine: SpecFlowEngine,
+  specId: string,
+  base: string,
+  head: string,
+  hidden: HiddenCommitPaths,
+  access: CommitReadAccess,
+): Promise<RangeChanges> {
+  assertCommitSha(base);
+  assertCommitSha(head);
+  const { root, directory } = await openReadableRange(engine, specId, base, head, access);
+
+  return readingRepository(async () => {
+    await assertCommitReadSupported(root);
+
+    return readRangeManifest(root, base, head, directory, await hidden(root));
+  });
+}
+
+/**
+ * The patches of a batch of files of the range `base`..`head` of the Specification `specId`
+ * (`RangePatches`), readable as {@link readRangeChanges}, with the request rules and errors of
+ * {@link readCommitPatches}. A hidden file is answered `missing`, as an unknown one is.
+ */
+export async function readRangePatches(
+  engine: SpecFlowEngine,
+  specId: string,
+  base: string,
+  head: string,
+  request: CommitPatchesRequest,
+  hidden: HiddenCommitPaths,
+  access: CommitReadAccess,
+): Promise<RangePatches> {
+  assertCommitSha(base);
+  assertCommitSha(head);
+  assertPatchesRequest(request);
+  const { root } = await openReadableRange(engine, specId, base, head, access);
+
+  return readingRepository(async () => {
+    await assertCommitReadSupported(root);
+
+    return readRangeFilePatches(root, base, head, request, await hidden(root));
   });
 }

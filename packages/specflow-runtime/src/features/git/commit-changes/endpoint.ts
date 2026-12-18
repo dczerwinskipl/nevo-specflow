@@ -4,6 +4,8 @@ import {
   CommitPatchesRequestSchema,
   CommitPatchesSchema,
   CommitShaSchema,
+  RangeChangesSchema,
+  RangePatchesSchema,
   RepositoryCapabilities,
   SpecIdSchema,
 } from '@nevo/specflow-contracts/documents';
@@ -24,6 +26,10 @@ const CommitParamsSchema = Type.Object(
   { specId: SpecIdSchema, sha: CommitShaSchema },
   { additionalProperties: false },
 );
+const RangeParamsSchema = Type.Object(
+  { specId: SpecIdSchema, base: CommitShaSchema, head: CommitShaSchema },
+  { additionalProperties: false },
+);
 
 /**
  * The bound of a patches request, the same as a checkout commit request's: 15 files named by a path
@@ -33,7 +39,10 @@ const CommitParamsSchema = Type.Object(
 export const COMMIT_PATCHES_BODY_LIMIT_BYTES = 1024 * 1024;
 
 export interface CommitChangesEndpointOptions {
-  readonly source?: Pick<CheckoutGitSource, 'commitChanges' | 'commitPatches'>;
+  readonly source?: Pick<
+    CheckoutGitSource,
+    'commitChanges' | 'commitPatches' | 'rangeChanges' | 'rangePatches'
+  >;
   readonly projectId?: ProjectIdSource;
 }
 
@@ -133,6 +142,68 @@ export const commitChangesEndpoint: FastifyPluginCallback<CommitChangesEndpointO
           await need().commitPatches(
             request.params.specId,
             request.params.sha,
+            request.body,
+            commitReadAccess(request, options.projectId),
+          ),
+        );
+    }),
+  );
+
+  typed.get(
+    '/api/specs/:specId/git/compare/:base/:head/changes',
+    {
+      onRequest: viewGuard(options.projectId),
+      schema: {
+        tags: ['Documents'],
+        summary: "Read the changed files of a range of a Specification's branch",
+        description:
+          "Read the manifest of a range of the Specification's branch against its integration branch (#428 B4) under spec.view: the tree of head compared with the tree of base, with the fields, hidden files, attributes (from the tree of head) and readKey of the commit changes read, base and head in place of parent and sha. base and head are full 40 or 64 character commit ids, validated before Git sees them. The client pins both when the owner chooses the comparison (the branch's changes: the merge base of the branch and its integration branch to the branch's HEAD; the incoming changes: the same merge base to the integration branch's HEAD) and sends the same two with every later read, so a branch that moves on never changes the range. Readable only for a caller with repository.view at the project scope {projectId} (a Specification- or Session-scoped grant does not count), when head is reachable from the HEAD of the checkout of the Specification or from its integration branch, and base is an ancestor of head, of that HEAD and of the integration branch. Any other range (an unknown or unreachable commit, a base that is no common ancestor, no integration branch, or a caller without repository.view) is 404 COMMIT_NOT_FOUND with the same body as an unknown commit. The other refusals are those of the commit changes read. Reads Git; never writes.",
+        params: RangeParamsSchema,
+        response: { 200: RangeChangesSchema, ...documentReadErrorResponses },
+      },
+    },
+    documentRoute(async (request, reply) => {
+      return reply
+        .code(200)
+        .send(
+          await need().rangeChanges(
+            request.params.specId,
+            request.params.base,
+            request.params.head,
+            commitReadAccess(request, options.projectId),
+          ),
+        );
+    }),
+  );
+
+  typed.post(
+    '/api/specs/:specId/git/compare/:base/:head/patches',
+    {
+      onRequest: viewGuard(options.projectId),
+      bodyLimit: COMMIT_PATCHES_BODY_LIMIT_BYTES,
+      config: { oversizedBodyCode: 'DOCUMENT_TOO_LARGE' },
+      schema: {
+        tags: ['Documents'],
+        summary: "Read the patches of files of a range of a Specification's branch",
+        description:
+          "Read the unified patches of 1 to 15 files of a range of the Specification's branch (#428 B4), readable as for the range changes read, with the request, per-file answers (patch, missing, too-large, unavailable), size limits, hiding and refusals of the commit patches read; base and head are answered in place of sha. A POST because a batch of long paths does not fit a URL: it reads Git and never writes.",
+        params: RangeParamsSchema,
+        body: CommitPatchesRequestSchema,
+        response: {
+          200: RangePatchesSchema,
+          ...documentReadErrorResponses,
+          415: documentWriteErrorResponses[415],
+        },
+      },
+    },
+    documentRoute(async (request, reply) => {
+      return reply
+        .code(200)
+        .send(
+          await need().rangePatches(
+            request.params.specId,
+            request.params.base,
+            request.params.head,
             request.body,
             commitReadAccess(request, options.projectId),
           ),

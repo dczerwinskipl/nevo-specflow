@@ -9,10 +9,11 @@ tags: [diff, changes, commit, attempt, jump-to-file, load-diff, progressive-load
 read_when:
   - changing the Changes viewer of an agent attempt commit or a branch commit, or one of its entry points
   - changing how a commit's file diffs are listed, rendered, loaded or cached in the UI
-  - adding a new source of changes (a branch, the working tree, a Session's commits)
+  - adding a new source of changes (the working tree, a Session's commits) or changing the range source
 summary: >
   The Changes viewer of an agent attempt commit, or of a commit of the Specification's branch,
-  compared with its first parent: where it opens (Session root tab "Changes · sha7", pushed over
+  compared with its first parent, or of a pinned range of the branch against its integration branch
+  (Branch changes, Incoming changes): where it opens (Session root tab "Changes · sha7", pushed over
   Task, Activity and the Repository's commit history, replacing the Secondary from Now), the pane's one compact toolbar row (narrow panes move actions into ⋯), the phone controls (files pill and actions
   in the header and the floating row), the list of collapsible file diffs with hairline separation,
   Jump to file, the SpecFlow records group, Load diff for large files,
@@ -41,6 +42,9 @@ whose commit is `committed` with a `sha`, and on the Repository's commit history
 Runtime says the user may read its commits. No entry point is rendered without one, so the viewer
 never opens onto nothing. A commit is immutable: the viewer never refreshes and has no stale state.
 
+It also shows a **range**: the branch's own changes, or the integration branch's incoming
+changes, from their merge base ([Sources](#sources)).
+
 The viewer reads nothing of the workflow. The host gives it the commit and how to name it: the
 attempt that made it (step title, attempt number, whether the commit holds work in progress), or,
 for a commit of the branch's history, the commit's subject and the Task its SpecFlow record
@@ -59,6 +63,7 @@ that file.
 | Task history and Activity history ("Committed · sha7", and a file of the attempt's "N changed files")                                   | pushed onto the history's stack; Back returns to the history                              |
 | The Repository's commit history (each entry's commit line)                                                                              | pushed over the history; Back returns to the history                                      |
 | Now: Last completed, Last hand-off, the agent's result waiting for confirmation                                                         | replaces the Secondary, as the Feedback view does; Back or Close returns to Now           |
+| The Repository's Branch status: View branch changes, View incoming changes (a range)                                                    | pushed over the Repository's Secondary; Back or Close returns to it                       |
 
 Where each entry point sits is owned by its screen: Session Context's Changes section by
 [Full Session](full-session.md#context); the hand-off record, the Result preview, Now and the
@@ -84,6 +89,21 @@ history by [Specification Repository](specification-repository.md#commit-history
   top.
 - **Open current version** in a file's ⋯ menu opens the file in the Session's file viewer. It is
   offered only from a Session host, and never for a deleted file.
+
+## Sources
+
+The host opens the viewer on a source; the viewer has one layout for all of them.
+
+- **Commit** (`commit:<sha>`): one commit against its first parent, as above.
+- **Range** (`range:<base>..<head>`): `base` → `head`, as `git diff <base> <head>` reads it, offered
+  by the Repository's Branch status ([Specification Repository](specification-repository.md#branch-status-before-an-update)).
+  **Branch changes** is the merge base → the branch's head; **Incoming changes** is the same merge
+  base → the integration branch's head. Both commits are **pinned** when the owner chooses the
+  action, from the status the screen shows: a branch that moves later never changes what the tab
+  shows, and every patch request names the same two commits as its manifest. The Runtime serves a
+  range only to a user with `repository.view` on the project, and only where `head` is the
+  branch's or the integration branch's and `base` is a common ancestor of both
+  ([ADR 0039](../../../architecture/decisions/0039-branch-commits-readable-with-repository-view.md)).
 
 ## Identity and toolbar
 
@@ -114,6 +134,13 @@ its top, 44 px on every pointer:
   of viewer width with Full width shown, about 440 px without it). Below that they move into ⋯ as
   its first items (Split and Wrap as checked items), and the row never wraps; the pill and the
   counts always stay.
+- **A range** reads its title ("Branch changes" / "Zmiany gałęzi", "Incoming changes" /
+  "Przychodzące zmiany") with the compare icon, then "base 3c1a2b4 → feature/x" ("baza …") muted,
+  which truncates before the title; its tooltip names both commits in full and "base" says it is
+  the merge base with the integration branch. ⋯ holds **Copy base commit id** and **Copy head
+  commit id**. In a row of its own (a phone, the range-level states) it reads "base 3c1a2b4 →
+  feature/x a1a1a1a" with both commits copyable. A root tab reads the title alone; a pushed
+  screen's header shows the compare icon.
 - **Inset:** the row, the file headers' chevrons and the SpecFlow records group start on one 16 px
   inset, the body inset of the sibling screens. The diff itself runs edge to edge.
 - **Separation:** the toolbar is part of the surface, with no border or band of its own. Only once
@@ -241,6 +268,12 @@ Retry only where it can help). The toolbar is not shown and the identity shows t
 | Not allowed                  | "You cannot view these changes": viewing repository files needs access to the project's files                               |
 | Empty commit                 | "No files changed": the commit records the step without changing any file                                                   |
 
+A range has the same states in its own words: "These changes are not in the repository" when the
+Runtime refuses the range (no Retry; the range is not in this checkout any more, for example after
+a rewrite of a branch; opening the comparison again pins the current commits), and "No files
+changed" with "No file differs between `<base>` and `<head>`" when the two commits have the same
+files.
+
 **File states** are one muted line in place of the diff:
 
 | State                                        | Shows                                                                                               |
@@ -295,8 +328,8 @@ closed records group, large files before Load diff and files without a text diff
   height.
 - **Cache identity:** a patch is kept per repository, local diff settings (the manifest's read
   key), commit and path (a full read apart from a batched one), so two Specifications of one
-  repository share a commit's patches and two repositories never do. A manifest is kept per
-  Specification and commit and is read again each time the viewer opens, the cached one shown
+  repository share a commit's patches and two repositories never do; a range is keyed by both of
+  its commits (`<base>..<head>`). A manifest is kept per Specification and commit (or range) and is read again each time the viewer opens, the cached one shown
   meanwhile: changed local diff settings give it a new read key, whose patches are read again;
   under the same key the cached patches stay. A patch stays cached while its file is mounted and
   for five minutes after the viewer closes.

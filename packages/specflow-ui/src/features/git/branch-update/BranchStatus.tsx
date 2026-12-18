@@ -180,6 +180,7 @@ export function BranchStatus({
   counts,
   integration,
   actions,
+  comparisons,
   readOnly = false,
 }: {
   readonly view: BranchStatusView;
@@ -187,14 +188,32 @@ export function BranchStatus({
   readonly counts: { readonly ahead: number; readonly behind: number } | undefined;
   readonly integration: string;
   readonly actions: BranchStatusActions;
+  /** The comparisons the branch offers now (#428 B4); absent: none. */
+  readonly comparisons?: BranchComparisons | undefined;
   /** Without `spec.update-branch`: the status is shown, every action is replaced by why. */
   readonly readOnly?: boolean;
 }) {
   return (
     <ReadOnly.Provider value={readOnly}>
-      <BranchStatusBody view={view} counts={counts} integration={integration} actions={actions} />
+      <BranchStatusBody
+        view={view}
+        counts={counts}
+        integration={integration}
+        actions={actions}
+        comparisons={comparisons}
+      />
     </ReadOnly.Provider>
   );
+}
+
+/**
+ * The branch's comparisons with its integration branch under the comparison line (#428 B4): its
+ * own changes when it is ahead, the incoming changes when it is behind. Each opens the Changes
+ * viewer on a range pinned when it is chosen.
+ */
+export interface BranchComparisons {
+  readonly onViewBranchChanges?: (() => void) | undefined;
+  readonly onViewIncomingChanges?: (() => void) | undefined;
 }
 
 function BranchStatusBody({
@@ -202,11 +221,13 @@ function BranchStatusBody({
   counts,
   integration,
   actions,
+  comparisons,
 }: {
   readonly view: BranchStatusView;
   readonly counts: { readonly ahead: number; readonly behind: number } | undefined;
   readonly integration: string;
   readonly actions: BranchStatusActions;
+  readonly comparisons: BranchComparisons | undefined;
 }) {
   const { t } = useTranslation();
   const readOnly = useContext(ReadOnly);
@@ -237,8 +258,9 @@ function BranchStatusBody({
   return (
     <div className="grid gap-3" data-branch-status={view.kind}>
       <div className="grid gap-1">
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          {counts ? <Counts ahead={counts.ahead} behind={counts.behind} /> : <span />}
+        {/* Update branch stays beside the counts it acts on, however wide the column is. */}
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+          {counts ? <Counts ahead={counts.ahead} behind={counts.behind} /> : null}
           {view.kind === 'behind' && !readOnly ? (
             <Button
               variant={blocked ? 'secondary' : 'primary'}
@@ -251,6 +273,24 @@ function BranchStatusBody({
         </div>
         <p className="text-body-sm text-content-secondary">{line}</p>
       </div>
+      {comparisons?.onViewBranchChanges || comparisons?.onViewIncomingChanges ? (
+        // Two separate diffs from the merge base, never one (#428 B4): reads, kept read-only too.
+        <div
+          className="flex flex-wrap items-center gap-x-5 gap-y-2 text-body-sm"
+          data-branch-comparisons=""
+        >
+          {comparisons.onViewBranchChanges ? (
+            <TextAction chevron="navigate" onClick={comparisons.onViewBranchChanges}>
+              {t('git.branchUpdate.viewBranchChanges')}
+            </TextAction>
+          ) : null}
+          {comparisons.onViewIncomingChanges ? (
+            <TextAction chevron="navigate" onClick={comparisons.onViewIncomingChanges}>
+              {t('git.branchUpdate.viewIncomingChanges')}
+            </TextAction>
+          ) : null}
+        </div>
+      ) : null}
       {readOnly && view.kind === 'behind' ? (
         <p className="text-body-sm text-content-secondary" data-branch-update-read-only="">
           {t('git.branchUpdate.noPermission')}

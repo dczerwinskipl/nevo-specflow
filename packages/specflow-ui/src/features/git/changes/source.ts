@@ -1,9 +1,9 @@
 /**
- * What a Changes viewer shows. Only a single commit exists today; the union leaves room for the
- * later sources (a range, the working tree, a Session's commits) without changing the viewer, the
+ * What a Changes viewer shows: one commit, or a range of the branch (#428 B4). The union leaves
+ * room for later sources (the working tree, a Session's commits) without changing the viewer, the
  * loading or the renderer, which depend on the source only through its key and its API reads.
  */
-export type ChangesSource = CommitChangesSource;
+export type ChangesSource = CommitChangesSource | RangeChangesSource;
 
 /**
  * One commit of a Specification, compared with its first parent: an agent attempt commit of it, or
@@ -16,7 +16,29 @@ export interface CommitChangesSource {
   readonly sha: string;
 }
 
-/** The source's stable identity: the viewer's tab instance id (`commit:<sha>`). */
+/**
+ * A range of a Specification's branch against its integration branch: the tree of `head` compared
+ * with the tree of `base` (their merge base). Both are pinned when the owner chooses the
+ * comparison and sent with every read, so a branch that moves on never changes what is shown.
+ */
+export interface RangeChangesSource {
+  readonly kind: 'range';
+  readonly specId: string;
+  /** The full commit id of the base (the merge base). */
+  readonly base: string;
+  /** The full commit id of the head (the branch's or the integration branch's, when chosen). */
+  readonly head: string;
+}
+
+/**
+ * The commits a source reads, as one string: the commit's sha, or `<base>..<head>`. Part of every
+ * cache identity of the source's reads.
+ */
+export function sourceRevision(source: ChangesSource): string {
+  return source.kind === 'commit' ? source.sha : `${source.base}..${source.head}`;
+}
+
+/** The source's stable identity: the viewer's tab instance id (`commit:<sha>`, `range:<base>..<head>`). */
 export function sourceKey(source: ChangesSource): string {
-  return `commit:${source.sha}`;
+  return `${source.kind}:${sourceRevision(source)}`;
 }

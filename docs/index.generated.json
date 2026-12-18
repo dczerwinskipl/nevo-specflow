@@ -7011,9 +7011,9 @@
       "read_when": [
         "changing the Changes viewer of an agent attempt commit or a branch commit, or one of its entry points",
         "changing how a commit's file diffs are listed, rendered, loaded or cached in the UI",
-        "adding a new source of changes (a branch, the working tree, a Session's commits)"
+        "adding a new source of changes (the working tree, a Session's commits) or changing the range source"
       ],
-      "summary": "The Changes viewer of an agent attempt commit, or of a commit of the Specification's branch, compared with its first parent: where it opens (Session root tab \"Changes · sha7\", pushed over Task, Activity and the Repository's commit history, replacing the Secondary from Now), the pane's one compact toolbar row (narrow panes move actions into ⋯), the phone controls (files pill and actions in the header and the floating row), the list of collapsible file diffs with hairline separation, Jump to file, the SpecFlow records group, Load diff for large files, commit and file states, progressive loading, cache identity, scroll anchoring and wrap rules.",
+      "summary": "The Changes viewer of an agent attempt commit, or of a commit of the Specification's branch, compared with its first parent, or of a pinned range of the branch against its integration branch (Branch changes, Incoming changes): where it opens (Session root tab \"Changes · sha7\", pushed over Task, Activity and the Repository's commit history, replacing the Secondary from Now), the pane's one compact toolbar row (narrow panes move actions into ⋯), the phone controls (files pill and actions in the header and the floating row), the list of collapsible file diffs with hairline separation, Jump to file, the SpecFlow records group, Load diff for large files, commit and file states, progressive loading, cache identity, scroll anchoring and wrap rules.",
       "related": [
         "product.specflow.ui.full-session",
         "product.specflow.ui.workflow-execution",
@@ -7454,12 +7454,13 @@
         "changing the Repository page of a Specification at /specs/:specId/repository",
         "changing the branch update flow, its conflicts, dialogs, recovery or the branch commit history"
       ],
-      "summary": "The Repository page of one Specification: its sections (Repository & checkout, Branch status, Working tree, Pull requests), the branch commit history behind the header's history control, and the branch update flow shown in Branch status: the preview and its blockers, Update branch and Update from start point, conflicts with Resolve with agent or Resolve locally, the Engine's checks and the owner's review, Continue, Abort, Stop agent & abort, recovery and the result.",
+      "summary": "The Repository page of one Specification: its sections (Repository & checkout, Branch status, Working tree, Pull requests) in one column or two from 1 040 px, View branch changes and View incoming changes, the branch commit history behind the header's history control, and the branch update flow shown in Branch status: the preview and its blockers, Update branch and Update from start point, conflicts with Resolve with agent or Resolve locally, the Engine's checks and the owner's review, Continue, Abort, Stop agent & abort, recovery and the result.",
       "related": [
         "adr.0038-specification-branch-update",
         "reference.cli.specflow-specification-commands",
         "product.specflow.ui.specification-overview",
-        "product.specflow.ui.specification-sessions"
+        "product.specflow.ui.specification-sessions",
+        "product.specflow.ui.changes-viewer"
       ],
       "scope": "specflow",
       "areas": [

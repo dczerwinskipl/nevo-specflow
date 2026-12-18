@@ -80,6 +80,25 @@ describe('fitItemTabs', () => {
     expect(fit.widths.every((width) => width > ITEM_TAB_COMPRESSED_WIDTH)).toBe(true);
   });
 
+  it('guarantees trailing trigger room when reserveTrigger is true even at boundary widths', () => {
+    const natural = [120, 120];
+    // 240 px fits in 260 px without reserveTrigger, but leaves only 20 px (< 52 px) for the trigger.
+    const withoutReserve = fitItemTabs(items(2), 260, 'i0', natural);
+    expect(withoutReserve.overflowing).toBe(false);
+    expect(used(withoutReserve.widths)).toBe(240);
+
+    // With reserveTrigger, 260 - 52 = 208 px overflows cleanly and reserves 52 px (never 104 px).
+    const withReserve = fitItemTabs(items(2), 260, 'i0', natural, itemTabMetrics(), true);
+    expect(withReserve.overflowing).toBe(true);
+    expect(withReserve.visible.map((item) => item.id)).toEqual(['i0']);
+    expect(used(withReserve.widths)).toBeLessThanOrEqual(260 - ITEM_TABS_OVERFLOW_WIDTH);
+
+    // When tabs fit inside available - 52 px, all tabs stay visible and leave >= 52 px.
+    const fitsWithReserve = fitItemTabs(items(2), 300, 'i0', natural, itemTabMetrics(), true);
+    expect(fitsWithReserve.overflowing).toBe(false);
+    expect(used(fitsWithReserve.widths)).toBeLessThanOrEqual(300 - ITEM_TABS_OVERFLOW_WIDTH);
+  });
+
   it('never lets tabs plus gaps exceed the available width', () => {
     for (const n of [1, 2, 3, 5, 8, 12]) {
       for (let available = 100; available <= 1400; available += 7) {

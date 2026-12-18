@@ -38,7 +38,6 @@ import {
   type ItemTabsLabels,
 } from './itemTabsTypes';
 import {
-  ITEM_TABS_OVERFLOW_WIDTH,
   ITEM_TABS_RAIL_SWITCHER_BELOW,
   ITEM_TABS_SWITCHER_BELOW,
   fitItemTabs,
@@ -482,20 +481,14 @@ export const ItemTabs = forwardRef<HTMLDivElement, ItemTabsProps>(function ItemT
   );
   const naturalById = new Map(items.map((item, index) => [item.id, naturalWidths[index]!]));
   const totalNaturalWidth = naturalWidths.reduce((sum, natural) => sum + natural, 0);
-  const fitWithTouchRoom =
-    showTouchMenu && width !== undefined
-      ? fitItemTabs(
-          items,
-          Math.max(0, width - ITEM_TABS_OVERFLOW_WIDTH),
-          activeId,
-          naturalWidths,
-          metrics,
-        )
-      : null;
-  const { visible, widths, overflowing } =
-    fitWithTouchRoom && !fitWithTouchRoom.overflowing
-      ? fitWithTouchRoom
-      : fitItemTabs(items, width ?? totalNaturalWidth, activeId, naturalWidths, metrics);
+  const { visible, widths, overflowing } = fitItemTabs(
+    items,
+    width ?? totalNaturalWidth,
+    activeId,
+    naturalWidths,
+    metrics,
+    showTouchMenu && width !== undefined,
+  );
   const tabStopId =
     focused && visible.some((item) => item.id === focused)
       ? focused

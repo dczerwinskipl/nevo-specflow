@@ -162,6 +162,7 @@ export function fitItemTabs<T extends FitItem>(
   activeId: string | null,
   naturalWidths?: readonly number[],
   metrics: ItemTabMetrics = SHARED_METRICS,
+  reserveTrigger = false,
 ): ItemTabsFit<T> {
   const gap = metrics.gap;
   const natural = items.map(
@@ -169,10 +170,13 @@ export function fitItemTabs<T extends FitItem>(
       naturalWidths?.[index] ?? itemTabNaturalWidth(item.label, {}, undefined, metrics),
   );
   const floor = natural.map((width) => Math.min(width, ITEM_TAB_COMPRESSED_WIDTH));
-  if (items.length <= 1 || totalWidth(floor, gap) <= available) {
-    const widths = compress(natural, available, gap);
-    if (items.length === 1 && widths[0]! > available) {
-      widths[0] = Math.max(ITEM_TAB_MIN_WIDTH, Math.floor(available));
+  const nonOverflowRoom = reserveTrigger
+    ? Math.max(0, available - ITEM_TABS_OVERFLOW_WIDTH)
+    : available;
+  if (items.length <= 1 || totalWidth(floor, gap) <= nonOverflowRoom) {
+    const widths = compress(natural, nonOverflowRoom, gap);
+    if (items.length === 1 && widths[0]! > nonOverflowRoom) {
+      widths[0] = Math.max(ITEM_TAB_MIN_WIDTH, Math.floor(nonOverflowRoom));
     }
 
     return { visible: items, widths, overflowing: false };

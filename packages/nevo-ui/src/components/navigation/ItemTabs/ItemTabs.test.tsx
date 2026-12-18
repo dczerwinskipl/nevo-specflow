@@ -907,6 +907,52 @@ describe('ItemTabs', () => {
       }));
 
       try {
+        containerWidth = 500;
+        const onCloseMany = vi.fn();
+        render(
+          <ItemTabs
+            items={[
+              { id: 'a', label: 'AlphaOneTwo.md' },
+              { id: 'b', label: 'BetaTwoThree.md' },
+              { id: 'c', label: 'GammaThreeFour.md' },
+              { id: 'd', label: 'DeltaFourFive.md' },
+            ]}
+            activeId="a"
+            onActivate={() => {}}
+            onClose={() => {}}
+            onCloseMany={onCloseMany}
+            scope="touch-menu"
+          />,
+        );
+
+        // 4 tabs at 120px compressed floor = 480px (fits in 500px, exceeds 500 - 52 = 448px)
+        expect(screen.getAllByRole('tab').length).toBeLessThan(4);
+        const trigger = screen.getByRole('button', { name: /More opened items/i });
+        expect(trigger).toBeTruthy();
+        fireEvent.pointerDown(trigger, { button: 0 });
+        fireEvent.click(trigger);
+        const menu = screen.getByRole('menu');
+        expect(within(menu).getByRole('menuitem', { name: 'Close All' })).toBeTruthy();
+      } finally {
+        window.matchMedia = originalMatchMedia;
+      }
+    });
+
+    it('renders a discoverable menu trigger on coarse pointers when all tabs fit inside width - 52px', () => {
+      const originalMatchMedia = window.matchMedia;
+      window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+        matches: query === '(pointer: coarse)',
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      }));
+
+      try {
+        containerWidth = 500;
         const onCloseMany = vi.fn();
         render(
           <ItemTabs
@@ -918,10 +964,11 @@ describe('ItemTabs', () => {
             onActivate={() => {}}
             onClose={() => {}}
             onCloseMany={onCloseMany}
-            scope="touch-menu"
+            scope="touch-menu-fit"
           />,
         );
 
+        expect(screen.getAllByRole('tab')).toHaveLength(2);
         const trigger = screen.getByRole('button', { name: 'Opened items (2)' });
         expect(trigger).toBeTruthy();
         fireEvent.pointerDown(trigger, { button: 0 });

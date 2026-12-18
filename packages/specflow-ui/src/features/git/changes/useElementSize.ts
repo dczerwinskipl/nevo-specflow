@@ -23,7 +23,7 @@ export function useElementSize(element: Element | null): ElementSize {
       setSize((current) =>
         current.width === width && current.height === height ? current : { width, height },
       );
-    const box = element.getBoundingClientRect();
+    const box = contentBox(element);
     update(box.width, box.height);
     if (typeof ResizeObserver === 'undefined') {
       return undefined;
@@ -45,4 +45,35 @@ export function useElementSize(element: Element | null): ElementSize {
 /** {@link useElementSize}'s width. */
 export function useElementWidth(element: Element | null): number {
   return useElementSize(element).width;
+}
+
+/**
+ * The element's content box now, as its `ResizeObserver` reports it (`contentRect`): the border
+ * box without the borders, a scrollbar and the padding, so the first size and the observer's agree.
+ */
+function contentBox(element: Element): ElementSize {
+  const box = element.getBoundingClientRect();
+  if (!(element instanceof HTMLElement)) {
+    return { width: box.width, height: box.height };
+  }
+
+  const style = getComputedStyle(element);
+  const px = (value: string) => parseFloat(value) || 0;
+
+  return {
+    width: Math.max(
+      0,
+      box.width -
+        (element.offsetWidth - element.clientWidth) -
+        px(style.paddingLeft) -
+        px(style.paddingRight),
+    ),
+    height: Math.max(
+      0,
+      box.height -
+        (element.offsetHeight - element.clientHeight) -
+        px(style.paddingTop) -
+        px(style.paddingBottom),
+    ),
+  };
 }

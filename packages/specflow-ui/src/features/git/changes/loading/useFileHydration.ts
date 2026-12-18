@@ -7,7 +7,7 @@ import type { ChangesSource } from '../source';
 import { BackgroundPreload } from './backgroundPreload';
 import { patchNeed, type PatchNeed } from './patchNeed';
 import { createPatchReader, type PatchReader } from './patchReader';
-import { RendererWindow } from './rendererWindow';
+import { RendererWindow, type RendererGeometry } from './rendererWindow';
 
 export interface FileHydrationInput {
   readonly source: ChangesSource;
@@ -23,6 +23,8 @@ export interface FileHydrationInput {
   readonly loaded: ReadonlySet<string>;
   /** The list's scroll container: the viewport of the "near" priority and of the rendered diffs. */
   readonly root: Element | null;
+  /** What an earlier window of this list measured (its tab shown again); read once. */
+  readonly geometry?: RendererGeometry | undefined;
 }
 
 /**
@@ -45,7 +47,7 @@ export interface FileHydration {
 }
 
 export function useFileHydration(input: FileHydrationInput): FileHydration {
-  const { source, manifest, files, expanded, loaded, root } = input;
+  const { source, manifest, files, expanded, loaded, root, geometry } = input;
   const { commitChangesApi } = useAppServices();
   const queryClient = useQueryClient();
   const reader = useMemo(
@@ -57,7 +59,7 @@ export function useFileHydration(input: FileHydrationInput): FileHydration {
       }),
     [commitChangesApi, queryClient, source.specId, manifest],
   );
-  const [rendererWindow] = useState(() => new RendererWindow());
+  const [rendererWindow] = useState(() => new RendererWindow(geometry));
   const preload = useMemo(
     () =>
       new BackgroundPreload({

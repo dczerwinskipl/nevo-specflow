@@ -23,11 +23,29 @@ interface Watched {
   inside: boolean;
 }
 
-/** A rendered diff's height in the layout it was rendered in (mode, wrap, gutter). */
+/** A rendered diff's height in the layout it was rendered in ({@link diffLayout}). */
 interface Height {
   readonly layout: string;
   readonly height: number;
 }
+
+/**
+ * What the window measured of a list's diffs, by path: their heights and the horizontal scroll
+ * positions of the unmounted ones. The viewer keeps it in its tab's state, so a tab shown again
+ * sizes its placeholders as they were before the workspace puts its scroll offset back.
+ */
+export interface RendererGeometry {
+  readonly heights: Map<string, Height>;
+  readonly scrolls: Map<string, { layout: string; lefts: readonly number[] }>;
+}
+
+/**
+ * The layout a measurement belongs to: one taken under another commit read (`readKey`), list
+ * width (whole px: a sub-pixel difference is the same layout), diff mode or Wrap never sizes a
+ * placeholder or scrolls a diff.
+ */
+export const diffLayout = (readKey: string, width: number, mode: string, wrap: boolean) =>
+  `${readKey}:${String(Math.round(width))}:${mode}:${String(wrap)}`;
 
 /**
  * The window of rendered diffs of one list: which expanded cards render their diff, the heights a
@@ -42,14 +60,15 @@ interface Height {
  * - A body that holds the focus or a part of the selection stays rendered until it no longer does
  *   (checked again on each notice of either observer).
  * - One `ResizeObserver` records each rendered diff's height per layout: a far card keeps that
- *   height, so unmounting its diff moves nothing on the page. A height from another layout (Wrap
- *   or Split changed) is not used: the card falls back to its expected height. A size taken while
+ *   height, so unmounting its diff moves nothing on the page. A height from another layout (the read,
+ *   the width, Wrap or Split changed) is not used: the card falls back to its expected height. A size taken while
  *   the browser still skips the diff's contents (`content-visibility: auto`, the size it was given,
  *   not its own) is not recorded.
  * - A diff's horizontal scroll is given back only in the layout it was taken in.
  *
  * The patch of a far card stays in its query (its card's body is still mounted); unmounting never
- * reads it again.
+ * reads it again. The measurements ({@link RendererGeometry}) can outlive the window: a window
+ * made with an earlier one's goes on from them.
  */
 export class RendererWindow {
   private enter: IntersectionObserver | undefined;
@@ -61,8 +80,8 @@ export class RendererWindow {
   /** The bodies whose diff is rendered: what {@link release} looks at. */
   private readonly rendered = new Set<Element>();
   private readonly measured = new Map<Element, { path: string; layout: string }>();
-  private readonly heights = new Map<string, Height>();
-  private readonly scrolls = new Map<string, { layout: string; lefts: readonly number[] }>();
+
+  constructor(readonly geometry: RendererGeometry = { heights: new Map(), scrolls: new Map() }) {}
 
   /** Observes within `root` (the list's scroll container), replacing an earlier root. */
   connect(root: Element): void {
@@ -139,7 +158,7 @@ export class RendererWindow {
         const owner = this.measured.get(entry.target);
         const height = entry.borderBoxSize[0]?.blockSize ?? entry.contentRect.height;
         if (owner && height > 0 && rendersContents(entry.target)) {
-          this.heights.set(owner.path, { layout: owner.layout, height });
+          this.geometry.heights.set(owner.path, { layout: owner.layout, height });
         }
       }
     });
@@ -154,7 +173,7 @@ export class RendererWindow {
 
   /** The height a far card's diff took when it was last rendered in `layout`. */
   heightOf(path: string, layout: string): number | undefined {
-    const recorded = this.heights.get(path);
+    const recorded = this.geometry.heights.get(path);
 
     return recorded?.layout === layout ? recorded.height : undefined;
   }
@@ -164,8 +183,8 @@ export class RendererWindow {
    * when it was unmounted in another layout (its lines are laid out differently there).
    */
   takeScroll(path: string, layout: string): readonly number[] | undefined {
-    const kept = this.scrolls.get(path);
-    this.scrolls.delete(path);
+    const kept = this.geometry.scrolls.get(path);
+    this.geometry.scrolls.delete(path);
 
     return kept?.layout === layout ? kept.lefts : undefined;
   }
@@ -173,9 +192,9 @@ export class RendererWindow {
   /** Keeps a diff's horizontal scroll positions for its next render (none: all at the start). */
   keepScroll(path: string, layout: string, lefts: readonly number[]): void {
     if (lefts.some((left) => left > 0)) {
-      this.scrolls.set(path, { layout, lefts });
+      this.geometry.scrolls.set(path, { layout, lefts });
     } else {
-      this.scrolls.delete(path);
+      this.geometry.scrolls.delete(path);
     }
   }
 

@@ -109,6 +109,39 @@ export function createFakeCommitChangesApi(options: FakeCommitChangesOptions): C
     return manifest;
   };
 
+  const patches = async (sha: string, request: CommitPatchesRequest) => {
+    calls.push({
+      paths: request.files.map((file) => file.path),
+      previousPaths: request.files.map((file) => file.previousPath),
+      full: request.full === true,
+    });
+    await delay();
+    if (request.readKey !== manifestOf(sha).readKey) {
+      throw new ApiError({
+        kind: 'conflict',
+        operation: 'git.changes.patches',
+        outcome: 'not-applied',
+        retryable: false,
+        status: 409,
+        code: 'COMMIT_READ_STALE',
+      });
+    }
+
+    const files = manifestOf(sha).files;
+
+    return request.files.map(({ path }): CommitFilePatch => {
+      const file = files.find((candidate) => candidate.path === path);
+      if (options.answer) {
+        return options.answer(file, path, request.full === true);
+      }
+
+      return file
+        ? { path, state: 'patch', patch: samplePatch(file), bytes: 0 }
+        : { path, state: 'missing' };
+    });
+  };
+
+  // A range is read as the fixture of its head: its manifest and patches, under the range's shas.
   return {
     calls,
     manifest: async (_specId, sha) => {
@@ -116,39 +149,17 @@ export function createFakeCommitChangesApi(options: FakeCommitChangesOptions): C
 
       return manifestOf(sha);
     },
-    patches: async (_specId, sha, request: CommitPatchesRequest) => {
-      calls.push({
-        paths: request.files.map((file) => file.path),
-        previousPaths: request.files.map((file) => file.previousPath),
-        full: request.full === true,
-      });
+    patches: async (_specId, sha, request) => ({ sha, files: await patches(sha, request) }),
+    rangeManifest: async (_specId, base, head) => {
       await delay();
-      if (request.readKey !== manifestOf(sha).readKey) {
-        throw new ApiError({
-          kind: 'conflict',
-          operation: 'git.changes.patches',
-          outcome: 'not-applied',
-          retryable: false,
-          status: 409,
-          code: 'COMMIT_READ_STALE',
-        });
-      }
+      const { sha: _sha, parent: _parent, ...body } = manifestOf(head);
 
-      const files = manifestOf(sha).files;
-
-      return {
-        sha,
-        files: request.files.map(({ path }) => {
-          const file = files.find((candidate) => candidate.path === path);
-          if (options.answer) {
-            return options.answer(file, path, request.full === true);
-          }
-
-          return file
-            ? { path, state: 'patch', patch: samplePatch(file), bytes: 0 }
-            : { path, state: 'missing' };
-        }),
-      };
+      return { base, head, ...body };
     },
+    rangePatches: async (_specId, base, head, request) => ({
+      base,
+      head,
+      files: await patches(head, request),
+    }),
   };
 }

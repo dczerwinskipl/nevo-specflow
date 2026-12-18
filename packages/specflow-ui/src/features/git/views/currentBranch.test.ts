@@ -18,6 +18,7 @@ describe('liveCurrentBranch', () => {
     const status = {
       kind: 'operation' as const,
       canUpdate: true,
+      canCompare: true,
       operation: operationOf({ branch: 'spec/pinned-at-start' }),
     };
 
@@ -30,6 +31,7 @@ describe('liveCurrentBranch', () => {
     const preview = {
       kind: 'preview' as const,
       canUpdate: true,
+      canCompare: true,
       preview: previewOf({ branch: 'spec/live' }),
     };
 

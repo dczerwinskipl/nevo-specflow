@@ -303,3 +303,45 @@ export const ProgramCsPhone: Story = {
   args: { locale: 'pl' },
   globals: phone,
 };
+
+/**
+ * The branch's own changes (#428 B4): a range pinned from the merge base to the branch's head. Its
+ * identity names both ends, and each commit id copies on its own (⋯ in a pane).
+ */
+export const BranchChanges: Story = {
+  tags: ['contract'],
+  args: { range: 'branch' },
+  play: async ({ canvasElement }) => {
+    const root = await viewer(canvasElement);
+    const view = within(root);
+    await expect(view.getAllByText('Branch changes').length).toBeGreaterThan(0);
+    await expect(
+      root.querySelector('[data-changes-range="branch"]')?.textContent?.startsWith('base 3c1a2b4'),
+    ).toBe(true);
+  },
+};
+
+/** The integration branch's incoming changes: the same merge base, up to its head. */
+export const IncomingChanges: Story = {
+  tags: ['visual'],
+  args: { range: 'incoming', locale: 'pl' },
+};
+
+/** A phone: the range in a row of its own, both commits copyable. */
+export const BranchChangesPhone: Story = {
+  tags: ['contract'],
+  args: { range: 'branch' },
+  globals: phone,
+  play: async ({ canvasElement }) => {
+    const root = await viewer(canvasElement);
+    const view = within(root);
+    await expect(view.getByRole('button', { name: 'Copy base commit id' })).toBeVisible();
+    await expect(view.getByRole('button', { name: 'Copy head commit id' })).toBeVisible();
+  },
+};
+
+export const IncomingChangesPhone: Story = {
+  tags: ['visual'],
+  args: { range: 'incoming', locale: 'pl' },
+  globals: phone,
+};

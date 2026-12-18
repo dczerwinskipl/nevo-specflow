@@ -1,9 +1,10 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { CommitChanges, CommitChangedFile } from '@nevo/specflow-contracts/documents';
+import type { CommitChangedFile } from '@nevo/specflow-contracts/documents';
+import type { ChangesManifest } from '../api';
 import { useAppServices } from '../../../../app/useAppServices';
 import { commitChangesKeys, patchQueryOptions } from '../queries';
-import type { ChangesSource } from '../source';
+import { sourceKey, sourceRevision, type ChangesSource } from '../source';
 import { BackgroundPreload } from './backgroundPreload';
 import { patchNeed, type PatchNeed } from './patchNeed';
 import { createPatchReader, type PatchReader } from './patchReader';
@@ -11,7 +12,7 @@ import { RendererWindow, type RendererGeometry } from './rendererWindow';
 
 export interface FileHydrationInput {
   readonly source: ChangesSource;
-  readonly manifest: CommitChanges;
+  readonly manifest: ChangesManifest;
   /**
    * The cards of the list in display order; the files of a closed group are left out. Keep the
    * array, `expanded` and `loaded` stable between renders that do not change them: a new value is
@@ -47,17 +48,18 @@ export interface FileHydration {
 }
 
 export function useFileHydration(input: FileHydrationInput): FileHydration {
-  const { source, manifest, files, expanded, loaded, root, geometry } = input;
+  const { manifest, files, expanded, loaded, root, geometry } = input;
+  const source = useSameSource(input.source);
   const { commitChangesApi } = useAppServices();
   const queryClient = useQueryClient();
   const reader = useMemo(
     () =>
-      createPatchReader(commitChangesApi, source.specId, manifest, () => {
+      createPatchReader(commitChangesApi, source, manifest, () => {
         void queryClient.invalidateQueries({
-          queryKey: commitChangesKeys.manifest(source.specId, manifest.sha),
+          queryKey: commitChangesKeys.manifest(source.specId, sourceRevision(source)),
         });
       }),
-    [commitChangesApi, queryClient, source.specId, manifest],
+    [commitChangesApi, queryClient, source, manifest],
   );
   const [rendererWindow] = useState(() => new RendererWindow(geometry));
   const preload = useMemo(
@@ -68,7 +70,7 @@ export function useFileHydration(input: FileHydrationInput): FileHydration {
             commitChangesKeys.patch(
               reader.repository,
               reader.readKey,
-              reader.sha,
+              reader.revision,
               file.path,
               false,
             ),
@@ -158,4 +160,15 @@ export function useFilePatch(hydration: FileHydration, file: CommitChangedFile, 
   });
 
   return { need, query, ref, near };
+}
+
+/** The first of equal sources a host passes: a new object naming the same changes keeps the reader. */
+function useSameSource(source: ChangesSource): ChangesSource {
+  const [held, setHeld] = useState(source);
+  const same = held.specId === source.specId && sourceKey(held) === sourceKey(source);
+  if (!same) {
+    setHeld(source);
+  }
+
+  return same ? held : source;
 }

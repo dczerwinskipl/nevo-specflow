@@ -128,6 +128,10 @@ const shortId = (id: string | undefined) => (id ? id.slice(0, 7) : '—');
 
 /** The line of a file whose change has no text diff: the manifest alone says what changed. */
 function lineOf(file: CommitChangedFile, t: TFunction, locale?: string) {
+  if (file.hidden) {
+    return t('git.changes.hidden');
+  }
+
   if (file.binary) {
     const sizes = [file.oldSize, file.newSize]
       .filter((size): size is number => size !== undefined)

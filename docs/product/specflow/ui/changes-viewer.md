@@ -241,6 +241,7 @@ Retry only where it can help). The toolbar is not shown and the identity shows t
 | Patch failed                                 | "The diff of this file could not be loaded." and **Retry**                                          |
 | Patch missing                                | "The diff of this file is not available."                                                           |
 | Large, larger than 256 KiB, more than 16 MiB | as in [Large files and Load diff](#large-files-and-load-diff)                                       |
+| Hidden file                                  | "Hidden file.": a sensitive or `.nevoignore`d path on either side; no counts, never read            |
 | Binary                                       | "Binary file, no text diff." with the sizes when known ("12 kB → 14 kB")                            |
 | Renamed or copied, content the same          | "Renamed from src/Old/Name.cs, no content changes." ("Copied from …")                               |
 | Mode only                                    | "Only the file mode changed: 100644 → 100755."                                                      |
@@ -251,6 +252,11 @@ Files without a text diff (binary, a symbolic link's or a submodule's own change
 mode change without content changes) are answered from the manifest and never read. A type change
 (a file that became a symbolic link or a submodule, or back) is read like a text change: its diff
 shows the removed lines and then the new target or commit, as one hunk.
+
+A hidden file is one whose path, or previous path of a rename or copy, the Session file viewer
+refuses: the built-in sensitive file rules (`.env`, keys, `secrets.json`, `.nevo/local`, …) and
+the `.nevoignore` of the checkout root. The Runtime lists it with its paths and status alone and
+answers a patch request for either of its paths as it answers a path the commit does not change.
 
 ## Loading
 

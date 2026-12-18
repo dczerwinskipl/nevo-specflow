@@ -131,8 +131,9 @@ describe.skipIf(!bench)('provenance of an attempt commit among 60 settled attemp
       };
     };
 
+    const noneHidden = () => Promise.resolve(() => false);
     const time = async (sha: string) => {
-      const manifest = await readCommitChanges(engine, dependencies, spec.specId, sha);
+      const manifest = await readCommitChanges(engine, dependencies, spec.specId, sha, noneHidden);
       const files = manifest.files
         .filter((file) => file.kind === 'code')
         .slice(0, FILES)
@@ -142,10 +143,17 @@ describe.skipIf(!bench)('provenance of an attempt commit among 60 settled attemp
         expect(await isAttemptCommitOf(dependencies, spec.specId, sha)).toBe(true),
       );
       const batch = await measure(() =>
-        readCommitPatches(engine, dependencies, spec.specId, sha, {
-          readKey: manifest.readKey,
-          files,
-        }),
+        readCommitPatches(
+          engine,
+          dependencies,
+          spec.specId,
+          sha,
+          {
+            readKey: manifest.readKey,
+            files,
+          },
+          noneHidden,
+        ),
       );
 
       return { provenance, batch, share: provenance / batch, parts: await split(sha) };

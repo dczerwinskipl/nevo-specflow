@@ -85,6 +85,14 @@ export const CommitChangedFileSchema = Type.Object(
       ),
     ),
     kind: closedUnion(COMMIT_CHANGE_KINDS),
+    /**
+     * The file is hidden: its path or its previous path is excluded from reading (the Runtime's
+     * sensitive file rules and the checkout's `.nevoignore`, as for the Session file viewer). Only
+     * its paths, status, object and kind are given: line counts are 0 and `binary` false (not
+     * reported), and it has no modes, sizes, symbolic link targets or submodule ids. A patches
+     * request naming it, or a renamed file's other path, is answered `missing`.
+     */
+    hidden: Type.Optional(Type.Literal(true)),
   },
   { additionalProperties: false },
 );
@@ -99,7 +107,8 @@ export type CommitChangedFile = Static<typeof CommitChangedFileSchema>;
  *   it; when the repository's settings have changed since, the request is refused
  *   (`COMMIT_READ_STALE`) and the client reads the manifest again. A client keys its patches by it.
  * - `parent`: the first parent; `null` for a root commit, compared with the empty tree.
- * - `totals` count every file, SpecFlow records included.
+ * - `totals` count every file, SpecFlow records and hidden files included (a hidden file's lines
+ *   are not counted).
  * - `files` are ordered by path.
  */
 export const CommitChangesSchema = Type.Object(
@@ -154,11 +163,16 @@ export type CommitPatchesRequest = Static<typeof CommitPatchesRequestSchema>;
  * - `too-large`: the patch exceeds `limitBytes`, the 256 KiB `threshold` (ask again with `full`)
  *   or the 16 MiB `hard` cap of a full read (never sent). The patch's own size is not known: the
  *   read stops at the limit, so a client says "more than <limitBytes>", never a size;
- * - `missing`: the commit changes no such file (with that `previousPath`);
+ * - `missing`: the commit changes no such file (with that `previousPath`), or the file is hidden
+ *   (`CommitChangedFile.hidden`): a hidden file is answered exactly as an unknown one;
  * - `unavailable`: this file's patch could not be read; the other files of the batch are not
  *   affected. `cause`: `git-timeout`, `output-limit`, `git-output-unexpected`,
  *   `repository-unavailable`, `git-unavailable` or `git-failed` (open: a client shows one generic
  *   message for a cause it does not know). Asking again may help.
+ *
+ * Hiding is decided for the whole request, not per file: when the exclusion rules (a `.nevoignore`
+ * that exists but cannot be read) or the commit's renames and copies that pair a path with a hidden
+ * one cannot be read, the whole request fails closed; no file is answered.
  *
  * A type change (a file that became a symbolic link, for example) is Git's deletion and creation of
  * the path, both in one `patch`. A file is read exactly as named: a renamed file named without its

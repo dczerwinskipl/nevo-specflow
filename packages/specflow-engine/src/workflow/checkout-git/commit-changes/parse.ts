@@ -173,6 +173,45 @@ export function parseDiffTree(output: string): DiffTreeChange[] {
   });
 }
 
+const NAME_STATUS = /^([AMDRCT])\d*$/u;
+
+/**
+ * The renames and copies of `git diff-tree -r -z --name-status -M -C`: each one's status letter,
+ * its source and its destination. Every other entry (a status letter and one path) is skipped.
+ */
+export function parseRenamesAndCopies(
+  output: string,
+): { readonly status: 'R' | 'C'; readonly previousPath: string; readonly path: string }[] {
+  const tokens = output.split('\0');
+  const pairs: { status: 'R' | 'C'; previousPath: string; path: string }[] = [];
+  let index = 0;
+  while (index < tokens.length) {
+    const token = tokens[index]!;
+    if (token === '' && index === tokens.length - 1) {
+      break;
+    }
+
+    const letter = NAME_STATUS.exec(token)?.[1];
+    if (letter === undefined) {
+      unexpected('an unknown entry');
+    }
+
+    if (letter === 'R' || letter === 'C') {
+      pairs.push({
+        status: letter,
+        previousPath: pathAt(tokens, index + 1),
+        path: pathAt(tokens, index + 2),
+      });
+      index += 3;
+    } else {
+      pathAt(tokens, index + 1);
+      index += 2;
+    }
+  }
+
+  return pairs;
+}
+
 /** The header of a `git cat-file --batch` answer for a commit: `missing`, or its first parent. */
 export function parseCommitObject(
   output: string,

@@ -4938,6 +4938,7 @@
       "copiedFrom": "Skopiowano z {{path}}",
       "renamedOnly": "Poprzednio: {{path}}, bez zmian w treści.",
       "copiedOnly": "Skopiowano z {{path}}, bez zmian w treści.",
+      "hidden": "Ukryty plik.",
       "binaryNoSize": "Plik binarny, bez diffu tekstowego.",
       "binary": "Plik binarny, bez diffu tekstowego. {{sizes}}.",
       "modeOnly": "Zmienił się tylko tryb pliku: {{from}} → {{to}}.",

@@ -2,3 +2,4 @@ export { createWorkspacesFeature, type CreateWorkspacesFeatureOptions } from './
 export type { WorkspaceListSource } from './list/endpoint';
 export { WorkspaceCapabilities } from '@nevo/specflow-contracts/workspaces';
 export { createWorkspaceOccupancy, type WorkspaceOccupancy } from './occupancy/workspace-occupancy';
+export { isWorkspacePathExcluded, loadNevoIgnorePatterns } from './files/exclusions';

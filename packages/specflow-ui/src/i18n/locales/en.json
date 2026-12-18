@@ -4938,6 +4938,7 @@
       "copiedFrom": "Copied from {{path}}",
       "renamedOnly": "Renamed from {{path}}, no content changes.",
       "copiedOnly": "Copied from {{path}}, no content changes.",
+      "hidden": "Hidden file.",
       "binaryNoSize": "Binary file, no text diff.",
       "binary": "Binary file, no text diff. {{sizes}}.",
       "modeOnly": "Only the file mode changed: {{from}} → {{to}}.",

@@ -17,7 +17,7 @@ import {
   readGit,
   readSettingsKey,
 } from './git';
-import { filePatchOf } from './parse';
+import { filePatchOf, parseRenamesAndCopies } from './parse';
 
 /** Patch processes one request runs at a time. */
 const CONCURRENCY = 4;
@@ -45,12 +45,42 @@ async function inBatches<T, R>(
 }
 
 /**
+ * The paths of the commit `sha` whose patch shows the content of a hidden file without naming it:
+ * each path of a rename that `isHidden` names on either side (a renamed file's source alone reads
+ * as deleted, its destination alone as created), and the destination of a copy from or to a hidden
+ * path. One commit-wide read: a request may name either path alone.
+ */
+async function pathsPairedWithHidden(
+  root: string,
+  sha: string,
+  parent: string | null,
+  isHidden: (path: string) => boolean,
+): Promise<ReadonlySet<string>> {
+  const pairs = parseRenamesAndCopies(
+    await readGit(root, diffTreeOf(sha, parent, ['-z', '--name-status'])),
+  );
+  const paired = new Set<string>();
+  for (const { status, previousPath, path } of pairs) {
+    if (isHidden(previousPath) || isHidden(path)) {
+      paired.add(path);
+      if (status === 'R') {
+        paired.add(previousPath);
+      }
+    }
+  }
+
+  return paired;
+}
+
+/**
  * The unified patches of files of the commit `sha` in the repository of `root`, in the request's
  * order. Each file is one `git diff-tree -p` limited to its paths (`previousPath` and `path`); its
  * patch is the part whose headers name exactly those paths (`filePatchOf`), so no manifest is read
  * again. A file the commit does not change as named is `missing`; a patch over 256 KiB is
  * `too-large` (`threshold`) unless the request is `full`, and over 16 MiB always (`hard`); a file
- * whose read fails is `unavailable` with its cause, never the whole batch. `COMMIT_NOT_FOUND` when
+ * whose read fails is `unavailable` with its cause, never the whole batch. A hidden file (a path or
+ * previous path `isHidden` names, or paired with one by a rename or copy of the commit) is
+ * `missing`, as an unknown file is, and its patch is never read. `COMMIT_NOT_FOUND` when
  * the repository has no such commit; `COMMIT_READ_STALE` when the read key of the repository is no
  * longer the request's `readKey` (the manifest's): its answers may differ from the manifest's. The
  * request is validated by the caller. Reads only.
@@ -59,8 +89,12 @@ export async function readCommitFilePatches(
   root: string,
   sha: string,
   request: CommitPatchesRequest,
+  isHidden: (path: string) => boolean,
 ): Promise<CommitPatches> {
   const parent = await readCommitParent(root, sha);
+  const paired = await pathsPairedWithHidden(root, sha, parent, isHidden);
+  const hidden = (path: string | undefined) =>
+    path !== undefined && (isHidden(path) || paired.has(path));
   const full = request.full === true;
   const limit = full ? COMMIT_PATCH_HARD_BYTES : COMMIT_PATCH_THRESHOLD_BYTES;
 
@@ -68,6 +102,10 @@ export async function readCommitFilePatches(
     request.files,
     CONCURRENCY,
     async ({ path, previousPath }): Promise<CommitFilePatch> => {
+      if (hidden(path) || hidden(previousPath)) {
+        return { path, state: 'missing' };
+      }
+
       try {
         const output = await readGit(
           root,

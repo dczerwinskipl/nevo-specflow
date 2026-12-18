@@ -148,6 +148,28 @@ describe('attempt commit changes routes', () => {
     );
   });
 
+  it('answer a hidden file with its paths and status alone', async () => {
+    const hidden = {
+      path: 'src/b.ts',
+      previousPath: '.env',
+      status: 'R',
+      additions: 0,
+      deletions: 0,
+      binary: false,
+      object: 'file',
+      kind: 'code',
+      hidden: true,
+    } as const;
+    const source = fakeSource({
+      commitChanges: () => Promise.resolve({ ...changes, files: [...changes.files, hidden] }),
+    });
+    const { app } = listen(source);
+
+    const manifest = await app.inject(changesUrl());
+    expect(manifest.statusCode, manifest.body).toBe(200);
+    expect(manifest.json<CommitChanges>().files.at(-1)).toEqual(hidden);
+  });
+
   it('refuse a caller without spec.view before reading', async () => {
     const source = fakeSource();
     const { app } = listen(source, true);
@@ -185,6 +207,23 @@ describe('attempt commit changes routes', () => {
     });
     expect(batch.statusCode).toBe(503);
     expect(batch.json()).toMatchObject({ code: 'SPEC_SOURCE_UNAVAILABLE' });
+  });
+
+  it('fail the whole request closed when the exclusion rules cannot be read', async () => {
+    // What the source rejects with when `.nevoignore` exists but cannot be read (`hidden-paths`).
+    const denied = () =>
+      Promise.reject(Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' }));
+    const { app } = listen(fakeSource({ commitChanges: denied, commitPatches: denied }));
+
+    const manifest = await app.inject(changesUrl());
+    const batch = await app.inject({
+      method: 'POST',
+      url: patchesUrl(),
+      payload: { readKey: KEY, files: [{ path: 'private/notes.md' }] },
+    });
+
+    expect([manifest.statusCode, batch.statusCode]).toEqual([500, 500]);
+    expect(batch.body).not.toContain('"state"');
   });
 
   it('answer a patches request whose read key changed with 409 COMMIT_READ_STALE', async () => {

@@ -15,6 +15,8 @@ import {
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
 
+import { hiddenCommitPaths } from './commit-changes/hidden-paths';
+
 /**
  * What the Git routes ask: the Engine's checkout Git state, the owner's commit, and the changes of an
  * agent attempt commit of the Specification.
@@ -27,9 +29,12 @@ export interface CheckoutGitSource {
     input: CheckoutCommitInput,
     principal: string,
   ): Promise<CheckoutCommitResult>;
-  /** The manifest of the attempt commit `sha` compared with its first parent. */
+  /**
+   * The manifest of the attempt commit `sha` compared with its first parent; a file the Session
+   * file viewer's exclusions name on either path is listed hidden.
+   */
   commitChanges(specId: string, sha: string): Promise<CommitChanges>;
-  /** The patches of a batch of the attempt commit's files. */
+  /** The patches of a batch of the attempt commit's files; a hidden file's is `missing`. */
   commitPatches(specId: string, sha: string, request: CommitPatchesRequest): Promise<CommitPatches>;
 }
 
@@ -68,10 +73,17 @@ export function createEngineCheckoutGitSource(
       };
     },
     async commitChanges(specId, sha) {
-      return readCommitChanges(engine, await openAttempts(), specId, sha);
+      return readCommitChanges(engine, await openAttempts(), specId, sha, hiddenCommitPaths);
     },
     async commitPatches(specId, sha, request) {
-      return readCommitPatches(engine, await openAttempts(), specId, sha, request);
+      return readCommitPatches(
+        engine,
+        await openAttempts(),
+        specId,
+        sha,
+        request,
+        hiddenCommitPaths,
+      );
     },
   };
 }

@@ -12,4 +12,4 @@ export {
   type CheckoutWaits,
 } from './state';
 export { commitCheckoutFiles, type CheckoutCommitInput, type CheckoutCommitResult } from './commit';
-export { readCommitChanges, readCommitPatches } from './commit-changes';
+export { readCommitChanges, readCommitPatches, type HiddenCommitPaths } from './commit-changes';

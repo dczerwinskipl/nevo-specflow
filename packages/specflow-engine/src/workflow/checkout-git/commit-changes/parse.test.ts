@@ -5,6 +5,7 @@ import {
   parseCommitObject,
   parseDiffTree,
   parseObjectSizes,
+  parseRenamesAndCopies,
   filePatchOf,
   LINK_TARGET_MAX,
 } from './parse';
@@ -118,6 +119,32 @@ describe('parseDiffTree', () => {
       parseDiffTree(diffTree([[`:100644 100644 ${A} ${B} M`, 'a']], [['1\t0\tb']])),
     ).toThrow(/differ/u);
     expect(() => parseDiffTree(`:100644 100644 ${A} ${B} M\0`)).toThrow(/path is missing/u);
+  });
+});
+
+describe('parseRenamesAndCopies', () => {
+  it('keeps the renames and copies of name-status entries and refuses an unknown entry', () => {
+    const output = [
+      'M',
+      'keep.txt',
+      'R100',
+      '.env',
+      'src/b.ts',
+      'D',
+      'old.pem',
+      'C075',
+      'a',
+      'b',
+      '',
+    ].join('\0');
+
+    expect(parseRenamesAndCopies(output)).toEqual([
+      { status: 'R', previousPath: '.env', path: 'src/b.ts' },
+      { status: 'C', previousPath: 'a', path: 'b' },
+    ]);
+    expect(parseRenamesAndCopies('')).toEqual([]);
+    expect(() => parseRenamesAndCopies('X\0a\0')).toThrow(/Unexpected Git output/u);
+    expect(() => parseRenamesAndCopies('R100\0a\0')).toThrow(/Unexpected Git output/u);
   });
 });
 

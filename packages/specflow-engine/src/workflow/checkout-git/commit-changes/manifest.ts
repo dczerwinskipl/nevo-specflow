@@ -43,24 +43,38 @@ function objectOf(mode: string | undefined): CommitChangedFile['object'] {
  * The manifest of the commit `sha` in the repository of `root`, compared with its first parent:
  * every changed file with its status, line counts, modes, what it holds, the sizes of binary blobs,
  * symbolic link targets and gitlink ids, and whether it is a SpecFlow record of the Specification
- * folder `directory` (`isSpecFlowRecord`). `COMMIT_NOT_FOUND` when the repository has no such
- * commit. Reads only. `readKey` is taken before the changes are read, so a setting changed during
+ * folder `directory` (`isSpecFlowRecord`). A file whose path or previous path `isHidden` names is
+ * listed `hidden` with its paths, status, object and kind alone: no line counts, modes, sizes,
+ * link targets or gitlink ids, and none of its objects is read. `COMMIT_NOT_FOUND` when the
+ * repository has no such commit. Reads only. `readKey` is taken before the changes are read, so a setting changed during
  * the read makes the next patches request stale rather than leaving it unnoticed.
  */
 export async function readCommitManifest(
   root: string,
   sha: string,
   directory: string,
+  isHidden: (path: string) => boolean,
 ): Promise<CommitChanges> {
   const [parent, readKey] = await Promise.all([readCommitParent(root, sha), readSettingsKey(root)]);
   const [repository, changes] = await Promise.all([
     repositoryIdentity(root),
     readDiffTree(root, sha, parent),
   ]);
+  const hidden = new Set(
+    changes.filter(
+      (change) =>
+        isHidden(change.path) ||
+        (change.previousPath !== undefined && isHidden(change.previousPath)),
+    ),
+  );
 
   const sized = new Set<string>();
   const links = new Set<string>();
   for (const change of changes) {
+    if (hidden.has(change)) {
+      continue;
+    }
+
     for (const [mode, object] of [
       [change.oldMode, change.oldObject],
       [change.newMode, change.newObject],
@@ -104,6 +118,22 @@ export async function readCommitManifest(
 
   const files = changes.map((change): CommitChangedFile => {
     const { oldMode, newMode, oldObject, newObject } = change;
+    const held = objectOf(change.status === 'D' ? oldMode : newMode);
+    const kind = isSpecFlowRecord(change.path, directory) ? 'specflow-record' : 'code';
+    if (hidden.has(change)) {
+      return {
+        path: change.path,
+        ...(change.previousPath !== undefined ? { previousPath: change.previousPath } : {}),
+        status: change.status,
+        additions: 0,
+        deletions: 0,
+        binary: false,
+        object: held,
+        kind,
+        hidden: true,
+      };
+    }
+
     const sizeOf = (mode: string | undefined, object: string | undefined) =>
       change.binary && object !== undefined && mode !== SYMLINK_MODE && mode !== GITLINK_MODE
         ? required(sizes, object)
@@ -123,7 +153,7 @@ export async function readCommitManifest(
       binary: change.binary,
       ...(oldMode !== undefined ? { oldMode } : {}),
       ...(newMode !== undefined ? { newMode } : {}),
-      object: objectOf(change.status === 'D' ? oldMode : newMode),
+      object: held,
       ...(oldSize !== undefined ? { oldSize } : {}),
       ...(newSize !== undefined ? { newSize } : {}),
       ...(gitlink
@@ -143,7 +173,7 @@ export async function readCommitManifest(
             },
           }
         : {}),
-      kind: isSpecFlowRecord(change.path, directory) ? 'specflow-record' : 'code',
+      kind,
     };
   });
 

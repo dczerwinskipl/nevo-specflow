@@ -27,6 +27,13 @@ import { assertCommitSha, assertPatchesRequest } from './request';
 type Dependencies = Pick<AgentAttemptDependencies, 'workflow' | 'journal'>;
 
 /**
+ * Which repository paths are hidden from the reader of a commit's changes, for the checkout root
+ * the commit is read in (the Runtime's file exclusions: its sensitive file rules and the root's
+ * `.nevoignore`). A hidden file is listed without its details and its patch is never read.
+ */
+export type HiddenCommitPaths = (root: string) => Promise<(path: string) => boolean>;
+
+/**
  * The repository root of the Specification and its folder when its attempts ran
  * (`specs/active/<slug>`: an archived Specification has moved since), once `sha` is proven an
  * attempt commit of it. `SPEC_SOURCE_UNAVAILABLE` with Git off or its checkout unavailable,
@@ -105,13 +112,15 @@ async function readingRepository<T>(read: () => Promise<T>): Promise<T> {
  * The manifest of the agent attempt commit `sha` of the Specification `specId` (`CommitChanges`).
  * Errors: `DOCUMENT_OPERATION_INVALID` (not a full commit id), `SPEC_NOT_FOUND`,
  * `SPEC_SOURCE_UNAVAILABLE` (`git-version-unsupported` below Git 2.41), `COMMIT_NOT_FOUND` (not an
- * attempt commit of it, or the object is gone).
+ * attempt commit of it, or the object is gone). A file `hidden` names on either path is listed
+ * `hidden`.
  */
 export async function readCommitChanges(
   engine: SpecFlowEngine,
   dependencies: Dependencies,
   specId: string,
   sha: string,
+  hidden: HiddenCommitPaths,
 ): Promise<CommitChanges> {
   assertCommitSha(sha);
   const { root, directory } = await openAttemptCommit(engine, dependencies, specId, sha);
@@ -119,7 +128,7 @@ export async function readCommitChanges(
   return readingRepository(async () => {
     await assertCommitReadSupported(root);
 
-    return readCommitManifest(root, sha, directory);
+    return readCommitManifest(root, sha, directory, await hidden(root));
   });
 }
 
@@ -127,7 +136,8 @@ export async function readCommitChanges(
  * The patches of a batch of files of the agent attempt commit `sha` of the Specification `specId`
  * (`CommitPatches`). The errors of {@link readCommitChanges}; `DOCUMENT_OPERATION_INVALID` also for
  * a request outside its rules (1 to 15 unique files, `full` with exactly one, the manifest's
- * `readKey`), and `COMMIT_READ_STALE` when the repository's read key has changed since.
+ * `readKey`), and `COMMIT_READ_STALE` when the repository's read key has changed since. A hidden
+ * file is answered `missing`, as an unknown one is.
  */
 export async function readCommitPatches(
   engine: SpecFlowEngine,
@@ -135,6 +145,7 @@ export async function readCommitPatches(
   specId: string,
   sha: string,
   request: CommitPatchesRequest,
+  hidden: HiddenCommitPaths,
 ): Promise<CommitPatches> {
   assertCommitSha(sha);
   assertPatchesRequest(request);
@@ -143,6 +154,6 @@ export async function readCommitPatches(
   return readingRepository(async () => {
     await assertCommitReadSupported(root);
 
-    return readCommitFilePatches(root, sha, request);
+    return readCommitFilePatches(root, sha, request, await hidden(root));
   });
 }

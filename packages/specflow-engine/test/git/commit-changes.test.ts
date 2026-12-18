@@ -26,6 +26,8 @@ if (!supported) {
 }
 
 const DIRECTORY = 'specs/active/demo';
+/** No path hidden: the reads' own behaviour. */
+const none = () => false;
 let root = '';
 let first = '';
 let second = '';
@@ -79,7 +81,7 @@ afterAll(async () => {
 
 describe.skipIf(!supported)('readCommitManifest', () => {
   it('lists every change of a commit against its first parent', async () => {
-    const manifest = await readCommitManifest(root, second, DIRECTORY);
+    const manifest = await readCommitManifest(root, second, DIRECTORY, none);
 
     expect(manifest).toMatchObject({ sha: second, parent: first });
     expect(manifest.repository).toMatch(/^[0-9a-f]{32}$/u);
@@ -118,11 +120,11 @@ describe.skipIf(!supported)('readCommitManifest', () => {
   });
 
   it('compares a root commit with the empty tree, and refuses an unknown commit', async () => {
-    const manifest = await readCommitManifest(root, first, DIRECTORY);
+    const manifest = await readCommitManifest(root, first, DIRECTORY, none);
     expect(manifest.parent).toBeNull();
     expect(manifest.files.every((file) => file.status === 'A')).toBe(true);
 
-    await expect(readCommitManifest(root, 'f'.repeat(40), DIRECTORY)).rejects.toMatchObject({
+    await expect(readCommitManifest(root, 'f'.repeat(40), DIRECTORY, none)).rejects.toMatchObject({
       code: 'COMMIT_NOT_FOUND',
     });
   });
@@ -131,17 +133,22 @@ describe.skipIf(!supported)('readCommitManifest', () => {
 describe.skipIf(!supported)('readCommitFilePatches', () => {
   it('reads a batch: a rename, a type change, a missing file and a large file in full', async () => {
     const readKey = await readSettingsKey(root);
-    const batch = await readCommitFilePatches(root, second, {
-      readKey,
-      files: [
-        { path: 'mod.txt' },
-        { path: 'żółw new.txt', previousPath: 'old name.txt' },
-        { path: 'żółw new.txt' },
-        { path: 'big.txt' },
-        { path: 'tc' },
-        { path: 'unchanged-or-absent.txt' },
-      ],
-    });
+    const batch = await readCommitFilePatches(
+      root,
+      second,
+      {
+        readKey,
+        files: [
+          { path: 'mod.txt' },
+          { path: 'żółw new.txt', previousPath: 'old name.txt' },
+          { path: 'żółw new.txt' },
+          { path: 'big.txt' },
+          { path: 'tc' },
+          { path: 'unchanged-or-absent.txt' },
+        ],
+      },
+      none,
+    );
 
     expect(batch.files[0]).toMatchObject({ path: 'mod.txt', state: 'patch' });
     expect(batch.files[0]!.state === 'patch' && batch.files[0]!.patch).toContain('-b\n+B\n');
@@ -160,15 +167,20 @@ describe.skipIf(!supported)('readCommitFilePatches', () => {
     expect(typeChange).toContain('new file mode 120000');
     expect(batch.files[5]).toEqual({ path: 'unchanged-or-absent.txt', state: 'missing' });
 
-    const full = await readCommitFilePatches(root, second, {
-      readKey,
-      files: [{ path: 'big.txt' }],
-      full: true,
-    });
+    const full = await readCommitFilePatches(
+      root,
+      second,
+      {
+        readKey,
+        files: [{ path: 'big.txt' }],
+        full: true,
+      },
+      none,
+    );
     expect(full.files[0]).toMatchObject({ path: 'big.txt', state: 'patch' });
 
     await expect(
-      readCommitFilePatches(root, 'f'.repeat(40), { readKey, files: [{ path: 'mod.txt' }] }),
+      readCommitFilePatches(root, 'f'.repeat(40), { readKey, files: [{ path: 'mod.txt' }] }, none),
     ).rejects.toMatchObject({ code: 'COMMIT_NOT_FOUND' });
   });
 
@@ -187,16 +199,148 @@ describe.skipIf(!supported)('readCommitFilePatches', () => {
     const before = git(['commit-tree', tree('one\n', 'same\n'), '-m', 'before']);
     const after = git(['commit-tree', tree('two\n', 'same\n'), '-p', before, '-m', 'after']);
 
-    const manifest = await readCommitManifest(root, after, DIRECTORY);
+    const manifest = await readCommitManifest(root, after, DIRECTORY, none);
     expect(manifest.files.map((file) => file.path)).toEqual(['a\\b.txt']);
-    const batch = await readCommitFilePatches(root, after, {
-      readKey: await readSettingsKey(root),
-      files: [{ path: 'a\\b.txt' }, { path: 'a/b.txt' }],
-    });
+    const batch = await readCommitFilePatches(
+      root,
+      after,
+      {
+        readKey: await readSettingsKey(root),
+        files: [{ path: 'a\\b.txt' }, { path: 'a/b.txt' }],
+      },
+      none,
+    );
     expect(batch.files[0]).toMatchObject({ path: 'a\\b.txt', state: 'patch' });
     expect(batch.files[0]!.state === 'patch' && batch.files[0]!.patch).toContain('+two');
     expect(batch.files[1]).toEqual({ path: 'a/b.txt', state: 'missing' });
     // A dozen Git processes: about 5 s on Windows, like the reads below.
+  }, 60_000);
+});
+
+describe.skipIf(!supported)('hidden files', () => {
+  // The paths the Runtime's exclusions would name; which rules name them is the Runtime's test.
+  const HIDDEN = new Set(['.env', '.env.local', 'old.pem', 'id_rsa']);
+  const isHidden = (path: string) => HIDDEN.has(path);
+
+  it('lists a file hidden on either path without its details and never answers its patch', async () => {
+    // Built from objects: `.env` → `src/b.ts` and `src/a.ts` → `.env.local` (renames, same
+    // content), `old.pem` deleted, `id_rsa` added, `keep.txt` modified.
+    const blob = (content: string) => git(['hash-object', '-w', '--stdin'], content);
+    const tree = (files: Record<string, string>, src: Record<string, string>) => {
+      const folder = git(
+        ['mktree'],
+        Object.entries(src)
+          .map(([name, content]) => `100644 blob ${blob(content)}\t${name}\n`)
+          .join(''),
+      );
+
+      return git(
+        ['mktree'],
+        Object.entries(files)
+          .map(([name, content]) => `100644 blob ${blob(content)}\t${name}\n`)
+          .join('') + `040000 tree ${folder}\tsrc\n`,
+      );
+    };
+
+    const before = git([
+      'commit-tree',
+      tree({ '.env': 'TOKEN=one\n', 'old.pem': 'KEY\n', 'keep.txt': 'one\n' }, { 'a.ts': 'A=1\n' }),
+      '-m',
+      'before',
+    ]);
+    const after = git([
+      'commit-tree',
+      tree(
+        { '.env.local': 'A=1\n', id_rsa: 'PRIVATE\n', 'keep.txt': 'two\n' },
+        { 'b.ts': 'TOKEN=one\n' },
+      ),
+      '-p',
+      before,
+      '-m',
+      'after',
+    ]);
+
+    const manifest = await readCommitManifest(root, after, DIRECTORY, isHidden);
+    expect(manifest.files).toEqual([
+      {
+        path: '.env.local',
+        previousPath: 'src/a.ts',
+        status: 'R',
+        additions: 0,
+        deletions: 0,
+        binary: false,
+        object: 'file',
+        kind: 'code',
+        hidden: true,
+      },
+      {
+        path: 'id_rsa',
+        status: 'A',
+        additions: 0,
+        deletions: 0,
+        binary: false,
+        object: 'file',
+        kind: 'code',
+        hidden: true,
+      },
+      expect.objectContaining({ path: 'keep.txt', status: 'M', additions: 1, deletions: 1 }),
+      {
+        path: 'old.pem',
+        status: 'D',
+        additions: 0,
+        deletions: 0,
+        binary: false,
+        object: 'file',
+        kind: 'code',
+        hidden: true,
+      },
+      {
+        path: 'src/b.ts',
+        previousPath: '.env',
+        status: 'R',
+        additions: 0,
+        deletions: 0,
+        binary: false,
+        object: 'file',
+        kind: 'code',
+        hidden: true,
+      },
+    ]);
+    expect(manifest.files[2]).not.toHaveProperty('hidden');
+    expect(manifest.totals).toEqual({ files: 5, additions: 1, deletions: 1 });
+
+    // Every path of a hidden file, named with or without its pair, reads as an unknown file does.
+    const readKey = await readSettingsKey(root);
+    const named = [
+      { path: '.env.local', previousPath: 'src/a.ts' },
+      { path: '.env.local' },
+      { path: 'src/a.ts' },
+      { path: 'src/b.ts', previousPath: '.env' },
+      { path: '.env' },
+      { path: 'old.pem' },
+      { path: 'id_rsa' },
+      { path: 'absent.txt' },
+    ];
+    const batch = await readCommitFilePatches(root, after, { readKey, files: named }, isHidden);
+    expect(batch.files).toEqual(named.map(({ path }) => ({ path, state: 'missing' })));
+
+    const alone = await readCommitFilePatches(
+      root,
+      after,
+      { readKey, files: [{ path: 'src/b.ts' }, { path: 'keep.txt' }] },
+      isHidden,
+    );
+    expect(alone.files[0]).toEqual({ path: 'src/b.ts', state: 'missing' });
+    expect(alone.files[1]).toMatchObject({ path: 'keep.txt', state: 'patch' });
+    expect(alone.files[1]!.state === 'patch' && alone.files[1]!.patch).toContain('-one\n+two\n');
+
+    const full = await readCommitFilePatches(
+      root,
+      after,
+      { readKey, files: [{ path: '.env' }], full: true },
+      isHidden,
+    );
+    expect(full.files).toEqual([{ path: '.env', state: 'missing' }]);
   }, 60_000);
 });
 
@@ -221,7 +365,7 @@ describe.skipIf(!supported)('attributes and local settings', () => {
       // Attributes the commit itself declares apply to it.
       await write('mod.txt', 'a\nB\nC\n');
       git(['commit', '-q', '-m', 'third', '--', '.gitattributes', 'mod.txt']);
-      const third = await readCommitManifest(root, git(['rev-parse', 'HEAD']), DIRECTORY);
+      const third = await readCommitManifest(root, git(['rev-parse', 'HEAD']), DIRECTORY, none);
       expect(third.files.find((file) => file.path === 'mod.txt')).toMatchObject({ binary: true });
     } finally {
       git(['config', '--unset', 'core.attributesFile']);
@@ -260,11 +404,16 @@ describe.skipIf(!supported)('attributes and local settings', () => {
 
 /** The manifest of `sha` and the patch of `mod.txt` read with the manifest's key. */
 async function read(sha: string) {
-  const manifest = await readCommitManifest(root, sha, DIRECTORY);
-  const patches = await readCommitFilePatches(root, sha, {
-    readKey: manifest.readKey,
-    files: [{ path: 'mod.txt' }],
-  });
+  const manifest = await readCommitManifest(root, sha, DIRECTORY, none);
+  const patches = await readCommitFilePatches(
+    root,
+    sha,
+    {
+      readKey: manifest.readKey,
+      files: [{ path: 'mod.txt' }],
+    },
+    none,
+  );
 
   return { manifest, patches };
 }
@@ -275,6 +424,6 @@ function modOf(manifest: Awaited<ReturnType<typeof readCommitManifest>>) {
 
 async function expectStale(readKey: string): Promise<void> {
   await expect(
-    readCommitFilePatches(root, second, { readKey, files: [{ path: 'mod.txt' }] }),
+    readCommitFilePatches(root, second, { readKey, files: [{ path: 'mod.txt' }] }, none),
   ).rejects.toMatchObject({ code: 'COMMIT_READ_STALE' });
 }

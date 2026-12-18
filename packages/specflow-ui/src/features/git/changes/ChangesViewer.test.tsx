@@ -164,6 +164,25 @@ describe('the Changes viewer', () => {
     ).toBe('false');
   });
 
+  it('shows a hidden file as one line and never reads its patch', async () => {
+    const hidden = fakeChangedFile('src/b.ts', {
+      status: 'R',
+      previousPath: '.env',
+      additions: 0,
+      deletions: 0,
+      hidden: true,
+    });
+    const api = createFakeCommitChangesApi({
+      commits: { [FAKE_SHA]: fakeManifest([fakeChangedFile('src/a.ts'), hidden]) },
+    });
+    renderViewer(api);
+
+    await waitFor(() => expect(api.calls.length).toBeGreaterThan(0));
+    const card = document.querySelector<HTMLElement>('[data-changes-card="src/b.ts"]')!;
+    expect(within(card).getByText('Hidden file.')).toBeTruthy();
+    expect(api.calls.flatMap((call) => call.paths)).toEqual(['src/a.ts']);
+  });
+
   it('expands only the first card above 50 files', async () => {
     const api = createFakeCommitChangesApi({
       commits: { [FAKE_SHA]: fakeManifest(manyFiles(51)) },

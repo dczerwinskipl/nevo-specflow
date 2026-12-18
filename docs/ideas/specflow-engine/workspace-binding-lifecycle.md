@@ -71,6 +71,15 @@ cleanup must account for active instances, source reservations, writer claims an
 preserve per-instance history, and reject stale results when declared input consistency is
 violated. See [multi-instance execution](multi-instance-execution.md).
 
+## Optional worktree setup command (from #254)
+
+A project may declare a setup command for a new Specification worktree, with journal, failure and
+retry semantics. It stays optional, with no technology-specific default command. The agent remains
+responsible for preparing its environment, following the repository's instructions
+(`.nevo/agent-instructions.md`, "Working in a new Specification worktree"); the command is a
+declared aid, not a replacement. Not planned until dogfood shows agents failing to prepare
+worktrees despite those instructions.
+
 ## Verification
 
 - Relocation keeps identity; a stale binding generation cannot overwrite a concurrent move.

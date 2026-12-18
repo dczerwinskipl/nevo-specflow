@@ -38,6 +38,7 @@ export interface AntigravityPermissionContext {
   nativeTools: readonly string[];
   workspace: string;
   writable: boolean;
+  unrestricted?: boolean;
   commandsAllowed?: boolean;
   discoveryEnabled?: boolean;
 }
@@ -239,7 +240,7 @@ export async function prepareAntigravityPermission(
   if (file && (!file.writable || context.writable)) {
     validateAntigravityFileArguments(name, args);
     target = args[file.path];
-    if (['list_dir', 'find_by_name', 'grep_search'].includes(name)) {
+    if (!context.unrestricted && ['list_dir', 'find_by_name', 'grep_search'].includes(name)) {
       throw new Error('Recursive native inspection requires an approved command.');
     }
 
@@ -270,13 +271,14 @@ export async function prepareAntigravityPermission(
       typeof args.CommandLine !== 'string' ||
       (args.Cwd !== undefined && typeof args.Cwd !== 'string') ||
       (args.Cwd === undefined &&
+        !context.unrestricted &&
         body.cwd !== undefined &&
         (typeof body.cwd !== 'string' ||
           !isAbsolute(body.cwd) ||
           relative(resolve(body.cwd), resolve(context.workspace)) !== '')) ||
       !args.CommandLine.trim() ||
       Buffer.byteLength(args.CommandLine) > 7000 ||
-      (args.BypassSandbox !== undefined && args.BypassSandbox !== false) ||
+      (!context.unrestricted && args.BypassSandbox !== undefined && args.BypassSandbox !== false) ||
       (args.IsDaemon !== undefined && args.IsDaemon !== false) ||
       typeof args.toolSummary !== 'string' ||
       (args.toolAction !== undefined && typeof args.toolAction !== 'string') ||
@@ -296,33 +298,54 @@ export async function prepareAntigravityPermission(
     const commandCwd = typeof args.Cwd === 'string' ? args.Cwd : context.workspace;
     target = commandCwd;
     directory = true;
-    const cwd = relative(context.workspace, commandCwd).split(sep).join('/') || '.';
-    interaction = {
-      kind: 'permission',
-      prompt:
-        'Allow this command once with your account permissions? It may modify files outside the workspace.',
-      actionSummary: `Directory: ${cwd}\nCommand:\n${args.CommandLine}`,
-      action: {
-        operation: 'command',
-        command: args.CommandLine,
-        cwd,
-        authority: 'host-execution',
-        approval: 'once',
-      },
-    };
-    validateDriverFact({ kind: 'interaction', key: 'validation', interaction });
+    if (!context.unrestricted) {
+      const cwd = relative(context.workspace, commandCwd).split(sep).join('/') || '.';
+      interaction = {
+        kind: 'permission',
+        prompt:
+          'Allow this command once with your account permissions? It may modify files outside the workspace.',
+        actionSummary: `Directory: ${cwd}\nCommand:\n${args.CommandLine}`,
+        action: {
+          operation: 'command',
+          command: args.CommandLine,
+          cwd,
+          authority: 'host-execution',
+          approval: 'once',
+        },
+      };
+      validateDriverFact({ kind: 'interaction', key: 'validation', interaction });
+    }
   } else {
     throw new Error('Native tool is unavailable through this execution adapter.');
   }
 
-  const revalidate = () => physicalInRoot(context.workspace, target, directory, writable);
+  const revalidate = async () => {
+    if (context.unrestricted) {
+      if (typeof target !== 'string' || !isAbsolute(target) || target.includes('\0')) {
+        throw new Error('Native tool requires an absolute path.');
+      }
+
+      if (directory && !(await lstat(resolve(target))).isDirectory()) {
+        throw new Error('Native command directory unavailable.');
+      }
+
+      return;
+    }
+
+    return physicalInRoot(context.workspace, target, directory, writable);
+  };
+
   await revalidate();
+
+  const workspaceRoot = await realpath(context.workspace).catch(() => resolve(context.workspace));
+  const inWorkspace =
+    typeof target === 'string' && isAbsolute(target) && inside(workspaceRoot, resolve(target));
 
   return {
     step,
     decision: { decision: 'allow' },
     ...(interaction ? { interaction } : {}),
-    ...(file && typeof target === 'string'
+    ...(file && typeof target === 'string' && (!context.unrestricted || inWorkspace)
       ? { fileAccess: { path: target, create: name === 'write_to_file' || name === 'write_file' } }
       : {}),
     revalidate,

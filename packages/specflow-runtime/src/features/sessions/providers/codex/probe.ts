@@ -134,7 +134,7 @@ export async function probeCodex(
           options.signal,
         );
         verifyCodexThread(response, options.workspace, undefined, selection, true);
-        modes.push(mode.nativeMode);
+        modes.push(mode.modeId);
       } catch {
         /* A failed mode does not certify it or silently substitute another. */
       }

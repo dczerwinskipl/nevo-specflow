@@ -37,7 +37,11 @@ import {
   cn,
   type WorkspaceHeaderAction,
 } from '@nevo/ui';
-import type { ConversationEntry, ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
+import {
+  isWritingSessionMode,
+  type ConversationEntry,
+  type ProviderDescriptor,
+} from '@nevo/specflow-contracts/sessions';
 import { createSessionFeed, type SessionFeed } from './feed';
 import { ReadableText, type ReadableTextHandle } from './MessageText';
 import { AnswerMessageActions, RequestMessageActions } from './conversation/MessageActions';
@@ -563,9 +567,9 @@ function ManagedSessionConversation({
   const selectedWorkMode = workModeId
     ? provider?.providerModes?.find((item) => item.modeId === workModeId)?.mode
     : undefined;
-  const nextTurnWrites =
-    (state.workModeOverride?.mode ?? selectedWorkMode ?? snapshot?.session.mode) ===
-    'workspace-write';
+  const effectiveNextMode =
+    state.workModeOverride?.mode ?? selectedWorkMode ?? snapshot?.session.mode;
+  const nextTurnWrites = effectiveNextMode !== undefined && isWritingSessionMode(effectiveNextMode);
   const watchCheckoutLock =
     !!snapshot && nextTurnWrites && !snapshot.activeTurn && !agentAttempt && !archived && !viewOnly;
   useEffect(() => {
@@ -1196,6 +1200,11 @@ function ManagedSessionConversation({
                           <label htmlFor="managed-message" className="sr-only">
                             {t('managedSession.message')}
                           </label>
+                          {effectiveNextMode === 'unrestricted' && (
+                            <InlineNote tone="attention" className="mb-2">
+                              {t('managedSession.intent.unrestrictedWarning')}
+                            </InlineNote>
+                          )}
                           <MessageComposer
                             // `shadow-lg`: the subtle elevation of this docked bar over the conversation.
                             //

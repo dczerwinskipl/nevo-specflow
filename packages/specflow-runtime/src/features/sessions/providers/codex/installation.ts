@@ -11,6 +11,7 @@ import {
   type ProviderEnvironment,
 } from '../process';
 import { prepareCodexCredentials, absentCodexPath, regularCodexFile } from './credentials';
+import { codexMode } from './modes';
 import { rpcObject } from './rpc';
 
 export const disabledCodexFeatures = [
@@ -34,7 +35,7 @@ export function codexArguments(
   preflight = false,
   selection?: Invocation['selection'],
 ): string[] {
-  const writing = selection?.mode === 'workspace-write';
+  const mode = codexMode(selection ?? { providerId: 'codex', mode: 'read-only' });
 
   return [
     'app-server',
@@ -46,17 +47,21 @@ export function codexArguments(
     ...[
       'cli_auth_credentials_store="file"',
       'model_provider="openai"',
-      'sandbox_mode="' + (writing ? 'workspace-write' : 'read-only') + '"',
-      'approval_policy="' + (writing ? 'on-request' : 'never') + '"',
+      'sandbox_mode="' + mode.sandbox + '"',
+      'approval_policy="' + mode.approval + '"',
       'approvals_reviewer="user"',
       'mcp_servers={}',
       'skills.bundled.enabled=false',
       'web_search="disabled"',
-      'windows.sandbox="unelevated"',
-      'sandbox_workspace_write.writable_roots=[]',
-      'sandbox_workspace_write.network_access=false',
-      'sandbox_workspace_write.exclude_tmpdir_env_var=true',
-      'sandbox_workspace_write.exclude_slash_tmp=true',
+      ...(mode.mode === 'unrestricted'
+        ? []
+        : [
+            'windows.sandbox="unelevated"',
+            'sandbox_workspace_write.writable_roots=[]',
+            'sandbox_workspace_write.network_access=false',
+            'sandbox_workspace_write.exclude_tmpdir_env_var=true',
+            'sandbox_workspace_write.exclude_slash_tmp=true',
+          ]),
       // Override the whole table: CLI dotted-key parsing does not preserve dots
       // inside quoted Windows paths (for example .codex/worktrees or .nevo).
       'projects={' + JSON.stringify(workspace) + '={trust_level="untrusted"}}',

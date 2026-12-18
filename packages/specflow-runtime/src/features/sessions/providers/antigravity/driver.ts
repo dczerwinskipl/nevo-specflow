@@ -96,7 +96,7 @@ export function createAntigravityDriver(
     title: ProviderTitles.antigravity,
     readiness: 'unknown',
     models: [],
-    modes: ['workspace-write'],
+    modes: ['workspace-write', 'unrestricted'],
     capabilities: {
       questions: true,
       permissions: true,
@@ -167,6 +167,7 @@ export function createAntigravityDriver(
     init: AntigravityInit,
     workspace: string = options.workspace,
     questions = false,
+    expectedPermissionMode: 'proceed-in-sandbox' | 'always-proceed' = 'proceed-in-sandbox',
   ) {
     const normalize = (path: string) => resolve(path).toLowerCase();
     // Require the APIs used by this adapter, rather than a tested binary/hash.
@@ -179,7 +180,7 @@ export function createAntigravityDriver(
 
     if (
       normalize(init.cwd) !== normalize(workspace) ||
-      init.permissionMode !== 'proceed-in-sandbox' ||
+      init.permissionMode !== expectedPermissionMode ||
       !requiredTools.every((tool) => init.tools.includes(tool))
     ) {
       throw new AntigravityProtocolError();
@@ -595,7 +596,14 @@ export function createAntigravityDriver(
             await revalidate(operationSignal);
           },
           async beforeInput(init, operationSignal) {
-            validateInit(init, workspace, true);
+            validateInit(
+              init,
+              workspace,
+              true,
+              invocation.selection.mode === 'unrestricted'
+                ? 'always-proceed'
+                : 'proceed-in-sandbox',
+            );
             await revalidate(operationSignal);
             nativeSessionId = init.conversationId;
             nativeTools = Object.freeze([...init.tools]);
@@ -685,8 +693,12 @@ export function createAntigravityDriver(
                         nativeTools,
                         workspace,
                         writable: true,
+                        ...(invocation.selection.mode === 'unrestricted'
+                          ? { unrestricted: true }
+                          : {}),
                         // Every command requires an explicit, one-shot host grant unless allowed
-                        // by the invocation's verified product CLI allowlist (D20).
+                        // by the invocation's verified product CLI allowlist (D20) or running in
+                        // the explicit unrestricted profile.
                         // File tools use Runtime-held path identities instead.
                         commandsAllowed: true,
                         discoveryEnabled: true,
@@ -713,6 +725,7 @@ export function createAntigravityDriver(
                 permissionRule: bridge.permissionRule,
                 discoveryPermissionRules: bridge.discoveryPermissionRules,
                 hooks,
+                unrestricted: invocation.selection.mode === 'unrestricted',
               });
               const mergedEnvironment = withRuntimeEntries(
                 {

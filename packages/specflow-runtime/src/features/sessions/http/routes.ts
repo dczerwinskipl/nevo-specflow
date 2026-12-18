@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest, RawServerBase } from 'fastify';
 import { Type } from 'typebox';
 import {
+  isWritingSessionMode,
   SessionCapabilities,
   CreateSessionSchema,
   StartTurnSchema,
@@ -158,7 +159,7 @@ export function registerSessionRoutes<RawServer extends RawServerBase>(
       const mode = continuation
         ? (snapshot.activeTurn?.mode ?? snapshot.session.mode)
         : ((request.body as StartTurn).mode ?? snapshot.session.mode);
-      if (mode === 'workspace-write') {
+      if (isWritingSessionMode(mode)) {
         // Store-derived identity; execute-write never takes the home Specification's scope.
         authorizeSessionWrite(request, identity);
       }
@@ -178,7 +179,8 @@ export function registerSessionRoutes<RawServer extends RawServerBase>(
         capability: SessionCapabilities.capabilities.Create,
         scope: { projectId: options.projectId! },
       });
-      if ((request.body as CreateSession | undefined)?.mode === 'workspace-write') {
+      const createMode = (request.body as CreateSession | undefined)?.mode;
+      if (createMode && isWritingSessionMode(createMode)) {
         authorizeSessionWrite(request, { projectId: options.projectId! });
       }
 

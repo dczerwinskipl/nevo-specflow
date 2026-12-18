@@ -1,5 +1,5 @@
 import { isAbsolute, resolve } from 'node:path';
-import type { ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
+import { isWritingSessionMode, type ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
 import { SessionError } from '../../errors';
 import { ProviderTitles } from '../titles';
 import { ProviderTimeouts, type SessionDriver, type Invocation } from '../driver';
@@ -195,9 +195,13 @@ export function createCodexDriver(
           requireAuthentication(installation.authenticationFingerprint);
           const modes = codexModes.map((mode) => {
             const compatible = compatibilityForExecution(compatibility, mode.mode);
-            const supported = result.modes.includes(mode.nativeMode);
+            const supported = result.modes.includes(mode.modeId);
             const enforcement =
-              mode.mode === 'workspace-write' ? result.boundary.write : result.boundary.readOnly;
+              mode.mode === 'unrestricted'
+                ? true
+                : mode.mode === 'workspace-write'
+                  ? result.boundary.write
+                  : result.boundary.readOnly;
             const admission = admitProvider(compatible, {
               configured: true,
               authenticated: true,
@@ -209,7 +213,7 @@ export function createCodexDriver(
             let reason: string | undefined;
             if (!supported) {
               reason = 'The installed Codex does not expose this native mode.';
-            } else if (mode.mode === 'workspace-write' && !options.managedWrites) {
+            } else if (isWritingSessionMode(mode.mode) && !options.managedWrites) {
               reason = 'Managed workspace execution is unavailable.';
             } else if (!enforcement) {
               reason = 'Native Codex execution restrictions could not be verified.';
@@ -230,7 +234,9 @@ export function createCodexDriver(
             models: result.models,
             providerModes: modes,
             defaultModeId: options.managedWrites ? 'default' : 'plan',
-            modes: options.managedWrites ? ['read-only', 'workspace-write'] : ['read-only'],
+            modes: options.managedWrites
+              ? ['read-only', 'workspace-write', 'unrestricted']
+              : ['read-only'],
             readiness: modes.some((mode) => mode.readiness === 'ready') ? 'ready' : 'unavailable',
             compatibility: {
               classification: compatibility.classification,
@@ -443,11 +449,14 @@ export function createCodexDriver(
     },
     start(invocation, emit, signal) {
       const context = invocation.executionContext;
+      const expectedContextKind = isWritingSessionMode(invocation.selection.mode)
+        ? 'workspace-write'
+        : 'read-only';
       if (
         (context.kind !== 'read-only' && context.kind !== 'workspace-write') ||
         !isAbsolute(context.workspace) ||
         context.workspace.includes('\0') ||
-        context.kind !== invocation.selection.mode ||
+        context.kind !== expectedContextKind ||
         (context.kind === 'workspace-write' &&
           (!options.managedWrites ||
             context.admission.operationId !== invocation.invocationId ||

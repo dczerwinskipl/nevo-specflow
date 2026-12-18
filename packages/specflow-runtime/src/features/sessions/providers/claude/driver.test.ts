@@ -303,5 +303,41 @@ describe('Claude native launch contract', () => {
       };
       expect(claudeModels(unreported, 'auto')).toHaveLength(2);
     });
+
+    it('maps unrestricted mode to bypassPermissions without --restricted while preserving restricted modes', () => {
+      const unrestrictedArgs = claudeArguments({
+        providerId: 'claude',
+        mode: 'unrestricted',
+      });
+      expect(unrestrictedArgs).toContain('--permission-mode');
+      expect(unrestrictedArgs).toContain('bypassPermissions');
+      expect(unrestrictedArgs).toContain('--safe-mode');
+      expect(unrestrictedArgs).not.toContain('--restricted');
+
+      const restrictedArgs = claudeArguments({
+        providerId: 'claude',
+        mode: 'workspace-write',
+        providerModeId: 'acceptEdits',
+      });
+      expect(restrictedArgs).toContain('--restricted');
+      expect(restrictedArgs).toContain('acceptEdits');
+
+      expect(() =>
+        verifyClaudeInit(
+          {
+            type: 'system',
+            subtype: 'init',
+            cwd: workspace,
+            claude_code_version: '2.1.337',
+            permissionMode: 'bypassPermissions',
+            tools: ['Read', 'Glob', 'Grep', 'AskUserQuestion', 'Edit', 'Write', 'Bash'],
+            mcp_servers: [],
+          },
+          workspace,
+          '2.1.337',
+          { providerId: 'claude', mode: 'unrestricted' },
+        ),
+      ).not.toThrow();
+    });
   });
 });

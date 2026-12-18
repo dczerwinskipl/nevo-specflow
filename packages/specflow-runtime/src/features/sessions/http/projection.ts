@@ -1,5 +1,6 @@
 import type { FastifyRequest } from 'fastify';
 import {
+  isWritingSessionMode,
   type SessionInfo,
   type SessionSnapshot,
   type SessionChange,
@@ -116,7 +117,7 @@ export function effective(
   const admitted =
     permissions.manage &&
     !s.session.archivedAt &&
-    (s.session.mode !== 'workspace-write' || permissions['execute-write']);
+    (!isWritingSessionMode(s.session.mode) || permissions['execute-write']);
   /** The provider can run a new Turn of this Session now. */
   const runnable = available && s.session.readiness === 'ready';
   s.session.capabilities.start = admitted && runnable && !s.activeTurn;

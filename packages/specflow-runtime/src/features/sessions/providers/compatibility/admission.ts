@@ -27,7 +27,8 @@ export function admitProvider(
     !prerequisites.protocolVerified ||
     !(
       prerequisites.executionMode === 'read-only' ||
-      (prerequisites.executionMode === 'workspace-write' &&
+      ((prerequisites.executionMode === 'workspace-write' ||
+        prerequisites.executionMode === 'unrestricted') &&
         prerequisites.managedEffectsAvailable === true)
     )
   ) {

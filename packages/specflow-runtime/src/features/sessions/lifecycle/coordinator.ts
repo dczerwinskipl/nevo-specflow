@@ -12,7 +12,7 @@ import type {
   TurnOutcome,
   WorkSummary,
 } from '@nevo/specflow-contracts/sessions';
-import { SessionLimits, utf8Bytes } from '@nevo/specflow-contracts/sessions';
+import { isWritingSessionMode, SessionLimits, utf8Bytes } from '@nevo/specflow-contracts/sessions';
 import { SessionError } from '../errors';
 import { failureDetails, type SessionLog } from './log';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -168,7 +168,7 @@ export function createSessionCoordinator(
 
   async function validate(driver: SessionDriver, selection: Invocation['selection']) {
     if (
-      selection.mode === 'workspace-write' &&
+      isWritingSessionMode(selection.mode) &&
       (!effects ||
         executionContext.kind !== 'read-only' ||
         !executionContext.workspaceIdentity ||
@@ -748,7 +748,7 @@ export function createSessionCoordinator(
       const driver = driverFor(selection.providerId);
       await validate(driver, selection);
       let effectiveSelection: Invocation['selection'] = selection;
-      let writing = effectiveSelection.mode === 'workspace-write';
+      let writing = isWritingSessionMode(effectiveSelection.mode);
       if (options.agentAttempt && !writing) {
         throw new SessionError('SESSION_INPUT_INVALID', 'An agent attempt Turn writes.');
       }

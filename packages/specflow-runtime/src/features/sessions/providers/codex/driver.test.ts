@@ -215,6 +215,24 @@ it('keeps native execution restrictions and dotted Windows paths as literal argu
   expect(args).not.toContain('danger-full-access');
 });
 
+it('maps unrestricted mode to danger-full-access and approval never without mutating workspace-write', () => {
+  const workspace = 'C:\\repo.with.dots\\.nevo\\workspace';
+  const unrestrictedArgs = codexArguments(workspace, false, {
+    providerId: 'codex',
+    mode: 'unrestricted',
+  });
+  expect(unrestrictedArgs).toContain('sandbox_mode="danger-full-access"');
+  expect(unrestrictedArgs).toContain('approval_policy="never"');
+  expect(unrestrictedArgs).not.toContain('windows.sandbox="unelevated"');
+
+  const writeArgs = codexArguments(workspace, false, {
+    providerId: 'codex',
+    mode: 'workspace-write',
+  });
+  expect(writeArgs).toContain('sandbox_mode="workspace-write"');
+  expect(writeArgs).toContain('approval_policy="on-request"');
+});
+
 it('reads automatic account limits with the checked installation, without inspecting it', async () => {
   const f = fixture();
   const telemetry = f.driver.telemetry!;

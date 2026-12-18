@@ -150,8 +150,13 @@ export function verifyCodexThread(
     resolve(response.cwd) !== resolve(workspace) ||
     response.approvalPolicy !== mode.approval ||
     response.approvalsReviewer !== 'user' ||
-    sandbox.type !== (mode.mode === 'workspace-write' ? 'workspaceWrite' : 'readOnly') ||
-    sandbox.networkAccess !== false ||
+    sandbox.type !==
+      (mode.mode === 'unrestricted'
+        ? 'dangerFullAccess'
+        : mode.mode === 'workspace-write'
+          ? 'workspaceWrite'
+          : 'readOnly') ||
+    (mode.mode !== 'unrestricted' && sandbox.networkAccess !== false) ||
     thread.ephemeral !== ephemeral ||
     (thread.turns !== undefined && (!Array.isArray(thread.turns) || thread.turns.length !== 0))
   ) {

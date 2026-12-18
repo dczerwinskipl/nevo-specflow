@@ -11,6 +11,14 @@ export const codexModes = [
     approval: 'on-request',
   },
   {
+    modeId: 'unrestricted',
+    nativeMode: 'default',
+    title: 'Unrestricted (local host)',
+    mode: 'unrestricted',
+    sandbox: 'danger-full-access',
+    approval: 'never',
+  },
+  {
     modeId: 'plan',
     nativeMode: 'plan',
     title: 'Plan',
@@ -22,7 +30,12 @@ export const codexModes = [
 export type CodexMode = (typeof codexModes)[number];
 export function codexMode(selection: Invocation['selection']): CodexMode {
   const id =
-    selection.providerModeId ?? (selection.mode === 'workspace-write' ? 'default' : 'plan');
+    selection.providerModeId ??
+    (selection.mode === 'unrestricted'
+      ? 'unrestricted'
+      : selection.mode === 'workspace-write'
+        ? 'default'
+        : 'plan');
   const mode = codexModes.find((mode) => mode.modeId === id);
   if (mode?.mode !== selection.mode) {
     throw new SessionError(
@@ -35,6 +48,10 @@ export function codexMode(selection: Invocation['selection']): CodexMode {
 }
 
 export function codexSandbox(workspace: string, mode: CodexMode) {
+  if (mode.mode === 'unrestricted') {
+    return { type: 'dangerFullAccess' as const };
+  }
+
   return mode.mode === 'workspace-write'
     ? {
         type: 'workspaceWrite' as const,

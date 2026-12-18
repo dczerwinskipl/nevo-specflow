@@ -450,7 +450,7 @@ it('settles a lost Turn and its claim as interrupted on native-stop evidence, ne
 
 describe('per-turn read-only conversation while checkout write lock is active', () => {
   async function lockedSetup(options: {
-    modes: readonly ('read-only' | 'workspace-write')[];
+    modes: readonly ('read-only' | 'workspace-write' | 'unrestricted')[];
     locked: () => boolean;
   }) {
     root = await mkdtemp(join(tmpdir(), 'nevo-session-readonly-fallback-'));

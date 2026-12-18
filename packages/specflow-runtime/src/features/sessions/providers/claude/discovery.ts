@@ -42,7 +42,7 @@ export function claudeArguments(
     '--output-format',
     'stream-json',
     '--safe-mode',
-    '--restricted',
+    ...(mode.mode === 'unrestricted' ? [] : ['--restricted']),
     '--tools',
     toolsForClaudeMode(mode).join(','),
     '--permission-mode',

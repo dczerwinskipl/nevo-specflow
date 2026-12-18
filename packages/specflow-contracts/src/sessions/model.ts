@@ -37,7 +37,15 @@ const text = (maxLength: number) => Type.String({ maxLength });
 export const SessionModeSchema = Type.Union([
   Type.Literal('read-only'),
   Type.Literal('workspace-write'),
+  Type.Literal('unrestricted'),
 ]);
+export type SessionMode = Static<typeof SessionModeSchema>;
+
+/** Whether a Session execution mode can modify files or run host commands. */
+export function isWritingSessionMode(mode: SessionMode): boolean {
+  return mode === 'workspace-write' || mode === 'unrestricted';
+}
+
 export const TurnStateSchema = Type.Union([
   Type.Literal('active'),
   Type.Literal('waiting'),

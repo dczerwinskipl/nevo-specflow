@@ -97,27 +97,33 @@ function stepOfResult(result: RecentResult): string {
 }
 
 /**
- * A continuation's label from its newest result, only when that result handed the work to the step
- * that is ready now (`stepId`); otherwise (an owner's return since, or no result) it reads "Ready
- * for the next step".
+ * A continuation's label: Runtime's `changesRequested` is authoritative for whether changes were
+ * requested; `recentResults` only supplies optional supporting details (`result` for View feedback
+ * and the target step title) when the newest result matches the ready step.
  */
 function labelOf(
   taskId: string,
   stepId: string,
   recent: readonly RecentResult[],
-  changesRequestedFromList?: boolean,
+  changesRequested?: boolean,
 ): NextLabel {
   const newest = newestResultOf(taskId, recent);
-  if (!newest || handedTo(newest) !== stepId) {
-    return changesRequestedFromList ? { kind: 'changes-requested' } : { kind: 'next-step' };
+  const matchingNewest = newest && handedTo(newest) === stepId ? newest : undefined;
+  if (changesRequested) {
+    return matchingNewest
+      ? { kind: 'changes-requested', result: matchingNewest }
+      : { kind: 'changes-requested' };
   }
 
-  if (requestsChanges(newest)) {
-    return { kind: 'changes-requested', result: newest };
+  if (!matchingNewest) {
+    return { kind: 'next-step' };
   }
 
-  return newest.target.kind === 'step'
-    ? { kind: 'continuation', step: newest.target.step.title || newest.target.step.id }
+  return matchingNewest.target.kind === 'step'
+    ? {
+        kind: 'continuation',
+        step: matchingNewest.target.step.title || matchingNewest.target.step.id,
+      }
     : { kind: 'next-step' };
 }
 

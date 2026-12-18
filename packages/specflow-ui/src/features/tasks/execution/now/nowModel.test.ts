@@ -114,7 +114,11 @@ describe('nextWorkOf', () => {
 
   it('names a continuation by its newest result: its step, changes requested, or neither', () => {
     const next = nextWorkOf(
-      list([row('a', ready('review')), row('b', ready('implement')), row('c', ready('x'))]),
+      list([
+        row('a', ready('review')),
+        { ...row('b', ready('implement')), changesRequested: true } as never,
+        row('c', ready('x')),
+      ]),
       [
         result('a'),
         result('b', {
@@ -169,7 +173,11 @@ describe('nextWorkOf', () => {
       confirmation: { state: 'rejected', at: '2026-12-01T11:00:00.000Z', actor: { actorId: 'o' } },
     });
 
-    expect(nextWorkOf(list([row('a', ready('implement'))]), [rejected]).rows[0]?.label).toEqual({
+    expect(
+      nextWorkOf(list([{ ...row('a', ready('implement')), changesRequested: true } as never]), [
+        rejected,
+      ]).rows[0]?.label,
+    ).toEqual({
       kind: 'changes-requested',
       result: rejected,
     });

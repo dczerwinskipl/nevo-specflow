@@ -359,13 +359,12 @@ export function createAgentExecutionFeature(
     capabilities,
     settleAgentAttempt,
     agentTurns,
-    stepAttempts: async (specId, sessionId) =>
-      sessionStepAttempts(
-        await openWorkflow(engine, workflowOptions()),
-        (await openAttempts()).journal,
-        specId,
-        sessionId,
-      ),
+    // One workflow open: the attempt operations carry the workflow their journal is read with.
+    stepAttempts: async (specId, sessionId) => {
+      const attempts = await openAttempts();
+
+      return sessionStepAttempts(attempts.workflow, attempts.journal, specId, sessionId);
+    },
     agentAvailability: (subject, projection, authz) =>
       agentStepExecution.decorate(subject, projection, authz),
     agentStepExecution,

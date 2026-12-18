@@ -150,3 +150,31 @@ it.skipIf(!supported)(
   },
   600_000,
 );
+
+it.skipIf(!supported)(
+  'refuses an annotated tag or a tree of the branch exactly as an unknown sha',
+  async () => {
+    const spec = await newSpecification('Not a commit');
+    // `merge-base --is-ancestor` peels an annotated tag of a reachable commit and accepts it.
+    git(root, ...identity, 'tag', '-a', '-m', 'Release', 'release', 'HEAD');
+    const tagSha = git(root, 'rev-parse', 'release');
+    const treeSha = git(root, 'rev-parse', 'HEAD^{tree}');
+    expect(tagSha).not.toBe(git(root, 'rev-parse', 'HEAD'));
+
+    const dependencies = await openAgentAttempts(engine);
+    const refusalOf = (sha: string) =>
+      readCommitChanges(engine, dependencies, spec.specId, sha, hidden, 'branch').then(
+        () => undefined,
+        (error: { code?: string; message?: string; details?: unknown }) => ({
+          code: error.code,
+          message: error.message,
+          details: error.details,
+        }),
+      );
+    const unknown = await refusalOf('f'.repeat(40));
+    expect(unknown?.code).toBe('COMMIT_NOT_FOUND');
+    expect(await refusalOf(tagSha)).toEqual(unknown);
+    expect(await refusalOf(treeSha)).toEqual(unknown);
+  },
+  600_000,
+);

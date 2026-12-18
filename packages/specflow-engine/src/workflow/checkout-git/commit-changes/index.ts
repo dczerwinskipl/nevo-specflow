@@ -18,7 +18,7 @@ import { resolveSpecificationForRead } from '../../../specs/discovery';
 import { SPECIFICATION_ROOT } from '../../../specs/repository';
 import { readProjectGitPolicy } from '../../../version-control/worktrees/config';
 import type { AgentAttemptDependencies } from '../../agent/dependencies';
-import { gitFailureCause, isReachableFromHead } from './git';
+import { commitNotFound, gitFailureCause, isReachableFromHead } from './git';
 import { readCommitManifest } from './manifest';
 import { readCommitFilePatches } from './patches';
 import { isAttemptCommitOf } from './provenance';
@@ -78,10 +78,7 @@ async function openReadableCommit(
       (await readingRepository(() => isReachableFromHead(found.workspaceRoot, sha)))) ||
     (await isAttemptCommitOf(dependencies, specId, sha));
   if (!readable) {
-    throw new DocumentError(
-      'COMMIT_NOT_FOUND',
-      'The commit is not readable through this Specification.',
-    );
+    throw commitNotFound();
   }
 
   return {

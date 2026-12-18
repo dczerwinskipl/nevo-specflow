@@ -134,14 +134,28 @@ export async function isReachableFromHead(root: string, sha: string): Promise<bo
   return result.exitCode === 0;
 }
 
-/** The commit `sha` and its first parent (`null`: a root commit); `COMMIT_NOT_FOUND` without it. */
+/**
+ * The one refusal of a commit that cannot be read, whatever the reason (unknown, not readable under
+ * the reader's access, gone, or an object that is not a commit), so a reader cannot tell them apart.
+ */
+export function commitNotFound(): DocumentError {
+  return new DocumentError(
+    'COMMIT_NOT_FOUND',
+    'The commit is not readable through this Specification.',
+  );
+}
+
+/**
+ * The commit `sha` and its first parent (`null`: a root commit); {@link commitNotFound} without it,
+ * an object that is not a commit included (`merge-base --is-ancestor` accepts an annotated tag).
+ */
 export async function readCommitParent(root: string, sha: string): Promise<string | null> {
   const found = parseCommitObject(
     await readGit(root, ['cat-file', '--batch'], { stdin: `${sha}\n` }),
     sha,
   );
   if (found.state === 'missing') {
-    throw new DocumentError('COMMIT_NOT_FOUND', 'The commit is not in the repository.');
+    throw commitNotFound();
   }
 
   return found.parent;

@@ -2,7 +2,8 @@
 
 This profile shows where one `workflow.store.read(specId)` spends its time, and how the reads from
 #333 that are built on it (projections, a Session's `stepAttempts`, opening the workflow) add to
-that. It is a measurement only: production code is unchanged.
+that. The profile came first, with production code unchanged; the two changes it led to and the
+measurements before and after them are in [Changes](#changes-436-333).
 
 ## Method
 
@@ -27,8 +28,9 @@ Shapes:
 
 Each read is measured in three ways:
 
-- **production**: `openWorkflow(engine).store.read`, called outside any request scope. This is how
-  `isAttemptCommitOf` calls it ([`provenance.ts:17`](../../../packages/specflow-engine/src/workflow/checkout-git/commit-changes/provenance.ts)).
+- **outside a request** (named **production** in the tables of `e274eea31` and `f0ad745f3`):
+  `openWorkflow(engine).store.read`, called outside any request scope. This is how
+  `isAttemptCommitOf` called it before the [changes](#changes-436-333).
 - **read request**: the same call inside `runReadRequest`. Discovery then verifies from disk
   only, the way the history, Session and projection reads already do.
 - **store only**: `createFilesystemWorkflowStore` with the Specification directory given, so
@@ -51,16 +53,21 @@ does the following without touching production code:
 For A60 the test also runs:
 
 - a sampled CPU profile (`node:inspector`, 100 µs) for each way;
-- the cold-process read: 3 fresh `node` processes on the built `dist`, 6 reads each, production
-  way only, because the bundle does not export `runReadRequest` or the filesystem store.
+- the cold-process read: 3 fresh `node` processes on the built `dist`, 6 reads each, outside a
+  request only, because the bundle does not export `runReadRequest` or the filesystem store.
 
 For the A shapes, the test also runs the #333 reads (median of 10), as the Runtime makes them:
 
 - `inspectActionsForRead(await openWorkflow(engine), subject)` for the Specification and the
   Task `t000` (the workflow feature's port);
-- a Session's `stepAttempts`: `openWorkflow`, then `openAgentAttempts` for the journal store,
-  then `readAgentSessionAttempts` with the limit of 50
-  ([`feature.ts:362`](../../../packages/specflow-runtime/src/features/agent-execution/feature.ts)).
+- a Session's `stepAttempts`: `openAgentAttempts`, then `readAgentSessionAttempts` over its
+  workflow and journal store with the limit of 50
+  ([`feature.ts`](../../../packages/specflow-runtime/src/features/agent-execution/feature.ts)).
+  Before the [changes](#changes-436-333) the Runtime opened the workflow a second time with
+  `openWorkflow`, and the test did the same;
+- the Changes viewer's provenance check: `isAttemptCommitOf` with opened attempt operations, for
+  a commit no attempt made, so it looks up the journal of every attempt (the synthetic attempts
+  have none).
 
 ```sh
 cd packages/specflow-engine
@@ -310,7 +317,7 @@ Building the snapshot, the sha256 revisions and `validateExecutionState` are neg
 2 ms at 120 Tasks). Within one `store.read` there is no nested `store.read`, and no record file is
 read twice. The repeated work is the folder checks and the registry and marker reads.
 
-## Proposal (ordered by value)
+## Proposal (ordered by value, written before the changes)
 
 None of these is a cache unless it says so.
 
@@ -366,6 +373,102 @@ None of these is a cache unless it says so.
 
 1 and 2 fix the Changes viewer case and the fixed cost of #333. 3–5 lower how much #333 grows per
 Task.
+
+## Changes (#436, #333)
+
+The owner took items 1 and 2 of the proposal, as the removal of unnecessary operations, and
+deferred the rest ([Deferred](#deferred)).
+
+- **The provenance check is a read request.** `isAttemptCommitOf` runs its snapshot read inside
+  `runReadRequest`, so its Specification lookup verifies the checkout from disk and starts no Git
+  process, like the history, Session and projection reads. `openAttemptCommit` had already resolved
+  the same Specification with `resolveSpecificationForRead` (from disk) in the same request, and
+  the Git reads of the commit run in the checkout that lookup returned, so the Git-backed second
+  lookup decided nothing the first had not. The checkout Git state (`readCheckoutGitState`, the
+  same pattern: a disk lookup, then a snapshot read outside a request) is a read request too.
+- **The Session read opens the workflow once.** The Runtime's `stepAttempts` reads with the
+  workflow and journal store of one `openAgentAttempts`, instead of `openWorkflow` plus a second
+  open inside `openAgentAttempts`.
+
+Measured with the same test before (`6b08f393f`, the benchmark with the provenance scenario on the
+code before the changes) and after (`9b82c9dfb`), series A, median of 10 ms per read. The
+Session scenario follows the Runtime's wiring of each commit (two workflow opens before, one after). Linux is
+`tools/dev/linux-test.sh --image node:24-trixie` (Node 24.24.0) on the Windows host above. Both
+hosts were shared with other runs (the Windows and Linux runs overlapped, and other agent sessions
+used the machine), so the timings vary by up to 2× between runs; the Git process and fs call
+counts do not vary and are the evidence. The projections were not changed: their rows show the
+noise.
+
+Linux:
+
+| Tasks | Read                     | Median before → after | Git processes | fs calls      | `loadDefinitions` calls |
+| ----: | ------------------------ | --------------------: | ------------: | ------------- | ----------------------: |
+|    10 | Provenance check         |           43.1 → 36.1 |         4 → 0 | 240 → 232     |                   0 → 0 |
+|    30 | Provenance check         |           80.7 → 62.7 |         4 → 0 | 560 → 552     |                   0 → 0 |
+|    60 | Provenance check         |         173.9 → 119.1 |         4 → 0 | 1 040 → 1 032 |                   0 → 0 |
+|   120 | Provenance check         |         353.6 → 255.4 |         4 → 0 | 2 000 → 1 992 |                   0 → 0 |
+|    10 | Session `stepAttempts`   |          126.4 → 74.2 |         0 → 0 | 1 218 → 725   |                   2 → 1 |
+|    60 | Session `stepAttempts`   |         258.6 → 164.2 |         0 → 0 | 1 998 → 1 505 |                   2 → 1 |
+|   120 | Session `stepAttempts`   |         364.0 → 287.8 |         0 → 0 | 2 838 → 2 345 |                   2 → 1 |
+|    10 | Specification projection |         105.0 → 107.8 |         0 → 0 | 871 → 871     |                   1 → 1 |
+|    60 | Specification projection |         371.0 → 193.4 |         0 → 0 | 1 571 → 1 571 |                   1 → 1 |
+|   120 | Specification projection |         369.1 → 316.2 |         0 → 0 | 2 411 → 2 411 |                   1 → 1 |
+|    10 | Task projection          |          105.3 → 96.0 |         0 → 0 | 844 → 844     |                   1 → 1 |
+|    60 | Task projection          |         267.9 → 194.7 |         0 → 0 | 1 544 → 1 544 |                   1 → 1 |
+|   120 | Task projection          |         372.3 → 302.5 |         0 → 0 | 2 384 → 2 384 |                   1 → 1 |
+
+Windows (the same counts as Linux in every row):
+
+| Tasks | Read                     | Median before → after |
+| ----: | ------------------------ | --------------------: |
+|    10 | Provenance check         |       1 670.3 → 194.5 |
+|    30 | Provenance check         |        1 533.6 → 81.2 |
+|    60 | Provenance check         |       1 607.1 → 194.4 |
+|   120 | Provenance check         |       1 821.4 → 706.5 |
+|    10 | Session `stepAttempts`   |         265.9 → 381.3 |
+|    60 | Session `stepAttempts`   |         532.6 → 443.9 |
+|   120 | Session `stepAttempts`   |         988.8 → 933.7 |
+|    10 | Specification projection |         338.2 → 146.3 |
+|    60 | Specification projection |         287.7 → 307.0 |
+|   120 | Specification projection |         427.8 → 956.0 |
+|    10 | Task projection          |         149.7 → 331.2 |
+|    60 | Task projection          |         828.1 → 595.0 |
+|   120 | Task projection          |         650.9 → 901.9 |
+
+The Windows "after" run was the noisier one: its store-only read at 120 Tasks, which no change
+touches, took 1 008 ms against 371 ms before. On Windows each removed Git process saves about
+0.3–0.5 s, and each removed `loadDefinitions` 80–300 ms.
+
+The provenance benchmark of #434 (`SPECFLOW_COMMIT_CHANGES_BENCH=1`, 60 settled attempts, Linux,
+median of 10) before → after: newest commit, provenance 218.5 → 168.4 ms and a patches batch of 15
+files 347.8 → 230.6 ms; oldest commit 139.9 → 119.3 ms and 219.9 → 166.5 ms. Its "snapshot" part
+calls `store.read` directly, outside a request, so it is not a measurement of the change.
+
+### Deferred
+
+- Folder checks once per read (proposal item 3): not needed at current scale.
+- A runs-only read for the provenance check and the Session read (item 4): not needed at current
+  scale.
+- Compiled typebox schemas (item 5): not needed at current scale.
+- Bounded-concurrency reads in the store's `load` (item 6): not needed at current scale.
+- Another YAML parser or format (item 7): not needed at current scale.
+- Caches of the definitions catalogue, the store snapshot or the discovery listing (item 8): not
+  needed at current scale.
+
+### Remaining linear cost
+
+After the changes, every read of #333 costs one `loadDefinitions` (493 fs calls, about 50 ms on
+Linux) plus one `store.read`, which grows linearly:
+
+- about 1.8 ms and 14 fs calls per Task on Linux (9 for its manifest, 5 for its run record, plus
+  two YAML parses and two schema checks);
+- about 0.3 ms per agent attempt, through the larger run records (YAML and schema time; the fs
+  calls do not grow).
+
+The scaling tables in [Results](#scaling-linux-median-ms) hold for the store read itself; the
+Session read now has the same fixed cost as the projections. The provenance check also looks up
+each attempt's journal (one fs lookup per attempt here, 56–83 ms for 60 real journals in the #434
+benchmark).
 
 ## Not measured
 

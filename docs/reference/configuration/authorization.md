@@ -105,8 +105,9 @@ Session capabilities at `{projectId, sessionId}` for a standalone Session and
 
 `repository.view` (read the project's repository content and history) is checked at
 `{projectId}` only: a `{projectId: P}` or global `developer` or `admin` assignment opens the changes
-of every commit of a Specification's branch, while a Specification- or Session-scoped assignment
-keeps the attempt-only rule, its agent attempt commits
+of every commit of a Specification's branch and its comparison with the integration branch (View
+branch changes, View incoming changes), while a Specification- or Session-scoped assignment keeps
+the attempt-only rule, its agent attempt commits, and compares nothing
 ([ADR 0039](../../architecture/decisions/0039-branch-commits-readable-with-repository-view.md)).
 
 Two Session capabilities gate provider authority rather than Session access:

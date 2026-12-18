@@ -2520,12 +2520,10 @@
       "titleLabel": "Tytuł",
       "titleRequired": "Wpisz tytuł.",
       "typeRequired": "Wybierz typ zadania.",
-      "summaryLabel": "Podsumowanie",
-      "summaryDescription": "Jedno lub dwa zdania na listę zadań. Szczegóły wpisz w Zakresie zadania.",
       "dependsOnLegend": "Zależy od (opcjonalnie)",
       "create": "Utwórz szkic",
       "scopeLabel": "Zakres zadania (opcjonalnie)",
-      "scopeDescription": "Markdown, zapisany jako dokument zadania (task.md). Zostaw puste, aby zacząć od tytułu i podsumowania; zakres możesz napisać później."
+      "scopeDescription": "Markdown, zapisany jako dokument zadania (task.md). Zostaw puste, aby zacząć od tytułu; zakres możesz napisać później."
     },
     "page": {
       "draft": "Szkic",

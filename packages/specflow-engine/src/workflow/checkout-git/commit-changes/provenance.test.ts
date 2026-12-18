@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { isReadRequest } from '../../../project/request-verification-memo';
 import type { AgentAttemptJournal } from '../../agent/journal/model';
 import { isAttemptCommitOf } from './provenance';
 import { assertCommitSha, assertPatchesRequest } from './request';
@@ -67,6 +68,25 @@ describe('isAttemptCommitOf', () => {
       false,
     );
     await expect(isAttemptCommitOf(dependencies(journals), SPEC, SHA)).resolves.toBe(false);
+  });
+
+  it('reads the snapshot as a read request, so its Specification lookup starts no Git process', async () => {
+    let inReadRequest: boolean | undefined;
+    const read = {
+      workflow: {
+        store: {
+          read: () => {
+            inReadRequest = isReadRequest();
+
+            return Promise.resolve({ specification: undefined, runs: [] });
+          },
+        },
+      },
+      journal: { read: () => Promise.resolve(undefined) },
+    } as unknown as Parameters<typeof isAttemptCommitOf>[0];
+
+    await expect(isAttemptCommitOf(read, SPEC, SHA)).resolves.toBe(false);
+    expect(inReadRequest).toBe(true);
   });
 });
 

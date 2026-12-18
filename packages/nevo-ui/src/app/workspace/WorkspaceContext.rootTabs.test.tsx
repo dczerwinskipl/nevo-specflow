@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { StrictMode, useRef, type ReactNode } from 'react';
+import { StrictMode, useContext, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -8,7 +8,7 @@ import { AppShell } from '../shell/AppShell';
 import { AppWorkspace } from './AppWorkspace';
 import { defineSecondaryStack } from './SecondaryStack';
 import {
-  SCROLL_MEMORY_PANEL_ATTRIBUTE,
+  scrollMemoryPanelAttributes,
   SecondaryScrollMemoryContext,
   createSecondaryScrollMemory,
   secondaryScrollKey,
@@ -262,7 +262,7 @@ describe('root tabs: scroll memory', () => {
     const registry = useSecondaryScrollRegistry(ref, memoryKey);
 
     return (
-      <div ref={ref} {...{ [SCROLL_MEMORY_PANEL_ATTRIBUTE]: '' }}>
+      <div ref={ref} {...scrollMemoryPanelAttributes(registry)}>
         <ScrollMemoryRegistryContext.Provider value={registry}>
           {children}
         </ScrollMemoryRegistryContext.Provider>
@@ -577,6 +577,64 @@ describe('root tabs: scroll memory', () => {
     scrollTo('dialog', 90);
     expect(screen.getByTestId('dialog').hasAttribute('data-scroll-memory')).toBe(false);
     expect(recalled(memory, 'dialog')).toBeUndefined();
+  });
+
+  it("a container in another panel never registers in this panel's registry", () => {
+    const memory = createSecondaryScrollMemory();
+    const a = secondaryScrollKey('a', 1);
+    const b = secondaryScrollKey('b', 1);
+    const panels = (portal: ReactNode) => (
+      <SecondaryScrollMemoryContext.Provider value={memory}>
+        <Panel memoryKey={a}>{portal}</Panel>
+        <Panel memoryKey={b}>
+          <div data-testid="b-slot" />
+        </Panel>
+      </SecondaryScrollMemoryContext.Provider>
+    );
+    const { rerender } = render(panels(null));
+    // Rendered from panel A's tree, laid out inside panel B.
+    rerender(panels(createPortal(<Scroller id="list" />, screen.getByTestId('b-slot'))));
+
+    scrollTo('list', 70);
+    expect(screen.getByTestId('list').hasAttribute('data-scroll-memory')).toBe(false);
+    expect(memory.recall(a, 'list')).toBeUndefined();
+    expect(memory.recall(b, 'list')).toBeUndefined();
+  });
+
+  it('in nested panels a container belongs to the nearest one only', () => {
+    const memory = createSecondaryScrollMemory();
+    const outer = secondaryScrollKey('outer', 1);
+    const inner = secondaryScrollKey('inner', 1);
+    // The outer registry handed past the inner panel's provider.
+    function OuterRegistryInside({ children }: { children: ReactNode }) {
+      const outerRegistry = useContext(ScrollMemoryRegistryContext);
+
+      return (
+        <Panel memoryKey={inner}>
+          <Scroller id="own" />
+          <ScrollMemoryRegistryContext.Provider value={outerRegistry}>
+            {children}
+          </ScrollMemoryRegistryContext.Provider>
+        </Panel>
+      );
+    }
+
+    render(
+      <SecondaryScrollMemoryContext.Provider value={memory}>
+        <Panel memoryKey={outer}>
+          <OuterRegistryInside>
+            <Scroller id="stray" />
+          </OuterRegistryInside>
+        </Panel>
+      </SecondaryScrollMemoryContext.Provider>,
+    );
+
+    scrollTo('own', 40);
+    scrollTo('stray', 60);
+    expect(memory.recall(inner, 'own')).toBe(40);
+    expect(screen.getByTestId('stray').hasAttribute('data-scroll-memory')).toBe(false);
+    expect(memory.recall(outer, 'stray')).toBeUndefined();
+    expect(memory.recall(inner, 'stray')).toBeUndefined();
   });
 
   it('is inert without a provider', () => {

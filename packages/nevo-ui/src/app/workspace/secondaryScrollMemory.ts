@@ -72,8 +72,14 @@ export function createSecondaryScrollMemory(): SecondaryScrollMemory {
 
 export const SecondaryScrollMemoryContext = createContext<SecondaryScrollMemory | null>(null);
 
-/** Marks the tab panel element; a registered container must lie inside it (not in a portal). */
+/**
+ * Marks the tab panel element with its registry's `panelId` (`scrollMemoryPanelAttributes`). A
+ * container registers only when the nearest marked panel around it is the registry's own: not in a
+ * portal, not in another panel nested inside or around it.
+ */
 export const SCROLL_MEMORY_PANEL_ATTRIBUTE = 'data-scroll-memory-panel';
+
+let panelCount = 0;
 
 /**
  * Safety net only: how long a restore keeps waiting for a ready container's content to grow tall
@@ -93,6 +99,12 @@ interface Entry {
 }
 
 export interface SecondaryScrollRegistry extends ScrollMemoryRegistry {
+  /**
+   * The identity of the panel this registry belongs to, the value of its panel element's
+   * `SCROLL_MEMORY_PANEL_ATTRIBUTE`. An attribute value, not a ref: a screen registers in its own
+   * layout effect, before React attaches the ref of the panel around it.
+   */
+  readonly panelId: string;
   /** A user gesture in the panel: every waiting restore stops, and none starts later. */
   cancelRestores: () => void;
 }
@@ -117,6 +129,8 @@ export function createSecondaryScrollRegistry(
   // view never jumps into the next. A restore interrupted while it waits is undecided again.
   const settled = new Set<string>();
   let cancelled = false;
+  panelCount += 1;
+  const panelId = String(panelCount);
 
   const restoreInto = (entry: Entry, top: number) => {
     const { element } = entry;
@@ -177,8 +191,11 @@ export function createSecondaryScrollRegistry(
   };
 
   return {
+    panelId,
     register: (element, id, { ready, restore }) => {
-      if (!element.closest(`[${SCROLL_MEMORY_PANEL_ATTRIBUTE}]`)) {
+      // Only a container of this registry's own panel: the nearest marked panel around it.
+      const panel = element.closest(`[${SCROLL_MEMORY_PANEL_ATTRIBUTE}]`);
+      if (panel?.getAttribute(SCROLL_MEMORY_PANEL_ATTRIBUTE) !== panelId) {
         return null;
       }
 
@@ -253,7 +270,7 @@ export function createSecondaryScrollRegistry(
  * The registry of the Secondary tab panel shown under `key`, or `null` (no memory provider, no
  * key: inert). A user gesture in `panelRef` stops every waiting restore, so it never fights the
  * user. The caller provides it through `ScrollMemoryRegistryContext` and marks the panel element
- * with `SCROLL_MEMORY_PANEL_ATTRIBUTE`.
+ * with `scrollMemoryPanelAttributes(registry)`.
  */
 export function useSecondaryScrollRegistry(
   panelRef: RefObject<HTMLElement | null>,
@@ -285,4 +302,11 @@ export function useSecondaryScrollRegistry(
   }, [panelRef, registry]);
 
   return registry;
+}
+
+/** The attribute that makes an element `registry`'s panel; none without a registry. */
+export function scrollMemoryPanelAttributes(
+  registry: SecondaryScrollRegistry | null,
+): Record<string, string> {
+  return registry ? { [SCROLL_MEMORY_PANEL_ATTRIBUTE]: registry.panelId } : {};
 }

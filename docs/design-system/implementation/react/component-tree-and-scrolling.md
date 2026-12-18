@@ -199,6 +199,10 @@ remembered and opens at the top.
 - **Ids** are chosen by the screen and stay stable across remounts; the panel key (tab id and stack
   entry) already separates tabs and entries. A duplicate id in one panel warns in development and
   the last registration wins.
+- **Own panel only.** The panel element carries its registry's identity
+  (`scrollMemoryPanelAttributes(registry)`). A container registers only when the nearest marked panel
+  around it is that registry's own panel. A container in a portal, or one laid out in another panel
+  nested inside or around it, is not registered and gets no attribute.
 - **Screens that restore their own position** (a reading position, an editor anchor, an entry-based
   history position) opt the container out, so it is never restored twice. A screen that restores it
   only on some mounts (a list brought to a focused entry, a file opened at a line) registers with

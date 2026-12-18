@@ -4,7 +4,7 @@ import { useRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { defineSecondaryStack } from './SecondaryStack';
-import { SCROLL_MEMORY_PANEL_ATTRIBUTE, useSecondaryScrollRegistry } from './secondaryScrollMemory';
+import { scrollMemoryPanelAttributes, useSecondaryScrollRegistry } from './secondaryScrollMemory';
 import {
   ScrollMemoryRegistryContext,
   useWorkspaceScrollMemory,
@@ -64,7 +64,7 @@ function ScrollPanel() {
   const registry = useSecondaryScrollRegistry(ref, 'context-panel');
 
   return (
-    <div ref={ref} {...{ [SCROLL_MEMORY_PANEL_ATTRIBUTE]: '' }}>
+    <div ref={ref} {...scrollMemoryPanelAttributes(registry)}>
       <ScrollMemoryRegistryContext.Provider value={registry}>
         <Scroller />
       </ScrollMemoryRegistryContext.Provider>

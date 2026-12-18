@@ -54,7 +54,7 @@ import { SecondaryDetailHeaderHostContext } from './secondaryDetailHeaderHost';
 import { WorkspaceHeaderIdentityOverrideProvider } from './workspaceHeaderIdentityOverride';
 import { SecondaryBreadcrumbRow } from './SecondaryBreadcrumbRow';
 import {
-  SCROLL_MEMORY_PANEL_ATTRIBUTE,
+  scrollMemoryPanelAttributes,
   secondaryScrollKey,
   useSecondaryScrollRegistry,
 } from './secondaryScrollMemory';
@@ -902,7 +902,7 @@ function RuntimeSurfaceRegion({
                 id={tabPanelId}
                 ref={panelRef}
                 role={tabPanelId ? 'tabpanel' : undefined}
-                {...(scrollRegistry ? { [SCROLL_MEMORY_PANEL_ATTRIBUTE]: '' } : {})}
+                {...scrollMemoryPanelAttributes(scrollRegistry)}
               >
                 <ScrollMemoryRegistryContext.Provider value={scrollRegistry}>
                   {contentNavigation}

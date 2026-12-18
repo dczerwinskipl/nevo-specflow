@@ -434,16 +434,20 @@ describe('Tasks page', () => {
     expect(container.querySelector('[data-progress-representation="distribution"]')).not.toBeNull();
   });
 
-  it('renders activeWorks states consistently in TaskRow (working, stopped, outcome-unknown)', () => {
+  it.each([
+    ['working', 'Agent working'],
+    ['stopped', 'Agent stopped'],
+    ['outcome-unknown', 'The agent’s outcome is unknown'],
+  ] as const)('renders activeWorks state %s in TaskRow', (workState, expectedLabel) => {
     const view = taskListViewOf(controlCenterTaskList('waiting'));
-    const workStateOf = (taskId: string) => (taskId === 'T-02' ? 'outcome-unknown' : undefined);
+    const workStateOf = (taskId: string) => (taskId === 'T-02' ? workState : undefined);
     const { container } = renderPage({
       state: { status: 'ready', view },
       workStateOf,
     });
 
     const t02 = row(container, 'T-02');
-    expect(t02?.textContent).toContain('The agent’s outcome is unknown');
+    expect(t02?.textContent).toContain(expectedLabel);
     expect(t02?.querySelector('[data-task-work-state]')).not.toBeNull();
   });
 });

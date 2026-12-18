@@ -14,8 +14,9 @@
 //
 // Three ways in, each timed for its first read after the rewrite and as the median / p95 of 20
 // reads after 2 warm-ups:
-// - `production`: `openWorkflow(engine).store.read`, outside any request, as the Changes viewer's
-//   provenance check calls it (Specification discovery verifies with Git);
+// - `outside a request`: `openWorkflow(engine).store.read` outside any request scope, so
+//   Specification discovery verifies with Git (the Changes viewer's provenance check read this way
+//   before #436);
 // - `read request`: the same call inside `runReadRequest` (discovery verifies from disk only);
 // - `store only`: the filesystem store with the Specification directory given, no discovery.
 //
@@ -585,8 +586,9 @@ const SCENARIO_RUNS = 10;
 /**
  * The reads of #333 as the Runtime makes them, each opening its workflow per request: the
  * Specification and a Task projection (`inspectActionsForRead`, the workflow feature's port) and a
- * Session's `stepAttempts` (`sessionStepAttempts`: `openWorkflow`, `openAgentAttempts` for the
- * journals, then `readAgentSessionAttempts` with the Session limit of 50); plus the opens alone.
+ * Session's `stepAttempts` (`sessionStepAttempts`: `openAgentAttempts`, then
+ * `readAgentSessionAttempts` over its workflow and journal store with the Session limit of 50); plus
+ * the opens alone.
  * Also the Changes viewer's provenance check (`isAttemptCommitOf`, as `openAttemptCommit` calls
  * it) for a commit no attempt made, so it looks up every attempt's journal. The synthetic attempts
  * have no journals, so the journal reads find nothing (their cost is in the provenance benchmark).
@@ -611,9 +613,10 @@ async function issue333Scenarios(specId: string, sessionId: string) {
       SCENARIO_RUNS,
     ),
     'Session stepAttempts': await timeReads(async () => {
+      const opened = await openAgentAttempts(engine);
       const attempts = await readAgentSessionAttempts(
-        await open(),
-        (await openAgentAttempts(engine)).journal,
+        opened.workflow,
+        opened.journal,
         specId,
         sessionId,
         50,
@@ -677,7 +680,7 @@ describe.skipIf(!enabled)('workflow.store.read profile (#436)', () => {
       specificationDirectory: () => Promise.resolve(directory),
     });
     const modes = {
-      production: () => workflow.store.read(spec.specId),
+      'outside a request': () => workflow.store.read(spec.specId),
       'read request': () => runReadRequest(() => workflow.store.read(spec.specId)),
       'store only': () => storeOnly.read(spec.specId),
     } as const;
@@ -770,14 +773,14 @@ describe.skipIf(!enabled)('workflow.store.read profile (#436)', () => {
 
       if (shape.name === 'A' && shape.tasks === 60) {
         cpu = {
-          production: await cpuProfile(modes.production, RUNS),
+          'outside a request': await cpuProfile(modes['outside a request'], RUNS),
           'read request': await cpuProfile(modes['read request'], RUNS),
           'store only': await cpuProfile(modes['store only'], RUNS),
         };
-        // Only the production way in: the bundled `dist` exports neither `runReadRequest` nor the
+        // Only the way in outside a request: the bundled `dist` exports neither `runReadRequest` nor the
         // filesystem store.
         const fresh = coldProcess(spec.specId, 3);
-        cold = fresh ? { production: await fresh.run() } : undefined;
+        cold = fresh ? { 'outside a request': await fresh.run() } : undefined;
       }
     }
 

@@ -8,6 +8,8 @@ import {
 interface SpecificationStores {
   /** The user's explicit show/hide choice for the Activity history Secondary, by `specId`. */
   historyPanel: KeyedStore<boolean>;
+  /** The user's explicit show/hide choice for the Repository's commit history Secondary, by `specId`. */
+  commitHistoryPanel: KeyedStore<boolean>;
   /** Whether Overview's Documents list shows every document ("show all"), by `specId`. */
   documentsExpanded: KeyedStore<boolean>;
 }
@@ -16,6 +18,7 @@ const Context = createContext<SpecificationStores | null>(null);
 
 const createStores = (): SpecificationStores => ({
   historyPanel: createKeyedStore<boolean>(),
+  commitHistoryPanel: createKeyedStore<boolean>(),
   documentsExpanded: createKeyedStore<boolean>(),
 });
 
@@ -62,6 +65,13 @@ export function useHistoryPanelChoice(
   specId: string,
 ): [boolean | undefined, (open: boolean) => void] {
   return useEntry((stores) => stores.historyPanel, specId);
+}
+
+/** The user's explicit commit history choice on the Repository screen, as {@link useHistoryPanelChoice}. */
+export function useCommitHistoryPanelChoice(
+  specId: string,
+): [boolean | undefined, (open: boolean) => void] {
+  return useEntry((stores) => stores.commitHistoryPanel, specId);
 }
 
 /**

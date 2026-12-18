@@ -49,7 +49,7 @@ import { ConfirmApplies, NotDeliveredMessages } from './ConfirmationParts';
 import { useResultConfirmation } from './useResultConfirmation';
 import { useHeldSuspension } from './useHeldSuspension';
 import { LastHandoff } from '../progress/LastHandoff';
-import { commitLine } from '../progress/handoffView';
+import { handoffCommitOf, type HandoffCommit } from '../progress/handoffView';
 import { useAgentAttemptCommands } from './useAgentAttemptCommands';
 import { NowExecutor } from '../NowExecutor';
 import { useNow } from '../../../../shared/operations/panel/relativeTime';
@@ -103,7 +103,7 @@ export interface AgentNow {
   /** The proposal replaces the last hand-off while the owner decides. */
   readonly showHandoff: boolean;
   /** What the attempt that handed over committed, said in the Last hand-off row. */
-  readonly handoffCommit?: string;
+  readonly handoffCommit?: HandoffCommit;
   /**
    * The agent's process runs (working, or stopping): the Now's state line leads with the
    * in-progress status mark, as a Task in progress does everywhere.
@@ -263,7 +263,10 @@ export function useAgentAttemptNow(input: {
         : parts;
   // The Last hand-off keeps the commit of the attempt that handed over, also while the next step
   // runs: one line in every state ("Work committed · 4bd0b9e").
-  const handoffCommit = commitLine(t, useFinishedAttemptCommit(input.subject, input.projection));
+  const handoffCommit = handoffCommitOf(
+    t,
+    useFinishedAttemptCommit(input.subject, input.projection),
+  );
   if (now?.showHandoff === false || now?.handoffCommit || !handoffCommit) {
     return now;
   }
@@ -437,7 +440,9 @@ function useAgentAttemptNowParts({
     const { result, failed } = confirmation;
     const text = t('workflowExecution.confirmation.line', { at: finished });
     // A made commit is one line of the result; a running or failed one keeps its own note.
-    const committedLine = commitLine(t, confirmationCommit);
+    const committed = handoffCommitOf(t, confirmationCommit);
+    const committedLine = committed?.line;
+    const committedChanges = committed?.changes;
     const decisions = (
       <>
         {confirmation.confirm}
@@ -486,6 +491,14 @@ function useAgentAttemptNowParts({
                 }
               : {})}
             {...(committedLine ? { commit: committedLine } : {})}
+            {...(committedChanges && links.changes
+              ? {
+                  onViewChanges: {
+                    sha: committedChanges.source.sha,
+                    open: () => links.changes?.(committedChanges),
+                  },
+                }
+              : {})}
             tone="waiting"
           />
           <ConfirmApplies confirmation={position} links={links} />
@@ -695,7 +708,7 @@ function useAgentAttemptNowParts({
 
   if (!view || position.kind !== 'active') {
     // A made commit is a line of the Last hand-off; a failed one keeps its note and Retry commit.
-    const handoffCommit = commitLine(t, attemptCommit);
+    const handoffCommit = handoffCommitOf(t, attemptCommit);
     if (handoffCommit) {
       return { note: null, keepsMenu: true, showHandoff: true, handoffCommit };
     }

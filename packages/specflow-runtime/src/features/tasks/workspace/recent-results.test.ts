@@ -179,4 +179,64 @@ describe('the workspace tasks section', () => {
       }
     },
   );
+
+  describe('with the attempt commits', () => {
+    const SHA = 'c'.repeat(40);
+    const itemsOf = (
+      section: Awaited<ReturnType<ReturnType<typeof createEngineWorkspaceTasks>>>['section'],
+    ) => (section.state === 'available' ? section.data.recentResults.items : []);
+
+    beforeEach(() => {
+      inspections.tasks = 2;
+    });
+
+    it("carries an agent result's commit and asks nothing for a person's", async () => {
+      const commits = vi.fn(() =>
+        Promise.resolve(new Map([['a', { sha: SHA, workInProgress: true as const }]])),
+      );
+
+      const { section } = await createEngineWorkspaceTasks(source, undefined, commits)(SPEC);
+
+      // Only the agent attempt (task-0's) is looked up; the person's results are not.
+      expect(commits).toHaveBeenCalledExactlyOnceWith(SPEC, ['a']);
+      const items = itemsOf(section);
+      expect(Value.Check(RecentResultsSchema, { items, hasMore: false })).toBe(true);
+      expect(items.map((item) => item.commit)).toEqual([
+        undefined,
+        { sha: SHA, workInProgress: true },
+        undefined,
+      ]);
+    });
+
+    it('omits the commit when its read fails, and the section stays available', async () => {
+      const commits = vi.fn(() => Promise.reject(new Error('journal unreadable')));
+
+      const { section } = await createEngineWorkspaceTasks(source, undefined, commits)(SPEC);
+
+      expect(section.state).toBe('available');
+      expect(itemsOf(section).some((item) => item.commit !== undefined)).toBe(false);
+    });
+
+    it('serves a committed result from its cache: one read for two workspace reads', async () => {
+      const commits = vi.fn(() => Promise.resolve(new Map([['a', { sha: SHA }]])));
+      const read = createEngineWorkspaceTasks(source, undefined, commits);
+
+      const first = itemsOf((await read(SPEC)).section);
+      const second = itemsOf((await read(SPEC)).section);
+
+      expect(commits).toHaveBeenCalledOnce();
+      expect(second[1]?.commit).toEqual({ sha: SHA });
+      expect(second).toEqual(first);
+    });
+
+    it('reads an attempt again while it has no commit', async () => {
+      const commits = vi.fn(() => Promise.resolve(new Map()));
+      const read = createEngineWorkspaceTasks(source, undefined, commits);
+
+      await read(SPEC);
+      await read(SPEC);
+
+      expect(commits).toHaveBeenCalledTimes(2);
+    });
+  });
 });

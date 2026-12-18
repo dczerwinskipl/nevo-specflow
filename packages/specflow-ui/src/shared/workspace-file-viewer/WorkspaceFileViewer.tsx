@@ -45,6 +45,7 @@ import {
 } from '../code-view';
 import { DocumentProperties } from '../document-reading/DocumentProperties';
 import { parseFrontmatter } from '../document-reading/frontmatter';
+import { formatFileSize } from '../file-size/formatFileSize';
 
 export type WorkspaceFileViewerState =
   | { readonly status: 'loading' }
@@ -137,22 +138,6 @@ function humanFileType(file: WorkspaceFileContent): string {
   }
 
   return file.kind === 'image' ? 'Image' : file.kind === 'binary' ? 'Binary' : 'Text';
-}
-
-function formatFileSize(bytes: number, locale?: string): string {
-  if (bytes < 1000) {
-    return `${new Intl.NumberFormat(locale).format(bytes)} B`;
-  }
-
-  const [value, unit] =
-    bytes < 1000 * 1000 ? [bytes / 1000, 'kilobyte'] : [bytes / (1000 * 1000), 'megabyte'];
-
-  return new Intl.NumberFormat(locale, {
-    style: 'unit',
-    unit,
-    unitDisplay: 'short',
-    maximumFractionDigits: 1,
-  }).format(value);
 }
 
 function codeLanguageForFile(file: WorkspaceFileContent): CodeLanguage {
@@ -547,7 +532,7 @@ export function WorkspaceFileViewer({
           <Spinner size="md" label={t('common.loading')} />
         </div>
       ) : state.status === 'error' ? (
-        <ScrollArea className="min-h-0 flex-1">
+        <ScrollArea className="min-h-0 flex-1" scrollMemoryId="file">
           <div
             className="max-w-content-narrow p-6"
             data-workspace-file-error={state.code ?? 'error'}
@@ -579,7 +564,7 @@ export function WorkspaceFileViewer({
           </div>
         </ScrollArea>
       ) : file!.tooLarge || file!.kind === 'binary' ? (
-        <ScrollArea className="min-h-0 flex-1">
+        <ScrollArea className="min-h-0 flex-1" scrollMemoryId="file">
           <div className="grid max-w-content-narrow gap-4 p-6">
             <Typography as="p" variant="body-md" className="text-content-secondary">
               {file!.tooLarge
@@ -618,7 +603,7 @@ export function WorkspaceFileViewer({
         </ScrollArea>
       ) : file!.kind === 'image' ? (
         imageError ? (
-          <ScrollArea className="min-h-0 flex-1">
+          <ScrollArea className="min-h-0 flex-1" scrollMemoryId="file">
             <div className="max-w-content-narrow p-6" data-workspace-file-error="IMAGE_LOAD_FAILED">
               <InlineNote tone="attention">
                 <span className="grid gap-1">
@@ -642,7 +627,12 @@ export function WorkspaceFileViewer({
             />
           </div>
         ) : (
-          <ScrollArea direction="both" className="min-h-0 flex-1" contentClassName="p-6">
+          <ScrollArea
+            direction="both"
+            className="min-h-0 flex-1"
+            contentClassName="p-6"
+            scrollMemoryId="file"
+          >
             <img
               src={rawUrl}
               alt={file!.name}
@@ -656,7 +646,7 @@ export function WorkspaceFileViewer({
           </ScrollArea>
         )
       ) : isMarkdown && markdownMode === 'rendered' ? (
-        <ScrollArea className="min-h-0 flex-1">
+        <ScrollArea className="min-h-0 flex-1" scrollMemoryId="file">
           <div className="max-w-content-standard p-6">
             {frontmatter ? (
               <DocumentProperties properties={frontmatter.properties} anchored={false} />
@@ -671,6 +661,9 @@ export function WorkspaceFileViewer({
         </ScrollArea>
       ) : (
         <ScrollArea
+          // Opened at a line, the code reveals that line itself on every mount (`codeSetup`), so
+          // the workspace does not restore it as well.
+          scrollMemoryId={line === undefined ? 'file' : false}
           className={cn('min-h-0 min-w-0 flex-1 overflow-hidden', codeSurfaceClassName)}
           direction={wrapLines ? 'vertical' : 'both'}
           startEdge="hidden"

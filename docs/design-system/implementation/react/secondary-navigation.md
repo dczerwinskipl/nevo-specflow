@@ -121,8 +121,8 @@ it must map confirmed authorization loss to `access-denied` rather than a generi
 network error. Hidden/inert is not an acceptable protection for revoked data.
 
 This retention option applies **only to the current screen**. After Back, earlier
-entries retain identifiers but can remount; the workspace restores their scroll offsets (see "Root
-tabs lifecycle"), but if filters, a selection or an unsaved form must survive Back, the product
+entries retain identifiers but can remount; the workspace restores the offsets of their registered
+scroll containers (see "Root tabs lifecycle"), but if filters, a selection or an unsaved form must survive Back, the product
 should explicitly own that state outside the unmounted page, scoped to the flow. Full offscreen
 React subtree retention is intentionally deferred.
 Avoid synchronizing two owners of the Secondary with effects in product screens.
@@ -175,6 +175,13 @@ position instead of the global hamburger. On desktop/split with a single runtime
 strip), Back and Close are provided by the workspace header. With the root-tab strip shown on
 desktop/split, see "Root tabs and local navigation" below. Default Secondary is not part of the
 runtime page stack.
+
+A screen that needs more room asks the workspace instead of sizing itself: `opensWide: true` on its
+screen definition opens it at the widest split, and `useSecondaryPresentation({ primaryHidden })`
+behind a pressed Full width toggle hides Primary while the screen is shown. Both end with the
+screen (tab switch, Back, Close, scope change), so the screen never restores anything itself. See
+[Workspace dynamic split, "Screen presentation requests"](workspace-dynamic-split.md#44-screen-presentation-requests-open-wide-and-primary-hidden).
+Do not reach for the splitter or hide workspace regions with CSS from a screen.
 
 ### Root tabs and local navigation (split layout)
 
@@ -256,8 +263,9 @@ not aligned with the 56 px Primary header; opening a detail never moves the tabs
   look) and not to a single runtime flow without
   a strip. The pinned/declarative tab has no runtime stack and therefore no local row.
 - **Scroll after Back.** Back remounts the parent screen (see "Refresh and missing data" below):
-  its local state is what the product keeps outside the screen, but its scroll offset is restored
-  by the workspace (see "Root tabs lifecycle"). Measured in
+  its local state is what the product keeps outside the screen, but the offset of its registered
+  scroller (`AppWorkspaceBody` registers itself) is restored by the workspace (see "Root tabs
+  lifecycle"). Measured in
   `SecondaryLocalNavigation.contract.stories.tsx`: a list scrolled to 400 px returns at 400.
 - **Verification.** `SecondaryLocalNavigation.contract.stories.tsx` (Secondary at 330 px, 450 px and
   50/50 at 1440: the 36 px rail at root and in a detail, the active tab's surface and primary top
@@ -280,14 +288,18 @@ How the root tabs behave over time, for every product that opens them with `open
   **Selection, filters, drafts and expanded rows are product state**, kept outside the screen (the
   Documents pattern), scoped to the tab's object. Nothing keeps a React subtree alive.
 - **Scroll is remembered by the workspace** (`secondaryScrollMemory.ts`): on the split layout the
-  tab panel records the scroll offset of each scroll container inside it, keyed by
-  `(tab id, stack entry instance)`, and puts it back when that entry is shown again (a tab
-  re-selected, Back to a parent entry, the region shown again). Only numbers are retained. A
-  container is matched by its ordinal among the panel's `overflow-y: auto | scroll` elements, so
-  products mark nothing; restoring waits (up to ~30 frames) for async content to be tall enough and
-  gives up on the first user scroll, wheel, touch, key or pointer press. A closed tab, a popped or
-  replaced entry and a scope change drop their offsets. Stacked layouts keep today's reset to the
-  top; they do not use this memory.
+  tab panel records the offset of each scroll container a screen REGISTERED in it, keyed by
+  `(tab id, stack entry instance)` and the id the screen chose, and puts it back when that entry is
+  shown again (a tab re-selected, Back to a parent entry, the region shown again). Only numbers are
+  retained. `AppWorkspaceBody` registers its scroller as `body`; any other scroller registers with
+  `ScrollArea scrollMemoryId` or `useWorkspaceScrollMemory`, or opts out; nothing scans the DOM, and
+  an unregistered container opens at the top (the contract in
+  [Tree panes and scrolling regions, "Scroll memory registration"](component-tree-and-scrolling.md#scroll-memory-registration)).
+  The restore follows the content, not a frame count: it is applied once the container is
+  registered, declared ready and tall enough, and a wheel, touch, key or pointer press cancels it.
+  A screen that restores its own position opts out. A closed tab, a popped or replaced entry and a
+  scope change drop their offsets. Stacked layouts keep today's reset to the top; they do not use
+  this memory.
 - **Switching away asks the leave guard.** Showing another tab (`activateTab`, and `openTab` for an
   open tab or a new one, and `open` when it replaces the slot) leaves the visible tab, whose screen
   then unmounts. The workspace therefore asks that tab's own leave guard first, exactly as closing it
@@ -370,6 +382,8 @@ Task → Changes → File across independent modules, scoped invalidation, refre
 without remounts, unavailable nested events/root entities and mobile Back.
 `SecondaryHeaderActionsExample.stories.tsx` verifies declarative Save/Refresh/Open full view
 actions on desktop and collapsed mobile headers.
+`AppWorkspaceSecondaryPresentation.contract.stories.tsx` verifies a screen that opens wide and
+hides Primary (Full width) on the dynamic and the fixed split.
 `WorkspaceContext.contract.stories.tsx` covers a shared header/body data source,
 retention of a hidden editable draft during temporary failures, and its disposal on revoked access. The CRM example provides an independent
 consumer. Keep every legacy runtime-node navigation API removed from code, tests and exports.

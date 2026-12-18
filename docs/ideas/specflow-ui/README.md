@@ -87,6 +87,7 @@ still open:
 - [Session actions decision record](session-actions-ux/README.md) (rationale; a proposal)
 - [Session association UX decision record](session-association-ux/README.md) (rationale and open
   follow-ups; a proposal)
+- [Changes viewer — open items (#418)](changes-viewer.md)
 - [Storybook rework — open follow-ups](storybook-rework.md)
 - [Data loading, refresh, batching, and eventing](data-loading-refresh-and-eventing.md)
 - [Screen specifications index](screens/README.md)
@@ -96,6 +97,19 @@ still open:
 
 - **From an idea.** The likely next way to start a Specification (from a `docs/ideas` document):
   one more entry of the start screen's list ([Ways to start](../../product/specflow/specification-creation.md#ways-to-start-and-create-with-an-agent)).
+- **Workspace material (Glass) experiment, paused.** #293 and PR #269 were closed without a choice
+  (2026-12-18). The Storybook scenes stay on the branches `experiment/ambient-background-options`
+  and the #239 reference branches. If the topic resumes:
+  - pick a variant and port it to DS tokens, without experiment-only selectors;
+  - audit component materials against the #239 baseline (inputs, composer, menus, buttons);
+  - one semantic material per surface level: a passive surface is never more prominent than an
+    action or the current selection;
+  - contrast of controls and text over translucent material in both themes;
+  - overlay entry and exit motion (menu, popover, dialog, drawer) on shared duration and easing
+    tokens, with reduced motion, after an inventory of existing motion tokens.
+- **Workflow finish and preview leftovers (from #317).** At finish, show what the next executor
+  receives. In the workflow inspector stepper: step descriptions on hover and tap, executor and
+  approval-gate markers, and rendering of non-linear branches.
 
 The Session Chat V10 HTML mocks remain illustrative, synthetic and **not production code or API
 evidence**. Exact visual styling, Context body, provider-specific capability fixtures and **mobile

@@ -390,7 +390,11 @@ function BriefScreen({ data }: { readonly data: BriefData }) {
 
   return (
     <AppContent className="h-full w-full">
-      <ScrollArea className="min-h-0 w-full flex-1" contentClassName="grid gap-5 px-4 pt-4 pb-6">
+      <ScrollArea
+        className="min-h-0 w-full flex-1"
+        contentClassName="grid gap-5 px-4 pt-4 pb-6"
+        scrollMemoryId="brief"
+      >
         <div className="grid gap-1">
           <Typography as="h2" variant="title-sm" className="text-content-primary">
             {briefSubject(t, data.origin)}

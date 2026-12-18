@@ -8,11 +8,13 @@ read_when:
   - adding more than one independently revisitable root area to a Secondary inspector
   - adding a draggable splitter or a left/right swap to AppWorkspace
   - implementing a screen that needs the auto/manual dynamic split behavior
+  - making a Secondary screen open wide or hide Primary (Full width)
 summary: >
   Decision-complete contract for Secondary root tabs and the auto/manual dynamic split: owned
   state, the public API surface built on top of the existing AppWorkspace/Secondary composition,
-  the auto/manual transition table, explicit non-goals, and the accessible splitter contract.
-  Implemented in Nevo UI; Full Session is the first consumer.
+  the auto/manual transition table, a Secondary screen's presentation requests (open wide, Primary
+  hidden), explicit non-goals, and the accessible splitter contract. Implemented in Nevo UI; Full
+  Session is the first consumer.
 related:
   - design-system.implementation.react.secondary-navigation
   - design-system.implementation.react.item-tabs
@@ -35,8 +37,8 @@ is pure layout/geometry and belongs in Nevo UI per
 [the system-boundary rule](../../principles/system-boundary.md).
 
 **Status: implemented.** `WorkspaceContext` (root tabs), `workspaceSizing.ts`
-(`resolveDynamicWorkspaceSplit`), `AppWorkspace` (`split="dynamic"`, `secondarySide`) and
-`WorkspaceSplitter`. The section 5 transition table is proved end-to-end by
+(`resolveDynamicWorkspaceSplit`), `AppWorkspace` (`split="dynamic"`, `secondarySide`, screen
+presentation requests, §4.4) and `WorkspaceSplitter`. The section 5 transition table is proved end-to-end by
 `AppWorkspaceDynamicSplit.contract.stories.tsx` (`FullConnectedScenarioContract`,
 `NoPinnedTabDynamicSplitContract`); closing a tab activates the right neighbour, else the left one,
 and the pinned tab only when no runtime tab remains (`WorkspaceContext.test.tsx`).
@@ -122,10 +124,15 @@ changes, independent of route/URL.
 
 Explicitly **not** owned state, because it must not influence the above (section 6): which page is
 active inside a tab's local stack, dependent-detail depth, or any Session/product runtime fact (new
-message, new Work, new Turn). The scroll offsets inside a tab are remembered per `(tab id, stack
-entry)` and restored when it is shown again (see
+message, new Work, new Turn). The offsets of the scroll containers a tab's screens register are
+remembered per `(tab id, stack entry)` and restored when it is shown again (see
 [Secondary navigation, "Root tabs lifecycle"](secondary-navigation.md#root-tabs-lifecycle)), but
 they never feed the sizing/side state above; selection and drafts remain product state.
+
+A shown screen's presentation request (§4.4: open wide, Primary hidden) is not owned state either:
+it lives exactly as long as the screen that asks is mounted and is applied over the resolved split
+when the workspace renders. It never writes `mode`, the ratio or the side, which is why the previous
+split is back the moment the request ends.
 
 ## 4. Public API
 
@@ -375,26 +382,73 @@ A new primitive, rendered by `AppWorkspace` between Primary and Secondary only w
 products compose by hand into arbitrary layouts — `AppWorkspace` owns when and where it renders,
 consistent with `AppWorkspace` already owning Back/Close placement. Contract in section 7.
 
+### 4.4 Screen presentation requests: open wide and Primary hidden
+
+A Secondary screen may ask the workspace for a presentation while it is shown. It asks for a
+behaviour, never a width: `AppWorkspace` stays the only place that computes pixels.
+
+```ts
+interface SecondaryScreenDefinition<TData, TParams> /* existing, extended */ {
+  /** While this entry is shown in a split layout, the Secondary is at its widest. */
+  opensWide?: boolean;
+}
+
+interface SecondaryPresentationRequest {
+  wide?: boolean;
+  primaryHidden?: boolean;
+}
+
+/** Called by the screen (or anything it renders) on every render with its current wish. */
+function useSecondaryPresentation(request: SecondaryPresentationRequest): void;
+```
+
+- **Open wide** (`opensWide` on the screen definition, or `wide: true`). With `split="dynamic"` the
+  Secondary renders at the maximum valid ratio for the current width (Primary at
+  `WORKSPACE_DYNAMIC_PRIMARY_MIN_WIDTH`); with a fixed split it renders the `secondary` preset. The
+  definition flag applies from the moment the entry opens, also while its data loads, so the
+  screen never paints one frame at the previous width. A splitter adjustment made while the request
+  is honoured enters `'manual'` as usual and hands the width back to the user for that entry
+  (`(tab id, stack entry)`): switching away and back does not widen it again; another entry that
+  asks, or a scope change, does.
+- **Primary hidden** (`primaryHidden: true`, the product's "Full width" toggle). On a split layout
+  Primary stays mounted at its split width (no reflow; scroll, drafts and Composer state intact)
+  but is taken out of the flow, invisible, `inert` and `aria-hidden`; the splitter is not rendered;
+  the Secondary, its root-tab strip included, takes the whole content width. The application's
+  own navigation is not part of the workspace and stays as it is: a persistent navigation has no
+  collapse, below the wide breakpoint it is the drawer.
+- A request lives as long as the screen that made it is mounted. It ends, and the previous
+  split, ratio and `mode` are rendered again, when the screen stops asking, its tab is deactivated
+  or closed, Back pops it, a push covers it, Close hides the region, the scope changes, or the host
+  unmounts. There is no separate restore path to forget.
+- Stacked layouts ignore both requests (the Secondary already covers the workspace there). Offer a
+  Full width control only while `useWorkspaceLayout().mode === 'split'`; keep it pressed with
+  `aria-pressed` and keep focus on it (the workspace never moves focus for a request).
+- The request is available to everything the shown Secondary surface renders (header, detail
+  header, content), the declarative pinned Secondary included. Outside an `AppWorkspace`
+  Secondary the hook does nothing.
+
 ## 5. Transition rules
 
 The resolver's exact behavior. Each row is a MUST unless marked otherwise.
 
-| Trigger                                                                                                                                                                                                                                | Required `AppWorkspace`/resolver behavior                                                                                                                                                                  |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Enter split-capable workspace, only one tab open (the pinned one, or — with no pinned tab, §4.1 — the sole `open()`/`openTab()` tab)                                                                                                   | `layout: 'split'`, `mode: 'auto'`, narrow default Secondary width (≈330px, tunable)                                                                                                                        |
-| `open()` replaces its slot's content while that slot was already the only non-pinned tab (tab count unchanged), or `openTab()` creates a brand-new tab (tab count +1, not re-activating an existing instance), while `mode === 'auto'` | Replace-in-place (tab count unchanged): no resize. Brand-new tab (tab count +1): switch to 50/50 once — `secondaryRatio` becomes 0.5 for this render and stays `'auto'`                                    |
-| `activateTab()` among already-open tabs, or `openTab()` re-activating an already-open instance unchanged                                                                                                                               | No resize: `secondaryRatio`/`mode` unchanged; only `activeTabId` changes                                                                                                                                   |
-| Push/pop inside a tab's local stack (dependent Task/event/ToolAction detail)                                                                                                                                                           | No resize: the resolver never receives this as input (section 6)                                                                                                                                           |
-| `closeTab()` reduces open tabs to just the pinned one (if one exists), while `mode === 'auto'`                                                                                                                                         | `mode` stays `'auto'`, ratio returns to the narrow default                                                                                                                                                 |
-| `closeTab()` closes the last remaining tab in a workspace with no pinned tab                                                                                                                                                           | Secondary has none; `layout`/`secondaryRatio`/`mode` become moot until a tab opens again (§4.1, §9 item 2)                                                                                                 |
-| User drags `WorkspaceSplitter`                                                                                                                                                                                                         | `mode` becomes `'manual'`; `manualRatio` is set to the dragged value and now wins                                                                                                                          |
-| In `mode === 'manual'`, any `open()`/`openTab()`/`activateTab()`/`closeTab()`                                                                                                                                                          | `manualRatio` is preserved; no automatic 50/50                                                                                                                                                             |
-| `secondarySide` changes                                                                                                                                                                                                                | `secondaryRatio`, `mode`, `tabs`, `activeTabId`, and every tab's local stack/scroll/focus are all preserved; only layout order changes                                                                     |
-| Secondary explicitly closed (whole region)                                                                                                                                                                                             | Region hidden; `tabs`, `activeTabId`, `mode`, and `manualRatio`/auto ratio are retained, not discarded (section 9, item 3)                                                                                 |
-| Secondary explicitly reopened                                                                                                                                                                                                          | Restores the exact `mode`/ratio/tabs/`activeTabId` it had when closed, clamped to section 4.2's current valid range                                                                                        |
-| `availableWidth` can no longer fit the current ratio's panes even after clamping                                                                                                                                                       | Fall back to the existing stacked/narrow model via the existing path; `manualRatio`/`mode` are preserved unrendered, not discarded                                                                         |
-| `availableWidth` becomes split-capable again                                                                                                                                                                                           | Restore the preserved `mode`/ratio, clamped to the current valid range, not reset to the auto default                                                                                                      |
-| Live Session/product update (new Turn, new Work, new message)                                                                                                                                                                          | MUST NOT appear in `DynamicSplitInput` at all; it cannot resize, switch tabs, or reopen a closed Secondary because the resolver and the tab-set have no input through which such an event could reach them |
+| Trigger                                                                                                                                                                                                                                | Required `AppWorkspace`/resolver behavior                                                                                                                                                                            |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Enter split-capable workspace, only one tab open (the pinned one, or — with no pinned tab, §4.1 — the sole `open()`/`openTab()` tab)                                                                                                   | `layout: 'split'`, `mode: 'auto'`, narrow default Secondary width (≈330px, tunable)                                                                                                                                  |
+| `open()` replaces its slot's content while that slot was already the only non-pinned tab (tab count unchanged), or `openTab()` creates a brand-new tab (tab count +1, not re-activating an existing instance), while `mode === 'auto'` | Replace-in-place (tab count unchanged): no resize. Brand-new tab (tab count +1): switch to 50/50 once — `secondaryRatio` becomes 0.5 for this render and stays `'auto'`                                              |
+| `activateTab()` among already-open tabs, or `openTab()` re-activating an already-open instance unchanged                                                                                                                               | No resize: `secondaryRatio`/`mode` unchanged; only `activeTabId` changes                                                                                                                                             |
+| Push/pop inside a tab's local stack (dependent Task/event/ToolAction detail)                                                                                                                                                           | No resize: the resolver never receives this as input (section 6)                                                                                                                                                     |
+| `closeTab()` reduces open tabs to just the pinned one (if one exists), while `mode === 'auto'`                                                                                                                                         | `mode` stays `'auto'`, ratio returns to the narrow default                                                                                                                                                           |
+| `closeTab()` closes the last remaining tab in a workspace with no pinned tab                                                                                                                                                           | Secondary has none; `layout`/`secondaryRatio`/`mode` become moot until a tab opens again (§4.1, §9 item 2)                                                                                                           |
+| User drags `WorkspaceSplitter`                                                                                                                                                                                                         | `mode` becomes `'manual'`; `manualRatio` is set to the dragged value and now wins                                                                                                                                    |
+| In `mode === 'manual'`, any `open()`/`openTab()`/`activateTab()`/`closeTab()`                                                                                                                                                          | `manualRatio` is preserved; no automatic 50/50                                                                                                                                                                       |
+| `secondarySide` changes                                                                                                                                                                                                                | `secondaryRatio`, `mode`, `tabs`, `activeTabId`, and every tab's local stack/scroll/focus are all preserved; only layout order changes                                                                               |
+| Secondary explicitly closed (whole region)                                                                                                                                                                                             | Region hidden; `tabs`, `activeTabId`, `mode`, and `manualRatio`/auto ratio are retained, not discarded (section 9, item 3)                                                                                           |
+| Secondary explicitly reopened                                                                                                                                                                                                          | Restores the exact `mode`/ratio/tabs/`activeTabId` it had when closed, clamped to section 4.2's current valid range                                                                                                  |
+| `availableWidth` can no longer fit the current ratio's panes even after clamping                                                                                                                                                       | Fall back to the existing stacked/narrow model via the existing path; `manualRatio`/`mode` are preserved unrendered, not discarded                                                                                   |
+| `availableWidth` becomes split-capable again                                                                                                                                                                                           | Restore the preserved `mode`/ratio, clamped to the current valid range, not reset to the auto default                                                                                                                |
+| The shown screen asks to open wide (§4.4)                                                                                                                                                                                              | Rendered at the widest valid ratio (fixed split: the `secondary` preset); `mode`/ratio unchanged and rendered again when the request ends. A splitter adjustment meanwhile enters `'manual'` and wins for that entry |
+| The shown screen asks to hide Primary (§4.4)                                                                                                                                                                                           | Primary concealed (mounted), no splitter, Secondary at the full content width; `mode`/ratio/side unchanged and rendered again when the request ends                                                                  |
+| Live Session/product update (new Turn, new Work, new message)                                                                                                                                                                          | MUST NOT appear in `DynamicSplitInput` at all; it cannot resize, switch tabs, or reopen a closed Secondary because the resolver and the tab-set have no input through which such an event could reach them           |
 
 Two rows are intentionally **not** a single frozen MUST (default narrow sizing may be restored
 unless the user's manual setting intentionally remains in force): whether `closeTab()` down to only the pinned tab resets a **manual** ratio to the narrow
@@ -410,7 +464,10 @@ These are explicit exclusions, not omissions to revisit casually:
 - The active tab's content, which page is active inside any tab's local stack, or dependent-detail
   depth MUST NOT be read by `resolveDynamicWorkspaceSplit` or by anything that decides
   `secondaryRatio`/`mode`. Section 4.2's `DynamicSplitInput` is the enforcement mechanism: it has no
-  field through which this information could flow.
+  field through which this information could flow. A screen's explicit presentation request
+  (§4.4) is the one sanctioned content-originated input, and it is not an exception to this rule:
+  it is applied over the resolved split at render time, never fed to the resolver, never written to
+  `mode`/ratio, and it is a declaration by the screen the user opened, not a reaction to live data.
 - Live/streaming product updates (a new message, Work item, Turn, or interaction) MUST NOT resize
   the workspace, MUST NOT change `activeTabId`, and MUST NOT reopen a Secondary the user explicitly
   closed. Only `open`, `openTab`, `activateTab`, `closeTab`, splitter drag, and `secondarySide`
@@ -496,6 +553,11 @@ only calls `open` is behavior-compatible by construction. Current consumers
    `'split'` layout.
 7. **`secondarySide`/`onSecondarySideChange`** (flex order and border side), without remounting any
    region.
-8. **Tab strip** inside the Secondary header via `ItemTabs`, following
+8. **Screen presentation requests** (§4.4): `secondaryPresentation.ts` (`useSecondaryPresentation`,
+   the registry `AppWorkspace` provides around the shown Secondary surface), `opensWide` on the
+   screen definition, applied in `AppWorkspace`'s layout resolution. Proved by
+   `AppWorkspace.secondaryPresentation.test.tsx` and
+   `AppWorkspaceSecondaryPresentation.contract.stories.tsx`.
+9. **Tab strip** inside the Secondary header via `ItemTabs`, following
    [item-tabs.md](item-tabs.md#content-tabs-host-pattern-not-implemented-in-nevo-ui)'s pattern,
    shown per §4.1 (two or more tabs, or the pinned tab alone on a split layout).

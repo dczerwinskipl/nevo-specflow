@@ -25,6 +25,7 @@ import {
   defineSecondaryStack,
   useSecondaryDetailHeaderHosted,
   useSecondaryStack,
+  useWorkspaceScrollMemory,
   WorkspaceHeaderIdentity,
   type IconGlyph,
   type WorkspaceHeaderAction,
@@ -672,6 +673,14 @@ function Work({ data }: { data: Data }) {
 
     return saved?.armed ? saved : undefined;
   });
+  // The Work the tab was (re)shown for, as it was at mount: `clearFocus` drops it at once.
+  const [focusAtMount] = useState(() => focus);
+  // The workspace remembers the Work list (the tab shown again), except on a mount that places the
+  // list itself: Back from a Work's detail (`reading`) or a Work brought to the top (`focus`,
+  // `showAtTop` above). Two restores would fight.
+  useWorkspaceScrollMemory(viewport, 'work', {
+    restore: reading === undefined && !focusAtMount,
+  });
   useEffect(() => {
     if (!reading || focus || !tailLoaded || !scrollReady) {
       return undefined;
@@ -883,6 +892,7 @@ function Actions({ data, params }: { data: Data; params: ActionsParams }) {
           centring — see `Work`'s comment for why). */}
       <ScrollArea
         viewportRef={viewport}
+        scrollMemoryId="actions"
         className="min-h-0 w-full flex-1"
         // `pt-5` under the detail header row: the 20px section rhythm between it and the first section.
         contentClassName={cn('flex min-h-full flex-col px-4 pb-4', headerHosted ? 'pt-5' : 'pt-4')}

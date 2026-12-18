@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useActivityHistoryPanel } from './useActivityHistoryPanel';
+import { useActivityHistoryPanel, useHistoryPanel } from './useActivityHistoryPanel';
 
 const navigation = vi.hoisted(() => ({
   isOpen: false,
@@ -70,5 +70,23 @@ describe('useActivityHistoryPanel while a preview covers the history', () => {
 
     expect(navigation.close).not.toHaveBeenCalled();
     expect(result.current.open).toBe(false);
+  });
+});
+
+describe('useHistoryPanel of a history read after the screen mounts', () => {
+  it('takes the default once the entries are known, and keeps it afterwards', () => {
+    const choice = [undefined, vi.fn()] as const;
+    const { result, rerender } = renderHook(
+      ({ hasEntries }: { hasEntries: boolean | undefined }) => useHistoryPanel(choice, hasEntries),
+      { initialProps: { hasEntries: undefined as boolean | undefined } },
+    );
+    expect(result.current.open).toBe(false);
+
+    rerender({ hasEntries: true });
+    expect(result.current.open).toBe(true);
+
+    // A later read without entries (the branch was updated) never closes it.
+    rerender({ hasEntries: false });
+    expect(result.current.open).toBe(true);
   });
 });

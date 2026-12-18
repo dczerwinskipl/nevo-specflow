@@ -31,6 +31,7 @@ import { TaskAuthoringView } from '../authoring/TaskAuthoringView';
 import { useTaskActions, useTaskDocumentTree } from '../authoring/useTaskAuthoring';
 import { FullTaskView } from './FullTaskView';
 import type { FeedbackRef } from '../execution/feedback/feedbackRef';
+import type { OpenCommitChanges } from '../execution/changes/commitChanges';
 import { productIcons } from '../../../shared/product-icons';
 
 export interface ProjectTaskWorkspaceProps {
@@ -51,6 +52,8 @@ export interface ProjectTaskWorkspaceProps {
   readonly onOpenWorkflow?: () => void;
   /** Opens a hand-off's feedback in the shared Feedback view ("View feedback"). */
   readonly onOpenFeedback: (ref: FeedbackRef) => void;
+  /** Opens a committed attempt's changes from Now ("View changes"): it replaces the Secondary. */
+  readonly onViewChanges?: OpenCommitChanges;
 }
 
 function versionOf(task: FullTaskData | undefined): TaskDetailsVersion | undefined {
@@ -92,6 +95,7 @@ function Workspace({
   onOpenHistory,
   onOpenWorkflow,
   onOpenFeedback,
+  onViewChanges,
 }: ProjectTaskWorkspaceProps) {
   const { t } = useTranslation();
   const navigation = useSecondaryNavigation();
@@ -205,6 +209,7 @@ function Workspace({
                     onOpenHistory={onOpenHistory}
                     {...(onOpenWorkflow ? { onOpenWorkflow } : {})}
                     onOpenFeedback={onOpenFeedback}
+                    {...(onViewChanges ? { onViewChanges } : {})}
                     onReload={() => void reload()}
                   />
                 </FullTaskView>

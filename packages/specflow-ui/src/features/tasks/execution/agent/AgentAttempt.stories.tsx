@@ -487,7 +487,7 @@ export const TakenOverWithHistory: Story = {
     await expect(attempt.getByText(/The agent stopped without a result ·/)).toBeVisible();
     // What it kept, collapsed: the documents by name, the other files by name and folder.
     await userEvent.click(attempt.getByRole('button', { name: '5 changed files' }));
-    await expect(attempt.getByRole('button', { name: 'task.md' })).toBeVisible();
+    await expect(attempt.getByRole('button', { name: 'task.md tasks/t-04' })).toBeVisible();
     await expect(attempt.getByText('refresh.ts')).toBeVisible();
     await expect(attempt.getByText('Kept in the checkout, not committed')).toBeVisible();
     // What was achieved, not the lifecycle the Engine recorded.

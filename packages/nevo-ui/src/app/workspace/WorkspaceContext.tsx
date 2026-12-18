@@ -35,6 +35,7 @@ import type {
   SecondaryStackDefinition,
 } from './SecondaryStack';
 import { createScopeOperationQueue } from './scopeOperationQueue';
+import { useSecondaryPresentation } from './secondaryPresentation';
 import { useWorkspaceBrowserHistory } from './useWorkspaceBrowserHistory';
 import { SecondaryScrollMemoryContext, createSecondaryScrollMemory } from './secondaryScrollMemory';
 import {
@@ -53,6 +54,7 @@ interface RuntimePage {
   actionLabels?: Partial<WorkspaceHeaderLabels>;
   menu?: WorkspaceHeaderMenu;
   preserveOnDataLoss?: boolean;
+  opensWide?: boolean;
   header?: ComponentType<{ data: unknown; params: object }>;
   compactNavigation?: ComponentType<{
     data: unknown;
@@ -477,6 +479,9 @@ function ScreenOutlet({
     () => ({ flowId: flow.id, entryKey: entry.instanceKey, navigate, registerGuard }),
     [flow.id, entry.instanceKey, navigate, registerGuard],
   );
+  // Rendered for the entry whatever its data state, so a screen that opens wide is wide from its
+  // first frame, not only once its data has loaded.
+  useSecondaryPresentation({ wide: screen?.opensWide === true });
 
   if (!screen) {
     throw new Error(`Unknown Secondary screen: ${entry.page}`);

@@ -31,6 +31,7 @@ import { RefusalAlert } from './RefusalAlert';
 import { StashDropFailed, stashDropFailedText } from '../execution/secured-work/stashDropFailed';
 import { TaskNow, type LifecyclePrimary } from '../execution/TaskNow';
 import type { FeedbackRef } from '../execution/feedback/feedbackRef';
+import type { OpenCommitChanges } from '../execution/changes/commitChanges';
 import { CopyableIdentifier } from '../../../shared/clipboard/CopyableIdentifier';
 import { productIcons } from '../../../shared/product-icons';
 import { NOW_STALE_REASON_ID } from '../execution/now/nowStale';
@@ -59,6 +60,8 @@ export interface TaskAuthoringViewProps {
   readonly onOpenWorkflow?: () => void;
   /** Opens the Task history at an attempt, its feedback open. */
   readonly onOpenFeedback?: (ref: FeedbackRef) => void;
+  /** Opens a committed attempt's changes from Now ("View changes"). */
+  readonly onViewChanges?: OpenCommitChanges;
   readonly onReload: () => void;
 }
 
@@ -95,6 +98,7 @@ export function TaskAuthoringView({
   onOpenHistory,
   onOpenWorkflow,
   onOpenFeedback,
+  onViewChanges,
   onReload,
 }: TaskAuthoringViewProps) {
   const { t } = useTranslation();
@@ -254,6 +258,7 @@ export function TaskAuthoringView({
           {...(onOpenHistory ? { onOpenHistory } : {})}
           {...(onOpenWorkflow ? { onOpenWorkflow } : {})}
           {...(onOpenFeedback ? { onOpenFeedback } : {})}
+          {...(onViewChanges ? { onViewChanges } : {})}
           onOpenNotes={() =>
             void navigate({
               to: '/specs/$specId/notes',

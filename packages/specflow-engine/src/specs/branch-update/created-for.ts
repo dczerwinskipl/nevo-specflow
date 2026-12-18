@@ -45,19 +45,21 @@ export async function createdForOf(
 /**
  * Records `createdFor` from the Create journal's evidence before the journal expires. Best effort
  * on the update's own write path (the preview stays a pure read): a refused registry write leaves
- * the fact derived from the journal, as before.
+ * the fact derived from the journal, as before. `true` once the registry records it: its revision
+ * moved since the caller read it, so a target read before is out of date.
  */
 export async function backfillCreatedFor(
   engine: SpecFlowEngine,
   workspace: WorkspaceRegistration,
-): Promise<void> {
+): Promise<boolean> {
   const found = await createdForOf(engine, workspace);
   if (found.recorded || found.specId === undefined) {
-    return;
+    return false;
   }
 
   const specId = found.specId;
-  await updateWorkspaceRegistry(engine.context, (current) => ({
+
+  return updateWorkspaceRegistry(engine.context, (current) => ({
     ...current,
     workspaces: current.workspaces.map((entry) =>
       entry.kind === 'linked' &&
@@ -67,5 +69,8 @@ export async function backfillCreatedFor(
         ? { ...entry, createdFor: specId }
         : entry,
     ),
-  })).catch(() => undefined);
+  })).then(
+    () => true,
+    () => false,
+  );
 }

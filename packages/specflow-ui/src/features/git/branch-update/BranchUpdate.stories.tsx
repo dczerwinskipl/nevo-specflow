@@ -372,19 +372,21 @@ export const RenamedFrom: Story = {
   },
 };
 
-export const HistoryNarrowOpen: Story = {
+/** The commit history panel's content (the route shows it in the Repository's Secondary). */
+export const CommitHistoryNarrow: Story = {
   tags: ['contract'],
   args: { scenario: 'behind', historyOpen: true },
   globals: phone,
   play: async ({ canvasElement }) => {
-    // The agent attempt and the update merge's resolver, each named by the catalogue.
+    // The agent attempt (its trailers name the model alone) and the update merge's resolver, each
+    // named by the catalogue.
     const agents = await within(canvasElement).findAllByText(
       'Agent: Claude Code · Opus 4.7',
       undefined,
       { timeout: 3000 },
     );
     await expect(agents).toHaveLength(2);
-    await expect(within(canvasElement).getByText('Task Enterprise sign-in')).toBeVisible();
+    await expect(within(canvasElement).getByText('Task TASK-04')).toBeVisible();
   },
 };
 
@@ -395,7 +397,7 @@ export const LongNames: Story = {
   play: async ({ canvasElement }) => {
     const block = await section(canvasElement);
     await expect(block.getByText('2 merge conflicts')).toBeVisible();
-    const root = canvasElement.querySelector<HTMLElement>('[data-repository-columns]')!;
+    const root = canvasElement.querySelector<HTMLElement>('[data-repository-panel]')!;
     await waitFor(() => expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth));
   },
 };

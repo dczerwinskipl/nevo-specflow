@@ -1,25 +1,14 @@
-import { Icon, InformationList, Typography, type IconName } from '@nevo/ui';
+import { Icon, InformationList, Typography } from '@nevo/ui';
 import { OperationalRow } from '../../../../shared/operational-list';
 import { productIcons } from '../../../../shared/product-icons';
+import { ViewChangesAction } from '../changes/ViewChangesAction';
 import { FeedbackLink } from '../feedback/FeedbackParts';
-
-/**
- * How the hand-off reads: `done` (the step finished as expected), `blocking` (a review requested
- * changes, a return, an agent's error: what the next attempt must act on, in the attention tone) or
- * `waiting` (the agent's result waits for the owner, in the info tone).
- */
-export type HandoffTone = 'done' | 'blocking' | 'waiting';
-
-const ICONS: Record<HandoffTone, { readonly name: IconName; readonly className: string }> = {
-  done: { name: 'circle-check', className: 'text-status-success' },
-  blocking: { name: 'circle-alert', className: 'text-status-attention' },
-  waiting: { name: 'clock', className: 'text-status-info' },
-};
+import { HANDOFF_MARKS, type HandoffTone } from './handoffMarks';
 
 /**
  * The last hand-off of a workflow (or the agent's result waiting for the owner): its outcome as the
  * row's title, then one line each for the step, who handed it over and when, what was committed
- * ("[commit] Work committed · 3ca401a") and "View feedback ›", which opens the shared Feedback view
+ * ("[commit] Work committed · 3ca401a", with "View changes ›" at its end) and "View feedback ›", which opens the shared Feedback view
  * (workflow-execution.md, "Feedback"). Feedback is never previewed here: one place presents it. The
  * row itself opens nothing (one chevron per block: View feedback's; the history is the header's
  * action). Shared by the Specification's and a Task's Now.
@@ -31,6 +20,7 @@ export function LastHandoff({
   commit,
   tone,
   onOpenFeedback,
+  onViewChanges,
 }: {
   /** The block's label: "Last hand-off", "The agent's result". */
   readonly heading: string;
@@ -43,8 +33,12 @@ export function LastHandoff({
   readonly tone: HandoffTone;
   /** Opens the hand-off's feedback in the Feedback view; absent: the hand-off left none. */
   readonly onOpenFeedback?: (() => void) | undefined;
+  /**
+   * Opens the commit in the Changes viewer (O1); the caller passes it only for a committed sha.
+   */
+  readonly onViewChanges?: { readonly sha: string; readonly open: () => void } | undefined;
 }) {
-  const icon = ICONS[tone];
+  const icon = HANDOFF_MARKS[tone];
 
   return (
     <section
@@ -89,6 +83,13 @@ export function LastHandoff({
             <Icon name={productIcons.commit} size="sm" aria-hidden="true" />
           </span>
           <span className="min-w-0 [overflow-wrap:anywhere]">{commit}</span>
+          {onViewChanges ? (
+            <ViewChangesAction
+              sha={onViewChanges.sha}
+              onOpen={onViewChanges.open}
+              className="ml-auto shrink-0"
+            />
+          ) : null}
         </Typography>
       ) : null}
       {onOpenFeedback ? <FeedbackLink onOpen={onOpenFeedback} /> : null}

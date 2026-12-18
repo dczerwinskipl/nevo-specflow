@@ -96,7 +96,11 @@ function NextStepScreen({ data }: { readonly data: NextStepPreviewData }) {
 
   return (
     <AppContent className="h-full w-full" data-next-step-preview="">
-      <ScrollArea className="min-h-0 w-full flex-1" contentClassName="grid gap-5 px-4 pt-4 pb-6">
+      <ScrollArea
+        className="min-h-0 w-full flex-1"
+        contentClassName="grid gap-5 px-4 pt-4 pb-6"
+        scrollMemoryId="preview"
+      >
         <div className="grid gap-1">
           <Typography
             as="h2"

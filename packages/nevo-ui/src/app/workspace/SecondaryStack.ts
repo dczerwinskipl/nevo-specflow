@@ -56,6 +56,13 @@ export interface SecondaryScreenDefinition<TData, TParams extends object> {
   component: ComponentType<SecondaryScreenProps<TData, TParams>>;
   /** Keep an editor through loading or network errors; missing or denied content always unmounts. */
   preserveOnDataLoss?: boolean;
+  /**
+   * Opt-in: while this screen is the shown entry of a split Secondary, the Secondary is at its
+   * widest (`useSecondaryPresentation({ wide: true })`, applied from the moment the entry opens,
+   * also while its data loads). A splitter adjustment made while it is shown wins for that entry;
+   * leaving it restores the previous split. Stacked layouts ignore it.
+   */
+  opensWide?: boolean;
 }
 
 export type SecondaryScreenMap<TData, TPages extends { [K in keyof TPages]: object }> = {

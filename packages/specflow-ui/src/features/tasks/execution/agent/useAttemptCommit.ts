@@ -5,6 +5,7 @@ import { useSpecificationWorkspace } from '../../../specs/read-model';
 import type { WorkflowSubjectRef } from '../api';
 import type { AttemptCommitView } from './AttemptCommitNote';
 import { POLL_MS } from './usePolling';
+import { commitChangesOf } from '../changes/commitChanges';
 
 /** The history read of one subject; refreshed with the subject after a command. */
 export const workflowHistoryKey = (specId: string, taskId: string | undefined) =>
@@ -78,6 +79,7 @@ export function useFinishedAttemptCommit(
 
   const next = position.kind === 'ready' ? position.next.step : undefined;
   const view = commitViewOf(item.agent.work, {
+    specId: subject.specId,
     step: from.step,
     attempt: from.attempt,
     stepTitle: from.title || from.step,
@@ -90,6 +92,8 @@ export function useFinishedAttemptCommit(
 }
 
 interface CommitOf {
+  /** The Specification of the attempt: a committed view then names its Changes viewer target. */
+  readonly specId?: string;
   readonly step: string;
   readonly attempt: number;
   readonly stepTitle: string;
@@ -108,11 +112,16 @@ function commitViewOf(
   const { stepTitle, branch } = of;
   const commit = work?.commit;
   if (commit?.state === 'committed') {
+    const changes = of.specId
+      ? commitChangesOf({ specId: of.specId, stepTitle, attempt: of.attempt, commit })
+      : undefined;
+
     return {
       state: 'committed',
       stepTitle,
       ...(branch ? { branch } : {}),
       ...committedFacts(commit),
+      ...(changes ? { changes } : {}),
     };
   }
 
@@ -179,7 +188,7 @@ export function useConfirmationAttemptCommit(
     return { state: 'pending', stepTitle };
   }
 
-  const of = { step, attempt, stepTitle, ...(branch ? { branch } : {}) };
+  const of = { specId: subject.specId, step, attempt, stepTitle, ...(branch ? { branch } : {}) };
   if (unavailable?.reason === 'attempt-commit-failed') {
     return commitViewOf(work?.commit.state === 'failed' ? work : undefined, {
       ...of,

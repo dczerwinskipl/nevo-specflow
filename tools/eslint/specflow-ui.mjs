@@ -23,6 +23,13 @@ const nonProductionUiSources = [
   'src/**/*.stories-support.{ts,tsx}',
   'src/**/*.test-support.{ts,tsx}',
 ];
+// Test helpers (the scroll memory coverage scan): stories and tests only.
+const nevoUiTestingPattern = {
+  regex: '^@nevo/ui/testing(?:/|$)',
+  message: '@nevo/ui/testing holds test-only helpers; production code must not import it.',
+};
+// The package-wide restrictions of production sources.
+const specflowUiProductionPatterns = [...specflowUiSharedPatterns, nevoUiTestingPattern];
 
 // Other features are reached through their barrel only: `../specs` is fine, `../specs/queries` is not.
 // Two more entries are public: `<feature>/read-model` (data other features may depend on; a leaf that
@@ -39,7 +46,7 @@ function boundaryBlocks() {
   const features = ['docs', 'documents', 'sessions', 'specs', 'tasks', 'git', 'workspaces'];
   const blocks = features.map((feature) => {
     const patterns = [
-      ...specflowUiSharedPatterns,
+      ...specflowUiProductionPatterns,
       featureBarrelPattern(features.filter((other) => other !== feature)),
     ];
 
@@ -50,7 +57,7 @@ function boundaryBlocks() {
   blocks.push(
     restrict(
       [
-        ...specflowUiSharedPatterns,
+        ...specflowUiProductionPatterns,
         featureBarrelPattern(features.filter((other) => other !== 'specs')),
         {
           regex: '(?:^|/)creation(?:/|$)',
@@ -68,7 +75,7 @@ function boundaryBlocks() {
   blocks.push(
     restrict(
       [
-        ...specflowUiSharedPatterns,
+        ...specflowUiProductionPatterns,
         {
           regex: String.raw`^(?:\.\./)+(?:${features.join('|')})(?:/(?!read-model$).*)?$`,
           message:
@@ -80,17 +87,20 @@ function boundaryBlocks() {
     ),
   );
   // shared/ is cross-feature code: it depends on no feature and on no composition root.
+  const sharedPattern = {
+    regex: String.raw`^(?:\.\./)+(?:features|app|services)(?:/|$)`,
+    message:
+      'shared/ holds only cross-feature code and must not import features or the composition roots.',
+  };
   blocks.push(
     restrict(
-      [
-        ...specflowUiSharedPatterns,
-        {
-          regex: String.raw`^(?:\.\./)+(?:features|app|services)(?:/|$)`,
-          message:
-            'shared/ holds only cross-feature code and must not import features or the composition roots.',
-        },
-      ],
+      [...specflowUiProductionPatterns, sharedPattern],
       ['src/shared/**/*.{ts,tsx}'],
+      nonProductionUiSources,
+    ),
+    restrict(
+      [...specflowUiSharedPatterns, sharedPattern],
+      nonProductionUiSources.map((glob) => glob.replace('src/**/', 'src/shared/**/')),
     ),
   );
 
@@ -135,7 +145,8 @@ function productIconBlock() {
  * rule, so the shared patterns repeat.
  */
 export const specflowUiBoundaries = [
-  restrict(specflowUiSharedPatterns),
+  restrict(specflowUiProductionPatterns),
+  restrict(specflowUiSharedPatterns, nonProductionUiSources),
   ...boundaryBlocks(),
   // Reader-facing copy in components comes from the i18n catalogue (`src/i18n/locales`).
   {

@@ -1,0 +1,416 @@
+/*
+ * The diff renderer's look: @git-diff-view restyled to the code surface of both themes. Every
+ * colour is a DS token: the code surface and its gutter (codeViewTheme.ts), added and removed rows
+ * as status tints, CodeView's code highlight for syntax. Scoped to `.nevo-diff`; the library's own
+ * light and dark palettes are replaced, not extended.
+ */
+
+.nevo-diff {
+  /* The code surface, opaque under Glass: the field fill over the panel material. */
+  --nevo-diff-surface: var(--color-workspace-material);
+  --nevo-diff-band: linear-gradient(var(--color-surface-subtle), var(--color-surface-subtle));
+  --nevo-diff-field: linear-gradient(var(--color-surface-control), var(--color-surface-control));
+  /* Dark: added and removed rows 10 %, changed words 25 %. */
+  --nevo-diff-add: color-mix(in srgb, var(--color-status-success) 10%, transparent);
+  --nevo-diff-del: color-mix(in srgb, var(--color-status-danger) 10%, transparent);
+  --nevo-diff-add-word: color-mix(in srgb, var(--color-status-success) 25%, transparent);
+  --nevo-diff-del-word: color-mix(in srgb, var(--color-status-danger) 25%, transparent);
+  /* The gutter of a changed row carries the row's tint at half its strength. */
+  --nevo-diff-add-gutter: color-mix(in srgb, var(--color-status-success) 5%, transparent);
+  --nevo-diff-del-gutter: color-mix(in srgb, var(--color-status-danger) 5%, transparent);
+
+  background: var(--nevo-diff-field), var(--nevo-diff-surface);
+  color: var(--color-content-primary);
+}
+
+/*
+ * Far from the viewport the browser skips the diff's rendering at its last measured height; before
+ * the first rendering at the estimate the component sets (`contain-intrinsic-block-size: auto
+ * <estimate>px`).
+ */
+.nevo-diff--contained {
+  content-visibility: auto;
+}
+
+/*
+ * Light: pale, equally light rows in the status hues (GitHub's light diff reads like this),
+ * derived from the status tokens by lightness and chroma, so added and removed rows weigh the same;
+ * only the changed words take a stronger tint, and the gutter of a changed row a slightly stronger one.
+ */
+.nevo-diff[data-diff-theme='light'] {
+  --nevo-diff-add: oklch(from var(--color-status-success) 0.965 0.035 h);
+  --nevo-diff-del: oklch(from var(--color-status-danger) 0.965 0.025 h);
+  --nevo-diff-add-word: oklch(from var(--color-status-success) 0.88 0.08 h);
+  --nevo-diff-del-word: oklch(from var(--color-status-danger) 0.89 0.06 h);
+  --nevo-diff-add-gutter: oklch(from var(--color-status-success) 0.93 0.05 h);
+  --nevo-diff-del-gutter: oklch(from var(--color-status-danger) 0.93 0.04 h);
+}
+
+.nevo-diff .diff-tailwindcss-wrapper[data-theme] .diff-style-root {
+  /* The split divider: 1 px border-default between old and new. */
+  --diff-border--: var(--color-border-default);
+  --diff-plain-content--: transparent;
+  --diff-expand-content--: transparent;
+  --diff-empty-content--: var(--color-surface-subtle);
+  --diff-add-content--: var(--nevo-diff-add);
+  --diff-del-content--: var(--nevo-diff-del);
+  --diff-add-content-highlight--: var(--nevo-diff-add-word);
+  --diff-del-content-highlight--: var(--nevo-diff-del-word);
+  /* Line numbers: the band itself is painted below (opaque, so code scrolled sideways passes
+     under the pinned numbers); half the row's tint lies over it on changed rows. */
+  --diff-plain-lineNumber--: transparent;
+  --diff-expand-lineNumber--: transparent;
+  --diff-add-lineNumber--: var(--nevo-diff-add-gutter);
+  --diff-del-lineNumber--: var(--nevo-diff-del-gutter);
+  --diff-plain-lineNumber-color--: var(--color-content-secondary);
+  --diff-expand-lineNumber-color--: var(--color-content-secondary);
+  /* Hunk headers: no band, on the code surface. */
+  --diff-hunk-content--: transparent;
+  --diff-hunk-lineNumber--: transparent;
+  --diff-hunk-lineNumber-hover--: transparent;
+  --diff-hunk-content-color--: var(--color-content-muted);
+
+  background: transparent;
+  color: var(--color-content-primary);
+  font-family: var(--font-mono);
+  font-size: var(--text-code-md);
+  line-height: var(--text-code-md--line-height);
+}
+
+.nevo-diff .diff-tailwindcss-wrapper .diff-style-root,
+.nevo-diff .diff-tailwindcss-wrapper .diff-style-root * {
+  font-family: var(--font-mono);
+}
+
+.nevo-diff .diff-tailwindcss-wrapper .diff-style-root td,
+.nevo-diff .diff-tailwindcss-wrapper .diff-style-root .diff-line-content-raw,
+.nevo-diff .diff-tailwindcss-wrapper .diff-style-root .diff-line-syntax-raw {
+  font-size: var(--text-code-md);
+  line-height: var(--text-code-md--line-height);
+}
+
+/*
+ * The gutter: numbers in content-secondary (the library dims context numbers to half; that
+ * is undone, so every number meets 4.5:1) on the opaque surface-subtle band, tabular.
+ *
+ * The library pins the gutter cells (sticky, left 0) and the code scrolls sideways beneath them,
+ * so the band must be opaque and above the code. The library paints each cell's background colour
+ * inline from its --diff-*-lineNumber-- variable, which is translucent (transparent on context
+ * rows), so the band is laid as images over the opaque surface instead, with the row's tint as the
+ * top layer, picked by the variable the cell's inline style names.
+ */
+.nevo-diff .diff-tailwindcss-wrapper .diff-line-num,
+.nevo-diff .diff-tailwindcss-wrapper .diff-line-old-num,
+.nevo-diff .diff-tailwindcss-wrapper .diff-line-new-num,
+.nevo-diff .diff-tailwindcss-wrapper .diff-line-hunk-action {
+  --nevo-diff-gutter-tint: linear-gradient(transparent, transparent);
+
+  /* The library leaves the hunk row's pinned cell at z-index auto. */
+  z-index: 1;
+  background:
+    var(--nevo-diff-gutter-tint), var(--nevo-diff-band), var(--nevo-diff-field),
+    var(--nevo-diff-surface) !important;
+  color: var(--color-content-secondary) !important;
+  border-color: transparent;
+  font-variant-numeric: tabular-nums;
+}
+
+/*
+ * At a fractional device pixel ratio (2.6) the scroller's clip and the pinned cell snap to
+ * different device pixels and a sliver of code shows left of the band; a 1 px strip of the
+ * surface left of the cell covers it (a collapsed-border table cell paints no box-shadow).
+ */
+.nevo-diff .diff-tailwindcss-wrapper .diff-line-num::before,
+.nevo-diff .diff-tailwindcss-wrapper .diff-line-old-num::before,
+.nevo-diff .diff-tailwindcss-wrapper .split-diff-view-normal .diff-line-new-num::before,
+.nevo-diff .diff-tailwindcss-wrapper .diff-line-hunk-action::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  left: -1px;
+  width: 1px;
+  background: var(--nevo-diff-surface);
+  pointer-events: none;
+}
+
+.nevo-diff .diff-tailwindcss-wrapper [style*='--diff-add-lineNumber--'] {
+  --nevo-diff-gutter-tint: linear-gradient(
+    var(--diff-add-lineNumber--),
+    var(--diff-add-lineNumber--)
+  );
+}
+
+.nevo-diff .diff-tailwindcss-wrapper [style*='--diff-del-lineNumber--'] {
+  --nevo-diff-gutter-tint: linear-gradient(
+    var(--diff-del-lineNumber--),
+    var(--diff-del-lineNumber--)
+  );
+}
+
+.nevo-diff .diff-tailwindcss-wrapper .diff-line-num > div,
+.nevo-diff .diff-tailwindcss-wrapper [data-line-num] {
+  opacity: 1 !important;
+}
+
+/* No hidden-context expansion: the hunk row's expand controls are not offered. */
+.nevo-diff .diff-tailwindcss-wrapper .diff-line-hunk-action > * {
+  display: none;
+}
+
+/*
+ * Hunk headers: one code-line-high row on the code surface, "@@ -28,7 +28,9 @@" and the
+ * function context in muted mono at body-sm, a 1 px border-subtle line above except the first.
+ */
+.nevo-diff .diff-tailwindcss-wrapper [data-state='hunk'] td {
+  height: var(--text-code-md--line-height);
+  padding-block: 0;
+  color: var(--color-content-muted);
+  font-size: var(--text-body-sm);
+}
+
+.nevo-diff .diff-tailwindcss-wrapper [data-state='hunk'] .diff-line-hunk-content > div {
+  font-size: var(--text-body-sm);
+  line-height: var(--text-code-md--line-height);
+}
+
+/* A hunk header never wraps, wrap on or off: one line, cut with an ellipsis. */
+.nevo-diff .diff-tailwindcss-wrapper [data-state='hunk'] .diff-line-hunk-content {
+  max-width: 0;
+}
+
+.nevo-diff .diff-tailwindcss-wrapper [data-state='hunk'] .diff-line-hunk-content,
+.nevo-diff .diff-tailwindcss-wrapper [data-state='hunk'] .diff-line-hunk-content * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap !important;
+}
+
+.nevo-diff .diff-tailwindcss-wrapper tbody > tr[data-state='hunk']:not(:first-child) td {
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+/* Split: the empty side of a row is surface-subtle without tint; the divider is 1 px. */
+.nevo-diff .diff-tailwindcss-wrapper .diff-split-line {
+  width: 1px !important;
+}
+
+/*
+ * Unified on a viewer under 640 px: one number column, the new number for added and context
+ * rows and the old number for removed rows, as wide as the largest number plus 1 ch.
+ */
+.nevo-diff--one-gutter .diff-tailwindcss-wrapper .diff-line-num,
+.nevo-diff--one-gutter .diff-tailwindcss-wrapper .diff-line-hunk-action {
+  width: calc(var(--diff-aside-width--) + 1ch + 6px) !important;
+  min-width: calc(var(--diff-aside-width--) + 1ch + 6px) !important;
+  max-width: calc(var(--diff-aside-width--) + 1ch + 6px) !important;
+  padding-inline: 0.5ch 3px !important;
+}
+
+.nevo-diff--one-gutter .diff-tailwindcss-wrapper .diff-line-num > div > span {
+  display: none !important;
+}
+
+.nevo-diff--one-gutter .diff-tailwindcss-wrapper .diff-line-num > div > [data-line-new-num],
+.nevo-diff--one-gutter
+  .diff-tailwindcss-wrapper
+  .diff-line-num
+  > div:not(:has([data-line-new-num]))
+  > [data-line-old-num] {
+  display: inline-block !important;
+  width: 100% !important;
+}
+
+/*
+ * Wrap. Off: a line never breaks (the diff scrolls sideways). On: whitespace first, then the break
+ * opportunities the text carries after punctuation and between camelCase words, anywhere only for
+ * a token longer than the whole line (the library's own rule is "break anywhere").
+ */
+.nevo-diff--wrap .diff-tailwindcss-wrapper .diff-line-content-item,
+.nevo-diff--wrap .diff-tailwindcss-wrapper .diff-line-hunk-content > div {
+  word-break: normal !important;
+  overflow-wrap: anywhere;
+}
+
+/*
+ * Wrapped lines hang: continuation lines start at the line's own indentation plus 2 ch
+ * (`--nevo-diff-hang`, set per line by the component); the first line keeps its place.
+ */
+.nevo-diff--wrap .diff-tailwindcss-wrapper .diff-line-content-item {
+  padding-inline-start: calc(2em + var(--nevo-diff-hang, 2) * 1ch);
+  text-indent: calc(var(--nevo-diff-hang, 2) * -1ch);
+}
+
+/*
+ * Syntax: CodeView's code highlight (codeLanguages.ts) in both themes. The prefix outweighs every
+ * selector of the library's light and dark palettes (up to 0,6,0, e.g. `.hljs-title.class_
+ * .inherited__`), so no library colour survives: every hljs class first falls back to the text
+ * colour, then the classes CodeView colours get its tokens.
+ */
+.nevo-diff.nevo-diff .diff-tailwindcss-wrapper[data-theme][data-theme] .diff-line-syntax-raw .hljs,
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  [class*='hljs-'] {
+  color: inherit;
+  background: transparent;
+  font-style: inherit;
+  font-weight: inherit;
+  text-decoration: none;
+}
+
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-keyword,
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-built_in,
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-type,
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-name,
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-selector-tag,
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-meta
+  .hljs-keyword {
+  color: var(--color-content-link);
+}
+
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-section {
+  color: var(--color-content-link);
+  font-weight: 600;
+}
+
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-attr,
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-attribute,
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-property,
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-bullet {
+  color: var(--color-content-link-hover);
+}
+
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-string,
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-regexp,
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-char,
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-template-tag,
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-meta
+  .hljs-string {
+  color: var(--color-status-success);
+}
+
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-number,
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-literal,
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-symbol {
+  color: var(--color-status-attention);
+}
+
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-comment,
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-quote,
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-doctag {
+  color: var(--color-content-muted);
+  font-style: italic;
+}
+
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-meta {
+  color: var(--color-content-muted);
+}
+
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-code {
+  color: color-mix(in srgb, var(--color-content-link) 65%, var(--color-content-primary));
+  background: var(--color-surface-selected);
+}
+
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-emphasis {
+  font-style: italic;
+}
+
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-strong {
+  font-weight: 700;
+}
+
+.nevo-diff.nevo-diff
+  .diff-tailwindcss-wrapper[data-theme][data-theme]
+  .diff-line-syntax-raw
+  .hljs-link {
+  color: var(--color-content-link);
+  text-decoration: underline;
+}
+
+/* The scroll container is the keyboard's stop (DiffPane): its ring only on keyboard use. */
+.nevo-diff .diff-table-scroll-container {
+  outline: none;
+}
+
+.nevo-diff .diff-table-scroll-container:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}

@@ -8,6 +8,7 @@ import {
 import { AgentStepOriginSchema, SessionIdSchema } from '../../sessions/model';
 import { SpecIdSchema, TaskIdSchema, WorkspaceIdSchema } from '../../identifiers';
 import { DocumentContentStateSchema } from '../../documents/vocabulary';
+import { CommitShaSchema } from '../../documents/commit-changes';
 import {
   AGENT_UNAVAILABLE_CAUSES,
   AGENT_UNAVAILABLE_REASONS,
@@ -371,6 +372,10 @@ const RecentResultActorSchema = Type.Union([ActiveWorkAgentSchema, ActiveWorkPer
  *   transition leads to; for a rejected result, the attempt's own step, where the run went back;
  * - `actor`: the agent (provider, model, their titles, effort) or the person (`actorId`);
  * - `sessionId`: an agent attempt's Session; absent when it has none or the caller may not view it;
+ * - `commit`: the attempt commit an agent attempt made (its journal records it), which the Changes
+ *   viewer opens (`GET .../git/commits/:sha`); `workInProgress` when the attempt was suspended or
+ *   interrupted and the commit holds its unfinished work. Absent for a person's result, an attempt
+ *   without a commit, or when its journal could not be read;
  * - `hasFeedback`: the outcome carries feedback, or the rejection does.
  */
 export const RecentResultSchema = Type.Object(
@@ -419,6 +424,12 @@ export const RecentResultSchema = Type.Object(
     ),
     actor: RecentResultActorSchema,
     sessionId: Type.Optional(SessionIdSchema),
+    commit: Type.Optional(
+      Type.Object(
+        { sha: CommitShaSchema, workInProgress: Type.Optional(Type.Literal(true)) },
+        { additionalProperties: false },
+      ),
+    ),
     hasFeedback: Type.Boolean(),
   },
   { additionalProperties: false },

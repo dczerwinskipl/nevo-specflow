@@ -20,6 +20,8 @@ import type { WorkflowSubjectRef } from '../api';
 import { SessionLink } from '../../../sessions';
 import { AttemptCommitNote, commitReason, type AttemptCommitView } from './AttemptCommitNote';
 import { AttemptChanges, CommittedRow } from './AttemptChanges';
+import { historyItemChanges, type OpenCommitChanges } from '../changes/commitChanges';
+import { useChangesViewerOffered } from '../changes/ViewChangesAction';
 import { SessionProviderIcon } from '../../../sessions';
 import { committedFacts } from './useAttemptCommit';
 import { useAgentAttemptCommands } from './useAgentAttemptCommands';
@@ -468,6 +470,7 @@ export function AgentAttemptHistory({
   subject,
   openDocument,
   onOpenFeedback,
+  onViewChanges,
   showOutcome = true,
   groupedByDay = false,
 }: {
@@ -478,6 +481,8 @@ export function AgentAttemptHistory({
   readonly openDocument?: (path: string) => boolean;
   /** Opens the attempt's feedback in the Feedback view; absent: no View feedback. */
   readonly onOpenFeedback?: (() => void) | undefined;
+  /** Opens a committed attempt's changes in the Changes viewer; absent: no View changes. */
+  readonly onViewChanges?: OpenCommitChanges | undefined;
   /** Whether to say how the attempt ended (the Specification's entry says it in its own line). */
   readonly showOutcome?: boolean;
   /** The history groups its entries by day: the owner's decision says its time of day only. */
@@ -489,6 +494,13 @@ export function AgentAttemptHistory({
   const { agent } = item;
   const { work } = agent;
   const commit = commitOf(item);
+  const changesTarget = onViewChanges ? historyItemChanges(subject.specId, item) : undefined;
+  // Its changed files open the commit's changes at that file where View changes is offered.
+  const viewerOffered = useChangesViewerOffered();
+  const viewFile =
+    changesTarget && onViewChanges && viewerOffered
+      ? (path: string) => onViewChanges({ ...changesTarget, initialPath: path })
+      : undefined;
   const outcome = attemptOutcome(t, item, items, viewer);
   const stoppedAt = [...agent.events].reverse().find((event) => event.kind === 'turn-ended')?.at;
   const stopped =
@@ -527,13 +539,22 @@ export function AgentAttemptHistory({
         <DecisionLine confirmation={item.confirmation} withDay={!groupedByDay} />
       ) : null}
       {changes ? (
-        <AttemptChanges changes={changes} specId={subject.specId} openDocument={openDocument} />
+        <AttemptChanges
+          changes={changes}
+          specId={subject.specId}
+          openDocument={openDocument}
+          viewFile={viewFile}
+          attemptId={agent.attemptId}
+        />
       ) : null}
       {commit?.state === 'committed' ? (
         <CommittedRow
           sha={commit.sha}
           byOwner={work.commit.by === 'owner'}
           suspended={work.commit.suspended !== undefined}
+          onViewChanges={
+            changesTarget && onViewChanges ? () => onViewChanges(changesTarget) : undefined
+          }
         />
       ) : commit ? (
         <AttemptCommitNote

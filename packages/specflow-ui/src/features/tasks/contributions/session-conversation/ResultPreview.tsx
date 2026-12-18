@@ -6,7 +6,9 @@ import {
   ScrollArea,
   Typography,
   defineSecondaryStack,
+  useSecondaryNavigation,
   useSecondaryStack,
+  useWorkspaceCapabilities,
 } from '@nevo/ui';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import { TextAction } from '../../../../shared/actions';
@@ -14,7 +16,8 @@ import { translateNow } from '../../../../i18n/message';
 import type { WorkflowSubjectRef } from '../../execution/api';
 import { feedbackStack } from '../../execution/feedback/feedbackStack';
 import { LastHandoff } from '../../execution/progress/LastHandoff';
-import { commitLine } from '../../execution/progress/handoffView';
+import { handoffCommitOf } from '../../execution/progress/handoffView';
+import { changesStack } from '../../../git';
 import { actorLabel, formatWhen, transitionLabel } from '../../execution/presentation';
 import { useAgentTitles } from '../../execution/agent/modelTitles';
 import { useConfirmationAttemptCommit } from '../../execution/agent/useAttemptCommit';
@@ -101,7 +104,11 @@ function ResultScreen({ data }: { readonly data: ResultPreviewData }) {
   const subject: WorkflowSubjectRef = taskId === undefined ? { specId } : { specId, taskId };
   const stack = useSecondaryStack();
   const titles = useAgentTitles(specId);
-  const commit = commitLine(t, useConfirmationAttemptCommit(subject, projection));
+  const navigation = useSecondaryNavigation();
+  const { supportsSplit } = useWorkspaceCapabilities();
+  const committed = handoffCommitOf(t, useConfirmationAttemptCommit(subject, projection));
+  const commit = committed?.line;
+  const changes = committed?.changes;
   const showStep = useShowStep(specId, taskId, collection);
   const openTasks = useOpenTasks(specId, collection);
   const task = useSpecificationTask(specId, taskId ?? '', undefined, taskId !== undefined);
@@ -136,7 +143,11 @@ function ResultScreen({ data }: { readonly data: ResultPreviewData }) {
   if (!confirmation) {
     return (
       <AppContent className="h-full w-full" data-result-preview="">
-        <ScrollArea className="min-h-0 w-full flex-1" contentClassName="grid gap-5 px-4 pt-4 pb-6">
+        <ScrollArea
+          className="min-h-0 w-full flex-1"
+          contentClassName="grid gap-5 px-4 pt-4 pb-6"
+          scrollMemoryId="result"
+        >
           <Typography
             as="h2"
             variant="title-sm"
@@ -161,7 +172,11 @@ function ResultScreen({ data }: { readonly data: ResultPreviewData }) {
 
   return (
     <AppContent className="h-full w-full" data-result-preview="">
-      <ScrollArea className="min-h-0 w-full flex-1" contentClassName="grid gap-5 px-4 pt-4 pb-6">
+      <ScrollArea
+        className="min-h-0 w-full flex-1"
+        contentClassName="grid gap-5 px-4 pt-4 pb-6"
+        scrollMemoryId="result"
+      >
         {/* The step is the title: the result itself is the hand-off's row below, said once. */}
         <div className="grid gap-1">
           <Typography
@@ -193,6 +208,18 @@ function ResultScreen({ data }: { readonly data: ResultPreviewData }) {
               }
             : {})}
           {...(commit ? { commit } : {})}
+          {...(changes
+            ? {
+                // The commit's own tab beside this one; pushed here without a split.
+                onViewChanges: {
+                  sha: changes.source.sha,
+                  open: () =>
+                    void (supportsSplit
+                      ? navigation.openTab(changesStack, changes)
+                      : stack.navTo(changesStack, changes)),
+                },
+              }
+            : {})}
           tone="waiting"
         />
         {proposal.artifacts.length > 0 ? (

@@ -140,6 +140,11 @@ export {
   type RecentResults,
 } from './history/recent-results';
 export {
+  engineAttemptCommits,
+  readAttemptCommits,
+  type RecentAttemptCommit,
+} from './history/attempt-commits';
+export {
   readAgentSessionAttempts,
   readAgentSessionOrigins,
   type AgentSessionAttempt,

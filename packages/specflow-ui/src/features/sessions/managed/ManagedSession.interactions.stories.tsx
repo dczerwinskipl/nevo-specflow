@@ -382,12 +382,15 @@ function secondaryRegionOf(canvasElement: HTMLElement) {
  * raw `outerHTML` without normalizing them made this "back to baseline" check fail on every run,
  * regardless of any actual regression. The scroll area's `data-edge-*` flags are likewise
  * measurements (whether content overflows each edge when last observed), not structure: they
- * follow layout timing and flipped this comparison on a loaded machine.
+ * follow layout timing and flipped this comparison on a loaded machine. The Secondary tab panel's
+ * `data-scroll-memory-panel` is its scroll memory registry's identity, one per panel mount, so a
+ * remounted panel carries a new one, like a `useId()` id.
  */
 function normalizeAutoIds(html: string) {
   return html
     .replace(/\b(id|aria-labelledby|aria-controls|aria-describedby)="[^"]*"/g, '$1="_"')
-    .replace(/\bdata-edge-(top|bottom|left|right)="[^"]*"/g, 'data-edge-$1="_"');
+    .replace(/\bdata-edge-(top|bottom|left|right)="[^"]*"/g, 'data-edge-$1="_"')
+    .replace(/\bdata-scroll-memory-panel="[^"]*"/g, 'data-scroll-memory-panel="_"');
 }
 
 /** The markup with attributes in a fixed order, so two equal trees read as equal strings. */

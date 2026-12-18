@@ -29,10 +29,10 @@ export const ITEM_TAB_GLYPH = 14 + 8;
 export const ITEM_TAB_CLOSE_SLOT = 32;
 export const ITEM_TAB_PADDING_END = 12;
 /**
- * Average glyph width (text-body-md), used only where the label cannot be measured (no layout,
- * for example jsdom or the first render before measurement).
+ * Average glyph width (text-tab, 13px Inter), used only where the label cannot be measured (no
+ * layout, for example jsdom or the first render before measurement).
  */
-export const ITEM_TAB_CHAR_WIDTH = 7.4;
+export const ITEM_TAB_CHAR_WIDTH = 6.8;
 
 /** The numbers that depend on a tab's look: the chrome around the label and the space between tabs. */
 export interface ItemTabMetrics {

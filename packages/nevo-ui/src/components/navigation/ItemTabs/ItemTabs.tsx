@@ -16,7 +16,6 @@ import { useElementWidth } from '../../behaviors/useElementWidth';
 import { Button } from '../../actions/Button';
 import { Spinner } from '../../feedback/Spinner';
 import { Icon } from '../../foundations/Icon';
-import { typographyVariantClasses } from '../../foundations/Typography/Typography';
 import {
   ContextMenu,
   ContextMenuContent,
@@ -248,15 +247,14 @@ function Tab({
                 onFocus={() => onFocusChange(item.id)}
                 onBlur={() => onFocusChange(null)}
                 className={cn(
-                  'relative flex min-w-0 flex-1 cursor-pointer items-center gap-2 whitespace-nowrap border-y border-r border-solid border-r-border-subtle pl-3',
+                  'relative flex min-w-0 flex-1 cursor-pointer items-center gap-2 whitespace-nowrap border-y border-r border-solid border-r-border-subtle pl-3 text-tab',
                   'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring',
                   fastColorTransitionClassName,
-                  typographyVariantClasses['body-md'],
                   chrome.closable ? 'pr-8' : 'pr-3',
                   active
-                    ? "border-t-border-subtle border-b-transparent text-content-primary before:pointer-events-none before:absolute before:inset-x-0 before:-top-px before:h-0.5 before:bg-action-primary before:content-['']"
+                    ? "border-t-border-subtle border-b-transparent font-medium text-content-primary before:pointer-events-none before:absolute before:inset-x-0 before:-top-px before:h-0.5 before:bg-action-primary before:content-['']"
                     : cn(
-                        'border-t-transparent border-b-border-subtle bg-tab-strip hover:bg-surface-hover hover:text-content-primary',
+                        'border-t-transparent border-b-border-subtle bg-tab-strip font-normal hover:bg-surface-hover hover:text-content-primary',
                         muted ? 'text-content-muted' : 'text-content-secondary',
                       ),
                 )}
@@ -314,6 +312,7 @@ function Tab({
               <MenuSeparator />
               {supportsCloseSaved ? (
                 <ContextMenuItem
+                  leadingIcon="file-check"
                   disabled={bulk.saved.length === 0}
                   onSelect={() => onCloseMany(bulk.saved)}
                 >
@@ -578,10 +577,7 @@ export const ItemTabs = forwardRef<HTMLDivElement, ItemTabsProps>(function ItemT
         aria-hidden="true"
         className="pointer-events-none invisible absolute inset-0 overflow-hidden"
       >
-        <div
-          ref={setMeasureLayer}
-          className={cn('flex w-max whitespace-pre', typographyVariantClasses['body-md'])}
-        >
+        <div ref={setMeasureLayer} className="flex w-max whitespace-pre text-tab font-medium">
           {items.map((item) => (
             <span key={item.id} {...measureAttribute(item.id)}>
               {item.label}

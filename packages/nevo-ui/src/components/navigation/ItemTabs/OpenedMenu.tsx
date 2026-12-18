@@ -143,7 +143,11 @@ export function OpenedMenuBody({
             {labels.closeOthers}
           </MenuItem>
           {supportsCloseSaved ? (
-            <MenuItem disabled={bulk.saved.length === 0} onSelect={() => onCloseMany(bulk.saved)}>
+            <MenuItem
+              leadingIcon="file-check"
+              disabled={bulk.saved.length === 0}
+              onSelect={() => onCloseMany(bulk.saved)}
+            >
               {labels.closeSaved}
             </MenuItem>
           ) : null}

@@ -129,15 +129,18 @@ describe('ItemTabs', () => {
     });
     const width = (name: string, index = 0) =>
       Number.parseFloat(screen.getAllByRole('tab', { name })[index]!.parentElement!.style.width);
-    // jsdom has no layout, so the label is estimated (7.4 px a character); a browser measures it.
-    expect(width('Planning')).toBe(44 + 59);
-    expect(width('Historia pracy agenta')).toBe(44 + 155);
+    // jsdom has no layout, so the label is estimated (6.8 px a character); a browser measures it.
+    expect(width('Planning')).toBe(44 + Math.round('Planning'.length * 6.8));
+    expect(width('Historia pracy agenta')).toBe(
+      44 + Math.round('Historia pracy agenta'.length * 6.8),
+    );
     // No close slot on a non-closable tab: symmetric padding instead.
-    expect(width('Planning', 1)).toBe(24 + 59);
+    expect(width('Planning', 1)).toBe(24 + Math.round('Planning'.length * 6.8));
     expect(screen.getAllByRole('tab', { name: 'Planning' })[1]!.className).toContain('pr-3');
 
     const active = screen.getAllByRole('tab', { name: 'Planning' })[0]!;
     expect(active.className).toContain('before:bg-action-primary');
+    expect(active.className).toContain('font-medium');
     expect(active.className).toContain('text-content-primary');
     expect(active.className).not.toMatch(/\bbg-surface-control\b|rounded-t/);
     expect(active.className).toContain('whitespace-nowrap');
@@ -168,11 +171,14 @@ describe('ItemTabs', () => {
       expect(tablist.className).not.toContain('gap-');
       const [context, history, files] = screen.getAllByRole('tab');
       for (const tab of [context!, history!, files!]) {
-        expect(tab.className).toContain('text-body-md');
+        expect(tab.className).toContain('text-tab');
         expect(tab.className).not.toContain('text-label-sm');
         expect(tab.className).toContain('border-r-border-subtle');
         expect(tab.querySelector('svg')).toBeNull();
       }
+
+      expect(history!.className).toContain('font-medium');
+      expect(files!.className).toContain('font-normal');
 
       // Active: the panel surface itself (no fill, no bottom border) under a 2px primary top
       // accent drawn over the 1px top border (the label does not move), never an underline.
@@ -199,13 +205,13 @@ describe('ItemTabs', () => {
       expect(closeFiles.className).not.toContain('opacity-0');
     });
 
-    it('sizes tabs with the rail metrics: 12px padding and a 7.4px estimated character', () => {
+    it('sizes tabs with the rail metrics: 12px padding and a 6.8px estimated character', () => {
       renderTabs({ items: railItems, activeId: 'history', density: 'rail' });
       const width = (name: string) =>
         Number.parseFloat(screen.getByRole('tab', { name }).parentElement!.style.width);
-      expect(width('Work history')).toBe(44 + Math.round('Work history'.length * 7.4));
+      expect(width('Work history')).toBe(44 + Math.round('Work history'.length * 6.8));
       // Pinned tab reserves no close slot, so it uses symmetric padding (24px chrome).
-      expect(width('Context')).toBe(24 + Math.round('Context'.length * 7.4));
+      expect(width('Context')).toBe(24 + Math.round('Context'.length * 6.8));
     });
 
     it('sizes a tab from the unrounded label width so a fractional label is not truncated', () => {

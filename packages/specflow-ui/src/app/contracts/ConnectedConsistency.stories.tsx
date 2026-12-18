@@ -652,7 +652,7 @@ export const ClosingADirtyDocumentAsksFirst: Story = {
     // Keep editing: the pane and the draft stay.
     await close();
     let choice = await dialog();
-    for (const name of ['Kontynuuj edycję', 'Odrzuć zmiany', 'Zapisz']) {
+    for (const name of ['Kontynuuj edycję', 'Odrzuć zmiany', 'Zapisz zmiany']) {
       await expect(within(choice).getByRole('button', { name })).toBeVisible();
     }
 

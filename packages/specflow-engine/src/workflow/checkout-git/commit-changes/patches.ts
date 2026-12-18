@@ -4,6 +4,7 @@ import {
   type CommitFilePatch,
   type CommitPatches,
   type CommitPatchesRequest,
+  type RangePatches,
 } from '@nevo/specflow-contracts/documents';
 
 import { GitCapabilityError } from '../../../git/errors';
@@ -92,6 +93,34 @@ export async function readCommitFilePatches(
   isHidden: (path: string) => boolean,
 ): Promise<CommitPatches> {
   const parent = await readCommitParent(root, sha);
+
+  return { sha, files: await readFilePatches(root, sha, parent, request, isHidden) };
+}
+
+/**
+ * The unified patches of files of the range `base`..`head` (#428 B4), read exactly as a commit's
+ * ({@link readCommitFilePatches}) with `base` in place of the first parent. `COMMIT_NOT_FOUND` when
+ * either is not a commit of the repository.
+ */
+export async function readRangeFilePatches(
+  root: string,
+  base: string,
+  head: string,
+  request: CommitPatchesRequest,
+  isHidden: (path: string) => boolean,
+): Promise<RangePatches> {
+  await Promise.all([readCommitParent(root, base), readCommitParent(root, head)]);
+
+  return { base, head, files: await readFilePatches(root, head, base, request, isHidden) };
+}
+
+async function readFilePatches(
+  root: string,
+  sha: string,
+  parent: string | null,
+  request: CommitPatchesRequest,
+  isHidden: (path: string) => boolean,
+): Promise<CommitFilePatch[]> {
   const paired = await pathsPairedWithHidden(root, sha, parent, isHidden);
   const hidden = (path: string | undefined) =>
     path !== undefined && (isHidden(path) || paired.has(path));
@@ -142,5 +171,5 @@ export async function readCommitFilePatches(
     );
   }
 
-  return { sha, files };
+  return files;
 }

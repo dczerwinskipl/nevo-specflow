@@ -126,12 +126,69 @@ export async function readSettingsKey(root: string): Promise<string> {
  * --is-ancestor`, replace objects off): HEAD itself and every commit of its history, a merged one
  * included. Any other answer, an unknown object or one that is not a commit included, is `false`.
  */
-export async function isReachableFromHead(root: string, sha: string): Promise<boolean> {
-  const result = await executeGit(root, [...BASE, 'merge-base', '--is-ancestor', sha, 'HEAD'], {
-    timeoutMs: COMMIT_READ_TIMEOUT_MS,
-  });
+export function isReachableFromHead(root: string, sha: string): Promise<boolean> {
+  return isAncestor(root, sha, 'HEAD');
+}
+
+/**
+ * Whether the commit `ancestor` is `descendant` or in its history (`git merge-base --is-ancestor`,
+ * replace objects off). Any other answer, an unknown object included, is `false`.
+ */
+async function isAncestor(root: string, ancestor: string, descendant: string): Promise<boolean> {
+  const result = await executeGit(
+    root,
+    [...BASE, 'merge-base', '--is-ancestor', ancestor, descendant],
+    { timeoutMs: COMMIT_READ_TIMEOUT_MS },
+  );
 
   return result.exitCode === 0;
+}
+
+/**
+ * Whether the range `base`..`head` is one of the checkout's comparisons with its integration
+ * branch `integration` (a local branch name): `head` is reachable from the checkout's HEAD or from
+ * the integration branch, and `base` is a common ancestor of `head`, HEAD and the integration
+ * branch. The merge base the client pinned stays readable while both branches only move forward,
+ * so a pinned range keeps reading the same after either branch moved on. `false` for anything
+ * else, a missing integration branch included.
+ */
+export async function isComparisonOf(
+  root: string,
+  base: string,
+  head: string,
+  integration: string,
+): Promise<boolean> {
+  const tip = await executeGit(
+    root,
+    // A full ref name: it never reads as an option.
+    [...BASE, 'rev-parse', '--verify', '--quiet', `refs/heads/${integration}^{commit}`],
+    { timeoutMs: COMMIT_READ_TIMEOUT_MS },
+  );
+  const integrationTip = tip.stdout.trim();
+  if (tip.exitCode !== 0 || integrationTip === '') {
+    return false;
+  }
+
+  if (!(await isAncestor(root, base, head))) {
+    return false;
+  }
+
+  // `base` is in `head`'s history: it is then in the history of the branch `head` is on, so only
+  // the other branch is left to check.
+  const [onBranch, baseOnIntegration] = await Promise.all([
+    isAncestor(root, head, 'HEAD'),
+    isAncestor(root, base, integrationTip),
+  ]);
+  if (onBranch) {
+    return baseOnIntegration;
+  }
+
+  const [onIntegration, baseOnBranch] = await Promise.all([
+    isAncestor(root, head, integrationTip),
+    isAncestor(root, base, 'HEAD'),
+  ]);
+
+  return onIntegration && baseOnBranch;
 }
 
 /**
@@ -162,8 +219,8 @@ export async function readCommitParent(root: string, sha: string): Promise<strin
 }
 
 /**
- * The `git diff-tree` of the commit `sha` against its first parent, or the empty tree (`--root`),
- * with `options` (the output format). Attributes (`-diff`, `binary`, a diff driver) come from the
+ * The `git diff-tree` of the commit `sha` against `parent` (its first parent, or the base of a
+ * range), or the empty tree (`--root`), with `options` (the output format). Attributes (`-diff`, `binary`, a diff driver) come from the
  * commit's own tree (`--attr-source`, Git 2.40 or newer), never from the checkout's working tree or
  * index, so the same commit reads the same in any checkout state. The commit's tree, not its
  * parent's: a commit that adds `*.dat -diff` with a `.dat` file is shown as its author declared,

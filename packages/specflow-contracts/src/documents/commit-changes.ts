@@ -228,3 +228,46 @@ export const CommitPatchesSchema = Type.Object(
   { additionalProperties: false },
 );
 export type CommitPatches = Static<typeof CommitPatchesSchema>;
+
+/**
+ * `GET /api/specs/:specId/git/compare/:base/:head/changes` (#428 B4): the manifest of a range of
+ * the Specification's branch, the tree of `head` compared with the tree of `base`, without patch
+ * content. A client pins both commits when the owner chooses the comparison (the merge base of the
+ * branch and its integration branch, and the head of one of them) and sends the same two with every
+ * later read, so a branch that moves meanwhile never changes what the viewer shows. The fields are
+ * {@link CommitChangesSchema}'s, with `base` and `head` in place of `parent` and `sha`.
+ */
+export const RangeChangesSchema = Type.Object(
+  {
+    repository: Type.String({ minLength: 1, maxLength: 128 }),
+    readKey: ReadKeySchema,
+    base: CommitShaSchema,
+    head: CommitShaSchema,
+    totals: Type.Object(
+      {
+        files: Type.Integer({ minimum: 0 }),
+        additions: Type.Integer({ minimum: 0 }),
+        deletions: Type.Integer({ minimum: 0 }),
+      },
+      { additionalProperties: false },
+    ),
+    files: Type.Array(CommitChangedFileSchema),
+  },
+  { additionalProperties: false },
+);
+export type RangeChanges = Static<typeof RangeChangesSchema>;
+
+/**
+ * `POST /api/specs/:specId/git/compare/:base/:head/patches` (reads; never writes): the patches of
+ * 1 to 15 files of the range, asked for with {@link CommitPatchesRequestSchema} and answered as a
+ * commit's ({@link CommitFilePatchSchema}), in the request's order.
+ */
+export const RangePatchesSchema = Type.Object(
+  {
+    base: CommitShaSchema,
+    head: CommitShaSchema,
+    files: Type.Array(CommitFilePatchSchema, { maxItems: COMMIT_PATCHES_BATCH_MAX }),
+  },
+  { additionalProperties: false },
+);
+export type RangePatches = Static<typeof RangePatchesSchema>;

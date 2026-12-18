@@ -445,7 +445,6 @@ export function compileStepContext(input: StepContextInput): StepContext {
           task: {
             id: task.taskId,
             title: task.title,
-            ...(task.summary !== undefined ? { summary: task.summary } : {}),
             type: task.type,
             ...(type?.instructions !== undefined ? { typeInstructions: type.instructions } : {}),
           },
@@ -464,7 +463,6 @@ export function compileStepContext(input: StepContextInput): StepContext {
           existingTasks: input.tasks.map((existing) => ({
             id: existing.taskId,
             title: existing.title,
-            ...(existing.summary !== undefined ? { summary: existing.summary } : {}),
             type: existing.type,
             dependsOn: existing.dependsOn,
             status: existing.status,

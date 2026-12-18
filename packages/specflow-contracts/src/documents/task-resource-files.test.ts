@@ -30,7 +30,6 @@ const manifest = (): TaskManifestFile => ({
   schemaVersion: 1,
   id: 'activity-local-store',
   title: 'Local activity store',
-  summary: 'Persist activities locally.',
   type: 'implementation',
   status: 'draft',
   dependsOn: ['activity-core-model'],
@@ -154,7 +153,7 @@ const CASES: readonly Case[] = [
 
 describe('Task resource files', () => {
   it('accepts a manual origin and a manifest without explicit context', () => {
-    const { context: _context, summary: _summary, ...rest } = manifest();
+    const { context: _context, ...rest } = manifest();
     expect(
       Value.Check(TaskManifestFileSchema, {
         ...rest,

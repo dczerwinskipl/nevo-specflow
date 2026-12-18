@@ -153,7 +153,7 @@ describe('Task command routes', () => {
     const edit = await app.inject({
       method: 'PATCH',
       url: '/api/specs/spec-1/tasks/task-1',
-      payload: { expectedRevision: 'r1', summary: null, context: null, dependsOn: [] },
+      payload: { expectedRevision: 'r1', context: null, dependsOn: [] },
     });
     const remove = await app.inject({
       method: 'DELETE',
@@ -170,14 +170,7 @@ describe('Task command routes', () => {
     expect(remove.json()).toEqual({ taskId: 'task-1' });
     expect(status.json()).toEqual({ taskId: 'task-1', status: 'on-hold' });
     expect(calls.map((call) => [call.name, call.args])).toEqual([
-      [
-        'edit',
-        [
-          'spec-1',
-          'task-1',
-          { expectedRevision: 'r1', summary: null, context: null, dependsOn: [] },
-        ],
-      ],
+      ['edit', ['spec-1', 'task-1', { expectedRevision: 'r1', context: null, dependsOn: [] }]],
       ['remove', ['spec-1', 'task-1', 'r2']],
       ['setStatus', ['spec-1', 'task-1', { status: 'on-hold', reason: 'Later' }]],
     ]);

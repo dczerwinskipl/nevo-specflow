@@ -4,7 +4,6 @@ import {
   TASK_DEPENDENCIES_MAX,
   TASK_ID_PATTERN,
   TASK_STATUS_REASON_MAX_LENGTH,
-  TASK_SUMMARY_MAX_LENGTH,
   TASK_TITLE_MAX_LENGTH,
   TaskContextEntrySchema,
   TaskContextListSchema,
@@ -31,7 +30,6 @@ import { StartBlockerSchema, WorkflowAttentionItemSchema } from '../workflow/pro
 const Revision = Type.String({ minLength: 1, maxLength: 200 });
 const NewTaskId = Type.String({ pattern: TASK_ID_PATTERN });
 const Title = Type.String({ minLength: 1, maxLength: TASK_TITLE_MAX_LENGTH });
-const Summary = Type.String({ minLength: 1, maxLength: TASK_SUMMARY_MAX_LENGTH });
 const Dependencies = Type.Array(NewTaskId, {
   maxItems: TASK_DEPENDENCIES_MAX,
   uniqueItems: true,
@@ -129,13 +127,12 @@ export const CreateTaskInputSchema = Type.Object(
     /** Lowercase letters, digits and dashes; it names the Task folder. */
     taskId: NewTaskId,
     title: Title,
-    summary: Type.Optional(Summary),
     /** The task type id; immutable after creation. */
     type: Type.String({ pattern: CATALOGUE_ID_PATTERN }),
     dependsOn: Type.Optional(Dependencies),
     /** Absent: the default context. */
     context: Type.Optional(Context),
-    /** The first text of `task.md`; absent: the title and summary. */
+    /** The first text of `task.md`; absent: the title. */
     document: Type.Optional(Type.String()),
   },
   { additionalProperties: false },
@@ -152,8 +149,6 @@ export const EditTaskInputSchema = Type.Object(
         'Optimistic concurrency precondition: resource manifest revision returned by the last read or edit; a mismatch refuses the operation.',
     }),
     title: Type.Optional(Title),
-    /** `null` removes the summary. */
-    summary: Type.Optional(Type.Union([Summary, Type.Null()])),
     /** The whole list; only before the Task's first start. */
     dependsOn: Type.Optional(Dependencies),
     /** The whole list; `null` restores the default context. */

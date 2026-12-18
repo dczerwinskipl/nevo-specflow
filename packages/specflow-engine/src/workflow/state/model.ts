@@ -168,7 +168,6 @@ export function manifestOf(task: ExecutionTask): TaskManifest {
   return {
     id: task.taskId,
     title: task.title,
-    ...(task.summary !== undefined ? { summary: task.summary } : {}),
     type: task.type,
     status: task.status,
     ...(task.statusChange !== undefined ? { statusChange: task.statusChange } : {}),

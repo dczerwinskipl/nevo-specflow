@@ -273,7 +273,7 @@ export function materializeTasks(input: MaterializeTasksInput): MaterializedTask
     return {
       specId: input.specId,
       taskId: proposal.id,
-      ...described,
+      title: described.title,
       type: type.id,
       dependsOn: [...new Set(proposal.dependsOn ?? [])],
       origin: input.origin,

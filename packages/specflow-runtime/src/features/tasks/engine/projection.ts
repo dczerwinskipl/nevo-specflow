@@ -144,7 +144,6 @@ export function definitionFactsOf(
     ...(workflow !== undefined ? { workflow } : {}),
     summary: summarizeTaskDocument(
       document.state === 'available' ? document.data?.text : undefined,
-      record.summary,
     ),
     group: null,
     taskType: { id: record.type, label: taskType?.title ?? record.type },

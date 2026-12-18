@@ -6,8 +6,6 @@ import type { TaskContextEntry } from './context-input';
 export interface EditOptions {
   readonly expectedRevision: string;
   readonly title?: string;
-  readonly summary?: string;
-  readonly clearSummary?: boolean;
   /** Repeatable; commander gives `[]` when it is absent. */
   readonly dependsOn?: readonly string[];
   /** Commander sets it to `false` for `--no-dependencies`. */
@@ -16,9 +14,9 @@ export interface EditOptions {
 }
 
 /**
- * The Engine's edit from the options: `--clear-summary` removes the summary (`null`),
- * `--no-dependencies` sets none (`[]`), `--default-context` restores the default context (`null`);
- * context entries replace the whole list; everything not named stays as it is.
+ * The Engine's edit from the options: `--no-dependencies` sets none (`[]`), `--default-context`
+ * restores the default context (`null`); context entries replace the whole list; everything not
+ * named stays as it is.
  */
 export function editTaskInput(input: {
   readonly specId: string;
@@ -37,11 +35,6 @@ export function editTaskInput(input: {
     taskId: input.taskId,
     expectedRevision: options.expectedRevision,
     ...(options.title !== undefined ? { title: options.title } : {}),
-    ...(options.summary !== undefined
-      ? { summary: options.summary }
-      : options.clearSummary
-        ? { summary: null }
-        : {}),
     ...(dependsOn !== undefined ? { dependsOn } : {}),
     ...(options.defaultContext ? { context: null } : context !== undefined ? { context } : {}),
     actor: input.actor,

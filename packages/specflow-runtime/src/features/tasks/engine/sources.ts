@@ -1,7 +1,7 @@
 import {
   ProjectControlLockError,
   readExecutionForRead,
-  readTaskDocument,
+  readTaskDocumentPrefix,
   readTaskDocuments,
   resolveSpecificationForRead,
   SpecificationError,
@@ -93,10 +93,13 @@ export function createProjectTaskEngine(
 
         let text: string | undefined;
         try {
-          const doc = await readTaskDocument(engine, specId, taskId, main.id, {
-            revision: main.file.revision,
-          });
-          text = doc.content?.slice(0, OVERVIEW_SUMMARY_PREFIX_BYTES);
+          text = await readTaskDocumentPrefix(
+            engine,
+            specId,
+            taskId,
+            main.id,
+            OVERVIEW_SUMMARY_PREFIX_BYTES,
+          );
         } catch {
           // Summary derivation is best-effort; an unreadable body still keeps the document ref.
         }

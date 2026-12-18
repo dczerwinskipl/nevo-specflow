@@ -53,6 +53,43 @@ export async function readTaskDocument(
   return readDocumentOfLoaded(loaded, documentId, options);
 }
 
+/**
+ * Bounded prefix read of a Task document (at most `maxBytes` bytes), for deriving summaries
+ * without loading large files or rejecting files over `TEXT_CONTENT_MAX_BYTES`.
+ */
+export async function readTaskDocumentPrefix(
+  engine: SpecFlowEngine,
+  specId: string,
+  taskId: string,
+  documentId: string,
+  maxBytes: number,
+  options: DocumentReadOptions = {},
+): Promise<string | undefined> {
+  if (maxBytes <= 0) {
+    return '';
+  }
+
+  const { fs } = resolveReadOptions(options);
+  const loaded = await loadDocumentContainer(engine, { kind: 'task', specId, taskId }, fs);
+  const located = await locateDocument(loaded, documentId);
+  const outcome = await withOpenFile(fs, loaded.rootDir, located.path, async (file) => {
+    const buffer = Buffer.allocUnsafe(maxBytes);
+    let total = 0;
+    while (total < maxBytes) {
+      const { bytesRead } = await file.handle.read(buffer, total, maxBytes - total, total);
+      if (bytesRead === 0) {
+        break;
+      }
+
+      total += bytesRead;
+    }
+
+    return new TextDecoder('utf-8').decode(buffer.subarray(0, total), { stream: true });
+  });
+
+  return outcome.state === 'opened' ? outcome.value : undefined;
+}
+
 /** One registered document of a type, as a workflow gate reads it. */
 export interface TypedDocumentReading {
   readonly id: string;

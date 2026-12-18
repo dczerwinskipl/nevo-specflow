@@ -370,7 +370,7 @@ export function createTask(
     const text = input.document ?? initialTaskDocument(described);
     const manifest: TaskManifest = {
       id: input.taskId,
-      ...described,
+      title: described.title,
       type: type.id,
       status: 'draft',
       dependsOn: [...(input.dependsOn ?? [])],

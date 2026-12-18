@@ -1,6 +1,7 @@
 import {
   ProjectControlLockError,
   readExecutionForRead,
+  readTaskDocument,
   readTaskDocuments,
   resolveSpecificationForRead,
   SpecificationError,
@@ -8,6 +9,7 @@ import {
   type SpecFlowEngine,
   type WorkflowDependencies,
 } from '@nevo/specflow-engine';
+import { OVERVIEW_SUMMARY_PREFIX_BYTES } from '../../specs';
 
 import type {
   Availability,
@@ -58,7 +60,7 @@ export interface TaskEngine {
   readonly mainDocument: (
     specId: string,
     taskId: string,
-  ) => Promise<Availability<{ id: string; revision: string } | null>>;
+  ) => Promise<Availability<{ id: string; revision: string; text?: string } | null>>;
 }
 
 /** The Task Engine of a project Runtime: the Specifications and Task documents of its Project Home. */
@@ -85,10 +87,27 @@ export function createProjectTaskEngine(
       try {
         const listing = await readTaskDocuments(engine, specId, taskId);
         const main = listing.documents.find((document) => document.required);
+        if (!main?.file) {
+          return { state: 'available', data: null };
+        }
+
+        let text: string | undefined;
+        try {
+          const doc = await readTaskDocument(engine, specId, taskId, main.id, {
+            revision: main.file.revision,
+          });
+          text = doc.content?.slice(0, OVERVIEW_SUMMARY_PREFIX_BYTES);
+        } catch {
+          // Summary derivation is best-effort; an unreadable body still keeps the document ref.
+        }
 
         return {
           state: 'available',
-          data: main?.file ? { id: main.id, revision: main.file.revision } : null,
+          data: {
+            id: main.id,
+            revision: main.file.revision,
+            ...(text !== undefined ? { text } : {}),
+          },
         };
       } catch {
         return { state: 'unavailable', reason: 'source_unavailable' };

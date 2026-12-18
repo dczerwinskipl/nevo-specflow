@@ -76,11 +76,11 @@ describe('a Task without a Specification run', () => {
 
     expect(created.task).toMatchObject({
       taskId: 'api',
-      summary: 'The API.',
       status: 'draft',
       origin: { kind: 'manual', actorId: 'owner' },
       documents: [{ id: 'task', path: 'task.md', type: 'task' }],
     });
+    expect(created.task.summary).toBeUndefined();
     expect(created.task.run).toBeUndefined();
     expect(dependencies.store.applied).toEqual([
       expect.objectContaining({

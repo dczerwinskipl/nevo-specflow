@@ -14,6 +14,7 @@ export { ProjectGitCapabilities, SpecCapabilities } from '@nevo/specflow-contrac
 export { specScope, type ProjectIdSource } from './scope';
 export type { FirstStepStarter } from './create/first-step';
 export { composeWorkspaceActivity } from './workspace/activity';
+export { OVERVIEW_SUMMARY_PREFIX_BYTES, summarizeOverview } from './workspace/overview-summary';
 export { releaseAfterQuiescence } from './close/release-workspace';
 
 export type { CurrentSpecRecord } from './overview/repository/model';

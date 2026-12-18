@@ -57,9 +57,7 @@ export interface ProjectTaskWorkspaceProps {
 }
 
 function versionOf(task: FullTaskData | undefined): TaskDetailsVersion | undefined {
-  return task
-    ? { revision: task.resource.revision, title: task.title, summary: task.snapshot?.summary ?? '' }
-    : undefined;
+  return task ? { revision: task.resource.revision, title: task.title } : undefined;
 }
 
 /**

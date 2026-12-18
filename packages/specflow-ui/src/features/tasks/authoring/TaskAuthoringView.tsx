@@ -1,4 +1,3 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from '@tanstack/react-router';
 import { useApplicationCollection } from '../../../app/navigation/ApplicationLocation';
@@ -11,7 +10,6 @@ import {
   useMainSecondaryLayout,
   workspaceSectionDivider,
 } from '../../../shared/workspace-section';
-import { DisclosureToggle } from '../../../shared/actions';
 import type { TaskResourceFacts } from '@nevo/specflow-contracts/tasks';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import type { SpecificationWorkspaceData } from '../../specs/read-model';
@@ -208,7 +206,6 @@ export function TaskAuthoringView({
           {statusChangeReason ? `: ${statusChangeReason}` : null}
         </InlineNote>
       ) : null}
-      {task.snapshot?.summary ? <TaskSummary text={task.snapshot.summary} /> : null}
       <TaskScopeRow
         specId={specId}
         taskId={task.id}
@@ -366,57 +363,6 @@ export function TaskAuthoringView({
         {sessions}
         {secondary}
       </div>
-    </div>
-  );
-}
-
-/**
- * The Task's summary on one line (SD2): "Show more" appears only when it runs past that line and
- * shows it in full; "Show less" folds it back.
- */
-function TaskSummary({ text }: { readonly text: string }) {
-  const { t } = useTranslation();
-  const id = useId();
-  const [expanded, setExpanded] = useState(false);
-  const [overflowing, setOverflowing] = useState(false);
-  const ref = useRef<HTMLParagraphElement>(null);
-  useLayoutEffect(() => {
-    const node = ref.current;
-    if (!node || expanded) {
-      return;
-    }
-
-    const measure = () => setOverflowing(node.scrollWidth > node.clientWidth + 1);
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
-    observer?.observe(node);
-    measure();
-
-    return () => observer?.disconnect();
-  }, [text, expanded]);
-
-  return (
-    <div className="mt-2 grid min-w-0 justify-items-start gap-1" data-task-summary="">
-      <Typography
-        ref={ref}
-        id={id}
-        as="p"
-        variant="body-md"
-        className={cn(
-          'w-full min-w-0 text-content-secondary',
-          expanded ? '[overflow-wrap:anywhere]' : 'truncate',
-        )}
-      >
-        {text}
-      </Typography>
-      {overflowing || expanded ? (
-        <DisclosureToggle
-          expanded={expanded}
-          aria-controls={id}
-          onClick={() => setExpanded(!expanded)}
-        >
-          {expanded ? t('taskDetails.showLess') : t('taskDetails.showMore')}
-        </DisclosureToggle>
-      ) : null}
     </div>
   );
 }

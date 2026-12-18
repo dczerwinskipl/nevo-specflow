@@ -7,8 +7,8 @@ import { isEditable } from './content-kinds';
 import { contentStateOf } from './content-state';
 import { deriveDocumentTitle } from './document-title';
 import { DocumentError } from '../document-rules/errors';
-import { analyzeOpenFile, decodeText } from './file-analysis';
-import { TEXT_CONTENT_MAX_BYTES } from './limits';
+import { analyzeOpenFile, decodeText, statSignatureRevision } from './file-analysis';
+import { CONTENT_HASH_MAX_BYTES, TEXT_CONTENT_MAX_BYTES } from './limits';
 import {
   loadDocumentContainer,
   loadSpecification,
@@ -55,7 +55,9 @@ export async function readTaskDocument(
 
 /**
  * Bounded prefix read of a Task document (at most `maxBytes` bytes), for deriving summaries
- * without loading large files or rejecting files over `TEXT_CONTENT_MAX_BYTES`.
+ * without loading large files or rejecting files over `TEXT_CONTENT_MAX_BYTES`. When
+ * `options.revision` is provided, verifies the opened file matches that revision and throws
+ * `DOCUMENT_REVISION_UNAVAILABLE` otherwise so callers never pair a stale revision with newer text.
  */
 export async function readTaskDocumentPrefix(
   engine: SpecFlowEngine,
@@ -63,7 +65,7 @@ export async function readTaskDocumentPrefix(
   taskId: string,
   documentId: string,
   maxBytes: number,
-  options: DocumentReadOptions = {},
+  options: ReadDocumentOptions = {},
 ): Promise<string | undefined> {
   if (maxBytes <= 0) {
     return '';
@@ -73,6 +75,31 @@ export async function readTaskDocumentPrefix(
   const loaded = await loadDocumentContainer(engine, { kind: 'task', specId, taskId }, fs);
   const located = await locateDocument(loaded, documentId);
   const outcome = await withOpenFile(fs, loaded.rootDir, located.path, async (file) => {
+    if (options.revision !== undefined) {
+      if (file.stat.size > BigInt(CONTENT_HASH_MAX_BYTES)) {
+        if (statSignatureRevision(file.stat) !== options.revision) {
+          throw new DocumentError(
+            'DOCUMENT_REVISION_UNAVAILABLE',
+            'The requested revision is not the current one.',
+          );
+        }
+      } else {
+        const analysis = await analyzeOpenFile(file.handle, file.stat, located.path);
+        if (analysis.revision !== options.revision) {
+          throw new DocumentError(
+            'DOCUMENT_REVISION_UNAVAILABLE',
+            'The requested revision is not the current one.',
+          );
+        }
+
+        if (analysis.bytes !== undefined) {
+          return new TextDecoder('utf-8').decode(analysis.bytes.subarray(0, maxBytes), {
+            stream: true,
+          });
+        }
+      }
+    }
+
     const buffer = Buffer.allocUnsafe(maxBytes);
     let total = 0;
     while (total < maxBytes) {

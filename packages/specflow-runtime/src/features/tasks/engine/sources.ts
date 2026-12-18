@@ -99,6 +99,7 @@ export function createProjectTaskEngine(
             taskId,
             main.id,
             OVERVIEW_SUMMARY_PREFIX_BYTES,
+            { revision: main.file.revision },
           );
         } catch {
           // Summary derivation is best-effort; an unreadable body still keeps the document ref.

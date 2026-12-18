@@ -278,7 +278,9 @@ export async function prepareAntigravityPermission(
           relative(resolve(body.cwd), resolve(context.workspace)) !== '')) ||
       !args.CommandLine.trim() ||
       Buffer.byteLength(args.CommandLine) > 7000 ||
-      (!context.unrestricted && args.BypassSandbox !== undefined && args.BypassSandbox !== false) ||
+      (args.BypassSandbox !== undefined &&
+        (typeof args.BypassSandbox !== 'boolean' ||
+          (!context.unrestricted && args.BypassSandbox))) ||
       (args.IsDaemon !== undefined && args.IsDaemon !== false) ||
       typeof args.toolSummary !== 'string' ||
       (args.toolAction !== undefined && typeof args.toolAction !== 'string') ||

@@ -168,7 +168,10 @@ export function TaskRow({
                 ))}
               </Typography>
             ) : null}
-            <div className="grid min-w-0 content-start gap-1 empty:hidden" data-task-status-cell>
+            <div
+              className="grid min-w-0 content-start gap-1 pt-0.5 empty:hidden"
+              data-task-status-cell
+            >
               {lines.statusAddsDetail ? (
                 <CollectionSupportingLine>{status.text}</CollectionSupportingLine>
               ) : null}

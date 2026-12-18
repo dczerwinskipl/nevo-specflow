@@ -59,8 +59,10 @@ describe('Tasks page', () => {
     expect(row(container, 'T-03')?.textContent).toContain(
       'Waiting for Token exchange endpoint and session cookie',
     );
-    // The progress is the section count; Done is collapsed by its configuration (the default).
-    expect(screen.getByText('1 of 6 done · 1 cancelled · 1 on hold')).not.toBeNull();
+    // The progress is the shared TaskProgress bar; Done is collapsed by its configuration (the default).
+    expect(screen.getByText('1 of 6 tasks done')).not.toBeNull();
+    expect(screen.getByText('1 in progress · 1 cancelled · 1 on hold')).not.toBeNull();
+    expect(container.querySelector('[data-progress-representation="distribution"]')).not.toBeNull();
     // No duplicate "Tasks" heading inside the page (SpecificationAggregatePage owns the h1).
     expect(screen.queryByRole('heading', { name: 'Tasks' })).toBeNull();
     expect(row(container, 'T-01')).toBeNull();

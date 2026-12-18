@@ -11,6 +11,7 @@ import {
   Button,
   Typography,
   WorkspaceHeader,
+  type IconGlyph,
   type WorkspaceHeaderAction,
 } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
@@ -43,6 +44,7 @@ const sectionViews = {
 export function SpecificationAggregatePage({
   specId,
   title,
+  icon,
   section,
   children,
   loading,
@@ -54,6 +56,7 @@ export function SpecificationAggregatePage({
   hideMobilePageTitle = false,
 }: {
   loading?: ReactNode;
+  icon?: IconGlyph;
   /**
    * The screen reads its own source (the Sessions list reads the Session list read): the workspace
    * section's availability does not replace it, and a transient workspace failure shows no stale
@@ -129,6 +132,7 @@ export function SpecificationAggregatePage({
           <WorkspaceHeader
             title={title}
             as="span"
+            {...(icon ? { icon } : {})}
             {...(resolvedActions && resolvedActions.length > 0
               ? { actions: [...resolvedActions] }
               : {})}

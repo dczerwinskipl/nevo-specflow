@@ -1,9 +1,9 @@
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import type { CommitChangedFile } from '@nevo/specflow-contracts/documents';
 import { Button, InlineNote, Skeleton, Typography, cn } from '@nevo/ui';
-import { DiffPane } from '../diff/DiffPane';
+import { DiffPane, type DiffMemory } from '../diff/DiffPane';
 import { isTypeChange } from '../loading/patchNeed';
 import { typeChangeAsOneSection } from '../loading/typeChangePatch';
 import { useFilePatch, type FileHydration } from '../loading/useFileHydration';
@@ -72,13 +72,18 @@ function DiffSkeleton({
   );
 }
 
-/** An expanded card's body before it is mounted: one element at the skeleton's height. */
+/**
+ * An expanded card's body before it is mounted, or its diff while it is far from the viewport: one
+ * element at the skeleton's height, or at the height the diff took when it was last rendered.
+ */
 export function BodyPlaceholder({
   file,
   presentation,
+  height,
 }: {
   readonly file: CommitChangedFile;
   readonly presentation: DiffPresentation;
+  readonly height?: number | undefined;
 }) {
   const rows = estimatedDiffRows(file, presentation.mode, presentation.viewportLines);
 
@@ -87,7 +92,7 @@ export function BodyPlaceholder({
       className="nevo-diff"
       aria-hidden="true"
       data-changes-skeleton=""
-      style={{ height: rows * presentation.lineHeight }}
+      style={{ height: height ?? rows * presentation.lineHeight }}
     />
   );
 }
@@ -163,9 +168,10 @@ function lineOf(file: CommitChangedFile, t: TFunction, locale?: string) {
 
 /**
  * An expanded card's body: the diff, a skeleton at its expected height while the patch is on its
- * way, or one line in its place (changes-viewer.md, "States"). Its element is the one the list's viewport
- * watcher follows: the patch is read once the body comes near the viewport, unless an explicit
- * request or the background preload read it first.
+ * way, or one line in its place (changes-viewer.md, "States"). Its element is the one the list's
+ * renderer window follows: the patch is read once the body comes near the viewport, unless an
+ * explicit request or the background preload read it first, and the diff is rendered only while it
+ * is near.
  */
 export function FileBody({
   file,
@@ -185,6 +191,18 @@ export function FileBody({
   const { t, i18n } = useTranslation();
   const { need, query, ref, near } = useFilePatch(hydration, file, loaded);
   const locale = i18n.resolvedLanguage;
+  // A rendered diff's height depends on how it is laid out: one recorded in another layout is not
+  // used for the placeholder.
+  const layout = `${presentation.mode}:${String(presentation.wrap)}:${String(narrow)}`;
+  const rendererWindow = hydration.window;
+  const memory: DiffMemory = useMemo(
+    () => ({
+      measure: (root) => rendererWindow.measure(root, file.path, layout),
+      takeScroll: () => rendererWindow.takeScroll(file.path, layout),
+      keepScroll: (lefts) => rendererWindow.keepScroll(file.path, layout, lefts),
+    }),
+    [rendererWindow, file.path, layout],
+  );
   const loadDiff = (
     <Button variant="secondary" size="sm" onClick={onLoadDiff}>
       {t('git.changes.loadDiff')}
@@ -224,10 +242,16 @@ export function FileBody({
       );
     }
 
-    // A patch read in the background renders once its card comes near the viewport: thousands of
-    // expanded cards keep a skeleton each, not a diff each.
+    // A diff renders only while its card is near the viewport (`RendererWindow`): thousands of
+    // expanded cards keep a placeholder each, not a diff each, at the height their diff last took.
     if (!near) {
-      return <BodyPlaceholder file={file} presentation={presentation} />;
+      return (
+        <BodyPlaceholder
+          file={file}
+          presentation={presentation}
+          height={rendererWindow.heightOf(file.path, layout)}
+        />
+      );
     }
 
     const patch = query.data;
@@ -258,7 +282,11 @@ export function FileBody({
         wrap={presentation.wrap}
         narrow={narrow}
         label={t('git.changes.diffOf', { path: file.path })}
-        estimatedHeight={expectedDiffHeight(file, presentation.mode, presentation.lineHeight)}
+        estimatedHeight={
+          rendererWindow.heightOf(file.path, layout) ??
+          expectedDiffHeight(file, presentation.mode, presentation.lineHeight)
+        }
+        memory={memory}
       />
     );
   })();

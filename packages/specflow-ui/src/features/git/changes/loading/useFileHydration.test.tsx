@@ -15,33 +15,44 @@ import type { CommitChangesApi } from '../api';
 import { fakeChangedFile, fakeManifest, FAKE_SHA } from '../api.stories-support';
 import { useFileHydration, useFilePatch, type FileHydration } from './useFileHydration';
 
-/* An IntersectionObserver the test drives: `bringNear(path)` tells the list a card came near. */
-let observer: { callback: IntersectionObserverCallback; observed: Set<Element> } | undefined;
+/*
+ * The IntersectionObservers the test drives (the renderer window's enter and leave observers):
+ * `bringNear(path)` tells the list a card came near, `sendFar(path)` that it went past the leave
+ * margin.
+ */
+let observers: { callback: IntersectionObserverCallback; observed: Set<Element> }[] = [];
 
 class TestIntersectionObserver {
+  private readonly own: { callback: IntersectionObserverCallback; observed: Set<Element> };
   constructor(callback: IntersectionObserverCallback) {
-    observer = { callback, observed: new Set() };
+    this.own = { callback, observed: new Set() };
+    observers.push(this.own);
   }
   observe(element: Element) {
-    observer?.observed.add(element);
+    this.own.observed.add(element);
   }
   unobserve(element: Element) {
-    observer?.observed.delete(element);
+    this.own.observed.delete(element);
   }
   disconnect() {
-    observer?.observed.clear();
+    this.own.observed.clear();
   }
 }
 
-function bringNear(path: string) {
+function notify(path: string, isIntersecting: boolean) {
   const target = document.querySelector(`[data-path="${path}"]`)!;
   act(() => {
-    observer?.callback(
-      [{ isIntersecting: true, target } as unknown as IntersectionObserverEntry],
-      observer as unknown as IntersectionObserver,
-    );
+    for (const observer of observers.filter((candidate) => candidate.observed.has(target))) {
+      observer.callback(
+        [{ isIntersecting, target } as unknown as IntersectionObserverEntry],
+        observer as unknown as IntersectionObserver,
+      );
+    }
   });
 }
+
+const bringNear = (path: string) => notify(path, true);
+const sendFar = (path: string) => notify(path, false);
 
 /* The Runtime held: every patches request waits until the test answers it. */
 interface HeldCall {
@@ -71,9 +82,17 @@ function heldApi(manifest: CommitChanges) {
 let hydration: FileHydration | undefined;
 
 function Card({ file, loaded }: { readonly file: CommitChangedFile; readonly loaded: boolean }) {
-  const { ref, query } = useFilePatch(hydration!, file, loaded);
+  const { ref, query, near } = useFilePatch(hydration!, file, loaded);
 
-  return <div ref={ref} data-path={file.path} data-testid={file.path} data-status={query.status} />;
+  return (
+    <div
+      ref={ref}
+      data-path={file.path}
+      data-testid={file.path}
+      data-status={query.status}
+      data-near={String(near)}
+    />
+  );
 }
 
 function List(props: {
@@ -135,7 +154,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   focusManager.setFocused(undefined);
-  observer = undefined;
+  observers = [];
   hydration = undefined;
 });
 
@@ -175,6 +194,28 @@ describe('useFileHydration', () => {
 
     // f3 is in the background chunk in flight; f20 is read at once.
     expect(calls.map((call) => call.paths)).toEqual([pathsOf(files.slice(0, 15)), ['src/f20.ts']]);
+  });
+
+  it('renders a card again after it went far without reading its patch again', async () => {
+    const one = files.slice(0, 1);
+    const commit = fakeManifest(one);
+    const { api, calls } = heldApi(commit);
+    renderList(api, { manifest: commit, files: one, expanded: new Set(pathsOf(one)) });
+    const card = () => screen.getByTestId('src/f0.ts');
+
+    bringNear('src/f0.ts');
+    await settle();
+    act(() => calls[0]!.answer());
+    await waitFor(() => expect(card().dataset.status).toBe('success'));
+
+    sendFar('src/f0.ts');
+    expect(card().dataset.near).toBe('false');
+    bringNear('src/f0.ts');
+    expect(card().dataset.near).toBe('true');
+    await settle();
+
+    expect(card().dataset.status).toBe('success');
+    expect(calls).toHaveLength(1);
   });
 
   it('never reads a collapsed card, a closed group, a large file before Load diff or a binary file', async () => {

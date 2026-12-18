@@ -14,13 +14,13 @@ export const COMMIT_READ_TIMEOUT_MS = 60_000;
 
 /**
  * Every read is plumbing with the result fixed by these options, never by the user's Git config:
- * no replace objects, literal pathspecs, unquoted non-ASCII paths, no user (`core.attributesFile`)
- * or system (`GIT_ATTR_NOSYSTEM`) attributes file, no external diff or textconv, no colour, the
- * `a/` and `b/` prefixes.
+ * no replace objects, unquoted non-ASCII paths, no user (`core.attributesFile`) or system
+ * (`GIT_ATTR_NOSYSTEM`) attributes file, no external diff or textconv, no colour, the `a/` and `b/`
+ * prefixes. A path is named by {@link literalPathspec}; the Git environment (`GIT_*_PATHSPECS`
+ * included) is never inherited.
  */
 const BASE = [
   '--no-replace-objects',
-  '--literal-pathspecs',
   '-c',
   'core.quotePath=false',
   '-c',
@@ -37,6 +37,14 @@ const DIFF_OPTIONS = [
   '--src-prefix=a/',
   '--dst-prefix=b/',
 ] as const;
+
+/**
+ * A repository path as a pathspec that names exactly it: from the repository's top, no wildcards.
+ * The `:(top,literal)` magic rather than the global `--literal-pathspecs`: Git for Windows turns a
+ * `\` of a plain pathspec into `/`, so a path containing `\` (a commit made outside Windows) would
+ * name another path; with the magic it keeps its `\`.
+ */
+export const literalPathspec = (path: string): string => `:(top,literal)${path}`;
 
 /** The reason of a read Git ended with a non-zero exit. */
 const EXIT_CODE_REASON = 'exit-code';

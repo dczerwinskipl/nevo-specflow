@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 
+/**
+ * A list of this many file headers fits their paths again after a resize in a transition
+ * (`usePathFit`), so the browser keeps responding while thousands of headers render. A smaller
+ * list refits at once. Expand all and Collapse all stay short through progressive mounting.
+ */
+export const LARGE_LIST = 500;
+
 /** Runs `work` when the browser is idle (soon after a frame where idle callbacks do not exist). */
 function whenIdle(work: () => void): () => void {
   if (typeof requestIdleCallback === 'function') {

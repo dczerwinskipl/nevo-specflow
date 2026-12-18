@@ -52,6 +52,9 @@ const cases = [
   ['packages/specflow-contracts/src/specs/create.ts', true],
   ['packages/specflow/src/documents/command.ts', true],
   ['packages/specflow-engine/src/specs/documents/queue/claim.ts', true],
+  ['packages/specflow-engine/src/workflow/checkout-git/commit-changes/patches.ts', true],
+  ['packages/specflow-engine/test/git/commit-changes.test.ts', true],
+  ['packages/specflow-engine/src/workflow/checkout-git/status.ts', false],
   ['packages/ai-semantic-search/src/indexing/vector-store/file-store/file-vector-store.ts', true],
   ['packages/ai-semantic-search/src/indexing/vector-store/file-store/writer-lock.ts', true],
   [

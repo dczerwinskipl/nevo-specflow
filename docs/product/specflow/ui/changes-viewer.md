@@ -241,7 +241,7 @@ Retry only where it can help). The toolbar is not shown and the identity shows t
 | Patch failed                                 | "The diff of this file could not be loaded." and **Retry**                                          |
 | Patch missing                                | "The diff of this file is not available."                                                           |
 | Large, larger than 256 KiB, more than 16 MiB | as in [Large files and Load diff](#large-files-and-load-diff)                                       |
-| Binary                                       | "Binary file, no text diff." with the sizes when known ("12 KB → 14 KB")                            |
+| Binary                                       | "Binary file, no text diff." with the sizes when known ("12 kB → 14 kB")                            |
 | Renamed or copied, content the same          | "Renamed from src/Old/Name.cs, no content changes." ("Copied from …")                               |
 | Mode only                                    | "Only the file mode changed: 100644 → 100755."                                                      |
 | Submodule, symbolic link                     | "Submodule commit changed: a1b2c3d → e4f5a6b.", "Symbolic link target changed: …"                   |
@@ -258,7 +258,7 @@ The manifest comes first: the identity's counts and every file header come from 
 waits for patches. Patches load progressively, in three priorities:
 
 1. **Explicit:** a file expanded by the owner, Jump to file, Load diff or Retry reads at once.
-2. **Viewport:** an expanded file within the viewport or one viewport below it reads when it gets
+2. **Viewport:** an expanded file within one viewport above or below the viewport reads when it gets
    there.
 3. **Background:** the remaining expanded files are read in list order, one chunk of up to 15 files
    at a time, the next chunk chosen only after the previous one settled. An explicit read always
@@ -270,8 +270,15 @@ closed records group, large files before Load diff and files without a text diff
 - **Progressive mounting:** a large commit mounts its first 100 file headers at once and the rest in
   steps while the browser is idle. Expand all or a restored tab releases the bodies of many expanded
   files in steps too, nearest to the top of the viewport first; a file the owner opens is released
-  at once. A diff read in the background renders only when its file comes near the viewport, and a
-  rendered diff far from it is skipped by the browser at its measured height.
+  at once. A diff renders only while its file is near the viewport: it is rendered once its file
+  comes within one viewport above or below it and unmounted again once it is more than three
+  viewports away (a starting value), so a long read keeps a bounded number of diffs rendered. An
+  unmounted diff leaves a placeholder at the height it took, so nothing on the page moves; its patch
+  stays cached and is never read again for it, and a diff rendered again in the same layout (mode,
+  Wrap, width) gets back its sideways scroll. A diff that holds the focus or a part of the selection stays rendered. File headers are
+  never unmounted, so keyboard and screen-reader navigation reaches every file; find in page finds
+  only the rendered diffs. A rendered diff off screen is skipped by the browser at its measured
+  height.
 - **Cache identity:** a patch is kept per repository, local diff settings (the manifest's read
   key), commit and path (a full read apart from a batched one), so two Specifications of one
   repository share a commit's patches and two repositories never do. A manifest is kept per
@@ -285,7 +292,9 @@ closed records group, large files before Load diff and files without a text diff
   (under the toolbar, or on a phone the floating row) change height (a skeleton replaced by its
   diff, a far diff rendered), in every browser alike: a file brought under the toolbar stays there
   while the files before it load. The viewer's own correction replaces the browser's scroll
-  anchoring on the list.
+  anchoring on the list. A file across that top is followed by the line the reader last scrolled
+  to: a change above that line moves the list with it, a change below it does not. A skeleton line
+  replaced by its diff cannot be followed; that file is then not corrected for.
 
 ## Keyboard and accessibility
 

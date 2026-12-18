@@ -125,9 +125,10 @@ headers. See [document read and revision semantics](../../architecture/runtime/d
       32 hex characters is a 400.
   - Known limits: the 256 KiB and 16 MiB caps count Git's whole output for the file's paths,
     including parts that are then left out (a copy's modified source, the files of a directory
-    that replaced the file), so a small patch can rarely be `too-large`. A path containing `\`,
-    from a commit made outside Windows, reads as `missing` on Git for Windows, and a path that is
-    not UTF-8 (shown with replacement characters in the manifest) cannot be requested back.
+    that replaced the file), so a small patch can rarely be `too-large`. Each path is named to Git
+    literally from the repository's top (`:(top,literal)`), so a path containing `\` (from a
+    commit made outside Windows) reads on Git for Windows too. A path that is not UTF-8 (shown
+    with replacement characters in the manifest) cannot be requested back.
   - `too-large` names its `limit` and `limitBytes`, never the patch's size: the read stops at the
     limit, so `limitBytes` is a lower bound and a client says "more than `limitBytes`". The limit
     is `threshold` for a patch over 256 KiB unless `full` asks for it, or `hard` for a full read

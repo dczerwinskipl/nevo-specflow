@@ -525,7 +525,8 @@ function LoadedList({
         : 0,
     [viewer, scroller, covered],
   );
-  const anchoring = useScrollAnchoring(scroller, coveredTop);
+  // A card across the list's top keeps the line of its body the reader is at.
+  const anchoring = useScrollAnchoring(scroller, coveredTop, '[data-changes-body]');
   const pathFit = usePathFit(content, frame.width, frame.narrow, files.length);
   // A large commit mounts its first screen of cards at once and the rest while the browser is
   // idle; many expanded bodies (Expand all) mount the same way, nearest to the top first.

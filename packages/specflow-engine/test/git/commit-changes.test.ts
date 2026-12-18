@@ -171,6 +171,33 @@ describe.skipIf(!supported)('readCommitFilePatches', () => {
       readCommitFilePatches(root, 'f'.repeat(40), { readKey, files: [{ path: 'mod.txt' }] }),
     ).rejects.toMatchObject({ code: 'COMMIT_NOT_FOUND' });
   });
+
+  it('reads the patch of a path containing a backslash, made outside Windows', async () => {
+    // Built from objects (no checkout can hold `a\b.txt` on Windows): `a\b.txt` and `a/b.txt`.
+    const blob = (content: string) => git(['hash-object', '-w', '--stdin'], content);
+    const tree = (backslash: string, slash: string) => {
+      const folder = git(['mktree'], `100644 blob ${blob(slash)}\tb.txt\n`);
+
+      return git(
+        ['mktree'],
+        `100644 blob ${blob(backslash)}\ta\\b.txt\n040000 tree ${folder}\ta\n`,
+      );
+    };
+
+    const before = git(['commit-tree', tree('one\n', 'same\n'), '-m', 'before']);
+    const after = git(['commit-tree', tree('two\n', 'same\n'), '-p', before, '-m', 'after']);
+
+    const manifest = await readCommitManifest(root, after, DIRECTORY);
+    expect(manifest.files.map((file) => file.path)).toEqual(['a\\b.txt']);
+    const batch = await readCommitFilePatches(root, after, {
+      readKey: await readSettingsKey(root),
+      files: [{ path: 'a\\b.txt' }, { path: 'a/b.txt' }],
+    });
+    expect(batch.files[0]).toMatchObject({ path: 'a\\b.txt', state: 'patch' });
+    expect(batch.files[0]!.state === 'patch' && batch.files[0]!.patch).toContain('+two');
+    expect(batch.files[1]).toEqual({ path: 'a/b.txt', state: 'missing' });
+    // A dozen Git processes: about 5 s on Windows, like the reads below.
+  }, 60_000);
 });
 
 describe.skipIf(!supported)('attributes and local settings', () => {

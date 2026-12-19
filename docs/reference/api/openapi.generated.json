@@ -8643,6 +8643,32 @@
                 "type": "string",
                 "maxLength": 128
               },
+              "initialMode": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "read-only"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "workspace-write"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "unrestricted"
+                    ]
+                  }
+                ]
+              },
+              "initialProviderModeId": {
+                "type": "string",
+                "maxLength": 128
+              },
               "effort": {
                 "type": "string",
                 "maxLength": 64
@@ -33216,6 +33242,32 @@
                           "type": "string",
                           "maxLength": 128
                         },
+                        "initialMode": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "read-only"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "workspace-write"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "unrestricted"
+                              ]
+                            }
+                          ]
+                        },
+                        "initialProviderModeId": {
+                          "type": "string",
+                          "maxLength": 128
+                        },
                         "effort": {
                           "type": "string",
                           "maxLength": 64
@@ -36568,6 +36620,225 @@
           },
           "503": {
             "description": "Temporarily unavailable: a `session_error` with `code` one of `SESSION_DISABLED`, `SESSION_STORE_BUSY`, `SESSION_STORE_UNAVAILABLE`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sessions/{sessionId}/mode": {
+      "post": {
+        "operationId": "postSessionsBySessionIdMode",
+        "summary": "Select the Session work mode",
+        "tags": [
+          "Sessions"
+        ],
+        "description": "Persist the selected provider mode for subsequent Turns in this Session, including an open workflow attempt. A running Turn keeps its recorded mode; the new selection applies to later Turns. Requires session.manage, plus project-wide session.execute-write for writing modes. Runtime validates provider and model compatibility before storing the selection. requestId replay is idempotent.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "requestId",
+                  "mode",
+                  "providerModeId"
+                ],
+                "properties": {
+                  "requestId": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                  },
+                  "mode": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "read-only"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "workspace-write"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "unrestricted"
+                        ]
+                      }
+                    ]
+                  },
+                  "providerModeId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/SessionId"
+            },
+            "in": "path",
+            "name": "sessionId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionCommandResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is invalid: a `session_error` with `code` `SESSION_INPUT_INVALID`; or, for a malformed or empty JSON body, the request error with `code` `FST_ERR_CTP_INVALID_JSON_BODY` or `FST_ERR_CTP_EMPTY_JSON_BODY`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SessionError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RequestErrorResponse"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found: a `session_error` with `code` `SESSION_NOT_FOUND`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state of the resource: a `session_error` with `code` one of `IDEMPOTENCY_CONFLICT`, `SESSION_ARCHIVED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request or the addressed content is too large: a `session_error` with `code` `SESSION_PAYLOAD_TOO_LARGE`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported media type: the body is neither `application/json` nor `text/plain` (a text body fails validation as `SESSION_INPUT_INVALID`); the request error with `code` `FST_ERR_CTP_INVALID_MEDIA_TYPE`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The selected provider, model or capability is unsupported: a `session_error` with `code` one of `CAPABILITY_UNSUPPORTED`, `MODEL_UNSUPPORTED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable: a `session_error` with `code` one of `SESSION_DISABLED`, `SESSION_STORE_BUSY`, `SESSION_STORE_UNAVAILABLE`, `PROVIDER_UNAVAILABLE`.",
             "content": {
               "application/json": {
                 "schema": {

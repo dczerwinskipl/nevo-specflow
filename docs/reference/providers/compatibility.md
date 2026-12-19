@@ -56,8 +56,9 @@ NOT be assumed incompatible. A genuinely new protocol profile may still need a S
 ## Admission prerequisites
 
 `admitProvider` refuses Unsupported builds and otherwise requires `configured`, `authenticated`,
-`protocolVerified` and `executionPolicyChecked`, and for `workspace-write` also available managed
-effects. Protocol compatibility alone never authorizes host execution.
+`protocolVerified` and `executionPolicyChecked`, and for writing modes (`workspace-write` and
+`unrestricted`) also available managed effects. Protocol compatibility alone never authorizes host
+execution.
 
 `executionPolicyChecked` means the adapter validated its supported native configuration/policy
 contract. It is **not** a security attestation: configuration checks, effective reported tools,

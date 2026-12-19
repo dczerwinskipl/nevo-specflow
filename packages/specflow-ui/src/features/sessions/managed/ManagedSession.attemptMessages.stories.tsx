@@ -94,6 +94,7 @@ export const AgentWorking: Story = {
       expect(working.sent.at(-1)).toEqual({
         requestId: expect.any(String) as unknown,
         message: 'Keep the old index until the migration finishes.',
+        mode: 'workspace-write',
         agentAttempt: { attemptId: openAttemptId },
       }),
     );

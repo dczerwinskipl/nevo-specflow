@@ -1,5 +1,6 @@
 import { Type, type Static } from 'typebox';
 import { Value } from 'typebox/value';
+import type { SessionMode } from '@nevo/specflow-contracts/sessions';
 
 const closed = { additionalProperties: false } as const;
 const label = Type.String({ minLength: 1, maxLength: 128 });
@@ -20,8 +21,12 @@ export const CompatibilityRecordSchema = Type.Object(
     capabilities: Type.Array(label, { maxItems: 32, uniqueItems: true }),
     authenticationModes: Type.Array(label, { maxItems: 8, uniqueItems: true }),
     executionModes: Type.Array(
-      Type.Union([Type.Literal('read-only'), Type.Literal('workspace-write')]),
-      { maxItems: 2, uniqueItems: true },
+      Type.Union([
+        Type.Literal('read-only'),
+        Type.Literal('workspace-write'),
+        Type.Literal('unrestricted'),
+      ]),
+      { maxItems: 3, uniqueItems: true },
     ),
     evidenceId: label,
     revoked: Type.Boolean(),
@@ -73,7 +78,7 @@ export type ProviderCompatibility =
 
 export function compatibilityForExecution(
   compatibility: ProviderCompatibility,
-  mode: 'read-only' | 'workspace-write',
+  mode: SessionMode,
 ): ProviderCompatibility {
   return compatibility.classification === 'tested' &&
     !compatibility.record.executionModes.includes(mode)

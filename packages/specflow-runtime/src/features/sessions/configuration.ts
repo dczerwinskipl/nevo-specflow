@@ -34,16 +34,19 @@ export interface SessionsFeatureConfig {
       enabled: boolean;
       executable?: string;
       compatibility?: ProviderCompatibilityOverrides;
+      defaultModeId?: string;
     };
     codex?: {
       enabled: boolean;
       executable?: string;
       compatibility?: ProviderCompatibilityOverrides;
+      defaultModeId?: string;
     };
     antigravity?: {
       enabled: boolean;
       executable?: string;
       compatibility?: ProviderCompatibilityOverrides;
+      defaultModeId?: string;
     };
   };
   /** Known providers that run no driver, listed in the catalogue with the reason. */
@@ -79,8 +82,9 @@ const LOCAL_FILE = '.nevo/local/config.yaml';
 
 /**
  * Product defaults -> Project config (`.nevo/config.yaml`) -> Local config (`.nevo/local/config.yaml`).
- * Local overrides project for `enabled`, `maxConcurrentAgents`, `agentInstructions`, and per-provider
- * `enabled`. `executable` is workstation-local only. Legacy project `providers.<id>.allowed` is
+ * Local overrides project for `enabled`, `maxConcurrentAgents`, `agentInstructions`, and
+ * per-provider `enabled` / `defaultModeId`. `executable` is workstation-local only. Legacy project
+ * `providers.<id>.allowed` is
  * accepted as an alias for `enabled` during migration.
  */
 export function parseSessionsFeatureConfig(
@@ -119,12 +123,15 @@ export function parseSessionsFeatureConfig(
   const native = (providerId: NativeSessionProviderId) => {
     const executable = local.providers[providerId]?.executable;
     const compatibility = local.providers[providerId]?.compatibility;
+    const defaultModeId =
+      local.providers[providerId]?.defaultModeId ?? project.providers[providerId]?.defaultModeId;
 
     return {
       [providerId]: {
         enabled: effectiveEnabled(providerId),
         ...(executable === undefined ? {} : { executable }),
         ...(compatibility === undefined ? {} : { compatibility }),
+        ...(defaultModeId === undefined ? {} : { defaultModeId }),
       },
     };
   };
@@ -147,6 +154,7 @@ interface ParsedProviderLayer {
   readonly enabled?: boolean;
   readonly executable?: string;
   readonly compatibility?: ProviderCompatibilityOverrides;
+  readonly defaultModeId?: string;
 }
 
 interface ParsedSessionsLayer {
@@ -206,7 +214,7 @@ function parseLayer(value: unknown, source: 'project' | 'local'): ParsedSessions
         );
       }
 
-      onlyKeys(entry, new Set(['enabled', 'allowed']), path);
+      onlyKeys(entry, new Set(['enabled', 'allowed', 'defaultModeId']), path);
       const explicitEnabled = boolean(entry.enabled, `${path}.enabled`);
       const legacyAllowed = boolean(entry.allowed, `${path}.allowed`);
       if (explicitEnabled !== undefined && legacyAllowed !== undefined) {
@@ -216,8 +224,20 @@ function parseLayer(value: unknown, source: 'project' | 'local'): ParsedSessions
       }
 
       const providerEnabled = explicitEnabled ?? legacyAllowed;
+      const defaultModeId = providerModeId(
+        providerId,
+        entry.defaultModeId,
+        `${path}.defaultModeId`,
+      );
+      if (providerId === 'mock' && defaultModeId !== undefined) {
+        throw new RuntimeConfigError(
+          `${path}.defaultModeId is available only for native providers.`,
+        );
+      }
+
       providers[providerId] = {
         ...(providerEnabled === undefined ? {} : { enabled: providerEnabled }),
+        ...(defaultModeId === undefined ? {} : { defaultModeId }),
       };
     } else {
       if ('allowed' in entry) {
@@ -228,7 +248,11 @@ function parseLayer(value: unknown, source: 'project' | 'local'): ParsedSessions
 
       onlyKeys(
         entry,
-        new Set(providerId === 'mock' ? ['enabled'] : ['enabled', 'executable', 'compatibility']),
+        new Set(
+          providerId === 'mock'
+            ? ['enabled']
+            : ['enabled', 'executable', 'compatibility', 'defaultModeId'],
+        ),
         path,
       );
       const providerEnabled = boolean(entry.enabled, `${path}.enabled`);
@@ -246,11 +270,17 @@ function parseLayer(value: unknown, source: 'project' | 'local'): ParsedSessions
         providerId === 'mock'
           ? undefined
           : parseCompatibilityOverrides(entry.compatibility, providerId, `${path}.compatibility`);
+      const defaultModeId = providerModeId(
+        providerId,
+        entry.defaultModeId,
+        `${path}.defaultModeId`,
+      );
 
       providers[providerId] = {
         ...(providerEnabled === undefined ? {} : { enabled: providerEnabled }),
         ...(executable === undefined ? {} : { executable }),
         ...(compatibility === undefined ? {} : { compatibility }),
+        ...(defaultModeId === undefined ? {} : { defaultModeId }),
       };
     }
   }
@@ -299,6 +329,32 @@ function providerEntries(value: unknown): [SessionProviderId, Record<string, unk
     providerId as SessionProviderId,
     record(entry, `sessions.providers.${providerId}`),
   ]);
+}
+
+function providerModeId(
+  providerId: SessionProviderId,
+  value: unknown,
+  path: string,
+): string | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+
+  const known: Readonly<Record<NativeSessionProviderId, readonly string[]>> = {
+    claude: ['acceptEdits', 'auto', 'manual', 'dontAsk', 'bypassPermissions', 'plan'],
+    codex: ['default', 'unrestricted', 'plan'],
+    antigravity: ['accept-edits', 'unrestricted', 'plan'],
+  };
+  if (
+    typeof value !== 'string' ||
+    !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/u.test(value) ||
+    providerId === 'mock' ||
+    !known[providerId].includes(value)
+  ) {
+    throw new RuntimeConfigError(`${path} must name a supported mode for provider ${providerId}.`);
+  }
+
+  return value;
 }
 
 function parseCompatibilityOverrides(

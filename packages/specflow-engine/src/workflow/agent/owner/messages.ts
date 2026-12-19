@@ -7,6 +7,7 @@ import type { AgentAttemptDependencies } from '../dependencies';
 import {
   AGENT_OWNER_MESSAGES_MAX,
   isAttemptResolved,
+  type AgentWorkMode,
   type AgentAttemptJournal,
   type AgentOwnerMessage,
 } from '../journal/model';
@@ -20,6 +21,8 @@ export interface RecordAgentOwnerMessageInput {
   /** A UUID the Runtime derives from the owner's request id: a retry names the same message. */
   readonly messageId: string;
   readonly text: string;
+  readonly mode?: AgentWorkMode;
+  readonly providerModeId?: string;
   /**
    * The attempt's running Turn the message is about to be written into: recorded `sent` to it when
    * it is still the attempt's current, unfinalized Turn, else `queued`.
@@ -89,7 +92,11 @@ export function recordAgentOwnerMessage(
     const journal = await dependencies.journal.read(input.attemptId);
     const known = journal?.ownerMessages?.find((entry) => entry.messageId === input.messageId);
     if (known) {
-      if (known.text !== input.text) {
+      if (
+        known.text !== input.text ||
+        (input.mode !== undefined && known.mode !== input.mode) ||
+        (input.providerModeId !== undefined && known.providerModeId !== input.providerModeId)
+      ) {
         throw new WorkflowError(
           'WORKFLOW_STATE_CONFLICT',
           'This request id was used for another message.',
@@ -114,6 +121,8 @@ export function recordAgentOwnerMessage(
     const message: AgentOwnerMessage = {
       messageId: input.messageId,
       text: input.text,
+      ...(input.mode !== undefined ? { mode: input.mode } : {}),
+      ...(input.providerModeId !== undefined ? { providerModeId: input.providerModeId } : {}),
       sentAt: isoNow(workflow),
       state: live ? 'sent' : 'queued',
       ...(live ? { invocationId: current.invocationId } : {}),

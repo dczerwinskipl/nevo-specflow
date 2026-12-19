@@ -25,6 +25,8 @@ import type { AgentActor, OwnerActor, WorkflowSubject } from '../../state/model'
 
 export const AGENT_ATTEMPT_JOURNAL_VERSION = 1;
 export const AGENT_ATTEMPT_RELATIVE_DIR = 'engine/operations/agent-attempt';
+/** Execution authority recorded with a queued owner message; provider-neutral. */
+export type AgentWorkMode = 'read-only' | 'workspace-write' | 'unrestricted';
 /** One attempt records at most this many owner messages (`AgentOwnerMessage`). */
 export const AGENT_OWNER_MESSAGES_MAX = 40;
 /** One attempt takes at most this many Turns (each Continue is one). */
@@ -98,6 +100,9 @@ export interface AgentTurnBinding {
 export interface AgentOwnerMessage {
   readonly messageId: string;
   readonly text: string;
+  /** The selected Session mode when queued; the later Turn must retain this choice. */
+  readonly mode?: AgentWorkMode;
+  readonly providerModeId?: string;
   readonly sentAt: string;
   readonly state: 'queued' | 'sent' | 'delivered';
   readonly invocationId?: string;
@@ -853,6 +858,14 @@ const JournalSchema = Type.Object(
           {
             messageId: uuid,
             text: Type.String({ minLength: 1, maxLength: AGENT_OWNER_NOTE_MAX_LENGTH }),
+            mode: Type.Optional(
+              Type.Union([
+                Type.Literal('read-only'),
+                Type.Literal('workspace-write'),
+                Type.Literal('unrestricted'),
+              ]),
+            ),
+            providerModeId: Type.Optional(Type.String({ minLength: 1, maxLength: 128 })),
             sentAt: timestamp,
             state: Type.Union([
               Type.Literal('queued'),

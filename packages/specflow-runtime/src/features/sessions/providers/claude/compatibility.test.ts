@@ -69,9 +69,9 @@ it('discovers native writable modes independently and uses the native default mo
     providerModeId: 'acceptEdits',
   });
   expect(f.driver.describe()).toMatchObject({
-    defaultModeId: 'acceptEdits',
-    modes: ['read-only', 'workspace-write'],
+    modes: ['read-only', 'workspace-write', 'unrestricted'],
   });
+  expect(f.driver.describe().defaultModeId).toBeUndefined();
   expect(f.driver.describe().providerModes).toContainEqual(
     expect.objectContaining({ modeId: 'auto', readiness: 'unavailable' }),
   );
@@ -81,7 +81,7 @@ it('discovers native writable modes independently and uses the native default mo
   await expect(
     f.driver.validate({ providerId: 'claude', mode: 'read-only', providerModeId: 'acceptEdits' }),
   ).rejects.toThrow('matching effect authority');
-  expect(f.probe).toHaveBeenCalledTimes(5);
+  expect(f.probe).toHaveBeenCalledTimes(6);
 });
 it('refuses before launch a model that has no native auto mode, and defaults a writable Turn to acceptEdits', async () => {
   const f = fixture(true);

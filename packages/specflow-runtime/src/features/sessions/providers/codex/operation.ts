@@ -1,3 +1,4 @@
+import { isWritingSessionMode } from '@nevo/specflow-contracts/sessions';
 import { judgeAgentCliCommand, type AgentShellFlavour } from '@nevo/specflow-contracts/documents';
 import {
   NATIVE_RESUME_REFUSED_REASON,
@@ -267,7 +268,8 @@ export function createCodexOperation(
 
           if (
             message.method === 'item/fileChange/requestApproval' &&
-            (invocation.selection.mode !== 'workspace-write' || message.params.grantRoot != null)
+            (!isWritingSessionMode(invocation.selection.mode) ||
+              (invocation.selection.mode !== 'unrestricted' && message.params.grantRoot != null))
           ) {
             await peer!.reply(message.id, { decision: 'decline' });
             await emit({
@@ -473,7 +475,7 @@ export function createCodexOperation(
         threadId,
         !context.resume,
         options.workspace,
-        mode.mode === 'workspace-write',
+        isWritingSessionMode(mode.mode),
         { turnId: invocation.turnId, modelId: model.modelId },
         options.ignoredUnknownFrames,
       );

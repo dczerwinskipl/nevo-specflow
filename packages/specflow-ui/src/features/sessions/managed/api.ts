@@ -28,6 +28,7 @@ import {
   type RefreshTelemetryReceipt,
   type RenameSession,
   type ArchiveSession,
+  type SelectSessionMode,
   type SessionCommandResult,
 } from '@nevo/specflow-contracts/sessions';
 import type {
@@ -108,6 +109,8 @@ export interface ManagedSessionsApi {
   ): Promise<RespondInteractionResult>;
   /** `POST .../rename`; reuse `input.requestId` when retrying an unconfirmed rename. */
   rename(sessionId: string, input: RenameSession): Promise<SessionCommandResult>;
+  /** Persists the provider mode used by subsequent Turns in this Session. */
+  selectMode(sessionId: string, input: SelectSessionMode): Promise<SessionCommandResult>;
   /** `POST .../archive`; reuse `input.requestId` when retrying an unconfirmed archive. */
   archive(sessionId: string, input: ArchiveSession): Promise<SessionCommandResult>;
   /** `POST .../unarchive`; reuse `input.requestId` when retrying an unconfirmed unarchive. */
@@ -245,6 +248,8 @@ export function createManagedSessionsApi(http: HttpRequestClient): ManagedSessio
       }),
     rename: (id, input) =>
       read.post(path(id) + '/rename', input, { isValid: sessionValidators.sessionCommandResult }),
+    selectMode: (id, input) =>
+      read.post(path(id) + '/mode', input, { isValid: sessionValidators.sessionCommandResult }),
     archive: (id, input) =>
       read.post(path(id) + '/archive', input, { isValid: sessionValidators.sessionCommandResult }),
     unarchive: (id, input) =>

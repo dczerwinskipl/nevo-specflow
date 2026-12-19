@@ -108,7 +108,7 @@ startup probe; clients give it that budget plus a margin, not the default read d
 
 - **Query:** unknown/malformed parameters or `?specId` combined with `?sessionId` return `400 SESSION_INPUT_INVALID`.
 - **Recheck:** `recheck=true` reruns executable discovery and probes for every enabled provider, bypassing cache ([discovery](../../reference/providers/executable-discovery.md#cache)).
-- **Scope:** `?specId` checks authorization but not Specification existence. `workspace-write` requires `session.execute-write` at project scope (none/`?specId`) or that Session's write scope (`?sessionId`), never a `specId` grant.
+- **Scope:** `?specId` checks authorization but not Specification existence. Writing modes (`workspace-write` and `unrestricted`) require `session.execute-write` at project scope (none/`?specId`) or that Session's write scope (`?sessionId`), never a `specId` grant.
 - **UI:** New Session uses `?specId`; existing Session composer uses `?sessionId`. The latter's authorization comes from Session scope.
 - **Worktree:** `?specId` marks checkout-bound providers `unavailable` / `SPECIFICATION_WORKTREE_UNSUPPORTED` in another worktree; the UI explains the restriction.
 

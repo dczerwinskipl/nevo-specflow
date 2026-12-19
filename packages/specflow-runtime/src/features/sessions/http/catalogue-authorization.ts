@@ -1,6 +1,10 @@
 import type { FastifyRequest } from 'fastify';
 import type { Scope } from '@nevo/authorization';
-import { SessionCapabilities, type ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
+import {
+  isWritingSessionMode,
+  SessionCapabilities,
+  type ProviderDescriptor,
+} from '@nevo/specflow-contracts/sessions';
 import { SessionError } from '../errors';
 import type { SessionIdentity } from '../persistence/protocol';
 import { sessionScope } from '../scope';
@@ -69,7 +73,7 @@ export function authorizedProviderModes(
           ...provider,
           providerModes: provider.providerModes.map((mode) => ({
             ...mode,
-            authorized: mode.mode !== 'workspace-write' || executeWrite,
+            authorized: !isWritingSessionMode(mode.mode) || executeWrite,
           })),
         }
       : provider,

@@ -1,5 +1,5 @@
 import { Type, type Static } from 'typebox';
-import { SessionInfoSchema, SessionUuidSchema } from './model';
+import { SessionInfoSchema, SessionModeSchema, SessionUuidSchema } from './model';
 
 const closed = { additionalProperties: false } as const;
 
@@ -11,6 +11,15 @@ export const RenameSessionSchema = Type.Object(
 );
 /** Shared by archive and unarchive; each command keeps its own idempotency scope. */
 export const ArchiveSessionSchema = Type.Object({ requestId: SessionUuidSchema }, closed);
+/** Persist the mode selected for subsequent Turns in this Session. */
+export const SelectSessionModeSchema = Type.Object(
+  {
+    requestId: SessionUuidSchema,
+    mode: SessionModeSchema,
+    providerModeId: Type.String({ minLength: 1, maxLength: 128 }),
+  },
+  closed,
+);
 /** Rename, archive and unarchive return the current effective Session projection. */
 export const SessionCommandResultSchema = Type.Object(
   { session: SessionInfoSchema },
@@ -19,4 +28,5 @@ export const SessionCommandResultSchema = Type.Object(
 
 export type RenameSession = Static<typeof RenameSessionSchema>;
 export type ArchiveSession = Static<typeof ArchiveSessionSchema>;
+export type SelectSessionMode = Static<typeof SelectSessionModeSchema>;
 export type SessionCommandResult = Static<typeof SessionCommandResultSchema>;

@@ -1,4 +1,4 @@
-import type { ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
+import { isWritingSessionMode, type ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
 import { isAbsolute } from 'node:path';
 import { SessionError } from '../../errors';
 import { ProviderTitles } from '../titles';
@@ -58,6 +58,7 @@ export function createClaudeDriver(
     compatibility?: ProviderCompatibilityOverrides;
     environment?: ProviderEnvironment;
     managedWrites?: boolean;
+    defaultModeId?: string;
     /** The Runtime log: why SpecFlow stopped a Claude process for output it does not support. */
     logRejection?: (reason: string) => void;
     /** The Runtime log: a Claude frame SpecFlow does not know was ignored (its kind only). */
@@ -296,7 +297,7 @@ export function createClaudeDriver(
                   classifyProviderInstallation({ ...identity, ...result }),
                   mode.mode,
                 ).classification;
-                if (mode.mode === 'workspace-write') {
+                if (isWritingSessionMode(mode.mode)) {
                   if (!options.managedWrites) {
                     reason = 'Managed workspace execution is unavailable.';
                   } else {
@@ -400,8 +401,14 @@ export function createClaudeDriver(
                 ? { ...mode, modelIds: runs.map((model) => model.modelId) }
                 : mode;
             }),
-            defaultModeId: options.managedWrites ? 'acceptEdits' : 'plan',
-            modes: options.managedWrites ? ['read-only', 'workspace-write'] : ['read-only'],
+            ...(options.defaultModeId !== undefined
+              ? { defaultModeId: options.defaultModeId }
+              : options.managedWrites
+                ? {}
+                : { defaultModeId: 'plan' }),
+            modes: options.managedWrites
+              ? ['read-only', 'workspace-write', 'unrestricted']
+              : ['read-only'],
           };
           modeModels.clear();
           for (const [mode, models] of available) {
@@ -709,7 +716,7 @@ export function createClaudeDriver(
         throw new SessionError('PROVIDER_UNAVAILABLE', 'Claude provider identity is required.');
       }
 
-      if (selection.mode === 'workspace-write' && !options.managedWrites) {
+      if (isWritingSessionMode(selection.mode) && !options.managedWrites) {
         throw new SessionError(
           'CAPABILITY_UNSUPPORTED',
           'Claude writable dispatch requires Engine effect admission.',
@@ -720,14 +727,17 @@ export function createClaudeDriver(
       validateModel(selection);
     },
     start(invocation, emit, signal) {
+      const expectedContextKind = isWritingSessionMode(invocation.selection.mode)
+        ? 'workspace-write'
+        : 'read-only';
       if (
         (invocation.executionContext.kind !== 'read-only' &&
           invocation.executionContext.kind !== 'workspace-write') ||
-        (invocation.selection.mode === 'workspace-write' &&
+        (expectedContextKind === 'workspace-write' &&
           (!options.managedWrites ||
             invocation.executionContext.kind !== 'workspace-write' ||
             invocation.executionContext.admission.operationId !== invocation.invocationId)) ||
-        invocation.executionContext.kind !== invocation.selection.mode ||
+        invocation.executionContext.kind !== expectedContextKind ||
         // The Runtime's checkout or a Specification's verified worktree (a write's folder is
         // checked against the Engine claim before any driver starts: managed-invocation).
         !isAbsolute(invocation.executionContext.workspace)

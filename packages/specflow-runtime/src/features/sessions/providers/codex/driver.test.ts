@@ -8,7 +8,9 @@ import { codexArguments, disabledCodexFeatures } from './installation';
 import { ProviderUnavailableError } from '../unavailable';
 import type { launchOwnedProcess } from '../process';
 
-function fixture(options: { write?: boolean; managed?: boolean; modes?: string[] } = {}) {
+function fixture(
+  options: { write?: boolean; managed?: boolean; modes?: string[]; defaultModeId?: string } = {},
+) {
   let fingerprint = 'a'.repeat(64);
   const installation = () => ({
     executable: resolve('codex.exe'),
@@ -47,6 +49,7 @@ function fixture(options: { write?: boolean; managed?: boolean; modes?: string[]
       temporaryRoot: resolve('temporary'),
       homeRoot: resolve('private-native-home'),
       managedWrites: options.managed !== false,
+      ...(options.defaultModeId ? { defaultModeId: options.defaultModeId } : {}),
     },
     { inspect, probe, readLimits },
   );
@@ -137,6 +140,18 @@ it('admits an unpinned future version provisionally with native Agent as its def
   await f.driver.validate({ providerId: 'codex', mode: 'workspace-write' });
   expect(f.probe).toHaveBeenCalledTimes(2);
 });
+
+it('keeps Codex full access opt-in on Windows when its native mode is verified', async () => {
+  const f = fixture({ modes: ['default', 'unrestricted', 'plan'] });
+  const descriptor = await f.driver.refresh!(signal());
+  expect(descriptor.defaultModeId).toBe('default');
+
+  const optIn = fixture({
+    modes: ['default', 'unrestricted', 'plan'],
+    defaultModeId: 'unrestricted',
+  });
+  expect((await optIn.driver.refresh!(signal())).defaultModeId).toBe('unrestricted');
+});
 it('lists a missing CLI as not found with the places discovery checked', async () => {
   const f = fixture();
   const checkedLocations = [
@@ -213,6 +228,24 @@ it('keeps native execution restrictions and dotted Windows paths as literal argu
   expect(args).toContain('skills.bundled.enabled=false');
   expect(args).toContain('sandbox_workspace_write.network_access=false');
   expect(args).not.toContain('danger-full-access');
+});
+
+it('maps unrestricted mode to danger-full-access and approval never without mutating workspace-write', () => {
+  const workspace = 'C:\\repo.with.dots\\.nevo\\workspace';
+  const unrestrictedArgs = codexArguments(workspace, false, {
+    providerId: 'codex',
+    mode: 'unrestricted',
+  });
+  expect(unrestrictedArgs).toContain('sandbox_mode="danger-full-access"');
+  expect(unrestrictedArgs).toContain('approval_policy="never"');
+  expect(unrestrictedArgs).not.toContain('windows.sandbox="unelevated"');
+
+  const writeArgs = codexArguments(workspace, false, {
+    providerId: 'codex',
+    mode: 'workspace-write',
+  });
+  expect(writeArgs).toContain('sandbox_mode="workspace-write"');
+  expect(writeArgs).toContain('approval_policy="on-request"');
 });
 
 it('reads automatic account limits with the checked installation, without inspecting it', async () => {

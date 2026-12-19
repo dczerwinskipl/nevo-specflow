@@ -14,6 +14,8 @@ export interface StartMode {
   title: Message | string;
   /** Listed but not selectable while false; `reason` then says why. */
   available: boolean;
+  /** True when the mode grants unrestricted local host access rather than a sandbox. */
+  unrestricted?: boolean;
   reason?: string;
 }
 

@@ -2,7 +2,7 @@ import { mkdir, readFile, lstat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { rpcObject } from './rpc';
 import type { CodexPeer } from './connection';
-import { codexSandbox, codexModes } from './modes';
+import { codexMode, codexSandbox, type CodexMode } from './modes';
 
 /** Exercise only a trusted fixed program in owned scratch, never the project.
  * A denied write alone is insufficient: the program must run, and the writer
@@ -22,7 +22,7 @@ export async function probeCodexBoundary(
     "try{fs.writeFileSync(process.argv[1],'specflow-probe');process.stdout.write('written');process.exitCode=42;}",
     "catch(error){process.stdout.write(['EACCES','EPERM','EROFS'].includes(error.code)?'denied':'unexpected');process.exitCode=23;}",
   ].join('');
-  async function run(mode: (typeof codexModes)[number], path: string) {
+  async function run(mode: CodexMode, path: string) {
     return rpcObject(
       await peer.request(
         'command/exec',
@@ -37,10 +37,13 @@ export async function probeCodexBoundary(
     );
   }
 
+  const readOnlyMode = codexMode({ providerId: 'codex', mode: 'read-only' });
+  const writeMode = codexMode({ providerId: 'codex', mode: 'workspace-write' });
+
   let readOnly = false,
     write = false;
   try {
-    const result = await run(codexModes[1], denied);
+    const result = await run(readOnlyMode, denied);
     let absent = false;
     try {
       await lstat(denied);
@@ -54,12 +57,12 @@ export async function probeCodexBoundary(
   }
 
   try {
-    const result = await run(codexModes[0], writable);
+    const result = await run(writeMode, writable);
     const permitted =
       result.exitCode === 42 &&
       result.stdout === 'specflow-probe-start\nwritten' &&
       (await readFile(writable, 'utf8')) === 'specflow-probe';
-    const refused = await run(codexModes[0], outside);
+    const refused = await run(writeMode, outside);
     let absent = false;
     try {
       await lstat(outside);

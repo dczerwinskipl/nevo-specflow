@@ -426,4 +426,72 @@ describe('native Antigravity hook policy', () => {
       ),
     ).rejects.toThrow('Native MCP inventory mismatch.');
   });
+
+  it('allows commands without owner prompt and host files in unrestricted mode while preserving binding and config guard', async () => {
+    const f = await fixture();
+    const unrestricted = { ...f.context, unrestricted: true };
+
+    const cmd = await prepareAntigravityPermission(
+      f.hook('run_command', {
+        CommandLine: 'dotnet test',
+        WaitMsBeforeAsync: 5000,
+        toolSummary: 'Run dotnet test',
+        BypassSandbox: true,
+      }),
+      unrestricted,
+    );
+    expect(cmd.decision).toEqual({ decision: 'allow' });
+    expect(cmd.interaction).toBeUndefined();
+
+    await expect(
+      prepareAntigravityPermission(
+        f.hook('run_command', {
+          CommandLine: 'dotnet test',
+          WaitMsBeforeAsync: 5000,
+          toolSummary: 'Run dotnet test',
+          BypassSandbox: 'false',
+        }),
+        unrestricted,
+      ),
+    ).rejects.toThrow('Unsupported native background command.');
+
+    const outsidePath = join(f.root, 'outside-host.txt');
+    const outsideWrite = await prepareAntigravityPermission(
+      f.hook('write_file', { Path: outsidePath, Content: 'hi', Overwrite: true }),
+      unrestricted,
+    );
+    expect(outsideWrite.decision).toEqual({ decision: 'allow' });
+    expect(outsideWrite.fileAccess).toBeUndefined();
+
+    const listDir = await prepareAntigravityPermission(
+      f.hook('list_dir', { DirectoryPath: f.workspace }),
+      unrestricted,
+    );
+    expect(listDir.decision).toEqual({ decision: 'allow' });
+
+    await expect(
+      prepareAntigravityPermission(
+        f.hook('write_file', {
+          Path: join(f.workspace, '.agents', 'hooks.json'),
+          Content: '{}',
+          Overwrite: true,
+        }),
+        unrestricted,
+      ),
+    ).rejects.toThrow('Native tool cannot change active execution configuration.');
+
+    await expect(
+      prepareAntigravityPermission(
+        {
+          ...f.hook('run_command', {
+            CommandLine: 'dir',
+            WaitMsBeforeAsync: 1000,
+            toolSummary: 'List',
+          }),
+          conversationId: 'wrong',
+        },
+        unrestricted,
+      ),
+    ).rejects.toThrow('Native hook operation binding mismatch.');
+  });
 });

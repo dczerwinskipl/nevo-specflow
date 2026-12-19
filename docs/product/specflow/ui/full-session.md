@@ -342,8 +342,9 @@ RESULT                        Copy    the original output, verbatim, no gutter
   Composer writes to that attempt (ADR 0026, D23), at any time. The Composer stays where it is in
   every state; only its availability and its action change, never the layout:
   - The placeholder says the state: **Add an instruction for Claude Code…** while the agent works,
-    **Message Claude Code…** otherwise. The work mode and Model pickers are off: the attempt keeps
-    its own agent, model and mode, and the message carries no override.
+    **Message Claude Code…** otherwise. The Model picker stays off because the attempt keeps its
+    agent and model. The work-mode picker remains available; changing it persists on the Session
+    and applies to later Turns until changed again. A running Turn keeps its recorded mode.
   - The one action: **Stop** while the agent works and nothing is typed, **Send** once a message is
     typed, **Resume with a message** while the agent is stopped (the message continues the attempt).
   - Each message to the attempt says its state under its bubble: **Queued**, **Delivered** or **Not
@@ -351,6 +352,8 @@ RESULT                        Copy    the original output, verbatim, no gutter
     not a line under every message: Queued says when the agent gets it (at its next step, when it
     finishes the current step, or when the attempt continues); Delivered says it was given to the
     agent, not whether it acted on it; Not delivered says the attempt ended first.
+    A queued message keeps the Session mode selected when it was sent, even if the owner changes
+    the Session mode before the continuation starts.
   - A delivered message is the owner's own message in the conversation, where the agent got it
     (between its steps, or after the brief of a Continue). A message not delivered yet follows the
     conversation in the same bubble, in the order sent; after a send it shows Queued until the

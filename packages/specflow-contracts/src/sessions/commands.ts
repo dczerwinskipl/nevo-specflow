@@ -288,7 +288,7 @@ export const ProviderDescriptorSchema = Type.Object(
       ),
       { maxItems: 100 },
     ),
-    modes: Type.Array(SessionModeSchema, { maxItems: 2, uniqueItems: true }),
+    modes: Type.Array(SessionModeSchema, { maxItems: 3, uniqueItems: true }),
     defaultModeId: Type.Optional(choice(128)),
     providerModes: Type.Optional(
       Type.Array(

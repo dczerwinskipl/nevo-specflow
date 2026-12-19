@@ -1341,10 +1341,9 @@ function ManagedSessionConversation({
                                   options={workModes}
                                   value={workModeId}
                                   onChange={(modeId) =>
-                                    feed.setWorkMode(runtimeWorkModeCommand(provider, modeId))
+                                    void feed.setWorkMode(runtimeWorkModeCommand(provider, modeId))
                                   }
-                                  // The attempt's agent keeps its own work mode.
-                                  disabled={state.commandBusy || !!state.pending || !!agentAttempt}
+                                  disabled={state.commandBusy || !!state.pending || archived}
                                   compact={!isSplit}
                                 />
                               </div>

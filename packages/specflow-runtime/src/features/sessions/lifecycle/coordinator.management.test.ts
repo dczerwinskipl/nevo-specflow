@@ -51,6 +51,27 @@ const settled = async (sessionId: string) =>
   );
 
 describe('Session coordinator management', () => {
+  it('persists a selected provider mode and inherits it for the next Turn', async () => {
+    const execution = vi.fn<MockScenario>(async (_invocation, emit) => {
+      await emit({ kind: 'outcome', outcome: 'completed' });
+    });
+    const sessionId = await setup(execution);
+    await runtime!.selectMode('actor', sessionId, {
+      requestId: randomUUID(),
+      mode: 'read-only',
+      providerModeId: 'plan',
+    });
+    expect(await runtime!.snapshot(sessionId, 'actor')).toMatchObject({
+      session: { mode: 'read-only', providerModeId: 'plan' },
+    });
+    await runtime!.start('actor', sessionId, { requestId: randomUUID(), message: 'Continue' });
+    await settled(sessionId);
+    expect(execution.mock.calls[0]![0].selection).toMatchObject({
+      mode: 'read-only',
+      providerModeId: 'plan',
+    });
+  });
+
   it('refuses a Turn on an archived Session without invoking the provider', async () => {
     const execution = vi.fn<MockScenario>(async (_invocation, emit) => {
       await emit({ kind: 'outcome', outcome: 'completed' });

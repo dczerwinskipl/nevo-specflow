@@ -207,6 +207,15 @@ export const sessionRouteErrors = {
   ),
   /** Rename and unarchive: the command replay. */
   manage: sessionBodyErrors(...SESSION_ROUTE_REFUSALS, 'SESSION_NOT_FOUND', 'IDEMPOTENCY_CONFLICT'),
+  selectMode: sessionBodyErrors(
+    ...SESSION_ROUTE_REFUSALS,
+    'SESSION_NOT_FOUND',
+    'IDEMPOTENCY_CONFLICT',
+    'SESSION_ARCHIVED',
+    'CAPABILITY_UNSUPPORTED',
+    'MODEL_UNSUPPORTED',
+    'PROVIDER_UNAVAILABLE',
+  ),
   /** Archiving also needs the current Turn settled. */
   archive: sessionBodyErrors(
     ...SESSION_ROUTE_REFUSALS,

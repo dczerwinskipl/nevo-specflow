@@ -158,7 +158,9 @@ export function registerSessionRoutes<RawServer extends RawServerBase>(
       );
       const mode = continuation
         ? (snapshot.activeTurn?.mode ?? snapshot.session.mode)
-        : ((request.body as StartTurn).mode ?? snapshot.session.mode);
+        : (request.body as StartTurn).agentAttempt && snapshot.activeTurn
+          ? (snapshot.activeTurn.mode ?? snapshot.session.mode)
+          : ((request.body as StartTurn).mode ?? snapshot.session.mode);
       if (isWritingSessionMode(mode)) {
         // Store-derived identity; execute-write never takes the home Specification's scope.
         authorizeSessionWrite(request, identity);

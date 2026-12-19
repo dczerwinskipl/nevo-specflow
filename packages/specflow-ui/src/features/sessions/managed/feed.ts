@@ -1,6 +1,7 @@
 import type {
   SessionSnapshot,
   StartTurn,
+  SelectSessionMode,
   RespondInteraction,
   SessionChange,
   ReconcileTurnResult,
@@ -952,15 +953,38 @@ export function createSessionFeed(
       notify(next);
     },
     /** Selects the next Turn's work mode; `undefined` inherits the Session's current one. */
-    setWorkMode(workMode: FeedState['workModeOverride']) {
-      const next: FeedState = { ...state };
-      if (workMode) {
-        next.workModeOverride = workMode;
-      } else {
-        delete next.workModeOverride;
+    async setWorkMode(workMode: FeedState['workModeOverride']) {
+      const session = state.snapshot?.session;
+      if (!session || !workMode || state.commandBusy || state.pending) {
+        return;
       }
 
-      notify(next);
+      if (session.mode === workMode.mode && session.providerModeId === workMode.providerModeId) {
+        return;
+      }
+
+      notify({ ...state, commandBusy: true, commandError: false });
+      try {
+        const input: SelectSessionMode = {
+          requestId: newId(),
+          mode: workMode.mode,
+          providerModeId: workMode.providerModeId,
+        };
+        const result = await api.selectMode(sessionId, input);
+        if (state.snapshot?.session.sessionId === session.sessionId) {
+          notify({
+            ...state,
+            snapshot: {
+              ...state.snapshot,
+              session: result.session,
+            },
+            commandBusy: false,
+            commandError: false,
+          });
+        }
+      } catch {
+        notify({ ...state, commandBusy: false, commandError: true });
+      }
     },
     /**
      * The explicit way out of an unreadable retained Turn record (it may already have been

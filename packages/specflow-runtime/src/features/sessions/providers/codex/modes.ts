@@ -13,7 +13,7 @@ export const codexModes = [
   {
     modeId: 'unrestricted',
     nativeMode: 'default',
-    title: 'Unrestricted (local host)',
+    title: 'Full access',
     mode: 'unrestricted',
     sandbox: 'danger-full-access',
     approval: 'never',

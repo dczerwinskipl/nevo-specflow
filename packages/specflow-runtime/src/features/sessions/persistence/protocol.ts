@@ -15,6 +15,7 @@ import type {
   TelemetryLimitWindow,
   RenameSession,
   ArchiveSession,
+  SelectSessionMode,
   SessionInfo,
   ToolOperation,
   SessionListFilter,
@@ -268,6 +269,7 @@ export type StoreCommand =
   | { op: 'snapshot'; sessionId: string; actor: string }
   | { op: 'workspace-identity'; sessionId: string }
   | { op: 'rename'; actor: string; sessionId: string; input: RenameSession }
+  | { op: 'select-mode'; actor: string; sessionId: string; input: SelectSessionMode }
   | { op: 'archive'; actor: string; sessionId: string; input: ArchiveSession }
   | { op: 'unarchive'; actor: string; sessionId: string; input: ArchiveSession }
   | { op: 'delete'; sessionId: string }

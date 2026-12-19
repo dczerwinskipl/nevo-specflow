@@ -56,6 +56,7 @@ import {
   workModeFor,
   type RequestOrigin,
   type SessionInfo,
+  type SessionMode,
   type WorkSummary,
 } from '@nevo/specflow-contracts/sessions';
 
@@ -483,7 +484,9 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     const described = dependencies.sessions()?.provider(option.launch.provider);
     const offered = withOfferedModel(option, described?.models);
     const mode = offered.launch.model ? workModeFor(described, offered.launch.model) : undefined;
-    const fresh = mode ? { ...offered, workMode: mode } : offered;
+    const fresh = mode
+      ? { ...offered, workMode: { providerModeId: mode.providerModeId, title: mode.title } }
+      : offered;
     if (!fresh.session) {
       return fresh;
     }
@@ -1092,10 +1095,10 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
   function freshWorkMode(
     sessions: AgentStepSessions,
     actor: AgentActor,
-  ): { readonly providerModeId?: string } {
+  ): { readonly providerModeId?: string; readonly mode?: SessionMode } {
     const mode = workModeFor(sessions.provider(actor.details.provider), actor.details.model ?? '');
 
-    return mode ? { providerModeId: mode.providerModeId } : {};
+    return mode ? { providerModeId: mode.providerModeId, mode: mode.mode } : {};
   }
 
   /** A Session title from the projection, when no brief is at hand (a create a failure left out). */
@@ -1454,7 +1457,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
           ? { modelId: attempt.actor.details.model }
           : {}),
         ...(attempt.effort !== undefined ? { effort: attempt.effort } : {}),
-        mode: 'workspace-write',
+        mode: freshWorkMode(sessions, attempt.actor).mode ?? 'workspace-write',
         ...freshWorkMode(sessions, attempt.actor),
         title: attempt.title ?? GENERIC_AGENT_SESSION_TITLE,
       },
@@ -1487,7 +1490,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     if (fresh) {
       selection = {
         providerId: launch.provider,
-        mode: 'workspace-write',
+        mode: freshWorkMode(sessions, actor).mode ?? 'workspace-write',
         ...freshWorkMode(sessions, actor),
         ...(launch.model ? { modelId: launch.model } : {}),
         ...(launch.effort !== undefined ? { effort: launch.effort } : {}),
@@ -1496,7 +1499,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
       const { session } = await sessions.snapshot(sessionId, RUNTIME_ACTOR);
       selection = {
         providerId: session.providerId,
-        mode: 'workspace-write',
+        mode: session.mode,
         ...(session.providerModeId ? { providerModeId: session.providerModeId } : {}),
         ...(session.modelId ? { modelId: session.modelId } : {}),
         ...(session.effort ? { effort: session.effort } : {}),
@@ -1613,7 +1616,6 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
         {
           requestId: derivedId(request.requestId, 'turn-request'),
           message,
-          mode: 'workspace-write',
         },
         {
           ids: { turnId, invocationId },

@@ -205,6 +205,9 @@ export const SessionInfoSchema = Type.Object(
     modelTitle: Type.Optional(DisplayTitleSchema),
     mode: SessionModeSchema,
     providerModeId: Type.Optional(text(128)),
+    /** The mode chosen when this Session was created; changes to its current mode never rewrite it. */
+    initialMode: Type.Optional(SessionModeSchema),
+    initialProviderModeId: Type.Optional(text(128)),
     effort: Type.Optional(text(64)),
     readiness: Type.Union([
       Type.Literal('ready'),

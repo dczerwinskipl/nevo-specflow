@@ -58,6 +58,7 @@ export function createClaudeDriver(
     compatibility?: ProviderCompatibilityOverrides;
     environment?: ProviderEnvironment;
     managedWrites?: boolean;
+    defaultModeId?: string;
     /** The Runtime log: why SpecFlow stopped a Claude process for output it does not support. */
     logRejection?: (reason: string) => void;
     /** The Runtime log: a Claude frame SpecFlow does not know was ignored (its kind only). */
@@ -400,7 +401,8 @@ export function createClaudeDriver(
                 ? { ...mode, modelIds: runs.map((model) => model.modelId) }
                 : mode;
             }),
-            defaultModeId: options.managedWrites ? 'acceptEdits' : 'plan',
+            defaultModeId:
+              options.defaultModeId ?? (options.managedWrites ? 'acceptEdits' : 'plan'),
             modes: options.managedWrites
               ? ['read-only', 'workspace-write', 'unrestricted']
               : ['read-only'],

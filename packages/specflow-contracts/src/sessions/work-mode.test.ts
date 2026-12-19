@@ -12,15 +12,32 @@ describe('the work mode of a fresh agent Session', () => {
     ...extra,
   });
 
-  it('runs in auto when the provider runs the model in auto, else in accept edits', () => {
+  it('prefers the provider default, then auto when supported, then accept edits', () => {
     const provider = {
       providerModes: [mode('acceptEdits'), mode('auto', { modelIds: ['opus', 'sonnet'] })],
     };
-    expect(workModeFor(provider, 'opus')).toEqual({ providerModeId: 'auto', title: 'Auto' });
+    expect(workModeFor(provider, 'opus')).toEqual({
+      providerModeId: 'auto',
+      title: 'Auto',
+      mode: 'workspace-write',
+    });
     expect(workModeFor(provider, 'haiku')).toEqual({
       providerModeId: 'acceptEdits',
       title: 'Accept edits',
+      mode: 'workspace-write',
     });
+  });
+
+  it('uses a verified unrestricted provider default for the full workflow', () => {
+    expect(
+      workModeFor(
+        {
+          defaultModeId: 'unrestricted',
+          providerModes: [{ ...mode('unrestricted'), mode: 'unrestricted' }, mode('acceptEdits')],
+        },
+        'opus',
+      ),
+    ).toEqual({ providerModeId: 'unrestricted', title: 'Accept edits', mode: 'unrestricted' });
   });
 
   it('never picks an auto mode that is not ready or not authorized', () => {

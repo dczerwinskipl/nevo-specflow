@@ -50,6 +50,7 @@ export function createAntigravityDriver(
     executable?: string;
     compatibility?: ProviderCompatibilityOverrides;
     managedWrites?: boolean;
+    defaultModeId?: string;
     /** The Runtime log: why SpecFlow denied a native hook or could not settle an invocation. */
     logRejection?: (reason: string) => void;
   },
@@ -261,7 +262,7 @@ export function createAntigravityDriver(
           ...withExecutableFields(descriptor, executableFields(antigravityExecutable, resolution)),
           models: result.models,
           readiness: admission.allowed ? 'ready' : 'unavailable',
-          defaultModeId: 'accept-edits',
+          defaultModeId: options.defaultModeId ?? 'accept-edits',
           providerModes: antigravityModes.map((mode) => ({
             ...mode,
             readiness: admission.allowed ? 'ready' : 'unavailable',

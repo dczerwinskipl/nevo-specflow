@@ -51,7 +51,10 @@ export const SESSION_TABLE_OWNERSHIP: Readonly<Record<string, string | null>> = 
   sessions: 'id=?1',
 };
 
-type Management = Extract<StoreCommand, { op: 'rename' | 'archive' | 'unarchive' | 'delete' }>;
+type Management = Extract<
+  StoreCommand,
+  { op: 'rename' | 'select-mode' | 'archive' | 'unarchive' | 'delete' }
+>;
 interface Dependencies extends StoreDatabase, ReturnType<typeof createRequestJournal> {
   now(this: void): string;
   session(this: void, id: string): StoredSession;
@@ -61,7 +64,7 @@ interface Dependencies extends StoreDatabase, ReturnType<typeof createRequestJou
   changed(this: void, sessionId: string): void;
 }
 
-/** Rename, archive, unarchive and delete. Every call runs inside the caller's Worker transaction. */
+/** Session metadata and lifecycle commands. Every call runs inside the caller's Worker transaction. */
 export function createSessionManagement(db: Dependencies) {
   function nonterminal(sessionId: string, message: string): void {
     const active = db.get("SELECT id FROM turns WHERE session=? AND state!='terminal'", sessionId);
@@ -102,7 +105,7 @@ export function createSessionManagement(db: Dependencies) {
   }
 
   function command(
-    c: Extract<Management, { op: 'rename' | 'archive' | 'unarchive' }>,
+    c: Extract<Management, { op: 'rename' | 'select-mode' | 'archive' | 'unarchive' }>,
     apply: (s: StoredSession) => boolean,
   ): SessionView {
     const cached = db.request(c.actor, c.op, c.sessionId, c.input.requestId, c.input);
@@ -156,6 +159,31 @@ export function createSessionManagement(db: Dependencies) {
           }
 
           s.snapshot.session.title = title;
+
+          return true;
+        });
+      }
+
+      if (c.op === 'select-mode') {
+        return command(c, (s) => {
+          if (s.snapshot.session.archivedAt) {
+            fail('SESSION_ARCHIVED', 'Archived Sessions are read-only.');
+          }
+
+          if (
+            s.snapshot.session.mode === c.input.mode &&
+            s.snapshot.session.providerModeId === c.input.providerModeId
+          ) {
+            return false;
+          }
+
+          s.snapshot.session.initialMode ??= s.snapshot.session.mode;
+          if (s.snapshot.session.providerModeId !== undefined) {
+            s.snapshot.session.initialProviderModeId ??= s.snapshot.session.providerModeId;
+          }
+
+          s.snapshot.session.mode = c.input.mode;
+          s.snapshot.session.providerModeId = c.input.providerModeId;
 
           return true;
         });

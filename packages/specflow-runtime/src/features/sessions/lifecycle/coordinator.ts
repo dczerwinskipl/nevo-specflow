@@ -6,6 +6,7 @@ import type {
   SessionSnapshot,
   RenameSession,
   ArchiveSession,
+  SelectSessionMode,
   ReconcileTurnResult,
   RequestOrigin,
   TurnError,
@@ -749,10 +750,6 @@ export function createSessionCoordinator(
       await validate(driver, selection);
       let effectiveSelection: Invocation['selection'] = selection;
       let writing = isWritingSessionMode(effectiveSelection.mode);
-      if (options.agentAttempt && !writing) {
-        throw new SessionError('SESSION_INPUT_INVALID', 'An agent attempt Turn writes.');
-      }
-
       if (options.branchUpdate && (!writing || options.agentAttempt)) {
         throw new SessionError(
           'SESSION_INPUT_INVALID',
@@ -1236,6 +1233,19 @@ export function createSessionCoordinator(
       accepting();
 
       return call<SessionView>({ op: 'rename', actor, sessionId, input });
+    },
+    async selectMode(actor: string, sessionId: string, input: SelectSessionMode) {
+      accepting();
+      const current = await snapshot(sessionId, actor);
+      await validate(driverFor(current.session.providerId), {
+        providerId: current.session.providerId,
+        mode: input.mode,
+        providerModeId: input.providerModeId,
+        ...(current.session.modelId ? { modelId: current.session.modelId } : {}),
+        ...(current.session.effort ? { effort: current.session.effort } : {}),
+      });
+
+      return call<SessionView>({ op: 'select-mode', actor, sessionId, input });
     },
     async archive(actor: string, sessionId: string, input: ArchiveSession) {
       accepting();

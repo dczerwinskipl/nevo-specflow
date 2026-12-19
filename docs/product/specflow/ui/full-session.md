@@ -342,8 +342,9 @@ RESULT                        Copy    the original output, verbatim, no gutter
   Composer writes to that attempt (ADR 0026, D23), at any time. The Composer stays where it is in
   every state; only its availability and its action change, never the layout:
   - The placeholder says the state: **Add an instruction for Claude Code…** while the agent works,
-    **Message Claude Code…** otherwise. The work mode and Model pickers are off: the attempt keeps
-    its own agent, model and mode, and the message carries no override.
+    **Message Claude Code…** otherwise. The Model picker stays off because the attempt keeps its
+    agent and model. The work-mode picker remains available; changing it persists on the Session
+    and applies to later Turns until changed again. A running Turn keeps its recorded mode.
   - The one action: **Stop** while the agent works and nothing is typed, **Send** once a message is
     typed, **Resume with a message** while the agent is stopped (the message continues the attempt).
   - Each message to the attempt says its state under its bubble: **Queued**, **Delivered** or **Not

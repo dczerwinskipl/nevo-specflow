@@ -293,6 +293,10 @@ export function fixtureApi(served: SessionSnapshot, historyError = false): Manag
     reconcile: () => Promise.resolve({ turnId, outcome: 'completed', reconciled: true }),
     rename: (_id, input) =>
       Promise.resolve({ session: { ...snapshot.session, title: input.title } }),
+    selectMode: (_id, input) =>
+      Promise.resolve({
+        session: { ...snapshot.session, mode: input.mode, providerModeId: input.providerModeId },
+      }),
     archive: () =>
       Promise.resolve({ session: { ...snapshot.session, archivedAt: '2026-10-25T10:05:00Z' } }),
     unarchive: () => Promise.resolve({ session: snapshot.session }),

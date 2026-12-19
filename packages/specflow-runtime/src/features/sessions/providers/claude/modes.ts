@@ -17,7 +17,7 @@ export const claudeModes = [
   {
     modeId: 'bypassPermissions',
     nativeMode: 'bypassPermissions',
-    title: 'Unrestricted (local host)',
+    title: 'Bypass permissions',
     mode: 'unrestricted',
   },
   { modeId: 'plan', nativeMode: 'plan', title: 'Plan', mode: 'read-only' },

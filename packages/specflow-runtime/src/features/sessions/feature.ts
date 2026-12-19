@@ -125,6 +125,7 @@ export function createSessionsFeature(
             temporaryRoot: join(options.storage!.directory, 'provider-temporary'),
             executable: claude.executable,
             ...(claude.compatibility ? { compatibility: claude.compatibility } : {}),
+            ...(claude.defaultModeId ? { defaultModeId: claude.defaultModeId } : {}),
             managedWrites: effects !== undefined,
             logRejection: (reason) => app.log.warn({ provider: 'claude' }, reason),
             logIgnored: (kind) =>
@@ -152,6 +153,7 @@ export function createSessionsFeature(
             ),
             executable: codex.executable,
             ...(codex.compatibility ? { compatibility: codex.compatibility } : {}),
+            ...(codex.defaultModeId ? { defaultModeId: codex.defaultModeId } : {}),
             managedWrites: effects !== undefined,
           }),
         );
@@ -172,6 +174,7 @@ export function createSessionsFeature(
             ),
             executable: antigravity.executable,
             ...(antigravity.compatibility ? { compatibility: antigravity.compatibility } : {}),
+            ...(antigravity.defaultModeId ? { defaultModeId: antigravity.defaultModeId } : {}),
             // File hooks hold native path identities; commands need one-shot host approval.
             managedWrites: effects !== undefined,
             logRejection: (reason) => app.log.warn({ provider: 'antigravity' }, reason),

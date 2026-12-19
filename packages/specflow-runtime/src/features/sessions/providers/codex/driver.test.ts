@@ -137,6 +137,12 @@ it('admits an unpinned future version provisionally with native Agent as its def
   await f.driver.validate({ providerId: 'codex', mode: 'workspace-write' });
   expect(f.probe).toHaveBeenCalledTimes(2);
 });
+
+it('recommends Codex full access on Windows only when its native mode is verified', async () => {
+  const f = fixture({ modes: ['default', 'unrestricted', 'plan'] });
+  const descriptor = await f.driver.refresh!(signal());
+  expect(descriptor.defaultModeId).toBe(process.platform === 'win32' ? 'unrestricted' : 'default');
+});
 it('lists a missing CLI as not found with the places discovery checked', async () => {
   const f = fixture();
   const checkedLocations = [

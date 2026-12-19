@@ -1,19 +1,45 @@
 import type { ProviderDescriptor } from './commands';
+import type { SessionMode } from './model';
 
-/** The work modes an agent's fresh Session prefers, in order: no prompt per edit when possible. */
+/** Modes accepted when a provider's recommended default is unavailable. */
 const PREFERRED_WORK_MODES = ['auto', 'acceptEdits'] as const;
 
 /**
- * The provider mode a fresh agent Session runs `model` in: `auto` when the provider lists it as
- * ready, authorized and running this model, else `acceptEdits` when listed; `undefined` when the
- * provider names neither (its own default applies). The one rule: the Runtime starts the Session
- * in it, and the Create form names it before the Session exists.
+ * The provider mode a fresh agent Session runs `model` in: the provider's recommended default
+ * when ready, authorized and compatible, else the established low-friction modes. The Runtime
+ * starts the Session in this mode, and the Create form names it before the Session exists.
  */
 export function workModeFor(
-  provider: Pick<ProviderDescriptor, 'providerModes'> | undefined,
+  provider:
+    | (Pick<ProviderDescriptor, 'providerModes'> &
+        Partial<Pick<ProviderDescriptor, 'defaultModeId'>>)
+    | undefined,
   model: string,
-): { readonly providerModeId: string; readonly title: string } | undefined {
-  for (const id of PREFERRED_WORK_MODES) {
+):
+  | {
+      readonly providerModeId: string;
+      readonly title: string;
+      readonly mode: SessionMode;
+    }
+  | undefined {
+  if (provider?.defaultModeId) {
+    const configured = provider.providerModes?.find(
+      (candidate) => candidate.modeId === provider.defaultModeId,
+    );
+    // A configured default is policy. Surface it even when it is unavailable so admission can
+    // refuse clearly; silently falling back would defeat the owner's override.
+
+    return configured
+      ? {
+          providerModeId: configured.modeId,
+          title: configured.title,
+          mode: configured.mode,
+        }
+      : undefined;
+  }
+
+  const candidates = [...PREFERRED_WORK_MODES];
+  for (const id of candidates) {
     const mode = provider?.providerModes?.find(
       (candidate) =>
         candidate.modeId === id &&
@@ -23,7 +49,11 @@ export function workModeFor(
         (candidate.modelIds === undefined || candidate.modelIds.includes(model)),
     );
     if (mode) {
-      return { providerModeId: mode.modeId, title: mode.title };
+      return {
+        providerModeId: mode.modeId,
+        title: mode.title,
+        mode: mode.mode,
+      };
     }
   }
 

@@ -782,7 +782,13 @@ export async function runSessionWorker(): Promise<void> {
       });
     }
 
-    if (c.op === 'rename' || c.op === 'archive' || c.op === 'unarchive' || c.op === 'delete') {
+    if (
+      c.op === 'rename' ||
+      c.op === 'select-mode' ||
+      c.op === 'archive' ||
+      c.op === 'unarchive' ||
+      c.op === 'delete'
+    ) {
       return transaction(() => management.execute(c));
     }
 
@@ -970,6 +976,8 @@ export async function runSessionWorker(): Promise<void> {
               providerId: c.input.providerId,
               mode: c.input.mode,
               ...(c.input.providerModeId ? { providerModeId: c.input.providerModeId } : {}),
+              initialMode: c.input.mode,
+              ...(c.input.providerModeId ? { initialProviderModeId: c.input.providerModeId } : {}),
               ...(c.input.modelId ? { modelId: c.input.modelId } : {}),
               ...(c.input.effort ? { effort: c.input.effort } : {}),
               ...(c.input.title ? { title: c.input.title } : {}),

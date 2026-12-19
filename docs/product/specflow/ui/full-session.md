@@ -352,6 +352,8 @@ RESULT                        Copy    the original output, verbatim, no gutter
     not a line under every message: Queued says when the agent gets it (at its next step, when it
     finishes the current step, or when the attempt continues); Delivered says it was given to the
     agent, not whether it acted on it; Not delivered says the attempt ended first.
+    A queued message keeps the Session mode selected when it was sent, even if the owner changes
+    the Session mode before the continuation starts.
   - A delivered message is the owner's own message in the conversation, where the agent got it
     (between its steps, or after the brief of a Continue). A message not delivered yet follows the
     conversation in the same bubble, in the order sent; after a send it shows Queued until the

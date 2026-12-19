@@ -8,7 +8,9 @@ import { codexArguments, disabledCodexFeatures } from './installation';
 import { ProviderUnavailableError } from '../unavailable';
 import type { launchOwnedProcess } from '../process';
 
-function fixture(options: { write?: boolean; managed?: boolean; modes?: string[] } = {}) {
+function fixture(
+  options: { write?: boolean; managed?: boolean; modes?: string[]; defaultModeId?: string } = {},
+) {
   let fingerprint = 'a'.repeat(64);
   const installation = () => ({
     executable: resolve('codex.exe'),
@@ -47,6 +49,7 @@ function fixture(options: { write?: boolean; managed?: boolean; modes?: string[]
       temporaryRoot: resolve('temporary'),
       homeRoot: resolve('private-native-home'),
       managedWrites: options.managed !== false,
+      ...(options.defaultModeId ? { defaultModeId: options.defaultModeId } : {}),
     },
     { inspect, probe, readLimits },
   );
@@ -138,10 +141,16 @@ it('admits an unpinned future version provisionally with native Agent as its def
   expect(f.probe).toHaveBeenCalledTimes(2);
 });
 
-it('recommends Codex full access on Windows only when its native mode is verified', async () => {
+it('keeps Codex full access opt-in on Windows when its native mode is verified', async () => {
   const f = fixture({ modes: ['default', 'unrestricted', 'plan'] });
   const descriptor = await f.driver.refresh!(signal());
-  expect(descriptor.defaultModeId).toBe(process.platform === 'win32' ? 'unrestricted' : 'default');
+  expect(descriptor.defaultModeId).toBe('default');
+
+  const optIn = fixture({
+    modes: ['default', 'unrestricted', 'plan'],
+    defaultModeId: 'unrestricted',
+  });
+  expect((await optIn.driver.refresh!(signal())).defaultModeId).toBe('unrestricted');
 });
 it('lists a missing CLI as not found with the places discovery checked', async () => {
   const f = fixture();

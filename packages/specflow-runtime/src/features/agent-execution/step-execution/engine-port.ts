@@ -39,6 +39,7 @@ import {
   type AgentActor,
   type AgentAttemptDependencies,
   type AgentAttemptJournal,
+  type AgentOwnerMessage,
   type AgentAttemptWork,
   type RecordAgentOwnerMessageResult,
   type OwnerReturnResult,
@@ -156,6 +157,8 @@ export interface AgentStepEngine {
     readonly attemptId: string;
     readonly messageId: string;
     readonly text: string;
+    readonly mode?: AgentOwnerMessage['mode'];
+    readonly providerModeId?: string;
     readonly live?: { readonly invocationId: string };
   }): Promise<RecordAgentOwnerMessageResult>;
   /** The provider delivered a `sent` message (`delivered`), or its Turn did not take it (`queued`). */

@@ -596,6 +596,12 @@ export function createSessionFeed(
             requestId: newId(),
             message: state.draft,
             agentAttempt: { attemptId: attempt.attemptId },
+            // The Runtime journals this with the owner message. If the running Turn is ending,
+            // that captured mode decides the later queued continuation even after another change.
+            ...(state.snapshot?.session.mode ? { mode: state.snapshot.session.mode } : {}),
+            ...(state.snapshot?.session.providerModeId
+              ? { providerModeId: state.snapshot.session.providerModeId }
+              : {}),
           } satisfies StartTurn)
         : ({
             requestId: newId(),

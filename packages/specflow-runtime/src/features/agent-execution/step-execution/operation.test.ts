@@ -156,6 +156,7 @@ function fakes(
   const calls: string[] = [];
   /** The message of every Turn the Sessions started, in order. */
   const messages: string[] = [];
+  const startedModes: { readonly mode?: string; readonly providerModeId?: string }[] = [];
   /**
    * The Session's brief delivery registry; `confirm`: each started Turn's provider answers it (else
    * its delivery is never confirmed, as after a process stopped before the model answered).
@@ -165,6 +166,7 @@ function fakes(
   const createdModes: (string | undefined)[] = [];
   const createdTitles: (string | undefined)[] = [];
   const origins: unknown[] = [];
+  let selectedSessionMode: 'read-only' | 'workspace-write' | 'unrestricted' = 'workspace-write';
   /** `contextChanged`: the Task context changed since the Turn was bound (the brief refuses). */
   const context = { changed: false };
   let attempt: ActiveAgentAttempt | undefined;
@@ -306,6 +308,8 @@ function fakes(
       const message = {
         messageId: record.messageId,
         text: record.text,
+        ...(record.mode !== undefined ? { mode: record.mode } : {}),
+        ...(record.providerModeId !== undefined ? { providerModeId: record.providerModeId } : {}),
         sentAt: 's' + String((journal.ownerMessages?.length ?? 0) + 1),
         ...(record.live?.invocationId === current.invocationId
           ? { state: 'sent' as const, invocationId: current.invocationId }
@@ -329,7 +333,7 @@ function fakes(
               ? entry
               : state === 'delivered'
                 ? { ...entry, state, deliveredAt: 'r' }
-                : { messageId, text: entry.text, sentAt: entry.sentAt, state },
+                : { ...entry, state },
           ),
         },
       };
@@ -411,6 +415,10 @@ function fakes(
     start(_actor, sessionId, input, turnOptions) {
       calls.push(`session.start ${sessionId}`);
       messages.push(input.message);
+      startedModes.push({
+        ...(input.mode !== undefined ? { mode: input.mode } : {}),
+        ...(input.providerModeId !== undefined ? { providerModeId: input.providerModeId } : {}),
+      });
       origins.push(turnOptions?.origin);
       if (failTurnStart) {
         failTurnStart = false;
@@ -454,7 +462,7 @@ function fakes(
           : {}),
         session: {
           providerId: 'controlled',
-          mode: 'workspace-write',
+          mode: selectedSessionMode,
           ...(options.sessionModel ?? { modelId: 'm' }),
         },
       } as never);
@@ -520,6 +528,10 @@ function fakes(
     calls,
     operations,
     messages,
+    startedModes,
+    setSessionMode(mode: typeof selectedSessionMode) {
+      selectedSessionMode = mode;
+    },
     delivery,
     createdModes,
     createdTitles,
@@ -744,6 +756,36 @@ describe('agent step execution', () => {
       undefined,
       true,
     ]);
+  });
+
+  it('continues queued owner messages in the mode captured when they were sent', async () => {
+    const f = fakes({ waiting: 'question', noLiveInput: true });
+    const startId = '00000000-0000-4000-8000-0000000000e5';
+    const started = await f.execution.startAgentStepExecution(request(startId));
+    const sessionId = started.sessionId;
+
+    await f.execution.ownerMessage({
+      subject,
+      sessionId,
+      principal: 'owner',
+      requestId: '00000000-0000-4000-8000-0000000000e6',
+      message: 'Continue in Plan mode.',
+      mode: 'read-only',
+      providerModeId: 'plan',
+    });
+    expect(f.attempt()?.journal.ownerMessages?.[0]).toMatchObject({
+      mode: 'read-only',
+      providerModeId: 'plan',
+      state: 'queued',
+    });
+
+    f.setSessionMode('unrestricted');
+    await f.endTurn();
+    await f
+      .restarted()
+      .startAgentStepExecution(request('00000000-0000-4000-8000-0000000000e7', { attempt: 1 }));
+
+    expect(f.startedModes[1]).toEqual({ mode: 'read-only', providerModeId: 'plan' });
   });
 
   it('(e) re-sends the attempt after a process stop incrementally once its delivery was confirmed, whole when it never was', async () => {

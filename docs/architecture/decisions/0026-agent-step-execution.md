@@ -707,10 +707,13 @@ rules below and named the states.
 - **Agent stopped or waiting (no Turn runs): the continuation.** The message is Continue's note,
   through the Continue-with-note path with the same request, journal and baseline rules; the
   explicit Continue in Now is unchanged. A Continue the attempt refuses refuses the message
-  (`TURN_CONFLICT`, reason `agent-attempt-refused`, the workflow's sentence as its message). **Every
-  Continue carries the queued messages** (and sent ones the ended Turn did not deliver) in the order
-  sent, after the brief, each recorded as the owner's own delivered entry, and the Engine records
-  them `delivered` in the same journal write as the Turn's binding.
+  (`TURN_CONFLICT`, reason `agent-attempt-refused`, the workflow's sentence as its message). A
+  Continue carries queued messages (and sent ones the ended Turn did not deliver) in order, after
+  the brief, each recorded as the owner's own delivered entry. A queued message records the Session
+  work mode selected when it was sent. One continuation carries the oldest pending group that shares
+  a mode; messages with another selected mode remain queued for the next continuation. The Engine
+  records carried messages `delivered` in the same journal write as the Turn's binding, so retry and
+  recovery retain the selected mode.
 - **Stop, restart and attempt end** (accepted by the owner, 2026-11-30). A Stop or a Runtime restart
   never continues by itself: queued messages stay queued and the next Continue (explicit or a new
   message) carries them. The end of the attempt (finished, returned, taken over) ends delivery: its

@@ -401,8 +401,11 @@ export function createClaudeDriver(
                 ? { ...mode, modelIds: runs.map((model) => model.modelId) }
                 : mode;
             }),
-            defaultModeId:
-              options.defaultModeId ?? (options.managedWrites ? 'acceptEdits' : 'plan'),
+            ...(options.defaultModeId !== undefined
+              ? { defaultModeId: options.defaultModeId }
+              : options.managedWrites
+                ? {}
+                : { defaultModeId: 'plan' }),
             modes: options.managedWrites
               ? ['read-only', 'workspace-write', 'unrestricted']
               : ['read-only'],

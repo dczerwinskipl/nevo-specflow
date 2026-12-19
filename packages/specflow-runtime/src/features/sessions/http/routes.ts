@@ -464,7 +464,7 @@ export function registerSessionRoutes<RawServer extends RawServerBase>(
           tags: ['Sessions'],
           summary: 'Start a Turn',
           description:
-            "Start a Turn with a prompt and optional model/mode/effort overrides, without changing the Session's saved defaults. Requires session.manage at store-derived scope, plus project-wide session.execute-write for writing modes (workspace-write and unrestricted). Runtime validates selected provider, compatible native mode and verified associated workspace before dispatch; a Turn does not fall back to the Runtime checkout. Accepted 202 is durable admission, not a promise the provider succeeded; resolve uncertain outcome by idempotent retry/reads.",
+            "Start a Turn with a prompt and optional model/mode/effort overrides, without changing the Session's saved defaults. For an owner message to an open workflow attempt, mode/providerModeId capture the selected mode for any queued continuation; they do not change the running Turn. Requires session.manage at store-derived scope, plus project-wide session.execute-write for writing modes (workspace-write and unrestricted). Runtime validates selected provider, compatible native mode and verified associated workspace before dispatch; a Turn does not fall back to the Runtime checkout. Accepted 202 is durable admission, not a promise the provider succeeded; resolve uncertain outcome by idempotent retry/reads.",
           params: params(),
           body: StartTurnSchema,
           response: { 202: StartTurnResultSchema, ...capabilityRefusal },
@@ -477,13 +477,10 @@ export function registerSessionRoutes<RawServer extends RawServerBase>(
         // Prevented at the boundary: in the Session of an open agent attempt the message belongs
         // to that attempt (its scope, permissions and journal), never to a separate chat Turn.
         if (identity.specId !== undefined && options.ownerMessage) {
-          if (
-            body.agentAttempt &&
-            (body.mode ?? body.providerModeId ?? body.modelId ?? body.effort)
-          ) {
+          if (body.agentAttempt && (body.modelId ?? body.effort)) {
             throw new SessionError(
               'SESSION_INPUT_INVALID',
-              "A message to the agent's attempt keeps its agent, model and work mode.",
+              "A message to the agent's attempt keeps its agent and model; its selected Session mode is captured with the message if it must wait for a later Turn.",
             );
           }
 
@@ -492,6 +489,8 @@ export function registerSessionRoutes<RawServer extends RawServerBase>(
             principal: actor(request),
             requestId: body.requestId,
             message: body.message,
+            ...(body.mode !== undefined ? { mode: body.mode } : {}),
+            ...(body.providerModeId !== undefined ? { providerModeId: body.providerModeId } : {}),
             ...(body.agentAttempt ? { expectedAttempt: body.agentAttempt.attemptId } : {}),
           });
           if (routed) {

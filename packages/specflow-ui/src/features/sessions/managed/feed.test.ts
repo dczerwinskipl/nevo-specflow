@@ -583,6 +583,38 @@ describe('Session feed operation lifetime', () => {
       providerModeId: 'plan',
     });
   });
+  it('sends an open attempt message with the selected mode captured for its queued Turn', async () => {
+    const { storage, api } = setup();
+    const openAttempt = {
+      ...snapshot,
+      session: {
+        sessionId: 'session',
+        mode: 'workspace-write' as const,
+        providerModeId: 'acceptEdits',
+        agentAttempt: {
+          attemptId: 'attempt',
+          open: true,
+          input: 'after-step' as const,
+          messages: [],
+        },
+      },
+    } as unknown as SessionSnapshot;
+    api.snapshot = vi.fn().mockResolvedValue(openAttempt);
+    const start = vi.fn<ManagedSessionsApi['start']>().mockResolvedValue({ turnId: 'turn' });
+    api.start = start;
+    const feed = createSessionFeed(api, 'session', 'actor', storage);
+    feed.connect();
+    await vi.waitFor(() => expect(feed.getSnapshot().snapshot).toBeDefined());
+    feed.setDraft('Continue with this mode');
+
+    await feed.send();
+
+    expect(start.mock.calls[0]?.[1]).toMatchObject({
+      agentAttempt: { attemptId: 'attempt' },
+      mode: 'workspace-write',
+      providerModeId: 'acceptEdits',
+    });
+  });
   it('does not persist a mode twice when the selected Session mode is already current', async () => {
     const { storage, api } = setup();
     const selectMode = vi.spyOn(api, 'selectMode');

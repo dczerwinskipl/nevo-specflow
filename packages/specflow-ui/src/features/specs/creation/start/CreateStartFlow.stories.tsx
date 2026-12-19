@@ -227,6 +227,7 @@ export const AgentFormLimitsHidden: Story = {
  */
 const claudeWithAuto: ProviderDescriptor = {
   ...claudeDescriptor,
+  defaultModeId: 'auto',
   providerModes: claudeDescriptor.providerModes?.map((mode) =>
     mode.modeId === 'auto' ? { ...mode, readiness: 'ready', reason: undefined } : mode,
   ),

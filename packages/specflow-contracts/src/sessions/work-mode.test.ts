@@ -28,7 +28,16 @@ describe('the work mode of a fresh agent Session', () => {
     });
   });
 
-  it('uses a verified unrestricted provider default for the full workflow', () => {
+  it('uses Claude Auto as the product default when compatible and falls back otherwise', () => {
+    const provider = {
+      defaultModeId: 'auto',
+      providerModes: [mode('auto', { modelIds: ['opus'] }), mode('acceptEdits')],
+    };
+    expect(workModeFor(provider, 'opus')?.providerModeId).toBe('auto');
+    expect(workModeFor(provider, 'haiku')?.providerModeId).toBe('acceptEdits');
+  });
+
+  it('respects an explicitly configured unrestricted provider default', () => {
     expect(
       workModeFor(
         {

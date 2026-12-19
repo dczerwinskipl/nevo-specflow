@@ -208,11 +208,12 @@ sessions:
     codex: { enabled: true, defaultModeId: unrestricted }
 ```
 
-Without an override, Claude uses Accept Edits, Antigravity uses Accept Edits, and Codex uses
-Full access on Windows when the installed CLI reports that mode ready (Codex uses its default
-workspace mode on other hosts). Wider modes are visible in the Create/Composer mode picker and
-remain subject to the existing project-wide `session.execute-write` authorization and Engine
-admission; choosing a mode does not bypass either check.
+Without an override, Claude uses Auto when the selected model supports it (otherwise Accept Edits),
+Antigravity uses Accept Edits, and Codex uses its default workspace mode. Full access and Bypass
+permissions are opt-in: select them in the mode picker for a Session, or explicitly set a provider's
+`defaultModeId` in project configuration. The picker explains their broader local access before
+selection. Writing modes remain subject to project-wide `session.execute-write` authorization and
+Engine admission; choosing a mode does not bypass either check.
 
 ```yaml
 # .nevo/local/config.yaml (ignored): workstation overrides

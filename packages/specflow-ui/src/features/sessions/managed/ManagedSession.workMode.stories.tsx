@@ -15,7 +15,20 @@ import { Environment } from './managedSession.storyHelpers.stories-support';
 const start = fn<ManagedSessionsApi['start']>().mockResolvedValue({
   turnId: '00000000-0000-4000-8000-0000000000aa',
 });
-const api = (snapshot: SessionSnapshot): ManagedSessionsApi => ({ ...fixtureApi(snapshot), start });
+const selectMode = fn<ManagedSessionsApi['selectMode']>((_id, input) =>
+  Promise.resolve({
+    session: {
+      ...sessionFixture().session,
+      mode: input.mode,
+      providerModeId: input.providerModeId,
+    },
+  }),
+);
+const api = (snapshot: SessionSnapshot): ManagedSessionsApi => ({
+  ...fixtureApi(snapshot),
+  start,
+  selectMode,
+});
 
 const meta = {
   title: 'SpecFlow/Screens/Managed Session',
@@ -47,11 +60,12 @@ async function send(canvasElement: HTMLElement, message: string) {
   return start.mock.calls.at(-1)![1];
 }
 
-/** A pick sends its engine mode plus the provider mode id; the trigger shows the provider's title. */
+/** A pick persists the Session mode; the following Turn inherits the saved selection. */
 export const WorkModeFromRuntimeCatalogue: Story = {
   tags: ['contract'],
   args: { api: api(sessionFixture()) },
   play: async ({ canvasElement }) => {
+    selectMode.mockClear();
     const canvas = within(canvasElement);
     // No mode of its own on the Session: the catalogue default (`defaultModeId`) is shown.
     await userEvent.click(await canvas.findByRole('button', { name: 'Tryb pracy: Agent' }));
@@ -63,11 +77,15 @@ export const WorkModeFromRuntimeCatalogue: Story = {
     ).toEqual(['Agent', 'Plan']);
     await userEvent.click(within(menu).getByRole('menuitemradio', { name: 'Plan' }));
     await expect(await canvas.findByRole('button', { name: 'Tryb pracy: Plan' })).toBeVisible();
-    await expect(await send(canvasElement, 'Najpierw plan')).toMatchObject({
-      message: 'Najpierw plan',
-      mode: 'read-only',
-      providerModeId: 'plan',
-    });
+    const request = await send(canvasElement, 'Najpierw plan');
+    await expect(selectMode).toHaveBeenCalledTimes(1);
+    const [selectedSession, selection] = selectMode.mock.calls[0]!;
+    await expect(selectedSession).toBe(fixtureSessionId);
+    await expect(selection).toMatchObject({ mode: 'read-only', providerModeId: 'plan' });
+    await expect(selection.requestId).toMatch(/^[0-9a-f-]{36}$/u);
+    await expect(request).toMatchObject({ message: 'Najpierw plan' });
+    await expect(request).not.toHaveProperty('mode');
+    await expect(request).not.toHaveProperty('providerModeId');
   },
 };
 

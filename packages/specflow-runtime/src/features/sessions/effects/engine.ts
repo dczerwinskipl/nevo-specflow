@@ -17,7 +17,7 @@ import {
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import type { SessionEffects, SessionEffectIdentity } from '../lifecycle/effects';
-import type { SessionInfo, StartTurnResult } from '@nevo/specflow-contracts/sessions';
+import type { SessionInfo, StartTurn, StartTurnResult } from '@nevo/specflow-contracts/sessions';
 import { SessionError } from '../errors';
 
 export function workspaceExecutionIdentity(engine: SpecFlowEngine) {
@@ -81,6 +81,8 @@ export interface AgentTurnAdmission {
       readonly principal: string;
       readonly requestId: string;
       readonly message: string;
+      readonly mode?: StartTurn['mode'];
+      readonly providerModeId?: StartTurn['providerModeId'];
       readonly expectedAttempt?: string;
     },
   ): Promise<Required<StartTurnResult> | undefined>;

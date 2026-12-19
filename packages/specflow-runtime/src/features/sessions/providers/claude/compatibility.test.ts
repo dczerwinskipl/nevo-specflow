@@ -69,9 +69,9 @@ it('discovers native writable modes independently and uses the native default mo
     providerModeId: 'acceptEdits',
   });
   expect(f.driver.describe()).toMatchObject({
-    defaultModeId: 'acceptEdits',
     modes: ['read-only', 'workspace-write', 'unrestricted'],
   });
+  expect(f.driver.describe().defaultModeId).toBeUndefined();
   expect(f.driver.describe().providerModes).toContainEqual(
     expect.objectContaining({ modeId: 'auto', readiness: 'unavailable' }),
   );

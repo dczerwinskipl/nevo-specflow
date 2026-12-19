@@ -234,17 +234,9 @@ export function createCodexDriver(
             ...withExecutableFields(descriptor, executableFields(codexExecutable, resolution)),
             models: result.models,
             providerModes: modes,
-            // Codex workspace-write blocks child processes on Windows hosts (notably dotnet and
-            // the SpecFlow CLI). Prefer its verified full-access mode there so a fresh workflow
-            // can run end to end; every Turn still passes through Engine write admission.
-            defaultModeId:
-              options.defaultModeId ??
-              (options.managedWrites
-                ? process.platform === 'win32' &&
-                  modes.some((mode) => mode.modeId === 'unrestricted' && mode.readiness === 'ready')
-                  ? 'unrestricted'
-                  : 'default'
-                : 'plan'),
+            // Full access is an explicit owner choice, never the product default. Owners can opt
+            // into it per provider in project configuration after reviewing its local-host scope.
+            defaultModeId: options.defaultModeId ?? (options.managedWrites ? 'default' : 'plan'),
             modes: options.managedWrites
               ? ['read-only', 'workspace-write', 'unrestricted']
               : ['read-only'],

@@ -130,8 +130,12 @@ sequenceDiagram
    never finishes the earlier choice under a new one. A fresh Session is created with the id the actor
    already names (origin `workflow`, title "Agent step execution"); a continued Session that moves
    into a Task's step is associated with that Task (`associate-tasks`). The Turn starts in
-   `workspace-write` mode with the brief, the owner's messages and optional note (instructions,
-   quoted and in order, never fenced as untrusted) and the allowlist.
+   Session's currently selected mode with the brief, the owner's messages and optional note
+   (instructions, quoted and in order, never fenced as untrusted) and the allowlist. A queued owner
+   message records its selected mode in the Engine journal; a later Session mode change does not
+   alter the Turn that eventually carries it. Messages queued in different modes are carried by
+   separate continuation Turns. The bound Turn request digest and message journal make this choice
+   stable across retries and Runtime recovery.
 4. **Claim and capability.** The claim intent carries `attempt {attemptId}`. Inside the admission
    section the Turn must still be the attempt's last Turn, and the attempt neither ended, returned
    nor taken over (`assertAgentTurnAdmissible`). The capability is minted with the scope the Engine

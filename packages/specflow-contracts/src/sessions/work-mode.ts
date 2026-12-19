@@ -29,6 +29,30 @@ export function workModeFor(
     // A configured default is policy. Surface it even when it is unavailable so admission can
     // refuse clearly; silently falling back would defeat the owner's override.
 
+    if (
+      configured?.modeId === 'auto' &&
+      configured.modelIds &&
+      !configured.modelIds.includes(model)
+    ) {
+      // Claude Auto is the product default only for models the installed CLI reports as
+      // compatible. Keep the established Accept Edits fallback for remaining models.
+      const acceptEdits = provider.providerModes?.find(
+        (candidate) =>
+          candidate.modeId === 'acceptEdits' &&
+          candidate.mode === 'workspace-write' &&
+          candidate.readiness === 'ready' &&
+          candidate.authorized !== false &&
+          (candidate.modelIds === undefined || candidate.modelIds.includes(model)),
+      );
+      if (acceptEdits) {
+        return {
+          providerModeId: acceptEdits.modeId,
+          title: acceptEdits.title,
+          mode: acceptEdits.mode,
+        };
+      }
+    }
+
     return configured
       ? {
           providerModeId: configured.modeId,

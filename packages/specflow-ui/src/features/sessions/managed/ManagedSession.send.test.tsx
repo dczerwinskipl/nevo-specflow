@@ -473,9 +473,13 @@ describe("the Composer of an open agent attempt's Session", () => {
     await settle();
 
     const request = start.mock.calls[0]![1];
-    // The attempt's own agent, model and work mode: no overrides.
-    expect(Object.keys(request).sort()).toEqual(['agentAttempt', 'message', 'requestId']);
-    expect(request).toMatchObject({ message: text, agentAttempt: { attemptId: ATTEMPT } });
+    // The attempt keeps its agent/model, while its queued Turn captures the saved Session mode.
+    expect(Object.keys(request).sort()).toEqual(['agentAttempt', 'message', 'mode', 'requestId']);
+    expect(request).toMatchObject({
+      message: text,
+      mode: 'read-only',
+      agentAttempt: { attemptId: ATTEMPT },
+    });
     expect(editor.value).toBe('');
     // Not delivered until the agent's conversation shows it: Queued, its meaning a tooltip.
     expect(screen.getByText(text)).toBeTruthy();

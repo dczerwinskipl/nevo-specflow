@@ -284,7 +284,7 @@ export function createBranchUpdateResolver(dependencies: {
       : undefined;
     const selection = {
       providerId: request.provider,
-      mode: 'workspace-write' as const,
+      mode: mode?.mode ?? ('workspace-write' as const),
       ...(mode ? { providerModeId: mode.providerModeId } : {}),
       ...(request.model !== undefined ? { modelId: request.model } : {}),
       ...(request.effort !== undefined ? { effort: request.effort } : {}),

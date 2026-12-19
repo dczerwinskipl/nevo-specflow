@@ -2001,7 +2001,8 @@
       "triggerLabel": "Work mode: {{value}}",
       "sectionLabel": "Work mode",
       "unavailable": "Unavailable",
-      "modelUnsupported": "Not for the selected model"
+      "modelUnsupported": "Not for the selected model",
+      "unrestrictedWarning": "Not a sandbox: the agent may read or modify host files and run commands with your account permissions."
     },
     "attach": {
       "action": "Add attachment",
@@ -2390,7 +2391,8 @@
     },
     "modes": {
       "readOnly": "Read only",
-      "workspaceWrite": "Workspace write"
+      "workspaceWrite": "Workspace write",
+      "unrestricted": "Unrestricted (local host)"
     },
     "composer": {
       "placeholder": "Start the session to send a message"

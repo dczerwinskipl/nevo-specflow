@@ -434,10 +434,13 @@ lists without a model or no preferred provider at all, `providerRequired`, #317)
 assigned** (owner decision 2026-11-25): the
 projection and the check report the option `available` with an empty `launch.model` and
 `modelRequired: true`, never the unknown id, and a start without the owner's choice from the
-provider's list is refused. A fresh Session runs in the provider's `auto` work mode when the provider
-lists it ready and authorized for the model (`providerModes[].modelIds`), otherwise in
-`acceptEdits`; a continued Session keeps its own mode. The option names it (`workMode`, the
-catalogue's title), for information only: the start request has no mode field. Its title is the step and attempt it was made for ("Break the solution down · attempt 2",
+provider's list is refused. A fresh Session runs in the provider's recommended work mode for the
+active environment, unless the project overrides that provider's default
+(`sessions.providers.<id>.defaultModeId`). A continued Session uses its current saved mode. The
+owner may change that selection while the attempt is open; it applies to later Turns and does not
+rewrite the mode recorded on earlier Turns. The option names the Session's current mode
+(`workMode`, the catalogue's title). Messages to a running attempt carry no mode override; a
+separate Session mode command persists the choice. Its title is the step and attempt it was made for ("Break the solution down · attempt 2",
 with the Task title for a Task subject). A Session created before it was titled so (titled "Agent
 step execution", or untitled) is named so at read time in the Specification Overview, from the
 committed attempt records that name its Session; nothing is migrated. Every Session read (the list,

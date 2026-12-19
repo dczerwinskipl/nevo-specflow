@@ -206,6 +206,42 @@ describe('Session configuration: product defaults, project config, and local ove
     }
   });
 
+  it('lets the project override provider-recommended work modes with a local override', () => {
+    const config = parseSessionsFeatureConfig({
+      project: {
+        ...enableAll,
+        providers: {
+          ...enableAll.providers,
+          codex: { enabled: true, defaultModeId: 'unrestricted' },
+        },
+      },
+      local: { providers: { codex: { defaultModeId: 'default' } } },
+    });
+    expect(config.providers.codex?.defaultModeId).toBe('default');
+    expect(
+      parseSessionsFeatureConfig({
+        project: {
+          ...enableAll,
+          providers: {
+            ...enableAll.providers,
+            claude: { enabled: true, defaultModeId: 'bypassPermissions' },
+          },
+        },
+      }).providers.claude?.defaultModeId,
+    ).toBe('bypassPermissions');
+    expect(() =>
+      parseSessionsFeatureConfig({
+        project: {
+          ...enableAll,
+          providers: {
+            ...enableAll.providers,
+            codex: { enabled: true, defaultModeId: 'unsafe mode' },
+          },
+        },
+      }),
+    ).toThrow('sessions.providers.codex.defaultModeId must name a supported mode');
+  });
+
   it('validates local per-provider compatibility overrides and rejects them in project config or on mock', () => {
     const parsed = parseSessionsFeatureConfig({
       project: enableAll,

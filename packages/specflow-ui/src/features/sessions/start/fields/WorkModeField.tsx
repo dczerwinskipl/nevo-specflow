@@ -35,6 +35,7 @@ export function WorkModeField({
   const text = useMessage();
   const controlId = useId();
   const modes = catalogueModes.filter((mode) => mode.available);
+  const selectedUnrestricted = modes.some((mode) => mode.id === value && mode.unrestricted);
 
   if (modes.length > segmentedMax) {
     return (
@@ -53,6 +54,9 @@ export function WorkModeField({
             label: text(mode.title),
           }))}
         />
+        {!error && selectedUnrestricted && (
+          <Field.Description>{t('managedSession.intent.unrestrictedWarning')}</Field.Description>
+        )}
         {error && <Field.Error>{error}</Field.Error>}
       </Field>
     );
@@ -80,6 +84,9 @@ export function WorkModeField({
           </SegmentedControl.Item>
         ))}
       </SegmentedControl>
+      {!error && selectedUnrestricted && (
+        <Field.Description>{t('managedSession.intent.unrestrictedWarning')}</Field.Description>
+      )}
       {error && <Field.Error>{error}</Field.Error>}
     </Field>
   );

@@ -451,6 +451,7 @@ export function createWorkInspectorFixtureApi(
     reconcile: () =>
       Promise.resolve({ turnId: workInspectorTurnId, outcome: 'completed', reconciled: true }),
     rename: () => Promise.reject(new Error('not used by these stories')),
+    selectMode: () => Promise.reject(new Error('not used by these stories')),
     archive: () => Promise.reject(new Error('not used by these stories')),
     unarchive: () => Promise.reject(new Error('not used by these stories')),
     delete: () => Promise.reject(new Error('not used by these stories')),

@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest, RawServerBase } from 'fastify';
 import { Type } from 'typebox';
 import {
+  isWritingSessionMode,
   SessionCapabilities,
   CreateSessionSchema,
   StartTurnSchema,
@@ -157,8 +158,10 @@ export function registerSessionRoutes<RawServer extends RawServerBase>(
       );
       const mode = continuation
         ? (snapshot.activeTurn?.mode ?? snapshot.session.mode)
-        : ((request.body as StartTurn).mode ?? snapshot.session.mode);
-      if (mode === 'workspace-write') {
+        : (request.body as StartTurn).agentAttempt && snapshot.activeTurn
+          ? (snapshot.activeTurn.mode ?? snapshot.session.mode)
+          : ((request.body as StartTurn).mode ?? snapshot.session.mode);
+      if (isWritingSessionMode(mode)) {
         // Store-derived identity; execute-write never takes the home Specification's scope.
         authorizeSessionWrite(request, identity);
       }
@@ -178,7 +181,8 @@ export function registerSessionRoutes<RawServer extends RawServerBase>(
         capability: SessionCapabilities.capabilities.Create,
         scope: { projectId: options.projectId! },
       });
-      if ((request.body as CreateSession | undefined)?.mode === 'workspace-write') {
+      const createMode = (request.body as CreateSession | undefined)?.mode;
+      if (createMode && isWritingSessionMode(createMode)) {
         authorizeSessionWrite(request, { projectId: options.projectId! });
       }
 
@@ -460,7 +464,7 @@ export function registerSessionRoutes<RawServer extends RawServerBase>(
           tags: ['Sessions'],
           summary: 'Start a Turn',
           description:
-            "Start a Turn with a prompt and optional model/mode/effort overrides, without changing the Session's saved defaults. Requires session.manage at store-derived scope, plus project-wide session.execute-write for workspace-write. Runtime validates selected provider, compatible native mode and verified associated workspace before dispatch; a Turn does not fall back to the Runtime checkout. Accepted 202 is durable admission, not a promise the provider succeeded; resolve uncertain outcome by idempotent retry/reads.",
+            "Start a Turn with a prompt and optional model/mode/effort overrides, without changing the Session's saved defaults. Requires session.manage at store-derived scope, plus project-wide session.execute-write for writing modes (workspace-write and unrestricted). Runtime validates selected provider, compatible native mode and verified associated workspace before dispatch; a Turn does not fall back to the Runtime checkout. Accepted 202 is durable admission, not a promise the provider succeeded; resolve uncertain outcome by idempotent retry/reads.",
           params: params(),
           body: StartTurnSchema,
           response: { 202: StartTurnResultSchema, ...capabilityRefusal },

@@ -210,8 +210,9 @@ that block. There is no force-recover API.
 The happy path of one Turn whose selected mode writes to the workspace. Every native invocation
 starts from a verified `read-only` execution context; a writing mode takes the Engine
 [workspace execution claim](../runtime/workspace-execution-claims.md) before the provider starts and
-receives `workspace-write` only after admission. A mode without workspace write (for example Plan)
-takes no claim. The Engine receipt is settled before the Turn outcome is published.
+receives the selected writing mode only after admission. Both `workspace-write` and `unrestricted`
+take the Engine claim; a non-writing mode (for example Plan) takes no claim. The Engine
+receipt is settled before the Turn outcome is published.
 
 ```mermaid
 sequenceDiagram

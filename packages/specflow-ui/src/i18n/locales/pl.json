@@ -2001,7 +2001,8 @@
       "triggerLabel": "Tryb pracy: {{value}}",
       "sectionLabel": "Tryb pracy",
       "unavailable": "Niedostępny",
-      "modelUnsupported": "Nie dla wybranego modelu"
+      "modelUnsupported": "Nie dla wybranego modelu",
+      "unrestrictedWarning": "Brak izolacji: agent może odczytywać i modyfikować pliki na komputerze oraz wykonywać polecenia z uprawnieniami Twojego konta."
     },
     "attach": {
       "action": "Dołącz załącznik",
@@ -2390,7 +2391,8 @@
     },
     "modes": {
       "readOnly": "Tylko odczyt",
-      "workspaceWrite": "Zapis w obszarze roboczym"
+      "workspaceWrite": "Zapis w obszarze roboczym",
+      "unrestricted": "Bez ograniczeń (lokalny komputer)"
     },
     "composer": {
       "placeholder": "Rozpocznij sesję, aby wysłać wiadomość"

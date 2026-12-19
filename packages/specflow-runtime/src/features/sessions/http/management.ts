@@ -5,13 +5,20 @@ import {
   SessionIdSchema,
   RenameSessionSchema,
   ArchiveSessionSchema,
+  SelectSessionModeSchema,
+  isWritingSessionMode,
   SessionCommandResultSchema,
   type RenameSession,
   type ArchiveSession,
+  type SelectSessionMode,
 } from '@nevo/specflow-contracts/sessions';
 import type { SessionCoordinator } from '../lifecycle/coordinator';
 import type { SessionView } from '../persistence/protocol';
-import { authorizeSessionCapability, authorizedIdentity } from './authorization';
+import {
+  authorizeSessionCapability,
+  authorizeSessionWrite,
+  authorizedIdentity,
+} from './authorization';
 import { effective } from './projection';
 import type { AgentStepOf } from './agent-step';
 import { contractRef } from '../../../server/shared-contracts';
@@ -90,6 +97,37 @@ export function registerSessionManagementRoutes(
 
   command('rename', 'Rename a Session', sessionRouteErrors.manage, RenameSessionSchema, (request) =>
     coordinator().rename(actor(request), sessionId(request), request.body as RenameSession),
+  );
+  feature.post(
+    '/api/sessions/:sessionId/mode',
+    {
+      bodyLimit: 65536,
+      preHandler: async (request) => {
+        await authorize('manage')(request);
+        const input = request.body as SelectSessionMode;
+        if (isWritingSessionMode(input.mode)) {
+          authorizeSessionWrite(request, authorizedIdentity(request, sessionId(request)));
+        }
+      },
+      config: { openApiResponses: sessionRouteErrors.selectMode },
+      schema: {
+        tags: ['Sessions'],
+        summary: 'Select the Session work mode',
+        description:
+          'Persist the selected provider mode for subsequent Turns in this Session, including an open workflow attempt. A running Turn keeps its recorded mode; the new selection applies to later Turns. Requires session.manage, plus project-wide session.execute-write for writing modes. Runtime validates provider and model compatibility before storing the selection. requestId replay is idempotent.',
+        params,
+        body: SelectSessionModeSchema,
+        response: { 200: contractRef(SessionCommandResultSchema), ...capabilityRefusal },
+      },
+    },
+    async (request) => {
+      const input = request.body as SelectSessionMode;
+
+      return project(
+        await coordinator().selectMode(actor(request), sessionId(request), input),
+        request,
+      );
+    },
   );
   command(
     'archive',

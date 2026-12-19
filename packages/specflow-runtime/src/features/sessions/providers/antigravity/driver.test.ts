@@ -154,6 +154,7 @@ describe('Antigravity driver discovery and admission', () => {
       compatibility: { classification: 'provisional' },
       providerModes: [
         { modeId: 'accept-edits', mode: 'workspace-write', readiness: 'ready' },
+        { modeId: 'unrestricted', mode: 'unrestricted', readiness: 'ready' },
         { modeId: 'plan', mode: 'workspace-write', readiness: 'ready' },
       ],
     });
@@ -174,6 +175,7 @@ describe('Antigravity driver discovery and admission', () => {
       compatibility: { classification: 'provisional' },
       providerModes: [
         { modeId: 'accept-edits', readiness: 'unavailable' },
+        { modeId: 'unrestricted', readiness: 'unavailable' },
         { modeId: 'plan', readiness: 'unavailable' },
       ],
     });

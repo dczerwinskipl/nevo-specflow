@@ -193,25 +193,32 @@ By default, **local configuration overrides project configuration** per key (whi
   - `runtime.server`: `host`, `port`, `publicOrigin`, `tls.enabled`, `rateLimit`. When `authentication.mode` is `none` and `host` or `publicOrigin` is non-loopback, Runtime logs a startup warning.
   - `specs.overview.current.sections`.
   - `sessions`: `enabled`, `maxConcurrentAgents`, `agentInstructions`, and `providers.<id>.enabled` (legacy project `allowed` is accepted during migration).
+  - `sessions.providers.<id>.defaultModeId` overrides the product's verified default native provider mode for new workflow Sessions; a local value overrides the project choice. The mode id must be one offered by that provider. Existing Sessions keep their saved mode until a user changes it. Writing modes require `session.execute-write`; the UI identifies Full access/Bypass permissions modes and explains their broader local access before selection.
   - `git`: `enabled`, `integrationTargetBranch`, `worktrees.branchPattern`, `worktrees.baseRef`, and `commits.auto.<capability>`.
   - `docs` (`root`, `search.semantic`) and `ai.embeddings` / `ai.reranking`.
 
 ### Session providers: project and workstation
 
 ```yaml
-# .nevo/config.yaml (committed): project defaults
+# .nevo/config.yaml (committed): optional project overrides of product defaults
 sessions:
   enabled: true
   providers:
-    claude: { enabled: true }
-    codex: { enabled: true }
+    claude: { enabled: true, defaultModeId: bypassPermissions }
+    codex: { enabled: true, defaultModeId: unrestricted }
 ```
+
+Without an override, Claude uses Accept Edits, Antigravity uses Accept Edits, and Codex uses
+Full access on Windows when the installed CLI reports that mode ready (Codex uses its default
+workspace mode on other hosts). Wider modes are visible in the Create/Composer mode picker and
+remain subject to the existing project-wide `session.execute-write` authorization and Engine
+admission; choosing a mode does not bypass either check.
 
 ```yaml
 # .nevo/local/config.yaml (ignored): workstation overrides
 sessions:
   providers:
-    claude: { executable: /abs/path/claude } # inherits enabled: true; path only where it differs
+    claude: { executable: /abs/path/claude, defaultModeId: auto } # path and mode can be workstation-specific
     codex: { enabled: false } # turned off on this machine
     antigravity: { enabled: true } # enabled locally even if project omitted it
 ```

@@ -42,7 +42,13 @@ export function createSessionBody(
     providerId: choice.providerId,
     ...(choice.modelId ? { modelId: choice.modelId } : {}),
     ...(choice.effort !== providerDefaultEffort ? { effort: choice.effort } : {}),
-    mode: native?.mode ?? (choice.mode === 'workspace-write' ? 'workspace-write' : 'read-only'),
+    mode:
+      native?.mode ??
+      (choice.mode === 'unrestricted'
+        ? 'unrestricted'
+        : choice.mode === 'workspace-write'
+          ? 'workspace-write'
+          : 'read-only'),
     ...(native ? { providerModeId: native.modeId } : {}),
     ...(title ? { title } : {}),
   };

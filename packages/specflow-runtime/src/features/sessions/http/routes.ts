@@ -28,6 +28,7 @@ import {
   type StartTurn,
   type RespondInteraction,
   type ProviderDescriptor,
+  type SessionMode,
 } from '@nevo/specflow-contracts/sessions';
 import type { SessionCoordinator } from '../lifecycle/coordinator';
 import type { AgentTurnAdmission } from '../effects/engine';
@@ -101,6 +102,15 @@ const count = (value: string | undefined, fallback: number, max: number) => {
   return n;
 };
 
+/** The mode whose write capability a Start request must authorize, including queued owner messages. */
+export function modeForStartAuthorization(
+  requested: SessionMode | undefined,
+  active: SessionMode | undefined,
+  saved: SessionMode,
+): SessionMode {
+  return requested ?? active ?? saved;
+}
+
 export function registerSessionRoutes<RawServer extends RawServerBase>(
   app: FastifyInstance<RawServer>,
   options: {
@@ -158,9 +168,11 @@ export function registerSessionRoutes<RawServer extends RawServerBase>(
       );
       const mode = continuation
         ? (snapshot.activeTurn?.mode ?? snapshot.session.mode)
-        : (request.body as StartTurn).agentAttempt && snapshot.activeTurn
-          ? (snapshot.activeTurn.mode ?? snapshot.session.mode)
-          : ((request.body as StartTurn).mode ?? snapshot.session.mode);
+        : modeForStartAuthorization(
+            (request.body as StartTurn).mode,
+            snapshot.activeTurn?.mode,
+            snapshot.session.mode,
+          );
       if (isWritingSessionMode(mode)) {
         // Store-derived identity; execute-write never takes the home Specification's scope.
         authorizeSessionWrite(request, identity);

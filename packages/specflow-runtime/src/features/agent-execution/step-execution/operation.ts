@@ -1817,7 +1817,16 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
       previousTurnId = active.journal.turns.at(-1)?.turnId;
       const pending = pendingAgentOwnerMessages((await reconciled(subject, active)).journal);
       const firstPending = pending[0];
-      carried = firstPending ? pending.filter((entry) => sameWorkMode(entry, firstPending)) : [];
+      if (firstPending) {
+        for (const entry of pending) {
+          if (!sameWorkMode(entry, firstPending)) {
+            break;
+          }
+
+          carried = [...carried, entry];
+        }
+      }
+
       const queuedMode = firstPending?.mode !== undefined ? firstPending : undefined;
       if (request.mode === undefined && queuedMode) {
         request = {

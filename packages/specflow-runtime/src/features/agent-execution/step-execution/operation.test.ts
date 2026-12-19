@@ -1681,6 +1681,37 @@ describe("the owner's messages in the Session of an open agent attempt", () => {
   const M2 = '00000000-0000-4000-8000-0000000000f2';
   const M3 = '00000000-0000-4000-8000-0000000000f3';
 
+  it('continues queued owner messages in contiguous mode order', async () => {
+    const f = fakes({ running: true, noLiveInput: true });
+    await f.execution.startAgentStepExecution(request(START));
+
+    for (const [id, text, mode, providerModeId] of [
+      [M1, 'first plan message', 'read-only', 'plan'],
+      [M2, 'middle agent message', 'workspace-write', 'default'],
+      [M3, 'last plan message', 'read-only', 'plan'],
+    ] as const) {
+      await f.execution.ownerMessage({ ...message(id, text), mode, providerModeId });
+    }
+
+    await f.endTurn(true);
+    for (const id of [M1, M2, M3]) {
+      await f.execution.startAgentStepExecution(
+        request(`00000000-0000-4000-8000-0000000000${id.slice(-2)}`, { attempt: 1 }),
+      );
+    }
+
+    expect(f.startedModes.slice(1)).toEqual([
+      { mode: 'read-only', providerModeId: 'plan' },
+      { mode: 'workspace-write', providerModeId: 'default' },
+      { mode: 'read-only', providerModeId: 'plan' },
+    ]);
+    expect(
+      f.messages
+        .slice(1)
+        .map((text) => text.match(/first plan message|middle agent message|last plan message/g)),
+    ).toEqual([['first plan message'], ['middle agent message'], ['last plan message']]);
+  });
+
   it('is no attempt message outside the attempt; one written to an attempt that ended is refused', async () => {
     const f = fakes({ running: true });
 

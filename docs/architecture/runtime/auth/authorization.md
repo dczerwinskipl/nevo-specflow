@@ -205,7 +205,8 @@ Specification must therefore never admit writes. The dimension is added only whe
 confined to a Specification's worktree.
 
 **What the two provider capabilities admit.** `session.execute-write` is required to create a
-`workspace-write` Session and to start a Turn or deliver an interaction response in write mode.
+writing Session (`workspace-write` or `unrestricted`) and to start a Turn or deliver an interaction
+response in a writing mode.
 Denying a pending permission, cancelling and reconciling need only `session.manage`, so a user
 without write authority can always stop or refuse writable work. `session.view-provider-limits`
 gates provider account-limit telemetry: stored limit readings are hidden without it, and an explicit

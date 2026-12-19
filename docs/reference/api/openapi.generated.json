@@ -8630,6 +8630,12 @@
                     "enum": [
                       "workspace-write"
                     ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "unrestricted"
+                    ]
                   }
                 ]
               },
@@ -31280,10 +31286,16 @@
                                   "enum": [
                                     "workspace-write"
                                   ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "unrestricted"
+                                  ]
                                 }
                               ]
                             },
-                            "maxItems": 2,
+                            "maxItems": 3,
                             "uniqueItems": true
                           },
                           "defaultModeId": {
@@ -31352,6 +31364,12 @@
                                       "type": "string",
                                       "enum": [
                                         "workspace-write"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "unrestricted"
                                       ]
                                     }
                                   ]
@@ -32910,6 +32928,12 @@
                         "enum": [
                           "workspace-write"
                         ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "unrestricted"
+                        ]
                       }
                     ]
                   },
@@ -33178,6 +33202,12 @@
                               "type": "string",
                               "enum": [
                                 "workspace-write"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "unrestricted"
                               ]
                             }
                           ]
@@ -33484,6 +33514,12 @@
                               "type": "string",
                               "enum": [
                                 "workspace-write"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "unrestricted"
                               ]
                             }
                           ]
@@ -40002,7 +40038,7 @@
         "tags": [
           "Sessions"
         ],
-        "description": "Start a Turn with a prompt and optional model/mode/effort overrides, without changing the Session's saved defaults. Requires session.manage at store-derived scope, plus project-wide session.execute-write for workspace-write. Runtime validates selected provider, compatible native mode and verified associated workspace before dispatch; a Turn does not fall back to the Runtime checkout. Accepted 202 is durable admission, not a promise the provider succeeded; resolve uncertain outcome by idempotent retry/reads.",
+        "description": "Start a Turn with a prompt and optional model/mode/effort overrides, without changing the Session's saved defaults. Requires session.manage at store-derived scope, plus project-wide session.execute-write for writing modes (workspace-write and unrestricted). Runtime validates selected provider, compatible native mode and verified associated workspace before dispatch; a Turn does not fall back to the Runtime checkout. Accepted 202 is durable admission, not a promise the provider succeeded; resolve uncertain outcome by idempotent retry/reads.",
         "requestBody": {
           "required": true,
           "content": {
@@ -40035,6 +40071,12 @@
                         "type": "string",
                         "enum": [
                           "workspace-write"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "unrestricted"
                         ]
                       }
                     ]
@@ -40786,6 +40828,12 @@
                                   "enum": [
                                     "workspace-write"
                                   ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "unrestricted"
+                                  ]
                                 }
                               ]
                             },
@@ -41148,6 +41196,12 @@
                                   "type": "string",
                                   "enum": [
                                     "workspace-write"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "unrestricted"
                                   ]
                                 }
                               ]
@@ -69243,6 +69297,12 @@
                         "type": "string",
                         "enum": [
                           "workspace-write"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "unrestricted"
                         ]
                       }
                     ]

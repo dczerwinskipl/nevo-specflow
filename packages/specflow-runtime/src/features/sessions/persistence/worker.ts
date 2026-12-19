@@ -14,6 +14,7 @@ import type {
   WorkDigest,
   TurnError,
 } from '@nevo/specflow-contracts/sessions';
+import { isWritingSessionMode } from '@nevo/specflow-contracts/sessions';
 import type { StoredSession, StoredTurn, StoreCommand, WorkerRequest } from './protocol';
 import { terminalizeTurn } from '../lifecycle/reducer';
 import {
@@ -1033,7 +1034,7 @@ export async function runSessionWorker(): Promise<void> {
           c.effectiveMode !== undefined
             ? c.effectiveProviderModeId
             : (c.input.providerModeId ?? s.snapshot.session.providerModeId);
-        const writing = turnMode === 'workspace-write';
+        const writing = isWritingSessionMode(turnMode);
         if (
           writing &&
           (!c.nativeWorkspace ||

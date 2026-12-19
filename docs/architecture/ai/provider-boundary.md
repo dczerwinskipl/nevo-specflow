@@ -118,9 +118,9 @@ into a persistent permission, and permission suggestions or persistent policy up
 forwarded. An adapter MAY deny host execution entirely (Codex denies sandbox escalation).
 
 Native modes keep their native names and semantics and are separate from effect authority
-(`read-only` / `workspace-write`): a native Plan mode does not inherit another provider's read-only
-guarantee. An unsupported profile explains its unavailability instead of silently degrading an
-agent request to read-only.
+(`read-only`, `workspace-write` and `unrestricted`): a native Plan mode does not inherit another
+provider's read-only guarantee. An unsupported profile explains its unavailability instead of
+silently degrading an agent request to read-only.
 
 ## Raw diagnostics
 

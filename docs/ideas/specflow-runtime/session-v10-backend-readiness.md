@@ -78,7 +78,8 @@ native-auth integration scope; it does not justify a new Runtime refresh broker.
 Intentional exclusions remain: history import/backwards compatibility, attaching
 arbitrary native conversations, silent new-session fallback after uncertain
 dispatch, persistent global MCP installation, protocol-silence destructive
-watchdogs and unrestricted native tool/plugin execution. These are not migration
+watchdogs and unrestricted native plugin execution. The explicit local unrestricted
+execution mode still disables plugins and retains Runtime tool validation. These are not migration
 bugs to restore mechanically. Narrow supported platform/authentication profiles
 and conservative unknown recovery remain explicit limitations.
 

@@ -95,18 +95,21 @@ currently verified login is protected.
 
 ## Modes, models and effort
 
-| Mode ID       | Native mode   | Effect authority  | Tools                                                |
-| ------------- | ------------- | ----------------- | ---------------------------------------------------- |
-| `acceptEdits` | `acceptEdits` | `workspace-write` | Read, Glob, Grep, AskUserQuestion, Edit, Write, Bash |
-| `auto`        | `auto`        | `workspace-write` | as above                                             |
-| `manual`      | `default`     | `workspace-write` | as above                                             |
-| `dontAsk`     | `dontAsk`     | `workspace-write` | as above (what would ask is refused)                 |
-| `plan`        | `plan`        | `read-only`       | Read, Glob, Grep, AskUserQuestion                    |
+| Mode ID             | Native mode         | Effect authority  | Tools                                                |
+| ------------------- | ------------------- | ----------------- | ---------------------------------------------------- |
+| `acceptEdits`       | `acceptEdits`       | `workspace-write` | Read, Glob, Grep, AskUserQuestion, Edit, Write, Bash |
+| `auto`              | `auto`              | `workspace-write` | as above                                             |
+| `manual`            | `default`           | `workspace-write` | as above                                             |
+| `dontAsk`           | `dontAsk`           | `workspace-write` | as above (what would ask is refused)                 |
+| `bypassPermissions` | `bypassPermissions` | `unrestricted`    | Read, Glob, Grep, AskUserQuestion, Edit, Write, Bash |
+| `plan`              | `plan`              | `read-only`       | Read, Glob, Grep, AskUserQuestion                    |
 
 `acceptEdits` is the default writable mode when managed execution is available: a writable Turn
 without a native mode runs in it. Agent step execution creates its fresh Session in `auto` when the
 catalogue lists `auto` ready and authorized for the chosen model (`providerModes[].modelIds`), and
-in `acceptEdits` otherwise; the agent option names it as `workMode`. Claude is launched with a PATH
+in `acceptEdits` otherwise; the agent option names it as `workMode`. `bypassPermissions` is opt-in
+and gives Claude host file and command access without permission prompts; the Runtime still requires
+Engine admission. Claude is launched with a PATH
 from which the Runtime drops empty and relative entries (the user's PATH is not changed), so the
 host-side approval of allowlisted product CLI calls is judged on that PATH. That approval fails
 closed (ADR 0026, D20): it is bound to the identity of the file a bare `nevo-specflow` resolves to
@@ -133,14 +136,15 @@ independently. When native initialization reports `supportsAutoMode` (Claude 2.1
 choice is refused before launch (`MODEL_UNSUPPORTED` with `details.reason: mode-model-unsupported`),
 and the catalogue lists the models `auto` runs as its `providerModes[].modelIds` so a client offers
 no such pair. An older CLI that reports the field for no model keeps every model in `auto`; a silent
-fallback to `default` is still refused by the `system/status` frame check. `bypassPermissions` is not admitted. Model IDs, titles and
+fallback to `default` is still refused by the `system/status` frame check. Model IDs, titles and
 per-model effort lists come from native initialization, never a static list; an effort outside the
 model's list is rejected before dispatch.
 
 ## Launch profile
 
-- Safe/restricted mode, the selected permission mode, the explicit tool inventory above, strict
-  empty MCP, no setting sources, disabled hooks and slash commands, permission prompts over stdio.
+- `--safe-mode` and the explicit tool inventory above in every mode; `--restricted` is omitted
+  only for `bypassPermissions`. All modes use strict empty MCP, no setting sources, disabled hooks
+  and slash commands, with permission prompts over stdio where the native mode requests them.
 - Fixed settings: no Bash rule of SpecFlow's own (the native mode decides; no `Bash(...)` rule is
   ever forwarded, as allow or ask), only an attempt Turn's scoped read-tool `allow` rules, and
   `CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR=1`.

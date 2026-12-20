@@ -900,7 +900,7 @@ describe('ManagedSession checkout write-lock notice', () => {
     };
     renderSession(vi.fn<ManagedSessionsApi['start']>(), {}, readOnlyActive);
     await settle();
-    expect(await screen.findByText(/This Turn is running in read-only mode/i)).toBeTruthy();
+    expect(await screen.findByText(/This turn is read-only/i)).toBeTruthy();
   });
 
   it('surfaces checkout-write-locked-no-readonly refusal from api.start() and keeps the draft (Antigravity)', async () => {
@@ -945,6 +945,6 @@ describe('ManagedSession checkout write-lock notice', () => {
     );
     await settle();
 
-    expect(await screen.findByText(/this provider does not support read-only mode/i)).toBeTruthy();
+    expect(await screen.findByText(/Writing is temporarily unavailable/i)).toBeTruthy();
   });
 });

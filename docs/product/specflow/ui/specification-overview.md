@@ -176,7 +176,8 @@ dashboard configuration). The Overview renders what the reads deliver.
   **Row commands** are the existing operations, by the attempt's state: working — Open session, Stop
   agent (in the row's ⋯ menu); stopping — Open session; waiting for your answer — Answer the question
   (the Session), Stop agent (⋯); ready for your confirmation — Review result (the Task, where Confirm and
-  Reject are); stopped — Resume agent (the Task opened at its Now), or Switch agent… while the limit
+  Reject are); stopped — Resume agent (continues the current attempt and opens its Session), or
+  Switch agent… while the limit
   that stopped it is still exhausted, which opens the Switch agent dialog here; Switch agent… or
   Resume agent, Take over… (the Task opened at its Now) and Open session in the row's ⋯; unknown outcome — Check outcome (asks the agent's Session again),
   Open session; a person's own attempt — Finish ‹step›… (the Task opened at its Now). A Next row

@@ -748,11 +748,8 @@ describe('ManagedSession checkout write-lock notice', () => {
     renderSession(start, {}, snap);
     await settle();
 
-    expect(
-      await screen.findByText(
-        /Read-only mode for next message: another agent is modifying this checkout/i,
-      ),
-    ).toBeTruthy();
+    expect(await screen.findByText(/another agent is working on this checkout/i)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Work mode: Read only' })).toBeTruthy();
     expect(screen.getByLabelText('Message')).toBeTruthy();
   });
 
@@ -784,8 +781,9 @@ describe('ManagedSession checkout write-lock notice', () => {
         },
       ],
     };
+    let served = lockedReadOnlySession;
     const snapshot = vi.fn<ManagedSessionsApi['snapshot']>(() =>
-      Promise.resolve(withRuntimeTitles(lockedReadOnlySession)),
+      Promise.resolve(withRuntimeTitles(served)),
     );
     renderSession(
       vi.fn<ManagedSessionsApi['start']>(),
@@ -795,7 +793,7 @@ describe('ManagedSession checkout write-lock notice', () => {
     await settle();
 
     // When the composer is in read-only (Plan), no write-lock notice is shown.
-    expect(screen.queryByText(/Read-only mode for next message/i)).toBeNull();
+    expect(screen.queryByText(/another agent is working on this checkout/i)).toBeNull();
 
     // Switching the composer to workspace-write (Auto) surfaces the write-lock notice and enables lock polling.
     const modeTrigger = await screen.findByRole('button', { name: /Work mode/i });
@@ -805,7 +803,22 @@ describe('ManagedSession checkout write-lock notice', () => {
     fireEvent.click(autoItem);
     await settle();
 
-    expect(await screen.findByText(/Read-only mode for next message/i)).toBeTruthy();
+    expect(await screen.findByText(/another agent is working on this checkout/i)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Work mode: Read only' })).toBeTruthy();
+
+    // The lock does not overwrite the user choice. Once it clears, that choice is shown again.
+    const unlocked: SessionSnapshot = {
+      ...lockedReadOnlySession,
+      checkoutWriteLock: undefined,
+    };
+    served = unlocked;
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await settle();
+    expect(screen.getByRole('button', { name: 'Work mode: Auto' })).toBeTruthy();
+    expect(screen.queryByText(/another agent is working on this checkout/i)).toBeNull();
 
     // Switching back to Plan hides the notice again.
     fireEvent.pointerDown(modeTrigger);
@@ -814,7 +827,7 @@ describe('ManagedSession checkout write-lock notice', () => {
     fireEvent.click(planItem);
     await settle();
 
-    expect(screen.queryByText(/Read-only mode for next message/i)).toBeNull();
+    expect(screen.queryByText(/another agent is working on this checkout/i)).toBeNull();
   });
 
   it('updates the notice live when another writer acquires and releases the lock while the Session stays open', async () => {
@@ -836,21 +849,22 @@ describe('ManagedSession checkout write-lock notice', () => {
     renderSession(start, { snapshot }, base);
     await settle();
 
-    expect(screen.queryByText(/Read-only mode for next message/i)).toBeNull();
+    expect(screen.queryByText(/another agent is working on this checkout/i)).toBeNull();
 
     locked = true;
     await act(async () => {
       window.dispatchEvent(new Event('focus'));
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
-    expect(await screen.findByText(/Read-only mode for next message/i)).toBeTruthy();
+    expect(await screen.findByText(/another agent is working on this checkout/i)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Work mode: Read only' })).toBeTruthy();
 
     locked = false;
     await act(async () => {
       window.dispatchEvent(new Event('focus'));
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
-    expect(screen.queryByText(/Read-only mode for next message/i)).toBeNull();
+    expect(screen.queryByText(/another agent is working on this checkout/i)).toBeNull();
   });
 
   it('distinguishes active Turn mode from next-Turn lock status', async () => {

@@ -239,7 +239,7 @@ describe('notices about the workflow step a Session was made for', () => {
     );
   });
 
-  it('says a message continues the conversation once the step’s attempt is over', async () => {
+  it('keeps a simple message placeholder once the step’s attempt is over', async () => {
     const served = stopped();
     renderSession(
       {
@@ -253,7 +253,7 @@ describe('notices about the workflow step a Session was made for', () => {
     );
 
     const editor = await screen.findByLabelText<HTMLTextAreaElement>('Message');
-    expect(editor.placeholder).toMatch(/^Chat with .+ – it does not resume the step…$/);
+    expect(editor.placeholder).toMatch(/^Message .+…$/);
   });
 
   it('keeps the attempt’s own placeholder while it is open', async () => {

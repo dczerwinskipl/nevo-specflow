@@ -34,11 +34,11 @@
     "@nevo/http-client": "workspace:*",
     "@nevo/specflow-contracts": "workspace:*",
     "@nevo/ui": "workspace:*",
-    "@tanstack/react-query": "5.108.7",
+    "@tanstack/react-query": "5.108.9",
     "@tanstack/react-router": "1.171.0",
     "@yornaath/batshit": "0.14.0",
-    "i18next": "27.2.11",
-    "lucide-react": "1.90.0",
+    "i18next": "27.2.15",
+    "lucide-react": "1.94.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-i18next": "18.0.3",
@@ -49,17 +49,17 @@
     "yaml": "2.9.1"
   },
   "devDependencies": {
-    "@storybook/react-vite": "11.0.4",
+    "@storybook/react-vite": "11.0.7",
     "@tailwindcss/vite": "4.3.5",
     "@testing-library/dom": "10.4.2",
     "@testing-library/react": "16.3.3",
-    "@types/react": "19.3.3",
+    "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
-    "jsdom": "31.2.0",
-    "storybook": "11.0.4",
+    "jsdom": "31.3.0",
+    "storybook": "11.0.7",
     "tailwindcss": "4.3.5",
-    "vite": "8.4.2",
+    "vite": "8.4.4",
     "vitest": "5.1.2"
   }
 }

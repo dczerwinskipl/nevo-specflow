@@ -36,6 +36,13 @@ export function useDocumentTabLabels(): Partial<ItemTabsLabels> {
           ? t('documents.tabs.switcherDirty', { name: label, n: count })
           : t('documents.tabs.switcher', { name: label, n: count }),
       noItem: t('documents.tabs.noItem'),
+      manageTabs: t('documents.tabs.manageTabs'),
+      closeOthers: t('documents.tabs.closeOthers'),
+      closeLeft: t('documents.tabs.closeLeft'),
+      closeRight: t('documents.tabs.closeRight'),
+      closeSaved: t('documents.tabs.closeSaved'),
+      closeAll: t('documents.tabs.closeAll'),
+      tabActions: (name) => t('documents.tabs.tabActions', { name }),
     }),
     [t],
   );
@@ -102,6 +109,8 @@ export function DocumentTabStrip({
             activeId={tabs.activeId}
             onActivate={(id) => void tabs.show(id)}
             onClose={(id) => void tabs.requestClose(id)}
+            onCloseMany={(ids) => void tabs.closeTabs(ids)}
+            supportsCloseSaved
             scope={documentTabsScope}
             variant={variant}
             density={density}

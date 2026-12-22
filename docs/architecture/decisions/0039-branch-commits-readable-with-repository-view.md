@@ -1,0 +1,82 @@
+---
+id: adr.0039-branch-commits-readable-with-repository-view
+type: adr
+title: "A Specification's branch commits are readable with project-wide repository.view"
+status: current
+date: 2026-12-18
+scope: specflow
+areas: [runtime, workflow, ui]
+tags: [authorization, repository-view, commit-changes, changes-viewer, provenance, branch]
+summary: >
+  The changes reads of a Specification open its agent attempt commits under spec.view, as before,
+  and, for a caller with the new capability repository.view at the project scope, every commit
+  reachable from the HEAD of the Specification's checkout. Every other commit, whether it exists
+  elsewhere or the caller lacks the capability, is the same 404 COMMIT_NOT_FOUND as an unknown sha.
+related:
+  - adr.0029-owner-commit-of-checkout-files
+  - adr.0038-specification-branch-update
+  - architecture.runtime.authorization
+  - reference.configuration.authorization
+  - reference.api.specification-documents
+  - product.specflow.ui.changes-viewer
+  - product.specflow.ui.specification-repository
+---
+
+# 0039 — A Specification's branch commits are readable with project-wide repository.view
+
+## Status
+
+Current. Owner decisions of issue #428, step B3 (2026-12-18). It extends the commit changes reads
+of #418, which serve only the agent attempt commits a Specification's attempts recorded.
+
+## Context
+
+The Repository screen lists the commits of a Specification's branch (`main..HEAD`), but only an
+agent attempt commit could be opened in the Changes viewer: the reads checked the commit's
+provenance in the attempts' journals so that a viewer of one Specification could not read other
+commits by id. The owner wants every commit of the branch openable, without widening what a
+Specification-scoped grant or a viewer can read, and without rebuilding the authorization model.
+
+## Decision
+
+1. **Capability.** A new feature-owned resource `repository` with one capability,
+   `repository.view`: may read the project's repository content and history. It is declared in
+   `@nevo/specflow-contracts` (`RepositoryCapabilities`), registered by the Runtime's Git feature
+   and granted to the built-in `developer` and `admin` roles, never to `viewer`.
+2. **Project scope only.** It is checked at the Runtime's project scope `{projectId}`. A
+   `{projectId, specId}`, `{specId}` or `{sessionId}` assignment does not cover it (scope coverage
+   is directional); a global or `{projectId}` assignment does.
+3. **Readability.** A commit is readable through a Specification's changes reads when either:
+   - (a) an agent attempt of the Specification or one of its Tasks recorded it (unchanged); or
+   - (b) the caller holds `repository.view` at `{projectId}` and the commit is reachable from the
+     HEAD of the Specification's checkout (`git merge-base --is-ancestor <sha> HEAD`). A commit
+     already integrated into the integration branch stays readable while it is reachable.
+
+   For a caller with `repository.view` the Engine checks (b) first, one Git process, and the
+   attempts' journals only when it fails. Both routes still require `spec.view` on the
+   Specification; `repository.view` alone admits neither.
+
+4. **No probing.** Every other commit, whether it exists on another branch, is unknown, or the
+   caller lacks the capability, is the same `404 COMMIT_NOT_FOUND` with the same body.
+5. **First parent.** A merge commit is compared with its first parent, as every commit already is.
+6. **Exclusions.** The sensitive file rules and `.nevoignore` of the checkout root hide files of
+   these commits exactly as of attempt commits: the same read path, no second one.
+7. **UI.** The commit list answers `canViewChanges`, computed by the Runtime (true for
+   `range=branch` with `repository.view` at `{projectId}`); each entry then offers the shared
+   View changes action, and the viewer names the commit by its subject and its Task.
+
+## Consequences
+
+- Developers and admins open any commit of a Specification's branch; viewers and
+  Specification-scoped grants keep the attempt-only rule, so no existing access widens.
+- The capability is the hook for later repository reads, which need their own decision on what
+  they open.
+- **Branch comparison (#428 B4)** follows the same rule. The range reads
+  (`/git/compare/:base/:head/changes` and `/patches`) need `spec.view` and `repository.view` at
+  `{projectId}`, with no attempt route; `head` must be reachable from the checkout's HEAD or from
+  the integration branch, and `base` an ancestor of both `head` and the other branch's tip, so a
+  range pinned to a merge base stays readable while either branch moves forward. Every other range
+  is the same `404 COMMIT_NOT_FOUND`, and the same exclusions hide its files. The branch update
+  status answers `canCompare` for the Branch status actions.
+- The list's flag is page-wide: a viewer sees no View changes in the Repository's commit list, even
+  for an attempt commit it could open from the workflow histories.

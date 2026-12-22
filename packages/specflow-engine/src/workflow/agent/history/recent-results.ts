@@ -67,6 +67,11 @@ export interface RecentResult {
   readonly actor: WorkflowActor;
   /** The effort an agent attempt was launched with, when one was chosen. */
   readonly effort?: string;
+  /**
+   * An agent attempt's id (its binding in the run record), so a reader can look up its journal
+   * (`readAttemptCommits`); absent for a person's attempt.
+   */
+  readonly attemptId?: string;
   readonly hasFeedback: boolean;
 }
 
@@ -124,7 +129,8 @@ function resultsOfRun({ subject, run, definition }: RecentResultRun): RecentResu
         : definition && taken
           ? transitionTargetOf(definition, taken)
           : targetFromRun(run, records[index + 1], record, title);
-    const effort = agentAttemptBindingOf(record)?.launch?.effort;
+    const binding = agentAttemptBindingOf(record);
+    const effort = binding?.launch?.effort;
     const feedback = confirmation?.state === 'rejected' ? confirmation.feedback : outcome.feedback;
 
     return [
@@ -150,6 +156,7 @@ function resultsOfRun({ subject, run, definition }: RecentResultRun): RecentResu
           : {}),
         actor,
         ...(effort !== undefined ? { effort } : {}),
+        ...(binding ? { attemptId: binding.attemptId } : {}),
         hasFeedback: feedback !== undefined && feedback.trim() !== '',
       },
     ];

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { DocumentDraftProvider } from '../features/documents/editor/DocumentDraftProvider';
+import { ChangesViewerStateProvider } from '../features/git/changes/state/changesTabState';
 import { SessionStateProvider } from '../features/sessions/SessionStateProvider';
 import { SpecificationStateProvider } from '../features/specs/SpecificationStateProvider';
 import { SupportSectionStateProvider } from '../features/tasks/authoring/supportSectionState';
@@ -15,7 +16,9 @@ export function VisitStateProvider({ children }: { children: ReactNode }) {
       <DocumentDraftProvider>
         <SessionStateProvider>
           <SpecificationStateProvider>
-            <SupportSectionStateProvider>{children}</SupportSectionStateProvider>
+            <ChangesViewerStateProvider>
+              <SupportSectionStateProvider>{children}</SupportSectionStateProvider>
+            </ChangesViewerStateProvider>
           </SpecificationStateProvider>
         </SessionStateProvider>
       </DocumentDraftProvider>

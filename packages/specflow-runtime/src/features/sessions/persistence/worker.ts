@@ -14,6 +14,7 @@ import type {
   WorkDigest,
   TurnError,
 } from '@nevo/specflow-contracts/sessions';
+import { isWritingSessionMode } from '@nevo/specflow-contracts/sessions';
 import type { StoredSession, StoredTurn, StoreCommand, WorkerRequest } from './protocol';
 import { terminalizeTurn } from '../lifecycle/reducer';
 import {
@@ -781,7 +782,13 @@ export async function runSessionWorker(): Promise<void> {
       });
     }
 
-    if (c.op === 'rename' || c.op === 'archive' || c.op === 'unarchive' || c.op === 'delete') {
+    if (
+      c.op === 'rename' ||
+      c.op === 'select-mode' ||
+      c.op === 'archive' ||
+      c.op === 'unarchive' ||
+      c.op === 'delete'
+    ) {
       return transaction(() => management.execute(c));
     }
 
@@ -969,6 +976,8 @@ export async function runSessionWorker(): Promise<void> {
               providerId: c.input.providerId,
               mode: c.input.mode,
               ...(c.input.providerModeId ? { providerModeId: c.input.providerModeId } : {}),
+              initialMode: c.input.mode,
+              ...(c.input.providerModeId ? { initialProviderModeId: c.input.providerModeId } : {}),
               ...(c.input.modelId ? { modelId: c.input.modelId } : {}),
               ...(c.input.effort ? { effort: c.input.effort } : {}),
               ...(c.input.title ? { title: c.input.title } : {}),
@@ -1033,7 +1042,7 @@ export async function runSessionWorker(): Promise<void> {
           c.effectiveMode !== undefined
             ? c.effectiveProviderModeId
             : (c.input.providerModeId ?? s.snapshot.session.providerModeId);
-        const writing = turnMode === 'workspace-write';
+        const writing = isWritingSessionMode(turnMode);
         if (
           writing &&
           (!c.nativeWorkspace ||

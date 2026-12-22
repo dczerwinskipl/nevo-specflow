@@ -124,7 +124,7 @@ export const taskCommandRoutes: FastifyPluginCallback<TaskCommandRoutesOptions> 
         tags: ['Tasks'],
         summary: 'Edit a Task',
         description:
-          'Edit one Task using expectedRevision (compare-and-swap) under spec.manage. Type is immutable; only supplied fields change. context:null restores the Engine default, summary:null clears the summary; dependency/context edits may be refused after Task start. The actor is derived from request.authz, never the body. Conflict uses the shared WorkflowError; successful response returns the new revision.',
+          'Edit one Task using expectedRevision (compare-and-swap) under spec.manage. Type is immutable; only supplied fields change. context:null restores the Engine default; dependency/context edits may be refused after Task start. The actor is derived from request.authz, never the body. Conflict uses the shared WorkflowError; successful response returns the new revision.',
         params: SpecificationTaskParamsSchema,
         body: EditTaskInputSchema,
         response: { 200: contractRef(TaskChangeResultSchema), ...errors },

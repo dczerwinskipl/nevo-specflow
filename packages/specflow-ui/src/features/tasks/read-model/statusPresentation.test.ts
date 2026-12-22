@@ -1,8 +1,15 @@
+import type { ActiveWorkState } from '@nevo/specflow-contracts/specs/workspace';
+import type { TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
 import {
+  activeWorkLook,
+  changesRequestedMark,
   getTaskStatePresentation,
+  readyToContinueMark,
+  resolveInProgressWorkState,
   TASK_STATUS_IDS,
   taskStatusSupporting,
+  taskToneText,
 } from './statusPresentation';
 
 describe('Task status presentation', () => {
@@ -54,5 +61,73 @@ describe('Task status presentation', () => {
 
   it('asserts an unknown status id in development instead of presenting it', () => {
     expect(() => getTaskStatePresentation('something-new')).toThrow(/something-new/);
+  });
+
+  it.each([
+    ['working', 'workflowExecution.now.activeWorks.state.working', undefined],
+    ['stopping', 'workflowExecution.now.activeWorks.state.stopping', undefined],
+    [
+      'waiting-for-owner',
+      'workflowExecution.now.activeWorks.state.waiting-for-owner',
+      taskToneText.attention,
+    ],
+    [
+      'awaiting-confirmation',
+      'workflowExecution.now.activeWorks.state.awaiting-confirmation',
+      taskToneText.attention,
+    ],
+    ['stopped', 'workflowExecution.now.activeWorks.state.stopped', taskToneText.attention],
+    [
+      'outcome-unknown',
+      'workflowExecution.now.activeWorks.state.outcome-unknown',
+      taskToneText.danger,
+    ],
+    ['owner-working', 'workflowExecution.now.activeWorks.state.owner-working', undefined],
+  ] as readonly (readonly [ActiveWorkState, string, string | undefined])[])(
+    'resolves active work state %s from the single presentation model',
+    (workState, expectedKey, expectedTone) => {
+      const t = ((key: string) => key) as unknown as TFunction;
+      const result = resolveInProgressWorkState(
+        { statusId: 'in-progress', runState: 'ready', changesRequested: true, workState },
+        t,
+      );
+
+      expect(result).toEqual({
+        mark: activeWorkLook[workState].mark,
+        text: expectedKey,
+        ...(expectedTone ? { tone: expectedTone } : {}),
+      });
+    },
+  );
+
+  it('gives changesRequested precedence over readyToContinue when no active work is open', () => {
+    const t = ((key: string) => key) as unknown as TFunction;
+    expect(
+      resolveInProgressWorkState(
+        { statusId: 'in-progress', runState: 'ready', changesRequested: true },
+        t,
+      ),
+    ).toEqual({
+      mark: changesRequestedMark,
+      text: 'workflowExecution.nowGrammar.changesRequested',
+      tone: taskToneText.attention,
+    });
+
+    expect(
+      resolveInProgressWorkState(
+        { statusId: 'in-progress', runState: 'ready', changesRequested: false },
+        t,
+      ),
+    ).toEqual({
+      mark: readyToContinueMark,
+      text: 'taskOverview.row.readyToContinue',
+    });
+
+    expect(
+      resolveInProgressWorkState(
+        { statusId: 'waiting', runState: 'ready', changesRequested: true },
+        t,
+      ),
+    ).toBeUndefined();
   });
 });

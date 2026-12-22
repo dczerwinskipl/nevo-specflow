@@ -2,6 +2,7 @@ import {
   listingFailureOf,
   readSpecificationListingsForRead,
   type AttentionItem,
+  type RecentAttemptCommit,
   type SpecificationListing,
   type SpecificationListingFailure,
 } from '@nevo/specflow-engine';
@@ -45,7 +46,11 @@ import {
   type AgentTurnActivity,
   type AgentTurnActivitySource,
 } from './active-works';
-import { workspaceRecentResultsOf } from './recent-results';
+import {
+  createRecentResultCommits,
+  workspaceRecentResultsOf,
+  type AttemptCommitSource,
+} from './recent-results';
 
 /** The shape of the Specification workspace `tasks` section (the Specs feature consumes it). */
 export type WorkspaceTasksSection =
@@ -190,7 +195,8 @@ export function workspaceAttentionOf(
  * The workspace `tasks` section (the Overview's Tasks) of one Engine reading (`tasks: 'all'`): the
  * configured grouping with a per-row attention mark, the progress with cancelled and on hold apart,
  * the attention projection, the Overview summary (its Tasks as the Tasks page rows) with Now's
- * explanation when the Specification is stuck, and the newest completed results. Pure.
+ * explanation when the Specification is stuck, and the newest completed results (with the attempt
+ * commits `commits` holds, by attempt id). Pure.
  */
 export function workspaceTasksOf(
   basis: Pick<InspectionBasis, 'reading' | 'catalogue'>,
@@ -198,6 +204,7 @@ export function workspaceTasksOf(
   turns: ReadonlyMap<string, AgentTurnActivity> = new Map(),
   /** The Specification's title and the Turn of its own open agent attempt, when one is read. */
   specification?: { readonly title: string; readonly turn?: AgentTurnActivity },
+  commits?: ReadonlyMap<string, RecentAttemptCommit>,
 ): WorkspaceTasksContribution {
   const board = taskBoardOf(basis, grouping);
   const titles = new Map(
@@ -261,7 +268,7 @@ export function workspaceTasksOf(
         attention,
         overview: overviewOf(board, stuck),
         activeWorks: active.works,
-        recentResults: workspaceRecentResultsOf(basis),
+        recentResults: workspaceRecentResultsOf(basis, commits),
       },
     },
     preparationState: basis.reading.preparation,
@@ -330,47 +337,64 @@ const recovery: WorkspaceTasksContribution = {
   section: { state: 'unavailable', reason: 'source_recovery' },
 };
 
+/** The attempt commits of a reading's recent results (`createRecentResultCommits`). */
+type RecentResultCommits = ReturnType<typeof createRecentResultCommits>;
+
 /**
  * One Engine reading of every Task as the `tasks` contribution; `undefined` when the Specification
- * does not exist. A reading the Engine cannot make throws `TaskSourceUnavailableError`.
+ * does not exist. A reading the Engine cannot make throws `TaskSourceUnavailableError`. With
+ * `recentCommits`, the recent results' agent items carry their attempt commits (read alongside the
+ * Turns; without it, none does).
  */
 async function readWorkspaceTasks(
   source: TaskEngine,
   agentTurns: AgentTurnActivitySource | undefined,
   specId: string,
+  recentCommits?: RecentResultCommits,
 ): Promise<WorkspaceTasksContribution | undefined> {
   const basis = await inspectSpecification(source, specId, 'all');
   if (!basis) {
     return undefined;
   }
 
-  const [turns, turn] = agentTurns
-    ? await Promise.all([
-        turnsOf(agentTurns, specId, basis),
-        openSpecificationAttemptOf(basis)
-          ? agentTurns({ kind: 'specification', specId }).catch(() => undefined)
-          : undefined,
-      ])
-    : [undefined, undefined];
+  const [[turns, turn], commits] = await Promise.all([
+    agentTurns
+      ? Promise.all([
+          turnsOf(agentTurns, specId, basis),
+          openSpecificationAttemptOf(basis)
+            ? agentTurns({ kind: 'specification', specId }).catch(() => undefined)
+            : undefined,
+        ])
+      : ([undefined, undefined] as const),
+    recentCommits?.(specId, basis),
+  ]);
 
-  return workspaceTasksOf(basis, DEFAULT_DASHBOARD_GROUPING, turns, {
-    title: basis.specificationTitle,
-    ...(turn ? { turn } : {}),
-  });
+  return workspaceTasksOf(
+    basis,
+    DEFAULT_DASHBOARD_GROUPING,
+    turns,
+    { title: basis.specificationTitle, ...(turn ? { turn } : {}) },
+    commits,
+  );
 }
 
 /**
  * The `tasks` contribution (a project Runtime's Engine, or the demo's in memory): one Engine
  * reading of every Task. An execution the Engine cannot read now degrades only this section:
- * `source_busy` while another writer holds the control lock, else `source_unavailable`.
+ * `source_busy` while another writer holds the control lock, else `source_unavailable`. With
+ * `attemptCommits`, the recent results carry their attempt commits (at most
+ * `WORKSPACE_RECENT_RESULTS_LIMIT` journal reads per read, committed ones kept per process).
  */
 export function createEngineWorkspaceTasks(
   source: TaskEngine,
   agentTurns?: AgentTurnActivitySource,
+  attemptCommits?: AttemptCommitSource,
 ): (specId: string) => Promise<WorkspaceTasksContribution> {
+  const recentCommits = attemptCommits ? createRecentResultCommits(attemptCommits) : undefined;
+
   return async (specId) => {
     try {
-      return (await readWorkspaceTasks(source, agentTurns, specId)) ?? unavailable;
+      return (await readWorkspaceTasks(source, agentTurns, specId, recentCommits)) ?? unavailable;
     } catch (error) {
       if (error instanceof TaskSourceUnavailableError) {
         return error.retryable ? busy : error.recovery ? recovery : unavailable;

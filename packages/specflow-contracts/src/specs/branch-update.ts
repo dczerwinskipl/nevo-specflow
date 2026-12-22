@@ -441,16 +441,28 @@ export type BranchUpdatePreview = Static<typeof BranchUpdatePreviewSchema>;
  * Specifications are checked when a command runs.
  */
 const CanUpdate = Type.Boolean();
+/**
+ * Whether the caller may open the branch's comparisons with its integration branch (#428 B4: the
+ * branch's changes and the incoming changes since their merge base): `repository.view` at the
+ * project, never a Specification- or Session-scoped grant. A client offers them only on a preview.
+ */
+const CanCompare = Type.Boolean();
 
 export const BranchUpdateStatusSchema = Type.Union([
   Type.Object(
-    { kind: Type.Literal('preview'), preview: BranchUpdatePreviewSchema, canUpdate: CanUpdate },
+    {
+      kind: Type.Literal('preview'),
+      preview: BranchUpdatePreviewSchema,
+      canUpdate: CanUpdate,
+      canCompare: CanCompare,
+    },
     closed,
   ),
   Type.Object(
     {
       kind: Type.Literal('operation'),
       canUpdate: CanUpdate,
+      canCompare: CanCompare,
       operation: BranchUpdateOperationSchema,
       /** Git shows something else than the stage: Recover applies it. */
       observed: Type.Optional(
@@ -643,6 +655,12 @@ export const BranchCommitPageSchema = Type.Object(
     total: Type.Integer({ minimum: 0 }),
     commits: Type.Array(BranchCommitSchema),
     nextCursor: Type.Optional(Type.String()),
+    /**
+     * Whether the caller may open the changes of every listed commit: `range=branch` and
+     * `repository.view` at the project. Its own attempt commits stay readable under `spec.view`
+     * where the workflow histories open them.
+     */
+    canViewChanges: Type.Boolean(),
   },
   closed,
 );

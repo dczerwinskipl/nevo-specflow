@@ -1,5 +1,4 @@
 import { Fragment, type MouseEvent, type ReactNode } from 'react';
-import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { Icon, InformationList, StatusIndicator, Typography, cn } from '@nevo/ui';
 import {
@@ -8,9 +7,11 @@ import {
   collectionPrimaryLink,
 } from '../../../shared/operational-list';
 import type { ActiveWorkState } from '@nevo/specflow-contracts/specs/workspace';
-import { activeWorkLook } from '../execution/now/TaskWorkRow';
-import { nowToneText, type NowMark } from '../execution/now/NowRows';
-import { taskRequiresAttention, type TaskStepTitle } from '../read-model';
+import {
+  resolveInProgressWorkState,
+  taskRequiresAttention,
+  type TaskStepTitle,
+} from '../read-model';
 import type { TaskListRowView } from './taskListModel';
 import { taskRowAttention, taskRowLines } from './taskRowLine';
 
@@ -28,41 +29,6 @@ export interface TaskRowProps {
   readonly inGroup?: boolean;
   /** The state of the Task's open attempt (the workspace's `activeWorks`), when it has one. */
   readonly workStateOf?: (taskId: string) => ActiveWorkState | undefined;
-}
-
-/** A started Task's next step is ready: the start mark of Next. */
-const readyToContinueMark: NowMark = { icon: 'circle-play', className: nowToneText.info };
-
-/**
- * Where an In progress Task's started work is, in place of its kind (owner, 2026-12-11): its open
- * attempt's state with the NOW row's mark ("Implementation · Agent working", the spinner), or, with
- * no open attempt and its next step ready, "Review · Ready to continue" with the start mark.
- */
-function startedWorkOf(
-  row: TaskListRowView,
-  t: TFunction,
-  workStateOf: TaskRowProps['workStateOf'],
-): { readonly mark: NowMark; readonly text: string; readonly tone?: string } | undefined {
-  if (row.statusId !== 'in-progress') {
-    return undefined;
-  }
-
-  const work = workStateOf?.(row.id);
-  if (work) {
-    const look = activeWorkLook[work];
-
-    return {
-      mark: look.mark,
-      text: t(`workflowExecution.now.activeWorks.state.${work}`),
-      ...(look.tone === 'attention' || look.tone === 'danger'
-        ? { tone: nowToneText[look.tone] }
-        : {}),
-    };
-  }
-
-  return row.runState === 'ready'
-    ? { mark: readyToContinueMark, text: t('taskOverview.row.readyToContinue') }
-    : undefined;
 }
 
 /**
@@ -89,7 +55,15 @@ export function TaskRow({
   const both = lines.overlay !== undefined && lines.text !== undefined;
   const step = row.stepId ? (stepTitleOf?.(row.typeId, row.stepId) ?? undefined) : undefined;
   // Without the step's title (a type the projection no longer lists) the state stands alone.
-  const started = startedWorkOf(row, t, workStateOf);
+  const started = resolveInProgressWorkState(
+    {
+      statusId: row.statusId,
+      ...(row.runState !== undefined ? { runState: row.runState } : {}),
+      ...(row.changesRequested ? { changesRequested: true } : {}),
+      ...(workStateOf ? { workState: workStateOf(row.id) } : {}),
+    },
+    t,
+  );
   const state = started ? (
     <span className={started.tone} data-task-work-state="">
       {started.text}
@@ -168,7 +142,10 @@ export function TaskRow({
                 ))}
               </Typography>
             ) : null}
-            <div className="grid min-w-0 content-start gap-1 empty:hidden" data-task-status-cell>
+            <div
+              className="grid min-w-0 content-start gap-1 pt-0.5 empty:hidden"
+              data-task-status-cell
+            >
               {lines.statusAddsDetail ? (
                 <CollectionSupportingLine>{status.text}</CollectionSupportingLine>
               ) : null}

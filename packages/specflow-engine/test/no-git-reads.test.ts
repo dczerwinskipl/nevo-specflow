@@ -15,7 +15,10 @@ import {
   type SpecFlowEngine,
   inspectWorkspaceForRead,
   inspectWorkspaces,
+  openAgentAttempts,
+  readCheckoutGitState,
 } from '../src';
+import { isAttemptCommitOf } from '../src/workflow/checkout-git/commit-changes/provenance';
 import {
   bootstrapProjectHome,
   createSpecificationForTesting,
@@ -204,6 +207,37 @@ describe('git-enabled create-options Git budget', () => {
     );
     const registry = await countGit(() => readRegistrySnapshot(engine));
     expect(registry.spawns).toEqual([]);
+  }, 240000);
+});
+
+describe('the Changes viewer and Git state reads verify the checkout from disk (#436)', () => {
+  it('the provenance check starts no Git process, the Git state only its own Git facts', async () => {
+    const { engine } = await project(true);
+    await installDefinitionsForTesting(engine);
+    const created = await createSpecificationForTesting(engine, {
+      operationId: randomUUID(),
+      title: 'Read from disk',
+      created: '2026-10-20',
+      archetype: { id: 'minimal', version: 1 },
+      target: await primaryTarget(engine),
+    });
+    const attempts = await openAgentAttempts(engine);
+
+    const provenance = await countGit(() =>
+      isAttemptCommitOf(attempts, created.specId, 'f'.repeat(40)),
+    );
+    expect(provenance.result).toBe(false);
+    expect(provenance.spawns).toEqual([]);
+
+    // Its status and branch, never the identity or ignore checks of a Git-backed verification.
+    const state = await countGit(() => readCheckoutGitState(engine, attempts, created.specId));
+    expect(state.result.git).toBe('on');
+    const verification = state.spawns.filter((args) =>
+      ['worktree', 'check-ignore', '--show-toplevel', '--git-common-dir'].some((part) =>
+        args.includes(part),
+      ),
+    );
+    expect(verification).toEqual([]);
   }, 240000);
 });
 

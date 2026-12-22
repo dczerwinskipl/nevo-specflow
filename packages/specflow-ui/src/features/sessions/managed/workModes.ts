@@ -17,6 +17,8 @@ export interface WorkModeOption {
    * `providerModes[].modelIds`): the picker says so, and picking another model enables it.
    */
   modelUnsupported?: true;
+  /** True when the mode grants unrestricted local host access rather than a sandbox. */
+  unrestricted?: true;
 }
 
 /** The command fields a work-mode pick sets on the next Turn (`StartTurn.mode`/`providerModeId`). */
@@ -55,6 +57,7 @@ export function runtimeWorkModes(
         ...(disabled || modelUnsupported ? { disabled: true } : {}),
         ...(disabled && mode.reason ? { reason: mode.reason } : {}),
         ...(modelUnsupported ? { modelUnsupported: true as const } : {}),
+        ...(mode.mode === 'unrestricted' ? { unrestricted: true as const } : {}),
       },
     ];
   });

@@ -23,7 +23,8 @@ import {
   type NextWork,
   type PrimaryCandidate,
 } from './nowModel';
-import { NowFacts, NowGroup, NowRow, nowToneText, runningMark } from './NowRows';
+import { changesRequestedMark, readyToContinueMark } from '../../read-model';
+import { NowFacts, NowGroup, NowRow, runningMark } from './NowRows';
 import { useNowStale } from './nowStale';
 import {
   RowCommands,
@@ -422,8 +423,8 @@ function NextWorkRow({
         starting
           ? runningMark
           : label.kind === 'changes-requested'
-            ? { icon: 'undo', className: nowToneText.attention }
-            : { icon: 'circle-play', className: nowToneText.info }
+            ? changesRequestedMark
+            : readyToContinueMark
       }
       title={row.title}
       open={{ href, onOpen: onOpenTask }}

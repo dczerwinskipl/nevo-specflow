@@ -1,0 +1,368 @@
+---
+id: product.specflow.ui.changes-viewer
+type: product
+title: Changes viewer
+status: current
+scope: specflow
+areas: [ui, workflow]
+tags: [diff, changes, commit, attempt, jump-to-file, load-diff, progressive-loading, secondary]
+read_when:
+  - changing the Changes viewer of an agent attempt commit or a branch commit, or one of its entry points
+  - changing how a commit's file diffs are listed, rendered, loaded or cached in the UI
+  - adding a new source of changes (the working tree, a Session's commits) or changing the range source
+summary: >
+  The Changes viewer of an agent attempt commit, or of a commit of the Specification's branch,
+  compared with its first parent, or of a pinned range of the branch against its integration branch
+  (Branch changes, Incoming changes): where it opens (Session root tab "Changes · sha7", pushed over
+  Task, Activity and the Repository's commit history, replacing the Secondary from Now), the pane's one compact toolbar row (narrow panes move actions into ⋯), the phone controls (files pill and actions
+  in the header and the floating row), the list of collapsible file diffs with hairline separation,
+  Jump to file, the SpecFlow records group, Load diff for large files,
+  commit and file states, progressive loading, cache identity, scroll anchoring and wrap rules.
+related:
+  - product.specflow.ui.full-session
+  - product.specflow.ui.workflow-execution
+  - reference.api.specification-documents
+  - design-system.implementation.react.workspace-dynamic-split
+  - design-system.implementation.react.secondary-navigation
+  - ideas.specflow-ui.changes-viewer
+---
+
+# Changes viewer
+
+The Changes viewer shows what one commit changed, compared with its first parent (the empty tree
+for a root commit; a merge commit's first parent): every changed file as a collapsible diff in one
+scrolling list. It reads the commit through the
+[commit changes and patches reads](../../../reference/api/specification-documents.md), which serve
+the commits that an agent attempt of the Specification or one of its Tasks recorded, and, to a user
+who may read the project's repository (`repository.view`), every commit of the Specification's
+branch ([ADR 0039](../../../architecture/decisions/0039-branch-commits-readable-with-repository-view.md)).
+
+The viewer is offered only by the project Runtime (the demo has no checkout), only for an attempt
+whose commit is `committed` with a `sha`, and on the Repository's commit history only where the
+Runtime says the user may read its commits. No entry point is rendered without one, so the viewer
+never opens onto nothing. A commit is immutable: the viewer never refreshes and has no stale state.
+
+It also shows a **range**: the branch's own changes, or the integration branch's incoming
+changes, from their merge base ([Sources](#sources)).
+
+The viewer reads nothing of the workflow. The host gives it the commit and how to name it: the
+attempt that made it (step title, attempt number, whether the commit holds work in progress), or,
+for a commit of the branch's history, the commit's subject and the Task its SpecFlow record
+names.
+
+## Where the viewer opens
+
+Every entry point is the same text action, **View changes ›** ("Pokaż zmiany ›"), except Session
+Context, whose row opens the viewer itself, the Session's next-step notice, where it is a link of
+the notice's link row ("View changes"), and a history's changed file, whose name opens the viewer at
+that file.
+
+| Entry point                                                                                                                             | Opens                                                                                     |
+| --------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| The Session conversation's hand-off record (its commit row) and next-step notice, Session Context's Changes section, the Result preview | a root tab of the Session's Secondary; without a split it is pushed over the conversation |
+| Task history and Activity history ("Committed · sha7", and a file of the attempt's "N changed files")                                   | pushed onto the history's stack; Back returns to the history                              |
+| The Repository's commit history (each entry's commit line)                                                                              | pushed over the history; Back returns to the history                                      |
+| Now: Last completed, Last hand-off, the agent's result waiting for confirmation                                                         | replaces the Secondary, as the Feedback view does; Back or Close returns to Now           |
+| The Repository's Branch status: View branch changes, View incoming changes (a range)                                                    | pushed over the Repository's Secondary; Back or Close returns to it                       |
+
+Where each entry point sits is owned by its screen: Session Context's Changes section by
+[Full Session](full-session.md#context); the hand-off record, the Result preview, Now and the
+histories by [Manual workflow execution](workflow-execution.md#the-attempts-changes); the commit
+history by [Specification Repository](specification-repository.md#commit-history).
+
+- **One tab per commit.** A root tab's identity is the commit (`commit:<sha>`): opening the same
+  commit again activates its tab. The tab reads "Changes · 37ca67b" ("Zmiany · 37ca67b"); a pushed
+  screen's header in a pane reads "Changes" with the Commit icon. On a phone the header holds the
+  viewer's controls instead (see [Phone layout](#phone-layout)). The viewer's identity names the
+  attempt in every layout, so the header never repeats it.
+- **Opens wide.** The Secondary takes its widest share when the viewer opens (the dynamic and the
+  fixed split alike).
+- **Full width** in the toolbar hides the Primary while the viewer is shown; pressed again, another
+  tab, Back or Close restores the split. It is offered only where the workspace splits. The app
+  navigation is not collapsed. The workspace mechanics are the design system's:
+  [Workspace dynamic split](../../../design-system/implementation/react/workspace-dynamic-split.md#44-screen-presentation-requests-open-wide-and-primary-hidden).
+- **Opened at a file.** A history's changed file opens the viewer at that file, as
+  [choosing it in Jump to file](#jump-to-file) does: the records group opens when needed, the file
+  is expanded, its patch read first, its header scrolled under the toolbar and focused. This happens
+  once per open: the same viewer shown again (its tab activated, Back to it) or its manifest read
+  again stays where the owner left it. A file the commit does not change opens the viewer at its
+  top.
+- **Open current version** in a file's ⋯ menu opens the file in the Session's file viewer. It is
+  offered only from a Session host, and never for a deleted file.
+
+## Sources
+
+The host opens the viewer on a source; the viewer has one layout for all of them.
+
+- **Commit** (`commit:<sha>`): one commit against its first parent, as above.
+- **Range** (`range:<base>..<head>`): `base` → `head`, as `git diff <base> <head>` reads it, offered
+  by the Repository's Branch status ([Specification Repository](specification-repository.md#branch-status-before-an-update)).
+  **Branch changes** is the merge base → the branch's head; **Incoming changes** is the same merge
+  base → the integration branch's head. Both commits are **pinned** when the owner chooses the
+  action, from the status the screen shows: a branch that moves later never changes what the tab
+  shows, and every patch request names the same two commits as its manifest. The Runtime serves a
+  range only to a user with `repository.view` on the project, and only where `head` is the
+  branch's or the integration branch's and `base` is a common ancestor of both
+  ([ADR 0039](../../../architecture/decisions/0039-branch-commits-readable-with-repository-view.md)).
+
+## Identity and toolbar
+
+In a pane (tablet and desktop alike) the viewer is headed by **one compact toolbar row**, sticky at
+its top, 44 px on every pointer:
+
+- **Left:** the attempt ("Implementation · attempt 2" / "Implementation · próba 2"), or a branch
+  commit's subject, with "Task: …" muted when its SpecFlow record names a Task; it truncates
+  first, with the whole title as its tooltip. A work-in-progress commit adds the attention icon
+  ("Work in progress, not verified" as its tooltip and spoken name); a host that does not name the
+  Task adds "Task: …", muted (the Specification's Now passes it for a Task's result in Last
+  completed). Where no tab names the commit (the viewer is pushed onto a Task or
+  Activity history, replaces Now, or is a Session's only root tab, so the screen header reads just
+  "Changes"), the short sha follows the title, muted and monospaced; it truncates and disappears
+  before the title does.
+- **Right:** the **files pill** ("5 files" / "5 plików" with the list icon and a chevron, the same
+  control as on a phone), which opens [Jump to file](#jump-to-file); the commit's `+14 −11` in the
+  success and danger tones; a subtle separator; Split view (only while the viewer is at least
+  1 100 px wide), Wrap lines and Collapse all / Expand all; Full width where the workspace splits;
+  then **⋯**. The counts cover every file of the commit, SpecFlow records included, so the row,
+  Jump to file and the list always add up. The buttons are the Documents screen's tool buttons
+  (small ghost icon buttons, their words as accessible name and tooltip, a toggle that is on on
+  the selected surface); touch targets reach 44 px by the design system's hit area.
+- **⋯** holds **Copy commit id** (the full sha) and is headed by the attempt and the short sha. Under a
+  root-tab strip the row leaves the sha out: the viewer's tab already reads "Changes · 37ca67b".
+- **By the viewer's own width**, never the window's: the diff actions (Split, Wrap, Collapse all)
+  stay in the row while the title keeps at least 120 px beside everything else (from about 470 px
+  of viewer width with Full width shown, about 440 px without it). Below that they move into ⋯ as
+  its first items (Split and Wrap as checked items), and the row never wraps; the pill and the
+  counts always stay.
+- **A range** reads its title ("Branch changes" / "Zmiany gałęzi", "Incoming changes" /
+  "Przychodzące zmiany") with the compare icon, then "base 3c1a2b4 → feature/x" ("baza …") muted,
+  which truncates before the title; its tooltip names both commits in full and "base" says it is
+  the merge base with the integration branch. ⋯ holds **Copy base commit id** and **Copy head
+  commit id**. In a row of its own (a phone, the range-level states) it reads "base 3c1a2b4 →
+  feature/x a1a1a1a" with both commits copyable. A root tab reads the title alone; a pushed
+  screen's header shows the compare icon.
+- **Inset:** the row, the file headers' chevrons and the SpecFlow records group start on one 16 px
+  inset, the body inset of the sibling screens. The diff itself runs edge to edge.
+- **Separation:** the toolbar is part of the surface, with no border or band of its own. Only once
+  content scrolls under it does it become an opaque bar with the scroll edge's shadow below it.
+- **Identity in a row of its own:** on a phone (see [Phone layout](#phone-layout)) and in the
+  commit-level states, the attempt, the short sha as a copyable identifier and `+14 −11` form the
+  identity above the list, with no toolbar in it; the number of files is on the Jump to file pill.
+- **Remembered per device:** Split view; Wrap lines separately for wide and narrow layouts (the
+  Documents source editor's rule), off on wide and on on narrow by default. When the viewer narrows
+  below 1 100 px Split leaves and the diff shows unified; the remembered Split comes back with the
+  width.
+
+## Phone layout
+
+On a stacked (phone) layout the viewer has no toolbar of its own. Its controls follow the Documents
+screen's mobile header and floating navigation, with the same components and Glass groups:
+
+- **Before scrolling:** the screen's header shows Back, the files pill ("6 files" / "6 plików",
+  with the list icon and a chevron) and, at the end, Wrap lines and Collapse all / Expand all. The
+  identity follows under the header.
+- **After scrolling:** once the header has scrolled away, the floating navigation row takes its
+  place at the top of the viewport: Back, the files pill and the actions, each in its own Glass
+  group. No space is reserved for it; the content scrolls under it and stays visible between the
+  groups.
+- **Under a tab strip:** every phone entry point pushes the viewer, so a phone never shows the
+  Secondary's tab strip. A desktop window narrowed to the stacked layout while the Secondary holds
+  two root tabs (Context and this one) does: the header shows the tabs, so the pill and the actions
+  are the list's first row, above the identity, until the floating row takes over.
+- **Files pill** opens Jump to file as a bottom sheet (see [Jump to file](#jump-to-file)). Split
+  view and Full width are not offered.
+- The error and empty states show Back alone in the header.
+
+## The list of file diffs
+
+The list holds one section per changed file that is not a SpecFlow record, in tree order (depth
+first, the folders of a level before its files, by name), then the **SpecFlow records** group.
+Sections are separated by a hairline, never drawn as cards. The viewer has one vertical scroll; each
+diff scrolls sideways on its own with its line numbers pinned. In a pane the viewer scrolls itself;
+on a stacked (phone) layout it is part of the page, which scrolls with the screen's header collapsing
+into the floating navigation.
+
+- **File header** (in a pane, sticky under the toolbar while its file is on screen; on a phone it
+  scrolls with its diff, nothing sticks under the floating row; 40 px, 48 px on two
+  lines, the chevron and the status letter centred on both, each in a column of its own, the folder
+  and the name starting together after them): the disclosure chevron, the status letter (A, M, D, R, C, T in their tones, the word as
+  tooltip and spoken name), the path, trailing `+N −M` (a zero side left out), then the per-file
+  actions on the same row. From 640 px: one line, the folder muted and the file name strong, then
+  **Copy path** and ⋯. Below 640 px: the folder on a line of its own above the name, and only ⋯.
+- **Path shortening**, one rule for headers and Jump to file's folder headings, never inside a
+  word: whole folders leave from the middle first, then the first folder; a last folder that alone
+  does not fit loses words from its left at `.`, `-` or `_`; a file name that does not fit is
+  shortened in its middle at word boundaries with its extension kept. The full path is the header's
+  tooltip and accessible name, Copy path's value and the first line of the ⋯ menu.
+- **Renamed or copied:** the header shows the new path; the expanded diff starts with "Renamed from
+  src/Old/Name.cs" ("Copied from …").
+- **Initial expansion:** every section starts expanded while the commit has at most 50 non-record
+  files and at most 3 000 changed lines in them (large files left out, they show Load diff);
+  otherwise only the first. The owner's toggles are kept while the tab or screen lives.
+- **SpecFlow records group:** the grouped-list header band with "SpecFlow records" and its count. It
+  starts closed, and open only when the commit changed nothing else (a quiet line then says "Only
+  SpecFlow records changed."). Its files are never read while it is closed.
+
+## Jump to file
+
+- The **files pill** opens it. In a pane from 640 px with a fine pointer a popover anchored to the
+  pill's end and kept over the viewer, its list scrolling inside; below 640 px or with a coarse
+  pointer, and on a phone, a bottom sheet. The pill's tooltip names the keyboard moves.
+- The bottom sheet is titled "Changed files" ("Zmienione pliki") with "6 files · +183 −8" ("6
+  plików · +183 −8") under the title; rows at 44 px.
+- **Find a file** when the commit has more than 8 files: a case-insensitive substring of the full
+  path and of a rename's old path. It is focused on open with a fine pointer only. No match shows
+  "No files match “{query}”" with **Clear search**. The counts never change with the search.
+- Rows are grouped by folder in the list's order (status letter, file name, `+N −M`); the records
+  follow under "SpecFlow records N", listed even while their group is closed. The file at the top of
+  the viewer is marked as current.
+- **Choosing a file** closes the picker, opens the records group when needed, expands the file,
+  scrolls its header under the toolbar (on a phone, fully visible below the floating row; the last
+  files stop where the page ends), reads its patch first and moves focus to the header, which
+  shows the selected-row surface for a moment. Up and Down move through rows, Enter chooses, Esc
+  closes and returns focus to the button.
+
+## Diff presentation
+
+- **Unified** always; **Split** only from 1 100 px of viewer width (at 1440 that means Full width).
+  Split gives each side its own gutter and a vertical divider; a side without a line has no tint.
+- **Gutter:** numbers in the secondary content colour, as wide as the file's largest line number.
+  From 640 px unified has old and new number columns; below it one column (the new number, the old
+  one for removed rows). A `+`/`−` marker column always shows, so colour never stands alone.
+- **Colours:** CodeView's mono font and syntax colours; added and removed rows tinted from the
+  status tokens, changed words stronger. The code surface is opaque under Glass.
+- **Hunk headers:** one code-line-high row ("@@ -28,7 +28,9 @@" and Git's function context), muted,
+  never wrapped: cut with an ellipsis. Hidden context cannot be expanded; patches carry Git's default
+  three lines of context.
+- **Wrap off:** a line never breaks; the diff scrolls sideways.
+- **Wrap on:** a line breaks at whitespace or after `.`, `(`, `,`, `/` or `::`, never inside a name
+  (`options.UseOutbox(` breaks after the dot or the parenthesis). Only a run longer than the whole
+  line also breaks between camelCase words or after `-` or `_`, and anywhere only as a last resort.
+  Continuation lines have no number, keep the row's tint and hang at the line's indentation plus
+  2 ch. The break opportunities are never part of copied text.
+
+## Large files and Load diff
+
+- A file over **2 000 changed lines** (from the manifest) shows "This diff is large: 4 210 lines
+  changed." with **Load diff** instead of its diff, and nothing is read before the press.
+- A file whose patch is over **256 KiB** answers as too large in its batch and shows "This diff is
+  larger than 262.1 kB." with **Load diff**.
+- **Load diff** reads that file alone, in full, up to a hard cap of **16 MiB**. Past it the file
+  says "This diff is too large to show here (more than 16.8 MB)." with no action. The read stops at
+  the limit, so the size is the limit and always said as "more than". Sizes are shown in decimal
+  units (kB, MB), so the binary caps read 262.1 kB and 16.8 MB.
+- A loaded file stays loaded while the tab or screen lives.
+
+## States
+
+The identity keeps its place in every state.
+
+**Commit states** replace the list, in one layout (the pane's empty state: icon, title, one line,
+Retry only where it can help). The toolbar is not shown and the identity shows the sha alone.
+
+| State                        | Shows                                                                                                                       |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Manifest loading             | the toolbar row (a phone: the identity) with a skeleton for the counts, the files pill disabled; five skeleton file headers |
+| Commit not in the repository | "This commit is not in the repository", the sha "is not in this checkout any more, for example after a rewrite"; no Retry   |
+| Repository unavailable       | "The repository cannot be read right now" and why (Git off, checkout unavailable, Git timed out, other); **Retry**          |
+| Not allowed                  | "You cannot view these changes": viewing repository files needs access to the project's files                               |
+| Empty commit                 | "No files changed": the commit records the step without changing any file                                                   |
+
+A range has the same states in its own words: "These changes are not in the repository" when the
+Runtime refuses the range (no Retry; the range is not in this checkout any more, for example after
+a rewrite of a branch; opening the comparison again pins the current commits), and "No files
+changed" with "No file differs between `<base>` and `<head>`" when the two commits have the same
+files.
+
+**File states** are one muted line in place of the diff:
+
+| State                                        | Shows                                                                                               |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Patch loading                                | skeleton lines in the gutter band at the height the diff is expected to take (at most one viewport) |
+| Patch failed                                 | "The diff of this file could not be loaded." and **Retry**                                          |
+| Patch missing                                | "The diff of this file is not available."                                                           |
+| Large, larger than 256 KiB, more than 16 MiB | as in [Large files and Load diff](#large-files-and-load-diff)                                       |
+| Hidden file                                  | "Hidden file.": a sensitive or `.nevoignore`d path on either side; no counts, never read            |
+| Binary                                       | "Binary file, no text diff." with the sizes when known ("12 kB → 14 kB")                            |
+| Renamed or copied, content the same          | "Renamed from src/Old/Name.cs, no content changes." ("Copied from …")                               |
+| Mode only                                    | "Only the file mode changed: 100644 → 100755."                                                      |
+| Submodule, symbolic link                     | "Submodule commit changed: a1b2c3d → e4f5a6b.", "Symbolic link target changed: …"                   |
+| Empty file, no content change                | "Empty file, no content.", "No content changes."                                                    |
+
+Files without a text diff (binary, a symbolic link's or a submodule's own change, a rename or a
+mode change without content changes) are answered from the manifest and never read. A type change
+(a file that became a symbolic link or a submodule, or back) is read like a text change: its diff
+shows the removed lines and then the new target or commit, as one hunk.
+
+A hidden file is one whose path, or previous path of a rename or copy, the Session file viewer
+refuses: the built-in sensitive file rules (`.env`, keys, `secrets.json`, `.nevo/local`, …) and
+the `.nevoignore` of the checkout root. The Runtime lists it with its paths and status alone and
+answers a patch request for either of its paths as it answers a path the commit does not change.
+
+## Loading
+
+The manifest comes first: the identity's counts and every file header come from it, and nothing
+waits for patches. Patches load progressively, in three priorities:
+
+1. **Explicit:** a file expanded by the owner, Jump to file, Load diff or Retry reads at once.
+2. **Viewport:** an expanded file within one viewport above or below the viewport reads when it gets
+   there.
+3. **Background:** the remaining expanded files are read in list order, one chunk of up to 15 files
+   at a time, the next chunk chosen only after the previous one settled. An explicit read always
+   leaves ahead of the next chunk, and a new set of expanded files is taken up without restarting.
+
+Reads asked for within 20 ms join one request of up to 15 files. Collapsed files, the files of the
+closed records group, large files before Load diff and files without a text diff are never read.
+
+- **Progressive mounting:** a large commit mounts its first 100 file headers at once and the rest in
+  steps while the browser is idle. Expand all or a restored tab releases the bodies of many expanded
+  files in steps too, nearest to the top of the viewport first; a file the owner opens is released
+  at once. A diff renders only while its file is near the viewport: it is rendered once its file
+  comes within one viewport above or below it and unmounted again once it is more than three
+  viewports away (a starting value), so a long read keeps a bounded number of diffs rendered. An
+  unmounted diff leaves a placeholder at the height it took, so nothing on the page moves; its patch
+  stays cached and is never read again for it, and a diff rendered again in the same layout (mode,
+  Wrap, width) gets back its sideways scroll. A diff that holds the focus or a part of the selection stays rendered. File headers are
+  never unmounted, so keyboard and screen-reader navigation reaches every file; find in page finds
+  only the rendered diffs. A rendered diff off screen is skipped by the browser at its measured
+  height.
+- **Cache identity:** a patch is kept per repository, local diff settings (the manifest's read
+  key), commit and path (a full read apart from a batched one), so two Specifications of one
+  repository share a commit's patches and two repositories never do; a range is keyed by both of
+  its commits (`<base>..<head>`). A manifest is kept per Specification and commit (or range) and is read again each time the viewer opens, the cached one shown
+  meanwhile: changed local diff settings give it a new read key, whose patches are read again;
+  under the same key the cached patches stay. A patch stays cached while its file is mounted and
+  for five minutes after the viewer closes.
+- **Retry:** a server or network failure is retried once, a refusal (4xx) never; after that only the
+  owner's Retry reads again.
+- **Scroll anchoring:** what the reader looks at stays in place while files above the list's top
+  (under the toolbar, or on a phone the floating row) change height (a skeleton replaced by its
+  diff, a far diff rendered), in every browser alike: a file brought under the toolbar stays there
+  while the files before it load. The viewer's own correction replaces the browser's scroll
+  anchoring on the list. A file across that top is followed by the line the reader last scrolled
+  to: a change above that line moves the list with it, a change below it does not. A skeleton line
+  replaced by its diff cannot be followed; that file is then not corrected for.
+
+## Keyboard and accessibility
+
+- The list is a sequence of sections, each named by its file; a header is a heading holding the
+  disclosure button. A collapsed file's body is not in the tab order.
+- **Alt+↓ / Alt+↑** move focus to the next or previous file header (scrolled under the toolbar)
+  while focus is in the viewer outside a text field; Jump to file's tooltip names them.
+- An expanded diff whose lines overflow is a focusable scroll region named "Diff of <path>", so the
+  arrow keys scroll it sideways.
+- The focus ring follows keyboard use only. Errors are passive notes, without a live region. Back
+  returns focus to the View changes that opened the viewer.
+
+## Where it is implemented
+
+The viewer is the `features/git/changes/` capability of `@nevo/specflow-ui`, its renderer
+(`@git-diff-view/react` with lowlight) included under `features/git/changes/diff/`. The renderer is
+not in `shared/`: only this feature renders diffs, and code moves to `shared/` when a second feature
+needs it ([code organization](../../../engineering/shared/code-organization.md)). The View
+changes action is the viewer's (`features/git/changes/ViewChangesAction.tsx`); the entry points are
+the workflow's, under `features/tasks/`, and the commit history's, under
+`features/git/branch-update/`.
+
+Open items (more sources, hidden context, known limitations) are in the
+[Changes viewer idea note](../../../ideas/specflow-ui/changes-viewer.md).

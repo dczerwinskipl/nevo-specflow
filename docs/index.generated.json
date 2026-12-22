@@ -3458,6 +3458,38 @@
       ]
     },
     {
+      "id": "adr.0039-branch-commits-readable-with-repository-view",
+      "type": "adr",
+      "title": "A Specification's branch commits are readable with project-wide repository.view",
+      "status": "current",
+      "file": "docs/architecture/decisions/0039-branch-commits-readable-with-repository-view.md",
+      "read_when": [],
+      "summary": "The changes reads of a Specification open its agent attempt commits under spec.view, as before, and, for a caller with the new capability repository.view at the project scope, every commit reachable from the HEAD of the Specification's checkout. Every other commit, whether it exists elsewhere or the caller lacks the capability, is the same 404 COMMIT_NOT_FOUND as an unknown sha.",
+      "related": [
+        "adr.0029-owner-commit-of-checkout-files",
+        "adr.0038-specification-branch-update",
+        "architecture.runtime.authorization",
+        "reference.configuration.authorization",
+        "reference.api.specification-documents",
+        "product.specflow.ui.changes-viewer",
+        "product.specflow.ui.specification-repository"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "runtime",
+        "workflow",
+        "ui"
+      ],
+      "tags": [
+        "authorization",
+        "repository-view",
+        "commit-changes",
+        "changes-viewer",
+        "provenance",
+        "branch"
+      ]
+    },
+    {
       "id": "design-system.implementation.library-packaging",
       "type": "engineering",
       "title": "UI library packaging boundary",
@@ -3560,9 +3592,10 @@
       "status": "current",
       "file": "docs/design-system/implementation/react/component-tree-and-scrolling.md",
       "read_when": [
-        "implementing or reviewing tree recipes, shared document-tree panes, docked search, empty search results and scrolling-region semantics"
+        "implementing or reviewing tree recipes, shared document-tree panes, docked search, empty search results and scrolling-region semantics",
+        "adding a scroll container to a Secondary screen, or registering it with (or opting it out of) the workspace scroll memory"
       ],
-      "summary": "Component contracts for tree recipes, shared document-tree panes, docked search, empty search results and scrolling-region semantics.",
+      "summary": "Component contracts for tree recipes, shared document-tree panes, docked search, empty search results, scrolling-region semantics and the scroll memory registration of Secondary scroll containers.",
       "related": [
         "design-system.implementation.react.component-guidelines",
         "design-system.implementation.react.component-authoring-contract",
@@ -3619,9 +3652,10 @@
       "read_when": [
         "adding more than one independently revisitable root area to a Secondary inspector",
         "adding a draggable splitter or a left/right swap to AppWorkspace",
-        "implementing a screen that needs the auto/manual dynamic split behavior"
+        "implementing a screen that needs the auto/manual dynamic split behavior",
+        "making a Secondary screen open wide or hide Primary (Full width)"
       ],
-      "summary": "Decision-complete contract for Secondary root tabs and the auto/manual dynamic split: owned state, the public API surface built on top of the existing AppWorkspace/Secondary composition, the auto/manual transition table, explicit non-goals, and the accessible splitter contract. Implemented in Nevo UI; Full Session is the first consumer.",
+      "summary": "Decision-complete contract for Secondary root tabs and the auto/manual dynamic split: owned state, the public API surface built on top of the existing AppWorkspace/Secondary composition, the auto/manual transition table, a Secondary screen's presentation requests (open wide, Primary hidden), explicit non-goals, and the accessible splitter contract. Implemented in Nevo UI; Full Session is the first consumer.",
       "related": [
         "design-system.implementation.react.secondary-navigation",
         "design-system.implementation.react.item-tabs",
@@ -6156,6 +6190,38 @@
       ]
     },
     {
+      "id": "ideas.specflow-ui.changes-viewer",
+      "type": "product",
+      "title": "Changes viewer — open items (#418)",
+      "status": "draft",
+      "file": "docs/ideas/specflow-ui/changes-viewer.md",
+      "read_when": [
+        "adding a source of changes beyond one attempt commit (a branch range, the working tree, a Session's commits, a Turn)",
+        "deciding the deferred Changes viewer items (hidden context, opening a file from the history)",
+        "fixing a known limitation of the shipped Changes viewer"
+      ],
+      "summary": "Proposal: what remains open after the Changes viewer of an attempt commit shipped (#418): future sources (branch range, uncommitted working tree, a Session's commits, a Turn), the deferred hidden-context expansion and per-file history links, design-system gaps (root tab description, app navigation collapse), the commit-wording cleanup, and the known limitations of scroll anchoring, find in page and patch caching.",
+      "related": [
+        "ideas.specflow-ui",
+        "product.specflow.ui.changes-viewer",
+        "product.specflow.ui.workflow-execution",
+        "design-system.implementation.react.workspace-dynamic-split"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow"
+      ],
+      "tags": [
+        "diff",
+        "changes",
+        "commit",
+        "range",
+        "working-tree",
+        "hidden-context"
+      ]
+    },
+    {
       "id": "ideas.specflow-ui.components.session-chat-v10-design",
       "type": "product",
       "title": "Session Chat V10 — open directions",
@@ -6937,6 +7003,42 @@
       ]
     },
     {
+      "id": "product.specflow.ui.changes-viewer",
+      "type": "product",
+      "title": "Changes viewer",
+      "status": "current",
+      "file": "docs/product/specflow/ui/changes-viewer.md",
+      "read_when": [
+        "changing the Changes viewer of an agent attempt commit or a branch commit, or one of its entry points",
+        "changing how a commit's file diffs are listed, rendered, loaded or cached in the UI",
+        "adding a new source of changes (the working tree, a Session's commits) or changing the range source"
+      ],
+      "summary": "The Changes viewer of an agent attempt commit, or of a commit of the Specification's branch, compared with its first parent, or of a pinned range of the branch against its integration branch (Branch changes, Incoming changes): where it opens (Session root tab \"Changes · sha7\", pushed over Task, Activity and the Repository's commit history, replacing the Secondary from Now), the pane's one compact toolbar row (narrow panes move actions into ⋯), the phone controls (files pill and actions in the header and the floating row), the list of collapsible file diffs with hairline separation, Jump to file, the SpecFlow records group, Load diff for large files, commit and file states, progressive loading, cache identity, scroll anchoring and wrap rules.",
+      "related": [
+        "product.specflow.ui.full-session",
+        "product.specflow.ui.workflow-execution",
+        "reference.api.specification-documents",
+        "design-system.implementation.react.workspace-dynamic-split",
+        "design-system.implementation.react.secondary-navigation",
+        "ideas.specflow-ui.changes-viewer"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow"
+      ],
+      "tags": [
+        "diff",
+        "changes",
+        "commit",
+        "attempt",
+        "jump-to-file",
+        "load-diff",
+        "progressive-loading",
+        "secondary"
+      ]
+    },
+    {
       "id": "product.specflow.ui.create-archetypes",
       "type": "product",
       "title": "Create Specification archetype selection",
@@ -7182,6 +7284,7 @@
       "summary": "The implemented Full Session contract: chat rules, one Work block per Turn, Commentary-grouped Work history on the DS Timeline, ToolAction header and code blocks, Runtime-owned work modes in the Composer, refused vs unknown-outcome commands, starting a Session inside the Session shell, per-object Secondary tabs, Context section order and availability notes, Session actions, archived/view-only/deleted Sessions and the unknown-Turn-outcome notice.",
       "related": [
         "product.specflow.ui.ai-session-ux",
+        "product.specflow.ui.changes-viewer",
         "product.specflow.ui.interaction-model",
         "product.specflow.ui.shell-geometry",
         "design-system.implementation.react.workspace-dynamic-split",
@@ -7351,12 +7454,13 @@
         "changing the Repository page of a Specification at /specs/:specId/repository",
         "changing the branch update flow, its conflicts, dialogs, recovery or the branch commit history"
       ],
-      "summary": "The Repository page of one Specification: its sections (Repository & checkout, Branch status, Working tree, Pull requests), the branch commit history behind the header's history control, and the branch update flow shown in Branch status: the preview and its blockers, Update branch and Update from start point, conflicts with Resolve with agent or Resolve locally, the Engine's checks and the owner's review, Continue, Abort, Stop agent & abort, recovery and the result.",
+      "summary": "The Repository page of one Specification: its sections (Repository & checkout, Branch status, Working tree, Pull requests) in one column or two from 1 040 px, View branch changes and View incoming changes, the branch commit history behind the header's history control, and the branch update flow shown in Branch status: the preview and its blockers, Update branch and Update from start point, conflicts with Resolve with agent or Resolve locally, the Engine's checks and the owner's review, Continue, Abort, Stop agent & abort, recovery and the result.",
       "related": [
         "adr.0038-specification-branch-update",
         "reference.cli.specflow-specification-commands",
         "product.specflow.ui.specification-overview",
-        "product.specflow.ui.specification-sessions"
+        "product.specflow.ui.specification-sessions",
+        "product.specflow.ui.changes-viewer"
       ],
       "scope": "specflow",
       "areas": [
@@ -7474,10 +7578,12 @@
         "changing the first-start confirmation, Finish or Return dialogs, or exit gates in the UI",
         "changing Close specification or Abandon specification",
         "changing Run with agent (its Now block states, dialog, Stop, Continue, Take over, owner confirmation)",
-        "changing what Close lists as uncommitted changes"
+        "changing what Close lists as uncommitted changes",
+        "changing the attempt hand-off record in the Session conversation or where View changes is offered"
       ],
-      "summary": "How a person runs a Specification and its Tasks entirely in the UI, without any Session: the projection-driven Now block with one main action, the Finish, Return and first-start dialogs, exit gates, Task authoring on the Full Task page (documents in the Secondary, context, dependencies, details), the lifecycle actions, Close and Abandon with grouped blockers, and Run with agent (the start dialog, attempt states, the attempt commit, owner confirmation, take over and history).",
+      "summary": "How a person runs a Specification and its Tasks entirely in the UI, without any Session: the projection-driven Now block with one main action, the Finish, Return and first-start dialogs, exit gates, Task authoring on the Full Task page (documents in the Secondary, context, dependencies, details), the lifecycle actions, Close and Abandon with grouped blockers, and Run with agent (the start dialog, attempt states, the attempt commit and its View changes entry points, the Session's hand-off record, owner confirmation, take over and history).",
       "related": [
+        "product.specflow.ui.changes-viewer",
         "product.specflow.ui.specification-overview",
         "product.specflow.ui.interaction-model",
         "product.specflow.ui.shell-geometry",
@@ -7805,9 +7911,10 @@
       "read_when": [
         "implementing or consuming the archetype catalogue, document tree, document read or document operations",
         "reading document revisions and raw content",
-        "mapping document error codes in the UI"
+        "mapping document error codes in the UI",
+        "reading the changed files and patches of an agent attempt commit"
       ],
-      "summary": "Specification and Task document routes for tree browsing, exact-revision reads, document writes, asynchronous operations and Git commit status.",
+      "summary": "Specification and Task document routes for tree browsing, exact-revision reads, document writes, asynchronous operations, Git commit status and the changes of agent attempt commits.",
       "related": [
         "architecture.runtime.specification-documents",
         "product.specflow.specification-documents",

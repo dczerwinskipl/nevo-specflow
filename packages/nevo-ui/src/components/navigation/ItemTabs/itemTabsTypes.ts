@@ -48,6 +48,20 @@ export interface ItemTabsLabels {
   switcher: (info: { label: string; count: number; dirty: boolean }) => string;
   /** Switcher text when no item is active. */
   noItem: string;
+  /** Heading of the bulk tab-management section in the Opened/More menu. */
+  manageTabs: string;
+  /** Context/menu action: close all other closable tabs. */
+  closeOthers: string;
+  /** Context menu action: close closable tabs to the left of the target tab. */
+  closeLeft: string;
+  /** Context menu action: close closable tabs to the right of the target tab. */
+  closeRight: string;
+  /** Context/menu action: close all saved (non-dirty) closable tabs. */
+  closeSaved: string;
+  /** Context/menu action: close all closable tabs. */
+  closeAll: string;
+  /** Accessible name of a tab's context menu. */
+  tabActions: (label: string) => string;
 }
 
 export const defaultItemTabsLabels: ItemTabsLabels = {
@@ -69,6 +83,13 @@ export const defaultItemTabsLabels: ItemTabsLabels = {
   switcher: ({ label, count, dirty }) =>
     `${label}${dirty ? ', unsaved changes' : ''}, ${count} opened`,
   noItem: 'No item',
+  manageTabs: 'Manage tabs',
+  closeOthers: 'Close Others',
+  closeLeft: 'Close to the Left',
+  closeRight: 'Close to the Right',
+  closeSaved: 'Close Saved',
+  closeAll: 'Close All',
+  tabActions: (label) => `Actions for ${label}`,
 };
 
 type LabelOverrides = Partial<Omit<ItemTabsLabels, 'status'>> & {
@@ -92,4 +113,36 @@ export function statusText(item: ItemTab, labels: ItemTabsLabels) {
   ]
     .filter(Boolean)
     .join(', ');
+}
+
+/**
+ * Qualifying closable tab ids (in full strip order, including overflowed tabs) for bulk close
+ * operations targeting `targetId`. Permanent tabs (`closable === false`) are always excluded.
+ */
+export function itemTabBulkCloseIds(items: readonly ItemTab[], targetId: string | null) {
+  const index = targetId === null ? -1 : items.findIndex((item) => item.id === targetId);
+  const closable = (item: ItemTab) => item.closable !== false;
+
+  return {
+    others:
+      index >= 0
+        ? items.filter((item) => item.id !== targetId && closable(item)).map((item) => item.id)
+        : [],
+    left:
+      index > 0
+        ? items
+            .slice(0, index)
+            .filter(closable)
+            .map((item) => item.id)
+        : [],
+    right:
+      index >= 0
+        ? items
+            .slice(index + 1)
+            .filter(closable)
+            .map((item) => item.id)
+        : [],
+    saved: items.filter((item) => closable(item) && !item.dirty).map((item) => item.id),
+    all: items.filter(closable).map((item) => item.id),
+  };
 }

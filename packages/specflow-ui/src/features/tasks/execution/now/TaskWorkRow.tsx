@@ -10,10 +10,9 @@ import {
   MenuItem,
   MenuSeparator,
   MenuTrigger,
-  cn,
   type ButtonProps,
 } from '@nevo/ui';
-import type { ActiveWork, ActiveWorkState } from '@nevo/specflow-contracts/specs/workspace';
+import type { ActiveWork } from '@nevo/specflow-contracts/specs/workspace';
 import { productIcons } from '../../../../shared/product-icons';
 import { agentNameParts, type AgentNameSource } from '../../../../shared/agents/agentDisplayName';
 import {
@@ -23,49 +22,12 @@ import {
 } from '../../../../shared/operations/panel/relativeTime';
 import { personLabel } from '../presentation';
 import { useViewer } from '../useViewer';
-import { NowFacts, NowRow, nowToneText, runningMark, type NowMark } from './NowRows';
+import { activeWorkLook } from '../../read-model';
+import { NowFacts, NowRow } from './NowRows';
+
+export { activeWorkLook };
 import { NOW_STALE_REASON_ID } from './nowStale';
 import { stopCauseText } from '../agent/stopCause';
-
-/**
- * Each state's mark and tone, as the Specification's NOW has always shown open attempts
- * (interaction-model.md "Visual conventions"): working spins in the info tone, stopping in the
- * neutral tone; the states that need the owner are in the attention tone with the product's own
- * mark; an unknown outcome is the danger tone; a person working on it is the person mark, no motion.
- */
-export const activeWorkLook: Record<
-  ActiveWorkState,
-  { readonly mark: NowMark; readonly tone: keyof typeof nowToneText }
-> = {
-  working: { mark: runningMark, tone: 'info' },
-  stopping: {
-    mark: {
-      icon: 'loader',
-      className: cn(nowToneText.neutral, 'animate-spin motion-reduce:animate-none'),
-    },
-    tone: 'neutral',
-  },
-  'waiting-for-owner': {
-    mark: { icon: productIcons.session.item, className: nowToneText.attention },
-    tone: 'attention',
-  },
-  'awaiting-confirmation': {
-    mark: { icon: productIcons.review, className: nowToneText.attention },
-    tone: 'attention',
-  },
-  stopped: {
-    mark: { icon: 'circle-pause', className: nowToneText.attention },
-    tone: 'attention',
-  },
-  'outcome-unknown': {
-    mark: { icon: 'circle-alert', className: nowToneText.danger },
-    tone: 'danger',
-  },
-  'owner-working': {
-    mark: { icon: productIcons.ownerWorking, className: nowToneText.info },
-    tone: 'info',
-  },
-};
 
 /** The commands a row offers; each says whether it changes state (disabled on a stale page). */
 export interface RowCommand {

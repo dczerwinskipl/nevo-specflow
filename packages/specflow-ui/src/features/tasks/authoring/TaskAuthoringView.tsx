@@ -1,4 +1,3 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from '@tanstack/react-router';
 import { useApplicationCollection } from '../../../app/navigation/ApplicationLocation';
@@ -11,7 +10,6 @@ import {
   useMainSecondaryLayout,
   workspaceSectionDivider,
 } from '../../../shared/workspace-section';
-import { DisclosureToggle } from '../../../shared/actions';
 import type { TaskResourceFacts } from '@nevo/specflow-contracts/tasks';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import type { SpecificationWorkspaceData } from '../../specs/read-model';
@@ -31,6 +29,7 @@ import { RefusalAlert } from './RefusalAlert';
 import { StashDropFailed, stashDropFailedText } from '../execution/secured-work/stashDropFailed';
 import { TaskNow, type LifecyclePrimary } from '../execution/TaskNow';
 import type { FeedbackRef } from '../execution/feedback/feedbackRef';
+import type { OpenCommitChanges } from '../execution/changes/commitChanges';
 import { CopyableIdentifier } from '../../../shared/clipboard/CopyableIdentifier';
 import { productIcons } from '../../../shared/product-icons';
 import { NOW_STALE_REASON_ID } from '../execution/now/nowStale';
@@ -59,6 +58,8 @@ export interface TaskAuthoringViewProps {
   readonly onOpenWorkflow?: () => void;
   /** Opens the Task history at an attempt, its feedback open. */
   readonly onOpenFeedback?: (ref: FeedbackRef) => void;
+  /** Opens a committed attempt's changes from Now ("View changes"). */
+  readonly onViewChanges?: OpenCommitChanges;
   readonly onReload: () => void;
 }
 
@@ -67,11 +68,12 @@ const opensColumn = '[&>*:first-child]:border-t-0 [&>*:first-child]:pt-0';
 
 /**
  * The project-mode Task screen (spec §5.2): the identity (title, "Task · type" with the copyable
- * key, the one-line summary, the Task scope row) above Main and Secondary. Main reads NOW →
+ * key, the one-line summary) above Main and Secondary. Main reads Task scope (`task.md`) → NOW →
  * Sessions; Secondary reads Depends on → Documents → Context → Notes → Repository. From 1040 px of
  * content width (down to 1024 px shrinking) they stand side by side (`useMainSecondaryLayout`);
- * below it one column keeps that order with Secondary last. Every edit is allowed by the Task
- * projection; the Engine decides and refuses, the page only renders.
+ * below it one column keeps that order with Secondary last. Expanding or collapsing `task.md` stays
+ * in Main and never shifts Secondary. Every edit is allowed by the Task projection; the Engine
+ * decides and refuses, the page only renders.
  *
  * The identity, Main and Secondary stay keyed children of one parent, so a crossing moves them
  * without remounting, and focus is kept.
@@ -95,6 +97,7 @@ export function TaskAuthoringView({
   onOpenHistory,
   onOpenWorkflow,
   onOpenFeedback,
+  onViewChanges,
   onReload,
 }: TaskAuthoringViewProps) {
   const { t } = useTranslation();
@@ -204,13 +207,6 @@ export function TaskAuthoringView({
           {statusChangeReason ? `: ${statusChangeReason}` : null}
         </InlineNote>
       ) : null}
-      {task.snapshot?.summary ? <TaskSummary text={task.snapshot.summary} /> : null}
-      <TaskScopeRow
-        specId={specId}
-        taskId={task.id}
-        taskTitle={task.title || task.id}
-        onEdit={onOpenDocument}
-      />
       {lifecycleError ? (
         <div className="mt-3">
           {lifecycleError instanceof StashDropFailed ? (
@@ -237,7 +233,21 @@ export function TaskAuthoringView({
       ) : null}
     </div>
   );
-  // The Now block, directly under the identity; a cancelled Task has no workflow section.
+  // `task.md` opens Main, directly under the identity (aligned with Secondary's top).
+  const scope = (
+    <div
+      key="scope"
+      className={cn('grid min-w-0 gap-3 pb-3 empty:hidden', twoColumns && mainColumnItem)}
+    >
+      <TaskScopeRow
+        specId={specId}
+        taskId={task.id}
+        taskTitle={task.title || task.id}
+        onEdit={onOpenDocument}
+      />
+    </div>
+  );
+  // The Now block, directly under the Task scope; a cancelled Task has no workflow section.
   const now =
     projection && nowShown ? (
       <div key="now" className={cn('min-w-0', twoColumns && mainColumnItem)}>
@@ -254,6 +264,7 @@ export function TaskAuthoringView({
           {...(onOpenHistory ? { onOpenHistory } : {})}
           {...(onOpenWorkflow ? { onOpenWorkflow } : {})}
           {...(onOpenFeedback ? { onOpenFeedback } : {})}
+          {...(onViewChanges ? { onViewChanges } : {})}
           onOpenNotes={() =>
             void navigate({
               to: '/specs/$specId/notes',
@@ -284,7 +295,7 @@ export function TaskAuthoringView({
       key="secondary"
       ref={setSecondary}
       className={
-        twoColumns ? cn('col-start-2 row-span-3 row-start-2 min-w-0', opensColumn) : secondaryInline
+        twoColumns ? cn('col-start-2 row-span-4 row-start-2 min-w-0', opensColumn) : secondaryInline
       }
       data-task-column="secondary"
     >
@@ -353,65 +364,15 @@ export function TaskAuthoringView({
         flexible, so Secondary (spanning the rows under the identity) never stretches Main's rows. */}
       <div
         className={
-          twoColumns ? cn(mainSecondaryGrid, 'grid-rows-[auto_auto_auto_1fr]') : singleColumn
+          twoColumns ? cn(mainSecondaryGrid, 'grid-rows-[auto_auto_auto_auto_1fr]') : singleColumn
         }
       >
         {identity}
+        {scope}
         {now}
         {sessions}
         {secondary}
       </div>
-    </div>
-  );
-}
-
-/**
- * The Task's summary on one line (SD2): "Show more" appears only when it runs past that line and
- * shows it in full; "Show less" folds it back.
- */
-function TaskSummary({ text }: { readonly text: string }) {
-  const { t } = useTranslation();
-  const id = useId();
-  const [expanded, setExpanded] = useState(false);
-  const [overflowing, setOverflowing] = useState(false);
-  const ref = useRef<HTMLParagraphElement>(null);
-  useLayoutEffect(() => {
-    const node = ref.current;
-    if (!node || expanded) {
-      return;
-    }
-
-    const measure = () => setOverflowing(node.scrollWidth > node.clientWidth + 1);
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
-    observer?.observe(node);
-    measure();
-
-    return () => observer?.disconnect();
-  }, [text, expanded]);
-
-  return (
-    <div className="mt-2 grid min-w-0 justify-items-start gap-1" data-task-summary="">
-      <Typography
-        ref={ref}
-        id={id}
-        as="p"
-        variant="body-md"
-        className={cn(
-          'w-full min-w-0 text-content-secondary',
-          expanded ? '[overflow-wrap:anywhere]' : 'truncate',
-        )}
-      >
-        {text}
-      </Typography>
-      {overflowing || expanded ? (
-        <DisclosureToggle
-          expanded={expanded}
-          aria-controls={id}
-          onClick={() => setExpanded(!expanded)}
-        >
-          {expanded ? t('taskDetails.showLess') : t('taskDetails.showMore')}
-        </DisclosureToggle>
-      ) : null}
     </div>
   );
 }

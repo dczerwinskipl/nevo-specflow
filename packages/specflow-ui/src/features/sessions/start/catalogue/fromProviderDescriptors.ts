@@ -6,6 +6,7 @@ import type { StartCatalogue, StartMode, StartProvider } from './startCatalogue'
 const safetyModeTitles = {
   'read-only': message('sessionStart.modes.readOnly'),
   'workspace-write': message('sessionStart.modes.workspaceWrite'),
+  unrestricted: message('sessionStart.modes.unrestricted'),
 } as const;
 
 /**
@@ -26,6 +27,7 @@ function startModes(provider: ProviderDescriptor): StartMode[] {
         id: mode.modeId,
         title: mode.title,
         available,
+        ...(mode.mode === 'unrestricted' ? { unrestricted: true } : {}),
         ...(!available && mode.reason ? { reason: mode.reason } : {}),
       };
     });
@@ -35,6 +37,7 @@ function startModes(provider: ProviderDescriptor): StartMode[] {
     id: mode,
     title: safetyModeTitles[mode],
     available: true,
+    ...(mode === 'unrestricted' ? { unrestricted: true } : {}),
   }));
 }
 

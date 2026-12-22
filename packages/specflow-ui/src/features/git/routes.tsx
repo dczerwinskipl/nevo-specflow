@@ -1,5 +1,5 @@
 import { createRoute } from '@tanstack/react-router';
-import { AppWorkspaceProvider } from '@nevo/ui';
+import { AppWorkspaceProvider, useSecondaryNavigation } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import { SpecificationAggregatePage, useCommitHistoryPanelChoice } from '../specs';
 import { specificationRoute } from '../specs/routes';
@@ -11,6 +11,7 @@ import {
   useCommitHistoryPanel,
 } from './branch-update/CommitHistoryPanel';
 import { useBranchUpdateStatus, useMergeWorkingTree } from './branch-update/queries';
+import { changesStack } from './changes/changesStack';
 import { useCheckoutGitState } from './read-model';
 import { ChangesView } from './views/ChangesView';
 import { liveCurrentBranch } from './views/currentBranch';
@@ -98,6 +99,7 @@ function RepositoryScreen({
 }) {
   const { collection } = repositoryRoute.useSearch();
   const navigate = repositoryRoute.useNavigate();
+  const secondaryNavigation = useSecondaryNavigation();
   // Only where the Changes page has a source (the repository projection), as in the navigation.
   const goToChanges =
     data.hasGit === false
@@ -162,6 +164,8 @@ function RepositoryScreen({
               search: { collection },
             })
           }
+          // Over the history, as a commit's changes: Back or Close returns to it.
+          onOpenComparison={(target) => void secondaryNavigation.open(changesStack, target)}
         />
       }
       {...(workingTree ? { workingTree } : {})}

@@ -47,6 +47,9 @@ export function TasksScreen({
   // The same empty line as the Overview's Tasks.
   const empty = emptyTasks(t, actions.data);
 
+  const inProgress = data.taskOverview?.rows.find((row) => row.groupId === 'in-progress')?.count;
+  const ready = data.taskOverview?.rows.find((row) => row.groupId === 'ready')?.count;
+
   return (
     <>
       <TasksPage
@@ -59,6 +62,9 @@ export function TasksScreen({
         specificationTitle={data.title}
         stepTitleOf={taskStepTitlesOf(specification?.taskTypes)}
         workStateOf={activeWorkStateOf(data.activeWorks)}
+        choiceScope={specId}
+        {...(inProgress !== undefined ? { inProgress } : {})}
+        {...(ready !== undefined ? { ready } : {})}
         empty={empty}
         {...(specification?.createTask.kind === 'allowed'
           ? { onNewTask: () => setOpen(true) }

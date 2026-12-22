@@ -120,6 +120,23 @@ describe("the owner's messages to the agent of an open attempt", () => {
     ).rejects.toMatchObject({ code: 'WORKFLOW_STATE_CONFLICT' });
   });
 
+  it('refuses a retry that changes the mode captured with an owner message', async () => {
+    const fixture = await runningAgent();
+    await recordAgentOwnerMessage(fixture.dependencies, {
+      ...message(FIRST, 'Plan this next.', false),
+      mode: 'read-only',
+      providerModeId: 'plan',
+    });
+
+    await expect(
+      recordAgentOwnerMessage(fixture.dependencies, {
+        ...message(FIRST, 'Plan this next.', false),
+        mode: 'workspace-write',
+        providerModeId: 'acceptEdits',
+      }),
+    ).rejects.toMatchObject({ code: 'WORKFLOW_STATE_CONFLICT' });
+  });
+
   it('counts a message the ended Turn did not read as pending, and the next Turn carries it exactly once', async () => {
     const fixture = await runningAgent();
     await recordAgentOwnerMessage(fixture.dependencies, message(FIRST, 'Unread before the stop.'));

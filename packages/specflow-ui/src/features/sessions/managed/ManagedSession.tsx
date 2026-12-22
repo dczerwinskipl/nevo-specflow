@@ -37,7 +37,11 @@ import {
   cn,
   type WorkspaceHeaderAction,
 } from '@nevo/ui';
-import type { ConversationEntry, ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
+import {
+  isWritingSessionMode,
+  type ConversationEntry,
+  type ProviderDescriptor,
+} from '@nevo/specflow-contracts/sessions';
 import { createSessionFeed, type SessionFeed } from './feed';
 import { ReadableText, type ReadableTextHandle } from './MessageText';
 import { AnswerMessageActions, RequestMessageActions } from './conversation/MessageActions';
@@ -101,6 +105,7 @@ import { agentNameParts } from '../../../shared/agents/agentDisplayName';
 import { sessionTitleOf } from '../shared/agentStepTitle';
 import type {
   ComposerBusyReason,
+  SessionWorkflowContext,
   SessionWorkflowNoticeContext,
 } from '../extensions/sessionWorkflowNotices';
 import {
@@ -562,9 +567,9 @@ function ManagedSessionConversation({
   const selectedWorkMode = workModeId
     ? provider?.providerModes?.find((item) => item.modeId === workModeId)?.mode
     : undefined;
-  const nextTurnWrites =
-    (state.workModeOverride?.mode ?? selectedWorkMode ?? snapshot?.session.mode) ===
-    'workspace-write';
+  const effectiveNextMode =
+    state.workModeOverride?.mode ?? selectedWorkMode ?? snapshot?.session.mode;
+  const nextTurnWrites = effectiveNextMode !== undefined && isWritingSessionMode(effectiveNextMode);
   const watchCheckoutLock =
     !!snapshot && nextTurnWrites && !snapshot.activeTurn && !agentAttempt && !archived && !viewOnly;
   useEffect(() => {
@@ -625,6 +630,7 @@ function ManagedSessionConversation({
           canManage: snapshot.session.capabilities.manage,
           holdComposer: () => feed.holdAttempt(),
           blockComposer: feed.blockAttempt,
+          openWorkspaceFile: (path: string) => openWorkspaceFile({ path }),
         }
       : undefined;
   // After a Restore the Composer comes back with the `session` change; focus follows it there.
@@ -1194,6 +1200,11 @@ function ManagedSessionConversation({
                           <label htmlFor="managed-message" className="sr-only">
                             {t('managedSession.message')}
                           </label>
+                          {effectiveNextMode === 'unrestricted' && (
+                            <InlineNote tone="attention" className="mb-2">
+                              {t('managedSession.intent.unrestrictedWarning')}
+                            </InlineNote>
+                          )}
                           <MessageComposer
                             // `shadow-lg`: the subtle elevation of this docked bar over the conversation.
                             //
@@ -1330,10 +1341,9 @@ function ManagedSessionConversation({
                                   options={workModes}
                                   value={workModeId}
                                   onChange={(modeId) =>
-                                    feed.setWorkMode(runtimeWorkModeCommand(provider, modeId))
+                                    void feed.setWorkMode(runtimeWorkModeCommand(provider, modeId))
                                   }
-                                  // The attempt's agent keeps its own work mode.
-                                  disabled={state.commandBusy || !!state.pending || !!agentAttempt}
+                                  disabled={state.commandBusy || !!state.pending || archived}
                                   compact={!isSplit}
                                 />
                               </div>
@@ -1831,6 +1841,35 @@ export function ManagedSession({
     () => (onOpenDocumentation ? () => onOpenDocumentation(sessionTitle) : undefined),
     [onOpenDocumentation, sessionTitle],
   );
+  // The workflow step the Session was made for: Context's workflow sections (its Changes). A
+  // file's current version opens in the Session's file viewer, as a file reference does.
+  const stepAttempts = snapshot?.session.stepAttempts;
+  const workflowContext = useMemo<SessionWorkflowContext | undefined>(
+    () =>
+      workflowSpecification && snapshot?.session.agentStep
+        ? {
+            specId: workflowSpecification.specId,
+            collection: workflowSpecification.collection,
+            attempts: stepAttempts ?? [],
+            openWorkspaceFile: (path: string) => {
+              const params = { sessionId, path };
+              fileStack.selectLine(params);
+              void (supportsSplit
+                ? navigation.openTab(fileStack, params)
+                : navigation.open(fileStack, params));
+            },
+          }
+        : undefined,
+    [
+      workflowSpecification,
+      snapshot?.session.agentStep,
+      stepAttempts,
+      sessionId,
+      fileStack,
+      supportsSplit,
+      navigation,
+    ],
+  );
 
   if (state.notFound && !deletion.holds) {
     return <SessionNotFoundView onGoToSpecifications={onGoToSpecifications} />;
@@ -1844,6 +1883,7 @@ export function ManagedSession({
       onOpenDocuments={onOpenDocuments}
       onOpenDocumentation={openDocumentation}
       workStack={workStack}
+      {...(workflowContext ? { workflow: workflowContext } : {})}
     >
       <AppWorkspace scroll="workspace" fit="available" split="dynamic" labels={labels}>
         <AppWorkspace.Primary
@@ -1913,6 +1953,7 @@ export function ManagedSession({
             onOpenDocuments={onOpenDocuments}
             onOpenDocumentation={openDocumentation}
             workStack={workStack}
+            {...(workflowContext ? { workflow: workflowContext } : {})}
           />
         </AppWorkspace.Secondary>
       </AppWorkspace>

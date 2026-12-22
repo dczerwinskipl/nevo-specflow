@@ -126,8 +126,8 @@ and contribute through narrow ports. Project mode never falls back to demo fixtu
   a person's attempt is not listed.
 - `recentResults` (`{ items, hasMore }`, at most **10** items) lists the newest completed results
   of the Specification and every readable Task, composed by the Engine's record rule
-  (`recentResultsOf`) from the runs the same Engine reading already holds: no other store read, so
-  Last completed never disagrees with the rest of the section. An item is an attempt of a work
+  (`recentResultsOf`) from the runs the same Engine reading already holds: no other snapshot read,
+  so Last completed never disagrees with the rest of the section. An item is an attempt of a work
   step that ended with a transition whose confirmation is absent, `confirmed` or `rejected`;
   pending confirmations (a NOW row), wait-step attempts, `returned`, `abandoned` and
   `taken-over` attempts and owner returns are not items. Order: `at` (the decision time when a
@@ -136,13 +136,25 @@ and contribute through narrow ports. Project mode never falls back to demo fixtu
   subject, step, attempt and sequence, the transition (id, label, recorded `result`; no tone),
   its target (the step with its title or the end; for a rejection, the attempt's own step), the
   decided confirmation, the actor (agent as recorded, or the person's actor id), the agent
-  attempt's Session and `hasFeedback`. While the pinned definition is missing or changed, titles
-  are step ids, the transition has no label and the target comes from the run's next record.
-  A Session the caller may not view is dropped from its item; the item stays.
+  attempt's Session, the agent attempt's `commit` and `hasFeedback`. While the pinned definition is
+  missing or changed, titles are step ids, the transition has no label and the target comes from
+  the run's next record. A Session the caller may not view is dropped from its item; the item stays.
+- An agent item's `commit` (sha, and work in progress) is read from its attempt journal
+  (`readAttemptCommits`, the subject checked as commit provenance checks it) once the at most 10
+  items are chosen: at most **10** journal reads per workspace read, in parallel with the Turns,
+  and none for a person's item. A per-process LRU (500 entries, by Specification and attempt)
+  keeps committed results only: an attempt commit never changes once made, so it needs no
+  invalidation, and an attempt not committed yet is read again next time. A journal that cannot be
+  read leaves that item without `commit` (the client offers no View changes); it never degrades
+  the section. The Specifications list's row reads skip these reads. Measured on 200 Tasks
+  (`SPECFLOW_READ_BENCH`, `test/workflow-read-benchmark.test.ts` of the Engine): 10 uncached
+  settled journal reads take about 2 to 3 ms against a workspace reading of 250 to 400 ms on a
+  Windows host; owner decision D8 of #429 accepts this cost instead of carrying the sha in the run
+  record.
 - The workspace makes **one** Engine reading per request whatever the Task count; the Overview's
   10 s refresh therefore reads the Specification snapshot once for the workspace (plus once for
-  the Specification's workflow actions), and recent results add Runtime work but no snapshot
-  read. A Runtime test guards the one reading.
+  the Specification's workflow actions), and recent results add Runtime work and their journal
+  reads but no snapshot read. A Runtime test guards the one reading.
 - A busy lock or unreadable Task execution degrades only the Tasks section. Full Task reads,
   documents and revision/lease protocols live in their respective feature operations.
 

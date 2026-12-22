@@ -15,9 +15,17 @@ export {
   type TaskStepTitle,
 } from './taskStepTitles';
 export {
-  getTaskStatePresentation,
-  taskStatusSupporting,
   TASK_STATUS_IDS,
+  activeWorkLook,
+  changesRequestedMark,
+  getTaskStatePresentation,
+  readyToContinueMark,
+  resolveInProgressWorkState,
+  runningMark,
+  taskStatusSupporting,
+  taskToneText,
+  type InProgressWorkPresentation,
+  type TaskMark,
   type TaskStatePresentation,
   type TaskStatusId,
 } from './statusPresentation';

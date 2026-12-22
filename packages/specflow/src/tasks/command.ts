@@ -89,7 +89,6 @@ export function createTasksCommand(context: TasksCommandContext): Command {
       .option('--json', 'Print the result as JSON');
   const describing = (command: Command): Command =>
     command
-      .option('--summary <text>', 'A short summary')
       .option(
         '--context <kind:value>',
         'A required context entry (repeatable): task-doc|spec-doc|project-doc (<id>, or <id>#<section> for one section)|path|instructions; prefix artifact: for a process artifact that may not exist yet',
@@ -208,7 +207,6 @@ export function createTasksCommand(context: TasksCommandContext): Command {
             taskId: options.id,
             title: options.title,
             type: options.type,
-            ...(options.summary !== undefined ? { summary: options.summary } : {}),
             ...(options.dependsOn?.length ? { dependsOn: options.dependsOn } : {}),
             ...(entries !== undefined ? { context: [...entries] } : {}),
             ...(document !== undefined ? { document } : {}),
@@ -230,7 +228,6 @@ export function createTasksCommand(context: TasksCommandContext): Command {
           taskId: options.id,
           title: options.title,
           type: options.type,
-          ...(options.summary !== undefined ? { summary: options.summary } : {}),
           ...(options.dependsOn?.length ? { dependsOn: options.dependsOn } : {}),
           ...(entries !== undefined ? { context: entries } : {}),
           ...(document !== undefined ? { document } : {}),
@@ -245,9 +242,7 @@ export function createTasksCommand(context: TasksCommandContext): Command {
     common(
       tasks
         .command('edit')
-        .description(
-          'Change a Task title, summary, dependencies (before its first start) or context',
-        )
+        .description('Change a Task title, dependencies (before its first start) or context')
         .argument('<spec-id>', 'Specification UUID')
         .argument('<task-id>', 'Task id')
         .requiredOption(
@@ -255,7 +250,6 @@ export function createTasksCommand(context: TasksCommandContext): Command {
           'The revision "tasks list|inspect" showed; a stale one is refused',
         )
         .option('--title <title>', 'New title')
-        .option('--clear-summary', 'Remove the summary')
         .option(
           '--depends-on <task-id>',
           'The complete list of dependencies (repeatable)',
@@ -272,17 +266,12 @@ export function createTasksCommand(context: TasksCommandContext): Command {
       options: DescribeOptions & {
         expectedRevision: string;
         title?: string;
-        clearSummary?: boolean;
         dependencies?: boolean;
         defaultContext?: boolean;
       },
       command: Command,
     ) => {
       const contextGiven = (options.context?.length ?? 0) > 0 || options.contextFile !== undefined;
-      if (options.summary !== undefined && options.clearSummary) {
-        command.error('Give at most one of --summary and --clear-summary.');
-      }
-
       if (options.defaultContext && contextGiven) {
         command.error('Give at most one of --default-context and --context/--context-file.');
       }

@@ -31,7 +31,7 @@ function parseRetained(encoded: string): CreateSession | undefined {
   const valid =
     !!input &&
     typeof input === 'object' &&
-    ['read-only', 'workspace-write'].includes(input.mode) &&
+    ['read-only', 'workspace-write', 'unrestricted'].includes(input.mode) &&
     bounded(input.requestId, 36) &&
     /^[0-9a-f-]{36}$/i.test(input.requestId) &&
     bounded(input.providerId, 128) &&

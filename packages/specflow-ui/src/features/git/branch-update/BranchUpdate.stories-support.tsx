@@ -8,7 +8,14 @@ import type {
   BranchUpdateStatusView,
   ContinueReadiness,
 } from '@nevo/specflow-contracts/specs';
-import { Typography } from '@nevo/ui';
+import {
+  AppContent,
+  AppShell,
+  AppWorkspace,
+  AppWorkspaceProvider,
+  Typography,
+  WorkspaceHeader,
+} from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import { TestServicesRouterContext } from '../../../../test-support/app/TestServicesRouterContext';
 import { ApiError } from '../../../api';
@@ -24,6 +31,7 @@ import { RepositoryView } from '../views/RepositoryView';
 import type { BranchCommit, BranchUpdateAbortReport, BranchUpdateApi } from './api';
 import { BranchUpdatePanel } from './BranchUpdatePanel';
 import { CommitHistoryPanel } from './CommitHistoryPanel';
+import type { OpenBranchCommitChanges } from './CommitHistory';
 import { useMergeWorkingTree } from './queries';
 
 /*
@@ -44,6 +52,8 @@ const AT = '2026-12-16T10:00:00.000Z';
 const LIMIT_RESETS_AT = '2099-01-01T15:00:00.000Z';
 
 const sha = (seed: string) => seed.repeat(40).slice(0, 40);
+/** The merge base of the branch and the integration branch the previews name. */
+export const MERGE_BASE = sha('3c1a2b4');
 const fingerprint = (seed: string) => seed.repeat(64).slice(0, 64);
 
 const REPO: RepoContext = {
@@ -94,6 +104,7 @@ export function previewOf(overrides: Partial<BranchUpdatePreview> = {}): BranchU
       ahead: 12,
       behind: 5,
       upToDate: false,
+      mergeBase: MERGE_BASE,
       bothSides: { count: 3, paths: CONFLICTS.slice(0, 3).map((file) => file.path) },
     },
     startPoint: { status: 'unavailable', reason: 'not-created-checkout' },
@@ -268,10 +279,11 @@ const INCOMING: readonly BranchCommit[] = [
   commit(5, 'fix(identity): keep the return URL after a session refresh (#409)'),
 ];
 
-const statusOf = (preview: BranchUpdatePreview): BranchUpdateStatusView => ({
+export const statusOf = (preview: BranchUpdatePreview): BranchUpdateStatusView => ({
   kind: 'preview',
   preview,
   canUpdate: true,
+  canCompare: true,
 });
 const openOf = (
   operation: BranchUpdateOperation,
@@ -280,6 +292,7 @@ const openOf = (
 ): BranchUpdateStatusView => ({
   kind: 'operation',
   canUpdate: true,
+  canCompare: true,
   operation,
   ...(readiness ? { readiness } : {}),
   ...(observed ? { observed } : {}),
@@ -302,7 +315,13 @@ export const branchUpdateScenarios = {
   'up-to-date': () =>
     statusOf(
       previewOf({
-        relation: { ahead: 12, behind: 0, upToDate: true, bothSides: { count: 0, paths: [] } },
+        relation: {
+          ahead: 12,
+          behind: 0,
+          upToDate: true,
+          mergeBase: MERGE_BASE,
+          bothSides: { count: 0, paths: [] },
+        },
       }),
     ),
   behind: () => statusOf(previewOf()),
@@ -655,7 +674,13 @@ export function fakeBranchUpdateApi(
       ];
       status = statusOf(
         previewOf({
-          relation: { ahead: 13, behind: 0, upToDate: true, bothSides: { count: 0, paths: [] } },
+          relation: {
+            ahead: 13,
+            behind: 0,
+            upToDate: true,
+            mergeBase: MERGE_BASE,
+            bothSides: { count: 0, paths: [] },
+          },
         }),
       );
 
@@ -707,6 +732,7 @@ export function fakeBranchUpdateApi(
         total: all.length,
         commits: [...page],
         ...(next ? { nextCursor: next } : {}),
+        canViewChanges: input.range === 'branch',
       });
     },
   };
@@ -811,8 +837,11 @@ export function branchUpdateServices(
 export function RepositoryScreenFixture({
   historyOpen = false,
   longNames = false,
+  onOpenComparison = () => undefined,
 }: {
   readonly historyOpen?: boolean;
+  /** What View branch changes and View incoming changes open (the route: the Changes viewer). */
+  readonly onOpenComparison?: OpenBranchCommitChanges;
   /** Long repository, branch, pull request and Session names (the `long-names` scenario). */
   readonly longNames?: boolean;
 }) {
@@ -858,13 +887,14 @@ export function RepositoryScreenFixture({
             onOpenSession={() => undefined}
             onViewChanges={() => undefined}
             onOpenDocuments={() => undefined}
+            onOpenComparison={onOpenComparison}
           />
         }
         {...(workingTree ? { workingTree } : {})}
       />
       {historyOpen ? (
         <div className="max-w-content-standard border-t border-divider-section">
-          <CommitHistoryPanel specId={SPEC_ID} />
+          <CommitHistoryPanel specId={SPEC_ID} onViewChanges={() => undefined} />
         </div>
       ) : null}
     </div>
@@ -882,21 +912,27 @@ export function BranchUpdateFixture({
   readonly historyOpen?: boolean;
 }) {
   const [queryClient] = useState(() => createSpecFlowQueryClient());
-  const services = useMemo(
-    () =>
-      branchUpdateServices(
-        fakeBranchUpdateApi(
-          branchUpdateScenarios[scenario](),
-          scenario === 'long-names' ? { commits: LONG_COMMITS } : {},
-        ),
-        scenario === 'agent-limit'
-          ? limitStoppedSession(LIMIT_RESETS_AT)
-          : scenario === 'resolving'
-            ? 'pending'
-            : undefined,
+  const services = useMemo(() => {
+    const base = branchUpdateServices(
+      fakeBranchUpdateApi(
+        branchUpdateScenarios[scenario](),
+        scenario === 'long-names' ? { commits: LONG_COMMITS } : {},
       ),
-    [scenario],
-  );
+      scenario === 'agent-limit'
+        ? limitStoppedSession(LIMIT_RESETS_AT)
+        : scenario === 'resolving'
+          ? 'pending'
+          : undefined,
+    );
+
+    // The commit history's View changes is the project Runtime's (the demo has no checkout).
+    return historyOpen
+      ? {
+          ...base,
+          runtimeInfoApi: { getInfo: () => Promise.resolve({ dataMode: 'project' as const }) },
+        }
+      : base;
+  }, [scenario, historyOpen]);
 
   return (
     <QueryClientProvider client={queryClient}>
@@ -906,6 +942,59 @@ export function BranchUpdateFixture({
             historyOpen={historyOpen}
             longNames={scenario === 'long-names'}
           />
+        </StoryLocalization>
+      </TestServicesRouterContext>
+    </QueryClientProvider>
+  );
+}
+
+/**
+ * The Repository page in the app's workspace (#428 B4): the screen in Primary and, with
+ * `historyOpen`, the commit history in Secondary beside it, as the route's header control opens
+ * it, so the page's columns follow the width Primary is left with.
+ */
+export function RepositoryPageFixture({
+  scenario = 'behind',
+  locale = 'en',
+  historyOpen = false,
+}: {
+  readonly scenario?: BranchUpdateScenario;
+  readonly locale?: 'en' | 'pl';
+  readonly historyOpen?: boolean;
+}) {
+  const [queryClient] = useState(() => createSpecFlowQueryClient());
+  const services = useMemo(
+    () => ({
+      ...branchUpdateServices(fakeBranchUpdateApi(branchUpdateScenarios[scenario]())),
+      runtimeInfoApi: { getInfo: () => Promise.resolve({ dataMode: 'project' as const }) },
+    }),
+    [scenario],
+  );
+
+  return (
+    <QueryClientProvider client={queryClient}>
+      <TestServicesRouterContext services={services}>
+        <StoryLocalization locale={locale}>
+          <div className="h-dvh">
+            <AppShell navigation={<div className="p-4">SpecFlow</div>}>
+              <AppWorkspaceProvider>
+                <AppWorkspace fit="available" split="dynamic">
+                  <AppWorkspace.Primary header={<WorkspaceHeader title="Single sign-on" />}>
+                    <AppContent className="h-full w-full">
+                      <RepositoryScreenFixture />
+                    </AppContent>
+                  </AppWorkspace.Primary>
+                  {historyOpen ? (
+                    <AppWorkspace.Secondary
+                      header={<WorkspaceHeader title={locale === 'pl' ? 'Historia' : 'History'} />}
+                    >
+                      <CommitHistoryPanel specId={SPEC_ID} onViewChanges={() => undefined} />
+                    </AppWorkspace.Secondary>
+                  ) : null}
+                </AppWorkspace>
+              </AppWorkspaceProvider>
+            </AppShell>
+          </div>
         </StoryLocalization>
       </TestServicesRouterContext>
     </QueryClientProvider>

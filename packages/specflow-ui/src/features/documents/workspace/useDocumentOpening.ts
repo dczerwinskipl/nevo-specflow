@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSecondaryNavigation, useWorkspaceCapabilities } from '@nevo/ui';
 import { regionHeading } from '../outline/regionHeading';
 import { useDocumentTabs } from '../tabs/DocumentTabsProvider';
@@ -10,7 +10,7 @@ export interface DocumentOpening {
    * active tab receives focus once shown.
    */
   select: (id: string) => void;
-  /** Closes every tab after asking ONCE about the unsaved documents (the region's close). */
+  /** Closes every tab, asking per dirty tab via the tabs provider. */
   closeAll: () => void;
 }
 
@@ -25,12 +25,8 @@ const focusAttempts = 20;
 export function useDocumentOpening(options: {
   specId: string;
   documentId?: string;
-  /** Asks to leave unsaved edits; resolves false when the user keeps editing. */
-  requestRef: RefObject<(() => Promise<boolean>) | null>;
-  /** Carries out the discard the answer allowed, once the tabs have really closed. */
-  commitRef?: RefObject<(() => void) | null>;
 }): DocumentOpening {
-  const { specId, documentId, requestRef, commitRef } = options;
+  const { specId, documentId } = options;
   const tabs = useDocumentTabs();
   const navigation = useSecondaryNavigation();
   const { supportsSplit } = useWorkspaceCapabilities();
@@ -148,15 +144,7 @@ export function useDocumentOpening(options: {
   };
 
   const closeAll = () => {
-    void (async () => {
-      if (requestRef.current && !(await requestRef.current())) {
-        return;
-      }
-
-      if (await tabs.closeAll()) {
-        commitRef?.current?.();
-      }
-    })();
+    void tabs.closeAll();
   };
 
   return { select, closeAll };

@@ -4,7 +4,12 @@ import type { AgentStepOrigin } from '@nevo/specflow-contracts/sessions';
 import cookie from '@fastify/cookie';
 import { RuntimeInfoResponseSchema } from '@nevo/specflow-contracts/runtime';
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
-import { openAgentAttempts, openWorkflow, withCheckoutQuiescence } from '@nevo/specflow-engine';
+import {
+  engineAttemptCommits,
+  openAgentAttempts,
+  openWorkflow,
+  withCheckoutQuiescence,
+} from '@nevo/specflow-engine';
 import Fastify, {
   type FastifyInstance,
   type FastifyServerOptions,
@@ -365,10 +370,12 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
         ...specContributions,
         ...(taskEngine && !specContributions?.tasks
           ? {
-              // The Tasks' active works read each open agent attempt's Turn from agent execution.
+              // The Tasks' active works read each open agent attempt's Turn from agent execution;
+              // the recent results read their attempt commits from the attempt journals.
               tasks: createEngineWorkspaceTasks(
                 taskEngine,
                 agentExecution?.agentStepExecution.turnActivity,
+                engine ? engineAttemptCommits(engine) : undefined,
               ),
             }
           : {}),

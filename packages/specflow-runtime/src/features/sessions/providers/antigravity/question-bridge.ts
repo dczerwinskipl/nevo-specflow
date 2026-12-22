@@ -143,7 +143,8 @@ export async function createAntigravityQuestionBridge(
         current.workspace !== context.workspace ||
         current.writable !== context.writable ||
         current.discoveryEnabled !== context.discoveryEnabled ||
-        current.commandsAllowed !== context.commandsAllowed
+        current.commandsAllowed !== context.commandsAllowed ||
+        current.unrestricted !== context.unrestricted
       ) {
         throw expired();
       }

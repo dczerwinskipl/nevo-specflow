@@ -13,6 +13,7 @@ import { terminalSummary } from '../../overview/progress';
 import { NowTaskProgress, TaskProgress, taskWorkStatesOf } from '../progress/TaskProgress';
 import { taskStepTitlesOf } from '../../read-model';
 import { WorkflowNow } from '../WorkflowNow';
+import { recentResultChanges, type OpenCommitChanges } from '../changes/commitChanges';
 import type { FeedbackRef } from '../feedback/feedbackRef';
 import { documentGateFix, draftsGateFix, notesGateFix } from '../presentation';
 import type { AttentionEntry } from '../now/AttentionWorkRow';
@@ -71,6 +72,8 @@ export interface SpecificationNowProps {
   readonly onOpenNotes?: (noteId?: string) => void;
   /** A note's address, so an unmet `notes` gate links each note it names. */
   readonly noteHref?: (noteId: string) => string;
+  /** Opens an attempt commit's Changes viewer (the last hand-off's and a result's View changes). */
+  readonly onViewChanges?: OpenCommitChanges;
 }
 
 /**
@@ -155,6 +158,7 @@ function SpecificationNowBlock({
   onOpenFeedback,
   onOpenNotes,
   noteHref,
+  onViewChanges,
   documentName,
   projection,
 }: SpecificationNowProps & { readonly projection: WorkflowActionProjection }) {
@@ -317,6 +321,9 @@ function SpecificationNowBlock({
         taskHref={fullTaskHref}
         onOpenTask={onOpenTask}
         onOpenFeedback={openFeedback}
+        // The Specification's and its Tasks' results: their commit comes with the workspace.
+        changesOf={(item) => recentResultChanges(specId, item)}
+        {...(onViewChanges ? { onViewChanges } : {})}
       />
     ) : undefined;
 
@@ -329,6 +336,7 @@ function SpecificationNowBlock({
         tasks: () => workflow.openTasks(),
         attempt: onOpenHistory,
         feedback: (ref) => onOpenFeedback(ref),
+        ...(onViewChanges ? { changes: onViewChanges } : {}),
       }}
       primaryAction={
         terminal && projection.specification?.exit ? (

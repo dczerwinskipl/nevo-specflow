@@ -158,8 +158,9 @@ timeout, in a job limited to 10 minutes. Expected duration is 5 to 7 minutes inc
 build; the tests themselves take about 1 to 2 minutes when green.
 
 - It runs on pull requests only when files that affect Create, its journal or Git/worktree handling
-  change (engine `specs`, `git`, `version-control`, `project`, Runtime `features/specs`,
-  `features/operations`, `server`, contracts `specs`/`operations`, the semantic index file store
+  change (engine `specs`, `git`, `version-control`, `project`, the commit changes read of
+  `workflow/checkout-git`, Runtime `features/specs`, `features/operations`, `server`, contracts
+  `specs`/`operations`, the semantic index file store
   and writer lock in `ai-semantic-search`, the smoke tests and tooling, the workflow). UI-only and
   unrelated changes do not start a Windows runner.
 - It does not run on push or nightly (the full suite does) and is not a required check. It can be

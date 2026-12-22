@@ -12,7 +12,6 @@ import {
   DescriptionList,
   Field,
   InlineNote,
-  TextArea,
   TextInput,
 } from '@nevo/ui';
 import { RefusalAlert } from './RefusalAlert';
@@ -23,7 +22,6 @@ import { useTaskCommands } from './useTaskAuthoring';
 export interface TaskDetailsVersion {
   readonly revision: string;
   readonly title: string;
-  readonly summary: string;
 }
 
 export interface EditTaskDetailsDialogProps {
@@ -69,7 +67,6 @@ function EditForm({
   // The version the edits are based on: the save names its revision.
   const [base, setBase] = useState(current);
   const [title, setTitle] = useState(current.title);
-  const [summary, setSummary] = useState(current.summary);
   const [copied, setCopied] = useState(false);
   const conflict = edit.isError && isRevisionConflict(edit.error);
   const titleInvalid = title.trim() === '';
@@ -84,16 +81,13 @@ function EditForm({
       {
         expectedRevision: base.revision,
         title: title.trim(),
-        summary: summary.trim() ? summary.trim() : null,
       },
       { onSuccess: () => onOpenChange(false) },
     );
   };
 
   const copyMine = () => {
-    void navigator.clipboard
-      ?.writeText(summary.trim() ? `${title}\n\n${summary}` : title)
-      .then(() => setCopied(true));
+    void navigator.clipboard?.writeText(title).then(() => setCopied(true));
   };
 
   const loadLatest = async () => {
@@ -101,7 +95,6 @@ function EditForm({
     if (latest) {
       setBase(latest);
       setTitle(latest.title);
-      setSummary(latest.summary);
       setCopied(false);
       edit.reset();
     }
@@ -142,15 +135,6 @@ function EditForm({
             {titleInvalid ? (
               <Field.Error>{t('taskAuthoring.newTask.titleRequired')}</Field.Error>
             ) : null}
-          </Field>
-          <Field>
-            <Field.Label>{t('taskAuthoring.newTask.summaryLabel')}</Field.Label>
-            <TextArea
-              rows={3}
-              value={summary}
-              onChange={(event) => setSummary(event.target.value)}
-            />
-            <Field.Description>{t('taskAuthoring.newTask.summaryDescription')}</Field.Description>
           </Field>
           <div className="grid gap-1">
             <DescriptionList layout="inline">

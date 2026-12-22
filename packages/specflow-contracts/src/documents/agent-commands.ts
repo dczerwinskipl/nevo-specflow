@@ -210,7 +210,7 @@ export const AGENT_COMMANDS: Readonly<Record<string, AgentCommandEntry>> = {
     placement: 'brokered',
     operation: 'tasks.create',
     form: (c) =>
-      `tasks create ${c.specId} --id <task-id> --title <title> --type <task-type> [--summary <text>] [--depends-on <task-id>] [--context <kind:value>] [--context-file <file>] [--content-file <file> | --stdin]`,
+      `tasks create ${c.specId} --id <task-id> --title <title> --type <task-type> [--depends-on <task-id>] [--context <kind:value>] [--context-file <file>] [--content-file <file> | --stdin]`,
     purpose:
       'Draft a Task of this step (it stays a draft; list it in your finish to keep it, the owner approves it).',
   },
@@ -218,7 +218,7 @@ export const AGENT_COMMANDS: Readonly<Record<string, AgentCommandEntry>> = {
     placement: 'brokered',
     operation: 'tasks.edit',
     form: (c) =>
-      `tasks edit ${c.specId} <task-id> --expected-revision <revision> [--title <title>] [--summary <text>] [--depends-on <task-id>] [--context <kind:value>] [--context-file <file>]`,
+      `tasks edit ${c.specId} <task-id> --expected-revision <revision> [--title <title>] [--depends-on <task-id>] [--context <kind:value>] [--context-file <file>]`,
     purpose:
       'Change a draft Task this step drafted (in any attempt); the revision comes from "tasks inspect".',
   },

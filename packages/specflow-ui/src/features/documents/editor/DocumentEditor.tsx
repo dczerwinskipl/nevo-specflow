@@ -482,6 +482,8 @@ function PreviewScroller({
       direction="both"
       className="min-h-0 min-w-0 flex-1"
       contentClassName={documentPanelPaddingClassName}
+      // The reading anchor shared with the source restores this position, not the workspace.
+      scrollMemoryId={false}
       // The focusable scroll viewport is the preview region the editor provider refocuses.
       viewportRef={viewportRef}
     >

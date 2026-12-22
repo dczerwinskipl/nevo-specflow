@@ -1,4 +1,5 @@
 import { EditorView } from '@codemirror/view';
+import { SCROLL_MEMORY_ATTRIBUTE, SCROLL_MEMORY_OPT_OUT } from '@nevo/ui';
 import {
   clamp01,
   clampAnchor,
@@ -48,6 +49,8 @@ export function attachSourceScroll(
 ) {
   const workspaceScroller = editor.dom.closest<HTMLElement>('.mobile-workspace-scroll');
   const scroller = workspaceScroller ?? editor.scrollDOM;
+  // This restores the editor's own position: the workspace scroll memory must not restore it too.
+  editor.scrollDOM.setAttribute(SCROLL_MEMORY_ATTRIBUTE, SCROLL_MEMORY_OPT_OUT);
   const contentOffset = () => {
     if (!workspaceScroller) {
       return editor.documentPadding.top;

@@ -1,6 +1,14 @@
+import { createAuthorization } from '@nevo/authorization';
+import { DocsCapabilities } from '@nevo/specflow-contracts/docs';
+import { RepositoryCapabilities } from '@nevo/specflow-contracts/documents';
+import { SessionCapabilities } from '@nevo/specflow-contracts/sessions';
+import { SettingsCapabilities } from '@nevo/specflow-contracts/settings';
+import { ProjectGitCapabilities, SpecCapabilities } from '@nevo/specflow-contracts/specs';
+import { WorkspaceCapabilities } from '@nevo/specflow-contracts/workspaces';
 import {
   BranchUpdateError,
   continueBranchUpdate,
+  readBranchCommits,
   readBranchUpdateOccupants,
   readBranchUpdateStatus,
   type SpecFlowEngine,
@@ -9,10 +17,14 @@ import Fastify from 'fastify';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { RUNTIME_FASTIFY_OPTIONS } from '../../../server/app';
+import { specFlowRoleCapabilities } from '../../../server/roles';
 import { registerRuntimeErrorHandler } from '../../../server/error-handler';
 import { registerSharedContracts } from '../../../server/shared-contracts';
 import { AuthorizationForbiddenError } from '../../auth/authorization/errors';
-import type { RequestAuthorization } from '../../auth/authorization/request-authorization';
+import {
+  createRequestAuthorization,
+  type RequestAuthorization,
+} from '../../auth/authorization/request-authorization';
 import type { SessionCoordinator } from '../../sessions';
 import { specsBranchUpdateEndpoint } from './endpoint';
 import type { BranchUpdateResolver } from './resolver';
@@ -21,6 +33,7 @@ import type { BranchUpdateResolver } from './resolver';
 vi.mock('@nevo/specflow-engine', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@nevo/specflow-engine')>()),
   continueBranchUpdate: vi.fn(),
+  readBranchCommits: vi.fn(),
   readBranchUpdateOccupants: vi.fn(),
   readBranchUpdateStatus: vi.fn(),
   resumeBranchUpdates: vi.fn(() => Promise.resolve([])),
@@ -172,9 +185,10 @@ describe('branch update routes', () => {
     });
     try {
       const read = await app.inject({ method: 'GET', url: `/api/specs/${SPEC}/branch-update` });
-      expect(read.json()).toMatchObject({ canUpdate: false });
+      expect(read.json()).toMatchObject({ canUpdate: false, canCompare: false });
       expect(asked).toMatchObject([
         { capability: 'spec.update-branch', scope: { projectId: PROJECT, specId: SPEC } },
+        { capability: 'repository.view', scope: { projectId: PROJECT } },
       ]);
     } finally {
       await app.close();
@@ -297,5 +311,123 @@ describe('branch update routes', () => {
     } finally {
       await app.close();
     }
+  });
+});
+
+describe('the commit list tells a reader whether they may open each commit (#428)', () => {
+  const page = (range: 'branch' | 'incoming') => ({
+    range,
+    integration: { branch: 'main', commit: 'b'.repeat(40) },
+    head: 'a'.repeat(40),
+    total: 0,
+    commits: [],
+  });
+
+  /** The real authorization with the built-in roles: one developer or viewer at the given scope. */
+  async function listFor(
+    role: 'viewer' | 'developer',
+    scope: Readonly<Record<string, string>>,
+    range: 'branch' | 'incoming' = 'branch',
+  ) {
+    const subject = { kind: 'user' as const, id: role };
+    const authorization = createAuthorization({
+      resources: [
+        SpecCapabilities,
+        SessionCapabilities,
+        DocsCapabilities,
+        WorkspaceCapabilities,
+        SettingsCapabilities,
+        ProjectGitCapabilities,
+        RepositoryCapabilities,
+      ],
+      roles: specFlowRoleCapabilities(),
+      assignments: [{ subject, role, scope }],
+    });
+    vi.mocked(readBranchCommits).mockResolvedValue(page(range));
+    const app = Fastify({ ajv: RUNTIME_FASTIFY_OPTIONS.ajv });
+    registerSharedContracts(app);
+    registerRuntimeErrorHandler(app);
+    app.decorateRequest('authz', {
+      getter: () => createRequestAuthorization({ mode: 'subject', subject }, authorization),
+    });
+    void app.register(specsBranchUpdateEndpoint, { engine, resolver: resolverMock().resolver });
+    try {
+      const list = await app.inject({
+        method: 'GET',
+        url: `/api/specs/${SPEC}/branch/commits?range=${range}`,
+      });
+      expect(list.statusCode, list.body).toBe(200);
+
+      return list.json<{ readonly canViewChanges: boolean }>().canViewChanges;
+    } finally {
+      await app.close();
+    }
+  }
+
+  it('is false for a viewer, true for a developer at the project, false for a developer at the Specification', async () => {
+    expect(await listFor('viewer', { projectId: PROJECT })).toBe(false);
+    expect(await listFor('developer', { projectId: PROJECT })).toBe(true);
+    expect(await listFor('developer', { projectId: PROJECT, specId: SPEC })).toBe(false);
+    expect(await listFor('developer', { specId: SPEC })).toBe(false);
+  });
+
+  it('is false for the incoming commits, which are not on the branch', async () => {
+    expect(await listFor('developer', { projectId: PROJECT }, 'incoming')).toBe(false);
+  });
+});
+
+describe('the status tells a reader whether they may compare the branch (#428 B4)', () => {
+  /** The real authorization with the built-in roles: one developer or viewer at the given scope. */
+  async function canCompareFor(
+    role: 'viewer' | 'developer',
+    scope: Readonly<Record<string, string>>,
+  ) {
+    const subject = { kind: 'user' as const, id: role };
+    const authorization = createAuthorization({
+      resources: [
+        SpecCapabilities,
+        SessionCapabilities,
+        DocsCapabilities,
+        WorkspaceCapabilities,
+        SettingsCapabilities,
+        ProjectGitCapabilities,
+        RepositoryCapabilities,
+      ],
+      roles: specFlowRoleCapabilities(),
+      assignments: [{ subject, role, scope }],
+    });
+    vi.mocked(readBranchUpdateStatus).mockResolvedValue({
+      kind: 'preview',
+      preview: {
+        specId: SPEC,
+        workspaceId: 'workspace-1',
+        checkout: 'linked',
+        blockers: [],
+        consequences: [],
+        fingerprint: 'f'.repeat(64),
+      },
+    } as unknown as Awaited<ReturnType<typeof readBranchUpdateStatus>>);
+    const app = Fastify({ ajv: RUNTIME_FASTIFY_OPTIONS.ajv });
+    registerSharedContracts(app);
+    registerRuntimeErrorHandler(app);
+    app.decorateRequest('authz', {
+      getter: () => createRequestAuthorization({ mode: 'subject', subject }, authorization),
+    });
+    void app.register(specsBranchUpdateEndpoint, { engine, resolver: resolverMock().resolver });
+    try {
+      const read = await app.inject({ method: 'GET', url: `/api/specs/${SPEC}/branch-update` });
+      expect(read.statusCode, read.body).toBe(200);
+
+      return read.json<{ readonly canCompare: boolean }>().canCompare;
+    } finally {
+      await app.close();
+    }
+  }
+
+  it('is true only for repository.view at the project', async () => {
+    expect(await canCompareFor('viewer', { projectId: PROJECT })).toBe(false);
+    expect(await canCompareFor('developer', { projectId: PROJECT })).toBe(true);
+    expect(await canCompareFor('developer', { projectId: PROJECT, specId: SPEC })).toBe(false);
+    expect(await canCompareFor('developer', { specId: SPEC })).toBe(false);
   });
 });

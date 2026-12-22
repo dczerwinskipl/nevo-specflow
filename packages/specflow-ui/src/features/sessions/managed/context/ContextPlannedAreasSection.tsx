@@ -5,10 +5,10 @@ import { ContextSection } from './ContextSectionFrame';
 import { placeholderRootTabs, type PlaceholderRootTab } from './SessionContextPlaceholderTabs';
 
 /**
- * "Planned areas": one flat list of the subjects that have no real screen yet (Files / Changes,
- * Handovers, Artifacts, Instructions, Environment). They preview what Context will cover; each row
+ * "Planned areas": one flat list of the subjects that have no real screen yet (Handovers,
+ * Artifacts, Instructions, Environment). They preview what Context will cover; each row
  * still opens its own placeholder tab so the navigation mechanics (row -> tab -> tab strip ->
- * close/reopen) are real. Work history, Tasks and Documents are not here: they are real and live
+ * close/reopen) are real. Work history, Tasks, Documents and Changes are not here: they are real and live
  * in their own sections.
  */
 export function ContextPlannedAreasSection({

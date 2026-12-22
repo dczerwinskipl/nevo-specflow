@@ -214,18 +214,18 @@ describe('Related Tasks rows', () => {
 });
 
 describe('navigation skeleton (other root tabs)', () => {
-  it('opens a real Secondary tab with a clearly-labelled placeholder screen for each of the five remaining placeholder subjects', async () => {
+  it('opens a real Secondary tab with a clearly-labelled placeholder screen for each of the four remaining placeholder subjects', async () => {
     const value: SessionContextViewModel = { scope: { kind: 'standalone' } };
     await renderContextWithRelatedTasks(value);
 
-    clickButtonByText('Files / Changes');
+    clickButtonByText('Handovers');
     await act(async () => {
       await Promise.resolve();
     });
 
     const openTabs = screen.getByLabelText('open-tabs');
     expect(openTabs.querySelectorAll('li')).toHaveLength(1);
-    expect(within(openTabs).getByText('Files / Changes')).toBeTruthy();
+    expect(within(openTabs).getByText('Handovers')).toBeTruthy();
     // A real, navigable tab — not faked content: an honestly-labelled "not implemented yet"
     // placeholder, same shared screen every one of the six subjects uses today.
     expect(screen.getByText('This area is a preview — its content will come later.')).toBeTruthy();
@@ -448,19 +448,16 @@ describe('data states', () => {
     expect(container.querySelector('.text-status-attention')).toBeTruthy();
   });
 
-  it('groups the five placeholder rows in one flat "Planned areas" section and says they are a preview', () => {
+  it('groups the four placeholder rows in one flat "Planned areas" section and says they are a preview', () => {
     renderContext({ scope: { kind: 'standalone' } });
 
     const section = screen.getByText('Planned areas').closest('section')!;
-    for (const label of [
-      'Files / Changes',
-      'Handovers',
-      'Artifacts',
-      'Instructions',
-      'Environment',
-    ]) {
+    for (const label of ['Handovers', 'Artifacts', 'Instructions', 'Environment']) {
       expect(within(section).getByText(label)).toBeTruthy();
     }
+
+    // Files / Changes is no planned area any more: a workflow contributes the real Changes (#418).
+    expect(within(section).queryByText('Files / Changes')).toBeNull();
 
     // No sub-group headings any more.
     expect(screen.queryByText('Results & resources')).toBeNull();
@@ -710,7 +707,7 @@ describe('Specification entry', () => {
     expect(screen.getByText('Deterministic admission').className).toContain('text-title-sm');
     expect(screen.getByText('Admission guard').className).toContain('text-title-sm');
     // Navigation subjects are not bold just because they are clickable.
-    expect(screen.getByText('Files / Changes').className).toContain('text-body-md');
+    expect(screen.getByText('Handovers').className).toContain('text-body-md');
     // Technical identifiers stay muted on the secondary line.
     expect(screen.getByText('SPEC-A').closest('.text-content-muted')).toBeTruthy();
   });

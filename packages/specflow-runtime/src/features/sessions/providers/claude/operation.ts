@@ -1,4 +1,5 @@
 import { randomUUID, createHash } from 'node:crypto';
+import { isWritingSessionMode } from '@nevo/specflow-contracts/sessions';
 import { judgeAgentCliCommand } from '@nevo/specflow-contracts/documents';
 import type { RespondInteraction } from '@nevo/specflow-contracts/sessions';
 import type { DriverFact } from '../../persistence/protocol';
@@ -403,7 +404,7 @@ export function createClaudeOperation(
           seen.set(requestId, hash);
           const request = prepareClaudeRequest(
             frame,
-            invocation.selection.mode === 'workspace-write',
+            isWritingSessionMode(invocation.selection.mode),
           );
           if (request.kind === 'denied') {
             await send(request.response);

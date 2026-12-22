@@ -130,8 +130,12 @@ sequenceDiagram
    never finishes the earlier choice under a new one. A fresh Session is created with the id the actor
    already names (origin `workflow`, title "Agent step execution"); a continued Session that moves
    into a Task's step is associated with that Task (`associate-tasks`). The Turn starts in
-   `workspace-write` mode with the brief, the owner's messages and optional note (instructions,
-   quoted and in order, never fenced as untrusted) and the allowlist.
+   Session's currently selected mode with the brief, the owner's messages and optional note
+   (instructions, quoted and in order, never fenced as untrusted) and the allowlist. A queued owner
+   message records its selected mode in the Engine journal; a later Session mode change does not
+   alter the Turn that eventually carries it. Messages queued in different modes are carried by
+   separate continuation Turns. The bound Turn request digest and message journal make this choice
+   stable across retries and Runtime recovery.
 4. **Claim and capability.** The claim intent carries `attempt {attemptId}`. Inside the admission
    section the Turn must still be the attempt's last Turn, and the attempt neither ended, returned
    nor taken over (`assertAgentTurnAdmissible`). The capability is minted with the scope the Engine
@@ -560,9 +564,12 @@ optional Task, step, attempt, handoff as data, `continuation: true` when the Tur
 of the same attempt rather than its start, `ownerNote`, the owner's note sent with it, and
 `omittedSections`, the sections an incremental brief left out); the entry's text is the brief as
 sent (its content reference reads all of it). A fresh Session is titled "<step title> · attempt <n>" (and the Task
-title), created in `auto` when the provider runs the model in auto, else `acceptEdits`; a continued
-Session keeps its own mode (the option's `workMode`, by the catalogue's title, which Run with agent
-and Continue show). While the Turn waits on a pending question or permission of its Session,
+title), created in the provider's recommended mode for the active environment, unless the project
+configured a provider default. The Session records its initial mode and its current selection
+separately. A user may change the current selection in an existing Session, including one with an
+open attempt; it applies to later Turns until changed again. A running Turn keeps its recorded mode.
+A continued Session uses the current selection (the option's `workMode` is the mode's catalogue
+title, shown by Run with agent and Continue). While the Turn waits on a pending question or permission of its Session,
 `agentAttempt.turn.waitingForOwner` names it (`kind`, `interactionId`). A configured model the
 provider does not list is reported as `modelRequired` with an empty model, as is a fresh Session
 whose provider the archetype lists without a model (the Engine's option already says so). An

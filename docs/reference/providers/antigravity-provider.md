@@ -61,11 +61,18 @@ profile that sends no user event.
 | -------------- | -------------- | ----------------- |
 | `accept-edits` | `accept-edits` | `workspace-write` |
 | `plan`         | `plan`         | `workspace-write` |
+| `unrestricted` | `accept-edits` | `unrestricted`    |
 
 Agent (`accept-edits`) is the default. Native Plan is an instruction, not a filesystem read-only
 boundary, so it also requires `workspace-write` and Engine admission. Effort overrides are
 unavailable until a native catalogue contract establishes supported values; no effort is inferred
 from model names.
+
+`unrestricted` is opt-in and launches with `--dangerously-skip-permissions` and
+`allowNonWorkspaceAccess: true`. It allows host file tools and commands without owner permission
+prompts. The Runtime hook still binds each operation to the active conversation and workspace,
+requires tools declared at initialization, validates command arguments and protects active
+`.agents` execution configuration files.
 
 ## Authentication and private configuration
 
@@ -215,29 +222,35 @@ each read.
 
 ## Permissions
 
-Native permission profile `proceed-in-sandbox` for both modes; every native tool passes through
+Native permission profile `proceed-in-sandbox` for restricted modes; `unrestricted` uses
+`always-proceed` with `--dangerously-skip-permissions`. Every native tool still passes through
 `PreToolUse`. The native call ledger binds `stepIdx` and a digest of tool name and arguments; an
 exact retry is denied, never granted from a previous answer. Limits: 1024 admitted hook calls and 32
 outstanding file operations per Turn.
 
-- **Automatic file tools.** Runtime opens each path component without following reparse points and
-  holds directory/target handles without delete sharing until the matching `PostToolUse` or proven
-  tree termination. Existing hardlinked targets, outside-root and customization-control paths are
-  denied. New targets are reserved atomically and only that reservation receives native
+- **Automatic file tools.** Restricted mode confines Runtime file operations to the workspace,
+  opens each path component without following reparse points and holds directory/target handles
+  without delete sharing until the matching `PostToolUse` or proven tree termination. Unrestricted
+  mode permits host paths but still protects the active `.agents` execution configuration. New
+  in-workspace targets are reserved atomically and only that reservation receives native
   `Overwrite=true` (`write_to_file` and `write_file`). Modern CLI file-tool aliases (`read_file`,
-  `write_file`, `edit_file`) are admitted under the same workspace and schema guards when their
-  legacy counterparts (`view_file`, `write_to_file`, `replace_file_content`) are declared by `init`.
-  An interrupted reservation can leave an empty file or parent directories; it is
-  an admitted partial effect, not rolled back.
-- **Native recursive listing/search** (`list_dir`, `find_by_name`, `grep_search`) is denied; use the
-  workspace discovery tools below.
-- **Commands** require an exact canonical once-only host approval showing the command, the
-  workspace-relative CWD and the outside-workspace warning, with physical CWD validation. The hook
-  then returns `auto_approve` for that call only. No confinement is promised for approved commands;
-  bypass, daemon, background/reused-terminal and unknown argument variants are rejected;
-  `WaitMsBeforeAsync` ≤30 s. An approved command can change repository configuration; later
-  invocations re-check private configuration, but whole-Turn repository immutability is not
+  `write_file`, `edit_file`) are admitted under the same schema guards when their legacy
+  counterparts (`view_file`, `write_to_file`, `replace_file_content`) are declared by `init`. An
+  interrupted reservation can leave an empty file or parent directories; it is an admitted partial
+  effect, not rolled back.
+- **Native recursive listing/search** (`list_dir`, `find_by_name`, `grep_search`) is denied in
+  restricted mode; unrestricted mode permits it. Use the workspace discovery tools below when
+  operating in a restricted mode.
+- **Commands** in restricted mode require an exact canonical once-only host approval showing the
+  command, the workspace-relative CWD and the outside-workspace warning, with physical CWD
+  validation. The hook then returns `auto_approve` for that call only. No confinement is promised
+  for approved commands; bypass, daemon, background/reused-terminal and unknown argument variants
+  are rejected; `WaitMsBeforeAsync` ≤30 s. An approved command can change repository configuration;
+  later invocations re-check private configuration, but whole-Turn repository immutability is not
   claimed.
+- In unrestricted mode, commands run without owner approval and may access the host with the
+  Runtime account's permissions. The hook still requires a declared tool, validates command shape
+  and absolute CWD, and rejects daemon, background/reused-terminal and unknown argument variants.
 - Unknown native tools, arbitrary MCP, resources, browser, scheduling and messaging are denied.
   Additional tools in a compatible CLI minor do not disable the installation.
 

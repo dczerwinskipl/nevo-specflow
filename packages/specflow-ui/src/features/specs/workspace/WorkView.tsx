@@ -15,7 +15,11 @@ import {
 } from './SpecificationAttentionOutlet';
 import type { SpecificationWorkspaceData } from '../read-model/model';
 import { useWorkspaceRuntime } from './WorkspaceContext';
-import { SpecificationSummarySection, PreparationSection } from './sections';
+import {
+  SpecificationSummarySection,
+  SpecificationDescription,
+  PreparationSection,
+} from './sections';
 import {
   MAIN_SECONDARY_HYSTERESIS,
   MAIN_SECONDARY_MIN_WIDTH,
@@ -112,18 +116,36 @@ export function WorkView({ specId, data, stale = false }: WorkViewProps) {
     />
   );
 
+  const overviewInitialOnly =
+    data.documents.find((document) => document.id === data.overviewDocumentId)?.contentState ===
+    'baseline';
   const summary = (
     <div key="summary" className={cn('pb-3', twoColumns && 'col-span-2')}>
       <SpecificationSummarySection
         title={data.title}
         {...(data.key ? { specificationKey: data.key } : {})}
         specId={id}
-        intro={data.intro}
-        overviewDocumentId={data.overviewDocumentId}
-        overviewInitialOnly={
-          data.documents.find((document) => document.id === data.overviewDocumentId)
-            ?.contentState === 'baseline'
-        }
+        omitDescription
+      />
+    </div>
+  );
+  const description = (
+    <div
+      key="description"
+      data-overview-description=""
+      className={cn(
+        'min-w-0 pt-3 pb-2 empty:hidden [&>*:first-child]:mt-0',
+        twoColumns && mainColumnItem,
+      )}
+    >
+      <SpecificationDescription
+        title={data.title}
+        {...(data.intro !== undefined ? { intro: data.intro } : {})}
+        {...(data.overviewDocumentId !== undefined
+          ? { overviewDocumentId: data.overviewDocumentId }
+          : {})}
+        specId={id}
+        overviewInitialOnly={overviewInitialOnly}
       />
     </div>
   );
@@ -166,6 +188,7 @@ export function WorkView({ specId, data, stale = false }: WorkViewProps) {
         onOpenHistory={runtime.openHistory}
         onOpenWorkflow={runtime.openWorkflow}
         onOpenFeedback={runtime.openFeedback}
+        onViewChanges={runtime.openCommitChanges}
         {...(runtime.openNotes ? { onOpenNotes: runtime.openNotes } : {})}
         {...(runtime.noteHref ? { noteHref: runtime.noteHref } : {})}
         fallback={preparationShown ? <PreparationSection startSession={data.startSession} /> : null}
@@ -205,7 +228,7 @@ export function WorkView({ specId, data, stale = false }: WorkViewProps) {
       key="secondary"
       ref={setSecondary}
       className={
-        twoColumns ? cn('col-start-2 row-span-4 row-start-2 min-w-0', opensColumn) : secondaryInline
+        twoColumns ? cn('col-start-2 row-span-5 row-start-2 min-w-0', opensColumn) : secondaryInline
       }
       data-overview-column="secondary"
     >
@@ -226,10 +249,13 @@ export function WorkView({ specId, data, stale = false }: WorkViewProps) {
         Tasks follow NOW directly. */}
       <div
         className={
-          twoColumns ? cn(mainSecondaryGrid, 'grid-rows-[auto_auto_auto_auto_1fr]') : singleColumn
+          twoColumns
+            ? cn(mainSecondaryGrid, 'grid-rows-[auto_auto_auto_auto_auto_1fr]')
+            : singleColumn
         }
       >
         {summary}
+        {description}
         {now}
         {attention}
         {main}

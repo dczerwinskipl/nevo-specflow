@@ -34,6 +34,19 @@ it('retains the exact writable native mode across an uncertain acknowledgement a
   expect(send).toHaveBeenCalledWith(first.pending());
 });
 
+it('retains an unrestricted create across an uncertain acknowledgement and remount', async () => {
+  const storage = storageFixture();
+  const first = createSessionRequest('alice', storage, 'spec');
+  const input = {
+    providerId: 'claude',
+    mode: 'unrestricted' as const,
+    providerModeId: 'bypassPermissions',
+  };
+
+  await expect(first.send(input, () => Promise.reject(new Error('Lost')))).rejects.toThrow('Lost');
+  expect(createSessionRequest('alice', storage, 'spec').pending()).toMatchObject(input);
+});
+
 it('reuses the exact create after a lost response and remount, then clears confirmed success', async () => {
   const storage = storageFixture();
   const first = createSessionRequest('alice', storage, 'spec');

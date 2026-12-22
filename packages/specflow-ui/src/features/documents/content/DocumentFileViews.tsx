@@ -4,26 +4,9 @@ import type { DocumentContent } from '@nevo/specflow-contracts/documents';
 import { documentRawUrl } from '../api';
 import { typeTitle } from '../catalogue/documentTypePolicy';
 import { useDocumentCatalogue } from '../catalogue/useDocumentCatalogue';
+import { formatFileSize } from '../../../shared/file-size/formatFileSize';
 
 const fileNameOf = (path: string) => path.split('/').at(-1) ?? path;
-
-/** A byte count for people: bytes, kB or MB in the reader's language. */
-export function formatFileSize(bytes: number, locale?: string): string {
-  // `Intl` spells the byte unit out ("27 byte"); the symbol reads the same in both languages.
-  if (bytes < 1000) {
-    return `${new Intl.NumberFormat(locale).format(bytes)} B`;
-  }
-
-  const [value, unit] =
-    bytes < 1000 * 1000 ? [bytes / 1000, 'kilobyte'] : [bytes / (1000 * 1000), 'megabyte'];
-
-  return new Intl.NumberFormat(locale, {
-    style: 'unit',
-    unit,
-    unitDisplay: 'short',
-    maximumFractionDigits: 1,
-  }).format(value);
-}
 
 /**
  * An image document: the bytes from the raw route as an `<img>` (never inline SVG markup), fitted
@@ -49,7 +32,12 @@ export function DocumentImageView({
   // A large image is fitted to the area; a small one keeps its size at the top left, on the same
   // reading edge as a file's information (no lone image in the middle of an empty panel).
   return actualSize ? (
-    <ScrollArea direction="both" className="min-h-0 flex-1" contentClassName="p-6">
+    <ScrollArea
+      direction="both"
+      className="min-h-0 flex-1"
+      contentClassName="p-6"
+      scrollMemoryId="file"
+    >
       {image}
     </ScrollArea>
   ) : (
@@ -79,7 +67,7 @@ export function DocumentFileView({
   onDownload: () => void;
 }) {
   return (
-    <ScrollArea className="min-h-0 flex-1">
+    <ScrollArea className="min-h-0 flex-1" scrollMemoryId="file">
       <div className="max-w-content-narrow p-6">
         <DocumentFileSummary document={document} onDownload={onDownload} />
       </div>

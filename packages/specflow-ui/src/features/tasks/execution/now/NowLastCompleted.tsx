@@ -9,11 +9,13 @@ import { useAgentTitles } from '../agent/modelTitles';
 import { useOpenSession } from '../agent/useOpenSession';
 import { isFailResult, personLabel, transitionLabel } from '../presentation';
 import { useViewer } from '../useViewer';
+import { ViewChangesAction, useChangesViewerOffered } from '../../../git';
+import type { CommitChangesTarget, OpenCommitChanges } from '../changes/commitChanges';
 import { NowFacts, NowRow, nowToneText } from './NowRows';
 
 /**
  * Last completed (B1): the newest completed result, its outcome and "subject · step · actor · time",
- * with Open session and View feedback only when they exist; "N earlier results" on the label line
+ * with View changes (a committed result), View feedback and Session only when they exist; "N earlier results" on the label line
  * expands the others in place. A rejection reads "Rejected by ‹person›" (SD1), never as done; a
  * `fail` result in the attention tone. Not rendered without a result. Results pending confirmation
  * never reach it (the record rule).
@@ -25,6 +27,8 @@ export function NowLastCompleted({
   taskHref,
   onOpenTask,
   onOpenFeedback,
+  changesOf,
+  onViewChanges,
 }: {
   readonly items: readonly RecentResult[];
   /** The Specification whose Sessions name the agents. */
@@ -35,6 +39,10 @@ export function NowLastCompleted({
   readonly onOpenTask?: (taskId: string) => void;
   /** View feedback of a result that has feedback. */
   readonly onOpenFeedback?: (item: RecentResult) => void;
+  /** The result's committed attempt (its full sha); none: no commit. */
+  readonly changesOf?: (item: RecentResult) => CommitChangesTarget | undefined;
+  /** Opens a result's changes ("View changes", the row's first link). */
+  readonly onViewChanges?: OpenCommitChanges;
 }) {
   const { t, i18n } = useTranslation();
   const now = useNow();
@@ -42,6 +50,8 @@ export function NowLastCompleted({
   const titles = useAgentTitles(specId);
   const openSession = useOpenSession();
   const [expanded, setExpanded] = useState(false);
+  // The demo has no checkout to read: it offers no View changes.
+  const changesOffered = useChangesViewerOffered();
   if (items.length === 0) {
     return null;
   }
@@ -65,10 +75,16 @@ export function NowLastCompleted({
         ? item.subject.taskTitle
         : t('workflowExecution.nowGrammar.specification');
     const taskId = item.subject.kind === 'task' ? item.subject.taskId : undefined;
-    // View result (its feedback) and the run's Session, each only when it exists.
+    // View changes (O1), View result (its feedback) and the run's Session, each only when it exists.
+    const target = changesOffered && onViewChanges ? changesOf?.(item) : undefined;
+    const changes =
+      target && onViewChanges ? (
+        <ViewChangesAction sha={target.source.sha} onOpen={() => onViewChanges(target)} />
+      ) : undefined;
     const links =
-      (item.sessionId && openSession) || (item.hasFeedback && onOpenFeedback) ? (
+      changes || (item.sessionId && openSession) || (item.hasFeedback && onOpenFeedback) ? (
         <span className="flex flex-wrap justify-end gap-x-5 text-body-sm">
+          {changes}
           {item.hasFeedback && onOpenFeedback ? (
             <TextAction chevron="navigate" onClick={() => onOpenFeedback(item)}>
               {t('workflowExecution.nowGrammar.viewResult')}

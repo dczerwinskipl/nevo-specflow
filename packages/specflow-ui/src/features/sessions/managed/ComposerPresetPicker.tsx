@@ -88,7 +88,9 @@ export function ComposerModePicker({
                   ? t('managedSession.intent.modelUnsupported')
                   : option.disabled
                     ? (option.reason ?? t('managedSession.intent.unavailable'))
-                    : undefined
+                    : option.unrestricted
+                      ? t('managedSession.intent.unrestrictedWarning')
+                      : undefined
               }
             >
               {option.title}

@@ -12,6 +12,7 @@ import { historyDay } from '../../../../shared/operations/panel/historyDay';
 import {
   WorkflowHistoryEntry,
   type FeedbackRef,
+  type OpenCommitChanges,
   type useSpecificationWorkflowTimeline,
 } from '../../../tasks';
 import { activityDays, composeActivityTimeline, type ActivityTimelineEntry } from './timeline';
@@ -24,6 +25,8 @@ export type ActivityWorkflow = ReturnType<typeof useSpecificationWorkflowTimelin
   readonly specId: string;
   /** Opens a feedback in the shared Feedback view (View feedback of an entry). */
   readonly openFeedback?: ((ref: FeedbackRef) => void) | undefined;
+  /** Opens a committed attempt's changes in the Changes viewer (an entry's View changes). */
+  readonly viewChanges?: OpenCommitChanges | undefined;
 };
 
 export interface ActivityHistoryProps {
@@ -72,6 +75,7 @@ export function ActivityHistory({
           specId={workflow.specId}
           openDocument={workflow.openDocument}
           onOpenFeedback={workflow.openFeedback}
+          onViewChanges={workflow.viewChanges}
         />
       ) : null;
     }

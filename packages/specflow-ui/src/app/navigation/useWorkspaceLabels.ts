@@ -43,6 +43,13 @@ export function useWorkspaceLabels(primaryTitle: string): NonNullable<AppWorkspa
             ? t('navigation.secondaryTabs.switcherDirty', { name: label, n: count })
             : t('navigation.secondaryTabs.switcher', { name: label, n: count }),
         noItem: t('navigation.secondaryTabs.noItem'),
+        manageTabs: t('navigation.secondaryTabs.manageTabs'),
+        closeOthers: t('navigation.secondaryTabs.closeOthers'),
+        closeLeft: t('navigation.secondaryTabs.closeLeft'),
+        closeRight: t('navigation.secondaryTabs.closeRight'),
+        closeSaved: t('navigation.secondaryTabs.closeSaved'),
+        closeAll: t('navigation.secondaryTabs.closeAll'),
+        tabActions: (name: string) => t('navigation.secondaryTabs.tabActions', { name }),
       },
     }),
     [t, primaryTitle],

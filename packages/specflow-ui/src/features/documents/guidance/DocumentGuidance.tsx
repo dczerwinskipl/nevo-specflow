@@ -10,6 +10,7 @@ import {
   DrawerTitle,
   IconButton,
   Typography,
+  scrollMemoryOptOut,
   cn,
   hitAreaClassName,
 } from '@nevo/ui';
@@ -61,6 +62,8 @@ export function DocumentGuidanceColumn({
     <aside
       aria-labelledby={titleId}
       className={cn('scrollbar-subtle grid min-w-0 content-start gap-2 overflow-y-auto', className)}
+      // A nested column beside the text: its offset is not remembered by the workspace.
+      {...scrollMemoryOptOut}
       style={maxHeight ? { width, maxHeight } : { width }}
     >
       <Typography as="p" variant="label-md" className="m-0 px-2 text-content-muted">

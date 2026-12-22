@@ -1,12 +1,17 @@
+import { RepositoryCapabilities } from '@nevo/specflow-contracts/documents';
 import { openAgentAttempts, type SpecFlowEngine } from '@nevo/specflow-engine';
 
 import type { RuntimeFeature } from '../runtime-feature';
 import type { ProjectIdSource } from '../specs';
+import { commitChangesEndpoint } from './commit-changes/endpoint';
 import { checkoutGitRoutes } from './routes';
 import { createEngineCheckoutGitSource, type CheckoutGitSource } from './source';
 
 export interface GitFeatureDependencies {
-  /** Production: the Engine's checkout Git state and owner's commit. Absent: the routes answer 503. */
+  /**
+   * Production: the Engine's checkout Git state, owner's commit and attempt commit changes. Absent:
+   * the routes answer 503.
+   */
   readonly engine?: SpecFlowEngine;
   /** Explicit source (tests). Wins over the Engine. */
   readonly source?: CheckoutGitSource;
@@ -14,13 +19,13 @@ export interface GitFeatureDependencies {
 }
 
 /**
- * The owner's Git of a Specification's checkout (ADR 0029): the state behind the Repository block
- * and the commit of chosen files. The demo Runtime has no checkout: without an Engine the routes are
- * unavailable, and the Repository block stays hidden.
+ * The owner's Git of a Specification's checkout (ADR 0029): the state behind the Repository block,
+ * the commit of chosen files and the changes of a commit (ADR 0039, which owns `repository.view`). The demo Runtime has no
+ * checkout: without an Engine the routes are unavailable, and the Repository block stays hidden.
  */
 export function createGitFeature(dependencies: GitFeatureDependencies = {}): RuntimeFeature {
   return {
-    authorizationResources: [],
+    authorizationResources: [RepositoryCapabilities],
     register(app) {
       const { engine } = dependencies;
       const source =
@@ -31,6 +36,7 @@ export function createGitFeature(dependencies: GitFeatureDependencies = {}): Run
       const projectId: ProjectIdSource = () =>
         dependencies.projectId?.() ?? dependencies.engine?.context.project.projectId;
       app.register(checkoutGitRoutes, { ...(source ? { source } : {}), projectId });
+      app.register(commitChangesEndpoint, { ...(source ? { source } : {}), projectId });
     },
   };
 }

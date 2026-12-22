@@ -22,7 +22,7 @@ import { createSpecFlowRouter } from '../../../app/router';
 import { builtInUiModuleRegistry } from '../../../app/ui-modules/builtInUiModules';
 import { UiModulesProvider } from '../../../app/ui-modules/UiModulesProvider';
 import { StoryLocalization } from '../../../i18n/StoryLocalization';
-import { createSpecFlowAppServices } from '../../../services';
+import { createSpecFlowAppServices, type SpecFlowServicesOptions } from '../../../services';
 import type { CheckoutGitApi } from '../../git/read-model';
 import { createTaskDetailFixture } from '../detail/taskDetail.test-support';
 import {
@@ -795,6 +795,7 @@ function services(
   storyGit: CheckoutGitApi = GIT_OFF,
   readProviderLimits?: () => Promise<ProviderLimits>,
   work: StoryWork = {},
+  overrideServices?: (options: SpecFlowServicesOptions) => SpecFlowServicesOptions,
 ) {
   const git =
     scenario === 'interrupted-commit-failed' && storyGit === GIT_OFF
@@ -991,7 +992,7 @@ function services(
   };
   const defaults = createSpecFlowAppServices();
 
-  return createSpecFlowAppServices({
+  const options: SpecFlowServicesOptions = {
     checkoutGitApi: git,
     authStore: createAuthStore(defaults.authApi, {
       authenticationRequired: false,
@@ -1101,7 +1102,9 @@ function services(
         }),
     },
     documentApi: taskDocumentApi,
-  });
+  };
+
+  return createSpecFlowAppServices(overrideServices ? overrideServices(options) : options);
 }
 
 function historyItems(takenOver = false) {
@@ -1570,6 +1573,8 @@ export function WorkflowExecutionFixture({
   locale = 'en',
   readProviderLimits,
   work,
+  initialPath,
+  overrideServices,
 }: {
   readonly scenario: WorkflowStoryScenario;
   /** The UI language (English by default). */
@@ -1582,20 +1587,24 @@ export function WorkflowExecutionFixture({
   readonly readProviderLimits?: () => Promise<ProviderLimits>;
   /** The agent's work: discard options and discarded work (ADR 0037). */
   readonly work?: StoryWork;
+  /** Where the app starts instead of the scenario's page (e.g. a Session of the Task). */
+  readonly initialPath?: string;
+  /** Adjusts the scenario's services (e.g. the Sessions a page lists). */
+  readonly overrideServices?: (options: SpecFlowServicesOptions) => SpecFlowServicesOptions;
 }) {
   const setup = useMemo(() => {
     const query = createSpecFlowQueryClient();
     query.setDefaultOptions({ queries: { retry: false }, mutations: { retry: false } });
-    const path = specScenarios.includes(scenario)
-      ? `/specs/${SPEC}`
-      : `/specs/${SPEC}/tasks/${TASK}`;
+    const path =
+      initialPath ??
+      (specScenarios.includes(scenario) ? `/specs/${SPEC}` : `/specs/${SPEC}/tasks/${TASK}`);
     const router = createSpecFlowRouter(
       createMemoryHistory({ initialEntries: [path] }),
-      services(scenario, confirmationCommit, git, readProviderLimits, work),
+      services(scenario, confirmationCommit, git, readProviderLimits, work, overrideServices),
     );
 
     return { query, router };
-  }, [scenario, confirmationCommit, git, readProviderLimits, work]);
+  }, [scenario, confirmationCommit, git, readProviderLimits, work, initialPath, overrideServices]);
 
   return (
     <QueryClientProvider client={setup.query}>

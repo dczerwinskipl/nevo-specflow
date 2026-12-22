@@ -56,8 +56,9 @@ NOT be assumed incompatible. A genuinely new protocol profile may still need a S
 ## Admission prerequisites
 
 `admitProvider` refuses Unsupported builds and otherwise requires `configured`, `authenticated`,
-`protocolVerified` and `executionPolicyChecked`, and for `workspace-write` also available managed
-effects. Protocol compatibility alone never authorizes host execution.
+`protocolVerified` and `executionPolicyChecked`, and for writing modes (`workspace-write` and
+`unrestricted`) also available managed effects. Protocol compatibility alone never authorizes host
+execution.
 
 `executionPolicyChecked` means the adapter validated its supported native configuration/policy
 contract. It is **not** a security attestation: configuration checks, effective reported tools,
@@ -90,8 +91,10 @@ A record holds provider, platform, architecture, version, SHA-256, protocol prof
 `revoked`.
 
 Workstation-local `.nevo/local/config.yaml` MAY declare explicit `sessions.providers.<id>.compatibility`
-overrides (`additionalBuiltinPlugins` for Claude, `ignoreUnknownFrames` for native providers). Active
-overrides are surfaced in `ProviderDescriptor.compatibility.overrides` and in the UI provider status.
+overrides (`additionalBuiltinPlugins` for Claude, now deprecated and a no-op at runtime because
+genuine built-in plugins are admitted by origin, while remaining accepted in configuration for
+backward compatibility; and `ignoreUnknownFrames` for native providers). Active overrides are
+surfaced in `ProviderDescriptor.compatibility.overrides` and in the UI provider status.
 
 **Trust boundary:** These overrides are explicit workstation-local operator configuration, not a
 security sandbox or semantic guarantee. Name and payload filters on `ignoreUnknownFrames` are

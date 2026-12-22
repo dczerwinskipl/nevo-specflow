@@ -5,6 +5,7 @@ import {
   SessionStepHistoryEntry,
   SessionStepNotice,
 } from './contributions/session-conversation/SessionStepNotice';
+import { SessionChangesSection } from './contributions/session-context/SessionChangesSection';
 import { taskAttentionEntry } from './contributions/specification-overview/attentionEntries';
 import { TasksSummarySection } from './contributions/specification-overview/TasksSummarySection';
 import { SpecificationDetailsSection } from './contributions/specification-overview/SpecificationDetailsSection';
@@ -44,6 +45,8 @@ export const tasksUiModule: UiModule = {
       id: 'specflow.tasks.session-step',
       Component: SessionStepNotice,
       HistoryEntry: SessionStepHistoryEntry,
+      // Context's Changes: the Session's committed attempts (#418, O3).
+      ContextSection: SessionChangesSection,
     }),
   ],
 };

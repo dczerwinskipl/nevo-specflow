@@ -16,6 +16,7 @@ import {
 } from './AgentAttemptHistory';
 import { useAgentTitles } from './modelTitles';
 import type { WorkflowTimelineEntry } from './workflowTimeline';
+import type { OpenCommitChanges } from '../changes/commitChanges';
 import { DecisionLine, FeedbackLink } from '../feedback/FeedbackParts';
 import { useCheckoutGitState } from '../../../git/read-model';
 import { hasFeedback, type FeedbackRef } from '../feedback/feedbackRef';
@@ -214,6 +215,7 @@ export function WorkflowHistoryEntry({
   specId,
   openDocument,
   onOpenFeedback,
+  onViewChanges,
 }: {
   readonly entry: WorkflowTimelineEntry;
   /** The whole history: an attempt that took another over names who did. */
@@ -222,6 +224,8 @@ export function WorkflowHistoryEntry({
   readonly openDocument?: ((path: string) => boolean) | undefined;
   /** Opens a feedback in the shared Feedback view; absent: no View feedback. */
   readonly onOpenFeedback?: ((ref: FeedbackRef) => void) | undefined;
+  /** Opens a committed attempt's changes in the Changes viewer; absent: no View changes. */
+  readonly onViewChanges?: OpenCommitChanges | undefined;
 }) {
   const { t, i18n } = useTranslation();
   const viewer = useViewer();
@@ -252,6 +256,7 @@ export function WorkflowHistoryEntry({
             showOutcome={false}
             groupedByDay
             {...(openDocument ? { openDocument } : {})}
+            {...(onViewChanges ? { onViewChanges } : {})}
           />
         </Entry>
       );

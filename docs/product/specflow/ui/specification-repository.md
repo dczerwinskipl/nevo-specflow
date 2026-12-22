@@ -11,7 +11,8 @@ read_when:
   - changing the branch update flow, its conflicts, dialogs, recovery or the branch commit history
 summary: >
   The Repository page of one Specification: its sections (Repository & checkout, Branch status,
-  Working tree, Pull requests), the branch commit history behind the header's history control, and
+  Working tree, Pull requests) in one column or two from 1 040 px, View branch changes and View
+  incoming changes, the branch commit history behind the header's history control, and
   the branch update flow
   shown in Branch status: the preview and its blockers, Update branch and Update from start point,
   conflicts with Resolve with agent or Resolve locally, the Engine's checks and the owner's review,
@@ -21,6 +22,7 @@ related:
   - reference.cli.specflow-specification-commands
   - product.specflow.ui.specification-overview
   - product.specflow.ui.specification-sessions
+  - product.specflow.ui.changes-viewer
 ---
 
 # Specification Repository page and branch update
@@ -42,14 +44,22 @@ available (no repository projection), the page offers no View changes or Open ch
 
 One flat panel of sections with headings and separators, not cards:
 
-| Section               | Shows                                                                                                                       |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Repository & checkout | The repository, the checkout (dedicated worktree or the main folder), the current branch and the integration branch.        |
-| Branch status         | Ahead and behind with Update branch beside them, the comparison line ("Compared with local `main`"), and the branch update. |
-| Working tree          | Clean, uncommitted changes (with View changes) or a merge in progress.                                                      |
-| Pull requests         | Linked pull requests, with neutral icons; no remote state is read (#419). Only where a source knows pull requests.          |
+| Section               | Shows                                                                                                                                            |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Repository & checkout | The repository, the checkout (dedicated worktree or the main folder), the current branch and the integration branch.                             |
+| Branch status         | Ahead and behind with Update branch right after them, the comparison line ("Compared with local `main`"), the comparisons and the branch update. |
+| Working tree          | Clean, uncommitted changes (with View changes) or a merge in progress.                                                                           |
+| Pull requests         | Linked pull requests, with neutral icons; no remote state is read (#419). Only where a source knows pull requests.                               |
 
-The sections keep one reading column. The commit history is not part of the page: the header's
+From 1 040 px of content width the page takes two columns, as the Overview does (the same
+Main and Secondary arrangement): Repository & checkout is a band across both, its facts on one row;
+Branch status is in Main; Working tree and Pull requests are in the 320 px Secondary. Below that
+width, back to one column at 1 024 px so a crossing never flickers, the sections keep one reading
+column, and a phone (375 px) shows them as before. The DOM order is the same in both arrangements:
+Repository & checkout, Branch status, Working tree, Pull requests. The page has no width cap in two
+columns; in one column it keeps its narrow reading width.
+
+The commit history is not part of the page: the header's
 history control (the clock, as on the Overview) shows it the way the Overview shows its Activity
 history. Where the workspace splits, it is a side panel the control shows or hides; it starts open
 when the branch has commits, and the owner's choice is kept for the visit. On narrower layouts
@@ -73,7 +83,7 @@ and Branch status shows the update instead of the preview.
 
 ## Branch status before an update
 
-- **Up to date**: "Up to date with `main`"; no action.
+- **Up to date**: "Up to date with `main`"; no update action.
 - **Behind**: the number of new commits, the files changed on both sides, View incoming commits,
   and **Update branch**. SpecFlow compares with the local integration branch and never fetches.
 - **Blockers** replace nothing: Update branch stays visible, disabled, with one line per blocker
@@ -84,6 +94,20 @@ and Branch status shows the update instead of the preview.
   and the local candidates; or there is no local branch of that name ("SpecFlow doesn't fetch").
 - **Read only**: without `spec.update-branch` the status is shown and every action is replaced by
   why.
+
+**Comparisons.** Under the comparison line, two text actions open the Changes viewer on a range
+of the branch against the integration branch, both from their merge base:
+
+- **View branch changes** (ahead only): the merge base → the branch's head, titled **Branch
+  changes**.
+- **View incoming changes** (behind only): the same merge base → the integration branch's head,
+  titled **Incoming changes**.
+
+They are two separate diffs, never one combined view. Each is pinned to the commits the status
+named when the owner chose it ([Changes viewer](changes-viewer.md), "Sources"), so a branch that
+moves later never changes what an open tab shows. They show only in the preview states (behind, up
+to date, ahead) and never while an update is open or running, and only with `repository.view` on the
+project (the status's `canCompare`): a viewer or a Specification-scoped grant sees neither.
 
 **Update branch** opens a confirmation: it merges `main` into the branch and creates a merge
 commit; nothing is pushed; conflicts wait for the owner. The dialog lists the consequences that
@@ -181,3 +205,10 @@ model, and the model alone is named when no single provider lists it. Merge comm
 update merge is titled "Update from `main`" and names each resolver Session with its agent. The
 heading line states only the Git fact "Not in `main`'s history": after a squash merge, earlier
 commits may already be in `main` by content.
+
+**View changes ›** at the end of an entry's commit line (time, author, short SHA) opens the
+[Changes viewer](changes-viewer.md) on that commit, a merge commit compared with its first parent.
+It is offered on every entry, or on none: only when the Runtime says the user may read the
+project's repository (`repository.view` granted for the whole project, as to a developer or an
+admin; a viewer or a grant bounded to the Specification sees no View changes here) and only in the
+project Runtime. Like the Activity history's, it is pushed over the history; Back returns to it.

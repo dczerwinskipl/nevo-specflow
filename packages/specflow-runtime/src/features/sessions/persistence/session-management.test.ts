@@ -436,6 +436,33 @@ describe('Session management store', () => {
     await expect(store!.call({ op: 'snapshot', sessionId, actor: 'user' })).resolves.toBeDefined();
   });
 
+  it('admits unrestricted Turns with the same verified Engine effect binding as workspace writes', async () => {
+    await open();
+    const sessionId = (
+      await store!.call<{ sessionId: string }>({
+        op: 'create',
+        actor: 'user',
+        input: { requestId: randomUUID(), providerId: 'controlled', mode: 'unrestricted' },
+      })
+    ).sessionId;
+
+    const started = await store!.call<StartAdmission>({
+      op: 'start',
+      actor: 'user',
+      sessionId,
+      input: { requestId: randomUUID(), message: 'Write outside the sandbox' },
+      nativeWorkspace: directory,
+      nativeScope: 'account',
+      nativeWorkspaceIdentity: 'a'.repeat(64),
+      effectBinding: 'b'.repeat(64),
+    });
+
+    expect(started.turnId).toMatch(/^[0-9a-f-]{36}$/i);
+    await expect(
+      store!.call<SessionView>({ op: 'snapshot', sessionId, actor: 'user' }),
+    ).resolves.toMatchObject({ snapshot: { activeTurn: { mode: 'unrestricted' } } });
+  });
+
   it('allows renaming an archived Session (owner decision)', async () => {
     await open();
     const sessionId = await create();

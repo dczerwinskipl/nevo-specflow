@@ -78,6 +78,20 @@ it('admits the trusted bundled fingerprint only with independent security/authen
   expect(
     admitProvider(compatibility, { ...prerequisites, executionMode: 'writable' }).allowed,
   ).toBe(false);
+  expect(
+    admitProvider(compatibility, {
+      ...prerequisites,
+      executionMode: 'unrestricted',
+      managedEffectsAvailable: false,
+    }).allowed,
+  ).toBe(false);
+  expect(
+    admitProvider(compatibility, {
+      ...prerequisites,
+      executionMode: 'unrestricted',
+      managedEffectsAvailable: true,
+    }).allowed,
+  ).toBe(true);
 });
 
 it.each(['2.1.296', '2.1.297', '9.0.0'])(

@@ -4,14 +4,21 @@ import { SessionError } from '../../errors';
 
 export const antigravityModes = [
   { modeId: 'accept-edits', nativeMode: 'accept-edits', title: 'Agent', mode: 'workspace-write' },
+  {
+    modeId: 'unrestricted',
+    nativeMode: 'accept-edits',
+    title: 'Unrestricted (local host)',
+    mode: 'unrestricted',
+  },
   // Native Plan is a planning instruction, not a filesystem permission boundary.
   { modeId: 'plan', nativeMode: 'plan', title: 'Plan (workspace write)', mode: 'workspace-write' },
 ] as const;
 
 export function antigravityMode(selection: Invocation['selection']) {
-  const mode = antigravityModes.find(
-    (candidate) => candidate.modeId === (selection.providerModeId ?? 'accept-edits'),
-  );
+  const id =
+    selection.providerModeId ??
+    (selection.mode === 'unrestricted' ? 'unrestricted' : 'accept-edits');
+  const mode = antigravityModes.find((candidate) => candidate.modeId === id);
   if (selection.mode !== mode?.mode) {
     throw new SessionError(
       'CAPABILITY_UNSUPPORTED',
@@ -35,6 +42,7 @@ export function antigravityArguments(
     '--disable-slash-commands',
     '--mode',
     mode.nativeMode,
+    ...(mode.mode === 'unrestricted' ? ['--dangerously-skip-permissions'] : []),
   ];
   if (context?.resume) {
     if (!/^[A-Za-z0-9_.:-]{1,128}$/.test(context.nativeSessionId)) {

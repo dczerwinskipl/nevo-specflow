@@ -29,6 +29,11 @@ function setup() {
     .mockResolvedValue({ turnId: 'turn' });
   const api = {
     snapshot: vi.fn().mockResolvedValue(snapshot),
+    selectMode: vi.fn((_id: string, input: { mode: string; providerModeId: string }) =>
+      Promise.resolve({
+        session: { ...snapshot.session, mode: input.mode, providerModeId: input.providerModeId },
+      }),
+    ),
     start,
     async *watch(_id: string, _after: number, signal: AbortSignal) {
       await new Promise<void>((resolve) =>
@@ -554,33 +559,71 @@ describe('Session feed operation lifetime', () => {
     expect(feed.getSnapshot().modelOverride).toBeUndefined();
     expect(feed.getSnapshot().effortOverride).toBeUndefined();
   });
-  it('threads the picked work mode into StartTurn as mode + providerModeId, over any shown default', async () => {
+  it('persists a selected mode in the Session for subsequent Turns', async () => {
     const { storage, api } = setup();
+    const selectMode = vi.spyOn(api, 'selectMode');
     const start = vi.fn<ManagedSessionsApi['start']>().mockResolvedValue({ turnId: 'turn' });
     api.start = start;
     const feed = createSessionFeed(api, 'session', 'actor', storage);
+    feed.connect();
+    await vi.waitFor(() => expect(feed.getSnapshot().snapshot).toBeDefined());
     feed.setDraft('Plan it first');
-    feed.setWorkMode({ mode: 'read-only', providerModeId: 'plan' });
-    await feed.send({ mode: 'workspace-write', providerModeId: 'acceptEdits' });
-    expect(start.mock.calls[0]![1]).toMatchObject({ mode: 'read-only', providerModeId: 'plan' });
+    await feed.setWorkMode({ mode: 'read-only', providerModeId: 'plan' });
+    await feed.send();
+    expect(selectMode).toHaveBeenCalledOnce();
+    expect(selectMode.mock.calls[0]?.[0]).toBe('session');
+    expect(selectMode.mock.calls[0]?.[1]).toMatchObject({
+      mode: 'read-only',
+      providerModeId: 'plan',
+    });
+    expect(start.mock.calls[0]![1]).not.toHaveProperty('mode');
+    expect(start.mock.calls[0]![1]).not.toHaveProperty('providerModeId');
+    expect(feed.getSnapshot().snapshot?.session).toMatchObject({
+      mode: 'read-only',
+      providerModeId: 'plan',
+    });
   });
-  it("sends the shown catalogue default only when nothing is picked, and inherits the Session's mode otherwise", async () => {
+  it('sends an open attempt message with the selected mode captured for its queued Turn', async () => {
     const { storage, api } = setup();
+    const openAttempt = {
+      ...snapshot,
+      session: {
+        sessionId: 'session',
+        mode: 'workspace-write' as const,
+        providerModeId: 'acceptEdits',
+        agentAttempt: {
+          attemptId: 'attempt',
+          open: true,
+          input: 'after-step' as const,
+          messages: [],
+        },
+      },
+    } as unknown as SessionSnapshot;
+    api.snapshot = vi.fn().mockResolvedValue(openAttempt);
     const start = vi.fn<ManagedSessionsApi['start']>().mockResolvedValue({ turnId: 'turn' });
     api.start = start;
     const feed = createSessionFeed(api, 'session', 'actor', storage);
-    feed.setDraft('Use the default');
-    await feed.send({ mode: 'workspace-write', providerModeId: 'acceptEdits' });
-    expect(start.mock.calls[0]![1]).toMatchObject({
+    feed.connect();
+    await vi.waitFor(() => expect(feed.getSnapshot().snapshot).toBeDefined());
+    feed.setDraft('Continue with this mode');
+
+    await feed.send();
+
+    expect(start.mock.calls[0]?.[1]).toMatchObject({
+      agentAttempt: { attemptId: 'attempt' },
       mode: 'workspace-write',
       providerModeId: 'acceptEdits',
     });
-    feed.setWorkMode({ mode: 'read-only', providerModeId: 'plan' });
-    feed.setWorkMode(undefined);
-    feed.setDraft('Inherit the Session mode');
-    await feed.send();
-    expect(start.mock.calls[1]![1]).not.toHaveProperty('mode');
-    expect(start.mock.calls[1]![1]).not.toHaveProperty('providerModeId');
+  });
+  it('does not persist a mode twice when the selected Session mode is already current', async () => {
+    const { storage, api } = setup();
+    const selectMode = vi.spyOn(api, 'selectMode');
+    const feed = createSessionFeed(api, 'session', 'actor', storage);
+    feed.connect();
+    await vi.waitFor(() => expect(feed.getSnapshot().snapshot).toBeDefined());
+    await feed.setWorkMode({ mode: 'workspace-write', providerModeId: 'acceptEdits' });
+    await feed.setWorkMode({ mode: 'workspace-write', providerModeId: 'acceptEdits' });
+    expect(selectMode).toHaveBeenCalledOnce();
   });
   it('releases a definitely refused command: the Composer unlocks and the edited draft is a new request', async () => {
     const { storage, api } = setup();

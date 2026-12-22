@@ -21,11 +21,6 @@ describe('editTaskInput', () => {
     expect(edit({})).toEqual({ specId: 's', taskId: 't', expectedRevision: 'r1', actor });
   });
 
-  it('maps --clear-summary to a null summary and --summary to the text', () => {
-    expect(edit({ clearSummary: true })).toMatchObject({ summary: null });
-    expect(edit({ summary: 'New' })).toMatchObject({ summary: 'New' });
-  });
-
   it('maps --no-dependencies to an empty list and --depends-on to the list', () => {
     expect(edit({ dependencies: false })).toMatchObject({ dependsOn: [] });
     expect(edit({ dependsOn: ['a', 'b'] })).toMatchObject({ dependsOn: ['a', 'b'] });

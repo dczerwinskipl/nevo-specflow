@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { IconButton } from '../../components/actions/IconButton';
+import { scrollMemoryOptOut } from '../../components/layout/ScrollArea/scrollMemoryRegistration';
 import {
   Tooltip,
   TooltipContent,
@@ -32,6 +33,8 @@ export function SecondaryDetailHeaderRow({
     <div
       className="flex max-h-40 min-w-0 shrink-0 items-start gap-1 overflow-y-auto px-2 pt-2"
       data-workspace-detail-header="true"
+      // Its overflow is a long title's, never a reading position: not remembered.
+      {...scrollMemoryOptOut}
     >
       <TooltipProvider delayDuration={400}>
         <Tooltip>

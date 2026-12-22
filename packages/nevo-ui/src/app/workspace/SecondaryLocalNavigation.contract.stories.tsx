@@ -403,9 +403,10 @@ function assertRail(context: string) {
     assert(!tab.querySelector('svg'), `${context}: a tab has no icon.`);
     const style = getComputedStyle(tab);
     assert(style.whiteSpace === 'nowrap', `${context}: tab labels never wrap.`);
+    const expectedWeight = tab.getAttribute('aria-selected') === 'true' ? '500' : '400';
     assert(
-      style.fontSize === '14px' && style.fontWeight === '400',
-      `${context}: labels are 14px / 400 (got ${style.fontSize} / ${style.fontWeight}).`,
+      style.fontSize === '13px' && style.fontWeight === expectedWeight,
+      `${context}: labels are 13px / ${expectedWeight} (got ${style.fontSize} / ${style.fontWeight}).`,
     );
     const separator = style.borderRightColor;
     assert(

@@ -25,6 +25,7 @@ import {
   type SessionSelection,
   type WorkflowSubject,
   type AgentAttemptJournal,
+  type AgentOwnerMessage,
   pendingAgentOwnerMessages,
 } from '@nevo/specflow-engine';
 
@@ -56,6 +57,7 @@ import {
   workModeFor,
   type RequestOrigin,
   type SessionInfo,
+  type SessionMode,
   type WorkSummary,
 } from '@nevo/specflow-contracts/sessions';
 
@@ -125,6 +127,9 @@ export interface AgentStepExecutionRequest {
   readonly model?: string;
   readonly effort?: string;
   readonly message?: string;
+  /** Captured with a queued owner message; it overrides later Session mode changes for its Turn. */
+  readonly mode?: AgentOwnerMessage['mode'];
+  readonly providerModeId?: string;
   /**
    * Where a new attempt works (ADR 0030): required for one, refused for Continue (its own Session).
    */
@@ -162,6 +167,8 @@ export function requestDigestOf(request: AgentStepExecutionRequest): string {
     request.model ?? null,
     request.effort ?? null,
     request.message ?? null,
+    request.mode ?? null,
+    request.providerModeId ?? null,
     // The Session chosen is part of what is asked: a retry that chose another one is not a retry.
     request.session === undefined
       ? null
@@ -182,6 +189,10 @@ function staleSent(journal: AgentAttemptJournal) {
       message.state === 'sent' &&
       (message.invocationId !== current?.invocationId || current?.finalizedAt !== undefined),
   );
+}
+
+function sameWorkMode(left: AgentOwnerMessage, right: AgentOwnerMessage): boolean {
+  return left.mode === right.mode && left.providerModeId === right.providerModeId;
 }
 
 /** Why a continuation with queued messages was refused, as the Composer says it. */
@@ -483,7 +494,9 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     const described = dependencies.sessions()?.provider(option.launch.provider);
     const offered = withOfferedModel(option, described?.models);
     const mode = offered.launch.model ? workModeFor(described, offered.launch.model) : undefined;
-    const fresh = mode ? { ...offered, workMode: mode } : offered;
+    const fresh = mode
+      ? { ...offered, workMode: { providerModeId: mode.providerModeId, title: mode.title } }
+      : offered;
     if (!fresh.session) {
       return fresh;
     }
@@ -1092,10 +1105,10 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
   function freshWorkMode(
     sessions: AgentStepSessions,
     actor: AgentActor,
-  ): { readonly providerModeId?: string } {
+  ): { readonly providerModeId?: string; readonly mode?: SessionMode } {
     const mode = workModeFor(sessions.provider(actor.details.provider), actor.details.model ?? '');
 
-    return mode ? { providerModeId: mode.providerModeId } : {};
+    return mode ? { providerModeId: mode.providerModeId, mode: mode.mode } : {};
   }
 
   /** A Session title from the projection, when no brief is at hand (a create a failure left out). */
@@ -1302,6 +1315,8 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     readonly principal: string;
     readonly requestId: string;
     readonly message: string;
+    readonly mode?: AgentOwnerMessage['mode'];
+    readonly providerModeId?: string;
     readonly expectedAttempt?: string;
   }): Promise<AttemptMessageResult | undefined> {
     const { subject, sessionId, principal } = request;
@@ -1328,6 +1343,20 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
         throw new SessionError('PROVIDER_UNAVAILABLE', 'Managed Sessions are not enabled.');
       }
 
+      const sessionSnapshot = await sessions.snapshot(sessionId, principal);
+      const selectedMode = request.mode ?? sessionSnapshot.session.mode;
+      const selectedProviderModeId =
+        request.mode === undefined
+          ? sessionSnapshot.session.providerModeId
+          : request.providerModeId;
+      await sessions.validate({
+        providerId: sessionSnapshot.session.providerId,
+        mode: selectedMode,
+        ...(selectedProviderModeId !== undefined ? { providerModeId: selectedProviderModeId } : {}),
+        ...(sessionSnapshot.session.modelId ? { modelId: sessionSnapshot.session.modelId } : {}),
+        ...(sessionSnapshot.session.effort ? { effort: sessionSnapshot.session.effort } : {}),
+      });
+
       const messageId = derivedId(request.requestId, 'owner-message');
       const known = active.journal.ownerMessages?.find((entry) => entry.messageId === messageId);
       const continued = active.journal.turns.find(
@@ -1343,6 +1372,10 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
           requestId: request.requestId,
           expected: { step: active.step, attempt: active.attempt },
           message: request.message,
+          mode: selectedMode,
+          ...(selectedProviderModeId !== undefined
+            ? { providerModeId: selectedProviderModeId }
+            : {}),
         });
 
         return { delivery: 'continued', turnId: result.turnId };
@@ -1371,6 +1404,10 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
             attemptId: active.attemptId,
             messageId,
             text: request.message,
+            mode: selectedMode,
+            ...(selectedProviderModeId !== undefined
+              ? { providerModeId: selectedProviderModeId }
+              : {}),
             ...(live ? { live: { invocationId: current.invocationId } } : {}),
           });
       if (recorded.message.text !== request.message) {
@@ -1454,7 +1491,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
           ? { modelId: attempt.actor.details.model }
           : {}),
         ...(attempt.effort !== undefined ? { effort: attempt.effort } : {}),
-        mode: 'workspace-write',
+        mode: freshWorkMode(sessions, attempt.actor).mode ?? 'workspace-write',
         ...freshWorkMode(sessions, attempt.actor),
         title: attempt.title ?? GENERIC_AGENT_SESSION_TITLE,
       },
@@ -1487,7 +1524,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     if (fresh) {
       selection = {
         providerId: launch.provider,
-        mode: 'workspace-write',
+        mode: freshWorkMode(sessions, actor).mode ?? 'workspace-write',
         ...freshWorkMode(sessions, actor),
         ...(launch.model ? { modelId: launch.model } : {}),
         ...(launch.effort !== undefined ? { effort: launch.effort } : {}),
@@ -1496,7 +1533,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
       const { session } = await sessions.snapshot(sessionId, RUNTIME_ACTOR);
       selection = {
         providerId: session.providerId,
-        mode: 'workspace-write',
+        mode: session.mode,
         ...(session.providerModeId ? { providerModeId: session.providerModeId } : {}),
         ...(session.modelId ? { modelId: session.modelId } : {}),
         ...(session.effort ? { effort: session.effort } : {}),
@@ -1538,7 +1575,10 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
       /** The brief the start rendered from the context it recorded; absent for a retry. */
       readonly brief?: AgentBrief;
       /** The owner's pending messages the Turn's request carries, in the order sent. */
-      readonly carried?: readonly { readonly messageId: string; readonly text: string }[];
+      readonly carried?: readonly AgentOwnerMessage[];
+      /** Mode captured with the queued messages this Turn carries. */
+      readonly mode?: AgentOwnerMessage['mode'];
+      readonly providerModeId?: string;
       /**
        * A continuation: the attempt's Turn before this one, whose answers the owner gave but the
        * agent never received (that Turn ended first) this Turn's request carries.
@@ -1613,7 +1653,10 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
         {
           requestId: derivedId(request.requestId, 'turn-request'),
           message,
-          mode: 'workspace-write',
+          ...((request.mode ?? bound.mode) ? { mode: request.mode ?? bound.mode } : {}),
+          ...((request.providerModeId ?? bound.providerModeId)
+            ? { providerModeId: request.providerModeId ?? bound.providerModeId }
+            : {}),
         },
         {
           ids: { turnId, invocationId },
@@ -1715,12 +1758,19 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
           entry.invocationId === invocationId &&
           entry.deliveredAt === bound.boundAt,
       );
+      const queuedMode = carried.find((entry) => entry.mode !== undefined);
 
       const previous = active.journal.turns[active.journal.turns.indexOf(bound) - 1];
 
       return dispatch(sessions, request, progress, {
         carried,
         ...(continuing && previous ? { previousTurnId: previous.turnId } : {}),
+        ...(request.mode !== undefined || queuedMode?.mode !== undefined
+          ? { mode: request.mode ?? queuedMode!.mode }
+          : {}),
+        ...(request.providerModeId !== undefined || queuedMode?.providerModeId !== undefined
+          ? { providerModeId: request.providerModeId ?? queuedMode!.providerModeId }
+          : {}),
         attemptId: active.attemptId,
         step: active.step,
         attempt: active.attempt,
@@ -1733,7 +1783,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
 
     let launch: AgentLaunch;
     let actor: AgentActor;
-    let carried: readonly { readonly messageId: string; readonly text: string }[] = [];
+    let carried: readonly AgentOwnerMessage[] = [];
     let previousTurnId: string | undefined;
     if (continuing) {
       if (active?.step !== expected.step || active.attempt !== expected.attempt) {
@@ -1765,7 +1815,29 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
       launch = option.launch;
       actor = active.journal.actor;
       previousTurnId = active.journal.turns.at(-1)?.turnId;
-      carried = pendingAgentOwnerMessages((await reconciled(subject, active)).journal);
+      const pending = pendingAgentOwnerMessages((await reconciled(subject, active)).journal);
+      const firstPending = pending[0];
+      if (firstPending) {
+        for (const entry of pending) {
+          if (!sameWorkMode(entry, firstPending)) {
+            break;
+          }
+
+          carried = [...carried, entry];
+        }
+      }
+
+      const queuedMode = firstPending?.mode !== undefined ? firstPending : undefined;
+      if (request.mode === undefined && queuedMode) {
+        request = {
+          ...request,
+          mode: queuedMode.mode,
+          ...(queuedMode.providerModeId !== undefined
+            ? { providerModeId: queuedMode.providerModeId }
+            : {}),
+        };
+      }
+
       if (sessions && active.launch?.session === 'fresh') {
         // A fresh Session a failed create left missing is made now, before another Turn is bound.
         await ensureFreshSession(sessions, request, {

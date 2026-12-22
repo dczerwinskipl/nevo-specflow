@@ -1,106 +1,41 @@
 import type { ReactNode } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
-import { Icon, Spinner, useSecondaryNavigation, useWorkspaceCapabilities } from '@nevo/ui';
+import { useQuery } from '@tanstack/react-query';
+import { Button, Spinner, useSecondaryNavigation, useWorkspaceCapabilities } from '@nevo/ui';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import type { SessionWorkflowNoticeContext } from '../../../sessions';
-import { TextAction } from '../../../../shared/actions';
+import { changesStack, useChangesViewerOffered } from '../../../git';
+import { useAppServices } from '../../../../app/useAppServices';
+import { productIcons } from '../../../../shared/product-icons';
 import type { WorkflowSubjectRef } from '../../execution/api';
+import { isFailResult } from '../../execution/presentation';
 import { WorkflowRefusalAlert } from '../../execution/WorkflowRefusalAlert';
 import { useAgentAttemptCommands } from '../../execution/agent/useAgentAttemptCommands';
 import { useResultConfirmation } from '../../execution/agent/useResultConfirmation';
 import { confirmGoesToLine } from '../../execution/agent/ConfirmationParts';
+import { workflowHistoryKey } from '../../execution/agent/useAttemptCommit';
+import { attemptChangesIn } from '../../execution/changes/commitChanges';
+import { attemptCommitIn, type HandoffModel } from './handoff/deriveHandoff';
+import {
+  HandoffCommitRow,
+  HandoffCommitStateRow,
+  HandoffNextRow,
+  HandoffSkeletonRow,
+  HandoffSummaryRow,
+  type HandoffMenuRoute,
+} from './handoff/HandoffRows';
 import { nextStepOffer, whoLine, type NextStepStart } from './nextStep';
 import { nextStepPreviewStack, type NextStepPreviewRoot } from './NextStepPreview';
 import { NextStepStartButtons } from './NextStepStartButtons';
 import { resultPreviewStack, type ResultPreviewRoot } from './ResultPreview';
-import { SessionNoticeLayout } from './SessionNoticeLayout';
-import { sessionAttemptEnd, type NoticePlacement } from './sessionStepState';
-import { SubjectRoutes } from './SubjectRoutes';
-
-/**
- * What already happened, in one line where it fits ("Implementation · Done"): a long step name is
- * cut to its own line so the result after it stays readable on a narrow screen; the whole of both on
- * hover, and in the next step's preview (a touch screen has no hover). In the quiet colour: a result
- * the project configured says nothing of success ("Changes required" is one too).
- */
-export function StepLead({ step, what }: { readonly step: string; readonly what: string }) {
-  return (
-    <span className="flex min-w-0 flex-wrap gap-x-1" title={`${step} · ${what}`}>
-      <span className="flex min-w-0 max-w-full">
-        <span className="truncate">{step}</span>
-        <span className="shrink-0">&nbsp;·</span>
-      </span>{' '}
-      <span className="max-w-full truncate">{what}</span>
-    </span>
-  );
-}
-
-/**
- * A label and the name that opens a preview beside it ("Next: Review ›", "Result to confirm:
- * Design approved ›"): the label keeps its place, a long name wraps beside it, to two lines at most
- * (its whole name in the preview, the tooltip and the accessible name).
- */
-function LabelledPreviewLink({
-  label,
-  name,
-  accessibleName,
-  onOpen,
-}: {
-  readonly label: string;
-  readonly name: string;
-  readonly accessibleName: string;
-  readonly onOpen: () => void;
-}) {
-  return (
-    <span className="flex min-w-0 items-baseline gap-1">
-      <span className="shrink-0">{label}</span>{' '}
-      <TextAction
-        className="min-w-0 text-left text-label-md"
-        title={name}
-        aria-label={accessibleName}
-        onClick={onOpen}
-      >
-        <span className="line-clamp-2 [overflow-wrap:anywhere]">{nameWithChevron(name)}</span>
-      </TextAction>
-    </span>
-  );
-}
-
-/**
- * A name and its chevron, which keeps to the name's last word; a word too long for a line (an
- * identifier without spaces) breaks anywhere instead, the chevron after it.
- */
-function nameWithChevron(name: string) {
-  const words = name.split(' ');
-  const last = words.at(-1) ?? '';
-  const chevron = (
-    <Icon
-      name="chevron-right"
-      size="sm"
-      aria-hidden="true"
-      className="ml-0.5 inline align-[-0.2em]"
-    />
-  );
-
-  return (
-    <>
-      {words.slice(0, -1).join(' ')}
-      {words.length > 1 ? ' ' : ''}
-      {last.length <= 24 ? (
-        <span className="whitespace-nowrap">
-          {last}
-          {chevron}
-        </span>
-      ) : (
-        <>
-          {last}
-          {chevron}
-        </>
-      )}
-    </>
-  );
-}
+import { StepNoticeCard } from './StepNoticeCard';
+import {
+  openSubjectLabel,
+  sessionAttemptEnd,
+  useShowStep,
+  type NoticePlacement,
+} from './sessionStepState';
 
 /**
  * What Confirm does besides moving the run on, from the projection's `confirms` (what the Now
@@ -121,6 +56,72 @@ function confirmAlsoLines(
   ].filter(Boolean);
 
   return parts.length > 0 ? [parts.join(' ')] : [];
+}
+
+/**
+ * The commit row of the attempt the notice is about (#418): its commit as the subject's workflow
+ * history records it (the hand-off record's own source and rule), only for a committed sha, with
+ * View changes where the viewer is offered. The viewer opens as the commit's tab beside the Session
+ * from the split width (the same tab again on a second press), else over the Session, Back
+ * returning to it.
+ */
+function useAttemptCommitRow(
+  context: SessionWorkflowNoticeContext,
+  attempt: { readonly step: string; readonly attempt: number } | undefined,
+):
+  | {
+      readonly commit: NonNullable<HandoffModel['commit']>;
+      readonly onViewChanges: ((sha: string) => void) | undefined;
+    }
+  /** The history is being read: the row's place is kept. */
+  | 'loading'
+  | undefined {
+  const { t } = useTranslation();
+  const { workflowExecutionApi } = useAppServices();
+  const navigation = useSecondaryNavigation();
+  const { supportsSplit } = useWorkspaceCapabilities();
+  const offered = useChangesViewerOffered();
+  const { specId, collection, step } = context;
+  const { taskId } = step;
+  const history = useQuery({
+    queryKey: workflowHistoryKey(specId, taskId),
+    queryFn: ({ signal }) =>
+      workflowExecutionApi.history(taskId === undefined ? { specId } : { specId, taskId }, signal),
+    // An archived Specification's workflow is not read.
+    enabled: attempt !== undefined && collection === 'current',
+    retry: false,
+  });
+  if (attempt && history.isPending && history.fetchStatus !== 'idle') {
+    return 'loading';
+  }
+
+  const commit = attempt
+    ? attemptCommitIn(t, history.data, attempt.step, attempt.attempt)
+    : undefined;
+  if (!attempt || !commit) {
+    return undefined;
+  }
+
+  const changes = offered
+    ? attemptChangesIn(specId, history.data, attempt.step, attempt.attempt)
+    : undefined;
+
+  return {
+    commit,
+    onViewChanges: changes
+      ? () => {
+          const params = {
+            ...changes,
+            ...(context.openWorkspaceFile
+              ? { onOpenCurrentVersion: context.openWorkspaceFile }
+              : {}),
+          };
+          void (supportsSplit
+            ? navigation.openTab(changesStack, params)
+            : navigation.open(changesStack, params));
+        }
+      : undefined,
+  };
 }
 
 /**
@@ -156,15 +157,13 @@ export function outcomePlacement(
 /**
  * Above the Composer of a Session whose step attempt is over while the owner can act on it here or
  * it settles by itself (workflow-execution.md "Continue from the agent's Session", What comes
- * next), from the projection alone, short:
- * - the agent finished, its work is being saved (or was not saved): nothing to do yet here;
- * - the agent finished and its result waits for the owner's confirmation: "Result to confirm:
- *   Design approved ›" (its name opens the result's preview: its feedback, files, commit, and where
- *   Confirm and Reject lead), where Confirm leads, and Confirm and Reject themselves, the Now block's
- *   own (same rules, dialog and stale protection);
- * - the step is done: "Next: Review ›" (its name opens the step's preview, where its purpose, how it
- *   runs and the previous step's whole result are), who does it and where ("Reviewer · Independent
- *   review · New session"), and Run agent when an agent may start it now, or why not.
+ * next), from the projection alone, in the hand-off record's rows (one card, the same row family):
+ * 1, what happened ("Implementation · Done", or "· The agent finished" while its result is not the
+ * workflow's yet), ⋯ with the subject's routes; 2, the attempt's commit (View changes), or in its
+ * place that it is being saved or was not saved; 3, what comes next: "Result to confirm: Done ›"
+ * (its preview) with where Confirm leads, or "Next: Review ›" (its preview) with who does it, or
+ * why a start is held. Under the rows at most the notice's own actions: Reject and Confirm, the
+ * next step's starts (at most two), or the subject's route where Retry commit is (its Now block).
  * Nothing starts without the owner's click; what the owner does themselves is in the Now block.
  */
 export function StepOutcomeNotice({
@@ -182,6 +181,8 @@ export function StepOutcomeNotice({
   const { taskId } = session;
   const navigation = useSecondaryNavigation();
   const { supportsSplit } = useWorkspaceCapabilities();
+  const openSpecification = useShowStep(specId, undefined, collection);
+  const openTask = useShowStep(specId, taskId, collection);
   const subject: WorkflowSubjectRef = taskId === undefined ? { specId } : { specId, taskId };
   // Confirm and Reject of this Session's result: the Now block's own owner of them.
   const confirmation = useResultConfirmation({
@@ -197,59 +198,96 @@ export function StepOutcomeNotice({
     stepId: session.stepId,
     attempt: session.attempt,
   });
+  const { position, attemptCommit, handoff } = projection;
+  // The attempt whose commit row the notice shows: the result's, or the hand-off's.
+  const shownAttempt =
+    end === 'confirmation' && position.kind === 'awaiting-confirmation'
+      ? { step: position.step.id, attempt: position.attempt.number }
+      : end === 'handoff' && handoff?.kind === 'transition'
+        ? { step: handoff.from.step, attempt: handoff.from.attempt }
+        : undefined;
+  const committed = useAttemptCommitRow(context, shownAttempt);
   if (!end || outcomePlacement(projection, end, canManage) !== 'composer') {
     return null;
   }
 
-  const { position, attemptCommit, handoff } = projection;
   const label = session.title;
-  // The ways on (spec §5.7). After a save that failed the Retry commit is on the subject's NOW, so
-  // that route stays the button and the Specification is a link; with nothing to do here the
-  // Specification leads; beside a decision or a start both are links, as are a viewer's.
-  const showStepButton = () => (
-    <SubjectRoutes specId={specId} taskId={taskId} collection={collection} emphasis="subject" />
+  const fullMenu: readonly HandoffMenuRoute[] =
+    taskId === undefined ? ['specification'] : ['specification', 'task'];
+  // Where Retry commit is (the subject's Now block): its route is the notice's one button, and the
+  // ⋯ keeps only the other route.
+  const subjectRoute: HandoffMenuRoute = taskId === undefined ? 'specification' : 'task';
+  const subjectButton = (
+    <Button
+      size="sm"
+      variant="secondary"
+      onClick={subjectRoute === 'task' ? openTask : openSpecification}
+    >
+      {openSubjectLabel(t, taskId)}
+    </Button>
   );
-  const quietShowStep = (
-    <SubjectRoutes specId={specId} taskId={taskId} collection={collection} emphasis="links" />
-  );
-  // Beside a decision or a start the notice offers, the ways on are links on a line of their own.
-  const routeLinks = (
-    <span className="inline-flex flex-wrap items-center gap-x-4 gap-y-2">{quietShowStep}</span>
-  );
-  // Only the owner who manages the Session gets buttons; a viewer gets the way to the step.
+  // Only the owner who manages the Session gets actions; a viewer has the rows and the ⋯.
   const notice = (parts: {
-    readonly lead: ReactNode;
-    readonly title: ReactNode;
-    readonly meta?: readonly ReactNode[];
+    readonly summary: {
+      readonly mark: HandoffModel['mark'];
+      readonly step: string;
+      readonly result: string;
+    };
+    readonly commitRow?: ReactNode;
+    readonly next?: ReactNode;
     readonly actions?: ReactNode;
-    /** A viewer's way on, instead of the actions; the way to the step by default. */
-    readonly viewerActions?: ReactNode;
+    /** The action is the subject's route: the ⋯ keeps the other one. */
+    readonly subjectAction?: boolean;
     readonly alert?: ReactNode;
-  }) => (
-    <SessionNoticeLayout
-      label={label}
-      lead={parts.lead}
-      title={parts.title}
-      meta={parts.meta ?? []}
-      actions={
-        canManage ? parts.actions : 'viewerActions' in parts ? parts.viewerActions : quietShowStep
-      }
-      alert={parts.alert}
-      actionsBeside
-    />
+  }) => {
+    const actions = canManage ? parts.actions : undefined;
+    const menu =
+      actions && parts.subjectAction
+        ? fullMenu.filter((route) => route !== subjectRoute)
+        : fullMenu;
+
+    return (
+      <StepNoticeCard
+        label={label}
+        kind={end}
+        rows={
+          <>
+            <HandoffSummaryRow
+              {...parts.summary}
+              menu={menu}
+              taskId={taskId}
+              onOpenSpecification={openSpecification}
+              onOpenTask={openTask}
+            />
+            {parts.commitRow}
+            {parts.next}
+          </>
+        }
+        actions={actions}
+        alert={parts.alert}
+      />
+    );
+  };
+
+  const agentFinished = t('workflowExecution.sessionNotice.next.agentFinished');
+  const committedRow =
+    committed === 'loading' ? (
+      <HandoffSkeletonRow width="w-1/3" />
+    ) : committed ? (
+      <HandoffCommitRow commit={committed.commit} onViewChanges={committed.onViewChanges} />
+    ) : null;
+  const savingRow = (
+    <HandoffCommitStateRow state="saving">
+      {t('workflowExecution.sessionNotice.next.saving')}
+    </HandoffCommitStateRow>
+  );
+  const saveFailedRow = (
+    <HandoffCommitStateRow state="failed">
+      {t('workflowExecution.sessionNotice.next.saveFailed')}
+    </HandoffCommitStateRow>
   );
 
   // (a), (b): the agent finished; its result is not the workflow's yet. Never "done" here.
-  const agentFinished = (
-    <StepLead
-      step={
-        end === 'confirmation' && position.kind === 'awaiting-confirmation'
-          ? position.step.title
-          : (attemptCommit?.stepTitle ?? label)
-      }
-      what={t('workflowExecution.sessionNotice.next.agentFinished')}
-    />
-  );
   if (end === 'confirmation' && position.kind === 'awaiting-confirmation' && confirmation) {
     const { result, commitWaits } = confirmation;
     const root: ResultPreviewRoot = {
@@ -268,12 +306,15 @@ export function StepOutcomeNotice({
     return (
       <>
         {notice({
-          lead: agentFinished,
-          title: (
-            <LabelledPreviewLink
-              label={t('workflowExecution.sessionNotice.next.confirmLabel')}
-              name={result}
-              accessibleName={t('workflowExecution.sessionNotice.next.openResult', { result })}
+          summary: { mark: 'waiting', step: position.step.title, result: agentFinished },
+          commitRow: !commitWaits ? committedRow : committing ? savingRow : saveFailedRow,
+          // The result's name opens its preview: its feedback, files, commit, and where Confirm
+          // and Reject lead.
+          next: (
+            <HandoffNextRow
+              icon={productIcons.review}
+              prefix={t('workflowExecution.sessionNotice.next.confirmLabel')}
+              label={result}
               // Beside the Session from the split width (the same tab again on a second click), a
               // screen over the Session below it, as the next step's preview.
               onOpen={() =>
@@ -281,24 +322,23 @@ export function StepOutcomeNotice({
                   ? navigation.openTab(resultPreviewStack, root)
                   : navigation.open(resultPreviewStack, root))
               }
+              wrapSecondary
+              // Where Confirm leads, and what else it does only when it does more (the preview has
+              // the drafts and decisions themselves).
+              secondary={
+                !commitWaits ? (
+                  <>
+                    <span className="block">{confirmGoesToLine(t, position)}</span>
+                    {confirmAlsoLines(t, position).map((line) => (
+                      <span key={line} className="block">
+                        {line}
+                      </span>
+                    ))}
+                  </>
+                ) : undefined
+              }
             />
           ),
-          meta: [
-            !commitWaits ? (
-              confirmGoesToLine(t, position)
-            ) : committing ? (
-              <span className="inline-flex items-center gap-2">
-                {t('workflowExecution.sessionNotice.next.saving')}
-                <Spinner size="sm" />
-              </span>
-            ) : (
-              t('workflowExecution.sessionNotice.next.saveFailed')
-            ),
-            // What else Confirm does, one short line only when it does more (the preview has the
-            // drafts and decisions themselves).
-            ...(!commitWaits ? confirmAlsoLines(t, position) : []),
-            ...(!commitWaits && canManage ? [routeLinks] : []),
-          ],
           // Secondary left, primary right, as every start in this notice.
           actions: !commitWaits ? (
             <>
@@ -306,8 +346,9 @@ export function StepOutcomeNotice({
               {confirmation.confirm}
             </>
           ) : committing ? undefined : (
-            showStepButton()
+            subjectButton
           ),
+          subjectAction: commitWaits && !committing,
           alert: confirmation.failed ? <WorkflowRefusalAlert error={confirmation.failed} /> : null,
         })}
         {confirmation.dialog}
@@ -317,22 +358,14 @@ export function StepOutcomeNotice({
 
   // Every write waits for the attempt's commit: nothing to offer until it ran (it is read again).
   if (end === 'commit' && attemptCommit) {
-    return attemptCommit.reason === 'attempt-commit-pending'
-      ? notice({
-          lead: agentFinished,
-          // The compact busy mark after the words: every line keeps the same start.
-          title: (
-            <span className="inline-flex items-center gap-2">
-              {t('workflowExecution.sessionNotice.next.saving')}
-              <Spinner size="sm" />
-            </span>
-          ),
-        })
-      : notice({
-          lead: agentFinished,
-          title: t('workflowExecution.sessionNotice.next.saveFailed'),
-          actions: showStepButton(),
-        });
+    const pending = attemptCommit.reason === 'attempt-commit-pending';
+
+    return notice({
+      summary: { mark: 'waiting', step: attemptCommit.stepTitle ?? label, result: agentFinished },
+      commitRow: pending ? savingRow : saveFailedRow,
+      actions: pending ? undefined : subjectButton,
+      subjectAction: !pending,
+    });
   }
 
   // (c), (d): the step is done; the workflow took its result.
@@ -340,14 +373,9 @@ export function StepOutcomeNotice({
     return null;
   }
 
-  // The step and the result its definition names ("Implementation · Done"), as configured.
-  const lead = <StepLead step={handoff.from.title} what={handoff.label ?? handoff.transition} />;
-
   const offer = nextStepOffer(projection);
   if (offer) {
     const { next, title, canRun, held } = offer;
-    // The step's name opens its preview: a tab beside the Session from the split width (the same
-    // tab again on a second click), a screen over the Session below it.
     const root: NextStepPreviewRoot = {
       sessionId,
       specId,
@@ -360,50 +388,50 @@ export function StepOutcomeNotice({
     };
 
     return notice({
-      lead,
-      title: (
-        <LabelledPreviewLink
-          label={t('workflowExecution.sessionNotice.next.then')}
-          name={title}
-          accessibleName={t('workflowExecution.sessionNotice.next.openPreview', { step: title })}
+      // The step and the result its definition names ("Implementation · Done"), as configured.
+      summary: {
+        mark: isFailResult(handoff.result) ? 'blocking' : 'done',
+        step: handoff.from.title,
+        result: handoff.label ?? handoff.transition,
+      },
+      commitRow: committedRow,
+      // The step's name opens its preview, where its purpose, how it runs and the previous step's
+      // whole result are. One short line: why a start is held (it comes back by itself, or after
+      // a retry), else who does the step.
+      next: (
+        <HandoffNextRow
+          icon={productIcons.workflowStep}
+          prefix={t('workflowExecution.sessionNotice.next.then')}
+          label={title}
           onOpen={() =>
             void (supportsSplit
               ? navigation.openTab(nextStepPreviewStack, root)
               : navigation.open(nextStepPreviewStack, root))
           }
+          secondary={
+            held === 'attempt-commit-pending' ? (
+              <span className="inline-flex items-center gap-2">
+                {t('workflowExecution.sessionNotice.next.heldPending')}
+                <Spinner size="sm" />
+              </span>
+            ) : held === 'attempt-commit-failed' ? (
+              t('workflowExecution.sessionNotice.next.heldFailed')
+            ) : held === 'held-suspension' ? (
+              t('workflowExecution.sessionNotice.next.heldSuspension')
+            ) : (
+              whoLine(t, next)
+            )
+          }
         />
       ),
-      // One short line: why a start is held (it comes back by itself, or after a retry), else who
-      // does the step and where; the purpose and how it runs are in the preview.
-      meta:
-        held === 'attempt-commit-pending'
-          ? [
-              <span className="inline-flex items-center gap-2">
-                <Spinner size="sm" />
-                {t('workflowExecution.sessionNotice.next.heldPending')}
-              </span>,
-            ]
-          : held === 'attempt-commit-failed'
-            ? [t('workflowExecution.sessionNotice.next.heldFailed')]
-            : held === 'held-suspension'
-              ? [t('workflowExecution.sessionNotice.next.heldSuspension')]
-              : [whoLine(t, next), ...(canRun ? [routeLinks] : [])],
-      // At most two: a new Session and the Session to continue, the preferred one primary. A start
-      // held by a commit that runs leaves nothing to do here: the Specification leads on.
+      // At most two: a new Session and the Session to continue, the preferred one primary. A
+      // start held by a commit that failed leads to the step whose Now has its retry.
       actions: canRun ? (
         <NextStepStartButtons offer={offer} sessionId={sessionId} onRun={onRun} />
       ) : held === 'attempt-commit-failed' ? (
-        showStepButton()
-      ) : (
-        <SubjectRoutes
-          specId={specId}
-          taskId={taskId}
-          collection={collection}
-          emphasis="specification"
-        />
-      ),
-      // The step's name already leads on.
-      viewerActions: undefined,
+        subjectButton
+      ) : undefined,
+      subjectAction: !canRun && held === 'attempt-commit-failed',
     });
   }
 

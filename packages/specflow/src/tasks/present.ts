@@ -69,7 +69,6 @@ export function taskDetailLines(task: InspectedTask): string[] {
   return [
     `Task: ${record.taskId}`,
     `Title: ${record.title}`,
-    ...(record.summary !== undefined ? [`Summary: ${record.summary}`] : []),
     `Type: ${record.type}`,
     `Status: ${record.status}${record.statusChange?.reason ? ` (${record.statusChange.reason})` : ''}`,
     `State: ${stateOf(task)}`,

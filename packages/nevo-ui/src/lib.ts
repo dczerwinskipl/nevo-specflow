@@ -19,7 +19,7 @@ const backgroundImages = [
 const mergeClasses = extendTailwindMerge<'text-control-hook' | 'embedded-text-control-hook'>({
   extend: {
     theme: {
-      text: [...typographyVariantNames],
+      text: [...typographyVariantNames, 'tab'],
       // Geometry utility prefixes are unambiguous. Accept named tokens from the theme without
       // keeping a second inventory beside CSS; text needs its explicit size list to preserve colour.
       radius: [validators.isAnyNonArbitrary],

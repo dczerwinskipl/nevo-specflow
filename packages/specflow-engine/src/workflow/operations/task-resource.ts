@@ -262,13 +262,6 @@ export async function assertAgentDraftTask(
   assertOwnedDraft(producing!, task, 'changes the documents of');
 }
 
-/** Title and summary as stored: trimmed, an empty summary is none. */
-function describedAs(title: string, summary: string | undefined) {
-  const trimmed = summary?.trim();
-
-  return { title: title.trim(), ...(trimmed ? { summary: trimmed } : {}) };
-}
-
 /**
  * Dependencies of a manual change: each names a registered Task that is not broken and not the Task
  * itself; one that is newly added must not be cancelled (it would never complete); together with
@@ -365,12 +358,12 @@ export function createTask(
       taskType: (id) => dependencies.catalogue.taskType(id),
       workflow: (id) => dependencies.catalogue.workflow(id),
     });
-    const described = describedAs(input.title, input.summary);
+    const title = input.title.trim();
     // Given text is authored; the generated first text is the document's baseline.
-    const text = input.document ?? initialTaskDocument(described);
+    const text = input.document ?? initialTaskDocument({ title });
     const manifest: TaskManifest = {
       id: input.taskId,
-      ...described,
+      title,
       type: type.id,
       status: 'draft',
       dependsOn: [...(input.dependsOn ?? [])],
@@ -470,13 +463,10 @@ export function editTask(
     }
 
     const context = input.context === null ? undefined : (input.context ?? previous.context);
-    const { summary: _summary, context: _context, ...kept } = previous;
+    const { context: _context, ...kept } = previous;
     const manifest: TaskManifest = {
       ...kept,
-      ...describedAs(
-        input.title ?? previous.title,
-        input.summary === null ? undefined : (input.summary ?? previous.summary),
-      ),
+      title: input.title !== undefined ? input.title.trim() : previous.title,
       dependsOn,
       ...(context !== undefined ? { context } : {}),
     };

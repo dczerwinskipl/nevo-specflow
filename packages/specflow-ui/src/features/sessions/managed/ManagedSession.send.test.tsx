@@ -423,6 +423,29 @@ describe("the Composer of an open agent attempt's Session", () => {
 
   const queued = (text: string) => ({ messageId: M1, text, sentAt: 't', state: 'queued' as const });
 
+  it('lets the owner persist a mode change while the workflow attempt stays open', async () => {
+    const served = withRuntimeTitles(attemptSession(true));
+    const selected = vi.fn<ManagedSessionsApi['selectMode']>((_id, input) =>
+      Promise.resolve({
+        session: { ...served.session, mode: input.mode, providerModeId: input.providerModeId },
+      }),
+    );
+    renderSession(vi.fn<ManagedSessionsApi['start']>(), { selectMode: selected }, served);
+    await settle();
+
+    const picker = await screen.findByRole<HTMLButtonElement>('button', { name: /Work mode/i });
+    expect(picker.disabled).toBe(false);
+    fireEvent.pointerDown(picker);
+    fireEvent.click(picker);
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Plan' }));
+    await settle();
+
+    expect(selected).toHaveBeenCalledWith(
+      fixtureSessionId,
+      expect.objectContaining({ mode: 'read-only', providerModeId: 'plan' }),
+    );
+  });
+
   it('while the agent works, takes an instruction for the same attempt, then shows it Queued', async () => {
     let sent = false;
     const start = vi.fn<ManagedSessionsApi['start']>(() => {
@@ -450,9 +473,13 @@ describe("the Composer of an open agent attempt's Session", () => {
     await settle();
 
     const request = start.mock.calls[0]![1];
-    // The attempt's own agent, model and work mode: no overrides.
-    expect(Object.keys(request).sort()).toEqual(['agentAttempt', 'message', 'requestId']);
-    expect(request).toMatchObject({ message: text, agentAttempt: { attemptId: ATTEMPT } });
+    // The attempt keeps its agent/model, while its queued Turn captures the saved Session mode.
+    expect(Object.keys(request).sort()).toEqual(['agentAttempt', 'message', 'mode', 'requestId']);
+    expect(request).toMatchObject({
+      message: text,
+      mode: 'read-only',
+      agentAttempt: { attemptId: ATTEMPT },
+    });
     expect(editor.value).toBe('');
     // Not delivered until the agent's conversation shows it: Queued, its meaning a tooltip.
     expect(screen.getByText(text)).toBeTruthy();

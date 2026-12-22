@@ -1,4 +1,8 @@
-import { useSpecificationWorkflowTimeline, type FeedbackRef } from '../../../tasks';
+import {
+  useSpecificationWorkflowTimeline,
+  type FeedbackRef,
+  type OpenCommitChanges,
+} from '../../../tasks';
 import { useAppServices } from '../../../../app/useAppServices';
 import { useOperationsList } from '../../../../shared/operations/panel/useOperationsList';
 import { specificationOperationsUrl } from '../../read-model/operations';
@@ -38,6 +42,7 @@ function withSessionNames(
 export function SpecificationActivityHistory({
   specId,
   onOpenFeedback,
+  onViewChanges,
   onOpenDoc,
   events,
   ...props
@@ -45,6 +50,8 @@ export function SpecificationActivityHistory({
   readonly specId: string;
   /** Opens a feedback in the shared Feedback view (an entry's View feedback). */
   readonly onOpenFeedback?: ((ref: FeedbackRef) => void) | undefined;
+  /** Opens a committed attempt's changes (an entry's View changes). */
+  readonly onViewChanges?: OpenCommitChanges | undefined;
 }) {
   const workflow = useSpecificationWorkflowTimeline(specId, onOpenDoc);
   const { operationsApi, specificationApi } = useAppServices();
@@ -65,7 +72,7 @@ export function SpecificationActivityHistory({
         sessions,
       )}
       showHeading={false}
-      workflow={{ ...workflow, specId, openFeedback: onOpenFeedback }}
+      workflow={{ ...workflow, specId, openFeedback: onOpenFeedback, viewChanges: onViewChanges }}
       {...(onOpenDoc ? { onOpenDoc } : {})}
     />
   );

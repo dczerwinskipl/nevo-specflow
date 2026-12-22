@@ -59,14 +59,19 @@ absent.
 
 ## Modes, models and effort
 
-| Mode ID   | Native mode | Effect authority  | Native sandbox / approval       |
-| --------- | ----------- | ----------------- | ------------------------------- |
-| `default` | `default`   | `workspace-write` | `workspaceWrite` / `on-request` |
-| `plan`    | `plan`      | `read-only`       | `read-only` / `never`           |
+| Mode ID        | Native mode | Effect authority  | Native sandbox / approval       |
+| -------------- | ----------- | ----------------- | ------------------------------- |
+| `default`      | `default`   | `workspace-write` | `workspaceWrite` / `on-request` |
+| `unrestricted` | `default`   | `unrestricted`    | `dangerFullAccess` / `never`    |
+| `plan`         | `plan`      | `read-only`       | `read-only` / `never`           |
 
 `default` (Agent) is the writable default; it never silently becomes Plan when unavailable. Models
 and per-model efforts come from current native discovery; an effort outside the model's list is
 rejected before dispatch.
+
+`unrestricted` is an explicit local-host profile. It disables Codex's sandbox and approval prompts,
+so the process can access host files and run commands with the Runtime account's permissions. It
+still requires the Runtime's managed write admission and verified workspace.
 
 Each mode is admitted only after an unpaid fixed-program probe in a separate owned scratch workspace
 outside the project: the read-only control must fail to write inside its workspace, and the writer

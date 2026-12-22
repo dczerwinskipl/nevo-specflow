@@ -329,6 +329,7 @@ export function HandoffNextRow({
       leading={<Icon name={icon} size="md" aria-hidden="true" />}
       leadingClassName="text-content-muted"
       leadingAlign={secondary || actions ? 'first-line' : 'center'}
+      spanTrailing={Boolean(actions) && !onOpen}
       {...(onOpen ? { onClick: onOpen, trailing: chevron } : {})}
     >
       {actions ? (

@@ -114,6 +114,8 @@ export function SpecificationWorkGroups({
 
     return taskWorkCommands(work, t, {
       openTask: () => onOpenTask(work.taskId, 'now'),
+      resumeAgent: () => rows.resume.mutate(work.taskId),
+      resuming: rows.resume.isPending && rows.resume.variables === work.taskId,
       ...(work.sessionId && openSession ? { openSession: () => openSession(work.sessionId!) } : {}),
       stop: () => rows.stop.mutate(work.taskId),
       stopping: rows.stop.isPending && rows.stop.variables === work.taskId,

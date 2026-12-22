@@ -1332,9 +1332,7 @@ export const NextReadyAgent: Story = {
       within(notice).getByRole('button', { name: 'Uruchom w nowej sesji' }),
     ).toBeVisible();
     // A message continues this Session's conversation: the Composer says so.
-    await expect(
-      await canvas.findByPlaceholderText(/^Rozmowa z .+ – nie wznawia kroku…$/),
-    ).toBeVisible();
+    await expect(await canvas.findByPlaceholderText(/^Napisz do .+…$/)).toBeVisible();
   },
 };
 
@@ -1467,7 +1465,7 @@ export const NextStepPreviewBackKeepsPlace: Story = {
     readerScrollsTo(scroller, scroller.scrollHeight - scroller.clientHeight - 150);
     await nextFrames();
     const reading = firstVisibleEntry(scroller);
-    const editor = await canvas.findByPlaceholderText(/^Rozmowa z .+ – nie wznawia kroku…$/);
+    const editor = await canvas.findByPlaceholderText(/^Napisz do .+…$/);
     await userEvent.type(editor, 'Szkic wiadomości');
 
     const before = scroller.scrollTop;
@@ -1781,9 +1779,7 @@ export const OtherSessionLaterMessage: Story = {
       said.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     await expect(canvasElement.querySelector('[data-composer-notice]')?.textContent ?? '').toBe('');
-    await expect(
-      await canvas.findByPlaceholderText(/^Rozmowa z .+ – nie wznawia kroku…$/),
-    ).toBeVisible();
+    await expect(await canvas.findByPlaceholderText(/^Napisz do .+…$/)).toBeVisible();
   },
 };
 

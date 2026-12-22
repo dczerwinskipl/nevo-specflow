@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { NotificationProvider } from '../../../shared/notifications/notifications';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AppShell, AppWorkspaceProvider } from '@nevo/ui';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -748,11 +748,8 @@ describe('ManagedSession checkout write-lock notice', () => {
     renderSession(start, {}, snap);
     await settle();
 
-    expect(
-      await screen.findByText(
-        /Read-only mode for next message: another agent is modifying this checkout/i,
-      ),
-    ).toBeTruthy();
+    expect(await screen.findByText(/another agent is working on this checkout/i)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Work mode: Read only' })).toBeTruthy();
     expect(screen.getByLabelText('Message')).toBeTruthy();
   });
 
@@ -784,8 +781,9 @@ describe('ManagedSession checkout write-lock notice', () => {
         },
       ],
     };
+    let served = lockedReadOnlySession;
     const snapshot = vi.fn<ManagedSessionsApi['snapshot']>(() =>
-      Promise.resolve(withRuntimeTitles(lockedReadOnlySession)),
+      Promise.resolve(withRuntimeTitles(served)),
     );
     renderSession(
       vi.fn<ManagedSessionsApi['start']>(),
@@ -795,7 +793,7 @@ describe('ManagedSession checkout write-lock notice', () => {
     await settle();
 
     // When the composer is in read-only (Plan), no write-lock notice is shown.
-    expect(screen.queryByText(/Read-only mode for next message/i)).toBeNull();
+    expect(screen.queryByText(/another agent is working on this checkout/i)).toBeNull();
 
     // Switching the composer to workspace-write (Auto) surfaces the write-lock notice and enables lock polling.
     const modeTrigger = await screen.findByRole('button', { name: /Work mode/i });
@@ -805,7 +803,22 @@ describe('ManagedSession checkout write-lock notice', () => {
     fireEvent.click(autoItem);
     await settle();
 
-    expect(await screen.findByText(/Read-only mode for next message/i)).toBeTruthy();
+    expect(await screen.findByText(/another agent is working on this checkout/i)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Work mode: Read only' })).toBeTruthy();
+
+    // The lock does not overwrite the user choice. Once it clears, that choice is shown again.
+    const unlocked: SessionSnapshot = {
+      ...lockedReadOnlySession,
+      checkoutWriteLock: undefined,
+    };
+    served = unlocked;
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await settle();
+    expect(screen.getByRole('button', { name: 'Work mode: Auto' })).toBeTruthy();
+    expect(screen.queryByText(/another agent is working on this checkout/i)).toBeNull();
 
     // Switching back to Plan hides the notice again.
     fireEvent.pointerDown(modeTrigger);
@@ -814,7 +827,7 @@ describe('ManagedSession checkout write-lock notice', () => {
     fireEvent.click(planItem);
     await settle();
 
-    expect(screen.queryByText(/Read-only mode for next message/i)).toBeNull();
+    expect(screen.queryByText(/another agent is working on this checkout/i)).toBeNull();
   });
 
   it('updates the notice live when another writer acquires and releases the lock while the Session stays open', async () => {
@@ -836,21 +849,22 @@ describe('ManagedSession checkout write-lock notice', () => {
     renderSession(start, { snapshot }, base);
     await settle();
 
-    expect(screen.queryByText(/Read-only mode for next message/i)).toBeNull();
+    expect(screen.queryByText(/another agent is working on this checkout/i)).toBeNull();
 
     locked = true;
     await act(async () => {
       window.dispatchEvent(new Event('focus'));
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
-    expect(await screen.findByText(/Read-only mode for next message/i)).toBeTruthy();
+    expect(await screen.findByText(/another agent is working on this checkout/i)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Work mode: Read only' })).toBeTruthy();
 
     locked = false;
     await act(async () => {
       window.dispatchEvent(new Event('focus'));
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
-    expect(screen.queryByText(/Read-only mode for next message/i)).toBeNull();
+    expect(screen.queryByText(/another agent is working on this checkout/i)).toBeNull();
   });
 
   it('distinguishes active Turn mode from next-Turn lock status', async () => {
@@ -886,7 +900,7 @@ describe('ManagedSession checkout write-lock notice', () => {
     };
     renderSession(vi.fn<ManagedSessionsApi['start']>(), {}, readOnlyActive);
     await settle();
-    expect(await screen.findByText(/This Turn is running in read-only mode/i)).toBeTruthy();
+    expect(await screen.findByText(/This turn is read-only/i)).toBeTruthy();
   });
 
   it('surfaces checkout-write-locked-no-readonly refusal from api.start() and keeps the draft (Antigravity)', async () => {
@@ -931,6 +945,117 @@ describe('ManagedSession checkout write-lock notice', () => {
     );
     await settle();
 
-    expect(await screen.findByText(/this provider does not support read-only mode/i)).toBeTruthy();
+    expect(await screen.findByText(/Writing is temporarily unavailable/i)).toBeTruthy();
+  });
+
+  it('does not display Read only when no authorized, ready read-only mode is available', async () => {
+    const start = vi.fn<ManagedSessionsApi['start']>().mockResolvedValue({
+      turnId: '00000000-0000-4000-8000-000000000099',
+    });
+    const base = sessionFixture();
+    const snap: SessionSnapshot = {
+      ...base,
+      session: { ...base.session, mode: 'workspace-write', providerModeId: 'auto' },
+      checkoutWriteLock: { active: true, readOnlyFallback: true },
+    };
+    const provider = {
+      ...providerFixture(),
+      modes: ['workspace-write'] as ('read-only' | 'workspace-write')[],
+      defaultModeId: 'auto',
+      providerModes: [
+        {
+          modeId: 'plan',
+          nativeMode: 'plan',
+          title: 'Plan',
+          mode: 'read-only' as const,
+          readiness: 'ready' as const,
+          authorized: false,
+        },
+        {
+          modeId: 'auto',
+          nativeMode: 'auto',
+          title: 'Auto',
+          mode: 'workspace-write' as const,
+          readiness: 'ready' as const,
+        },
+      ],
+    };
+    renderSession(start, { providers: () => Promise.resolve({ items: [provider] }) }, snap);
+    await settle();
+
+    expect(await screen.findByRole('button', { name: 'Work mode: Auto' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Work mode: Read only' })).toBeNull();
+
+    await typeAndSend('Check status');
+    await waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+    expect(start.mock.calls[0]![1]).not.toMatchObject({ mode: 'read-only' });
+  });
+
+  it('dispatches read-only during checkout lock and restores the selected writing mode after release', async () => {
+    const start = vi.fn<ManagedSessionsApi['start']>().mockResolvedValue({
+      turnId: '00000000-0000-4000-8000-0000000000aa',
+    });
+    const base = sessionFixture();
+    const lockedSnap: SessionSnapshot = {
+      ...base,
+      session: { ...base.session, mode: 'workspace-write', providerModeId: 'auto' },
+      checkoutWriteLock: { active: true, readOnlyFallback: true },
+    };
+    const provider = {
+      ...providerFixture(),
+      modes: ['read-only', 'workspace-write'] as ('read-only' | 'workspace-write')[],
+      defaultModeId: 'auto',
+      providerModes: [
+        {
+          modeId: 'plan',
+          nativeMode: 'plan',
+          title: 'Plan',
+          mode: 'read-only' as const,
+          readiness: 'ready' as const,
+        },
+        {
+          modeId: 'auto',
+          nativeMode: 'auto',
+          title: 'Auto',
+          mode: 'workspace-write' as const,
+          readiness: 'ready' as const,
+        },
+      ],
+    };
+    let served: SessionSnapshot = lockedSnap;
+    const snapshot = vi.fn<ManagedSessionsApi['snapshot']>(() =>
+      Promise.resolve(withRuntimeTitles(served)),
+    );
+    renderSession(
+      start,
+      { snapshot, providers: () => Promise.resolve({ items: [provider] }) },
+      lockedSnap,
+    );
+    await settle();
+
+    expect(await screen.findByRole('button', { name: 'Work mode: Read only' })).toBeTruthy();
+
+    await typeAndSend('Inspect without writing');
+    await waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+    expect(start.mock.calls[0]![1]).toMatchObject({
+      mode: 'read-only',
+      providerModeId: 'plan',
+    });
+
+    // Lock clears: picker restores Auto and the next send does not dispatch read-only.
+    served = {
+      ...lockedSnap,
+      checkoutWriteLock: undefined,
+    };
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await settle();
+
+    expect(await screen.findByRole('button', { name: 'Work mode: Auto' })).toBeTruthy();
+    await typeAndSend('Now apply edits');
+    await waitFor(() => expect(start).toHaveBeenCalledTimes(2));
+    expect(start.mock.calls[1]![1]).not.toMatchObject({ mode: 'read-only' });
   });
 });

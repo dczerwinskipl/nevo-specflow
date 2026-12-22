@@ -69,8 +69,12 @@ export async function sendAgentBrokerRequest(options: {
   try {
     await new Promise<void>((resolve, reject) => {
       socket.once('connect', resolve);
-      socket.once('error', () =>
-        reject(new AgentBrokerClientError('The agent broker of this Turn is not reachable.')),
+      socket.once('error', (error: NodeJS.ErrnoException) =>
+        reject(
+          new AgentBrokerClientError(
+            `The agent broker of this Turn is not reachable (${error.code ?? 'unknown'}).`,
+          ),
+        ),
       );
     });
     socket.write(frame);

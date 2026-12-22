@@ -83,7 +83,6 @@ describe('MarkdownDocument diagrams', () => {
       expect.objectContaining({
         startOnLoad: false,
         securityLevel: 'strict',
-        htmlLabels: false,
         suppressErrorRendering: true,
         theme: 'base',
       }),

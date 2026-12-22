@@ -122,7 +122,6 @@ function diagramConfig(): MermaidConfig {
   return {
     startOnLoad: false,
     securityLevel: 'strict',
-    htmlLabels: false,
     suppressErrorRendering: true,
     theme: 'base',
     darkMode: style.colorScheme.includes('dark'),

@@ -561,9 +561,7 @@ function useWorkspaceLayoutState(
     null,
   );
   const wideDismissed =
-    wideDismissal !== null &&
-    wideDismissal.generation === scopeGeneration &&
-    wideDismissal.key === presentationKey;
+    wideDismissal?.generation === scopeGeneration && wideDismissal.key === presentationKey;
   const wideRequested = presentation.wide && !wideDismissed;
   // Always called (rules of hooks): a no-op (`enabled: false`) outside `split="dynamic"`.
   // Sized against the width actually rendered (`contentWidth`, inside the surface borders), so the

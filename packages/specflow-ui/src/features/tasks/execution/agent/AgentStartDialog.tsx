@@ -361,7 +361,7 @@ export function AgentStartDialog({
   // Session's layout or start in its place.
   const keptUnseen = selection?.kind === 'reuse' && continued === undefined;
   const fresh = mode === 'fresh' && continued === undefined && !keptUnseen;
-  const reusingSession = !switching && continued !== undefined;
+  const reusingSession = !switching && selection?.kind === 'reuse';
   const startStages = start.isPending
     ? agentStartProgressSteps(startProgress.steps, { reusing: reusingSession })
     : [];

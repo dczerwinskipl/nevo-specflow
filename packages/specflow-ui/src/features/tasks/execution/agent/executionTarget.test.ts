@@ -65,4 +65,15 @@ describe('resolveExecutionTarget & primaryExecutionLabel', () => {
     expect(primaryExecutionLabel(t, target!.primary)).toBe('Execute manually');
     expect(primaryExecutionLabel(plT, target!.primary)).toBe('Wykonaj ręcznie');
   });
+
+  it('defers session targeting when sessionOptions is absent instead of assuming fresh', () => {
+    const withoutSession = {
+      ...agentOptions.fresh,
+      session: undefined,
+    } as AgentOption;
+    const target = resolveExecutionTarget(readyProjection(withoutSession));
+    expect(target?.primary).toBe('run-with-agent');
+    expect(target?.sessionSelection).toBeUndefined();
+    expect(target?.sessionKind).toBeUndefined();
+  });
 });

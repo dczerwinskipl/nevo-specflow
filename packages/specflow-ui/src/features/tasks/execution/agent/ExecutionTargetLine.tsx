@@ -55,7 +55,7 @@ export function ExecutionTargetLine({
     : undefined;
 
   const sessionNode =
-    target.sessionKind === 'current-session' ? (
+    target.sessionKind === undefined ? null : target.sessionKind === 'current-session' ? (
       <span>{t('workflowExecution.execution.target.currentSession')}</span>
     ) : target.sessionKind === 'existing-session' && target.reuseOption && reuseLabel ? (
       linkSession ? (
@@ -72,6 +72,10 @@ export function ExecutionTargetLine({
     : '';
   const workMode = showWorkMode ? target.workModeTitle : undefined;
 
+  if (!sessionNode && !agentLabel && !workMode) {
+    return null;
+  }
+
   return (
     <span
       className={cn(
@@ -80,17 +84,26 @@ export function ExecutionTargetLine({
       )}
       data-execution-target=""
     >
-      <Icon name={productIcons.session.item} size="sm" aria-hidden="true" className="shrink-0" />
-      {sessionNode}
+      {sessionNode ? (
+        <>
+          <Icon
+            name={productIcons.session.item}
+            size="sm"
+            aria-hidden="true"
+            className="shrink-0"
+          />
+          {sessionNode}
+        </>
+      ) : null}
       {agentLabel ? (
         <>
-          <span aria-hidden="true">·</span>
+          {sessionNode ? <span aria-hidden="true">·</span> : null}
           <span>{agentLabel}</span>
         </>
       ) : null}
       {workMode ? (
         <>
-          <span aria-hidden="true">·</span>
+          {sessionNode || agentLabel ? <span aria-hidden="true">·</span> : null}
           <span>{workMode}</span>
         </>
       ) : null}

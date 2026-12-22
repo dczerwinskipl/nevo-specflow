@@ -69,7 +69,7 @@ export function ExecutionAlternativesMenu({
   ];
 
   const hasManualItem = target.canExecuteManually && onExecuteManual !== undefined;
-  const hasConfigureItem = hasAgentOption;
+  const hasConfigureItem = hasAgentOption && target.mode === 'manual';
 
   if (sessionItems.length === 0 && !hasManualItem && !hasConfigureItem) {
     return null;

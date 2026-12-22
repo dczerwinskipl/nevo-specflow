@@ -506,10 +506,11 @@ export function WorkflowNow({
         {executionTarget.mode === 'agent' ? (
           <Button
             key="run-with-agent"
-            {...demote}
+            {...(heldBy !== undefined ? { variant: 'secondary' as const } : demote)}
             leadingIcon="circle-play"
             onClick={() => openAgentDialog(executionTarget.sessionSelection)}
-            disabled={busy}
+            disabled={busy || heldBy !== undefined}
+            {...(heldBy !== undefined ? { 'aria-describedby': AGENT_HELD_ID } : {})}
           >
             {primaryExecutionLabel(t, executionTarget.primary)}
           </Button>
@@ -518,7 +519,7 @@ export function WorkflowNow({
             key="start"
             {...(heldBy !== undefined ? { variant: 'secondary' as const } : demote)}
             onClick={startNow}
-            disabled={busy}
+            disabled={busy || actions.start?.unavailable !== undefined}
             aria-busy={starting}
           >
             {starting

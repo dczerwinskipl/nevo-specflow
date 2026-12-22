@@ -254,7 +254,7 @@ describe('Run with agent entry', () => {
     fireEvent.pointerDown(menuTrigger, { button: 0, ctrlKey: false });
     fireEvent.click(menuTrigger);
     expect(await screen.findByRole('menuitem', { name: 'Execute manually' })).toBeTruthy();
-    expect(screen.getByRole('menuitem', { name: 'Configure execution…' })).toBeTruthy();
+    expect(screen.queryByRole('menuitem', { name: 'Configure execution…' })).toBeNull();
   });
 
   it('keeps Execute manually as the main action while the agent cannot run now', () => {
@@ -1641,5 +1641,78 @@ describe('Run with agent launch progress', () => {
     );
     expect(within(dialog).queryByText(/Commits agent work/)).toBeNull();
     expect(within(dialog).getByRole('status').textContent).toContain('Continuing session…');
+  });
+
+  it('keeps Run with agent disabled when agentHeldBy is set even if manual execution is unavailable', () => {
+    const base = taskWorkflowProjection('ready-agent', { agent: agentOptions.fresh });
+    const heldProjection: WorkflowActionProjection = {
+      ...base,
+      actions: {
+        ...base.actions,
+        start: { ...base.actions.start!, unavailable: { reason: 'attempt-commit-pending' } },
+      },
+    };
+    const defaults = createSpecFlowAppServices();
+    const services = createSpecFlowAppServices({
+      ...defaults,
+      workflowExecutionApi: {
+        ...defaults.workflowExecutionApi,
+        checkAgentExecution: never,
+        startAgentExecution: never,
+      },
+    });
+    const { history } = pushedLocations();
+    render(
+      <QueryClientProvider client={createSpecFlowQueryClient()}>
+        <TestServicesRouterContext services={services} history={history}>
+          <LocalizationProvider instance={createSpecFlowI18n('en')}>
+            <WorkflowNow
+              subject={{ specId: SPEC }}
+              projection={heldProjection}
+              headingId="now"
+              links={{}}
+              artifactOptions={[]}
+              specification={{ specId: SPEC, agentHeldBy: 'Task T-9' }}
+            />
+          </LocalizationProvider>
+        </TestServicesRouterContext>
+      </QueryClientProvider>,
+    );
+
+    const runButton = screen.getByRole<HTMLButtonElement>('button', { name: 'Run with agent' });
+    expect(runButton.disabled).toBe(true);
+    expect(runButton.getAttribute('aria-describedby')).toBe('now-agent-held');
+  });
+
+  it('uses reuse-aware title and launch progress when an unseen reused session is selected', async () => {
+    const defaults = createSpecFlowAppServices();
+    const services = createSpecFlowAppServices({
+      ...defaults,
+      workflowExecutionApi: {
+        ...defaults.workflowExecutionApi,
+        checkAgentExecution: () => Promise.resolve(checkOf(agentOptions.fresh)),
+        startAgentExecution: never,
+      },
+    });
+    const { history } = pushedLocations();
+    render(
+      <QueryClientProvider client={createSpecFlowQueryClient()}>
+        <TestServicesRouterContext services={services} history={history}>
+          <LocalizationProvider instance={createSpecFlowI18n('en')}>
+            <AgentStartDialog
+              subject={{ specId: SPEC, taskId: TASK }}
+              step={{ id: 'implement', title: 'Implementation' }}
+              initialSession={{ kind: 'reuse', sessionId: 'unlisted-session' }}
+              open
+              onOpenChange={vi.fn()}
+            />
+          </LocalizationProvider>
+        </TestServicesRouterContext>
+      </QueryClientProvider>,
+    );
+
+    const dialog = await screen.findByRole('dialog');
+    await waitFor(() => expect(within(dialog).queryByText(/Checking whether/)).toBeNull());
+    expect(within(dialog).getByText('Continue with agent: Implementation')).toBeTruthy();
   });
 });

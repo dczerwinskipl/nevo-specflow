@@ -17,8 +17,8 @@ export type TargetSessionKind = 'new-session' | 'current-session' | 'existing-se
 export interface ExecutionTargetSummary {
   readonly primary: PrimaryExecutionKind;
   readonly mode: 'agent' | 'manual';
-  readonly sessionSelection?: SessionSelection;
-  readonly sessionKind?: TargetSessionKind;
+  readonly sessionSelection?: SessionSelection | undefined;
+  readonly sessionKind?: TargetSessionKind | undefined;
   readonly reuseOption?: SessionReuseOption;
   readonly launch?: AgentLaunch;
   readonly workModeTitle?: string;
@@ -63,16 +63,19 @@ export function resolveExecutionTarget(
   }
 
   const sessionOptions = next.agent.session;
-  const sessionSelection: SessionSelection = sessionOptions
+  const sessionSelection: SessionSelection | undefined = sessionOptions
     ? initialSelection(sessionOptions)
-    : { kind: 'fresh' };
-  const reuseOption = sessionOptions ? reuseOf(sessionOptions, sessionSelection) : undefined;
-  const sessionKind: TargetSessionKind =
-    sessionSelection.kind === 'fresh' || !reuseOption
-      ? 'new-session'
-      : options?.viewedSessionId && reuseOption.sessionId === options.viewedSessionId
-        ? 'current-session'
-        : 'existing-session';
+    : undefined;
+  const reuseOption =
+    sessionOptions && sessionSelection ? reuseOf(sessionOptions, sessionSelection) : undefined;
+  const sessionKind: TargetSessionKind | undefined =
+    sessionSelection === undefined
+      ? undefined
+      : sessionSelection.kind === 'fresh' || !reuseOption
+        ? 'new-session'
+        : options?.viewedSessionId && reuseOption.sessionId === options.viewedSessionId
+          ? 'current-session'
+          : 'existing-session';
 
   const agentLeads =
     (next.agent.kind === 'available' && !options?.agentHeld) ||
@@ -95,18 +98,18 @@ export function resolveExecutionTarget(
   const alternativeSessions = sessionOptions
     ? availableReuse(sessionOptions).filter(
         (entry) =>
-          !(sessionSelection.kind === 'reuse' && entry.sessionId === sessionSelection.sessionId),
+          !(sessionSelection?.kind === 'reuse' && entry.sessionId === sessionSelection.sessionId),
       )
     : [];
   const canStartFreshAlternative = Boolean(
-    sessionOptions?.canStartFresh && sessionSelection.kind === 'reuse',
+    sessionOptions?.canStartFresh && sessionSelection?.kind === 'reuse',
   );
 
   return {
     primary,
     mode,
-    sessionSelection,
-    sessionKind,
+    ...(sessionSelection ? { sessionSelection } : {}),
+    ...(sessionKind ? { sessionKind } : {}),
     ...(reuseOption ? { reuseOption } : {}),
     ...(launch ? { launch } : {}),
     ...(workModeTitle ? { workModeTitle } : {}),

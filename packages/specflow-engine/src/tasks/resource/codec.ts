@@ -14,6 +14,7 @@ import { sha256Hex } from '../../hash';
 import { foldPathKey, validateDocumentPath } from '../../specs/document-rules/document-paths';
 import { WorkflowError } from '../../workflow/errors';
 import { RECORD_BYTES_MAX } from '../../workflow/limits';
+import { openPersistedSchema } from '../../workflow/state/persisted-schema';
 import {
   TASK_MANIFEST_FILE,
   type TaskDocumentEntry,
@@ -75,9 +76,12 @@ function checkedText(text: string, read: (source: string) => unknown, what: stri
   return text;
 }
 
+const TaskIndexReadSchema = openPersistedSchema(TaskIndexFileSchema);
+const TaskManifestReadSchema = openPersistedSchema(TaskManifestFileSchema);
+
 export function parseTaskIndex(source: string): TaskIndex {
   const value = parseYaml(source, 'Task index');
-  if (!Value.Check(TaskIndexFileSchema, value)) {
+  if (!Value.Check(TaskIndexReadSchema, value)) {
     corrupt('Task index');
   }
 
@@ -199,7 +203,7 @@ export function taskManifestProblems(manifest: TaskManifest): string[] {
 /** Parse `task.yaml`. `taskId` is its folder name, which the manifest's `id` must equal. */
 export function parseTaskManifest(source: string, taskId: string): TaskManifest {
   const value = parseYaml(source, `Task manifest of "${taskId}"`);
-  if (!Value.Check(TaskManifestFileSchema, value)) {
+  if (!Value.Check(TaskManifestReadSchema, value)) {
     corrupt(`Task manifest of "${taskId}"`);
   }
 

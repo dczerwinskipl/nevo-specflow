@@ -17,6 +17,7 @@ import {
   TASKS_PER_SPECIFICATION_MAX,
 } from '../limits';
 import type { SpecificationExecutionRecord, TaskRunRecord } from './model';
+import { openPersistedSchema } from './persisted-schema';
 
 /**
  * Text format of the stored run records (`.execution/specification.yaml`, `.execution/tasks/<id>.yaml`):
@@ -277,6 +278,9 @@ function checkedText(
   return text;
 }
 
+const SpecificationReadSchema = openPersistedSchema(SpecificationFileSchema);
+const TaskRunReadSchema = openPersistedSchema(TaskRunFileSchema);
+
 export function serializeSpecificationRecord(record: SpecificationExecutionRecord): string {
   return checkedText(
     yamlOf({ version: EXECUTION_STATE_VERSION, ...record }),
@@ -288,7 +292,7 @@ export function serializeSpecificationRecord(record: SpecificationExecutionRecor
 
 export function parseSpecificationRecord(source: string): SpecificationExecutionRecord {
   return withoutVersion(
-    decode(SpecificationFileSchema, parseYaml(source, 'Specification run'), 'Specification run'),
+    decode(SpecificationReadSchema, parseYaml(source, 'Specification run'), 'Specification run'),
   );
 }
 
@@ -302,5 +306,5 @@ export function serializeTaskRunRecord(record: TaskRunRecord): string {
 }
 
 export function parseTaskRunRecord(source: string): TaskRunRecord {
-  return withoutVersion(decode(TaskRunFileSchema, parseYaml(source, 'Task run'), 'Task run'));
+  return withoutVersion(decode(TaskRunReadSchema, parseYaml(source, 'Task run'), 'Task run'));
 }

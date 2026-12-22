@@ -14,7 +14,6 @@ import type { TaskManifest } from './model';
 const manifest = (): TaskManifest => ({
   id: 'local-store',
   title: 'Local store',
-  summary: 'Persist activities locally.',
   type: 'implementation',
   status: 'draft',
   dependsOn: ['core-model'],
@@ -46,10 +45,15 @@ describe('Task index', () => {
     ['not YAML', 'tasks: [\n'],
     ['another version', 'schemaVersion: 2\ntasks: []\n'],
     ['a Task listed twice', 'schemaVersion: 1\ntasks:\n  - id: a\n  - id: a\n'],
-    ['an entry with a title', 'schemaVersion: 1\ntasks:\n  - id: a\n    title: A\n'],
+    ['an invalid Task id', 'schemaVersion: 1\ntasks:\n  - id: INVALID_ID\n'],
     ['an alias', 'schemaVersion: 1\ntasks:\n  - &x {id: a}\n  - *x\n'],
   ])('refuses %s', (_name, text) => {
     expect(() => parseTaskIndex(text)).toThrow(expect.objectContaining(corrupt));
+  });
+
+  it('tolerates unknown properties on read while keeping known fields', () => {
+    const text = 'schemaVersion: 1\nextraRoot: true\ntasks:\n  - id: a\n    title: A\n';
+    expect(parseTaskIndex(text)).toEqual({ tasks: [{ id: 'a' }] });
   });
 });
 
@@ -60,7 +64,7 @@ describe('Task manifest', () => {
       'schemaVersion: 1',
       'id: local-store',
       'title: Local store',
-      'summary: Persist activities locally.',
+      'type: implementation',
     ]);
     expect(parseTaskManifest(text, 'local-store')).toEqual(manifest());
   });
@@ -142,7 +146,7 @@ describe('Task manifest', () => {
   it.each([
     ['an unknown status', (text: string) => text.replace('status: draft', 'status: blocked')],
     ['an untagged origin', (text: string) => text.replace('  kind: produced\n', '')],
-    ['an unknown field', (text: string) => `${text}run: {}\n`],
+    ['a missing title', (text: string) => text.replace('title: Local store\n', '')],
     [
       'the previous record format',
       (text: string) => text.replace('schemaVersion: 1', 'version: 2'),
@@ -151,6 +155,14 @@ describe('Task manifest', () => {
     expect(() => parseTaskManifest(edit(serializeTaskManifest(manifest())), 'local-store')).toThrow(
       expect.objectContaining(corrupt),
     );
+  });
+
+  it('tolerates retired and unknown properties on read and allows subsequent serialization (#452)', () => {
+    const withRetired = `${serializeTaskManifest(manifest())}summary: Retired summary.\nrun:\n  legacy: true\n`;
+    const parsed = parseTaskManifest(withRetired, 'local-store');
+    expect(parsed.id).toBe('local-store');
+    expect(parsed.title).toBe('Local store');
+    expect(() => serializeTaskManifest(parsed)).not.toThrow();
   });
 
   it('keeps the whole task.md outside the context budget (#359)', () => {

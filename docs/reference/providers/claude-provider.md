@@ -154,10 +154,14 @@ model's list is rejected before dispatch.
   A `system/status` frame (also before init) must report the selected mode when it reports one;
   a silent fallback to another mode is refused. A refusal names the failing field and Claude
   version; it becomes the provider's unavailable reason and is appended to the Turn's loss message.
-  Only the builtin `agents-md`, `telemetry` and `plugin-authoring` plugins with exact builtin
-  source are accepted; any other plugin is refused. The telemetry plugin can perform auxiliary
-  network activity; the guarantee concerns restricted workspace effects, and native private
-  transcript/cache writes needed for continuation are allowed.
+  Built-in plugins are validated by reported origin: each plugin in `system/init` must carry a
+  valid identifier `name`, `path: "builtin"`, and `source: "<name>@builtin"`, and loaded built-in
+  plugin names are recorded in Runtime logs; any external, user-installed, project-installed,
+  inline, synced, or malformed plugin is refused (regardless of name prefix). This check validates
+  metadata reported by the admitted Claude executable and is not an independent security attestation
+  or OS-level isolation boundary. The telemetry plugin can perform auxiliary network activity; the
+  guarantee concerns restricted workspace effects, and native private transcript/cache writes
+  needed for continuation are allowed.
 
 ## Native context and dispatch
 

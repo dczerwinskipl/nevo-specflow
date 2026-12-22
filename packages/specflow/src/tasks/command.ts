@@ -191,8 +191,8 @@ export function createTasksCommand(context: TasksCommandContext): Command {
         command.error('Give at most one of --content-file and --stdin.');
       }
 
+      const entries = await contextOf(context.cwd, options, context.stderr);
       if (context.broker !== undefined) {
-        const entries = await contextOf(context.cwd, options);
         const document =
           options.contentFile !== undefined || options.stdin
             ? await readContentInput(options, context)
@@ -218,7 +218,6 @@ export function createTasksCommand(context: TasksCommandContext): Command {
       }
 
       await run(options, 'change', async ({ workflow }) => {
-        const entries = await contextOf(context.cwd, options);
         const document =
           options.contentFile !== undefined || options.stdin
             ? await readContentInput(options, context)
@@ -280,8 +279,8 @@ export function createTasksCommand(context: TasksCommandContext): Command {
         command.error('Give at most one of --depends-on and --no-dependencies.');
       }
 
+      const entries = await contextOf(context.cwd, options, context.stderr);
       if (context.broker !== undefined) {
-        const entries = await contextOf(context.cwd, options);
         const {
           specId: _spec,
           taskId: _task,
@@ -306,7 +305,6 @@ export function createTasksCommand(context: TasksCommandContext): Command {
       }
 
       await run(options, 'change', async ({ workflow }) => {
-        const entries = await contextOf(context.cwd, options);
         const result = await editTask(
           workflow,
           editTaskInput({ specId, taskId, options, context: entries, actor: owner() }),

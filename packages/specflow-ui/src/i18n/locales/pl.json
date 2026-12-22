@@ -2359,6 +2359,13 @@
     }
   },
   "sessionStart": {
+    "limits": {
+      "loading": "Wczytywanie limitów kont…",
+      "failed": "Nie udało się wczytać limitów kont.",
+      "refreshFailed": "Nie udało się odświeżyć limitów kont. Pokazujemy ostatni odczyt.",
+      "denied": "Brak dostępu do limitów kont.",
+      "empty": "Nie otrzymano odczytów limitów kont."
+    },
     "heading": "Nowa sesja",
     "agent": {
       "heading": "Agent"

@@ -128,6 +128,16 @@ The screens differ only in what they add around the list (the switcher's search,
 
 ## Dialog footers
 
+`DialogContent stabilizeSize` retains the actual measured height of its first usable content.
+Later asynchronous detail scrolls inside `DialogBody` instead of resizing and recentering the
+interactive frame. No quota count, skeleton height or maximum empty frame is assumed.
+The consumer enables it only during the interaction that needs a stable frame; disabling it
+immediately restores intrinsic height, including after content shrinks. It supplies `sizeRevision` for an
+explicitly changed interaction context, such as a different choice or session mode. Background
+refresh is not a size revision. Real viewport/keyboard size or panel width changes establish a new
+natural frame; existing viewport caps and keyboard avoidance still apply. The default remains
+intrinsically sized, and materials, focus trapping and portal ownership do not change.
+
 `DialogFooter` and `AlertDialogFooter` own the responsive action layout; consumers must not override
 it. Put actions in DOM/focus order Cancel → secondary → primary/destructive. Below `sm` the footer
 stacks full-width actions with the primary/destructive action on top; from `sm` it is a right-aligned

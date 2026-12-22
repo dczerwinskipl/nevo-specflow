@@ -2359,6 +2359,13 @@
     }
   },
   "sessionStart": {
+    "limits": {
+      "loading": "Loading account limits…",
+      "failed": "Account limits could not be loaded.",
+      "refreshFailed": "Account limits could not be refreshed. Showing the last reading.",
+      "denied": "Account limits are not accessible.",
+      "empty": "No account limit readings were provided."
+    },
     "heading": "New session",
     "agent": {
       "heading": "Agent"

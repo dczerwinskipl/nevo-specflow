@@ -7,7 +7,7 @@ import { SessionTelemetrySection } from '../managed/context/SessionTelemetrySect
 import { fullTelemetrySnapshot } from '../managed/context/sessionTelemetry.stories-support';
 import { managedProviders } from '../start/catalogue/providerDescriptors.stories-support';
 import { startCatalogueFromProviders } from '../start/catalogue/fromProviderDescriptors';
-import { AgentPicker } from '../start/fields/AgentPicker';
+import { AgentConfiguration } from '../start/fields/AgentConfiguration';
 import { providerLimitsScenario, providerLimitsSource } from './providerLimits.stories-support';
 
 type Scenario = Parameters<typeof providerLimitsScenario>[0];
@@ -35,7 +35,7 @@ function SideBySide({ scenario, providerId }: { scenario: Scenario; providerId: 
           <span id={legend} className="text-label-md">
             Agent
           </span>
-          <AgentPicker
+          <AgentConfiguration
             catalogue={catalogue}
             providerId={providerId}
             labelledBy={legend}

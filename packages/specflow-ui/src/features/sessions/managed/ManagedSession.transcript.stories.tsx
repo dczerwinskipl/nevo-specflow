@@ -269,15 +269,14 @@ export const InterruptionChangesUnknown: Story = {
   },
 };
 
-/** A Continue of the same attempt: "Execution resumed", never a second attempt-1 brief. */
+/** A Continue of the same attempt: the continuation card names it, never a second attempt brief. */
 const resumedPlay: Story['play'] = async ({ canvasElement }) => {
   const canvas = within(canvasElement);
-  await canvas.findByText('Wznowiono wykonanie');
   await expect(canvas.getByText('Kontynuacja próby 1')).toBeVisible();
   // Two briefs in the conversation: the start, and the continuation that names no new attempt.
   const briefs = canvasElement.querySelectorAll('[data-entry-origin]');
   await expect(briefs).toHaveLength(2);
-  await expect(briefs[1]!.querySelector('[data-brief-resumed]')).not.toBeNull();
+  await expect(briefs[1]!.querySelector('[data-brief-resumed]')).toBeNull();
   await expect(briefs[1]!.textContent).not.toContain('Design the solution');
 };
 
@@ -294,7 +293,7 @@ export const ResumedExecutionDesktop: Story = {
   play: resumedPlay,
 };
 
-/** A Continue with the owner's note: after "Execution resumed", the note as the owner's message. */
+/** A Continue with the owner's note: the note follows the continuation card. */
 const resumedWithNotePlay: Story['play'] = async (context) => {
   await resumedPlay(context);
   const { canvasElement } = context;
@@ -303,10 +302,12 @@ const resumedWithNotePlay: Story['play'] = async (context) => {
   await expect(note).not.toBeNull();
   await expect(note!).toHaveTextContent('Twoja wskazówka dla agenta');
   await expect(note!).toHaveTextContent(continueNote);
-  // After the divider and SpecFlow's continuation message, within the screen.
-  const divider = briefs[1]!.querySelector<HTMLElement>('[data-brief-resumed]')!;
+  await expect(briefs[1]!.querySelector('[data-brief-resumed]')).toBeNull();
+  const continuation = within(briefs[1]! as HTMLElement).getByText<HTMLElement>(
+    'Kontynuacja próby 1',
+  );
   await expect(note!.getBoundingClientRect().top).toBeGreaterThan(
-    divider.getBoundingClientRect().bottom,
+    continuation.getBoundingClientRect().top,
   );
   await expect(note!.getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth);
   await expect(briefs[0]!.querySelector('[data-brief-owner-note]')).toBeNull();

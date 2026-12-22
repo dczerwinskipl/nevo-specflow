@@ -155,16 +155,18 @@ export const hasAvailableCommand = (commands: readonly RowCommand[], stale: bool
   );
 
 /**
- * The commands of a Task's open attempt on the Specification, by its `activeWorks` state: the
- * existing operations (Stop agent, Check outcome) act here; the decisions that need the Task's own
- * facts (Review result, Resume agent, Take over…, Finish ‹step›…) open the Task at its NOW, where
- * the dialog is; Open session and Answer the question open the Session.
+ * The commands of a Task's open attempt on the Specification, by its `activeWorks` state: Stop,
+ * Check outcome and Resume agent act here; Review result, Take over… and Finish ‹step›… open the
+ * Task at its NOW, where their required facts and dialogs live. Open session and Answer the question
+ * open the Session.
  */
 export function taskWorkCommands(
   work: ActiveWork,
   t: TFunction,
   handlers: {
     readonly openTask: () => void;
+    readonly resumeAgent?: (() => void) | undefined;
+    readonly resuming?: boolean;
     readonly openSession?: (() => void) | undefined;
     readonly stop: () => void;
     readonly stopping: boolean;
@@ -229,7 +231,13 @@ export function taskWorkCommands(
       const refused = handlers.resumeRefused !== undefined && handlers.switchAgent !== undefined;
       const blocked = limited || refused;
       const resume: RowCommand = {
-        ...onTask('resume', t('workflowExecution.nowGrammar.resumeAgent')),
+        id: 'resume',
+        label: handlers.resuming
+          ? t('workflowExecution.nowGrammar.starting')
+          : t('workflowExecution.nowGrammar.resumeAgent'),
+        onPress: handlers.resumeAgent ?? handlers.openTask,
+        act: handlers.resumeAgent !== undefined,
+        busy: handlers.resuming === true,
         icon: 'circle-play',
         ...(limited
           ? { disabled: true, hint: handlers.resumeBlocked, inMenu: true }

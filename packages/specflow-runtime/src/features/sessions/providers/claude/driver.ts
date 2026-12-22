@@ -896,7 +896,6 @@ export function createClaudeDriver(
                   workspace,
                   expectedVersion,
                   invocation.selection,
-                  options.compatibility?.additionalBuiltinPlugins,
                 );
                 if (plugins.length > 0) {
                   options.logBuiltinPlugins?.(plugins, claudeVersion(frame));
@@ -918,13 +917,7 @@ export function createClaudeDriver(
             } else if (status) {
               verifyClaudeStatus(frame, invocation.selection, expectedVersion);
             } else if (frame.type === 'system' && frame.subtype === 'init') {
-              verifyClaudeInit(
-                frame,
-                workspace,
-                expectedVersion,
-                invocation.selection,
-                options.compatibility?.additionalBuiltinPlugins,
-              );
+              verifyClaudeInit(frame, workspace, expectedVersion, invocation.selection);
             }
           },
         },

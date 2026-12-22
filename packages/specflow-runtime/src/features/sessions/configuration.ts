@@ -19,6 +19,7 @@ export interface WithheldSessionProvider {
 }
 
 export interface ProviderCompatibilityOverrides {
+  /** @deprecated No-op at runtime; genuine Claude built-in plugins are admitted by origin. */
   readonly additionalBuiltinPlugins?: string[];
   readonly ignoreUnknownFrames?: string[];
 }

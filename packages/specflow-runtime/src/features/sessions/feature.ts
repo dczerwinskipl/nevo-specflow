@@ -134,7 +134,7 @@ export function createSessionsFeature(
                 'Claude sent a frame SpecFlow does not know; it was ignored.',
               ),
             logBuiltinPlugins: (plugins, version) =>
-              app.log.info(
+              app.log.debug(
                 { provider: 'claude', ...(version ? { version } : {}), plugins },
                 'Claude reported built-in plugins at init.',
               ),

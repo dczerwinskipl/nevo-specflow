@@ -174,7 +174,6 @@ export function verifyClaudeInit(
   workspace: string,
   expectedVersion?: string,
   selection?: Invocation['selection'],
-  _additionalBuiltinPlugins?: readonly string[],
 ): readonly string[] {
   const mode = claudeMode(selection);
   const requiredTools = toolsForClaudeMode(mode);

@@ -33,7 +33,7 @@ export function useNoteAdd(specId: string) {
       sendRetained(
         attempt,
         input as Omit<Retained, 'requestId'>,
-        (body) => agentNotesApi.add(specId, body as AddOwnerAgentNoteBody),
+        (body) => agentNotesApi.add(specId, body),
         'requestId',
         (error) => !writeOutcomeUnknown(error),
       ),

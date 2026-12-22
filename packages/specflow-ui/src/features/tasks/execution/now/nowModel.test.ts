@@ -162,9 +162,7 @@ describe('nextWorkOf', () => {
     };
 
     expect(
-      nextWorkOf(list([human as ReturnType<typeof row>, row('b', fresh)]), []).rows.map(
-        (entry) => entry.humanOnly,
-      ),
+      nextWorkOf(list([human, row('b', fresh)]), []).rows.map((entry) => entry.humanOnly),
     ).toEqual([true, false]);
   });
 

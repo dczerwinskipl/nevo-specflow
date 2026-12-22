@@ -477,7 +477,7 @@ describe('Session association store', () => {
       [{ specId: 'S1', standalone: true, archived: 'exclude' }, 10],
       [{ taskId: 'T1', archived: 'exclude' }, 10],
     ] as const) {
-      await expect(list(filter as SessionListFilter, budget)).rejects.toMatchObject({
+      await expect(list(filter, budget)).rejects.toMatchObject({
         code: 'SESSION_INPUT_INVALID',
       });
     }

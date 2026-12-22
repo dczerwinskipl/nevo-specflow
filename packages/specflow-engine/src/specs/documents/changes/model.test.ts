@@ -216,7 +216,7 @@ describe('fingerprint', () => {
     ],
     ['create folders', { ...create, folders: ['g'] }],
   ] as const)('changes with %s', (_name, changed) => {
-    expect(fingerprintDocumentChange(changed as DocumentChangeRequest)).not.toBe(
+    expect(fingerprintDocumentChange(changed)).not.toBe(
       fingerprintDocumentChange(_name.startsWith('save') ? save : create),
     );
   });

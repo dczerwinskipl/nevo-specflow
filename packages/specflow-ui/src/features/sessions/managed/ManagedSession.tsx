@@ -9,7 +9,7 @@ import {
 } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { ArrowDown, Info, Plus, Send, Square, X } from 'lucide-react';
+import { ArrowDown, Plus, Send, Square, X } from 'lucide-react';
 import {
   Alert,
   InlineNote,
@@ -1122,22 +1122,24 @@ function ManagedSessionConversation({
                           snapshot.activeTurn ? (
                             snapshot.activeTurn.mode === 'read-only' &&
                             snapshot.session.mode === 'workspace-write' ? (
-                              <div className="mb-3 flex items-start gap-2 text-body-sm text-content-secondary">
-                                <Info aria-hidden="true" className="mt-0.5 size-icon-sm shrink-0" />
-                                <span>
+                              <ComposerNotice className="mb-3 px-4 py-3">
+                                <InlineNote tone="info">
                                   {t('managedSession.checkoutWriteLock.activeTurnReadOnly')}
-                                </span>
-                              </div>
+                                </InlineNote>
+                              </ComposerNotice>
                             ) : null
                           ) : nextTurnWrites && snapshot.checkoutWriteLock?.active ? (
-                            <div className="mb-3 flex items-start gap-2 text-body-sm text-content-secondary">
-                              <Info aria-hidden="true" className="mt-0.5 size-icon-sm shrink-0" />
-                              <span>
+                            <ComposerNotice className="mb-3 px-4 py-3">
+                              <InlineNote
+                                tone={
+                                  snapshot.checkoutWriteLock.readOnlyFallback ? 'info' : 'attention'
+                                }
+                              >
                                 {snapshot.checkoutWriteLock.readOnlyFallback
                                   ? t('managedSession.checkoutWriteLock.readOnly')
                                   : t('managedSession.checkoutWriteLock.noReadOnly')}
-                              </span>
-                            </div>
+                              </InlineNote>
+                            </ComposerNotice>
                           ) : null
                         ) : null}
                         {pairUnsupported &&

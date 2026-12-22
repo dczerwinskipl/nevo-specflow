@@ -17,15 +17,22 @@ const stageTitles = {
   'starting-agent': message('workflowExecution.agent.progress.starting-agent'),
 } satisfies Record<AgentStepExecutionStep, Message>;
 
+const preparingSessionTitle = message('workflowExecution.agent.progress.preparing-session');
+
 /**
  * The stages the Runtime reported, in the owner's words: skipped ones are left out (a continued
  * Session opens none) and a stage this build does not know is left out too (it is display only).
+ * When reusing an existing Session, any session-preparation stage reflects that reuse.
  */
 export function agentStartProgressSteps(
   steps: readonly OperationStepView[],
+  options?: { readonly reusing?: boolean | undefined },
 ): readonly OperationProgressStep[] {
   return steps.flatMap((step) => {
-    const label = (stageTitles as Readonly<Record<string, Message | undefined>>)[step.id];
+    const label =
+      options?.reusing && step.id === 'opening-session'
+        ? preparingSessionTitle
+        : (stageTitles as Readonly<Record<string, Message | undefined>>)[step.id];
 
     return step.status === 'skipped' || label === undefined
       ? []

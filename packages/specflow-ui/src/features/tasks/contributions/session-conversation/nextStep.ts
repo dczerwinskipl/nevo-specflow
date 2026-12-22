@@ -5,6 +5,10 @@ import type {
   WorkflowActionProjection,
 } from '@nevo/specflow-contracts/workflow';
 import { archetypeTitle, offersAgent } from '../../execution/agent/agentOption';
+import {
+  resolveExecutionTarget,
+  type ExecutionTargetSummary,
+} from '../../execution/agent/executionTarget';
 import { availableReuse, reuseSelection } from '../../execution/agent/sessionChoice';
 import type { SessionAttempt } from './sessionStepState';
 
@@ -37,11 +41,17 @@ export interface NextStepOffer {
   readonly next: StartableStep;
   readonly title: string;
   readonly canRun: boolean;
+  /** True when the step has an agent option (as opposed to manual-only). */
+  readonly hasAgent: boolean;
   readonly held: 'attempt-commit-pending' | 'attempt-commit-failed' | 'held-suspension' | undefined;
   readonly start: NextStepStart;
+  readonly target: ExecutionTargetSummary;
 }
 
-export function nextStepOffer(projection: WorkflowActionProjection): NextStepOffer | undefined {
+export function nextStepOffer(
+  projection: WorkflowActionProjection,
+  viewedSessionId?: string,
+): NextStepOffer | undefined {
   const { position, actions } = projection;
   if (position.kind !== 'ready' && position.kind !== 'not-started') {
     return undefined;
@@ -50,13 +60,22 @@ export function nextStepOffer(projection: WorkflowActionProjection): NextStepOff
   const { next } = position;
   const title = next.step.title || next.step.id;
   const start = actions.start;
-  const offered = offersAgent(next.agent) && start !== undefined;
+  const hasAgent = offersAgent(next.agent);
+  const offered = (hasAgent || next.human === true) && start !== undefined;
   const held = offered ? start.unavailable?.reason : undefined;
+  const target = resolveExecutionTarget(projection, {
+    viewedSessionId,
+    preferAgentWhenUnavailable: true,
+  });
+  if (!target) {
+    return undefined;
+  }
 
   return {
     next,
     title,
     canRun: offered && held === undefined,
+    hasAgent,
     held,
     start: {
       id: next.step.id,
@@ -64,6 +83,7 @@ export function nextStepOffer(projection: WorkflowActionProjection): NextStepOff
       archetype: next.agent.launch?.archetype,
       ...(next.agent.session ? { reuse: next.agent.session.reuse } : {}),
     },
+    target,
   };
 }
 

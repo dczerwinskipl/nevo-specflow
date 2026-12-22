@@ -421,7 +421,7 @@ describe('manual workflow execution', () => {
       execution: fakeExecutionApi({ start }),
       taskActions: () => Promise.resolve(taskWorkflowProjection('first-start', { version })),
     });
-    fireEvent.click(await screen.findByRole('button', { name: 'Start Design' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Execute manually' }));
     const dialog = screen.getByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Start Design' }));
 
@@ -1737,7 +1737,7 @@ describe('manual workflow execution', () => {
     fireEvent.click(finishButton());
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    const start = await screen.findByRole('button', { name: 'Start Rework' });
+    const start = await screen.findByRole('button', { name: 'Execute manually' });
     // The button that opened Finish is not the one that now starts the next step: a key press
     // meant for the Finish (Enter, Space) cannot start a step the owner never chose.
     expect(start).not.toBe(open);

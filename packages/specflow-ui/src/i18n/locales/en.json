@@ -2789,20 +2789,24 @@
     },
     "agent": {
       "title": "Run with agent: {{step}}",
-      "descriptionTask": "The agent does this step of {{task}} on its own: it reads the step, its documents and context, writes what the step needs and proposes a result. Decisions that need you stay with you.",
-      "descriptionSpecification": "The agent does this step of this specification on its own: it reads the step, its documents and context, writes what the step needs and proposes a result. Decisions that need you stay with you.",
+      "continueTitle": "Continue with agent: {{step}}",
+      "descriptionTask": "Configure the agent and session for {{task}}.",
+      "descriptionSpecification": "Configure the agent and session for this specification.",
       "checking": "Checking whether an agent can run this step…",
       "checkFailedTitle": "SpecFlow could not check the agent",
       "checkFailedBody": "The check did not finish, so nothing was started.",
       "checkAgain": "Check again",
       "checkingAgain": "Checking…",
       "submit": "Run with agent",
+      "submitContinue": "Continue with agent",
       "submitting": "Starting…",
+      "submittingContinue": "Continuing session…",
       "progress": {
         "label": "What the start is doing",
         "checking": "Checking the agent and the checkout",
         "recording": "Saving the workflow state and recording the attempt",
         "opening-session": "Opening a new session",
+        "preparing-session": "Preparing the existing session",
         "starting-agent": "Starting the agent"
       },
       "role": "{{name}} agent",
@@ -2925,14 +2929,29 @@
           "segment": "{{session}}: {{why}}"
         }
       },
-      "commit": "When the agent finishes, SpecFlow commits its work on <code>{{branch}}</code> as one commit; changes of others are never included.",
-      "commitNoBranch": "When the agent finishes, SpecFlow commits its work on the specification’s branch as one commit; changes of others are never included.",
+      "commit": "Commits agent work on <code>{{branch}}</code>.",
+      "commitNoBranch": "Commits agent work on the specification’s branch.",
       "hand": {
         "title": "Hand to agent: {{step}}",
-        "descriptionTask": "Your attempt {{attempt}} of this step of {{task}} ends here, and the agent goes on with the step in a new attempt: it reads the step, its documents and context, writes what the step needs and proposes a result. Decisions that need you stay with you.",
-        "descriptionSpecification": "Your attempt {{attempt}} of this step ends here, and the agent goes on with the step in a new attempt: it reads the step, its documents and context, writes what the step needs and proposes a result. Decisions that need you stay with you.",
+        "descriptionTask": "Ends your attempt {{attempt}} of {{task}} and hands the step to the agent.",
+        "descriptionSpecification": "Ends your attempt {{attempt}} and hands the step to the agent.",
         "submit": "Hand to agent",
         "submitting": "Handing over…"
+      }
+    },
+    "execution": {
+      "continueWithAgent": "Continue with agent",
+      "executeManually": "Execute manually",
+      "target": {
+        "currentSession": "This session",
+        "manual": "Manual step"
+      },
+      "alternatives": {
+        "trigger": "Execution options",
+        "startFresh": "Start in a new session",
+        "continueHere": "Continue in this session",
+        "continueIn": "Continue in {{session}}",
+        "configure": "Configure execution…"
       }
     },
     "now": {
@@ -3656,10 +3675,10 @@
     },
     "sessionNotice": {
       "state": {
-        "stopped": "Attempt {{attempt}} · Interrupted",
-        "refused": "Attempt {{attempt}} · Result not accepted",
-        "missing": "Attempt {{attempt}} · Did not start",
-        "cause": "Attempt {{attempt}} · {{cause}}"
+        "stopped": "Interrupted",
+        "refused": "Result not accepted",
+        "missing": "Did not start",
+        "cause": "{{cause}}"
       },
       "withMessage": "You can also resume with a message.",
       "blocked": {

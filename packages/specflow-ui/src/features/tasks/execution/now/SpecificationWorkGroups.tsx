@@ -7,6 +7,7 @@ import { productIcons } from '../../../../shared/product-icons';
 import { CommitPanel } from '../../../git';
 import { useCheckoutGitState } from '../../../git/read-model';
 import { useOpenSession } from '../agent/useOpenSession';
+import { primaryExecutionLabel } from '../agent/executionTarget';
 import { resumeRefused } from '../agent/switchAgent';
 import { openTasksText } from '../presentation';
 import { workflowRefusalKey, workflowRefusalOf } from '../refusal';
@@ -141,11 +142,11 @@ export function SpecificationWorkGroups({
     const feedback: RowCommand[] = [];
 
     if (row.humanOnly) {
-      // Only a person may do its next step: the manual start is on the Task, at its NOW.
+      // Only a person may do its next step: Execute manually opens the Task's NOW where its start lives.
       return [
         {
           id: 'open',
-          label: t('workflowExecution.nowGrammar.startOnTask'),
+          label: primaryExecutionLabel(t, 'execute-manually'),
           onPress: () => onOpenTask(row.taskId, 'now'),
           act: false,
         },

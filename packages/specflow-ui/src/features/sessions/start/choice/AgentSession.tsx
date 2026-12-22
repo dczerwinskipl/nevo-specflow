@@ -1,4 +1,4 @@
-import { useId, useState, type Ref } from 'react';
+import { useId, type Ref } from 'react';
 import { Link, useRouter } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { Icon, Typography, cn } from '@nevo/ui';
@@ -173,7 +173,7 @@ export function AgentSession({
   modelUnassigned = false,
   agentUnassigned = false,
   workMode,
-  preselected = true,
+  preselected: _preselected = true,
   onChoice,
   modelTriggerRef,
   effortTriggerRef,
@@ -211,8 +211,6 @@ export function AgentSession({
 }) {
   const { t } = useTranslation();
   const labelId = useId();
-  /** The owner picked the agent or model in this dialog: the choice is no longer the settings'. */
-  const [ownChoice, setOwnChoice] = useState(false);
 
   const ready = catalogue.status === 'ready' ? catalogue : undefined;
   const provider = ready?.providers.find((candidate) => candidate.providerId === choice.providerId);
@@ -244,7 +242,6 @@ export function AgentSession({
                 labelledBy={labelId}
                 limits={ready.limits}
                 onSelect={(providerId) => {
-                  setOwnChoice(true);
                   const next = ready.providers.find(
                     (candidate) => candidate.providerId === providerId,
                   );
@@ -264,7 +261,6 @@ export function AgentSession({
                           ? { placeholder: t('workflowExecution.agent.session.chooseModel') }
                           : {}),
                         onModelChange: (modelId) => {
-                          setOwnChoice(true);
                           const offered =
                             provider.models.find((model) => model.modelId === modelId)?.efforts ??
                             [];
@@ -276,7 +272,6 @@ export function AgentSession({
                           });
                         },
                         onEffortChange: (effort) => {
-                          setOwnChoice(true);
                           onChoice({
                             providerId: choice.providerId,
                             modelId: choice.modelId,
@@ -317,13 +312,6 @@ export function AgentSession({
                 role,
                 provider: provider.title,
               })}
-            </Typography>
-          ) : null}
-          {/* "Preselected from the … settings" only while the choice is still the settings' one:
-              once the owner picks the agent or model, it is theirs. */}
-          {ready && preselected && !modelUnassigned && !ownChoice ? (
-            <Typography as="p" variant="body-sm" className="text-content-secondary">
-              {t('workflowExecution.agent.session.preselected', { role })}
             </Typography>
           ) : null}
         </>

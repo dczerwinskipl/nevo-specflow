@@ -450,7 +450,7 @@ describe('the Specification Now block', () => {
     renderNow(<OverviewNow projection={projection} />);
 
     expect(screen.getByText('Ready to start')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Start Break the solution down' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Execute manually' }));
 
     const pending = await screen.findByRole('button', { name: 'Starting…' });
     expect(pending.getAttribute('aria-busy')).toBe('true');
@@ -490,7 +490,7 @@ it('keeps Start pending and its refusal across remounts, scoped to its subject, 
   const unsubscribe = observer.subscribe(() => undefined);
 
   try {
-    fireEvent.click(screen.getByRole('button', { name: 'Start workflow' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Execute manually' }));
     await screen.findByRole('button', { name: 'Starting…' });
     view.rerender(<OverviewNow key="narrow" projection={projection} />);
     const pending = await screen.findByRole('button', { name: 'Starting…' });
@@ -509,9 +509,9 @@ it('keeps Start pending and its refusal across remounts, scoped to its subject, 
         specification={{ specId: 'other-spec' }}
       />,
     );
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Start workflow' }).disabled).toBe(
-      false,
-    );
+    expect(
+      screen.getByRole<HTMLButtonElement>('button', { name: 'Execute manually' }).disabled,
+    ).toBe(false);
     view.rerender(<OverviewNow key="wide-again" projection={projection} />);
     await screen.findByRole('button', { name: 'Starting…' });
     act(() => rejectStart(new Error('Controlled refusal')));
@@ -523,7 +523,7 @@ it('keeps Start pending and its refusal across remounts, scoped to its subject, 
     act(() => releaseRefresh());
     await waitFor(() =>
       expect(
-        screen.getByRole<HTMLButtonElement>('button', { name: 'Start workflow' }).disabled,
+        screen.getByRole<HTMLButtonElement>('button', { name: 'Execute manually' }).disabled,
       ).toBe(false),
     );
     expect((await screen.findByRole('alert')).textContent).toContain(
@@ -534,7 +534,7 @@ it('keeps Start pending and its refusal across remounts, scoped to its subject, 
     expect(screen.getByRole('alert').textContent).toContain(
       'The workflow did not change. Try again.',
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Start workflow' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Execute manually' }));
     await screen.findByRole('button', { name: 'Starting…' });
     expect(screen.queryByRole('alert')).toBeNull();
     expect(start).toHaveBeenCalledTimes(2);

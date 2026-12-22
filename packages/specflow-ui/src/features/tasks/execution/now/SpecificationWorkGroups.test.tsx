@@ -385,7 +385,7 @@ describe('SpecificationWorkGroups', () => {
     const next = group('Next')!;
 
     expect(within(next).queryByRole('button', { name: 'Run with agent' })).toBeNull();
-    fireEvent.click(within(next).getByRole('button', { name: 'Start on the task…' }));
+    fireEvent.click(within(next).getByRole('button', { name: 'Execute manually' }));
     expect(onOpenTask).toHaveBeenCalledWith('T-3', 'now');
   });
 

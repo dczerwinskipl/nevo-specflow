@@ -11,6 +11,7 @@ import {
   cn,
   type IconGlyph,
 } from '@nevo/ui';
+import { TextAction } from '../../../../../shared/actions';
 import { NavigationRow } from '../../../../../shared/navigation-row';
 import { productIcons } from '../../../../../shared/product-icons';
 import { HANDOFF_MARKS, type HandoffMark } from '../../../execution/progress/handoffMarks';
@@ -279,6 +280,7 @@ export function HandoffNextRow({
   label,
   secondary,
   onOpen,
+  trailingMenu,
   wrapSecondary = false,
 }: {
   readonly icon: IconGlyph;
@@ -286,29 +288,54 @@ export function HandoffNextRow({
   readonly label: string;
   readonly secondary?: ReactNode;
   readonly onOpen?: (() => void) | undefined;
+  /** Optional contextual menu (`⋯`) beside the next step; keeps title as a button so controls never nest. */
+  readonly trailingMenu?: ReactNode;
   /** The secondary line keeps every line (what Confirm does); else two at most (a long name). */
   readonly wrapSecondary?: boolean;
 }) {
+  const hasMenu = trailingMenu !== undefined && trailingMenu !== null && trailingMenu !== false;
+
   return (
     <NavigationRow
       className={divider}
       leading={<Icon name={icon} size="md" aria-hidden="true" />}
       leadingClassName="text-content-muted"
       leadingAlign={secondary ? 'first-line' : 'center'}
-      {...(onOpen ? { onClick: onOpen, trailing: chevron } : {})}
+      trailing={
+        hasMenu ? (
+          <span className="relative -mx-2 flex justify-center self-start">{trailingMenu}</span>
+        ) : onOpen ? (
+          chevron
+        ) : undefined
+      }
+      {...(onOpen && !hasMenu ? { onClick: onOpen } : {})}
     >
-      <Typography
-        as="span"
-        variant="body-md"
-        className="min-w-0 text-content-primary [overflow-wrap:anywhere]"
-      >
-        {prefix ? (
-          <>
-            <span className="text-content-muted">{prefix}</span>{' '}
-          </>
-        ) : null}
-        {label}
-      </Typography>
+      {onOpen && hasMenu ? (
+        <TextAction
+          onClick={onOpen}
+          className="w-fit text-left text-body-md font-normal text-content-primary"
+        >
+          {prefix ? (
+            <>
+              <span className="text-content-muted">{prefix}</span>{' '}
+            </>
+          ) : null}
+          {label}
+        </TextAction>
+      ) : (
+        <Typography
+          as="span"
+          variant="body-md"
+          className="min-w-0 text-content-primary [overflow-wrap:anywhere]"
+        >
+          {prefix ? (
+            <>
+              <span className="text-content-muted">{prefix}</span>{' '}
+            </>
+          ) : null}
+          {label}
+        </Typography>
+      )}
       {secondary ? (
         <>
           {' '}

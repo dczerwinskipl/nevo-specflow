@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest';
+import type { AgentOption, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
+import { createSpecFlowI18n } from '../../../../i18n';
+import { EARLIER_SESSION_ID, SESSION_ID, agentOptions } from './agentStart.stories-support';
+import { primaryExecutionLabel, resolveExecutionTarget } from './executionTarget';
+
+const t = createSpecFlowI18n('en').t;
+const plT = createSpecFlowI18n('pl').t;
+
+const readyProjection = (agent: AgentOption, human = true): WorkflowActionProjection =>
+  ({
+    subject: { kind: 'task', specId: 'spec-1', taskId: 'T-1' },
+    position: {
+      kind: 'ready',
+      next: {
+        step: { id: 'review', title: 'Review', kind: 'work', purpose: '' },
+        agent,
+        human,
+      },
+    },
+    actions: { start: {} },
+  }) as unknown as WorkflowActionProjection;
+
+describe('resolveExecutionTarget & primaryExecutionLabel', () => {
+  it('recommends Run with agent in a new session when fresh is preferred', () => {
+    const target = resolveExecutionTarget(readyProjection(agentOptions.fresh));
+    expect(target?.primary).toBe('run-with-agent');
+    expect(target?.sessionKind).toBe('new-session');
+    expect(target?.canExecuteManually).toBe(true);
+    expect(primaryExecutionLabel(t, target!.primary)).toBe('Run with agent');
+    expect(primaryExecutionLabel(plT, target!.primary)).toBe('Uruchom z agentem');
+  });
+
+  it('recommends Continue with agent for the current session and exposes fresh & manual alternatives', () => {
+    const target = resolveExecutionTarget(readyProjection(agentOptions.reuse), {
+      viewedSessionId: SESSION_ID,
+    });
+    expect(target?.primary).toBe('continue-with-agent');
+    expect(target?.sessionKind).toBe('current-session');
+    expect(target?.canStartFreshAlternative).toBe(true);
+    expect(target?.canExecuteManually).toBe(true);
+    expect(primaryExecutionLabel(t, target!.primary)).toBe('Continue with agent');
+    expect(primaryExecutionLabel(plT, target!.primary)).toBe('Kontynuuj z agentem');
+  });
+
+  it('identifies an earlier eligible session when outside that session', () => {
+    const target = resolveExecutionTarget(readyProjection(agentOptions['three-options']), {
+      viewedSessionId: SESSION_ID,
+    });
+    expect(target?.primary).toBe('continue-with-agent');
+    expect(target?.sessionKind).toBe('existing-session');
+    expect(target?.reuseOption?.sessionId).toBe(EARLIER_SESSION_ID);
+    expect(target?.alternativeSessions.map((entry) => entry.sessionId)).toContain(SESSION_ID);
+  });
+
+  it('recommends Execute manually for a human-only step with no agent alternatives', () => {
+    const target = resolveExecutionTarget(
+      readyProjection({ kind: 'unavailable', reason: 'not-an-executor' }, true),
+    );
+    expect(target?.primary).toBe('execute-manually');
+    expect(target?.mode).toBe('manual');
+    expect(target?.canExecuteManually).toBe(false);
+    expect(target?.canStartFreshAlternative).toBe(false);
+    expect(target?.alternativeSessions).toEqual([]);
+    expect(primaryExecutionLabel(t, target!.primary)).toBe('Execute manually');
+    expect(primaryExecutionLabel(plT, target!.primary)).toBe('Wykonaj ręcznie');
+  });
+});

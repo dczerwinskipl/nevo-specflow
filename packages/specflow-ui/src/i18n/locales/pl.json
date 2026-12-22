@@ -2789,20 +2789,24 @@
     },
     "agent": {
       "title": "Uruchom z agentem: {{step}}",
-      "descriptionTask": "Agent wykonuje ten krok zadania {{task}} samodzielnie: czyta krok, jego dokumenty i kontekst, pisze to, czego krok wymaga, i proponuje wynik. Decyzje, które należą do Ciebie, zostają u Ciebie.",
-      "descriptionSpecification": "Agent wykonuje ten krok specyfikacji samodzielnie: czyta krok, jego dokumenty i kontekst, pisze to, czego krok wymaga, i proponuje wynik. Decyzje, które należą do Ciebie, zostają u Ciebie.",
+      "continueTitle": "Kontynuuj z agentem: {{step}}",
+      "descriptionTask": "Skonfiguruj agenta i sesję dla {{task}}.",
+      "descriptionSpecification": "Skonfiguruj agenta i sesję dla tej specyfikacji.",
       "checking": "Sprawdzamy, czy agent może wykonać ten krok…",
       "checkFailedTitle": "SpecFlow nie mógł sprawdzić agenta",
       "checkFailedBody": "Sprawdzanie się nie zakończyło, więc nic nie zostało uruchomione.",
       "checkAgain": "Sprawdź ponownie",
       "checkingAgain": "Sprawdzanie…",
       "submit": "Uruchom z agentem",
+      "submitContinue": "Kontynuuj z agentem",
       "submitting": "Uruchamianie…",
+      "submittingContinue": "Kontynuowanie sesji…",
       "progress": {
         "label": "Co robi uruchamianie",
         "checking": "Sprawdzanie agenta i kopii roboczej",
         "recording": "Zapisywanie stanu przepływu i rejestrowanie próby",
         "opening-session": "Otwieranie nowej sesji",
+        "preparing-session": "Przygotowywanie istniejącej sesji",
         "starting-agent": "Uruchamianie agenta"
       },
       "role": "Agent: {{name}}",
@@ -2925,14 +2929,29 @@
           "segment": "{{session}}: {{why}}"
         }
       },
-      "commit": "Gdy agent skończy, SpecFlow zacommituje jego pracę na <code>{{branch}}</code> jako jeden commit; zmiany innych osób nigdy nie są dołączane.",
-      "commitNoBranch": "Gdy agent skończy, SpecFlow zacommituje jego pracę na gałęzi specyfikacji jako jeden commit; zmiany innych osób nigdy nie są dołączane.",
+      "commit": "Zapisuje pracę agenta jako commit na gałęzi <code>{{branch}}</code>.",
+      "commitNoBranch": "Zapisuje pracę agenta jako commit na gałęzi specyfikacji.",
       "hand": {
         "title": "Przekaż agentowi: {{step}}",
-        "descriptionTask": "Twoja próba {{attempt}} tego kroku zadania {{task}} kończy się tutaj, a agent prowadzi krok dalej w nowej próbie: czyta krok, jego dokumenty i kontekst, pisze to, czego krok wymaga, i proponuje wynik. Decyzje, które należą do Ciebie, zostają u Ciebie.",
-        "descriptionSpecification": "Twoja próba {{attempt}} tego kroku kończy się tutaj, a agent prowadzi krok dalej w nowej próbie: czyta krok, jego dokumenty i kontekst, pisze to, czego krok wymaga, i proponuje wynik. Decyzje, które należą do Ciebie, zostają u Ciebie.",
+        "descriptionTask": "Kończy Twoją próbę {{attempt}} w {{task}} i przekazuje krok agentowi.",
+        "descriptionSpecification": "Kończy Twoją próbę {{attempt}} i przekazuje krok agentowi.",
         "submit": "Przekaż agentowi",
         "submitting": "Przekazywanie…"
+      }
+    },
+    "execution": {
+      "continueWithAgent": "Kontynuuj z agentem",
+      "executeManually": "Wykonaj ręcznie",
+      "target": {
+        "currentSession": "Ta sesja",
+        "manual": "Krok ręczny"
+      },
+      "alternatives": {
+        "trigger": "Opcje wykonania",
+        "startFresh": "Uruchom w nowej sesji",
+        "continueHere": "Kontynuuj w tej sesji",
+        "continueIn": "Kontynuuj w: {{session}}",
+        "configure": "Konfiguruj wykonanie…"
       }
     },
     "now": {
@@ -3656,10 +3675,10 @@
     },
     "sessionNotice": {
       "state": {
-        "stopped": "Próba {{attempt}} · Przerwana",
-        "refused": "Próba {{attempt}} · Wynik nieprzyjęty",
-        "missing": "Próba {{attempt}} · Nie uruchomiła się",
-        "cause": "Próba {{attempt}} · {{cause}}"
+        "stopped": "Przerwana",
+        "refused": "Wynik nieprzyjęty",
+        "missing": "Nie uruchomiła się",
+        "cause": "{{cause}}"
       },
       "withMessage": "Możesz też wznowić wiadomością.",
       "blocked": {

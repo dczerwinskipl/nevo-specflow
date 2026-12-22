@@ -30,7 +30,6 @@ export const codexToolOperations: NativeToolOperations = {
 };
 
 const codexWorkTitles: Readonly<Record<string, string>> = {
-  reasoning: 'Codex reasoning',
   commandExecution: 'Codex command',
   fileChange: 'Codex file changes',
   mcpToolCall: 'Codex MCP tool call',
@@ -284,7 +283,7 @@ export function createCodexProtocol(
             await emit({
               kind: 'work-open',
               key: 'item:' + id,
-              workKind: kind === 'reasoning' ? 'reasoning' : 'tool',
+              workKind: 'tool',
               title: workTitle,
             });
           }
@@ -452,8 +451,16 @@ export function createCodexProtocol(
             throw new CodexRpcError('capacity');
           }
 
-          await text('item:' + id, 'reasoning', reasoning);
-          await emit({ kind: 'work-update', key: 'item:' + id, state: 'completed' });
+          if (reasoning.trim().length > 0) {
+            await emit({
+              kind: 'work-open',
+              key: 'item:' + id,
+              workKind: 'reasoning',
+              title: 'Codex reasoning',
+            });
+            await text('item:' + id, 'reasoning', reasoning);
+            await emit({ kind: 'work-update', key: 'item:' + id, state: 'completed' });
+          }
         } else if (kind === 'commandExecution') {
           if (!['completed', 'failed', 'declined'].includes(String(item.status))) {
             throw new CodexRpcError('protocol');

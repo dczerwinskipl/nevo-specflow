@@ -342,6 +342,28 @@ describe('WorkInspector Work screen', () => {
     expect(screen.getByText('Run command pnpm test')).toBeTruthy();
   });
 
+  it('omits empty or unpopulated reasoning entries while preserving valid reasoning', async () => {
+    const emptyText = work({
+      kind: 'reasoning',
+      title: { text: '   ', complete: true },
+    });
+    const placeholder = work({
+      kind: 'reasoning',
+      title: { text: 'Codex reasoning', complete: true },
+    });
+    const valid = work({
+      kind: 'reasoning',
+      title: { text: 'Comparing the two approaches', complete: true },
+    });
+    const { api } = fixtureApi([emptyText, placeholder, valid]);
+
+    await openWork(api);
+
+    expect(await screen.findByText('Comparing the two approaches')).toBeTruthy();
+    expect(screen.queryByText('Codex reasoning')).toBeNull();
+    expect(screen.getAllByText('Thinking')).toHaveLength(1);
+  });
+
   it('reads an ordinary Commentary directly, with no chevron and no "Show more" control', async () => {
     const commentary = work({
       kind: 'commentary',

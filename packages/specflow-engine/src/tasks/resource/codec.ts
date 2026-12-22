@@ -14,6 +14,7 @@ import { sha256Hex } from '../../hash';
 import { foldPathKey, validateDocumentPath } from '../../specs/document-rules/document-paths';
 import { WorkflowError } from '../../workflow/errors';
 import { RECORD_BYTES_MAX } from '../../workflow/limits';
+import { openPersistedSchema } from '../../workflow/state/persisted-schema';
 import {
   TASK_MANIFEST_FILE,
   type TaskDocumentEntry,
@@ -22,11 +23,16 @@ import {
 } from './model';
 
 /**
- * Strict text format of `tasks/index.yaml` and `tasks/<id>/task.yaml`. Every read checks the shape of
- * the whole file against the published schema (`@nevo/specflow-contracts/documents`) and the rules
- * the schema cannot express ({@link taskManifestProblems}); a file that fails is
- * `WORKFLOW_STATE_CORRUPT`, never interpreted. Every write checks the text it produces the same way,
- * so a file that would not read back is never stored. No older format is read (strict cutover).
+ * Text format of `tasks/index.yaml` and `tasks/<id>/task.yaml`. Reads validate required fields,
+ * known property types, bounds, and domain rules ({@link taskManifestProblems}) while tolerating
+ * unknown or retired keys; a file that fails those checks is `WORKFLOW_STATE_CORRUPT`.
+ *
+ * Read-modify-write behavior:
+ * - `tasks/index.yaml` (`parseTaskIndex` / `serializeTaskIndex`): discards unknown top-level and
+ *   per-entry keys when re-serialized.
+ * - `tasks/<id>/task.yaml` (`parseTaskManifest` / `serializeTaskManifest`): discards unknown
+ *   top-level keys (such as retired `summary`) when re-serialized, while preserving nested unknown
+ *   keys on untouched `origin`, `statusChange`, `documents[]`, and `context[]` entries.
  *
  * Rules across files (index entry ↔ folder ↔ manifest, dependencies, existence of context references)
  * are `./validate.ts`.
@@ -75,9 +81,12 @@ function checkedText(text: string, read: (source: string) => unknown, what: stri
   return text;
 }
 
+const TaskIndexReadSchema = openPersistedSchema(TaskIndexFileSchema);
+const TaskManifestReadSchema = openPersistedSchema(TaskManifestFileSchema);
+
 export function parseTaskIndex(source: string): TaskIndex {
   const value = parseYaml(source, 'Task index');
-  if (!Value.Check(TaskIndexFileSchema, value)) {
+  if (!Value.Check(TaskIndexReadSchema, value)) {
     corrupt('Task index');
   }
 
@@ -199,7 +208,7 @@ export function taskManifestProblems(manifest: TaskManifest): string[] {
 /** Parse `task.yaml`. `taskId` is its folder name, which the manifest's `id` must equal. */
 export function parseTaskManifest(source: string, taskId: string): TaskManifest {
   const value = parseYaml(source, `Task manifest of "${taskId}"`);
-  if (!Value.Check(TaskManifestFileSchema, value)) {
+  if (!Value.Check(TaskManifestReadSchema, value)) {
     corrupt(`Task manifest of "${taskId}"`);
   }
 

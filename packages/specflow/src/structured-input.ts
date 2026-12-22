@@ -4,26 +4,39 @@ import { resolve } from 'node:path';
 import { InvalidArgumentError } from 'commander';
 import { parse } from 'yaml';
 
+import { ReportedFailure } from './exit-code';
+
 /** A YAML or JSON file (JSON is YAML) given to an option; the Engine validates the shape. */
 export async function readStructuredFile(
   cwd: string,
   path: string,
-  what: string,
+  option: string,
+  stderr?: (line: string) => void,
 ): Promise<unknown> {
+  const fail = (message: string): never => {
+    if (stderr !== undefined) {
+      stderr(`error: ${message}`);
+
+      throw new ReportedFailure(message, 2);
+    }
+
+    throw new InvalidArgumentError(message);
+  };
+
   let text: string;
   try {
     text = await readFile(resolve(cwd, path), 'utf8');
   } catch (error) {
-    throw new InvalidArgumentError(
-      `Cannot read ${what} file ${path}: ${error instanceof Error ? error.message : String(error)}`,
+    return fail(
+      `Cannot read ${option} (${path}): ${error instanceof Error ? error.message : String(error)}`,
     );
   }
 
   try {
     return parse(text) as unknown;
   } catch (error) {
-    throw new InvalidArgumentError(
-      `The ${what} file ${path} is not valid YAML or JSON: ${error instanceof Error ? error.message : String(error)}`,
+    return fail(
+      `Invalid YAML or JSON in ${option} (${path}): ${error instanceof Error ? error.message : String(error)}`,
     );
   }
 }

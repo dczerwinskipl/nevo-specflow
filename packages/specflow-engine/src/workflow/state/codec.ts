@@ -17,15 +17,16 @@ import {
   TASKS_PER_SPECIFICATION_MAX,
 } from '../limits';
 import type { SpecificationExecutionRecord, TaskRunRecord } from './model';
+import { openPersistedSchema } from './persisted-schema';
 
 /**
  * Text format of the stored run records (`.execution/specification.yaml`, `.execution/tasks/<id>.yaml`):
- * YAML records, reviewed and committed with the
- * Specification. Every read validates the full
- * shape, so a hand-edited or truncated file fails closed instead of being interpreted, and every
- * write validates the text it produces the same way, so a record that would not read back is never
- * stored. The limits come from `../limits`, shared with the operations' input checks. A change that
- * would serialize a record over its byte budget is refused as invalid input
+ * YAML records, reviewed and committed with the Specification. Reads validate required fields,
+ * known property types, and bounds while tolerating unknown or retired keys; a file that fails
+ * those checks is `WORKFLOW_STATE_CORRUPT`. On read-modify-write, both top-level and nested unknown
+ * keys on untouched objects are preserved when re-serialized (`serializeSpecificationRecord`,
+ * `serializeTaskRunRecord`). The limits come from `../limits`, shared with the operations' input
+ * checks. A change that would serialize a record over its byte budget is refused as invalid input
  * before anything is stored; a stored file over the budget fails a read as corrupt.
  */
 
@@ -277,6 +278,9 @@ function checkedText(
   return text;
 }
 
+const SpecificationReadSchema = openPersistedSchema(SpecificationFileSchema);
+const TaskRunReadSchema = openPersistedSchema(TaskRunFileSchema);
+
 export function serializeSpecificationRecord(record: SpecificationExecutionRecord): string {
   return checkedText(
     yamlOf({ version: EXECUTION_STATE_VERSION, ...record }),
@@ -288,7 +292,7 @@ export function serializeSpecificationRecord(record: SpecificationExecutionRecor
 
 export function parseSpecificationRecord(source: string): SpecificationExecutionRecord {
   return withoutVersion(
-    decode(SpecificationFileSchema, parseYaml(source, 'Specification run'), 'Specification run'),
+    decode(SpecificationReadSchema, parseYaml(source, 'Specification run'), 'Specification run'),
   );
 }
 
@@ -302,5 +306,5 @@ export function serializeTaskRunRecord(record: TaskRunRecord): string {
 }
 
 export function parseTaskRunRecord(source: string): TaskRunRecord {
-  return withoutVersion(decode(TaskRunFileSchema, parseYaml(source, 'Task run'), 'Task run'));
+  return withoutVersion(decode(TaskRunReadSchema, parseYaml(source, 'Task run'), 'Task run'));
 }

@@ -1952,9 +1952,9 @@
       "refused": "The message was not sent. Your message is kept; try again, or change the model or work mode."
     },
     "checkoutWriteLock": {
-      "readOnly": "Read-only mode for next message: another agent is modifying this checkout. You can continue the conversation, but file changes are temporarily unavailable.",
-      "activeTurnReadOnly": "This turn is running in read-only mode. File changes are disabled for this turn.",
-      "noReadOnly": "Writes temporarily locked: another agent is modifying this checkout, and this provider does not support read-only mode."
+      "readOnly": "Another agent is working on this checkout. You can continue in read-only mode.",
+      "activeTurnReadOnly": "This turn is read-only.",
+      "noReadOnly": "Another agent is working on this checkout. Writing is temporarily unavailable."
     },
     "savedRequestUnreadable": "Saved request can't be read",
     "savedRequestUnreadableBody": "This browser kept a request that could not be read. It may already have been applied. Discarding it lets you send a new one.",
@@ -2000,6 +2000,7 @@
       "placeholder": "Select work mode",
       "triggerLabel": "Work mode: {{value}}",
       "sectionLabel": "Work mode",
+      "readOnlyTemporary": "Read only",
       "unavailable": "Unavailable",
       "modelUnsupported": "Not for the selected model",
       "unrestrictedWarning": "Not a sandbox: the agent may read or modify host files and run commands with your account permissions."
@@ -2296,7 +2297,6 @@
       "titleTask": "{{step}} of {{task}}",
       "openFull": "View brief sent",
       "ownerNote": "Your note for the agent",
-      "resumed": "Execution resumed",
       "continue": "Continue attempt {{attempt}}",
       "openContinuation": "View continuation brief",
       "introContinuation": "What SpecFlow asked the agent to do when this attempt continued.",
@@ -2321,7 +2321,6 @@
     },
     "composerPlaceholder": "Message {{agent}}…",
     "composerPlaceholderWorking": "Add an instruction for {{agent}}…",
-    "composerPlaceholderContinue": "Chat with {{agent}} – it does not resume the step…",
     "continueAttempt": "Resume with a message",
     "attemptMessage": {
       "state": {

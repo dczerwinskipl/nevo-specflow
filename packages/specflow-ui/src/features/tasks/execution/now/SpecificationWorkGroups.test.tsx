@@ -17,6 +17,7 @@ const commands = vi.hoisted(() => ({
   checkOutcome: vi.fn(),
   openAgent: vi.fn(),
   openSwitch: vi.fn(),
+  resume: vi.fn(),
   resumeBlocked: new Map<string, string>(),
   starting: new Set<string>(),
   failures: new Map<string, unknown>(),
@@ -28,6 +29,7 @@ vi.mock('./useTaskRowCommands', () => ({
     checkOutcome: { mutate: commands.checkOutcome, isPending: false },
     openAgent: { mutate: commands.openAgent, isPending: false },
     openSwitch: { mutate: commands.openSwitch, isPending: false },
+    resume: { mutate: commands.resume, isPending: false, variables: undefined },
     resumeBlockedOf: (work: { readonly taskId: string }) => commands.resumeBlocked.get(work.taskId),
     starting: (taskId: string) => commands.starting.has(taskId),
     failureOf: (taskId: string) => commands.failures.get(taskId),
@@ -291,13 +293,17 @@ describe('SpecificationWorkGroups', () => {
     expect(onOpenTask).toHaveBeenCalledWith('T-3', 'now');
   });
 
-  // T3 review M7: the commands decided on the Task open it at its NOW.
-  it('opens the Task at its NOW for Resume agent, Take over… and Finish', () => {
+  // Resume continues directly; Take over and Finish still use the Task's NOW.
+  it('resumes the stopped attempt directly and opens the Task for Take over… and Finish', () => {
     const onOpenTask = vi.fn();
     renderGroups({
       activeWorks: [work('T-3', 'stopped'), work('T-6', 'owner-working')],
       onOpenTask,
     });
+    fireEvent.click(screen.getByRole('button', { name: 'Resume agent' }));
+    expect(commands.resume).toHaveBeenCalledWith('T-3');
+    expect(onOpenTask).not.toHaveBeenCalled();
+
     fireEvent.pointerDown(screen.getByRole('button', { name: 'More for Task T-3' }), {
       button: 0,
       pointerType: 'mouse',

@@ -51,9 +51,11 @@ describe('Task index', () => {
     expect(() => parseTaskIndex(text)).toThrow(expect.objectContaining(corrupt));
   });
 
-  it('tolerates unknown properties on read while keeping known fields', () => {
+  it('tolerates unknown properties on read and discards them on re-serialization (#452)', () => {
     const text = 'schemaVersion: 1\nextraRoot: true\ntasks:\n  - id: a\n    title: A\n';
-    expect(parseTaskIndex(text)).toEqual({ tasks: [{ id: 'a' }] });
+    const parsed = parseTaskIndex(text);
+    expect(parsed).toEqual({ tasks: [{ id: 'a' }] });
+    expect(serializeTaskIndex(parsed)).toBe('schemaVersion: 1\ntasks:\n  - id: a\n');
   });
 });
 
@@ -157,12 +159,24 @@ describe('Task manifest', () => {
     );
   });
 
-  it('tolerates retired and unknown properties on read and allows subsequent serialization (#452)', () => {
-    const withRetired = `${serializeTaskManifest(manifest())}summary: Retired summary.\nrun:\n  legacy: true\n`;
-    const parsed = parseTaskManifest(withRetired, 'local-store');
+  it('tolerates retired and unknown top-level/nested properties on read and handles re-serialization (#452)', () => {
+    const base = serializeTaskManifest(manifest());
+    const withUnknowns = `${base}summary: Retired summary.\nrun:\n  legacy: true\n`
+      .replace('  kind: produced\n', '  kind: produced\n  nestedOriginExtra: keep-me\n')
+      .replace('  - id: task\n', '  - id: task\n    nestedDocExtra: keep-me\n');
+
+    const parsed = parseTaskManifest(withUnknowns, 'local-store');
     expect(parsed.id).toBe('local-store');
     expect(parsed.title).toBe('Local store');
-    expect(() => serializeTaskManifest(parsed)).not.toThrow();
+
+    const reserialized = serializeTaskManifest({ ...parsed, title: 'Updated title' });
+    // Top-level unknown/retired properties are discarded on rewrite; nested unknown properties on
+    // untouched sub-objects are preserved and remain readable.
+    expect(reserialized).not.toContain('summary:');
+    expect(reserialized).not.toContain('legacy:');
+    expect(reserialized).toContain('nestedOriginExtra: keep-me');
+    expect(reserialized).toContain('nestedDocExtra: keep-me');
+    expect(parseTaskManifest(reserialized, 'local-store').title).toBe('Updated title');
   });
 
   it('keeps the whole task.md outside the context budget (#359)', () => {

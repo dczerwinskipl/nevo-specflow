@@ -1,8 +1,11 @@
+import { spawnSync } from 'node:child_process';
 import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { CommanderError } from 'commander';
+import { build } from 'esbuild';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { ReportedFailure, commanderExitCode } from '../src/exit-code';
@@ -156,5 +159,54 @@ describe('structured input CLI diagnostics (#469)', () => {
     expect(nonList.err[0]).toContain('object-context.yaml');
     expect(nonList.err[0]).toContain('expected a list');
     expect(await readdir(root)).toEqual(['bad-context.yaml', 'object-context.yaml']);
+  });
+
+  it('exits 2 with stderr diagnostic and no side effects when invoked through the real bin.ts executable boundary', async () => {
+    const pkgRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+    const bundleDir = await mkdtemp(join(tmpdir(), 'specflow-bin-bundle-'));
+    const workDir = await mkdtemp(join(tmpdir(), 'specflow-bin-work-'));
+    roots.push(bundleDir, workDir);
+
+    const outfile = join(bundleDir, 'bin.mjs');
+    await build({
+      entryPoints: [join(pkgRoot, 'src', 'bin.ts')],
+      bundle: true,
+      platform: 'node',
+      format: 'esm',
+      target: 'node24',
+      packages: 'bundle',
+      banner: {
+        js: "import { createRequire as __nevoCreateRequire } from 'node:module'; const require = __nevoCreateRequire(import.meta.url);",
+      },
+      outfile,
+      logLevel: 'silent',
+    });
+
+    await writeFile(join(workDir, 'bad-tasks.yaml'), '- id: task-1\n  summary: unquoted: colon\n');
+    const child = spawnSync(
+      process.execPath,
+      [
+        outfile,
+        'workflow',
+        'finish',
+        'spec-1',
+        '--step',
+        'breakdown',
+        '--attempt',
+        '1',
+        '--tasks-file',
+        'bad-tasks.yaml',
+      ],
+      { cwd: workDir, encoding: 'utf8' },
+    );
+
+    expect(child.stderr).toContain('--tasks-file');
+    expect(child.stderr.match(/--tasks-file/gu)).toHaveLength(1);
+    expect(child.stderr).toContain('bad-tasks.yaml');
+    expect(child.stderr).toContain('Invalid YAML or JSON');
+    expect(child.stderr).not.toContain('    at ');
+    expect(child.status).toBe(2);
+    expect(child.stdout).toBe('');
+    expect(await readdir(workDir)).toEqual(['bad-tasks.yaml']);
   });
 });

@@ -23,11 +23,16 @@ import {
 } from './model';
 
 /**
- * Strict text format of `tasks/index.yaml` and `tasks/<id>/task.yaml`. Every read checks the shape of
- * the whole file against the published schema (`@nevo/specflow-contracts/documents`) and the rules
- * the schema cannot express ({@link taskManifestProblems}); a file that fails is
- * `WORKFLOW_STATE_CORRUPT`, never interpreted. Every write checks the text it produces the same way,
- * so a file that would not read back is never stored. No older format is read (strict cutover).
+ * Text format of `tasks/index.yaml` and `tasks/<id>/task.yaml`. Reads validate required fields,
+ * known property types, bounds, and domain rules ({@link taskManifestProblems}) while tolerating
+ * unknown or retired keys; a file that fails those checks is `WORKFLOW_STATE_CORRUPT`.
+ *
+ * Read-modify-write behavior:
+ * - `tasks/index.yaml` (`parseTaskIndex` / `serializeTaskIndex`): discards unknown top-level and
+ *   per-entry keys when re-serialized.
+ * - `tasks/<id>/task.yaml` (`parseTaskManifest` / `serializeTaskManifest`): discards unknown
+ *   top-level keys (such as retired `summary`) when re-serialized, while preserving nested unknown
+ *   keys on untouched `origin`, `statusChange`, `documents[]`, and `context[]` entries.
  *
  * Rules across files (index entry ↔ folder ↔ manifest, dependencies, existence of context references)
  * are `./validate.ts`.

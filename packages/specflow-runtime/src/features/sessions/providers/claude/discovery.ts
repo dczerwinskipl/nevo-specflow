@@ -143,13 +143,7 @@ export class ClaudeRestrictionError extends ClaudeProtocolError {
   }
 }
 
-const builtinPlugins = [
-  'cc-plugin-agents-md',
-  'cc-plugin-telemetry',
-  'cc-plugin-privacy',
-  'cc-plugin-plugin-authoring',
-  'cc-plugin-verbs',
-];
+const BUILTIN_PLUGIN_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 
 /**
  * Claude reports the permission mode it applies in `system/status`, also before `system/init`. It
@@ -169,13 +163,19 @@ export function verifyClaudeStatus(
   }
 }
 
+/**
+ * Validates `system/init` against the admitted Launch profile and returns the names of loaded
+ * built-in plugins. Plugin origin (`path === 'builtin'` and `source === '<name>@builtin'`) is
+ * provider-reported metadata from the already-admitted CLI executable, not independent security
+ * attestation or OS-level isolation.
+ */
 export function verifyClaudeInit(
   frame: Record<string, unknown>,
   workspace: string,
   expectedVersion?: string,
   selection?: Invocation['selection'],
-  additionalBuiltinPlugins?: readonly string[],
-) {
+  _additionalBuiltinPlugins?: readonly string[],
+): readonly string[] {
   const mode = claudeMode(selection);
   const requiredTools = toolsForClaudeMode(mode);
   const version = claudeVersion(frame) ?? 'of an unknown version';
@@ -224,27 +224,37 @@ export function verifyClaudeInit(
   }
 
   if (frame.plugins === undefined) {
-    return;
+    return [];
   }
 
   if (!Array.isArray(frame.plugins)) {
     throw new ClaudeRestrictionError(`Claude ${version} reported its plugins in an unknown form.`);
   }
 
+  const loadedBuiltinPlugins: string[] = [];
   for (const value of frame.plugins as unknown[]) {
-    const plugin = object(value);
-    const pluginName = String(plugin.name);
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      throw new ClaudeRestrictionError(
+        `Claude ${version} reported its plugins in an unknown form.`,
+      );
+    }
+
+    const plugin = value as Record<string, unknown>;
     if (
-      (!builtinPlugins.includes(pluginName) &&
-        !(additionalBuiltinPlugins?.includes(pluginName) ?? false)) ||
+      typeof plugin.name !== 'string' ||
+      !BUILTIN_PLUGIN_NAME.test(plugin.name) ||
       plugin.path !== 'builtin' ||
-      plugin.source !== pluginName + '@builtin'
+      plugin.source !== `${plugin.name}@builtin`
     ) {
       throw new ClaudeRestrictionError(
         `Claude ${version} loaded the plugin ${shown(plugin.name)}, which is not allowed.`,
       );
     }
+
+    loadedBuiltinPlugins.push(plugin.name);
   }
+
+  return loadedBuiltinPlugins;
 }
 
 /** Missing/non-version diagnostic text must not become a fabricated version or leak native prose. */

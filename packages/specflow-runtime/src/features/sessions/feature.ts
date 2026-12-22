@@ -133,6 +133,11 @@ export function createSessionsFeature(
                 { provider: 'claude', frame: kind },
                 'Claude sent a frame SpecFlow does not know; it was ignored.',
               ),
+            logBuiltinPlugins: (plugins, version) =>
+              app.log.info(
+                { provider: 'claude', ...(version ? { version } : {}), plugins },
+                'Claude reported built-in plugins at init.',
+              ),
           }),
         );
       }

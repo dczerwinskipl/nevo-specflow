@@ -63,6 +63,8 @@ export function createClaudeDriver(
     logRejection?: (reason: string) => void;
     /** The Runtime log: a Claude frame SpecFlow does not know was ignored (its kind only). */
     logIgnored?: (kind: string) => void;
+    /** The Runtime log: built-in plugins reported by Claude at system/init (names only). */
+    logBuiltinPlugins?: (plugins: readonly string[], version?: string) => void;
   },
   dependencies: {
     inspect?: (
@@ -889,13 +891,16 @@ export function createClaudeDriver(
                   return;
                 }
 
-                verifyClaudeInit(
+                const plugins = verifyClaudeInit(
                   frame,
                   workspace,
                   expectedVersion,
                   invocation.selection,
                   options.compatibility?.additionalBuiltinPlugins,
                 );
+                if (plugins.length > 0) {
+                  options.logBuiltinPlugins?.(plugins, claudeVersion(frame));
+                }
               } catch (error) {
                 invalidate(
                   new ProviderUnavailableError(

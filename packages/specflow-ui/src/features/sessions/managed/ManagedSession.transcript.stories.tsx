@@ -145,6 +145,34 @@ export const ManyStagesMobile: Story = {
 export const ManyStagesDesktop: Story = {
   args: { api: stageWorkApi(manyStagesSnapshot()) },
   globals: WIDE_VIEWPORT,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByText(/Stage 12:/);
+    const overlay = canvasElement.querySelector<HTMLElement>('[data-composer-overlay="true"]')!;
+    await expect(overlay).not.toHaveClass('workspace-docked-bar');
+    await expect(overlay).toHaveClass('pointer-events-none');
+
+    const scroller = overlay.parentElement!;
+    await waitFor(() => expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight));
+
+    scroller.scrollTop = 0;
+    scroller.dispatchEvent(new Event('scroll'));
+    await waitFor(() =>
+      expect(canvasElement.querySelector('[data-scroll-edge-top="true"]')).toBeNull(),
+    );
+
+    scroller.scrollTop = 120;
+    scroller.dispatchEvent(new Event('scroll'));
+    await waitFor(() =>
+      expect(canvasElement.querySelector('[data-scroll-edge-top="true"]')).not.toBeNull(),
+    );
+
+    scroller.scrollTop = 0;
+    scroller.dispatchEvent(new Event('scroll'));
+    await waitFor(() =>
+      expect(canvasElement.querySelector('[data-scroll-edge-top="true"]')).toBeNull(),
+    );
+  },
 };
 
 /** Failed tool actions stay in their stage's tool row; a completed Turn adds no outcome. */

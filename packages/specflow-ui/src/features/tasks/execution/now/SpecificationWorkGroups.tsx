@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Icon, InlineNote, Link, Typography } from '@nevo/ui';
+import { Button, Icon, InlineNote, Typography } from '@nevo/ui';
 import type { ActiveWork } from '@nevo/specflow-contracts/specs/workspace';
 import { DisclosureToggle, TextAction } from '../../../../shared/actions';
 import { productIcons } from '../../../../shared/product-icons';
@@ -230,9 +230,7 @@ export function SpecificationWorkGroups({
   const failureNote = (taskId: string) => {
     const error = rows.failureOf(taskId);
 
-    return error === undefined ? undefined : (
-      <RowFailureNote error={error} onOpenTask={() => onOpenTask(taskId, 'now')} />
-    );
+    return error === undefined ? undefined : <RowFailureNote error={error} />;
   };
 
   const workRow = ({ key, work, commands }: (typeof inProgress)[number]) => (
@@ -442,13 +440,7 @@ function NextWorkRow({
  * Why a row's command did not happen: the operation's typed refusal, or that the Task moved on since
  * the row was read (the page reads again meanwhile); the Task is where it can be done now.
  */
-function RowFailureNote({
-  error,
-  onOpenTask,
-}: {
-  readonly error: unknown;
-  readonly onOpenTask: () => void;
-}) {
+function RowFailureNote({ error }: { readonly error: unknown }) {
   const { t } = useTranslation();
   const refusal = workflowRefusalOf(error);
   const baseText =
@@ -466,18 +458,7 @@ function RowFailureNote({
 
   return (
     <InlineNote tone="danger" icon="circle-alert" role="alert">
-      <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span>{text}</span>
-        <Link
-          href="#"
-          onClick={(event) => {
-            event.preventDefault();
-            onOpenTask();
-          }}
-        >
-          {t('workflowExecution.nowGrammar.openTask')}
-        </Link>
-      </span>
+      <span>{text}</span>
     </InlineNote>
   );
 }

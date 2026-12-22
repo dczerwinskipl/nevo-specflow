@@ -459,10 +459,20 @@ describe('the Specification Now block', () => {
 });
 
 it('keeps Start pending and its refusal across remounts, scoped to its subject, through refresh', async () => {
+  const firstStartPosition = taskWorkflowProjection('first-start').position;
   const projection = {
     ...breakdown(),
     // A real not-started position (with its pin preview), as the contract requires.
-    position: taskWorkflowProjection('first-start').position,
+    position:
+      firstStartPosition.kind === 'not-started'
+        ? {
+            ...firstStartPosition,
+            next: {
+              ...firstStartPosition.next,
+              agent: { kind: 'unavailable', reason: 'not-an-executor' },
+            },
+          }
+        : firstStartPosition,
     actions: { start: {} },
   } as WorkflowActionProjection;
   let rejectStart!: (error: Error) => void;

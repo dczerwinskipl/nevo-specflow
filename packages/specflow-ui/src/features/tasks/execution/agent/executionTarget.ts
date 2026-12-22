@@ -7,7 +7,7 @@ import type {
 } from '@nevo/specflow-contracts/workflow';
 import type { TFunction } from 'i18next';
 import { agentDisplayName } from '../../../../shared/agents/agentDisplayName';
-import { NO_AGENT_REASONS, offersAgent, type UnavailableAgent } from './agentOption';
+import { offersAgent, type UnavailableAgent } from './agentOption';
 import type { useAgentTitles } from './modelTitles';
 import { availableReuse, initialSelection, reuseOf } from './sessionChoice';
 
@@ -16,7 +16,7 @@ export type PrimaryExecutionKind =
 
 export type TargetSessionKind = 'new-session' | 'current-session' | 'existing-session';
 
-const CONFIG_REASONS = new Set<string>(NO_AGENT_REASONS);
+const CONFIG_REASONS = new Set<string>(['provider-not-chosen', 'model-missing']);
 
 function needsAgentConfiguration(agent: AgentOption): boolean {
   return (
@@ -127,11 +127,10 @@ export function resolveExecutionTarget(
           ? 'current-session'
           : 'existing-session';
 
-  const mode: 'agent' | 'manual' = agentAvailable || !manualAvailable ? 'agent' : 'manual';
+  const mode: 'agent' | 'manual' =
+    agentAvailable || agentNeedsConfiguration || !manualAvailable ? 'agent' : 'manual';
   const canExecutePrimary =
-    mode === 'manual'
-      ? manualAvailable
-      : agentAvailable || (!manualAvailable && canOpenAgentDialog);
+    mode === 'manual' ? manualAvailable : agentAvailable || canOpenAgentDialog;
   const primary: PrimaryExecutionKind =
     mode === 'manual'
       ? 'execute-manually'

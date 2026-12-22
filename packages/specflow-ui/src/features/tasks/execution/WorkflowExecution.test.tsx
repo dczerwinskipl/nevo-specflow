@@ -421,7 +421,10 @@ describe('manual workflow execution', () => {
       execution: fakeExecutionApi({ start }),
       taskActions: () => Promise.resolve(taskWorkflowProjection('first-start', { version })),
     });
-    fireEvent.click(await screen.findByRole('button', { name: 'Execute manually' }));
+    const options = await screen.findByRole('button', { name: 'Execution options' });
+    fireEvent.pointerDown(options, { button: 0, ctrlKey: false });
+    fireEvent.click(options);
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Execute manually' }));
     const dialog = screen.getByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Start Design' }));
 

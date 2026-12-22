@@ -81,18 +81,36 @@ describe('resolveExecutionTarget & primaryExecutionLabel', () => {
     expect(target?.sessionKind).toBeUndefined();
   });
 
-  it('allows opening agent configuration when step is agent-only and requires provider/model config', () => {
-    const target = resolveExecutionTarget(readyProjection(agentOptions['no-agent'], false));
-    expect(target?.mode).toBe('agent');
-    expect(target?.primary).toBe('configure-agent');
-    expect(primaryExecutionLabel(t, target!.primary)).toBe('Configure agent');
-    expect(primaryExecutionLabel(plT, target!.primary)).toBe('Konfiguruj agenta');
-    expect(target?.manualAvailable).toBe(false);
-    expect(target?.agentNeedsConfiguration).toBe(true);
-    expect(target?.canExecutePrimary).toBe(true);
+  it('recommends Configure agent when provider or model is not chosen yet, keeping manual as alternative', () => {
+    const unconfiguredAgentOnly = resolveExecutionTarget(
+      readyProjection({ kind: 'unavailable', reason: 'provider-not-chosen' }, false),
+    );
+    expect(unconfiguredAgentOnly?.mode).toBe('agent');
+    expect(unconfiguredAgentOnly?.primary).toBe('configure-agent');
+    expect(primaryExecutionLabel(t, unconfiguredAgentOnly!.primary)).toBe('Configure agent');
+    expect(primaryExecutionLabel(plT, unconfiguredAgentOnly!.primary)).toBe('Konfiguruj agenta');
+    expect(unconfiguredAgentOnly?.manualAvailable).toBe(false);
+    expect(unconfiguredAgentOnly?.agentNeedsConfiguration).toBe(true);
+    expect(unconfiguredAgentOnly?.canExecutePrimary).toBe(true);
+    expect(unconfiguredAgentOnly?.canExecuteManually).toBe(false);
+
+    const unconfiguredWithManual = resolveExecutionTarget(
+      readyProjection({ kind: 'unavailable', reason: 'model-missing' }, true),
+    );
+    expect(unconfiguredWithManual?.mode).toBe('agent');
+    expect(unconfiguredWithManual?.primary).toBe('configure-agent');
+    expect(unconfiguredWithManual?.canExecutePrimary).toBe(true);
+    expect(unconfiguredWithManual?.canExecuteManually).toBe(true);
   });
 
   it('keeps primary disabled on agent-only steps when agent is hard-blocked rather than unconfigured', () => {
+    const archetypeMissing = resolveExecutionTarget(
+      readyProjection(agentOptions['no-agent'], false),
+    );
+    expect(archetypeMissing?.mode).toBe('agent');
+    expect(archetypeMissing?.agentNeedsConfiguration).toBe(false);
+    expect(archetypeMissing?.canExecutePrimary).toBe(false);
+
     const dirtyBlocked = resolveExecutionTarget(readyProjection(agentOptions.dirty, false));
     expect(dirtyBlocked?.mode).toBe('agent');
     expect(dirtyBlocked?.agentNeedsConfiguration).toBe(false);
@@ -105,31 +123,36 @@ describe('resolveExecutionTarget & primaryExecutionLabel', () => {
     expect(providerBlocked?.agentNeedsConfiguration).toBe(false);
     expect(providerBlocked?.canExecutePrimary).toBe(false);
 
-    const heldBlocked = resolveExecutionTarget(readyProjection(agentOptions['no-agent'], false), {
-      agentHeld: true,
-      agentHeldReason: 'Waiting for another task',
-    });
+    const heldBlocked = resolveExecutionTarget(
+      readyProjection({ kind: 'unavailable', reason: 'provider-not-chosen' }, false),
+      {
+        agentHeld: true,
+        agentHeldReason: 'Waiting for another task',
+      },
+    );
     expect(heldBlocked?.canExecutePrimary).toBe(false);
   });
 
-  it('distinguishes manual step from agent-unconfigured or agent-unavailable fallback', () => {
+  it('distinguishes manual step from agent-unavailable fallback', () => {
     const manualOnly = resolveExecutionTarget(
       readyProjection({ kind: 'unavailable', reason: 'not-an-executor' }, true),
     );
     expect(manualOnly?.mode).toBe('manual');
     expect(manualOnly?.fallbackReason).toBeUndefined();
 
-    const unconfiguredFallback = resolveExecutionTarget(
+    const archetypeFallback = resolveExecutionTarget(
       readyProjection(agentOptions['no-agent'], true),
     );
-    expect(unconfiguredFallback?.mode).toBe('manual');
-    expect(unconfiguredFallback?.fallbackReason).toBe('agent-unconfigured');
+    expect(archetypeFallback?.mode).toBe('manual');
+    expect(archetypeFallback?.fallbackReason).toBe('agent-unavailable');
 
     const heldFallback = resolveExecutionTarget(readyProjection(agentOptions.fresh, true), {
       agentHeld: true,
+      agentHeldReason: 'Waiting for another task',
     });
     expect(heldFallback?.mode).toBe('manual');
     expect(heldFallback?.fallbackReason).toBe('agent-unavailable');
+    expect(heldFallback?.fallbackDetail).toBe('Waiting for another task');
   });
 
   it('formats compact agent label with catalogue model display name and effort', () => {

@@ -280,17 +280,15 @@ describe('SpecificationWorkGroups', () => {
     expect(filled().map((button) => button.textContent)).toEqual(['Commit changes…']);
   });
 
-  // T3 review M2: a command that did not happen says why on its row (never silently).
-  it("says on the row why a command did not happen, with the Task's link", async () => {
+  // T3 review M2: a command that did not happen says why on its row without duplicating the Task link.
+  it('says on the row why a command did not happen without duplicating the Task link', async () => {
     const { RowMovedOn } = await import('./useTaskRowCommands');
-    const onOpenTask = vi.fn();
     commands.failures.set('T-3', new RowMovedOn());
-    renderGroups({ next: { rows: [fresh('T-3')], count: 1 }, onOpenTask });
+    renderGroups({ next: { rows: [fresh('T-3')], count: 1 } });
     const row = screen.getByRole('link', { name: /Task T-3/ }).closest('li')!;
 
     expect(within(row).getByRole('alert').textContent).toContain('This task moved on');
-    fireEvent.click(within(row).getByRole('link', { name: 'Open task' }));
-    expect(onOpenTask).toHaveBeenCalledWith('T-3', 'now');
+    expect(within(row).queryByRole('link', { name: 'Open task' })).toBeNull();
   });
 
   // Resume continues directly; Take over and Finish still use the Task's NOW.
@@ -396,6 +394,11 @@ describe('SpecificationWorkGroups', () => {
 
     expect(row.textContent).toContain('Nothing can be saved in this checkout');
     expect(row.textContent).toContain('Check outcome asks');
+    expect(
+      within(row)
+        .getAllByRole('button')
+        .map((button) => button.textContent || button.getAttribute('aria-label')),
+    ).toEqual(['Check outcome', 'More for Task T-1']);
   });
 
   it('says that Next could not be read instead of showing none', () => {

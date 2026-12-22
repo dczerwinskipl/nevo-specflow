@@ -5,10 +5,12 @@ import { useAppServices } from '../../../../app/useAppServices';
 import { useSpecificationWorkspace } from '../../../specs/read-model';
 import { reuseSelection } from './sessionChoice';
 import {
+  compactAgentLabel,
   primaryExecutionLabel,
   reuseSessionDisplayTitle,
   type ExecutionTargetSummary,
 } from './executionTarget';
+import { useAgentTitles } from './modelTitles';
 
 export interface ExecutionSplitButtonProps {
   readonly specId: string;
@@ -50,6 +52,7 @@ export function ExecutionSplitButton({
   const { t } = useTranslation();
   const { specificationApi } = useAppServices();
   const workspace = useSpecificationWorkspace(specId, specificationApi).data;
+  const titles = useAgentTitles(specId);
 
   const sessionItems = [
     ...(target.canStartFreshAlternative
@@ -57,6 +60,7 @@ export function ExecutionSplitButton({
           {
             id: 'fresh',
             label: t('workflowExecution.execution.alternatives.startFresh'),
+            description: undefined as string | undefined,
             onSelect: () => onSelectAgent({ kind: 'fresh' }),
             disabled: agentDisabled,
           },
@@ -66,6 +70,7 @@ export function ExecutionSplitButton({
       const sessionTitle = workspace?.sessions.find(
         (session) => session.id === entry.sessionId,
       )?.title;
+      const displayTitle = reuseSessionDisplayTitle(t, entry, sessionTitle);
       const isCurrent = viewedSessionId !== undefined && entry.sessionId === viewedSessionId;
 
       return {
@@ -73,8 +78,11 @@ export function ExecutionSplitButton({
         label: isCurrent
           ? t('workflowExecution.execution.alternatives.continueHere')
           : t('workflowExecution.execution.alternatives.continueIn', {
-              session: reuseSessionDisplayTitle(t, entry, sessionTitle),
+              session: displayTitle,
             }),
+        description: isCurrent
+          ? displayTitle
+          : compactAgentLabel(entry.launch, titles, entry.sessionId) || undefined,
         onSelect: () => onSelectAgent(reuseSelection(entry)),
         disabled: agentDisabled,
       };
@@ -90,7 +98,12 @@ export function ExecutionSplitButton({
   const menu = hasAlternatives ? (
     <>
       {sessionItems.map((item) => (
-        <MenuItem key={item.id} disabled={item.disabled} onSelect={item.onSelect}>
+        <MenuItem
+          key={item.id}
+          {...(item.description ? { description: item.description } : {})}
+          disabled={item.disabled}
+          onSelect={item.onSelect}
+        >
           {item.label}
         </MenuItem>
       ))}

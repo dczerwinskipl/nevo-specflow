@@ -286,7 +286,10 @@ export function taskWorkCommands(
           act: true,
           busy: handlers.checking,
         },
-        ...session(t('workflowExecution.nowGrammar.openSession')),
+        ...session(t('workflowExecution.nowGrammar.openSession')).map((command) => ({
+          ...command,
+          inMenu: true,
+        })),
       ];
     case 'owner-working':
       return [

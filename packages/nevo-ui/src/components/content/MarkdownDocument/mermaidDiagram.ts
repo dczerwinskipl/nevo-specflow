@@ -139,6 +139,12 @@ async function renderDiagram(source: string): Promise<string> {
   // the drawing boundary: diagrams are flat, including in the full-screen copy, without requiring
   // consumers to overpower the generated SVG's ID selectors with important CSS.
   const drawing = new DOMParser().parseFromString(svg, 'image/svg+xml');
+  // DiagramViewer already wraps the drawing in `role="img"` with `aria-label`; Mermaid 13 adds
+  // `role="img"` on the root `<svg>` without an accessible name, which fails `svg-img-alt`.
+  if (drawing.documentElement.getAttribute('role') === 'img') {
+    drawing.documentElement.removeAttribute('role');
+  }
+
   for (const element of drawing.querySelectorAll('[filter]')) {
     element.removeAttribute('filter');
   }

@@ -36,11 +36,12 @@ afterEach(() => {
 describe('MarkdownDocument diagrams', () => {
   it('keeps diagrams flat without overriding their generated SVG styles', async () => {
     mermaid.render.mockResolvedValueOnce({
-      svg: '<svg xmlns="http://www.w3.org/2000/svg" id="filtered" viewBox="0 0 400 200"><style>#filtered .actor{filter:url(#shadow);fill:red}</style><g filter="url(#shadow)" style="filter:blur(2px);opacity:0.5"><text>filter: keep this label</text></g></svg>',
+      svg: '<svg xmlns="http://www.w3.org/2000/svg" id="filtered" role="img" viewBox="0 0 400 200"><style>#filtered .actor{filter:url(#shadow);fill:red}</style><g filter="url(#shadow)" style="filter:blur(2px);opacity:0.5"><text>filter: keep this label</text></g></svg>',
       diagramType: 'sequence',
     });
     render(<MarkdownDocument diagrams source={fence('sequenceDiagram\n A->>B: Hello')} />);
     const diagram = await screen.findByRole('img', { name: 'Diagram' });
+    expect(diagram.querySelector('svg')?.getAttribute('role')).toBeNull();
     expect(diagram.querySelector('[filter]')).toBeNull();
     expect(diagram.querySelector('style')?.textContent).not.toContain('filter:');
     expect(diagram.querySelector('style')?.textContent).toContain('fill:red');

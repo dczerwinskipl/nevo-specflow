@@ -119,65 +119,117 @@ describe('Claude native launch contract', () => {
       { modelId: 'odd', title: 'Odd', efforts: [] },
     ]);
   });
-  it('accepts only the observed builtin plugins and explicit read tools, never arbitrary plugins/MCP or mode escalation', () => {
+  it('accepts genuine builtin plugins by origin and explicit read tools, never external plugins/MCP or mode escalation', () => {
     const workspace = resolve('workspace');
     const frame = {
       type: 'system',
       subtype: 'init',
-      claude_code_version: '2.1.296',
+      claude_code_version: '2.1.355',
       cwd: workspace,
       permissionMode: 'plan',
       tools: ['Read', 'Glob', 'Grep', 'AskUserQuestion'],
       mcp_servers: [],
       plugins: [
+        { name: 'cc-plugin-agents-md', path: 'builtin', source: 'cc-plugin-agents-md@builtin' },
         { name: 'cc-plugin-telemetry', path: 'builtin', source: 'cc-plugin-telemetry@builtin' },
         { name: 'cc-plugin-privacy', path: 'builtin', source: 'cc-plugin-privacy@builtin' },
+        {
+          name: 'cc-plugin-plugin-authoring',
+          path: 'builtin',
+          source: 'cc-plugin-plugin-authoring@builtin',
+        },
+        { name: 'cc-plugin-flag-gate', path: 'builtin', source: 'cc-plugin-flag-gate@builtin' },
+        { name: 'cc-plugin-flag', path: 'builtin', source: 'cc-plugin-flag@builtin' },
         { name: 'cc-plugin-verbs', path: 'builtin', source: 'cc-plugin-verbs@builtin' },
       ],
     };
-    expect(() => verifyClaudeInit(frame, workspace)).not.toThrow();
-    for (const changed of [
-      { tools: ['Bash'] },
-      { permissionMode: 'bypassPermissions' },
-      { mcp_servers: [{}] },
-      {
-        plugins: [
-          { name: 'cc-plugin-telemetry', path: '/external', source: 'cc-plugin-telemetry@builtin' },
-        ],
-      },
-      { plugins: [{ name: 'unknown', path: 'builtin', source: 'unknown@builtin' }] },
-    ]) {
-      expect(() => verifyClaudeInit({ ...frame, ...changed }, workspace)).toThrow();
-    }
-
-    expect(() =>
+    expect(verifyClaudeInit(frame, workspace)).toEqual([
+      'cc-plugin-agents-md',
+      'cc-plugin-telemetry',
+      'cc-plugin-privacy',
+      'cc-plugin-plugin-authoring',
+      'cc-plugin-flag-gate',
+      'cc-plugin-flag',
+      'cc-plugin-verbs',
+    ]);
+    expect(
       verifyClaudeInit(
         {
           ...frame,
           plugins: [
             { name: 'cc-plugin-future', path: 'builtin', source: 'cc-plugin-future@builtin' },
+            { name: 'new-builtin-helper', path: 'builtin', source: 'new-builtin-helper@builtin' },
           ],
         },
         workspace,
-        undefined,
-        undefined,
-        ['cc-plugin-future'],
       ),
-    ).not.toThrow();
-    expect(() =>
-      verifyClaudeInit(
-        {
-          ...frame,
-          plugins: [
-            { name: 'cc-plugin-future', path: '/external', source: 'cc-plugin-future@builtin' },
-          ],
-        },
-        workspace,
-        undefined,
-        undefined,
-        ['cc-plugin-future'],
-      ),
-    ).toThrow();
+    ).toEqual(['cc-plugin-future', 'new-builtin-helper']);
+
+    for (const changed of [
+      { tools: ['Bash'] },
+      { permissionMode: 'bypassPermissions' },
+      { mcp_servers: [{}] },
+      // External plugins with known builtin names or cc-plugin- prefix
+      {
+        plugins: [
+          { name: 'cc-plugin-telemetry', path: '/external', source: 'cc-plugin-telemetry@builtin' },
+        ],
+      },
+      {
+        plugins: [
+          { name: 'cc-plugin-telemetry', path: '/external', source: 'cc-plugin-telemetry@inline' },
+        ],
+      },
+      {
+        plugins: [
+          { name: 'cc-plugin-telemetry', path: 'builtin', source: 'cc-plugin-telemetry@user' },
+        ],
+      },
+      {
+        plugins: [
+          { name: 'cc-plugin-telemetry', path: 'builtin', source: 'cc-plugin-telemetry@project' },
+        ],
+      },
+      {
+        plugins: [
+          { name: 'cc-plugin-telemetry', path: 'builtin', source: 'cc-plugin-telemetry@synced' },
+        ],
+      },
+      {
+        plugins: [
+          {
+            name: 'cc-plugin-fake-external',
+            path: 'C:\\tmp\\fake-plugin',
+            source: 'cc-plugin-fake-external@inline',
+          },
+        ],
+      },
+      // Inconsistent path / source / name metadata
+      {
+        plugins: [{ name: 'cc-plugin-flag', path: 'builtin', source: 'cc-plugin-other@builtin' }],
+      },
+      {
+        plugins: [{ name: 'cc-plugin-flag', path: 'BUILTIN', source: 'cc-plugin-flag@builtin' }],
+      },
+      {
+        plugins: [{ name: 'cc-plugin-flag', path: 'builtin', source: 'cc-plugin-flag@builtin ' }],
+      },
+      { plugins: [{ name: 'cc-plugin-flag', path: 'builtin' }] },
+      { plugins: [{ name: 'cc-plugin-flag', source: 'cc-plugin-flag@builtin' }] },
+      // Malformed plugin metadata
+      { plugins: 'not-an-array' },
+      { plugins: [null] },
+      { plugins: ['cc-plugin-telemetry'] },
+      { plugins: [123] },
+      { plugins: [[]] },
+      { plugins: [{ name: '', path: 'builtin', source: '@builtin' }] },
+      { plugins: [{ name: undefined, path: 'builtin', source: 'undefined@builtin' }] },
+      { plugins: [{ name: 123, path: 'builtin', source: '123@builtin' }] },
+      { plugins: [{ name: 'bad@name', path: 'builtin', source: 'bad@name@builtin' }] },
+      { plugins: [{ name: 'bad name', path: 'builtin', source: 'bad name@builtin' }] },
+    ]) {
+      expect(() => verifyClaudeInit({ ...frame, ...changed }, workspace)).toThrow();
+    }
   });
   describe('Claude Code 2.1.312 (captured frames, paths and ids redacted)', () => {
     const workspace = resolve('workspace');
@@ -254,7 +306,7 @@ describe('Claude native launch contract', () => {
       expect(refused({ tools: [...init.tools, 'WebFetch'] })).toThrow('not allowed WebFetch');
       expect(refused({ tools: ['Read'] })).toThrow('missing Glob, Grep, AskUserQuestion');
       expect(refused({ mcp_servers: [{}] })).toThrow('MCP servers');
-      expect(refused({ plugins: [{ name: 'x', path: 'builtin', source: 'x@builtin' }] })).toThrow(
+      expect(refused({ plugins: [{ name: 'x', path: '/external', source: 'x@inline' }] })).toThrow(
         'the plugin x',
       );
       expect(refused({ type: 'assistant', subtype: undefined })).toThrow(

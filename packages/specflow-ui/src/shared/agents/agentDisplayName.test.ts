@@ -11,4 +11,15 @@ describe('agentDisplayName', () => {
   it('never shows an effort without its model (the provider default runs)', () => {
     expect(agentDisplayName({ provider: 'claude', effort: 'high' })).toBe('Claude');
   });
+
+  it('does not repeat the provider when the model display name already includes it', () => {
+    expect(
+      agentDisplayName({
+        provider: 'claude',
+        providerTitle: 'Claude',
+        modelTitle: 'Claude Sonnet',
+        effort: 'high',
+      }),
+    ).toBe('Claude Sonnet · high');
+  });
 });

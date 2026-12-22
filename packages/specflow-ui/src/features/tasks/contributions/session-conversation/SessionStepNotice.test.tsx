@@ -894,18 +894,14 @@ describe('after this Session’s attempt ended', () => {
     renderNotice(finished());
 
     expect(await screen.findByTitle('Implementation · Done')).toBeTruthy();
-    expect(previewLink()).toBeTruthy();
+    expect(previewLink()).toBeNull();
+    expect(screen.getByText('Review')).toBeTruthy();
     expect(screen.getByText('New session')).toBeTruthy();
     // The purpose is in the preview, not here.
     expect(screen.queryByText(/Review of the change|does not see this conversation/)).toBeNull();
-    // The hand-off record's rows: row 1 has its ⋯, the next step's row opens its preview and
-    // carries the execution options menu, and the primary start is one button.
-    expect(buttons()).toEqual([
-      'More actions',
-      'Next: Review New session·Claude · claude-sonnet · high',
-      'Run with agent',
-      'Execution options',
-    ]);
+    // The hand-off record's rows: row 1 has its ⋯, the next step's row has no navigation
+    // chevron and carries the unified SplitButton (primary action + Execution options trigger).
+    expect(buttons()).toEqual(['More actions', 'Run with agent', 'Execution options']);
     expect(recordMenu(screen.getByRole('region', { name: 'Implementation' }))).toEqual([
       'Open the Specification',
       'Open the Task',
@@ -948,7 +944,7 @@ describe('after this Session’s attempt ended', () => {
 
     await screen.findByTitle('Implementation · Done');
     expect(screen.getByText('New session')).toBeTruthy();
-    expect(screen.getByText(/Claude/)).toBeTruthy();
+    expect(screen.getByText(/claude/i)).toBeTruthy();
   });
 
   it('shows the attempt’s commit as its own row with View changes, only when it committed', async () => {
@@ -967,7 +963,6 @@ describe('after this Session’s attempt ended', () => {
     expect(buttons()).toEqual([
       'More actions',
       '02f8a1c View changes',
-      'Next: Review New session·Claude · Claude Sonnet · high',
       'Run with agent',
       'Execution options',
     ]);
@@ -997,12 +992,8 @@ describe('after this Session’s attempt ended', () => {
 
     await read();
     expect(await screen.findByText('Review')).toBeTruthy();
-    expect(buttons()).toEqual([
-      'More actions',
-      'Next: Review Agent not configured · manual fallback',
-      'Execute manually',
-      'Execution options',
-    ]);
+    expect(screen.getByText('Agent unavailable')).toBeTruthy();
+    expect(buttons()).toEqual(['More actions', 'Execute manually', 'Execution options']);
   });
 
   it('waits, reading again, while the agent’s work is being saved: finished, not done', async () => {
@@ -1264,10 +1255,7 @@ describe('after this Session’s attempt ended', () => {
     expect(await screen.findByTitle('Implementation · Done')).toBeTruthy();
     expect(screen.queryByText(/Saving/)).toBeNull();
     expect(screen.getByText('Waiting for another agent’s work to be saved')).toBeTruthy();
-    expect(buttons()).toEqual([
-      'More actions',
-      'Next: Review Waiting for another agent’s work to be saved',
-    ]);
+    expect(buttons()).toEqual(['More actions']);
   });
 
   it('reads again while the start waits for another Task’s commit, and offers Run with agent once it ran', async () => {
@@ -1292,11 +1280,7 @@ describe('after this Session’s attempt ended', () => {
     expect(
       screen.getByText('Another agent’s work was not saved – retry it from its step'),
     ).toBeTruthy();
-    expect(buttons()).toEqual([
-      'More actions',
-      'Next: Review Another agent’s work was not saved – retry it from its step',
-      'Open the Task',
-    ]);
+    expect(buttons()).toEqual(['More actions', 'Open the Task']);
   });
 
   it('says a later step this Session ran is being saved, not done (a reused Session)', async () => {
@@ -2142,13 +2126,22 @@ const preview = async () => {
   return within(document.querySelector<HTMLElement>('[data-next-step-preview]')!);
 };
 
+const openStepPreview = async () => {
+  await waitFor(() => expect(document.querySelector('[data-step-notice]')).not.toBeNull());
+  const noticeEl = document.querySelector<HTMLElement>('[data-step-notice]')!;
+  const trigger = await within(noticeEl).findByRole('button', { name: 'Execution options' });
+  fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+  fireEvent.click(trigger);
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'View step details' }));
+};
+
 const tabs = () => screen.getByTestId('tabs').textContent;
 
 describe('the next step’s preview', () => {
   it('opens in the existing tabs with the step in full, and once only', async () => {
     renderNotice(finished());
 
-    fireEvent.click(await screen.findByRole('button', { name: /^Next: / }));
+    await openStepPreview();
     const step = await preview();
     expect(step.getByRole('heading', { name: 'Review', level: 2 })).toBeTruthy();
     expect(step.getByText('Reviewer or manually')).toBeTruthy();
@@ -2159,7 +2152,7 @@ describe('the next step’s preview', () => {
     expect(step.getByRole('button', { name: 'Open the Task' })).toBeTruthy();
     expect(tabs()).toBe('Next step');
 
-    fireEvent.click(previewLink()!);
+    await openStepPreview();
     // Let the second opening finish before looking: the same tab, not a second one.
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -2188,7 +2181,7 @@ describe('the next step’s preview', () => {
         Promise.resolve({ position: { step: 'review' }, agent: agentOptions.review }),
     });
 
-    fireEvent.click(await screen.findByRole('button', { name: /^Next: / }));
+    await openStepPreview();
     fireEvent.click((await preview()).getByRole('button', { name: 'Run with agent' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByRole('heading', { name: /Review/ })).toBeTruthy();
@@ -2216,7 +2209,7 @@ describe('the next step’s preview', () => {
         Promise.resolve({ position: { step: 'review' }, agent: agentOptions.review }),
     });
 
-    fireEvent.click(await screen.findByRole('button', { name: /^Next: / }));
+    await openStepPreview();
     fireEvent.click((await preview()).getByRole('button', { name: 'Run with agent' }));
     const dialog = await screen.findByRole('dialog');
     await within(dialog).findByRole('radio', { name: /Claude/ });
@@ -2246,7 +2239,7 @@ describe('the next step’s preview', () => {
 
   it('keeps its step when the workflow moves on, says so and offers no start', async () => {
     const { taskActions, client } = renderNotice(finished());
-    fireEvent.click(await screen.findByRole('button', { name: /^Next: / }));
+    await openStepPreview();
     const step = await preview();
     expect(step.getByRole('button', { name: 'Run with agent' })).toBeTruthy();
 
@@ -2278,19 +2271,25 @@ describe('the next step’s preview', () => {
   });
 
   it('says why no agent starts while a commit holds the Specification', async () => {
-    renderNotice(heldBy(finished(), { reason: 'attempt-commit-pending' }));
-
-    fireEvent.click(await screen.findByRole('button', { name: /^Next: / }));
+    const { taskActions, client } = renderNotice(finished());
+    await openStepPreview();
     const step = await preview();
 
-    expect(step.getByText('Waiting for another agent’s work to be saved')).toBeTruthy();
+    taskActions.mockImplementation(() =>
+      Promise.resolve(heldBy(finished(), { reason: 'attempt-commit-pending' })),
+    );
+    await act(() =>
+      client.invalidateQueries({ queryKey: taskAuthoringKeys.taskActions(SPEC, TASK) }),
+    );
+
+    expect(await step.findByText('Waiting for another agent’s work to be saved')).toBeTruthy();
     expect(step.queryByRole('button', { name: 'Run with agent' })).toBeNull();
   });
 
   it('opens over the Session below the split width, which stays mounted under it', async () => {
     const { container } = renderNotice(finished(), { width: 600 });
 
-    fireEvent.click(await screen.findByRole('button', { name: /^Next: / }));
+    await openStepPreview();
 
     expect((await preview()).getByText('Review of the change.')).toBeTruthy();
     // The Session (its draft and conversation position) is not unmounted by the screen over it.

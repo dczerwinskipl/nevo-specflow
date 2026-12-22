@@ -2801,6 +2801,7 @@
       "submitContinue": "Continue with agent",
       "submitting": "Starting…",
       "submittingContinue": "Continuing session…",
+      "startingTitle": "Starting {{step}}",
       "progress": {
         "label": "What the start is doing",
         "checking": "Checking the agent and the checkout",
@@ -2944,6 +2945,7 @@
       "target": {
         "currentSession": "This session",
         "manual": "Manual step",
+        "agentUnavailable": "Agent unavailable",
         "agentNeedsConfigFallback": "Agent not configured · manual fallback",
         "agentUnavailableFallback": "Agent unavailable · manual fallback"
       },
@@ -2952,7 +2954,8 @@
         "startFresh": "Start in a new session",
         "continueHere": "Continue in this session",
         "continueIn": "Continue in {{session}}",
-        "configure": "Configure execution…"
+        "configure": "Configure execution…",
+        "viewStep": "View step details"
       }
     },
     "now": {

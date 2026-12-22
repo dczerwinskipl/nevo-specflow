@@ -428,7 +428,7 @@ describe('Run with agent dialog', () => {
     });
 
     const dialog = await sendStart(startAgent);
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(within(dialog).getAllByRole('button', { name: 'Close' })[0]!);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     answer();
 

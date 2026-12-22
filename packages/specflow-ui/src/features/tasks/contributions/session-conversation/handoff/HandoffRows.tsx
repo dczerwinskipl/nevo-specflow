@@ -278,6 +278,7 @@ export function HandoffNextRow({
   prefix,
   label,
   secondary,
+  actions,
   onOpen,
   wrapSecondary = false,
 }: {
@@ -285,18 +286,13 @@ export function HandoffNextRow({
   readonly prefix?: string | undefined;
   readonly label: string;
   readonly secondary?: ReactNode;
+  readonly actions?: ReactNode;
   readonly onOpen?: (() => void) | undefined;
   /** The secondary line keeps every line (what Confirm does); else two at most (a long name). */
   readonly wrapSecondary?: boolean;
 }) {
-  return (
-    <NavigationRow
-      className={divider}
-      leading={<Icon name={icon} size="md" aria-hidden="true" />}
-      leadingClassName="text-content-muted"
-      leadingAlign={secondary ? 'first-line' : 'center'}
-      {...(onOpen ? { onClick: onOpen, trailing: chevron } : {})}
-    >
+  const textContent = (
+    <div className={cn(actions ? 'grid min-w-0 flex-1 basis-48 gap-0.5' : 'contents')}>
       <Typography
         as="span"
         variant="body-md"
@@ -311,7 +307,7 @@ export function HandoffNextRow({
       </Typography>
       {secondary ? (
         <>
-          {' '}
+          {actions ? null : ' '}
           <Typography
             as="span"
             variant="body-sm"
@@ -324,6 +320,25 @@ export function HandoffNextRow({
           </Typography>
         </>
       ) : null}
+    </div>
+  );
+
+  return (
+    <NavigationRow
+      className={divider}
+      leading={<Icon name={icon} size="md" aria-hidden="true" />}
+      leadingClassName="text-content-muted"
+      leadingAlign={secondary || actions ? 'first-line' : 'center'}
+      {...(onOpen ? { onClick: onOpen, trailing: chevron } : {})}
+    >
+      {actions ? (
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          {textContent}
+          <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>
+        </div>
+      ) : (
+        textContent
+      )}
     </NavigationRow>
   );
 }

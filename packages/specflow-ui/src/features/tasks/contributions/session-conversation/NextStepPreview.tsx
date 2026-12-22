@@ -6,10 +6,9 @@ import { TextAction } from '../../../../shared/actions';
 import { translateNow } from '../../../../i18n/message';
 import { useManualStepStart } from '../../execution/useWorkflowCommands';
 import { WorkflowRefusalAlert } from '../../execution/WorkflowRefusalAlert';
-import { ExecutionAlternativesMenu } from '../../execution/agent/ExecutionAlternativesMenu';
+import { ExecutionSplitButton } from '../../execution/agent/ExecutionSplitButton';
 import { ExecutionTargetLine } from '../../execution/agent/ExecutionTargetLine';
 import { movedOnLine, nextStepOffer, whoLine } from './nextStep';
-import { NextStepStartButtons } from './NextStepStartButtons';
 import {
   openSubjectLabel,
   sessionAttemptEnd,
@@ -180,26 +179,18 @@ function NextStepScreen({ data }: { readonly data: NextStepPreviewData }) {
             {openSubjectLabel(t, taskId)}
           </TextAction>
           {current?.canRun && canManage ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <NextStepStartButtons
-                offer={current}
-                onRun={start.run}
-                onExecuteManual={manualStart.execute}
-                manualBusy={manualStart.isPending}
-              />
-              <ExecutionAlternativesMenu
-                specId={specId}
-                target={current.target}
-                stepTitle={current.title}
-                viewedSessionId={sessionId}
-                hasAgentOption={current.hasAgent}
-                manualDisabled={manualStart.isPending}
-                onSelectAgent={(selection) =>
-                  start.run({ ...current.start, ...(selection ? { session: selection } : {}) })
-                }
-                onExecuteManual={manualStart.execute}
-              />
-            </div>
+            <ExecutionSplitButton
+              specId={specId}
+              target={current.target}
+              viewedSessionId={sessionId}
+              hasAgentOption={current.hasAgent}
+              manualDisabled={manualStart.isPending}
+              manualBusy={manualStart.isPending}
+              onSelectAgent={(selection) =>
+                start.run({ ...current.start, ...(selection ? { session: selection } : {}) })
+              }
+              onExecuteManual={manualStart.execute}
+            />
           ) : null}
         </div>
       </ScrollArea>

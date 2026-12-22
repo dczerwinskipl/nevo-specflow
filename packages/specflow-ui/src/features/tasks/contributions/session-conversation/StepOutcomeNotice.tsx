@@ -13,7 +13,7 @@ import { isFailResult } from '../../execution/presentation';
 import { WorkflowRefusalAlert } from '../../execution/WorkflowRefusalAlert';
 import { useManualStepStart } from '../../execution/useWorkflowCommands';
 import { useAgentAttemptCommands } from '../../execution/agent/useAgentAttemptCommands';
-import { ExecutionAlternativesMenu } from '../../execution/agent/ExecutionAlternativesMenu';
+import { ExecutionSplitButton } from '../../execution/agent/ExecutionSplitButton';
 import { ExecutionTargetLine } from '../../execution/agent/ExecutionTargetLine';
 import { useResultConfirmation } from '../../execution/agent/useResultConfirmation';
 import { confirmGoesToLine } from '../../execution/agent/ConfirmationParts';
@@ -30,7 +30,6 @@ import {
 } from './handoff/HandoffRows';
 import { nextStepOffer, type NextStepStart } from './nextStep';
 import { nextStepPreviewStack, type NextStepPreviewRoot } from './NextStepPreview';
-import { NextStepStartButtons } from './NextStepStartButtons';
 import { resultPreviewStack, type ResultPreviewRoot } from './ResultPreview';
 import { StepNoticeCard } from './StepNoticeCard';
 import {
@@ -395,6 +394,11 @@ export function StepOutcomeNotice({
       canManage,
     };
 
+    const openStepPreview = () =>
+      void (supportsSplit
+        ? navigation.openTab(nextStepPreviewStack, root)
+        : navigation.open(nextStepPreviewStack, root));
+
     return notice({
       // The step and the result its definition names ("Implementation · Done"), as configured.
       summary: {
@@ -403,18 +407,13 @@ export function StepOutcomeNotice({
         result: handoff.label ?? handoff.transition,
       },
       commitRow: committedRow,
-      // The step's name opens its preview with its chevron; its compact target (Session +
-      // Provider/Model) is shown directly, and alternatives sit beside the primary action.
+      // Next step proposal sits alongside its primary SplitButton (wrapping naturally when narrow),
+      // without a navigation chevron on an unstarted step.
       next: (
         <HandoffNextRow
           icon={productIcons.workflowStep}
           prefix={t('workflowExecution.sessionNotice.next.then')}
           label={title}
-          onOpen={() =>
-            void (supportsSplit
-              ? navigation.openTab(nextStepPreviewStack, root)
-              : navigation.open(nextStepPreviewStack, root))
-          }
           secondary={
             held === 'attempt-commit-pending' ? (
               <span className="inline-flex items-center gap-2">
@@ -429,32 +428,26 @@ export function StepOutcomeNotice({
               <ExecutionTargetLine specId={specId} target={target} linkSession={false} />
             )
           }
+          actions={
+            canRun ? (
+              <ExecutionSplitButton
+                specId={specId}
+                target={target}
+                viewedSessionId={sessionId}
+                hasAgentOption={hasAgent}
+                manualDisabled={manualStart.isPending}
+                manualBusy={manualStart.isPending}
+                onSelectAgent={(selection) =>
+                  onRun({ ...offer.start, ...(selection ? { session: selection } : {}) })
+                }
+                onExecuteManual={manualStart.execute}
+                onPreviewStep={openStepPreview}
+              />
+            ) : undefined
+          }
         />
       ),
-      actions: canRun ? (
-        <>
-          <NextStepStartButtons
-            offer={offer}
-            onRun={onRun}
-            onExecuteManual={manualStart.execute}
-            manualBusy={manualStart.isPending}
-          />
-          <ExecutionAlternativesMenu
-            specId={specId}
-            target={target}
-            stepTitle={title}
-            viewedSessionId={sessionId}
-            hasAgentOption={hasAgent}
-            manualDisabled={manualStart.isPending}
-            onSelectAgent={(selection) =>
-              onRun({ ...offer.start, ...(selection ? { session: selection } : {}) })
-            }
-            onExecuteManual={manualStart.execute}
-          />
-        </>
-      ) : held === 'attempt-commit-failed' ? (
-        subjectButton
-      ) : undefined,
+      actions: !canRun && held === 'attempt-commit-failed' ? subjectButton : undefined,
       subjectAction: !canRun && held === 'attempt-commit-failed',
       alert: manualStart.isError ? <WorkflowRefusalAlert error={manualStart.error} /> : undefined,
     });

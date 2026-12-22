@@ -120,6 +120,6 @@ describe('resolveExecutionTarget & primaryExecutionLabel', () => {
         },
       },
     );
-    expect(label).toBe('Claude · Claude Sonnet · high');
+    expect(label).toBe('Claude Sonnet · high');
   });
 });

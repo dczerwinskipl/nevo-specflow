@@ -6,8 +6,8 @@ import type {
   WorkflowActionProjection,
 } from '@nevo/specflow-contracts/workflow';
 import type { TFunction } from 'i18next';
-import { agentNameParts } from '../../../../shared/agents/agentDisplayName';
-import { NO_AGENT_REASONS, offersAgent } from './agentOption';
+import { agentDisplayName } from '../../../../shared/agents/agentDisplayName';
+import { NO_AGENT_REASONS, offersAgent, type UnavailableAgent } from './agentOption';
 import type { useAgentTitles } from './modelTitles';
 import { availableReuse, initialSelection, reuseOf } from './sessionChoice';
 
@@ -40,6 +40,10 @@ export interface ExecutionTargetSummary {
   readonly manualAvailable: boolean;
   /** Why manual execution is shown as a fallback when an agent step cannot run its agent. */
   readonly fallbackReason?: 'agent-unconfigured' | 'agent-unavailable' | undefined;
+  /** Unavailable agent details from the workflow projection when fallbackReason is set. */
+  readonly unavailableAgent?: UnavailableAgent | undefined;
+  /** Step title from the workflow projection for formatting fallback details. */
+  readonly stepTitle?: string | undefined;
   /** The resolved session selection when mode === 'agent' and sessionOptions are present. */
   readonly sessionSelection?: SessionSelection | undefined;
   /** Target session kind for compact display (undefined when sessionOptions are absent). */
@@ -161,7 +165,11 @@ export function resolveExecutionTarget(
     agentAvailable,
     agentNeedsConfiguration,
     manualAvailable,
+    stepTitle: next.step.title || next.step.id,
     ...(fallbackReason ? { fallbackReason } : {}),
+    ...(fallbackReason && next.agent.kind === 'unavailable'
+      ? { unavailableAgent: next.agent }
+      : {}),
     ...(sessionSelection ? { sessionSelection } : {}),
     ...(sessionKind ? { sessionKind } : {}),
     ...(reuseOption ? { reuseOption } : {}),
@@ -209,13 +217,12 @@ export function compactAgentLabel(
   sessionId?: string,
 ): string {
   const sessionTitles = sessionId ? titles.session?.(sessionId) : undefined;
-  const parts = agentNameParts({
+
+  return agentDisplayName({
     provider: launch.provider,
     model: launch.model,
     ...(launch.effort ? { effort: launch.effort } : {}),
     catalogue: titles.catalogue,
     ...(sessionTitles ?? {}),
   });
-
-  return [parts.provider, parts.model].filter(Boolean).join(' · ');
 }

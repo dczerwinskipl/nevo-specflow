@@ -4,6 +4,7 @@ import { useAppServices } from '../../../../app/useAppServices';
 import { productIcons } from '../../../../shared/product-icons';
 import { SessionLink } from '../../../sessions';
 import { useSpecificationWorkspace } from '../../../specs/read-model';
+import { agentUnavailableWhy } from './agentBlockerKey';
 import { useAgentTitles } from './modelTitles';
 import {
   compactAgentLabel,
@@ -12,14 +13,14 @@ import {
 } from './executionTarget';
 
 /**
- * Compact, single-line summary of where and with which agent the next step will execute:
- * `<Session target (with link where appropriate)> · <Provider · Model> [· <Work mode>]`.
+ * Compact summary of where and with which agent (or why manually) the next step will execute.
  */
 export function ExecutionTargetLine({
   specId,
   target,
   linkSession = true,
   showWorkMode = false,
+  layout = 'inline',
   className,
 }: {
   readonly specId: string;
@@ -27,6 +28,7 @@ export function ExecutionTargetLine({
   /** Render an existing Session's name as a link (false when already inside that Session). */
   readonly linkSession?: boolean;
   readonly showWorkMode?: boolean;
+  readonly layout?: 'inline' | 'stacked';
   readonly className?: string;
 }) {
   const { t } = useTranslation();
@@ -35,22 +37,45 @@ export function ExecutionTargetLine({
   const titles = useAgentTitles(specId);
 
   if (target.mode === 'manual') {
-    const manualKey =
-      target.fallbackReason === 'agent-unconfigured'
-        ? 'workflowExecution.execution.target.agentNeedsConfigFallback'
-        : target.fallbackReason === 'agent-unavailable'
-          ? 'workflowExecution.execution.target.agentUnavailableFallback'
-          : 'workflowExecution.execution.target.manual';
+    if (target.fallbackReason === undefined) {
+      return (
+        <span
+          className={cn(
+            'inline-flex min-w-0 items-center gap-1.5 text-body-sm text-content-muted [overflow-wrap:anywhere]',
+            className,
+          )}
+          data-execution-target=""
+        >
+          <Icon
+            name={productIcons.ownerWorking}
+            size="sm"
+            aria-hidden="true"
+            className="shrink-0"
+          />
+          <span>{t('workflowExecution.execution.target.manual')}</span>
+        </span>
+      );
+    }
+
+    const reasonDetail = target.unavailableAgent
+      ? agentUnavailableWhy(target.unavailableAgent, t, target.stepTitle ?? '')
+      : undefined;
 
     return (
-      <Typography
-        as="span"
-        variant="body-sm"
-        className={cn('text-content-muted [overflow-wrap:anywhere]', className)}
+      <span
+        className={cn('grid min-w-0 gap-0.5 text-body-sm [overflow-wrap:anywhere]', className)}
         data-execution-target=""
       >
-        {t(manualKey)}
-      </Typography>
+        <span className="inline-flex min-w-0 items-center gap-1.5 text-status-attention">
+          <Icon name="circle-alert" size="sm" aria-hidden="true" className="shrink-0" />
+          <span>{t('workflowExecution.execution.target.agentUnavailable')}</span>
+        </span>
+        {reasonDetail ? (
+          <Typography as="span" variant="body-sm" className="text-content-muted">
+            {reasonDetail}
+          </Typography>
+        ) : null}
+      </span>
     );
   }
 
@@ -81,6 +106,33 @@ export function ExecutionTargetLine({
 
   if (!sessionNode && !agentLabel && !workMode) {
     return null;
+  }
+
+  if (layout === 'stacked') {
+    const agentDetails = [agentLabel, workMode].filter(Boolean).join(' · ');
+
+    return (
+      <span
+        className={cn(
+          'grid min-w-0 gap-0.5 text-body-sm text-content-muted [overflow-wrap:anywhere]',
+          className,
+        )}
+        data-execution-target=""
+      >
+        {sessionNode ? (
+          <span className="inline-flex min-w-0 items-center gap-1.5">
+            <Icon
+              name={productIcons.session.item}
+              size="sm"
+              aria-hidden="true"
+              className="shrink-0"
+            />
+            {sessionNode}
+          </span>
+        ) : null}
+        {agentDetails ? <span>{agentDetails}</span> : null}
+      </span>
+    );
   }
 
   return (

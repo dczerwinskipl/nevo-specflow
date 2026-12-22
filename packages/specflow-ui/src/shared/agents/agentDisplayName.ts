@@ -60,6 +60,17 @@ export function agentNameParts(agent: AgentNameSource): {
 export function agentDisplayName(agent: AgentNameSource): string {
   const { provider, model } = agentNameParts(agent);
 
+  if (provider && model) {
+    const modelBase =
+      agent.modelTitle ??
+      agent.catalogue?.model?.(agent.provider, agent.model) ??
+      agent.model ??
+      '';
+    if (modelBase.toLowerCase().includes(provider.toLowerCase())) {
+      return model;
+    }
+  }
+
   return [provider, model].filter(Boolean).join(' · ');
 }
 

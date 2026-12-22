@@ -2801,6 +2801,7 @@
       "submitContinue": "Kontynuuj z agentem",
       "submitting": "Uruchamianie…",
       "submittingContinue": "Kontynuowanie sesji…",
+      "startingTitle": "Uruchamianie: {{step}}",
       "progress": {
         "label": "Co robi uruchamianie",
         "checking": "Sprawdzanie agenta i kopii roboczej",
@@ -2944,6 +2945,7 @@
       "target": {
         "currentSession": "Ta sesja",
         "manual": "Krok ręczny",
+        "agentUnavailable": "Agent niedostępny",
         "agentNeedsConfigFallback": "Agent nieskonfigurowany · wykonanie ręczne",
         "agentUnavailableFallback": "Agent niedostępny · wykonanie ręczne"
       },
@@ -2952,7 +2954,8 @@
         "startFresh": "Uruchom w nowej sesji",
         "continueHere": "Kontynuuj w tej sesji",
         "continueIn": "Kontynuuj w: {{session}}",
-        "configure": "Konfiguruj wykonanie…"
+        "configure": "Konfiguruj wykonanie…",
+        "viewStep": "Szczegóły kroku"
       }
     },
     "now": {

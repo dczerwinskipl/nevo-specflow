@@ -804,8 +804,14 @@ export function AgentStartDialog({
         sizeRevision={`${selection?.kind}:${selection?.kind === 'reuse' ? selection.sessionId : ''}:${choice.providerId}`}
       >
         <DialogHeader>
-          <DialogTitle>{switchCopy?.title ?? copy.title}</DialogTitle>
-          <DialogDescription>{switchCopy?.description ?? copy.description}</DialogDescription>
+          <DialogTitle>
+            {launching
+              ? t('workflowExecution.agent.startingTitle', { step: step.title || step.id })
+              : (switchCopy?.title ?? copy.title)}
+          </DialogTitle>
+          {launching ? null : (
+            <DialogDescription>{switchCopy?.description ?? copy.description}</DialogDescription>
+          )}
         </DialogHeader>
         <DialogBody>
           <div
@@ -879,57 +885,57 @@ export function AgentStartDialog({
             ) : null}
             {otherRefusal ? <WorkflowRefusalAlert error={start.error} /> : null}
             {launching ? (
-              <Typography
-                as="p"
-                variant="body-sm"
-                className="text-content-secondary [overflow-wrap:anywhere]"
+              <div
+                className="grid gap-0.5 text-body-sm text-content-secondary [overflow-wrap:anywhere]"
                 data-launch-target-summary=""
               >
-                {[
-                  continued
+                <span className="text-content-primary">
+                  {continued
                     ? reuseSessionDisplayTitle(t, continued, sessionTitleOf(continued.sessionId))
                     : reusingSession
                       ? t('workflowExecution.agent.session.earlier')
-                      : t('workflowExecution.agent.session.option.fresh'),
-                  continued
-                    ? agentDisplayName({
-                        provider: continued.launch.provider,
-                        model: continued.launch.model,
-                        ...(continued.launch.effort ? { effort: continued.launch.effort } : {}),
-                        catalogue:
-                          catalogue.status === 'ready'
-                            ? {
-                                provider: (id) =>
-                                  catalogue.providers.find((p) => p.providerId === id)?.title,
-                                model: (pid, mid) =>
-                                  catalogue.providers
-                                    .find((p) => p.providerId === pid)
-                                    ?.models.find((m) => m.modelId === mid)?.title,
-                              }
-                            : undefined,
-                      })
-                    : choice.providerId
-                      ? agentDisplayName({
-                          provider: choice.providerId,
-                          model: choice.modelId,
-                          ...(choice.effort ? { effort: choice.effort } : {}),
-                          catalogue:
-                            catalogue.status === 'ready'
-                              ? {
-                                  provider: (id) =>
-                                    catalogue.providers.find((p) => p.providerId === id)?.title,
-                                  model: (pid, mid) =>
-                                    catalogue.providers
-                                      .find((p) => p.providerId === pid)
-                                      ?.models.find((m) => m.modelId === mid)?.title,
-                                }
-                              : undefined,
-                        })
-                      : undefined,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </Typography>
+                      : t('workflowExecution.agent.session.option.fresh')}
+                </span>
+                {continued ? (
+                  <span>
+                    {agentDisplayName({
+                      provider: continued.launch.provider,
+                      model: continued.launch.model,
+                      ...(continued.launch.effort ? { effort: continued.launch.effort } : {}),
+                      catalogue:
+                        catalogue.status === 'ready'
+                          ? {
+                              provider: (id) =>
+                                catalogue.providers.find((p) => p.providerId === id)?.title,
+                              model: (pid, mid) =>
+                                catalogue.providers
+                                  .find((p) => p.providerId === pid)
+                                  ?.models.find((m) => m.modelId === mid)?.title,
+                            }
+                          : undefined,
+                    })}
+                  </span>
+                ) : choice.providerId ? (
+                  <span>
+                    {agentDisplayName({
+                      provider: choice.providerId,
+                      model: choice.modelId,
+                      ...(choice.effort ? { effort: choice.effort } : {}),
+                      catalogue:
+                        catalogue.status === 'ready'
+                          ? {
+                              provider: (id) =>
+                                catalogue.providers.find((p) => p.providerId === id)?.title,
+                              model: (pid, mid) =>
+                                catalogue.providers
+                                  .find((p) => p.providerId === pid)
+                                  ?.models.find((m) => m.modelId === mid)?.title,
+                            }
+                          : undefined,
+                    })}
+                  </span>
+                ) : null}
+              </div>
             ) : null}
             {switchStages.length > 0 ? (
               <OperationProgress
@@ -1122,7 +1128,7 @@ export function AgentStartDialog({
             // The interrupt runs to its end: its work is committed whatever the dialog does.
             disabled={interrupt.isPending}
           >
-            {interrupted ? t('switchAgent.dialog.close') : t('common.cancel')}
+            {interrupted || launching ? t('common.close') : t('common.cancel')}
           </Button>
           {switchFrom && !interrupted && interruptOption?.kind === 'available' ? (
             <Button
@@ -1140,15 +1146,17 @@ export function AgentStartDialog({
                     : t('switchAgent.dialog.endWithoutStarting')}
             </Button>
           ) : null}
-          <Button
-            // Play: the agent starts (every agent start and resume has it).
-            leadingIcon="circle-play"
-            onClick={() => void submit()}
-            disabled={!canStart || !switchReady || busy || successorGates.length > 0 || unsecured}
-            aria-busy={busy}
-          >
-            {start.isPending ? copy.submitting : (switchCopy?.submit ?? copy.submit)}
-          </Button>
+          {launching ? null : (
+            <Button
+              // Play: the agent starts (every agent start and resume has it).
+              leadingIcon="circle-play"
+              onClick={() => void submit()}
+              disabled={!canStart || !switchReady || busy || successorGates.length > 0 || unsecured}
+              aria-busy={busy}
+            >
+              {start.isPending ? copy.submitting : (switchCopy?.submit ?? copy.submit)}
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

@@ -1,39 +1,52 @@
 import { useTranslation } from 'react-i18next';
-import { MenuItem, MenuSeparator, OverflowMenu } from '@nevo/ui';
+import { MenuItem, MenuSeparator, SplitButton } from '@nevo/ui';
 import type { SessionSelection } from '@nevo/specflow-contracts/workflow';
 import { useAppServices } from '../../../../app/useAppServices';
 import { useSpecificationWorkspace } from '../../../specs/read-model';
 import { reuseSelection } from './sessionChoice';
-import { reuseSessionDisplayTitle, type ExecutionTargetSummary } from './executionTarget';
+import {
+  primaryExecutionLabel,
+  reuseSessionDisplayTitle,
+  type ExecutionTargetSummary,
+} from './executionTarget';
 
-export interface ExecutionAlternativesMenuProps {
+export interface ExecutionSplitButtonProps {
   readonly specId: string;
   readonly target: ExecutionTargetSummary;
-  readonly stepTitle: string;
   readonly viewedSessionId?: string | undefined;
   readonly hasAgentOption: boolean;
   readonly agentDisabled?: boolean | undefined;
   readonly manualDisabled?: boolean | undefined;
+  readonly manualBusy?: boolean | undefined;
+  readonly primaryVariant?: 'primary' | 'secondary' | undefined;
+  readonly primaryDescribedBy?: string | undefined;
+  readonly size?: 'sm' | 'md' | undefined;
   readonly onSelectAgent: (selection?: SessionSelection) => void;
   readonly onExecuteManual?: (() => void) | undefined;
+  /** Optional explicit action to inspect the unstarted step's definition (replaces chevron navigation). */
+  readonly onPreviewStep?: (() => void) | undefined;
 }
 
 /**
- * Compact contextual `⋯` menu beside the next step with available execution alternatives:
- * start in a new Session, continue in the current or an earlier eligible Session, execute
- * manually, and configure execution.
+ * Unified execution control across Session handoff, Next step preview, and NOW:
+ * renders one recommended primary action as a `SplitButton` with available execution
+ * alternatives in its attached menu, or a plain `Button` when no alternatives apply.
  */
-export function ExecutionAlternativesMenu({
+export function ExecutionSplitButton({
   specId,
   target,
-  stepTitle,
   viewedSessionId,
   hasAgentOption,
   agentDisabled = false,
   manualDisabled = false,
+  manualBusy = false,
+  primaryVariant = 'primary',
+  primaryDescribedBy,
+  size = 'sm',
   onSelectAgent,
   onExecuteManual,
-}: ExecutionAlternativesMenuProps) {
+  onPreviewStep,
+}: ExecutionSplitButtonProps) {
   const { t } = useTranslation();
   const { specificationApi } = useAppServices();
   const workspace = useSpecificationWorkspace(specId, specificationApi).data;
@@ -70,18 +83,11 @@ export function ExecutionAlternativesMenu({
 
   const hasManualItem = target.canExecuteManually && onExecuteManual !== undefined;
   const hasConfigureItem = hasAgentOption && target.mode === 'manual';
+  const hasAlternatives =
+    sessionItems.length > 0 || hasManualItem || hasConfigureItem || onPreviewStep !== undefined;
 
-  if (sessionItems.length === 0 && !hasManualItem && !hasConfigureItem) {
-    return null;
-  }
-
-  return (
-    <OverflowMenu
-      size="sm"
-      label={stepTitle}
-      triggerLabel={t('workflowExecution.execution.alternatives.trigger')}
-      title={t('workflowExecution.execution.alternatives.trigger')}
-    >
+  const menu = hasAlternatives ? (
+    <>
       {sessionItems.map((item) => (
         <MenuItem key={item.id} disabled={item.disabled} onSelect={item.onSelect}>
           {item.label}
@@ -98,6 +104,59 @@ export function ExecutionAlternativesMenu({
           {t('workflowExecution.execution.alternatives.configure')}
         </MenuItem>
       ) : null}
-    </OverflowMenu>
+      {onPreviewStep ? (
+        <>
+          {sessionItems.length > 0 || hasManualItem || hasConfigureItem ? <MenuSeparator /> : null}
+          <MenuItem onSelect={onPreviewStep}>
+            {t('workflowExecution.execution.alternatives.viewStep')}
+          </MenuItem>
+        </>
+      ) : null}
+    </>
+  ) : undefined;
+
+  const menuDisabled =
+    sessionItems.every((item) => item.disabled) &&
+    (!hasManualItem || manualDisabled) &&
+    (!hasConfigureItem || agentDisabled) &&
+    !onPreviewStep;
+
+  if (target.mode === 'manual') {
+    if (!onExecuteManual) {
+      return null;
+    }
+
+    return (
+      <SplitButton
+        size={size}
+        variant={primaryVariant}
+        disabled={manualDisabled || !target.canExecutePrimary}
+        aria-busy={manualBusy}
+        onClick={onExecuteManual}
+        menu={menu}
+        menuDisabled={menuDisabled}
+        menuTriggerLabel={t('workflowExecution.execution.alternatives.trigger')}
+      >
+        {manualBusy
+          ? t('workflowExecution.now.starting')
+          : primaryExecutionLabel(t, 'execute-manually')}
+      </SplitButton>
+    );
+  }
+
+  return (
+    <SplitButton
+      size={size}
+      variant={primaryVariant}
+      leadingIcon="circle-play"
+      disabled={agentDisabled || !target.canExecutePrimary}
+      aria-describedby={primaryDescribedBy}
+      onClick={() => onSelectAgent(target.sessionSelection)}
+      menu={menu}
+      menuDisabled={menuDisabled}
+      menuTriggerLabel={t('workflowExecution.execution.alternatives.trigger')}
+    >
+      {primaryExecutionLabel(t, target.primary)}
+    </SplitButton>
   );
 }

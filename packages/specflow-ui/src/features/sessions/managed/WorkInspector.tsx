@@ -315,6 +315,19 @@ function WorkNarration({
 type ChapterSegment =
   { type: 'operations'; entries: ChapterEntry[] } | { type: 'reasoning'; item: WorkSummary };
 
+/** Returns true for persisted reasoning items that carry no reasoning text (only a generic label or empty preview). */
+function isEmptyReasoning(item: WorkSummary): boolean {
+  if (item.kind !== 'reasoning') {
+    return false;
+  }
+
+  const text = item.title.text.trim();
+
+  return (
+    text === '' || (!item.content && (text === 'Codex reasoning' || text === 'Claude reasoning'))
+  );
+}
+
 /** Splits a chapter's grouped entries, in chronological order, into operation runs (one rail each)
  * and the Thinking narration between them — Thinking is narration, not a rail row
  * (`WorkNarration`). */
@@ -602,14 +615,15 @@ function Work({ data }: { data: Data }) {
     view.update((value) => ({ ...value, filter: next }));
   };
 
+  const visibleItems = useMemo(() => items.filter((item) => !isEmptyReasoning(item)), [items]);
   // A permission and the tool Work it was for are one operation, in both views; a kind filter or a
   // search sees every Work as it is (a filter on interactions still finds each permission).
   const folded = useMemo(
     () =>
       filter.kind === 'all' && !filter.search.trim()
-        ? foldPermissions(items)
-        : { items, authorizations: new Map<string, WorkSummary>() },
-    [items, filter],
+        ? foldPermissions(visibleItems)
+        : { items: visibleItems, authorizations: new Map<string, WorkSummary>() },
+    [visibleItems, filter],
   );
   const chapters = useMemo(() => buildWorkChapters(folded.items), [folded.items]);
   const visibleChapters = useMemo(() => filterWorkChapters(chapters, filter), [chapters, filter]);

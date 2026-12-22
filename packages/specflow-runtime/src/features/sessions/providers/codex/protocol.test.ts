@@ -297,6 +297,21 @@ describe('Codex authoritative native item normalization', () => {
       },
     ]);
   });
+  it('omits reasoning work entries when Codex exposes no reasoning text', async () => {
+    const f = fixture();
+    await f.start();
+    await f.send('item/started', {
+      item: { id: 'r-empty', type: 'reasoning', summary: [], content: [] },
+    });
+    await f.send('item/completed', {
+      item: { id: 'r-empty', type: 'reasoning', summary: [], content: ['   '] },
+    });
+    expect(
+      f.facts.filter(
+        (fact) => fact.kind === 'work-open' || fact.kind === 'work-update' || fact.kind === 'text',
+      ),
+    ).toEqual([]);
+  });
   it('records one native patch and rejects changed completion targets or readonly mutation', async () => {
     const workspace = resolve('owned-workspace');
     async function run(writable: boolean, changed = false) {

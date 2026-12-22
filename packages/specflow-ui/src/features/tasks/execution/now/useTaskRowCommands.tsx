@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAppServices } from '../../../../app/useAppServices';
 import { newId } from '../../../../shared/ids/newId';
@@ -15,6 +15,9 @@ import { useAgentTitles } from '../agent/modelTitles';
 import type { ActiveWork } from '@nevo/specflow-contracts/specs/workspace';
 import { useResumeBlockedByLimit } from '../agent/switchAgent';
 import { useNow } from '../../../../shared/operations/panel/relativeTime';
+import type { AgentStepExecutionResult } from '@nevo/specflow-contracts/workflow';
+import { continuableAttemptOf } from '../agent/agentAttempt';
+import { workflowRefusalOf } from '../refusal';
 
 /**
  * The Task's state moved on since the row was read: the command no longer applies (no attempt to
@@ -64,6 +67,12 @@ export function useTaskRowCommands(specId: string, activeWorks: readonly ActiveW
   const { t, i18n } = useTranslation();
   const titles = useAgentTitles(specId);
   const now = useNow();
+  const resumeRequests = useRef(
+    new Map<
+      string,
+      { readonly requestId: string; readonly payload: string; outcomeUnknown: boolean }
+    >(),
+  );
   // Resume agent of a stopped row is blocked while its provider limit is still exhausted.
   const resumeBlockedOf = useResumeBlockedByLimit(specId, activeWorks, t, i18n.language, now);
   // Every command says what happened when it fails (a typed refusal, or that the Task moved on), and
@@ -111,6 +120,36 @@ export function useTaskRowCommands(specId: string, activeWorks: readonly ActiveW
     },
     ...reporting,
     onSettled: refresh,
+  });
+  const resume = useMutation({
+    mutationFn: async (taskId: string): Promise<AgentStepExecutionResult> => {
+      const projection = await projectionOf(taskId);
+      const attempt = continuableAttemptOf(projection);
+      if (!attempt) {
+        throw new RowMovedOn();
+      }
+
+      const expected = { step: attempt.step.id, attempt: attempt.attempt };
+      const payload = JSON.stringify(expected);
+      const earlier = resumeRequests.current.get(taskId);
+      const requestId =
+        earlier?.outcomeUnknown && earlier.payload === payload ? earlier.requestId : newId();
+      resumeRequests.current.set(taskId, { requestId, payload, outcomeUnknown: false });
+
+      return workflowExecutionApi.startAgentExecution({ specId, taskId }, { requestId, expected });
+    },
+    ...reporting,
+    onSuccess: (result) => openSession?.(result.sessionId),
+    onSettled: (_result, error, taskId) => {
+      const request = resumeRequests.current.get(taskId);
+      if (request && error !== undefined && workflowRefusalOf(error).outcomeUnknown) {
+        resumeRequests.current.set(taskId, { ...request, outcomeUnknown: true });
+      } else {
+        resumeRequests.current.delete(taskId);
+      }
+
+      return refresh();
+    },
   });
   const openAgent = useMutation({
     mutationFn: async (taskId: string) => {
@@ -251,6 +290,7 @@ export function useTaskRowCommands(specId: string, activeWorks: readonly ActiveW
   return {
     stop,
     checkOutcome,
+    resume,
     openAgent,
     openSwitch,
     /** Why a stopped row's Resume agent is blocked now ("Usage limit · 14:20"), if it is. */

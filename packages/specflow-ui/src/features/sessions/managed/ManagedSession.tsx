@@ -545,9 +545,32 @@ function ManagedSessionConversation({
     [state.workModeOverride?.providerModeId, snapshot?.session.providerModeId],
     provider?.defaultModeId,
   );
+  const selectedWorkMode = workModeId
+    ? provider?.providerModes?.find((item) => item.modeId === workModeId)?.mode
+    : undefined;
+  const requestedNextMode =
+    state.workModeOverride?.mode ?? selectedWorkMode ?? snapshot?.session.mode;
+  const nextTurnWrites = requestedNextMode !== undefined && isWritingSessionMode(requestedNextMode);
+  const readOnlyModeId =
+    !!snapshot &&
+    nextTurnWrites &&
+    !snapshot.activeTurn &&
+    !snapshot.session.agentAttempt?.open &&
+    !snapshot.session.archivedAt &&
+    !state.pending &&
+    snapshot.session.capabilities.manage &&
+    snapshot.checkoutWriteLock?.active === true &&
+    snapshot.checkoutWriteLock.readOnlyFallback
+      ? provider?.providerModes?.find(
+          (mode) =>
+            mode.mode === 'read-only' && mode.readiness === 'ready' && mode.authorized !== false,
+        )?.modeId
+      : undefined;
+  const checkoutReadOnlyFallback = readOnlyModeId !== undefined;
+  const effectiveWorkModeId = readOnlyModeId ?? workModeId;
   const workModeDefault =
-    workModeId && workModeId !== snapshot?.session.providerModeId
-      ? runtimeWorkModeCommand(provider, workModeId)
+    effectiveWorkModeId && effectiveWorkModeId !== snapshot?.session.providerModeId
+      ? runtimeWorkModeCommand(provider, effectiveWorkModeId)
       : undefined;
   // Mirrors the Send button's own disabled condition so MessageComposer's Enter-to-submit path
   // (which bypasses the button's `disabled` attribute entirely) cannot start a Turn the capability
@@ -555,9 +578,9 @@ function ManagedSessionConversation({
   // A work mode that does not run the selected model (the Session's saved pair, or a pick the
   // catalogue changed under): said above the Composer, and not sent, since the Runtime refuses it.
   const workModeModelIds = provider?.providerModes?.find(
-    (mode) => mode.modeId === workModeId,
+    (mode) => mode.modeId === effectiveWorkModeId,
   )?.modelIds;
-  const pairUnsupported = !modeRunsModel(provider, workModeId, selectedModelId);
+  const pairUnsupported = !modeRunsModel(provider, effectiveWorkModeId, selectedModelId);
   // The Session of an open agent attempt: a message belongs to that attempt (its agent, model and
   // work mode), read by the agent at its next step while it works, or continuing the attempt.
   const agentAttempt = snapshot?.session.agentAttempt?.open
@@ -593,12 +616,6 @@ function ManagedSessionConversation({
     !messageWhileWorking;
   const archived = !!snapshot?.session.archivedAt;
   const viewOnly = isViewOnlySession(snapshot, !!state.pending);
-  const selectedWorkMode = workModeId
-    ? provider?.providerModes?.find((item) => item.modeId === workModeId)?.mode
-    : undefined;
-  const effectiveNextMode =
-    state.workModeOverride?.mode ?? selectedWorkMode ?? snapshot?.session.mode;
-  const nextTurnWrites = effectiveNextMode !== undefined && isWritingSessionMode(effectiveNextMode);
   const watchCheckoutLock =
     !!snapshot && nextTurnWrites && !snapshot.activeTurn && !agentAttempt && !archived && !viewOnly;
   useEffect(() => {
@@ -1229,11 +1246,6 @@ function ManagedSessionConversation({
                           <label htmlFor="managed-message" className="sr-only">
                             {t('managedSession.message')}
                           </label>
-                          {effectiveNextMode === 'unrestricted' && (
-                            <InlineNote tone="attention" className="mb-2">
-                              {t('managedSession.intent.unrestrictedWarning')}
-                            </InlineNote>
-                          )}
                           <MessageComposer
                             // `shadow-lg`: the subtle elevation of this docked bar over the conversation.
                             //
@@ -1277,12 +1289,7 @@ function ManagedSessionConversation({
                                 t(
                                   agentWorking && !unknownTurn
                                     ? 'managedSession.composerPlaceholderWorking'
-                                    : // A workflow step's Session whose attempt is over: a message
-                                      // continues the conversation, never the step (the notice
-                                      // above offers what comes next).
-                                      snapshot.session.agentStep && !agentAttempt
-                                      ? 'managedSession.composerPlaceholderContinue'
-                                      : 'managedSession.composerPlaceholder',
+                                    : 'managedSession.composerPlaceholder',
                                   {
                                     agent:
                                       snapshot.session.providerTitle ??
@@ -1368,11 +1375,17 @@ function ManagedSessionConversation({
                                 </Menu>
                                 <ComposerModePicker
                                   options={workModes}
-                                  value={workModeId}
+                                  value={effectiveWorkModeId}
                                   onChange={(modeId) =>
                                     void feed.setWorkMode(runtimeWorkModeCommand(provider, modeId))
                                   }
                                   disabled={state.commandBusy || !!state.pending || archived}
+                                  effectiveLabel={
+                                    checkoutReadOnlyFallback
+                                      ? t('managedSession.intent.readOnlyTemporary')
+                                      : undefined
+                                  }
+                                  temporarilyLocked={checkoutReadOnlyFallback}
                                   compact={!isSplit}
                                 />
                               </div>

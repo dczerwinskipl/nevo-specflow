@@ -24,6 +24,7 @@ vi.mock('../execution/now/useTaskRowCommands', () => ({
   useTaskRowCommands: () => ({
     stop: { mutate: vi.fn(), isPending: false },
     checkOutcome: { mutate: vi.fn(), isPending: false },
+    resume: { mutate: vi.fn(), isPending: false },
     openAgent: { mutate: vi.fn(), isPending: false },
     openSwitch: { mutate: vi.fn(), isPending: false },
     resumeBlockedOf: () => undefined,

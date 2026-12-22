@@ -452,6 +452,28 @@ never 0% or invented windows. Different window counts, scopes and metadata grow 
 duration rows, reserved settings in unselected cards or artificial equal card heights are added.
 The materials, logos, usage thresholds and availability/admission meanings remain unchanged.
 
+**Quota loading and an active decision (#289).** The shared configuration owns one quota query.
+A source-free/demo configuration stays usable without a query provider. Initial loading uses the
+existing delayed busy indication; errors, a successful empty response and denied access remain
+distinct. One quiet status follows the configuration, including its work mode, so appearing feedback
+does not push the active controls. Routine polling keeps safe cached values without a flashing
+refresh row; denied access removes the previous values from both visual and accessible content.
+
+While a provider/configuration control or its menu owns focus, only the actual preceding summary
+geometry may be retained temporarily. Its measured budget never predicts window counts or gives
+all cards equal heights. Live values, staleness and access changes still apply immediately; missing
+values are never invented. Natural growth remains visible. A marked launch host can lend its actual
+trailing slack and exactly the missing scroll range needed to keep that decision reachable; it does
+not add a nested scroller. Natural measurement preserves the reader's current scroll position.
+Model/Effort transfers, menu choices and Escape back to the trigger keep this ownership. Leaving the
+configuration, changing provider, real component/viewport/keyboard resizing, window blur or unmount
+restores the prior inline geometry. Manual outer scrolling establishes the reader's new position;
+scrolling the owned menu does not end protection.
+Run's dialog holds its measured frame only during this same active interaction. Leaving the
+configuration also restores the dialog's natural height, so removed readings do not leave an empty frame.
+This bounded behavior concerns provider readings
+in these launch surfaces, not a global skeleton or general asynchronous-layout system.
+
 Each start retains its own policy:
 
 - **New Session:** first available provider, model deliberately unselected and provider-default

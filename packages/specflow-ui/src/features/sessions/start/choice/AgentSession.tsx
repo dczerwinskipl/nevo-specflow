@@ -177,8 +177,10 @@ export function AgentSession({
   onChoice,
   modelTriggerRef,
   effortTriggerRef,
+  onInteractionActiveChange,
 }: {
   readonly mode: SessionMode;
+  readonly onInteractionActiveChange?: (active: boolean) => void;
   /** The section's name; "New session" by default (the dialog's Session choice names it). */
   readonly heading?: string;
   readonly role: string;
@@ -236,6 +238,7 @@ export function AgentSession({
           {ready ? (
             <>
               <AgentConfiguration
+                onInteractionActiveChange={onInteractionActiveChange}
                 catalogue={ready.catalogue}
                 providerId={choice.providerId}
                 labelledBy={labelId}

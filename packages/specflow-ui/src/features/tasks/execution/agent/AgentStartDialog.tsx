@@ -212,6 +212,7 @@ export function AgentStartDialog({
   viewedSessionId,
   switchFrom,
 }: AgentStartDialogProps) {
+  const [pickerInteractionActive, setPickerInteractionActive] = useState(false);
   const { t } = useTranslation();
   const { managedSessionsApi, specificationApi, operationsApi, workflowExecutionApi } =
     useAppServices();
@@ -775,14 +776,25 @@ export function AgentStartDialog({
 
   return (
     <Dialog open={open} onOpenChange={close}>
-      <DialogContent closeLabel={t('common.close')} onOpenAutoFocus={focusInitial}>
+      <DialogContent
+        closeLabel={t('common.close')}
+        onOpenAutoFocus={focusInitial}
+        stabilizeSize={
+          pickerInteractionActive &&
+          Boolean(option) &&
+          !check.isPending &&
+          (!fresh || catalogue.status === 'ready')
+        }
+        sizeRevision={`${selection?.kind}:${selection?.kind === 'reuse' ? selection.sessionId : ''}:${choice.providerId}`}
+      >
         <DialogHeader>
           <DialogTitle>{switchCopy?.title ?? copy.title}</DialogTitle>
           <DialogDescription>{switchCopy?.description ?? copy.description}</DialogDescription>
         </DialogHeader>
         <DialogBody>
           <div
-            className="grid gap-6"
+            className="grid content-start gap-6"
+            data-start-scroll-content=""
             aria-busy={switching ? interruptCheck.isFetching : check.isPending}
           >
             {switchFrom ? (
@@ -991,6 +1003,7 @@ export function AgentStartDialog({
                     />
                   ) : (
                     <AgentSession
+                      onInteractionActiveChange={setPickerInteractionActive}
                       mode={mode}
                       {...(switchFrom
                         ? {

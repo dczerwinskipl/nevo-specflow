@@ -1952,9 +1952,9 @@
       "refused": "Wiadomość nie została wysłana. Wiadomość zostaje; spróbuj ponownie albo zmień model lub tryb pracy."
     },
     "checkoutWriteLock": {
-      "readOnly": "Tryb tylko do odczytu dla następnej wiadomości: inny agent modyfikuje ten checkout. Możesz kontynuować rozmowę, ale zmiany plików są tymczasowo niedostępne.",
-      "activeTurnReadOnly": "Ta tura działa w trybie tylko do odczytu. Zmiany plików są w tej turze wyłączone.",
-      "noReadOnly": "Zapis tymczasowo zablokowany: inny agent modyfikuje ten checkout, a ten dostawca nie obsługuje trybu tylko do odczytu."
+      "readOnly": "Inny agent pracuje na tym checkoutcie. Możesz kontynuować rozmowę w trybie tylko do odczytu.",
+      "activeTurnReadOnly": "Ta tura działa w trybie tylko do odczytu.",
+      "noReadOnly": "Inny agent pracuje na tym checkoutcie. Zapisy są tymczasowo niedostępne."
     },
     "savedRequestUnreadable": "Nie można odczytać zapisanego żądania",
     "savedRequestUnreadableBody": "Ta przeglądarka zachowała żądanie, którego nie da się odczytać. Mogło już zostać zastosowane. Odrzucenie go pozwala wysłać nowe.",
@@ -2000,6 +2000,7 @@
       "placeholder": "Wybierz tryb pracy",
       "triggerLabel": "Tryb pracy: {{value}}",
       "sectionLabel": "Tryb pracy",
+      "readOnlyTemporary": "Tylko do odczytu",
       "unavailable": "Niedostępny",
       "modelUnsupported": "Nie dla wybranego modelu",
       "unrestrictedWarning": "Brak izolacji: agent może odczytywać i modyfikować pliki na komputerze oraz wykonywać polecenia z uprawnieniami Twojego konta."
@@ -2296,7 +2297,6 @@
       "titleTask": "{{step}} zadania {{task}}",
       "openFull": "Zobacz wysłany brief",
       "ownerNote": "Twoja wskazówka dla agenta",
-      "resumed": "Wznowiono wykonanie",
       "continue": "Kontynuacja próby {{attempt}}",
       "openContinuation": "Zobacz brief kontynuacji",
       "introContinuation": "Co SpecFlow polecił agentowi przy kontynuacji tej próby.",
@@ -2321,7 +2321,6 @@
     },
     "composerPlaceholder": "Napisz do {{agent}}…",
     "composerPlaceholderWorking": "Dodaj instrukcję dla {{agent}}…",
-    "composerPlaceholderContinue": "Rozmowa z {{agent}} – nie wznawia kroku…",
     "continueAttempt": "Wznów z wiadomością",
     "attemptMessage": {
       "state": {

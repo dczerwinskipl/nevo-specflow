@@ -15,7 +15,7 @@ import { useAgentTitles } from '../agent/modelTitles';
 import type { ActiveWork } from '@nevo/specflow-contracts/specs/workspace';
 import { useResumeBlockedByLimit } from '../agent/switchAgent';
 import { useNow } from '../../../../shared/operations/panel/relativeTime';
-import type { AgentStepExecutionResult } from '@nevo/specflow-contracts/workflow';
+import type { AgentStepExecutionResult, SessionSelection } from '@nevo/specflow-contracts/workflow';
 import { continuableAttemptOf } from '../agent/agentAttempt';
 import { workflowRefusalOf } from '../refusal';
 
@@ -40,6 +40,7 @@ interface AgentDialog {
   readonly taskId: string;
   readonly step: { readonly id: string; readonly title: string };
   readonly archetype?: string;
+  readonly session?: SessionSelection | undefined;
   readonly intent: StartedSessionIntent<AgentStartOutcome>;
   /** Switch agent…: the stopped attempt the dialog interrupts first. */
   readonly switchFrom?: SwitchFrom;
@@ -152,7 +153,11 @@ export function useTaskRowCommands(specId: string, activeWorks: readonly ActiveW
     },
   });
   const openAgent = useMutation({
-    mutationFn: async (taskId: string) => {
+    mutationFn: async (
+      input: string | { readonly taskId: string; readonly session?: SessionSelection },
+    ) => {
+      const taskId = typeof input === 'string' ? input : input.taskId;
+      const session = typeof input === 'string' ? undefined : input.session;
       const { position } = await projectionOf(taskId);
       const next =
         position.kind === 'ready' || position.kind === 'not-started' ? position.next : undefined;
@@ -164,12 +169,13 @@ export function useTaskRowCommands(specId: string, activeWorks: readonly ActiveW
         taskId,
         step: { id: next.step.id, title: next.step.title },
         ...(next.agent.launch?.archetype ? { archetype: next.agent.launch.archetype } : {}),
+        ...(session ? { session } : {}),
         intent: startIntent(taskId),
       });
     },
-    ...reporting,
-    onError: (error: unknown, taskId: string) => {
-      reporting.onError(error, taskId);
+    onMutate: (input) => reporting.onMutate(typeof input === 'string' ? input : input.taskId),
+    onError: (error: unknown, input) => {
+      reporting.onError(error, typeof input === 'string' ? input : input.taskId);
       void refresh();
     },
   });
@@ -280,6 +286,7 @@ export function useTaskRowCommands(specId: string, activeWorks: readonly ActiveW
       subject={{ specId, taskId: dialog.taskId }}
       step={dialog.step}
       archetype={dialog.archetype}
+      {...(dialog.session ? { session: dialog.session } : {})}
       open
       intent={dialog.intent}
       switchFrom={dialog.switchFrom}

@@ -128,7 +128,9 @@ export function resolveExecutionTarget(
           : 'existing-session';
 
   const mode: 'agent' | 'manual' =
-    agentAvailable || agentNeedsConfiguration || !manualAvailable ? 'agent' : 'manual';
+    agentAvailable || (agentNeedsConfiguration && canOpenAgentDialog) || !manualAvailable
+      ? 'agent'
+      : 'manual';
   const canExecutePrimary =
     mode === 'manual' ? manualAvailable : agentAvailable || canOpenAgentDialog;
   const primary: PrimaryExecutionKind =

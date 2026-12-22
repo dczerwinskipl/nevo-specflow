@@ -1,5 +1,6 @@
 import {
   recentResultsOf,
+  startableNextStep,
   type AttentionItem,
   type BlockingTask,
   type ExecutionReading,
@@ -70,6 +71,46 @@ function isChangesRequested(
   );
 }
 
+function nextExecutionOf(
+  basis: Pick<InspectionBasis, 'reading' | 'catalogue'>,
+  entry: ExecutionReading['inspection']['tasks'][number],
+  facts: NonNullable<ReturnType<ExecutionReading['facts']['get']>>,
+): TaskListRow['nextExecution'] {
+  if (
+    !facts.startable ||
+    entry.definitionChanged ||
+    typeof basis.catalogue.workflow !== 'function' ||
+    typeof basis.catalogue.archetype !== 'function'
+  ) {
+    return undefined;
+  }
+
+  const definition = workflowOf(basis.catalogue, entry);
+  if (!definition) {
+    return undefined;
+  }
+
+  const stepId =
+    facts.position.state === 'not-started'
+      ? definition.entryStep
+      : facts.position.state === 'ready'
+        ? facts.position.step
+        : undefined;
+  const step = stepId ? definition.steps.find((candidate) => candidate.id === stepId) : undefined;
+  if (step?.kind !== 'work' || !('interaction' in step) || !step.interaction) {
+    return undefined;
+  }
+
+  return structuredClone(
+    toWire(
+      startableNextStep(step, basis.catalogue, {
+        ...(entry.record.run ? { run: entry.record.run } : {}),
+        definition,
+      }),
+    ),
+  );
+}
+
 export function taskBoardOf(
   basis: Pick<InspectionBasis, 'reading' | 'catalogue'>,
   grouping: DashboardGrouping = DEFAULT_DASHBOARD_GROUPING,
@@ -94,6 +135,7 @@ export function taskBoardOf(
   const readable = reading.inspection.tasks.flatMap((entry): TaskListEntry[] => {
     const { record } = entry;
     const facts = reading.facts.get(record.taskId);
+    const nextExecution = facts ? nextExecutionOf(basis, entry, facts) : undefined;
 
     return facts
       ? [
@@ -112,6 +154,7 @@ export function taskBoardOf(
               ? { holdReason: record.statusChange.reason }
               : {}),
             ...(isChangesRequested(basis, entry, facts) ? { changesRequested: true } : {}),
+            ...(nextExecution ? { nextExecution } : {}),
           },
         ]
       : [];

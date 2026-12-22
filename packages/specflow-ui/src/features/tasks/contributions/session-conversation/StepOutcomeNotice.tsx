@@ -310,28 +310,25 @@ export function StepOutcomeNotice({
     // or once it failed (its retry is in the Now block).
     const committing = projection.actions.confirm?.unavailable?.reason === 'attempt-commit-pending';
 
+    const openResultPreview = () =>
+      void (supportsSplit
+        ? navigation.openTab(resultPreviewStack, root)
+        : navigation.open(resultPreviewStack, root));
+
     return (
       <>
         {notice({
           summary: { mark: 'waiting', step: position.step.title, result: agentFinished },
           commitRow: !commitWaits ? committedRow : committing ? savingRow : saveFailedRow,
-          // The result's name opens its preview: its feedback, files, commit, and where Confirm
-          // and Reject lead.
+          // The result's name opens its preview; Confirm and Reject sit inline beside it when wide
+          // and wrap together when narrow.
           next: (
             <HandoffNextRow
               icon={productIcons.review}
               prefix={t('workflowExecution.sessionNotice.next.confirmLabel')}
               label={result}
-              // Beside the Session from the split width (the same tab again on a second click), a
-              // screen over the Session below it, as the next step's preview.
-              onOpen={() =>
-                void (supportsSplit
-                  ? navigation.openTab(resultPreviewStack, root)
-                  : navigation.open(resultPreviewStack, root))
-              }
+              onLabelClick={openResultPreview}
               wrapSecondary
-              // Where Confirm leads, and what else it does only when it does more (the preview has
-              // the drafts and decisions themselves).
               secondary={
                 !commitWaits ? (
                   <>
@@ -344,17 +341,17 @@ export function StepOutcomeNotice({
                   </>
                 ) : undefined
               }
+              actions={
+                !commitWaits && canManage ? (
+                  <>
+                    {confirmation.reject}
+                    {confirmation.confirm}
+                  </>
+                ) : undefined
+              }
             />
           ),
-          // Secondary left, primary right, as every start in this notice.
-          actions: !commitWaits ? (
-            <>
-              {confirmation.reject}
-              {confirmation.confirm}
-            </>
-          ) : committing ? undefined : (
-            subjectButton
-          ),
+          actions: commitWaits && !committing ? subjectButton : undefined,
           subjectAction: commitWaits && !committing,
           alert: confirmation.failed ? <WorkflowRefusalAlert error={confirmation.failed} /> : null,
         })}

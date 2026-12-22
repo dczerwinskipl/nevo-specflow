@@ -277,6 +277,7 @@ export function HandoffNextRow({
   icon,
   prefix,
   label,
+  onLabelClick,
   secondary,
   actions,
   onOpen,
@@ -285,6 +286,8 @@ export function HandoffNextRow({
   readonly icon: IconGlyph;
   readonly prefix?: string | undefined;
   readonly label: string;
+  /** Optional click handler on the label itself (when `actions` are inline, avoiding nested buttons). */
+  readonly onLabelClick?: (() => void) | undefined;
   readonly secondary?: ReactNode;
   readonly actions?: ReactNode;
   readonly onOpen?: (() => void) | undefined;
@@ -303,7 +306,17 @@ export function HandoffNextRow({
             <span className="text-content-muted">{prefix}</span>{' '}
           </>
         ) : null}
-        {label}
+        {onLabelClick ? (
+          <button
+            type="button"
+            onClick={onLabelClick}
+            className="cursor-pointer text-left text-action-primary hover:underline focus-visible:rounded-control-inline focus-visible:outline-2 focus-visible:outline-focus-ring"
+          >
+            {label}
+          </button>
+        ) : (
+          label
+        )}
       </Typography>
       {secondary ? (
         <>

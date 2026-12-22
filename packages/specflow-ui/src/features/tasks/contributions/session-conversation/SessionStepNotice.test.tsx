@@ -1032,14 +1032,9 @@ describe('after this Session’s attempt ended', () => {
     expect(container.textContent).toContain('Result to confirm:');
     expect(screen.getByText('Confirming moves to Review.')).toBeTruthy();
     expect(container.textContent).not.toMatch(/complete/i);
-    // The result's row opens its preview; Confirm and Reject are the Now block's own, here too.
-    expect(buttons()).toEqual([
-      'More actions',
-      'Result to confirm: Done Confirming moves to Review.',
-      'Reject',
-      'Confirm',
-    ]);
-    expect(screen.getByRole('button', { name: /^Result to confirm: Done/ })).toBeTruthy();
+    // The result's name opens its preview; Confirm and Reject are inline beside it.
+    expect(buttons()).toEqual(['More actions', 'Done', 'Reject', 'Confirm']);
+    expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy();
   });
 
   it('confirms the result the owner was shown: its step, attempt and what Confirm applies', async () => {
@@ -1092,13 +1087,13 @@ describe('after this Session’s attempt ended', () => {
     renderNotice(awaitingAcceptance({ reason: 'attempt-commit-pending' }));
 
     expect(await screen.findByText('Saving the result')).toBeTruthy();
-    expect(buttons()).toEqual(['More actions', 'Result to confirm: Done']);
+    expect(buttons()).toEqual(['More actions', 'Done']);
     cleanup();
 
     renderNotice(awaitingAcceptance({ reason: 'attempt-commit-failed' }));
 
     expect(await screen.findByText('The result was not saved')).toBeTruthy();
-    expect(buttons()).toEqual(['More actions', 'Result to confirm: Done', 'Open the Task']);
+    expect(buttons()).toEqual(['More actions', 'Done', 'Open the Task']);
   });
 
   it('gives a viewer the way to the step, never the decision', async () => {
@@ -1106,10 +1101,7 @@ describe('after this Session’s attempt ended', () => {
 
     expect(await screen.findByText('Confirming moves to Review.')).toBeTruthy();
     // A viewer gets the rows and the ways on in the ⋯, no decision.
-    expect(buttons()).toEqual([
-      'More actions',
-      'Result to confirm: Done Confirming moves to Review.',
-    ]);
+    expect(buttons()).toEqual(['More actions', 'Done']);
     expect(recordMenu(screen.getByRole('region', { name: 'Implementation' }))).toEqual([
       'Open the Specification',
       'Open the Task',
@@ -1119,7 +1111,7 @@ describe('after this Session’s attempt ended', () => {
   it('opens the result’s preview beside the Session: its files and where each decision leads', async () => {
     renderNotice(awaitingAcceptance());
 
-    fireEvent.click(await screen.findByRole('button', { name: /^Result to confirm: Done/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Done' }));
 
     await waitFor(() => expect(screen.getByTestId('tabs').textContent).toBe('Result'));
     const preview = await screen.findByRole('heading', { name: 'Implementation', level: 2 });
@@ -1170,7 +1162,7 @@ describe('after this Session’s attempt ended', () => {
       position: { ...waiting!, confirms: { approvesDrafts: ['t-05', 't-06'] } },
     });
 
-    fireEvent.click(await screen.findByRole('button', { name: /^Result to confirm: Done/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Done' }));
 
     await waitFor(() =>
       expect(document.querySelector('[data-result-reject-leads]')?.textContent).toMatch(

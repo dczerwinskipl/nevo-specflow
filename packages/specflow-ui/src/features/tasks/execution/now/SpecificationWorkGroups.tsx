@@ -7,7 +7,14 @@ import { productIcons } from '../../../../shared/product-icons';
 import { CommitPanel } from '../../../git';
 import { useCheckoutGitState } from '../../../git/read-model';
 import { useOpenSession } from '../agent/useOpenSession';
-import { primaryExecutionLabel } from '../agent/executionTarget';
+import { offersAgent } from '../agent/agentOption';
+import { ExecutionSplitButton } from '../agent/ExecutionSplitButton';
+import { ExecutionTargetLine } from '../agent/ExecutionTargetLine';
+import {
+  primaryExecutionLabel,
+  resolveExecutionTarget,
+  type ExecutionTargetSummary,
+} from '../agent/executionTarget';
 import { resumeRefused } from '../agent/switchAgent';
 import { openTasksText } from '../presentation';
 import { workflowRefusalKey, workflowRefusalOf } from '../refusal';
@@ -191,9 +198,30 @@ export function SpecificationWorkGroups({
     work,
     commands: workCommands(work),
   }));
+  const nextTargetOf = (row: NextRow): ExecutionTargetSummary | undefined =>
+    row.nextExecution
+      ? resolveExecutionTarget(
+          {
+            subject: { kind: 'task', specId, taskId: row.taskId },
+            position: { kind: 'ready', next: row.nextExecution },
+            actions: {
+              start: {
+                step: row.nextExecution.step.id,
+                firstStart: row.label.kind === 'fresh',
+              },
+            },
+          },
+          {
+            agentHeld: unknown !== undefined || startHeld,
+            ...(heldReason ? { agentHeldReason: heldReason } : {}),
+          },
+        )
+      : undefined;
+
   const nexts = nextRows.map((row) => ({
     key: `next:${row.taskId}`,
     row,
+    target: nextTargetOf(row),
     commands: nextCommands(row),
   }));
   const candidates: PrimaryCandidate[] = [
@@ -211,10 +239,12 @@ export function SpecificationWorkGroups({
       group: 'in-progress' as const,
       available: hasAvailableCommand(commands, stale),
     })),
-    ...nexts.map(({ key, commands }) => ({
+    ...nexts.map(({ key, row, target, commands }) => ({
       key,
       group: 'next' as const,
-      available: hasAvailableCommand(commands, stale),
+      available: target
+        ? target.canExecutePrimary && !rows.starting(row.taskId, readAt) && !stale
+        : hasAvailableCommand(commands, stale),
     })),
   ];
   const primary = primaryKeyOf(candidates, { stale, outcomeUnknown: unknown !== undefined });
@@ -362,17 +392,52 @@ export function SpecificationWorkGroups({
               }
             : {})}
         >
-          {nexts.map(({ key, row, commands }) => (
-            <NextWorkRow
-              key={key}
-              row={row}
-              starting={rows.starting(row.taskId, readAt)}
-              href={fullTaskHref(row.taskId)}
-              onOpenTask={() => onOpenTask(row.taskId)}
-              commands={commandsOf(key, commands)}
-              notice={failureNote(row.taskId)}
-            />
-          ))}
+          {nexts.map(({ key, row, target, commands }) => {
+            const starting = rows.starting(row.taskId, readAt);
+            const opening =
+              rows.openAgent.isPending &&
+              (typeof rows.openAgent.variables === 'string'
+                ? rows.openAgent.variables === row.taskId
+                : rows.openAgent.variables?.taskId === row.taskId);
+
+            return (
+              <NextWorkRow
+                key={key}
+                specId={specId}
+                row={row}
+                target={target}
+                starting={starting}
+                href={fullTaskHref(row.taskId)}
+                onOpenTask={() => onOpenTask(row.taskId)}
+                commands={
+                  target && row.nextExecution ? (
+                    <ExecutionSplitButton
+                      specId={specId}
+                      target={target}
+                      hasAgentOption={offersAgent(row.nextExecution.agent)}
+                      primaryVariant={primary === key ? 'primary' : 'secondary'}
+                      primaryDescribedBy={heldReason ? NEXT_HELD_ID : undefined}
+                      agentDisabled={
+                        unknown !== undefined || startHeld || starting || opening || stale
+                      }
+                      manualDisabled={stale}
+                      manualBusy={starting}
+                      onSelectAgent={(selection) =>
+                        rows.openAgent.mutate({
+                          taskId: row.taskId,
+                          ...(selection ? { session: selection } : {}),
+                        })
+                      }
+                      onExecuteManual={() => onOpenTask(row.taskId, 'now')}
+                    />
+                  ) : (
+                    commandsOf(key, commands)
+                  )
+                }
+                notice={failureNote(row.taskId)}
+              />
+            );
+          })}
         </NowGroup>
       ) : null}
       {rows.dialogs}
@@ -393,14 +458,18 @@ export function SpecificationWorkGroups({
  * can start (owner, 2026-12-11).
  */
 function NextWorkRow({
+  specId,
   row,
+  target,
   starting,
   href,
   onOpenTask,
   commands,
   notice,
 }: {
+  readonly specId: string;
   readonly row: NextRow;
+  readonly target?: ExecutionTargetSummary | undefined;
   readonly starting: boolean;
   readonly href: string;
   readonly onOpenTask: () => void;
@@ -429,7 +498,12 @@ function NextWorkRow({
       }
       title={row.title}
       open={{ href, onOpen: onOpenTask }}
-      facts={<NowFacts parts={[row.stepTitle ?? row.typeTitle, state]} />}
+      facts={
+        <div className="grid gap-0.5">
+          <NowFacts parts={[row.stepTitle ?? row.typeTitle, state]} />
+          {target && !starting ? <ExecutionTargetLine specId={specId} target={target} /> : null}
+        </div>
+      }
       commands={commands}
       notice={notice}
     />

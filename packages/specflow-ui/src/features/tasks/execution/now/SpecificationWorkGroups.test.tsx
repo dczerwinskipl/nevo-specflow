@@ -40,6 +40,18 @@ vi.mock('../agent/useOpenSession', () => ({ useOpenSession: () => vi.fn() }));
 const git = vi.hoisted((): { state: unknown } => ({ state: undefined }));
 vi.mock('../../../git/read-model', () => ({ useCheckoutGitState: () => ({ state: git.state }) }));
 vi.mock('../../../git', () => ({ CommitPanel: () => null }));
+vi.mock('../../../../app/useAppServices', () => ({
+  useAppServices: () => ({ specificationApi: {} }),
+}));
+vi.mock('../../../specs/read-model', () => ({
+  useSpecificationWorkspace: () => ({ data: undefined }),
+}));
+vi.mock('../agent/modelTitles', () => ({
+  useAgentTitles: () => ({ catalogue: {} }),
+}));
+vi.mock('../../../sessions', () => ({
+  SessionLink: ({ title }: { readonly title: string }) => <span>{title}</span>,
+}));
 
 afterEach(() => {
   cleanup();
@@ -405,6 +417,65 @@ describe('SpecificationWorkGroups', () => {
     renderGroups({ next: 'failed' });
 
     expect(screen.getByText('The ready tasks could not be read.')).toBeTruthy();
+  });
+
+  it('uses nextExecution on Next rows to show step title, target agent, and Continue with agent SplitButton', () => {
+    const row = fresh('T-7');
+    renderGroups({
+      next: {
+        rows: [
+          {
+            ...row,
+            stepTitle: 'Implementation',
+            nextExecution: {
+              step: { id: 'implement', title: 'Implementation', kind: 'work', purpose: '' },
+              human: true,
+              agent: {
+                kind: 'available',
+                launch: {
+                  archetype: 'implementer',
+                  provider: 'claude',
+                  model: 'opus-5-5',
+                  effort: 'high',
+                },
+                session: {
+                  preferred: { kind: 'reuse', sessionId: 's-impl' },
+                  canStartFresh: true,
+                  canReuseCurrent: false,
+                  reuse: [
+                    {
+                      sessionId: 's-impl',
+                      source: 'group',
+                      origin: { step: 'implement', stepTitle: 'Implementation', attempt: 1 },
+                      available: true,
+                      launch: {
+                        archetype: 'implementer',
+                        provider: 'claude',
+                        model: 'opus-5-5',
+                        effort: 'high',
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+          },
+        ],
+        count: 1,
+      },
+    });
+
+    const item = screen.getByRole('link', { name: /Task T-7/ }).closest('li')!;
+    expect(item.textContent).toContain('Implementation');
+    expect(item.textContent).toContain('Claude · opus-5-5 · high');
+    expect(within(item).getByRole('button', { name: 'Continue with agent' })).toBeTruthy();
+    expect(within(item).getByRole('button', { name: 'Execution options' })).toBeTruthy();
+
+    fireEvent.click(within(item).getByRole('button', { name: 'Continue with agent' }));
+    expect(commands.openAgent).toHaveBeenCalledWith({
+      taskId: 'T-7',
+      session: { kind: 'reuse', sessionId: 's-impl' },
+    });
   });
 });
 

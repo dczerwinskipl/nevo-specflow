@@ -426,7 +426,12 @@ export function StepContinueNotice({
     lines: [
       ...(stopped?.reset ? [stopped.reset] : []),
       ...(composerWaiting ? [composerWaiting] : []),
-      ...(canManage && !missing && messageContinuesAttempt && !composerWaiting
+      ...(canManage &&
+      !missing &&
+      messageContinuesAttempt &&
+      !composerWaiting &&
+      !limitBlocks &&
+      !switchFirst
         ? [t('workflowExecution.sessionNotice.withMessage')]
         : []),
     ],

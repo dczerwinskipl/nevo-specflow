@@ -153,6 +153,19 @@ describe('resolveExecutionTarget & primaryExecutionLabel', () => {
     expect(heldFallback?.mode).toBe('manual');
     expect(heldFallback?.fallbackReason).toBe('agent-unavailable');
     expect(heldFallback?.fallbackDetail).toBe('Waiting for another task');
+
+    const unconfiguredHeldFallback = resolveExecutionTarget(
+      readyProjection({ kind: 'unavailable', reason: 'provider-not-chosen' }, true),
+      {
+        agentHeld: true,
+        agentHeldReason: 'Waiting for another task',
+      },
+    );
+    expect(unconfiguredHeldFallback?.mode).toBe('manual');
+    expect(unconfiguredHeldFallback?.primary).toBe('execute-manually');
+    expect(unconfiguredHeldFallback?.canExecutePrimary).toBe(true);
+    expect(unconfiguredHeldFallback?.fallbackReason).toBe('agent-unconfigured');
+    expect(unconfiguredHeldFallback?.fallbackDetail).toBe('Waiting for another task');
   });
 
   it('formats compact agent label with catalogue model display name and effort', () => {

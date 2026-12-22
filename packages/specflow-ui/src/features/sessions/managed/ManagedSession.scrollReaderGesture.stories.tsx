@@ -146,7 +146,7 @@ function wheelWhileLayoutChanges(viewport: { width: number; height: number }): S
           }
         });
         // While the layout keeps changing, the reader scrolls up with the wheel.
-        readerWheelsUp(scroller, 600);
+        readerWheelsUp(scroller, 640);
         await nextFrames();
         await expect(
           resizing.scrolledResized(),

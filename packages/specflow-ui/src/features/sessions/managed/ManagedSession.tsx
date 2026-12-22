@@ -332,6 +332,7 @@ function ManagedSessionConversation({
   // reserves its own space in normal flow and needs no padding reservation anywhere.
   const ambientSheetElement = useWorkspacePrimarySheet();
   const [localScrollNode, setLocalScrollNode] = useState<HTMLDivElement | null>(null);
+  const [scrolledFromTop, setScrolledFromTop] = useState(false);
   const scroller = localScroll ? localScrollNode : ambientScrollElement;
   // The one owner of the scroll position (following the latest message vs reading above it, and
   // every `scrollTop` write): see `useConversationScroll`. The feed only receives its settled
@@ -339,6 +340,34 @@ function ManagedSessionConversation({
   // no position decision reads that verdict back. It also observes the entries' own container, which
   // can grow without any commit here (a message's image loading late).
   const [entriesNode, setEntriesNode] = useState<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!localScroll || !localScrollNode) {
+      setScrolledFromTop(false);
+
+      return undefined;
+    }
+
+    const updateTopEdge = () => {
+      const hasTopOverflow =
+        localScrollNode.scrollHeight > localScrollNode.clientHeight + 0.5 &&
+        localScrollNode.scrollTop > 0.5;
+      setScrolledFromTop((prev) => (prev === hasTopOverflow ? prev : hasTopOverflow));
+    };
+
+    updateTopEdge();
+    localScrollNode.addEventListener('scroll', updateTopEdge, { passive: true });
+    const observer = new ResizeObserver(updateTopEdge);
+    observer.observe(localScrollNode);
+    if (entriesNode) {
+      observer.observe(entriesNode);
+    }
+
+    return () => {
+      localScrollNode.removeEventListener('scroll', updateTopEdge);
+      observer.disconnect();
+    };
+  }, [entriesNode, localScroll, localScrollNode]);
   const conversationScroll = useConversationScroll(scrollPosition, scroller, entriesNode, (away) =>
     feed.setAway(away),
   );
@@ -1005,14 +1034,13 @@ function ManagedSessionConversation({
                   // real surface rather than painting a second, copied one of its own — the two
                   // would otherwise be color-matched separately (an illusion that a structural DOM
                   // check reveals as two boxes), so there genuinely is only one. Split/desktop pins
-                  // the same way (`bottom: 0`, the edge clearance moved into its padding), but its
-                  // conversation scrolls underneath the bar inside the same surface, so the bar
-                  // paints that surface's own material (`workspace-docked-bar`): nothing scrolled
-                  // behind it shows through the space around the Composer.
+                  // the same way (`bottom: 0`, the edge clearance moved into its padding), without an
+                  // opaque full-width backing bar so the transcript remains visible around the
+                  // floating Composer and its notices (`bg-surface-raised shadow-lg`).
                   className={cn(
                     'z-10 flex flex-col items-center gap-2 px-4 pt-3 sm:px-5',
                     localScroll
-                      ? 'workspace-docked-bar sticky bottom-0'
+                      ? 'pointer-events-none sticky bottom-0'
                       : 'scrollbar-subtle fixed inset-x-0 bottom-0 z-20 overflow-y-auto',
                   )}
                   style={
@@ -1036,6 +1064,7 @@ function ManagedSessionConversation({
                   <div
                     className={cn(
                       'grid w-full gap-3',
+                      localScroll && 'pointer-events-auto',
                       isSplit ? 'max-w-content-narrow' : 'max-w-content-standard',
                     )}
                   >
@@ -1425,13 +1454,23 @@ function ManagedSessionConversation({
             );
 
             return localScroll ? (
-              <div
-                ref={setLocalScrollNode}
-                // A native scroller (the feed measures and pins it itself), styled like the DS
-                // `ScrollArea` instead of the platform's default scrollbar.
-                className="scrollbar-subtle flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain"
-              >
-                {conversationBody}
+              <div className="relative flex min-h-0 flex-1 flex-col">
+                <div
+                  aria-hidden="true"
+                  data-scroll-edge-top={scrolledFromTop ? 'true' : undefined}
+                  className={cn(
+                    'pointer-events-none absolute inset-x-0 top-0 z-10 h-5 bg-linear-to-b from-scroll-edge-indicator to-transparent opacity-0 transition-opacity motion-reduce:transition-none',
+                    scrolledFromTop && 'opacity-100',
+                  )}
+                />
+                <div
+                  ref={setLocalScrollNode}
+                  // A native scroller (the feed measures and pins it itself), styled like the DS
+                  // `ScrollArea` instead of the platform's default scrollbar.
+                  className="scrollbar-subtle flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain"
+                >
+                  {conversationBody}
+                </div>
               </div>
             ) : (
               conversationBody

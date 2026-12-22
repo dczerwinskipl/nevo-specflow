@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 import type { AgentOption, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import { createSpecFlowI18n } from '../../../../i18n';
 import { EARLIER_SESSION_ID, SESSION_ID, agentOptions } from './agentStart.stories-support';
-import { primaryExecutionLabel, resolveExecutionTarget } from './executionTarget';
+import {
+  compactAgentLabel,
+  primaryExecutionLabel,
+  resolveExecutionTarget,
+} from './executionTarget';
 
 const t = createSpecFlowI18n('en').t;
 const plT = createSpecFlowI18n('pl').t;
@@ -75,5 +79,47 @@ describe('resolveExecutionTarget & primaryExecutionLabel', () => {
     expect(target?.primary).toBe('run-with-agent');
     expect(target?.sessionSelection).toBeUndefined();
     expect(target?.sessionKind).toBeUndefined();
+  });
+
+  it('allows opening agent configuration when step is agent-only and requires provider/model config', () => {
+    const target = resolveExecutionTarget(readyProjection(agentOptions['no-agent'], false));
+    expect(target?.mode).toBe('agent');
+    expect(target?.primary).toBe('run-with-agent');
+    expect(target?.manualAvailable).toBe(false);
+    expect(target?.agentNeedsConfiguration).toBe(true);
+    expect(target?.canExecutePrimary).toBe(true);
+  });
+
+  it('distinguishes manual step from agent-unconfigured or agent-unavailable fallback', () => {
+    const manualOnly = resolveExecutionTarget(
+      readyProjection({ kind: 'unavailable', reason: 'not-an-executor' }, true),
+    );
+    expect(manualOnly?.mode).toBe('manual');
+    expect(manualOnly?.fallbackReason).toBeUndefined();
+
+    const unconfiguredFallback = resolveExecutionTarget(
+      readyProjection(agentOptions['no-agent'], true),
+    );
+    expect(unconfiguredFallback?.mode).toBe('manual');
+    expect(unconfiguredFallback?.fallbackReason).toBe('agent-unconfigured');
+
+    const heldFallback = resolveExecutionTarget(readyProjection(agentOptions.fresh, true), {
+      agentHeld: true,
+    });
+    expect(heldFallback?.mode).toBe('manual');
+    expect(heldFallback?.fallbackReason).toBe('agent-unavailable');
+  });
+
+  it('formats compact agent label with catalogue model display name and effort', () => {
+    const label = compactAgentLabel(
+      { archetype: 'implementer', provider: 'claude', model: 'claude-sonnet', effort: 'high' },
+      {
+        catalogue: {
+          provider: (id) => (id === 'claude' ? 'Claude' : undefined),
+          model: (_pid, mid) => (mid === 'claude-sonnet' ? 'Claude Sonnet' : undefined),
+        },
+      },
+    );
+    expect(label).toBe('Claude · Claude Sonnet · high');
   });
 });

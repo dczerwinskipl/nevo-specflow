@@ -999,7 +999,7 @@ describe('after this Session’s attempt ended', () => {
     expect(await screen.findByText('Review')).toBeTruthy();
     expect(buttons()).toEqual([
       'More actions',
-      'Next: Review Manual step',
+      'Next: Review Agent not configured · manual fallback',
       'Execute manually',
       'Execution options',
     ]);

@@ -35,6 +35,13 @@ export function ExecutionTargetLine({
   const titles = useAgentTitles(specId);
 
   if (target.mode === 'manual') {
+    const manualKey =
+      target.fallbackReason === 'agent-unconfigured'
+        ? 'workflowExecution.execution.target.agentNeedsConfigFallback'
+        : target.fallbackReason === 'agent-unavailable'
+          ? 'workflowExecution.execution.target.agentUnavailableFallback'
+          : 'workflowExecution.execution.target.manual';
+
     return (
       <Typography
         as="span"
@@ -42,7 +49,7 @@ export function ExecutionTargetLine({
         className={cn('text-content-muted [overflow-wrap:anywhere]', className)}
         data-execution-target=""
       >
-        {t('workflowExecution.execution.target.manual')}
+        {t(manualKey)}
       </Typography>
     );
   }

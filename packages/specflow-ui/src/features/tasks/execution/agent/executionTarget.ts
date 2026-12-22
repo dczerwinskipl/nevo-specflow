@@ -1,12 +1,13 @@
 import type {
   AgentLaunch,
+  AgentOption,
   SessionReuseOption,
   SessionSelection,
   WorkflowActionProjection,
 } from '@nevo/specflow-contracts/workflow';
 import type { TFunction } from 'i18next';
 import { agentNameParts } from '../../../../shared/agents/agentDisplayName';
-import { offersAgent } from './agentOption';
+import { NO_AGENT_REASONS, offersAgent } from './agentOption';
 import type { useAgentTitles } from './modelTitles';
 import { availableReuse, initialSelection, reuseOf } from './sessionChoice';
 
@@ -14,17 +15,31 @@ export type PrimaryExecutionKind = 'run-with-agent' | 'continue-with-agent' | 'e
 
 export type TargetSessionKind = 'new-session' | 'current-session' | 'existing-session';
 
+const CONFIG_REASONS = new Set<string>(NO_AGENT_REASONS);
+
+function needsAgentConfiguration(agent: AgentOption): boolean {
+  return (
+    (agent.kind === 'unavailable' && CONFIG_REASONS.has(agent.reason)) ||
+    agent.providerRequired === true ||
+    agent.modelRequired === true
+  );
+}
+
 export interface ExecutionTargetSummary {
   /** Recommended primary action kind. */
   readonly primary: PrimaryExecutionKind;
   /** Whether the recommended primary action is agent-based or manual. */
   readonly mode: 'agent' | 'manual';
-  /** Whether the recommended primary action can actually execute right now. */
+  /** Whether the recommended primary action can actually execute (or open config) right now. */
   readonly canExecutePrimary: boolean;
-  /** Whether agent execution is currently available (not held or unavailable). */
+  /** Whether agent execution is configured and ready to run. */
   readonly agentAvailable: boolean;
-  /** Whether manual execution is currently available. */
+  /** Whether agent execution requires configuration (provider/model) before running. */
+  readonly agentNeedsConfiguration: boolean;
+  /** Whether manual execution is currently available (`next.human` and `actions.start`). */
   readonly manualAvailable: boolean;
+  /** Why manual execution is shown as a fallback when an agent step cannot run its agent. */
+  readonly fallbackReason?: 'agent-unconfigured' | 'agent-unavailable' | undefined;
   /** The resolved session selection when mode === 'agent' and sessionOptions are present. */
   readonly sessionSelection?: SessionSelection | undefined;
   /** Target session kind for compact display (undefined when sessionOptions are absent). */
@@ -64,10 +79,11 @@ export function resolveExecutionTarget(
   const { next } = position;
   const startAction = actions.start;
   const offers = offersAgent(next.agent);
-  const manualAvailable =
+  const startAllowed =
     startAction !== undefined &&
     startAction.unavailable === undefined &&
     checkoutHold?.kind !== 'agent-outcome-unknown';
+  const manualAvailable = next.human !== false && startAllowed;
 
   if (!offers) {
     return {
@@ -75,6 +91,7 @@ export function resolveExecutionTarget(
       mode: 'manual',
       canExecutePrimary: manualAvailable,
       agentAvailable: false,
+      agentNeedsConfiguration: false,
       manualAvailable,
       alternativeSessions: [],
       canStartFreshAlternative: false,
@@ -82,12 +99,10 @@ export function resolveExecutionTarget(
     };
   }
 
+  const agentNeedsConfiguration = needsAgentConfiguration(next.agent);
   const agentAvailable =
-    next.agent.kind === 'available' &&
-    options?.agentHeld !== true &&
-    startAction !== undefined &&
-    startAction.unavailable === undefined &&
-    checkoutHold?.kind !== 'agent-outcome-unknown';
+    next.agent.kind === 'available' && options?.agentHeld !== true && startAllowed;
+  const canOpenAgentDialog = options?.agentHeld !== true && startAllowed;
 
   const sessionOptions = next.agent.session;
   const sessionSelection: SessionSelection | undefined = sessionOptions
@@ -105,9 +120,18 @@ export function resolveExecutionTarget(
           : 'existing-session';
 
   const mode: 'agent' | 'manual' = agentAvailable || !manualAvailable ? 'agent' : 'manual';
-  const canExecutePrimary = mode === 'agent' ? agentAvailable : manualAvailable;
+  const canExecutePrimary =
+    mode === 'manual'
+      ? manualAvailable
+      : agentAvailable || (!manualAvailable && canOpenAgentDialog);
   const primary: PrimaryExecutionKind =
     mode === 'manual' ? 'execute-manually' : reuseOption ? 'continue-with-agent' : 'run-with-agent';
+  const fallbackReason =
+    mode === 'manual'
+      ? agentNeedsConfiguration
+        ? 'agent-unconfigured'
+        : 'agent-unavailable'
+      : undefined;
 
   const launch = reuseOption
     ? reuseOption.launch
@@ -135,7 +159,9 @@ export function resolveExecutionTarget(
     mode,
     canExecutePrimary,
     agentAvailable,
+    agentNeedsConfiguration,
     manualAvailable,
+    ...(fallbackReason ? { fallbackReason } : {}),
     ...(sessionSelection ? { sessionSelection } : {}),
     ...(sessionKind ? { sessionKind } : {}),
     ...(reuseOption ? { reuseOption } : {}),

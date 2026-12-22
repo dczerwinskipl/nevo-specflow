@@ -2943,7 +2943,9 @@
       "executeManually": "Execute manually",
       "target": {
         "currentSession": "This session",
-        "manual": "Manual step"
+        "manual": "Manual step",
+        "agentNeedsConfigFallback": "Agent not configured · manual fallback",
+        "agentUnavailableFallback": "Agent unavailable · manual fallback"
       },
       "alternatives": {
         "trigger": "Execution options",

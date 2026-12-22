@@ -9,7 +9,6 @@ import {
   resolveExecutionTarget,
   type ExecutionTargetSummary,
 } from '../../execution/agent/executionTarget';
-import { availableReuse, reuseSelection } from '../../execution/agent/sessionChoice';
 import type { SessionAttempt } from './sessionStepState';
 
 /** The step the workflow offers next (`ready` / `not-started`), as the projection names it. */
@@ -84,84 +83,6 @@ export function nextStepOffer(
   };
 }
 
-/**
- * A way to start the next step from the Session's notice and the next step's preview, with the
- * Session choice it preselects in the start dialog: only a new Session (`run-fresh`), or a new
- * Session and one to continue (`here`: the Session the owner looks at; `earlier`: another one). Only
- * starts available now are offered; the workflow's preferred one is primary, a new Session when the
- * preferred Session cannot be continued. With three choices the dialog has the third.
- */
-export interface NextStepAction {
-  readonly kind: 'run-fresh' | 'fresh' | 'here' | 'earlier';
-  readonly selection: SessionSelection;
-  readonly primary: boolean;
-}
-
-const FRESH: SessionSelection = { kind: 'fresh' };
-
-export function nextStepActions(next: StartableStep, sessionId: string): readonly NextStepAction[] {
-  const options = next.agent.session;
-  const run: NextStepAction = { kind: 'run-fresh', selection: FRESH, primary: true };
-  // What can start now, before any preference: a new Session, and the Sessions to continue.
-  const available = options ? availableReuse(options) : [];
-  const fresh = options === undefined || options.canStartFresh;
-  // Nothing to continue: a new Session (when it cannot start either, its dialog says why).
-  if (!options || available.length === 0) {
-    return [run];
-  }
-
-  const preferred = options.preferred;
-  const preferredReuse =
-    preferred.kind === 'reuse'
-      ? available.find((entry) => entry.sessionId === preferred.sessionId)
-      : undefined;
-  // The preferred Session, else the one the owner looks at, else the run's latest one.
-  const reuse =
-    preferredReuse ?? available.find((entry) => entry.sessionId === sessionId) ?? available[0]!;
-  // A new Session is primary when the workflow prefers it, and when the preferred Session cannot be
-  // continued now: no other Session takes its place silently (decision 5); another one that can be
-  // continued is offered beside it, as the owner's explicit choice.
-  const freshPrimary = fresh && (preferred.kind === 'fresh' || preferredReuse === undefined);
-  const continued: NextStepAction = {
-    kind: reuse.sessionId === sessionId ? 'here' : 'earlier',
-    selection: reuseSelection(reuse),
-    primary: !freshPrimary,
-  };
-  // A new Session that cannot start now is not offered beside one that can be continued.
-  if (!fresh) {
-    return [continued];
-  }
-
-  const newSession: NextStepAction = { kind: 'fresh', selection: FRESH, primary: freshPrimary };
-
-  // The primary one last, as in every footer and notice.
-  return freshPrimary ? [continued, newSession] : [newSession, continued];
-}
-
-export function nextStepActionLabel(t: TFunction, action: NextStepAction): string {
-  // Literal keys, so the catalogue check sees each of them.
-  switch (action.kind) {
-    case 'run-fresh':
-      return t('workflowExecution.sessionNotice.next.runFresh');
-    case 'fresh':
-      return t('workflowExecution.sessionNotice.next.newSession');
-    case 'here':
-      return t('workflowExecution.sessionNotice.next.continueHere');
-    case 'earlier':
-      return t('workflowExecution.sessionNotice.next.earlierSession');
-  }
-}
-
-/** The whole meaning of a shortened label: its tooltip and accessible description (the name stays the visible label). */
-export function nextStepActionDescription(
-  t: TFunction,
-  action: NextStepAction,
-): string | undefined {
-  return action.kind === 'earlier'
-    ? t('workflowExecution.sessionNotice.next.continueEarlier')
-    : undefined;
-}
-
 /** The agent role's name from the project's configuration (not translated), or "Agent". */
 function roleOf(t: TFunction, next: StartableStep): string {
   const launch = next.agent.launch;
@@ -183,43 +104,6 @@ export function whoLine(t: TFunction, next: StartableStep): string {
   const role = roleOf(t, next);
 
   return next.human ? t('workflowExecution.sessionNotice.next.whoAgentOrManual', { role }) : role;
-}
-
-/**
- * How the next step runs, in a sentence or two, as the workflow prefers to start it (D18, ADR
- * 0030): every agent start gets the step's brief, which carries the previous step's hand-off (its
- * result, the files it names and the workflow's context); a new Session never carries this
- * conversation; a continued Session keeps its own. The owner's own part, when they may do it too.
- */
-export function executionLine(
-  t: TFunction,
-  next: StartableStep,
-  sessionId: string,
-  /** The step is a Task's: its brief carries the Task and its context; a Specification's does not. */
-  forTask: boolean,
-): string | undefined {
-  // The owner's own step: the who line already says so, the way to the step is under it.
-  if (!offersAgent(next.agent)) {
-    return undefined;
-  }
-
-  const role = roleOf(t, next);
-  // How the notice's primary start runs: always a start that is available now.
-  const primary =
-    nextStepActions(next, sessionId).find((action) => action.primary)?.selection ?? FRESH;
-  const where =
-    primary.kind === 'fresh' ? 'fresh' : primary.sessionId === sessionId ? 'here' : 'reuse';
-  const agent = {
-    here: t('workflowExecution.sessionNotice.preview.execution.here', { role }),
-    reuse: t('workflowExecution.sessionNotice.preview.execution.reuse', { role }),
-    fresh: forTask
-      ? t('workflowExecution.sessionNotice.preview.execution.fresh', { role })
-      : t('workflowExecution.sessionNotice.preview.execution.freshSpecification', { role }),
-  }[where];
-
-  return next.human
-    ? `${agent} ${t('workflowExecution.sessionNotice.preview.execution.orYou')}`
-    : agent;
 }
 
 /**

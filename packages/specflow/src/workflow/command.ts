@@ -117,7 +117,8 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
           tasks: (await readStructuredFile(
             context.cwd,
             options.tasksFile,
-            'tasks',
+            '--tasks-file',
+            context.stderr,
           )) as TaskProposal[],
         }
       : {}),
@@ -126,7 +127,8 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
           taskDecisions: (await readStructuredFile(
             context.cwd,
             options.taskDecisionsFile,
-            'Task decisions',
+            '--task-decisions-file',
+            context.stderr,
           )) as TaskDecision[],
         }
       : {}),
@@ -386,6 +388,7 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
         return;
       }
 
+      const input = await finishInputOf(options);
       await run(options, 'change', async ({ workflow: dependencies }) => {
         if (options.changed.length > 0 || !options.changes || options.work !== undefined) {
           throw new WorkflowError(
@@ -394,7 +397,6 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
           );
         }
 
-        const input = await finishInputOf(options);
         const result = await finishStep(dependencies, {
           subject: subjectOf(specId, options),
           step: options.step,

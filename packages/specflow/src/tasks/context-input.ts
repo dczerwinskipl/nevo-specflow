@@ -1,6 +1,7 @@
 import type { CreateTaskInput } from '@nevo/specflow-engine';
 import { InvalidArgumentError } from 'commander';
 
+import { ReportedFailure } from '../exit-code';
 import { readStructuredFile } from '../structured-input';
 
 export type TaskContextEntry = NonNullable<CreateTaskInput['context']>[number];
@@ -74,10 +75,21 @@ export function collectContext(value: string, previous: TaskContextEntry[]): Tas
 }
 
 /** A YAML or JSON list of entries, in the shape of the `context` of `task.yaml`. */
-export async function readContextFile(cwd: string, path: string): Promise<TaskContextEntry[]> {
-  const parsed = await readStructuredFile(cwd, path, 'context');
+export async function readContextFile(
+  cwd: string,
+  path: string,
+  stderr?: (line: string) => void,
+): Promise<TaskContextEntry[]> {
+  const parsed = await readStructuredFile(cwd, path, '--context-file', stderr);
   if (!Array.isArray(parsed)) {
-    throw new InvalidArgumentError(`The context file ${path} must hold a list of entries.`);
+    const message = `Invalid --context-file (${path}): expected a list of entries.`;
+    if (stderr !== undefined) {
+      stderr(`error: ${message}`);
+
+      throw new ReportedFailure(message, 2);
+    }
+
+    throw new InvalidArgumentError(message);
   }
 
   return parsed as TaskContextEntry[];
@@ -92,6 +104,7 @@ export interface ContextOptions {
 export async function contextOf(
   cwd: string,
   options: ContextOptions,
+  stderr?: (line: string) => void,
 ): Promise<TaskContextEntry[] | undefined> {
   const given = options.context ?? [];
   if (options.contextFile === undefined && given.length === 0) {
@@ -99,7 +112,9 @@ export async function contextOf(
   }
 
   const fromFile =
-    options.contextFile !== undefined ? await readContextFile(cwd, options.contextFile) : [];
+    options.contextFile !== undefined
+      ? await readContextFile(cwd, options.contextFile, stderr)
+      : [];
 
   return [...fromFile, ...given];
 }

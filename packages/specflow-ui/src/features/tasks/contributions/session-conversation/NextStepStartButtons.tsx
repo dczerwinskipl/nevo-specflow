@@ -31,7 +31,7 @@ export function NextStepStartButtons({
       <Button
         size="sm"
         variant="primary"
-        disabled={manualBusy}
+        disabled={manualBusy || !target.canExecutePrimary}
         aria-busy={manualBusy}
         onClick={onExecuteManual}
       >
@@ -47,6 +47,7 @@ export function NextStepStartButtons({
       size="sm"
       variant="primary"
       leadingIcon="circle-play"
+      disabled={!target.canExecutePrimary}
       onClick={() =>
         onRun({
           ...offer.start,

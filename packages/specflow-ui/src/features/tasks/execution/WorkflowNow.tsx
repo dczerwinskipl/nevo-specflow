@@ -509,7 +509,7 @@ export function WorkflowNow({
             {...(heldBy !== undefined ? { variant: 'secondary' as const } : demote)}
             leadingIcon="circle-play"
             onClick={() => openAgentDialog(executionTarget.sessionSelection)}
-            disabled={busy || heldBy !== undefined}
+            disabled={busy || !executionTarget.canExecutePrimary}
             {...(heldBy !== undefined ? { 'aria-describedby': AGENT_HELD_ID } : {})}
           >
             {primaryExecutionLabel(t, executionTarget.primary)}
@@ -519,7 +519,7 @@ export function WorkflowNow({
             key="start"
             {...(heldBy !== undefined ? { variant: 'secondary' as const } : demote)}
             onClick={startNow}
-            disabled={busy || actions.start?.unavailable !== undefined}
+            disabled={busy || !executionTarget.canExecutePrimary}
             aria-busy={starting}
           >
             {starting
@@ -731,7 +731,7 @@ export function WorkflowNow({
         : t('workflowExecution.now.firstStepNotStartedWhy', { why: agentWhy });
   const note = (
     <>
-      {executionTarget?.mode === 'agent' ? (
+      {executionTarget ? (
         <ExecutionTargetLine specId={subject.specId} target={executionTarget} />
       ) : null}
       {refusedFirstStep ? (

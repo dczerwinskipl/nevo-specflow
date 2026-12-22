@@ -61,6 +61,8 @@ import { initialSelection, reuseName, sameSelection, shownReuse } from './sessio
 import { NO_AGENT_REASONS, archetypeTitle, optionOfRefusal } from './agentOption';
 import { useAgentStart, type AgentStartOutcome } from './useAgentStart';
 import type { StartedSessionIntent } from './startedSessionIntent';
+import { agentDisplayName } from '../../../../shared/agents/agentDisplayName';
+import { reuseSessionDisplayTitle } from './executionTarget';
 import { agentStartProgressLabel, agentStartProgressSteps } from './agentStartProgress';
 import { OperationProgress } from '../../../../shared/operations/progress/OperationProgress';
 import { useOperationProgress } from '../../../../shared/operations/progress/useOperationProgress';
@@ -876,6 +878,59 @@ export function AgentStartDialog({
               </div>
             ) : null}
             {otherRefusal ? <WorkflowRefusalAlert error={start.error} /> : null}
+            {launching ? (
+              <Typography
+                as="p"
+                variant="body-sm"
+                className="text-content-secondary [overflow-wrap:anywhere]"
+                data-launch-target-summary=""
+              >
+                {[
+                  continued
+                    ? reuseSessionDisplayTitle(t, continued, sessionTitleOf(continued.sessionId))
+                    : reusingSession
+                      ? t('workflowExecution.agent.session.earlier')
+                      : t('workflowExecution.agent.session.option.fresh'),
+                  continued
+                    ? agentDisplayName({
+                        provider: continued.launch.provider,
+                        model: continued.launch.model,
+                        ...(continued.launch.effort ? { effort: continued.launch.effort } : {}),
+                        catalogue:
+                          catalogue.status === 'ready'
+                            ? {
+                                provider: (id) =>
+                                  catalogue.providers.find((p) => p.providerId === id)?.title,
+                                model: (pid, mid) =>
+                                  catalogue.providers
+                                    .find((p) => p.providerId === pid)
+                                    ?.models.find((m) => m.modelId === mid)?.title,
+                              }
+                            : undefined,
+                      })
+                    : choice.providerId
+                      ? agentDisplayName({
+                          provider: choice.providerId,
+                          model: choice.modelId,
+                          ...(choice.effort ? { effort: choice.effort } : {}),
+                          catalogue:
+                            catalogue.status === 'ready'
+                              ? {
+                                  provider: (id) =>
+                                    catalogue.providers.find((p) => p.providerId === id)?.title,
+                                  model: (pid, mid) =>
+                                    catalogue.providers
+                                      .find((p) => p.providerId === pid)
+                                      ?.models.find((m) => m.modelId === mid)?.title,
+                                }
+                              : undefined,
+                        })
+                      : undefined,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </Typography>
+            ) : null}
             {switchStages.length > 0 ? (
               <OperationProgress
                 steps={switchStages}
@@ -890,7 +945,11 @@ export function AgentStartDialog({
                 data-launch-progress-fallback=""
               >
                 <Spinner size="sm" />
-                <span>{copy.submitting}</span>
+                <span>
+                  {reusingSession
+                    ? t('workflowExecution.agent.progress.preparing-session')
+                    : t('workflowExecution.agent.progress.opening-session')}
+                </span>
               </div>
             ) : null}
             {switchFrom && securing !== undefined && secureRefusal && !interrupted ? (
@@ -1041,7 +1100,6 @@ export function AgentStartDialog({
                       choice={pickerChoice}
                       modelUnassigned={modelUnassigned}
                       agentUnassigned={agentUnassigned}
-                      preselected={!switching && option.providerRequired !== true}
                       workMode={sameAsLaunch ? workModeTitle : undefined}
                       onChoice={choose}
                     />

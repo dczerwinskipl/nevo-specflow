@@ -34,7 +34,7 @@ export function ExecutionTargetLine({
   const workspace = useSpecificationWorkspace(specId, specificationApi).data;
   const titles = useAgentTitles(specId);
 
-  if (target.mode === 'manual' && !target.launch) {
+  if (target.mode === 'manual') {
     return (
       <Typography
         as="span"

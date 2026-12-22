@@ -63,9 +63,10 @@ export function StepNoticeCard({
       {actions ? (
         <div
           className={cn(
-            'flex flex-wrap justify-end gap-2 pt-1 pb-2',
-            // Stacked at full width only when they do not fit side by side.
-            under && '[&>*]:min-w-fit [&>*]:flex-1 [&>*]:basis-0',
+            'flex flex-wrap items-center justify-end gap-2 pt-1 pb-2',
+            // Stacked at full width only when they do not fit side by side; keep overflow menus compact.
+            under &&
+              '[&>*:not([aria-haspopup="menu"])]:min-w-fit [&>*:not([aria-haspopup="menu"])]:flex-1 [&>*:not([aria-haspopup="menu"])]:basis-0',
           )}
         >
           {actions}

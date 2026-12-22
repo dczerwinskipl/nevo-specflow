@@ -173,7 +173,6 @@ export function AgentSession({
   modelUnassigned = false,
   agentUnassigned = false,
   workMode,
-  preselected: _preselected = true,
   onChoice,
   modelTriggerRef,
   effortTriggerRef,
@@ -199,11 +198,6 @@ export function AgentSession({
   readonly agentUnassigned?: boolean;
   /** The work mode the Session of this choice runs in (the Runtime's `workMode` title). */
   readonly workMode?: string | undefined;
-  /**
-   * The choice starts as the agent role's settings (Run with agent). False where no settings
-   * preselect it (Create before the Specification exists): "Preselected from …" is never said.
-   */
-  readonly preselected?: boolean;
   readonly onChoice: (choice: FreshChoice) => void;
   /** Optional targets for caller-owned validation guidance. */
   readonly modelTriggerRef?: Ref<HTMLButtonElement>;

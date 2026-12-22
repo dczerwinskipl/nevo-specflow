@@ -11,7 +11,7 @@ import { productIcons } from '../../../../shared/product-icons';
 import type { WorkflowSubjectRef } from '../../execution/api';
 import { isFailResult } from '../../execution/presentation';
 import { WorkflowRefusalAlert } from '../../execution/WorkflowRefusalAlert';
-import { useWorkflowCommands } from '../../execution/useWorkflowCommands';
+import { useManualStepStart } from '../../execution/useWorkflowCommands';
 import { useAgentAttemptCommands } from '../../execution/agent/useAgentAttemptCommands';
 import { ExecutionAlternativesMenu } from '../../execution/agent/ExecutionAlternativesMenu';
 import { ExecutionTargetLine } from '../../execution/agent/ExecutionTargetLine';
@@ -188,7 +188,11 @@ export function StepOutcomeNotice({
   const openTask = useShowStep(specId, taskId, collection);
   const subject: WorkflowSubjectRef = taskId === undefined ? { specId } : { specId, taskId };
   // Confirm and Reject of this Session's result: the Now block's own owner of them.
-  const workflowCommands = useWorkflowCommands(subject);
+  const manualStart = useManualStepStart(
+    subject,
+    projection,
+    taskId === undefined ? openSpecification : openTask,
+  );
   const confirmation = useResultConfirmation({
     projection,
     commands: useAgentAttemptCommands(subject),
@@ -390,15 +394,6 @@ export function StepOutcomeNotice({
       nextStepTitle: title,
       canManage,
     };
-    const executeManual = () => {
-      if (projection.actions.start?.firstStart) {
-        (taskId === undefined ? openSpecification : openTask)();
-
-        return;
-      }
-
-      workflowCommands.start.mutate({});
-    };
 
     return notice({
       // The step and the result its definition names ("Implementation · Done"), as configured.
@@ -408,8 +403,8 @@ export function StepOutcomeNotice({
         result: handoff.label ?? handoff.transition,
       },
       commitRow: committedRow,
-      // The step's name opens its preview; its compact target (Session + Provider/Model) is
-      // shown directly, and alternatives live in the trailing contextual menu.
+      // The step's name opens its preview with its chevron; its compact target (Session +
+      // Provider/Model) is shown directly, and alternatives sit beside the primary action.
       next: (
         <HandoffNextRow
           icon={productIcons.workflowStep}
@@ -419,22 +414,6 @@ export function StepOutcomeNotice({
             void (supportsSplit
               ? navigation.openTab(nextStepPreviewStack, root)
               : navigation.open(nextStepPreviewStack, root))
-          }
-          trailingMenu={
-            canRun && canManage ? (
-              <ExecutionAlternativesMenu
-                specId={specId}
-                target={target}
-                stepTitle={title}
-                viewedSessionId={sessionId}
-                hasAgentOption={hasAgent}
-                manualDisabled={workflowCommands.start.isPending}
-                onSelectAgent={(selection) =>
-                  onRun({ ...offer.start, ...(selection ? { session: selection } : {}) })
-                }
-                onExecuteManual={executeManual}
-              />
-            ) : undefined
           }
           secondary={
             held === 'attempt-commit-pending' ? (
@@ -447,25 +426,37 @@ export function StepOutcomeNotice({
             ) : held === 'held-suspension' ? (
               t('workflowExecution.sessionNotice.next.heldSuspension')
             ) : (
-              <ExecutionTargetLine specId={specId} target={target} />
+              <ExecutionTargetLine specId={specId} target={target} linkSession={false} />
             )
           }
         />
       ),
       actions: canRun ? (
-        <NextStepStartButtons
-          offer={offer}
-          onRun={onRun}
-          onExecuteManual={executeManual}
-          manualBusy={workflowCommands.start.isPending}
-        />
+        <>
+          <NextStepStartButtons
+            offer={offer}
+            onRun={onRun}
+            onExecuteManual={manualStart.execute}
+            manualBusy={manualStart.isPending}
+          />
+          <ExecutionAlternativesMenu
+            specId={specId}
+            target={target}
+            stepTitle={title}
+            viewedSessionId={sessionId}
+            hasAgentOption={hasAgent}
+            manualDisabled={manualStart.isPending}
+            onSelectAgent={(selection) =>
+              onRun({ ...offer.start, ...(selection ? { session: selection } : {}) })
+            }
+            onExecuteManual={manualStart.execute}
+          />
+        </>
       ) : held === 'attempt-commit-failed' ? (
         subjectButton
       ) : undefined,
       subjectAction: !canRun && held === 'attempt-commit-failed',
-      alert: workflowCommands.start.isError ? (
-        <WorkflowRefusalAlert error={workflowCommands.start.error} />
-      ) : undefined,
+      alert: manualStart.isError ? <WorkflowRefusalAlert error={manualStart.error} /> : undefined,
     });
   }
 

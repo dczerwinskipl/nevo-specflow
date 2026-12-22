@@ -4,7 +4,7 @@ import { AppContent, ScrollArea, Spinner, Typography, defineSecondaryStack } fro
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import { TextAction } from '../../../../shared/actions';
 import { translateNow } from '../../../../i18n/message';
-import { useWorkflowCommands } from '../../execution/useWorkflowCommands';
+import { useManualStepStart } from '../../execution/useWorkflowCommands';
 import { WorkflowRefusalAlert } from '../../execution/WorkflowRefusalAlert';
 import { ExecutionAlternativesMenu } from '../../execution/agent/ExecutionAlternativesMenu';
 import { ExecutionTargetLine } from '../../execution/agent/ExecutionTargetLine';
@@ -84,9 +84,6 @@ function NextStepScreen({ data }: { readonly data: NextStepPreviewData }) {
       ? nextStepOffer(projection, sessionId)
       : undefined;
   const current = offer?.next.step.id === root.nextStepId ? offer : undefined;
-  const workflowCommands = useWorkflowCommands(
-    taskId === undefined ? { specId } : { specId, taskId },
-  );
   // No reading of its own: the Session's notice under it reads this same projection again (the
   // preview opens only from it, within the Session), and the cache it shares brings the changes.
   const start = useNextStepStart({
@@ -98,15 +95,11 @@ function NextStepScreen({ data }: { readonly data: NextStepPreviewData }) {
     refetch,
   });
   const showStep = useShowStep(specId, taskId, collection);
-  const executeManual = () => {
-    if (projection.actions.start?.firstStart) {
-      showStep();
-
-      return;
-    }
-
-    workflowCommands.start.mutate({});
-  };
+  const manualStart = useManualStepStart(
+    taskId === undefined ? { specId } : { specId, taskId },
+    projection,
+    showStep,
+  );
 
   const quiet = 'text-content-secondary';
 
@@ -180,9 +173,7 @@ function NextStepScreen({ data }: { readonly data: NextStepPreviewData }) {
                 : t('workflowExecution.sessionNotice.next.heldFailed')}
           </Typography>
         ) : null}
-        {workflowCommands.start.isError ? (
-          <WorkflowRefusalAlert error={workflowCommands.start.error} />
-        ) : null}
+        {manualStart.isError ? <WorkflowRefusalAlert error={manualStart.error} /> : null}
         <div className="flex flex-wrap items-center justify-between gap-3">
           {/* The notice's own way to the subject, named the same and without a chevron. */}
           <TextAction className="w-fit text-body-sm" onClick={showStep}>
@@ -193,8 +184,8 @@ function NextStepScreen({ data }: { readonly data: NextStepPreviewData }) {
               <NextStepStartButtons
                 offer={current}
                 onRun={start.run}
-                onExecuteManual={executeManual}
-                manualBusy={workflowCommands.start.isPending}
+                onExecuteManual={manualStart.execute}
+                manualBusy={manualStart.isPending}
               />
               <ExecutionAlternativesMenu
                 specId={specId}
@@ -202,11 +193,11 @@ function NextStepScreen({ data }: { readonly data: NextStepPreviewData }) {
                 stepTitle={current.title}
                 viewedSessionId={sessionId}
                 hasAgentOption={current.hasAgent}
-                manualDisabled={workflowCommands.start.isPending}
+                manualDisabled={manualStart.isPending}
                 onSelectAgent={(selection) =>
                   start.run({ ...current.start, ...(selection ? { session: selection } : {}) })
                 }
-                onExecuteManual={executeManual}
+                onExecuteManual={manualStart.execute}
               />
             </div>
           ) : null}

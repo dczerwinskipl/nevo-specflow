@@ -1640,7 +1640,10 @@ describe('Run with agent launch progress', () => {
       expect(within(dialog).queryByRole('radiogroup', { name: 'Session' })).toBeNull(),
     );
     expect(within(dialog).queryByText(/Commits agent work/)).toBeNull();
-    expect(within(dialog).getByRole('status').textContent).toContain('Continuing session…');
+    expect(within(dialog).getByRole('status').textContent).toContain(
+      'Preparing the existing session',
+    );
+    expect(dialog.querySelector('[data-launch-target-summary]')?.textContent).toContain('Claude');
   });
 
   it('keeps Run with agent disabled when agentHeldBy is set even if manual execution is unavailable', () => {

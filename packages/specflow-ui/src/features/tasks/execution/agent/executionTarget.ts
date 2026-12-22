@@ -6,8 +6,8 @@ import type {
 } from '@nevo/specflow-contracts/workflow';
 import type { TFunction } from 'i18next';
 import { agentNameParts } from '../../../../shared/agents/agentDisplayName';
-import type { useAgentTitles } from './modelTitles';
 import { offersAgent } from './agentOption';
+import type { useAgentTitles } from './modelTitles';
 import { availableReuse, initialSelection, reuseOf } from './sessionChoice';
 
 export type PrimaryExecutionKind = 'run-with-agent' | 'continue-with-agent' | 'execute-manually';
@@ -15,28 +15,45 @@ export type PrimaryExecutionKind = 'run-with-agent' | 'continue-with-agent' | 'e
 export type TargetSessionKind = 'new-session' | 'current-session' | 'existing-session';
 
 export interface ExecutionTargetSummary {
+  /** Recommended primary action kind. */
   readonly primary: PrimaryExecutionKind;
+  /** Whether the recommended primary action is agent-based or manual. */
   readonly mode: 'agent' | 'manual';
+  /** Whether the recommended primary action can actually execute right now. */
+  readonly canExecutePrimary: boolean;
+  /** Whether agent execution is currently available (not held or unavailable). */
+  readonly agentAvailable: boolean;
+  /** Whether manual execution is currently available. */
+  readonly manualAvailable: boolean;
+  /** The resolved session selection when mode === 'agent' and sessionOptions are present. */
   readonly sessionSelection?: SessionSelection | undefined;
+  /** Target session kind for compact display (undefined when sessionOptions are absent). */
   readonly sessionKind?: TargetSessionKind | undefined;
+  /** Reused session option when sessionKind is 'current-session' or 'existing-session'. */
   readonly reuseOption?: SessionReuseOption;
+  /** Launch info (provider, model, effort) for compact display when known. */
   readonly launch?: AgentLaunch;
+  /** Work mode title when known. */
   readonly workModeTitle?: string;
+  /** Alternative session options (excluding the primary selection) that are available now. */
   readonly alternativeSessions: readonly SessionReuseOption[];
+  /** Whether "Start in a new session" is an available alternative (when primary is 'continue-with-agent'). */
   readonly canStartFreshAlternative: boolean;
+  /** Whether manual execution is available as an alternative (when primary is agent-based). */
   readonly canExecuteManually: boolean;
 }
 
 /**
- * Resolves the recommended primary execution action, target Session, and available alternatives
+ * Resolves the recommended primary execution action, availability, target Session, and alternatives
  * from a workflow projection without duplicating engine/runtime eligibility rules.
+ *
+ * View context (e.g. `viewedSessionId`) only affects target presentation, never availability policy.
  */
 export function resolveExecutionTarget(
   projection: WorkflowActionProjection,
   options?: {
     readonly viewedSessionId?: string | undefined;
     readonly agentHeld?: boolean | undefined;
-    readonly preferAgentWhenUnavailable?: boolean | undefined;
   },
 ): ExecutionTargetSummary | undefined {
   const { position, actions, checkoutHold } = projection;
@@ -47,7 +64,7 @@ export function resolveExecutionTarget(
   const { next } = position;
   const startAction = actions.start;
   const offers = offersAgent(next.agent);
-  const canExecuteManually =
+  const manualAvailable =
     startAction !== undefined &&
     startAction.unavailable === undefined &&
     checkoutHold?.kind !== 'agent-outcome-unknown';
@@ -56,11 +73,21 @@ export function resolveExecutionTarget(
     return {
       primary: 'execute-manually',
       mode: 'manual',
+      canExecutePrimary: manualAvailable,
+      agentAvailable: false,
+      manualAvailable,
       alternativeSessions: [],
       canStartFreshAlternative: false,
       canExecuteManually: false,
     };
   }
+
+  const agentAvailable =
+    next.agent.kind === 'available' &&
+    options?.agentHeld !== true &&
+    startAction !== undefined &&
+    startAction.unavailable === undefined &&
+    checkoutHold?.kind !== 'agent-outcome-unknown';
 
   const sessionOptions = next.agent.session;
   const sessionSelection: SessionSelection | undefined = sessionOptions
@@ -77,10 +104,8 @@ export function resolveExecutionTarget(
           ? 'current-session'
           : 'existing-session';
 
-  const agentLeads =
-    (next.agent.kind === 'available' && !options?.agentHeld) ||
-    options?.preferAgentWhenUnavailable === true;
-  const mode: 'agent' | 'manual' = agentLeads || !canExecuteManually ? 'agent' : 'manual';
+  const mode: 'agent' | 'manual' = agentAvailable || !manualAvailable ? 'agent' : 'manual';
+  const canExecutePrimary = mode === 'agent' ? agentAvailable : manualAvailable;
   const primary: PrimaryExecutionKind =
     mode === 'manual' ? 'execute-manually' : reuseOption ? 'continue-with-agent' : 'run-with-agent';
 
@@ -108,6 +133,9 @@ export function resolveExecutionTarget(
   return {
     primary,
     mode,
+    canExecutePrimary,
+    agentAvailable,
+    manualAvailable,
     ...(sessionSelection ? { sessionSelection } : {}),
     ...(sessionKind ? { sessionKind } : {}),
     ...(reuseOption ? { reuseOption } : {}),
@@ -115,7 +143,7 @@ export function resolveExecutionTarget(
     ...(workModeTitle ? { workModeTitle } : {}),
     alternativeSessions,
     canStartFreshAlternative,
-    canExecuteManually: mode === 'agent' && canExecuteManually,
+    canExecuteManually: mode === 'agent' && manualAvailable,
   };
 }
 
@@ -148,7 +176,7 @@ export function reuseSessionDisplayTitle(
   );
 }
 
-/** Compact provider · model string for an execution target's launch. */
+/** Compact provider · model [· effort] string for an execution target's launch. */
 export function compactAgentLabel(
   launch: AgentLaunch,
   titles: ReturnType<typeof useAgentTitles>,
@@ -158,6 +186,7 @@ export function compactAgentLabel(
   const parts = agentNameParts({
     provider: launch.provider,
     model: launch.model,
+    ...(launch.effort ? { effort: launch.effort } : {}),
     catalogue: titles.catalogue,
     ...(sessionTitles ?? {}),
   });

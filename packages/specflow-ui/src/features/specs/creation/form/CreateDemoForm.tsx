@@ -332,7 +332,6 @@ export function CreateDemoForm({
             launch={undefined}
             catalogue={agentCatalogue}
             choice={agent}
-            preselected={false}
             workMode={workMode?.title}
             onChoice={(next) => setAgent(providerDrafts.select(agent, next))}
             modelTriggerRef={modelTriggerRef}

@@ -63,10 +63,7 @@ export function nextStepOffer(
   const hasAgent = offersAgent(next.agent);
   const offered = (hasAgent || next.human === true) && start !== undefined;
   const held = offered ? start.unavailable?.reason : undefined;
-  const target = resolveExecutionTarget(projection, {
-    viewedSessionId,
-    preferAgentWhenUnavailable: true,
-  });
+  const target = resolveExecutionTarget(projection, { viewedSessionId });
   if (!target) {
     return undefined;
   }

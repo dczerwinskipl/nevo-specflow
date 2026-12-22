@@ -902,9 +902,9 @@ describe('after this Session’s attempt ended', () => {
     // carries the execution options menu, and the primary start is one button.
     expect(buttons()).toEqual([
       'More actions',
-      'Next: Review',
-      'Execution options',
+      'Next: Review New session·Claude · claude-sonnet · high',
       'Run with agent',
+      'Execution options',
     ]);
     expect(recordMenu(screen.getByRole('region', { name: 'Implementation' }))).toEqual([
       'Open the Specification',
@@ -967,9 +967,9 @@ describe('after this Session’s attempt ended', () => {
     expect(buttons()).toEqual([
       'More actions',
       '02f8a1c View changes',
-      'Next: Review',
-      'Execution options',
+      'Next: Review New session·Claude · Claude Sonnet · high',
       'Run with agent',
+      'Execution options',
     ]);
     fireEvent.click(viewChanges);
     await waitFor(() => expect(screen.getByTestId('tabs').textContent).toBe('Changes · 02f8a1c'));
@@ -992,16 +992,16 @@ describe('after this Session’s attempt ended', () => {
     expect(screen.getByText('Manual step')).toBeTruthy();
   });
 
-  it('keeps Run with agent when no agent is chosen for the role: its dialog lets the owner choose', async () => {
+  it('offers Execute manually when no agent is chosen, with Configure execution in options', async () => {
     const { read } = renderNotice(nextWith(agentOptions['no-agent']));
 
     await read();
     expect(await screen.findByText('Review')).toBeTruthy();
     expect(buttons()).toEqual([
       'More actions',
-      'Next: Review',
+      'Next: Review Manual step',
+      'Execute manually',
       'Execution options',
-      'Run with agent',
     ]);
   });
 

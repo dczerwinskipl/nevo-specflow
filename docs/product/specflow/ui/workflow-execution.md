@@ -1183,9 +1183,9 @@ workflow is now, and offers no start. While a commit holds starts, it says so in
 a viewer gets none. It reads nothing of its own: the Session's notice under it reads the
 same projection again, and the preview shows it from the shared cache.
 
-**A message continues the conversation.** Once the step's attempt is over, the Composer says
-"Chat with Claude – it does not resume the step…": a message is a conversation with this Session's
-agent and never resumes the step or starts the next one. The notice itself does not repeat it.
+**A message continues the conversation.** Once the step's attempt is over, the Composer keeps its
+simple message placeholder. A message is a conversation with this Session's agent. The notice itself
+does not repeat workflow mechanics.
 
 **The notice stays current without a global poll** (owner decision 2026-12-09). It reads only the
 subject's projection (the Now block's read), and only:

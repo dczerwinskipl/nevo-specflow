@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, LockKeyhole } from 'lucide-react';
 import {
   Button,
   Menu,
@@ -36,6 +36,8 @@ export function ComposerModePicker({
   onChange,
   disabled = false,
   compact = false,
+  effectiveLabel,
+  temporarilyLocked = false,
 }: {
   options: readonly WorkModeOption[];
   /** The selected mode id; `undefined` shows the placeholder. */
@@ -44,6 +46,9 @@ export function ComposerModePicker({
   disabled?: boolean;
   /** Narrows the trigger's truncation cap on the narrow/mobile layout; it stays a text trigger. */
   compact?: boolean;
+  /** The mode the next message will actually use during a checkout lock. */
+  effectiveLabel?: string;
+  temporarilyLocked?: boolean;
 }) {
   const { t } = useTranslation();
   if (options.length === 0) {
@@ -51,7 +56,9 @@ export function ComposerModePicker({
   }
 
   const triggerLabel =
-    options.find((option) => option.id === value)?.title ?? t('managedSession.intent.placeholder');
+    effectiveLabel ??
+    options.find((option) => option.id === value)?.title ??
+    t('managedSession.intent.placeholder');
 
   return (
     <Menu>
@@ -64,6 +71,7 @@ export function ComposerModePicker({
           id="managed-intent"
           aria-label={t('managedSession.intent.triggerLabel', { value: triggerLabel })}
           labelOverflow="truncate"
+          leadingIcon={temporarilyLocked ? LockKeyhole : undefined}
           trailingIcon={ChevronDown}
           size="sm"
           title={triggerLabel}

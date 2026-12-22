@@ -11,7 +11,8 @@ import { NO_AGENT_REASONS, offersAgent, type UnavailableAgent } from './agentOpt
 import type { useAgentTitles } from './modelTitles';
 import { availableReuse, initialSelection, reuseOf } from './sessionChoice';
 
-export type PrimaryExecutionKind = 'run-with-agent' | 'continue-with-agent' | 'execute-manually';
+export type PrimaryExecutionKind =
+  'run-with-agent' | 'continue-with-agent' | 'configure-agent' | 'execute-manually';
 
 export type TargetSessionKind = 'new-session' | 'current-session' | 'existing-session';
 
@@ -40,8 +41,10 @@ export interface ExecutionTargetSummary {
   readonly manualAvailable: boolean;
   /** Why manual execution is shown as a fallback when an agent step cannot run its agent. */
   readonly fallbackReason?: 'agent-unconfigured' | 'agent-unavailable' | undefined;
-  /** Unavailable agent details from the workflow projection when fallbackReason is set. */
+  /** Unavailable agent details from the workflow projection when agent is unavailable or blocked. */
   readonly unavailableAgent?: UnavailableAgent | undefined;
+  /** Optional explicit reason when agent is held (e.g. by another task's pending outcome). */
+  readonly fallbackDetail?: string | undefined;
   /** Step title from the workflow projection for formatting fallback details. */
   readonly stepTitle?: string | undefined;
   /** The resolved session selection when mode === 'agent' and sessionOptions are present. */
@@ -73,6 +76,7 @@ export function resolveExecutionTarget(
   options?: {
     readonly viewedSessionId?: string | undefined;
     readonly agentHeld?: boolean | undefined;
+    readonly agentHeldReason?: string | undefined;
   },
 ): ExecutionTargetSummary | undefined {
   const { position, actions, checkoutHold } = projection;
@@ -106,7 +110,7 @@ export function resolveExecutionTarget(
   const agentNeedsConfiguration = needsAgentConfiguration(next.agent);
   const agentAvailable =
     next.agent.kind === 'available' && options?.agentHeld !== true && startAllowed;
-  const canOpenAgentDialog = options?.agentHeld !== true && startAllowed;
+  const canOpenAgentDialog = options?.agentHeld !== true && startAllowed && agentNeedsConfiguration;
 
   const sessionOptions = next.agent.session;
   const sessionSelection: SessionSelection | undefined = sessionOptions
@@ -129,13 +133,21 @@ export function resolveExecutionTarget(
       ? manualAvailable
       : agentAvailable || (!manualAvailable && canOpenAgentDialog);
   const primary: PrimaryExecutionKind =
-    mode === 'manual' ? 'execute-manually' : reuseOption ? 'continue-with-agent' : 'run-with-agent';
+    mode === 'manual'
+      ? 'execute-manually'
+      : agentNeedsConfiguration
+        ? 'configure-agent'
+        : reuseOption
+          ? 'continue-with-agent'
+          : 'run-with-agent';
   const fallbackReason =
     mode === 'manual'
       ? agentNeedsConfiguration
         ? 'agent-unconfigured'
         : 'agent-unavailable'
       : undefined;
+  const fallbackDetail =
+    mode === 'manual' && options?.agentHeld ? options.agentHeldReason : undefined;
 
   const launch = reuseOption
     ? reuseOption.launch
@@ -167,7 +179,8 @@ export function resolveExecutionTarget(
     manualAvailable,
     stepTitle: next.step.title || next.step.id,
     ...(fallbackReason ? { fallbackReason } : {}),
-    ...(fallbackReason && next.agent.kind === 'unavailable'
+    ...(fallbackDetail ? { fallbackDetail } : {}),
+    ...((fallbackReason || !canExecutePrimary) && next.agent.kind === 'unavailable'
       ? { unavailableAgent: next.agent }
       : {}),
     ...(sessionSelection ? { sessionSelection } : {}),
@@ -188,6 +201,8 @@ export function primaryExecutionLabel(t: TFunction, kind: PrimaryExecutionKind):
       return t('workflowExecution.now.runWithAgent');
     case 'continue-with-agent':
       return t('workflowExecution.execution.continueWithAgent');
+    case 'configure-agent':
+      return t('workflowExecution.execution.configureAgent');
     case 'execute-manually':
       return t('workflowExecution.execution.executeManually');
   }

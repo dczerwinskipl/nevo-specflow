@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MenuItem } from '../../overlays/Menu';
 import { SplitButton } from './SplitButton';
@@ -68,5 +68,37 @@ describe('SplitButton', () => {
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'More options' }).disabled).toBe(
       false,
     );
+  });
+
+  it('supports keyboard open/escape and returns focus to the trigger', async () => {
+    render(
+      <SplitButton menuTriggerLabel="More options" menu={<MenuItem>Execute manually</MenuItem>}>
+        Run with agent
+      </SplitButton>,
+    );
+
+    const trigger = screen.getByRole('button', { name: 'More options' });
+    trigger.focus();
+    fireEvent.keyDown(trigger, { key: 'Enter' });
+    const item = await screen.findByRole('menuitem', { name: 'Execute manually' });
+    fireEvent.keyDown(item, { key: 'Escape' });
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
+  });
+
+  it('keeps primary action and trigger inside one atomic SplitButton container for long labels', () => {
+    render(
+      <SplitButton
+        menuTriggerLabel="More options"
+        menu={<MenuItem>Start in a new session</MenuItem>}
+      >
+        Continue with agent in a very long workflow step label
+      </SplitButton>,
+    );
+
+    const container = document.querySelector('[data-split-button]');
+    expect(container).not.toBeNull();
+    expect(container?.className).toContain('inline-flex');
+    expect(container?.className).toContain('shrink-0');
+    expect(container?.querySelectorAll('button')).toHaveLength(2);
   });
 });

@@ -83,8 +83,9 @@ export function ExecutionSplitButton({
 
   const hasManualItem = target.canExecuteManually && onExecuteManual !== undefined;
   const hasConfigureItem = hasAgentOption && target.mode === 'manual';
-  const hasAlternatives =
-    sessionItems.length > 0 || hasManualItem || hasConfigureItem || onPreviewStep !== undefined;
+  const hasExecutionAlternatives = sessionItems.length > 0 || hasManualItem || hasConfigureItem;
+  const showPreviewItem = onPreviewStep !== undefined && hasExecutionAlternatives;
+  const hasAlternatives = hasExecutionAlternatives || showPreviewItem;
 
   const menu = hasAlternatives ? (
     <>
@@ -104,9 +105,9 @@ export function ExecutionSplitButton({
           {t('workflowExecution.execution.alternatives.configure')}
         </MenuItem>
       ) : null}
-      {onPreviewStep ? (
+      {showPreviewItem ? (
         <>
-          {sessionItems.length > 0 || hasManualItem || hasConfigureItem ? <MenuSeparator /> : null}
+          <MenuSeparator />
           <MenuItem onSelect={onPreviewStep}>
             {t('workflowExecution.execution.alternatives.viewStep')}
           </MenuItem>
@@ -119,7 +120,7 @@ export function ExecutionSplitButton({
     sessionItems.every((item) => item.disabled) &&
     (!hasManualItem || manualDisabled) &&
     (!hasConfigureItem || agentDisabled) &&
-    !onPreviewStep;
+    !showPreviewItem;
 
   if (target.mode === 'manual') {
     if (!onExecuteManual) {

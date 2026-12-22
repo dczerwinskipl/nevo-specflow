@@ -12,7 +12,7 @@ describe('agentDisplayName', () => {
     expect(agentDisplayName({ provider: 'claude', effort: 'high' })).toBe('Claude');
   });
 
-  it('does not repeat the provider when the model display name already includes it', () => {
+  it('does not repeat the provider when the model display name already includes it as a word', () => {
     expect(
       agentDisplayName({
         provider: 'claude',
@@ -21,5 +21,29 @@ describe('agentDisplayName', () => {
         effort: 'high',
       }),
     ).toBe('Claude Sonnet · high');
+    expect(
+      agentDisplayName({
+        provider: 'codex',
+        providerTitle: 'Codex',
+        modelTitle: 'Codex Mini',
+        effort: 'medium',
+      }),
+    ).toBe('Codex Mini · medium');
+    expect(
+      agentDisplayName({
+        provider: 'codex',
+        providerTitle: 'Codex',
+        modelTitle: 'GPT-5.4',
+        effort: 'high',
+      }),
+    ).toBe('Codex · GPT-5.4 · high');
+    expect(
+      agentDisplayName({
+        provider: 'ai',
+        providerTitle: 'Ai',
+        modelTitle: 'Claude',
+        effort: 'high',
+      }),
+    ).toBe('Ai · Claude · high');
   });
 });

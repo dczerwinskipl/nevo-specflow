@@ -66,7 +66,9 @@ export function agentDisplayName(agent: AgentNameSource): string {
       agent.catalogue?.model?.(agent.provider, agent.model) ??
       agent.model ??
       '';
-    if (modelBase.toLowerCase().includes(provider.toLowerCase())) {
+    const escaped = provider.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const providerSegment = new RegExp(`(?:^|[\\s·/_-])${escaped}(?:$|[\\s·/_-])`, 'i');
+    if (providerSegment.test(modelBase)) {
       return model;
     }
   }

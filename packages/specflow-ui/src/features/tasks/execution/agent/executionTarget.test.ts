@@ -84,10 +84,32 @@ describe('resolveExecutionTarget & primaryExecutionLabel', () => {
   it('allows opening agent configuration when step is agent-only and requires provider/model config', () => {
     const target = resolveExecutionTarget(readyProjection(agentOptions['no-agent'], false));
     expect(target?.mode).toBe('agent');
-    expect(target?.primary).toBe('run-with-agent');
+    expect(target?.primary).toBe('configure-agent');
+    expect(primaryExecutionLabel(t, target!.primary)).toBe('Configure agent');
+    expect(primaryExecutionLabel(plT, target!.primary)).toBe('Konfiguruj agenta');
     expect(target?.manualAvailable).toBe(false);
     expect(target?.agentNeedsConfiguration).toBe(true);
     expect(target?.canExecutePrimary).toBe(true);
+  });
+
+  it('keeps primary disabled on agent-only steps when agent is hard-blocked rather than unconfigured', () => {
+    const dirtyBlocked = resolveExecutionTarget(readyProjection(agentOptions.dirty, false));
+    expect(dirtyBlocked?.mode).toBe('agent');
+    expect(dirtyBlocked?.agentNeedsConfiguration).toBe(false);
+    expect(dirtyBlocked?.canExecutePrimary).toBe(false);
+
+    const providerBlocked = resolveExecutionTarget(
+      readyProjection(agentOptions['provider-not-ready'], false),
+    );
+    expect(providerBlocked?.mode).toBe('agent');
+    expect(providerBlocked?.agentNeedsConfiguration).toBe(false);
+    expect(providerBlocked?.canExecutePrimary).toBe(false);
+
+    const heldBlocked = resolveExecutionTarget(readyProjection(agentOptions['no-agent'], false), {
+      agentHeld: true,
+      agentHeldReason: 'Waiting for another task',
+    });
+    expect(heldBlocked?.canExecutePrimary).toBe(false);
   });
 
   it('distinguishes manual step from agent-unconfigured or agent-unavailable fallback', () => {

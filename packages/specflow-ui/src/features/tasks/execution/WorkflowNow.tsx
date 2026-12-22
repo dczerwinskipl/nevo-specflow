@@ -419,7 +419,16 @@ export function WorkflowNow({
   // An agent that can do the step now leads; the manual start stays in the alternatives menu.
   const heldBy = specification?.agentHeldBy;
   const executionTarget = showStart
-    ? resolveExecutionTarget(projection, { agentHeld: heldBy !== undefined })
+    ? resolveExecutionTarget(projection, {
+        agentHeld: heldBy !== undefined,
+        ...(heldBy !== undefined
+          ? {
+              agentHeldReason: t('workflowExecution.nowGrammar.waitsForOutcome', {
+                subject: heldBy,
+              }),
+            }
+          : {}),
+      })
     : undefined;
   const showFinish = finish !== undefined && !finishBlocked;
   // The actions around the main one, from projection facts (never a step id).

@@ -2941,10 +2941,12 @@
     },
     "execution": {
       "continueWithAgent": "Continue with agent",
+      "configureAgent": "Configure agent",
       "executeManually": "Execute manually",
       "target": {
         "currentSession": "This session",
         "manual": "Manual step",
+        "agentConfigurationRequired": "Agent configuration required",
         "agentUnavailable": "Agent unavailable",
         "agentNeedsConfigFallback": "Agent not configured · manual fallback",
         "agentUnavailableFallback": "Agent unavailable · manual fallback"

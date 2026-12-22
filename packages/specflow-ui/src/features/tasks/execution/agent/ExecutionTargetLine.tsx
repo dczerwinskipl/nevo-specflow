@@ -57,9 +57,11 @@ export function ExecutionTargetLine({
       );
     }
 
-    const reasonDetail = target.unavailableAgent
-      ? agentUnavailableWhy(target.unavailableAgent, t, target.stepTitle ?? '')
-      : undefined;
+    const reasonDetail =
+      target.fallbackDetail ??
+      (target.unavailableAgent
+        ? agentUnavailableWhy(target.unavailableAgent, t, target.stepTitle ?? '')
+        : undefined);
 
     return (
       <span
@@ -73,6 +75,29 @@ export function ExecutionTargetLine({
         {reasonDetail ? (
           <Typography as="span" variant="body-sm" className="text-content-muted">
             {reasonDetail}
+          </Typography>
+        ) : null}
+      </span>
+    );
+  }
+
+  if (target.mode === 'agent' && !target.canExecutePrimary && target.unavailableAgent) {
+    const blockedDetail =
+      target.fallbackDetail ??
+      agentUnavailableWhy(target.unavailableAgent, t, target.stepTitle ?? '');
+
+    return (
+      <span
+        className={cn('grid min-w-0 gap-0.5 text-body-sm [overflow-wrap:anywhere]', className)}
+        data-execution-target=""
+      >
+        <span className="inline-flex min-w-0 items-center gap-1.5 text-status-attention">
+          <Icon name="circle-alert" size="sm" aria-hidden="true" className="shrink-0" />
+          <span>{t('workflowExecution.execution.target.agentUnavailable')}</span>
+        </span>
+        {blockedDetail ? (
+          <Typography as="span" variant="body-sm" className="text-content-muted">
+            {blockedDetail}
           </Typography>
         ) : null}
       </span>
@@ -101,7 +126,9 @@ export function ExecutionTargetLine({
 
   const agentLabel = target.launch
     ? compactAgentLabel(target.launch, titles, target.reuseOption?.sessionId)
-    : '';
+    : target.agentNeedsConfiguration
+      ? t('workflowExecution.execution.target.agentConfigurationRequired')
+      : '';
   const workMode = showWorkMode ? target.workModeTitle : undefined;
 
   if (!sessionNode && !agentLabel && !workMode) {

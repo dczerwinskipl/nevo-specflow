@@ -171,7 +171,9 @@ async function sendStart(startAgent: ReturnType<typeof vi.fn>) {
 }
 
 async function openDialog() {
-  const trigger = screen.queryByRole('button', { name: /^(Run|Continue) with agent$/ });
+  const trigger = screen.queryByRole('button', {
+    name: /^(Run with agent|Continue with agent|Configure agent)$/,
+  });
   if (trigger) {
     fireEvent.click(trigger);
   } else {

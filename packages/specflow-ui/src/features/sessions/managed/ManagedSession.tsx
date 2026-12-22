@@ -522,7 +522,7 @@ function ManagedSessionConversation({
   const requestedNextMode =
     state.workModeOverride?.mode ?? selectedWorkMode ?? snapshot?.session.mode;
   const nextTurnWrites = requestedNextMode !== undefined && isWritingSessionMode(requestedNextMode);
-  const checkoutReadOnlyFallback =
+  const readOnlyModeId =
     !!snapshot &&
     nextTurnWrites &&
     !snapshot.activeTurn &&
@@ -531,13 +531,13 @@ function ManagedSessionConversation({
     !state.pending &&
     snapshot.session.capabilities.manage &&
     snapshot.checkoutWriteLock?.active === true &&
-    snapshot.checkoutWriteLock.readOnlyFallback;
-  const readOnlyModeId = checkoutReadOnlyFallback
-    ? provider?.providerModes?.find(
-        (mode) =>
-          mode.mode === 'read-only' && mode.readiness === 'ready' && mode.authorized !== false,
-      )?.modeId
-    : undefined;
+    snapshot.checkoutWriteLock.readOnlyFallback
+      ? provider?.providerModes?.find(
+          (mode) =>
+            mode.mode === 'read-only' && mode.readiness === 'ready' && mode.authorized !== false,
+        )?.modeId
+      : undefined;
+  const checkoutReadOnlyFallback = readOnlyModeId !== undefined;
   const effectiveWorkModeId = readOnlyModeId ?? workModeId;
   const workModeDefault =
     effectiveWorkModeId && effectiveWorkModeId !== snapshot?.session.providerModeId

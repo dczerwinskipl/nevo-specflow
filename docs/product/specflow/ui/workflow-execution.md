@@ -190,6 +190,10 @@ In reading order:
    wherever a result appears (the Specification's and the Task's Now, the history and the
    Feedback view): the definition's `fail` result, never the result's label. The Now of a terminal
    run shows no hand-off.
+   **Open review findings** follow either of them, last in Now, under a divider: "3 open review
+   findings", "2 must be solved before approval" (else "Can stay open"; "Left open when the
+   workflow ended" once it did) and **View findings ›**, which opens the
+   [Review findings](#review-findings) screen. The row exists only while a finding is open.
 8. **The main action**, with at most one button-styled secondary, for the Specification and the Task
    alike (one rule, `nowActionPlan`). Finish step is the main action while some result can be taken.
    When every result waits for an unmet gate whose document exists, opening it is the main action
@@ -285,6 +289,14 @@ opened by the header's history toggle.
   to untick those drafts instead of naming them as open. A refused finish (the Tasks changed after
   the projection was read) shows the same explanation. Abandon remains the way to end a
   Specification with open Tasks.
+- **Open findings.** A result that waits for blocking findings of this step (`openFindings`) can be
+  chosen, and Finish step stays the main action. The dialog then lists those findings between the
+  gates and the feedback, each with its problem, where it stands and an outcome: Fixed, Unfounded or
+  Risk accepted. Nothing is preselected; Unfounded and Risk accepted need a reason. Finish stays
+  enabled: a submit without an outcome or a reason names it at the finding and focuses the first
+  one. The outcomes go with the finish. Another result sends none, and what was chosen stays in the
+  draft. A finding marked Fixed is recorded with the text "Marked as fixed when finishing the step,
+  without a note.", since the dialog asks for none.
 - **Undecided Tasks.** A result that leads to a step that only waits for Tasks is unavailable while a
   Task is a draft or escalated (`tasks-undecided`). The dialog and the Now block name those Tasks and
   say to approve, resume or cancel each one, or, for drafts of this step, to untick them. A waiting
@@ -1430,6 +1442,36 @@ history, and Back returns to the history. It is not a route.
   that returned).
 - A feedback the history no longer holds (cut off as older) says so instead of showing anything
   stale.
+
+### Review findings
+
+The findings of one run ([workflow-findings](../../../architecture/workflow/workflow-findings.md)), a
+Task's or the Specification's own, on one Secondary screen (`findingsStack`), as the Feedback view.
+It opens from Now's **View findings ›** and from the Needs you row about findings that repeat.
+
+- **Introduction**: what the list is, whose turn it is and what the owner has to do, derived from the
+  action projection (`findingsTurnOf`): an agent works, checks, waits for an answer, is being
+  stopped, stopped, has an unknown outcome or asks to suspend; a person or the reader works on the
+  step; a result waits for confirmation; the next step has not started or cannot start; Tasks run;
+  the workflow ended; every finding is closed. It names the step by its title.
+- **Groups**, with the shared group header: "Must be solved", "Can stay open", "New, not confirmed
+  yet" and "Closed" (collapsed). An empty group is not shown.
+- **A row** leads with the problem, then one line that says where it stands: "Not fixed yet: …" (the
+  latest check kept it open), "The agent disagrees: …" (a person who answered is named instead),
+  "Reported as fixed, not checked yet: …" or "Waiting for an answer". The id and the place come
+  last. Text is Markdown.
+- **A result that waits for confirmation** changes nothing yet: a finding it raises is in "New, not
+  confirmed yet", and a finding it changes stays in its group with "If you confirm the result: …".
+- **The row's menu**: Accept the risk and Reject as unfounded, each in a dialog with a required
+  reason. While the Engine would refuse the decision (an agent works in the checkout, its outcome is
+  unknown, its work is not committed) the menu says why and what to do, and both are unavailable. An
+  ended workflow offers no menu. A refusal stays in the dialog with the typed reason.
+- **Closed findings** are read when the screen opens (`GET .../workflow/findings`); the projection
+  only counts them. Each says Fixed, Unfounded or Risk accepted, with the reason of the last two, and
+  the attempt that closed it or "Owner decision". A failed read leaves the open findings in place and
+  offers Retry in the group.
+
+When a run has only closed findings, Now has no row and the screen has no entry.
 
 ### Switch agent…
 

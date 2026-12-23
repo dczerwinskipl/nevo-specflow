@@ -211,6 +211,11 @@ dashboard configuration). The Overview renders what the reads deliver.
   others in place. A result that waits for confirmation is never one of them. It replaces the Last
   hand-off on the Overview.
 
+  A run whose **findings repeat** (`findings-repeat`) has its own Needs you row: the Task (or the
+  Specification), the step and what repeats, with **View findings**, which opens the run's
+  [Review findings](workflow-execution.md#review-findings) beside the Overview. The Specification's
+  own open findings are the last row of Now.
+
   The Tasks list behind Next is the Tasks page's read: on mount, on focus, and again whenever the
   workspace's Task groups (each Task's group, status and attention mark) or its open attempts'
   states change; it is never polled. A Task whose attempt ends with its next step ready leaves In

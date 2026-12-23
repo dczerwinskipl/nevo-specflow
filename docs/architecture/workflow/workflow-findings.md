@@ -141,5 +141,7 @@ owner and hold nothing back.
   `workflow actions` prints a summary.
 - **Agent brief:** the section `findings` of an attempt
   ([agent step execution](../runtime/agent-step-execution.md)).
-- **UI:** the attention item, and the findings that hold a result back in the finish form. There is no
-  screen that lists or settles findings.
+- **UI:** Now has one row while a finding is open; it opens the Review findings screen, which lists
+  every finding of the run and takes the owner's decisions. The Finish dialog asks for the outcome of
+  each finding that holds the chosen result back, and the attention item opens the same screen. See
+  [workflow-execution](../../product/specflow/ui/workflow-execution.md#review-findings).

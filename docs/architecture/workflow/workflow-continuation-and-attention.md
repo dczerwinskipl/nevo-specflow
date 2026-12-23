@@ -167,7 +167,7 @@ settle to `completed` is not `wait-ready-to-settle` (it stays in place; see
 **Findings that repeat (ADR 0040).** A run that has not ended has at most one `findings-repeat` item
 beside its workflow item, whatever the run is doing, since the next round may start on its own. It
 carries `findingSignals`, all [signals](workflow-findings.md#signals-about-findings-that-repeat) of the
-run. Its action `review-findings` has no UI flow yet; `return-to-step` is the alternative when the run
+run. Its action `review-findings` opens the run's findings in the UI; `return-to-step` is the alternative when the run
 has a legal return. The workspace item is `task-findings.<id>` or `specification-findings`. It is
 excluded from the subject's own `attention` and placed like a decision item. It goes away when the
 findings no longer repeat, not with a start.

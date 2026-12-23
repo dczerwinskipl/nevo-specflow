@@ -285,6 +285,16 @@ export interface ReuseFacts {
 }
 
 /**
+ * Whether the Session can never be continued again, so that it is no default (ADR 0030 decision 3):
+ * it is gone or archived. A Session that only cannot be continued now (a Turn runs in it or may
+ * still run, its provider is not ready) stays the default with its reason. This is the only place
+ * that draws that line.
+ */
+export function neverContinuable(facts: ReuseFacts): boolean {
+  return !facts.exists || facts.archived === true;
+}
+
+/**
  * A reuse option with what the Runtime knows applied (ADR 0030): the agent the Session really runs,
  * how full its context is, and why it cannot be continued now when the definitions allow it (missing,
  * archived, busy, its provider not ready). A reason the definitions gave stays first.
@@ -344,13 +354,19 @@ export function withReuseFacts(option: SessionReuseOption, facts: ReuseFacts): S
   return described;
 }
 
-/** The Session options with each reuse option judged: `canReuseCurrent` follows them. */
+/**
+ * The Session options as the Runtime judged them: the choice made again (`chosen`, the Engine's
+ * `chooseSessions`), with each listed option judged; `canReuseCurrent` follows them.
+ */
 export function withReuseOptions(
   session: SessionOptions,
+  chosen: Pick<SessionOptions, 'preferred' | 'omitted'>,
   reuse: readonly SessionReuseOption[],
 ): SessionOptions {
   return {
-    ...session,
+    preferred: chosen.preferred,
+    canStartFresh: session.canStartFresh,
+    ...(chosen.omitted !== undefined ? { omitted: chosen.omitted } : {}),
     reuse,
     canReuseCurrent: reuse.some((entry) => entry.source === 'current' && entry.available),
   };

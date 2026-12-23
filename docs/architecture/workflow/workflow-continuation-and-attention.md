@@ -34,9 +34,10 @@ How a launch is resolved:
 - **The role's Session** (`sessionChoices`, ADR 0030): once an agent attempt of the next step's
   archetype, or of a step in its `sessionGroup`, started in the run, the launch continues the
   newest such Session that the archetype's `sessionPolicy` and providers allow, with the provider and
-  model its latest attempt recorded. When they allow none of the role's Sessions, nothing continues
+  model its latest attempt recorded. One whose latest attempt ended `interrupted` does not count, and
+  the Runtime passes over one that is archived or gone, with the same rule. When they allow none of the role's Sessions, nothing continues
   on its own and nothing falls back to a fresh Session.
-- **A new Session** otherwise (no agent of the role worked in the run yet): the archetype's
+- **A new Session** otherwise (the role has no such Session in the run): the archetype's
   `preferredProvider`, with its model.
 
 Only an `auto` transition whose launch resolves gives `continue`. Otherwise the result is attention.

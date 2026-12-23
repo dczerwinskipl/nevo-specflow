@@ -7,6 +7,8 @@ import type {
   StopAgentStepExecutionResult,
 } from '@nevo/specflow-contracts/workflow';
 import {
+  chooseSessions,
+  defaultOrder,
   WorkflowError,
   type ActionProjection,
   type OwnerReturnResult,
@@ -22,6 +24,8 @@ import {
   type AgentLaunch,
   type AgentOption,
   type ExpectedPosition,
+  type SessionOptions,
+  type SessionReuseOption,
   type SessionSelection,
   type WorkflowSubject,
   type AgentAttemptJournal,
@@ -43,6 +47,7 @@ import {
   chosenLaunch,
   sessionWorkMode,
   withOfferedModel,
+  neverContinuable,
   withReuseFacts,
   withReuseOptions,
   withRuntimeReasons,
@@ -254,6 +259,19 @@ function unavailable(
   throw new AgentUnavailableError(option, message);
 }
 
+/** An option the definitions refuse, without what the Engine gives only the Runtime. */
+function withoutCandidates(
+  option: Extract<AgentOption, { kind: 'unavailable' }>,
+): Extract<AgentOption, { kind: 'unavailable' }> {
+  if (!option.session) {
+    return option;
+  }
+
+  const { candidates: _candidates, ...session } = option.session;
+
+  return { ...option, session };
+}
+
 /** The startable step a new attempt would work on, from the projection. */
 function nextOf(projection: ActionProjection) {
   const position = projection.position;
@@ -450,7 +468,18 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
       return { exists: false };
     }
 
-    const snapshot = await sessions.snapshot(sessionId, RUNTIME_ACTOR);
+    const snapshot = await sessions.snapshot(sessionId, RUNTIME_ACTOR).catch((error: unknown) => {
+      // Deleted since the check above: gone, like one that was gone already.
+      if (error instanceof SessionError && error.code === 'SESSION_NOT_FOUND') {
+        return undefined;
+      }
+
+      throw error;
+    });
+    if (!snapshot) {
+      return { exists: false };
+    }
+
     const own = snapshot.session;
     const workMode = sessionWorkMode(sessions.provider(own.providerId), own.providerModeId);
     const context = withContext ? await sessions.contextFill(sessionId) : undefined;
@@ -497,31 +526,79 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
   }
 
   /**
-   * A new attempt's option as the Runtime judges it: the fresh launch's model as the provider
-   * offers it, its work mode, and every Session it could continue with what the Runtime knows of it
-   * (`withContext`: how full its context is too, for the explicit check).
+   * The Sessions a new attempt may continue with what the Runtime knows of them. The choice is made
+   * again without the Sessions that can never be continued (`neverContinuable`): the default is
+   * looked for among the role's, newest first, so that usually only the listed ones are read.
    */
-  async function asNew(option: AvailableOption, withContext: boolean): Promise<AvailableOption> {
+  async function judgedSessions(
+    session: SessionOptions,
+    withContext: boolean,
+  ): Promise<SessionOptions> {
+    const candidates = session.candidates ?? [];
+    const read = new Map<string, Promise<ReuseFacts>>();
+    const factsOf = ({ sessionId, launch }: SessionReuseOption): Promise<ReuseFacts> => {
+      const facts = read.get(sessionId) ?? reuseFacts(sessionId, launch.provider, withContext);
+      read.set(sessionId, facts);
+
+      return facts;
+    };
+
+    const gone = new Set<string>();
+    // Without agent Sessions nothing is known about them; the option itself says they are off.
+    if (dependencies.sessions()) {
+      for (const candidate of defaultOrder(candidates)) {
+        if (!neverContinuable(await factsOf(candidate.option))) {
+          break;
+        }
+
+        gone.add(candidate.sessionId);
+      }
+    }
+
+    const chosen = chooseSessions(candidates, gone);
+    const reuse = await Promise.all(
+      chosen.reuse.map(async ({ option }) => withReuseFacts(option, await factsOf(option))),
+    );
+
+    return withReuseOptions(session, chosen, reuse);
+  }
+
+  /**
+   * A new attempt's option as the Runtime judges it: the fresh launch's model as the provider
+   * offers it, its work mode, and, when `sessions` asks for them, the Sessions it could continue
+   * (`with-context`: how full their context is too, for the explicit check). A start names its
+   * Session, so it asks for none.
+   */
+  async function asNew(
+    option: AvailableOption,
+    sessions: 'none' | 'listed' | 'with-context',
+  ): Promise<AvailableOption> {
     const described = dependencies.sessions()?.provider(option.launch.provider);
     const offered = withOfferedModel(option, described?.models);
     const mode = offered.launch.model ? workModeFor(described, offered.launch.model) : undefined;
     const fresh = mode
       ? { ...offered, workMode: { providerModeId: mode.providerModeId, title: mode.title } }
       : offered;
-    if (!fresh.session) {
-      return fresh;
-    }
+    const { session, ...rest } = fresh;
 
-    const reuse = await Promise.all(
-      fresh.session.reuse.map(async (entry) =>
-        withReuseFacts(
-          entry,
-          await reuseFacts(entry.sessionId, entry.launch.provider, withContext),
-        ),
-      ),
+    return session && sessions !== 'none'
+      ? { ...rest, session: await judgedSessions(session, sessions === 'with-context') }
+      : rest;
+  }
+
+  /**
+   * Refuse a start with the Sessions the owner can choose instead, judged only now that they are
+   * needed: a start that runs reads only the Session it names.
+   */
+  async function refuseStart(
+    refusal: Extract<AgentOption, { kind: 'unavailable' }>,
+    asked: AvailableOption,
+    message: string,
+  ): Promise<never> {
+    return unavailable(
+      asked.session ? { ...refusal, session: await judgedSessions(asked.session, false) } : refusal,
+      message,
     );
-
-    return { ...fresh, session: withReuseOptions(fresh.session, reuse) };
   }
 
   /** The slots of the project's limit taken now, and how many by a crashed attempt's claim. */
@@ -551,17 +628,21 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     authz?: RequestAuthorization,
   ): Promise<AgentOption> {
     if (given.kind === 'unavailable') {
-      return given;
+      return withoutCandidates(given);
     }
 
     // A configured model the provider does not offer is no model: the owner chooses one, and the
     // unknown id is never shown.
     const selection = 'session' in start ? start.session : undefined;
-    // The context is what the owner chooses by: read for the check, not for a start that chose.
+    // The context is what the owner chooses by: read for the check. A start has chosen: the Session
+    // it names is judged on its own.
     const judgedOption =
       'continue' in start
         ? await asContinued(given, start.continue)
-        : await asNew(given, checkout && selection === undefined);
+        : await asNew(
+            given,
+            selection !== undefined ? 'none' : checkout ? 'with-context' : 'listed',
+          );
     // The launch's provider is the one that runs unless the start continues another Session.
     const launchProvider =
       judgedOption.launch.provider !== '' && selection?.kind !== 'reuse'
@@ -1885,7 +1966,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
       }
 
       if (next.agent.kind === 'unavailable') {
-        unavailable(next.agent, 'An agent cannot do this step now.');
+        unavailable(withoutCandidates(next.agent), 'An agent cannot do this step now.');
       }
 
       const selection = request.session;
@@ -1915,7 +1996,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
           request.authz,
         );
         if (option.kind === 'unavailable') {
-          unavailable(option, 'An agent cannot do this step now.');
+          return refuseStart(option, next.agent, 'An agent cannot do this step now.');
         }
 
         // Only the configured model counts as not assigned: the owner's own choice is judged by
@@ -1947,14 +2028,21 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
           request.authz,
         );
         if (option.kind === 'unavailable') {
-          unavailable(option, 'An agent cannot do this step now.');
+          return refuseStart(option, next.agent, 'An agent cannot do this step now.');
         }
 
-        const reuse = option.session?.reuse.find(
+        // Any Session of the run, also one beyond the bounded list.
+        const candidate = next.agent.session?.candidates?.find(
           (entry) => entry.sessionId === selection.sessionId,
-        );
+        )?.option;
+        const reuse =
+          candidate &&
+          withReuseFacts(
+            candidate,
+            await reuseFacts(candidate.sessionId, candidate.launch.provider),
+          );
         if (!reuse?.available) {
-          unavailable(
+          return refuseStart(
             {
               kind: 'unavailable',
               reason: 'session-unavailable',
@@ -1964,8 +2052,8 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
                   ? 'The agent settings do not let this step continue that Session.'
                   : 'That Session is not one this step can continue.'),
               launch: option.launch,
-              ...(option.session ? { session: option.session } : {}),
             },
+            next.agent,
             'The agent cannot continue that Session now.',
           );
         }

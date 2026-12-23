@@ -309,8 +309,9 @@ export type SessionReuseOption = Static<typeof SessionReuseOptionSchema>;
  * The Sessions a new agent attempt may work in, resolved for the step (ADR 0030): a new Session
  * (`canStartFresh`), and the run's Sessions the role may continue, newest first (`reuse`; bounded,
  * `omitted` counts the older ones left out). `preferred` is the newest Session of the same role (the
- * step's archetype, or a step of its session group), even when it cannot be continued now: nothing
- * falls back to a new Session on its own; a new Session while the role has none. `canStartFresh`: the
+ * step's archetype, or a step of its session group) that is not archived, gone or last interrupted,
+ * even when it cannot be continued now: nothing falls back to a new Session on its own; a new Session
+ * while the role has none. `canStartFresh`: the
  * definitions let this start work in a new Session; it does not say whether the preselected agent is
  * ready (the owner may start a new Session with another ready agent the role allows, and the start
  * judges the agent chosen). `canReuseCurrent`: the `current` reuse option is available.

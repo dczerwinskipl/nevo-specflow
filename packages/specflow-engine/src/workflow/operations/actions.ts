@@ -11,12 +11,16 @@ import {
 import {
   resolveAgentLaunch,
   reuseLaunch,
-  stepSessionChoices,
+  stepSessionCandidates,
   type AttentionReason,
   type AgentLaunch,
   type LaunchBlocker,
 } from '../continuation/resolve';
-import type { SessionChoices, SessionSelection } from '../continuation/sessions';
+import {
+  chooseSessions,
+  type SessionCandidate,
+  type SessionSelection,
+} from '../continuation/sessions';
 import type { SpecificationLifecycleActions } from '../close/blockers';
 import { resolveSpecificationExecution, type ExecutionCatalogue } from '../definitions/catalogue';
 import type { TaskTypes, WorkflowDefinition, WorkflowStep } from '../definitions/model';
@@ -230,6 +234,12 @@ export interface SessionReuseOption {
   readonly context?: { readonly occupiedTokens: number; readonly capacityTokens: number };
 }
 
+/** A Session of the run as the choice reads it, with what a client would get of it. */
+export type SessionOptionCandidate = Pick<
+  SessionCandidate,
+  'sessionId' | 'refusal' | 'roleOrder'
+> & { readonly option: SessionReuseOption };
+
 /** The Sessions a new agent attempt may work in (ADR 0030), resolved for clients. */
 export interface SessionOptions {
   readonly preferred: SessionSelection;
@@ -237,6 +247,11 @@ export interface SessionOptions {
   readonly canReuseCurrent: boolean;
   readonly reuse: readonly SessionReuseOption[];
   readonly omitted?: number;
+  /**
+   * For the Runtime only, which removes it: every Session of the run, so that it can choose again
+   * (`chooseSessions`) without those it knows are gone, and judge one a start names beyond the list.
+   */
+  readonly candidates?: readonly SessionOptionCandidate[];
 }
 
 /**
@@ -1336,13 +1351,13 @@ interface SessionHistory {
   readonly definition: WorkflowDefinition;
 }
 
-/** The Session choices as clients get them: each reuse candidate with its availability and agent. */
+/** The Session options of the candidates: each with its availability and agent. */
 export function sessionOptionsOf(
-  choices: SessionChoices,
+  judged: readonly SessionCandidate[],
   archetype: Parameters<typeof reuseLaunch>[0],
   definition: WorkflowDefinition,
 ): SessionOptions {
-  const reuse = choices.reuse.map((candidate): SessionReuseOption => ({
+  const optionOf = (candidate: SessionCandidate): SessionReuseOption => ({
     sessionId: candidate.sessionId,
     source: candidate.source,
     origin: {
@@ -1354,7 +1369,15 @@ export function sessionOptionsOf(
     available: candidate.refusal === undefined,
     ...(candidate.refusal !== undefined ? { reason: candidate.refusal } : {}),
     launch: reuseLaunch(archetype, candidate),
+  });
+  const candidates = judged.map((candidate): SessionOptionCandidate => ({
+    sessionId: candidate.sessionId,
+    ...(candidate.refusal !== undefined ? { refusal: candidate.refusal } : {}),
+    ...(candidate.roleOrder !== undefined ? { roleOrder: candidate.roleOrder } : {}),
+    option: optionOf(candidate),
   }));
+  const choices = chooseSessions(candidates);
+  const reuse = choices.reuse.map((candidate) => candidate.option);
 
   return {
     preferred: choices.preferred,
@@ -1362,6 +1385,7 @@ export function sessionOptionsOf(
     canReuseCurrent: reuse.some((entry) => entry.source === 'current' && entry.available),
     reuse,
     ...(choices.omitted !== undefined ? { omitted: choices.omitted } : {}),
+    ...(candidates.length > 0 ? { candidates } : {}),
   };
 }
 
@@ -1394,7 +1418,7 @@ function agentOptionOf(
   }
 
   const session = sessionOptionsOf(
-    stepSessionChoices(history, step, archetype),
+    stepSessionCandidates(history, step, archetype),
     archetype,
     history.definition,
   );

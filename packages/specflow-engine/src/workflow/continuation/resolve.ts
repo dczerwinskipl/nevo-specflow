@@ -9,9 +9,9 @@ import {
 } from '../definitions/model';
 import type { WorkflowRun } from '../state/model';
 import {
-  sessionChoices,
+  chooseSessions,
+  sessionCandidates,
   type SessionCandidate,
-  type SessionChoices,
   type SessionSelection,
 } from './sessions';
 
@@ -207,20 +207,20 @@ export interface ContinuationInput {
   readonly definition?: WorkflowDefinition;
 }
 
-/** The Session choices of a step an agent may do, from the run's history. */
-export function stepSessionChoices(
+/** The Sessions a new attempt of a step an agent may do is judged against, from the run's history. */
+export function stepSessionCandidates(
   input: Pick<ContinuationInput, 'run' | 'definition'>,
   step: WorkStep,
   archetype: AgentArchetype,
-): SessionChoices {
+): SessionCandidate[] {
   return input.definition
-    ? sessionChoices({
+    ? sessionCandidates({
         ...(input.run ? { run: input.run } : {}),
         definition: input.definition,
         step,
         archetype,
       })
-    : { preferred: { kind: 'fresh' }, reuse: [] };
+    : [];
 }
 
 export function resolveContinuation(input: ContinuationInput): ContinuationDecision {
@@ -248,7 +248,9 @@ export function resolveContinuation(input: ContinuationInput): ContinuationDecis
 
   // The role's Session, once it has one: continued, or the owner decides; never a new Session in
   // its place. The owner may still choose a new one: the agent option offers it.
-  const choices = archetype ? stepSessionChoices(input, next, archetype) : undefined;
+  const choices = archetype
+    ? chooseSessions(stepSessionCandidates(input, next, archetype))
+    : undefined;
   const preferred = choices?.preferred;
   if (archetype && choices && preferred?.kind === 'reuse') {
     const candidate = choices.reuse.find((entry) => entry.sessionId === preferred.sessionId)!;

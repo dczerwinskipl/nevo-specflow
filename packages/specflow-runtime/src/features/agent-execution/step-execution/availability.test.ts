@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import {
   agentLimitDetail,
   chosenLaunch,
+  neverContinuable,
   withReuseFacts,
   withReuseOptions,
   withRuntimeReasons,
@@ -295,6 +296,16 @@ describe('a Session a new attempt could continue, as the Runtime judges it (ADR 
     });
   });
 
+  it.each<[string, Parameters<typeof neverContinuable>[0], boolean]>([
+    ['gone', { exists: false }, true],
+    ['archived', { exists: true, archived: true }, true],
+    ['busy', { exists: true, busy: true }, false],
+    ['with a last Turn that may still run', { exists: true, busy: 'unknown' }, false],
+    ['whose provider is not ready', { exists: true, provider: { ready: false } }, false],
+  ])('a Session %s: never continuable is %s', (_name, facts, never) => {
+    expect(neverContinuable(facts)).toBe(never);
+  });
+
   it("keeps the definitions' reason first", () => {
     const refused = { ...option, available: false, reason: 'session-policy' as const };
     expect(withReuseFacts(refused, { exists: false })).toEqual(refused);
@@ -303,12 +314,19 @@ describe('a Session a new attempt could continue, as the Runtime judges it (ADR 
   it('offers Continue here only while the current Session can be continued', () => {
     const group: SessionReuseOption = { ...option, sessionId: 's2', source: 'earlier' };
     const busy = withReuseFacts(option, { exists: true, busy: true });
-    expect(withReuseOptions({ ...sessionOptions, canReuseCurrent: true }, [busy, group])).toEqual({
+    const preferred = { kind: 'reuse' as const, sessionId: 's2' };
+    expect(
+      withReuseOptions({ ...sessionOptions, canReuseCurrent: true, omitted: 1 }, { preferred }, [
+        busy,
+        group,
+      ]),
+    ).toEqual({
       ...sessionOptions,
+      preferred,
       canReuseCurrent: false,
       reuse: [busy, group],
     });
-    expect(withReuseOptions(sessionOptions, [option]).canReuseCurrent).toBe(true);
+    expect(withReuseOptions(sessionOptions, sessionOptions, [option]).canReuseCurrent).toBe(true);
   });
 });
 

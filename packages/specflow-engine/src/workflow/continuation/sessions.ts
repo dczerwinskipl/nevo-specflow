@@ -13,8 +13,8 @@ import type { AgentActor, AttemptRecord, WorkflowRun } from '../state/model';
  * Three separate things decide it:
  * - the archetype's `sessionPolicy` (a constraint): `any`, `own` (only Sessions in which, in this run,
  *   only agents of this archetype worked) or `fresh` (always a new Session);
- * - the step's role (a preference): the Session of the latest attempt, in this run, of the same
- *   archetype or of a step in the same `sessionGroup`, whichever step it was;
+ * - the step's role (a preference): the newest Session, in this run, in which the same archetype or a
+ *   step of the same `sessionGroup` worked, whichever step it was;
  * - the selection of the start itself: a new Session or any Session of the run the policy and the
  *   archetype's providers allow.
  *
@@ -41,20 +41,25 @@ export interface SessionCandidate {
   readonly model?: string;
   /** Set when the definitions do not allow continuing it. */
   readonly refusal?: SessionRefusal;
+  /**
+   * Set when the Session may be the default: the step's role worked in it, and its latest attempt
+   * did not end `interrupted`. Its place among those, by the role's latest attempt (0: the newest).
+   */
+  readonly roleOrder?: number;
 }
 
-export interface SessionChoices {
+export interface SessionChoices<C = SessionCandidate> {
   /**
-   * The newest Session of the step's role that the definitions allow; when the role has Sessions but
-   * may continue none, the newest of them (nothing falls back to a new Session on its own);
-   * otherwise a new Session: the role's first attempt in the run.
+   * The newest Session of the step's role that the definitions allow and that can still be
+   * continued; when the definitions refuse all of those, the newest of them (nothing falls back to a
+   * new Session on its own); otherwise a new Session: the role has none left in the run.
    */
   readonly preferred: SessionSelection;
   /**
    * The Sessions the definitions allow, newest first, at most `SESSION_CHOICE_LIMIT`, the preferred
    * one always among them. One they refuse is listed only when it is the preferred one.
    */
-  readonly reuse: readonly SessionCandidate[];
+  readonly reuse: readonly C[];
   /** How many older allowed Sessions the limit left out; absent when none. */
   readonly omitted?: number;
 }
@@ -78,7 +83,7 @@ function agentAttempts(run: WorkflowRun): AgentAttempt[] {
     .sort((a, b) => a.sequence - b.sequence);
 }
 
-/** The steps of `step`'s session group (the step alone when it has none). */
+/** The steps of `step`'s session group; none when it has no group. */
 function groupSteps(definition: WorkflowDefinition, step: WorkStep): ReadonlySet<string> {
   const group = step.annotations.sessionGroup;
   if (group === undefined) {
@@ -135,13 +140,8 @@ interface SessionChoiceInput {
   readonly archetype: AgentArchetype;
 }
 
-/** Every Session an agent worked in in the run, newest first, judged from the definitions. */
-function judgedSessions(
-  archetype: AgentArchetype,
-  attempts: readonly AgentAttempt[],
-): SessionCandidate[] {
-  const current = attempts.at(-1)?.actor.details.sessionId;
-  // The latest attempt in each Session, whichever step it was: what continuing it continues.
+/** The latest attempt in each Session, whichever step it was, newest first. */
+function latestAttempts(attempts: readonly AgentAttempt[]): ReadonlyMap<string, AgentAttempt> {
   const latest = new Map<string, AgentAttempt>();
   for (const record of attempts.toReversed()) {
     const { sessionId } = record.actor.details;
@@ -149,6 +149,17 @@ function judgedSessions(
       latest.set(sessionId, record);
     }
   }
+
+  return latest;
+}
+
+/** Every Session an agent worked in in the run, newest first, judged from the definitions. */
+function judgedSessions(
+  archetype: AgentArchetype,
+  attempts: readonly AgentAttempt[],
+  latest = latestAttempts(attempts),
+): SessionCandidate[] {
+  const current = attempts.at(-1)?.actor.details.sessionId;
 
   return [...latest].map(([sessionId, record]): SessionCandidate => {
     const { provider, model } = record.actor.details;
@@ -173,47 +184,90 @@ function judgedSessions(
   });
 }
 
-export function sessionChoices(input: SessionChoiceInput): SessionChoices {
+/**
+ * Every Session of the run a new attempt of `step` is judged against, newest first, those the
+ * definitions refuse included; `roleOrder` marks the ones that may be the default. Empty when the
+ * attempt always starts new: a `fresh` archetype, or the continuation of an interrupted attempt.
+ */
+export function sessionCandidates(input: SessionChoiceInput): SessionCandidate[] {
   const { definition, step, archetype } = input;
-  // A continuation of an interrupted attempt has its own Session, and a `fresh` archetype always a
-  // new one: none is offered to reuse.
   if (
     !input.run ||
     continuesInterrupted(input.run, step.id) ||
     sessionPolicyOf(archetype) === 'fresh'
   ) {
-    return { preferred: FRESH, reuse: [] };
+    return [];
   }
 
   const attempts = agentAttempts(input.run);
-  const judged = judgedSessions(archetype, attempts);
+  const latest = latestAttempts(attempts);
   const steps = groupSteps(definition, step);
-  // The Sessions the step's role worked in, by its latest attempt in each, newest first.
-  const ofRole = attempts
-    .filter((record) => record.actor.details.archetype === archetype.id || steps.has(record.step))
-    .toReversed()
-    .map((record) => judged.find((entry) => entry.sessionId === record.actor.details.sessionId)!);
-  const preferred = ofRole.find((entry) => entry.refusal === undefined) ?? ofRole[0];
+  // The Sessions the step's role worked in, by its latest attempt in each, newest first. One whose
+  // latest attempt the owner interrupted is never the default, only listed.
+  const ofRole = [
+    ...new Set(
+      attempts
+        .filter(
+          (record) => record.actor.details.archetype === archetype.id || steps.has(record.step),
+        )
+        .toReversed()
+        .map((record) => record.actor.details.sessionId),
+    ),
+  ].filter((sessionId) => latest.get(sessionId)?.outcome?.kind !== 'interrupted');
 
-  const allowed = judged.filter((entry) => entry.refusal === undefined);
-  const listed = allowed.slice(0, SESSION_CHOICE_LIMIT);
-  if (preferred && !listed.includes(preferred)) {
-    // An older preferred Session takes the last place; a refused one is listed to say why.
-    if (listed.length === SESSION_CHOICE_LIMIT) {
-      listed.pop();
-    }
+  return judgedSessions(archetype, attempts, latest).map((candidate) => {
+    const roleOrder = ofRole.indexOf(candidate.sessionId);
 
-    listed.push(preferred);
-    listed.sort((a, b) => judged.indexOf(a) - judged.indexOf(b));
-  }
+    return roleOrder === -1 ? candidate : { ...candidate, roleOrder };
+  });
+}
 
-  const omitted = allowed.filter((entry) => !listed.includes(entry)).length;
+/** What the choice reads of a candidate. */
+type Choosable = Pick<SessionCandidate, 'sessionId' | 'refusal' | 'roleOrder'>;
+
+/**
+ * The candidates that may be the default, the first one that can still be continued being it: the
+ * role's, newest first, those the definitions allow before those they refuse.
+ */
+export function defaultOrder<C extends Choosable>(candidates: readonly C[]): C[] {
+  const ofRole = candidates
+    .filter((entry) => entry.roleOrder !== undefined)
+    .sort((a, b) => a.roleOrder! - b.roleOrder!);
+
+  return [
+    ...ofRole.filter((entry) => entry.refusal === undefined),
+    ...ofRole.filter((entry) => entry.refusal !== undefined),
+  ];
+}
+
+/**
+ * The default and the bounded list of the candidates, the one rule of the projection, the check and
+ * automatic continuation. `gone`: Sessions that can never be continued again, which only the Runtime
+ * knows; the default passes over them, and they stay listed with their reason.
+ */
+export function chooseSessions<C extends Choosable>(
+  candidates: readonly C[],
+  gone: ReadonlySet<string> = new Set(),
+): SessionChoices<C> {
+  const preferred = defaultOrder(candidates).find((entry) => !gone.has(entry.sessionId));
+  const allowed = candidates.filter((entry) => entry.refusal === undefined);
+  const newest = allowed.slice(0, SESSION_CHOICE_LIMIT);
+  // An older preferred Session takes the last place; a refused one is listed to say why.
+  const kept =
+    preferred && !newest.includes(preferred) ? newest.slice(0, SESSION_CHOICE_LIMIT - 1) : newest;
+  const reuse = candidates.filter((entry) => entry === preferred || kept.includes(entry));
+  const omitted = allowed.filter((entry) => !reuse.includes(entry)).length;
 
   return {
     preferred: preferred ? { kind: 'reuse', sessionId: preferred.sessionId } : FRESH,
-    reuse: listed,
+    reuse,
     ...(omitted > 0 ? { omitted } : {}),
   };
+}
+
+/** The Session choices as far as the definitions and the run's history decide them. */
+export function sessionChoices(input: SessionChoiceInput): SessionChoices {
+  return chooseSessions(sessionCandidates(input));
 }
 
 /**

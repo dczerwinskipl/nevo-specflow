@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import type { AgentArchetype, WorkflowDefinition, WorkStep } from '../definitions/model';
 import type { AttemptRecord, WorkflowRun } from '../state/model';
-import { chosenCandidate, sessionChoices, SESSION_CHOICE_LIMIT } from './sessions';
+import {
+  chooseSessions,
+  chosenCandidate,
+  sessionCandidates,
+  sessionChoices,
+  SESSION_CHOICE_LIMIT,
+} from './sessions';
 
 const archetype = (id: string, sessionPolicy?: 'own' | 'fresh'): AgentArchetype => ({
   id,
@@ -50,10 +56,15 @@ const definitionWith = (groups: Partial<Record<string, string>>): WorkflowDefini
 
 /** A run whose agent attempts worked in these Sessions, in this order. */
 const runOf = (
-  attempts: readonly (readonly [step: string, archetype: string | undefined, session: string])[],
+  attempts: readonly (readonly [
+    step: string,
+    archetype: string | undefined,
+    session: string,
+    ended?: Pick<AttemptRecord, 'outcome' | 'confirmation'>,
+  ])[],
 ): WorkflowRun => {
   const counts = new Map<string, number>();
-  const records = attempts.map(([stepId, archetypeId, sessionId], index): AttemptRecord => {
+  const records = attempts.map(([stepId, archetypeId, sessionId, ended], index): AttemptRecord => {
     const attempt = (counts.get(stepId) ?? 0) + 1;
     counts.set(stepId, attempt);
 
@@ -72,6 +83,7 @@ const runOf = (
           sessionId,
         },
       },
+      ...ended,
     };
   });
 
@@ -333,6 +345,105 @@ describe('sessionChoices', () => {
     expect(choose(definitionWith({}), run, 'review-be', reviewer)).toMatchObject({
       preferred: reuse('s1'),
       reuse: [{ sessionId: 's1' }],
+    });
+  });
+
+  describe('how the latest attempt in a Session ended', () => {
+    const definition = definitionWith({});
+    const decided = { at: 't', actor: { class: 'human' } } as never;
+
+    it('interrupted: listed, never the default', () => {
+      const interrupted = { outcome: { kind: 'interrupted' } } as const;
+      const afterReview = runOf([
+        ['impl-be', 'implementer', 's1'],
+        ['impl-be', 'implementer', 's2', interrupted],
+        ['review-be', 'reviewer', 's3'],
+      ]);
+      const choices = choose(definition, afterReview, 'impl-be', implementer);
+      expect(choices.preferred).toEqual(reuse('s1'));
+      expect(choices.reuse.map((entry) => entry.sessionId)).toEqual(['s3', 's2', 's1']);
+
+      // The role's only Session: a new one.
+      const only = runOf([
+        ['impl-be', 'implementer', 's2', interrupted],
+        ['review-be', 'reviewer', 's3'],
+      ]);
+      expect(choose(definition, only, 'impl-be', implementer).preferred).toEqual(fresh);
+
+      // Continued since then by a later attempt: the default again.
+      const later = runOf([
+        ['impl-be', 'implementer', 's2', interrupted],
+        ['review-be', 'reviewer', 's3'],
+        ['impl-be', 'implementer', 's2'],
+      ]);
+      expect(choose(definition, later, 'impl-be', implementer).preferred).toEqual(reuse('s2'));
+    });
+
+    it.each([
+      [
+        'rejected by the owner',
+        {
+          outcome: { kind: 'transition', transition: 'done', artifacts: [] },
+          confirmation: { state: 'rejected', ...(decided as object), feedback: 'Again.' },
+        },
+      ],
+      ['returned by the owner', { outcome: { kind: 'returned', to: 'impl-be' } }],
+      ['taken over', { outcome: { kind: 'taken-over' } }],
+    ])('%s: the default for the rework', (_name, ended) => {
+      const run = runOf([
+        ['impl-be', 'implementer', 's1'],
+        ['impl-be', 'implementer', 's2', ended as never],
+      ]);
+
+      expect(choose(definition, run, 'impl-be', implementer).preferred).toEqual(reuse('s2'));
+    });
+  });
+
+  describe('chosen again without the Sessions that are gone', () => {
+    const definition = definitionWith({});
+    const candidatesOf = (run: WorkflowRun, stepId: string, role: AgentArchetype) =>
+      sessionCandidates({
+        run,
+        definition,
+        step: definition.steps.find((entry) => entry.id === stepId) as WorkStep,
+        archetype: role,
+      });
+
+    it("the default is the role's next one, then a new Session; the gone ones stay listed", () => {
+      const candidates = candidatesOf(
+        runOf([
+          ['impl-be', 'implementer', 's1'],
+          ['impl-be', 'implementer', 's2'],
+          ['review-be', 'reviewer', 's3'],
+        ]),
+        'impl-be',
+        implementer,
+      );
+      const ids = ['s3', 's2', 's1'];
+
+      for (const [gone, preferred] of [
+        [[], reuse('s2')],
+        [['s2'], reuse('s1')],
+        [['s1', 's2'], fresh],
+      ] as const) {
+        const choices = chooseSessions(candidates, new Set(gone));
+        expect(choices.preferred).toEqual(preferred);
+        expect(choices.reuse.map((entry) => entry.sessionId)).toEqual(ids);
+      }
+    });
+
+    it('a refused one is the default only while it exists', () => {
+      const candidates = candidatesOf(
+        runOf([
+          ['review-be', 'reviewer', 's2'],
+          ['impl-fe', 'implementer-ui', 's2'],
+        ]),
+        'review-fe',
+        reviewer,
+      );
+
+      expect(chooseSessions(candidates).preferred).toEqual(reuse('s2'));
+      expect(chooseSessions(candidates, new Set(['s2']))).toEqual({ preferred: fresh, reuse: [] });
     });
   });
 

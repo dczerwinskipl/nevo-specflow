@@ -71,21 +71,30 @@ choice, and the default is the newest one of the same role, not only of the same
    `preferred`, the default, is the newest allowed Session of the **same role**: one in which an
    attempt of the step's archetype, or of a step in its `sessionGroup`, worked, whichever step that
    was. The role comes from the definitions and the recorded attempts, never from a step's name.
-   Automatic continuation uses the same default. Four cases stay distinct:
+   Whether a Session can be continued counts too. Automatic continuation uses the same default. The
+   cases stay distinct:
    - the role has no Session in the run yet: a normal first start, preferred new;
-   - the default cannot be continued **now** (busy, archived, gone, its provider not ready): it stays
-     the default and says why; no other Session takes its place;
-   - the role has Sessions but the definitions refuse all of them: the newest is listed with the
-     reason and is never replaced by a new one on its own;
+   - a Session of the role that can **never** be continued (archived, or gone: deleted, or recorded by
+     an attempt that ended, for example taken over, before its Session was created) is no default: the
+     next older one of the role is; it stays listed with its reason. With none left, preferred new;
+   - a Session whose latest attempt in the run ended `interrupted` is no default either, only listed.
+     After a rejected, returned or taken-over attempt its Session stays the default for the rework;
+   - the default cannot be continued **now** (a Turn runs in it or may still run, its provider is not
+     ready): it stays the default and says why; no other Session takes its place;
+   - the definitions refuse every Session of the role that still exists: the newest is listed with
+     the reason and is never replaced by a new one on its own;
    - the owner deliberately chooses a new Session, or another listed one: valid.
 
    A `fresh` archetype and a continuation of an interrupted attempt always start new, with no list.
    The list holds at most 20 Sessions (`SESSION_CHOICE_LIMIT`), because the Runtime judges each one on
    every read: the newest ones, with the preferred one always among them; `omitted` counts the older
-   ones left out.
+   ones left out. The bound limits only the list: a start may name any allowed Session of the run.
 
-4. **One resolution.** The Engine resolves the choices (`sessionChoices`) and judges the definitions
-   (`session-policy`, `provider-not-allowed`); the Runtime adds what only it knows (`session-missing`,
+4. **One resolution.** The Engine judges every Session of the run by the definitions
+   (`session-policy`, `provider-not-allowed`), marks the ones that may be the default, in order, and
+   owns the choice (`chooseSessions`). The Runtime makes the same choice again without the Sessions it
+   knows can never be continued (`neverContinuable`, the one place that separates them from the ones
+   that only cannot be continued now). The Runtime adds what only it knows (`session-missing`,
    `session-archived`, `session-busy`, `provider-not-ready`) and the agent the Session really runs (its model, effort and
    work mode). The projection, the explicit check and the start use this same resolution. Clients get
    `SessionOptions {preferred, canStartFresh, canReuseCurrent, reuse: SessionReuseOption[], omitted?}` on the
@@ -99,8 +108,8 @@ launch, workMode?, context?}`; `source` is `current` (the run's latest agent att
 5. **The start names its Session.** A new attempt's request carries `session: {kind: 'fresh'} |
 {kind: 'reuse', sessionId}` (required; refused with Continue, which always works in its own
    Session, and resuming an attempt never chooses again). The Runtime judges the chosen Session again
-   at the start (existence, busy, provider readiness) and refuses one that cannot be continued with
-   `WORKFLOW_AGENT_UNAVAILABLE` reason `session-unavailable` and the current options; the Engine
+   at the start (existence, archived, busy, provider readiness), only that one, and refuses one that cannot be
+   continued with `WORKFLOW_AGENT_UNAVAILABLE` reason `session-unavailable` and the current options; the Engine
    refuses a selection that is not a candidate, that its policy refuses, or whose actor names another
    Session, with `WORKFLOW_EXECUTOR_NOT_ALLOWED`, inside the start's serialized section. A new attempt
    that continues a Session is judged and started one at a time with the other starts and owner
@@ -111,7 +120,9 @@ launch, workMode?, context?}`; `source` is `current` (the run's latest agent att
    instead of a continued one, it is `WORKFLOW_STATE_CONFLICT`; a new request id naming a stale
    attempt or position is refused as before.
 7. **Automatic continuation.** An `auto` transition continues in the preferred Session when it can be
-   continued; a preferred Session the policy refuses gives attention `session-unavailable` (after an
+   continued. The Engine's own decision knows only the definitions and the run's history; whoever
+   carries it out takes the default of decision 4, so an archived or deleted Session never stops it.
+   A preferred Session that cannot be continued now waits for the owner; a preferred Session the policy refuses gives attention `session-unavailable` (after an
    agent's attempt) or an owner action (after a person's), never a new Session in its place.
 8. **UI.** Until the start dialog lists every choice (its design is not accepted yet), the UI offers
    the `current` and the `preferred` Session of the list. The Session's notice and the next step's preview show at most two starts, only ones that
@@ -121,10 +132,10 @@ launch, workMode?, context?}`; `source` is `current` (the run's latest agent att
    Session takes the preference's place) and another Session that can be continued is offered beside
    it; with none, the notice shows "Run in a new session" alone. With no new Session possible, the
    notice continues the Session that can be continued. The clicked action preselects its choice in the existing
-   start dialog, which lists every choice in a `SegmentedControl`; the Now block's Run with agent
+   start dialog, which shows the same choices in a `SegmentedControl`; the Now block's Run with agent
    opens it with the preferred choice. A preferred Session that cannot be continued for now (busy,
    its provider not ready) is a disabled segment with its reason, one that never can (policy,
-   provider not allowed, gone) is not listed, and "New session" is selected instead: the owner's explicit start, never
+   provider not allowed, archived, gone) is not listed, and "New session" is selected instead: the owner's explicit start, never
    a dead end and never an automatic substitute. A Session the owner chose explicitly (in the notice
    or the dialog) is never replaced: when it is no longer offered or can no longer be continued, it
    stays selected, disabled with its reason, and the owner changes the choice deliberately. The info line is the role's name, with "or

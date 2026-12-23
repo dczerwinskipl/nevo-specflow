@@ -77,6 +77,16 @@ export function isHistoryPathOf(directory: string, path: string): boolean {
   return isAgentNotePathOf(directory, path) || runRecordOfEntry(directory, path) !== undefined;
 }
 
+const HISTORY_ENTRY = /(?:^|\/)\.execution\/history\/(?:specification|tasks\/[^/]+)\/[^/]+\.yaml$/u;
+
+/**
+ * {@link isHistoryPathOf} of some Specification, for a reader that does not know its directory: the
+ * bounds of the uncommitted changes, which do not count these paths either.
+ */
+export function isHistoryPath(path: string): boolean {
+  return isAgentNotePath(path) || HISTORY_ENTRY.test(path);
+}
+
 /**
  * The state file of a workflow subject's run, relative to the Specification directory: the
  * Specification run (`.execution/specification.yaml`) or a Task run (`.execution/tasks/<taskId>.yaml`).

@@ -3,7 +3,7 @@ import { lstat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
 import type { SpecFlowEngine } from '../../application';
-import { executeGit } from '../../git/process';
+import { executeGit, PATH_LIST_MAX_OUTPUT_BYTES } from '../../git/process';
 import {
   MAX_MANAGED_WORKSPACE_SPECIFICATIONS,
   inspectRegisteredWorkspace,
@@ -180,14 +180,11 @@ const UNCLEAN_PATHS_NAMED = REPOSITORY_PATHS_NAMED;
  * paths). Read-only: optional locks are off, so the status does not refresh the index.
  */
 export async function listUncleanPaths(root: string): Promise<readonly UncleanPath[]> {
-  const state = await executeGit(root, [
-    '-c',
-    'core.optionalLocks=false',
-    'status',
-    '--porcelain=v1',
-    '-z',
-    '--untracked-files=all',
-  ]);
+  const state = await executeGit(
+    root,
+    ['-c', 'core.optionalLocks=false', 'status', '--porcelain=v1', '-z', '--untracked-files=all'],
+    { maxOutputBytes: PATH_LIST_MAX_OUTPUT_BYTES },
+  );
   if (state.exitCode !== 0) {
     throw invalid('Git status is unavailable.');
   }

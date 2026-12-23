@@ -23,7 +23,7 @@ import { executionClaimAdmission, type WorkflowWriteAdmission } from '../write-a
 import type { AttributionFacts } from './boundary/attribution';
 import { engineAgentContextSource } from './context/engine-source';
 import type { AgentContextSource } from './context/gather';
-import { dirtySetOf, type DirtySetFacts } from './boundary/dirty-set';
+import { dirtySetOf, recordedDirtySet, type DirtySetFacts } from './boundary/dirty-set';
 import { engineAttributionFacts, engineWhitespaceOnlyPaths } from './boundary/engine-facts';
 import { readAttemptCommitHolds } from './finalize/attempt-commit/holds';
 import { attemptCommitRunner } from './finalize/attempt-commit/run';
@@ -178,9 +178,11 @@ async function engineDirtySet(
 
   const unclean = await listUncleanPaths(workspace.root);
 
-  return dirtySetOf(
-    workspace.root,
-    unclean.map((entry) => entry.path),
+  return recordedDirtySet(
+    await dirtySetOf(
+      workspace.root,
+      unclean.map((entry) => entry.path),
+    ),
   );
 }
 

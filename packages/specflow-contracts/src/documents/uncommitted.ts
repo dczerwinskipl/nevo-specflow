@@ -5,8 +5,12 @@ import { CommitPolicyModeSchema } from './tree';
 import { IdSchema, closedUnion } from './vocabulary';
 import { OperationIdSchema } from '../operations/progress';
 
-/** Most entries the ledger of one Specification holds (the Engine refuses a 201st path). */
-export const UNCOMMITTED_ENTRIES_MAX = 200;
+/**
+ * Most uncommitted files an answer or a commit names: a guard, not the limit of the uncommitted
+ * documents (the Engine refuses a 201st). The history files of the runs and the agent notes are not
+ * limited, so with automatic commits off there may be thousands.
+ */
+export const UNCOMMITTED_ENTRIES_MAX = 100_000;
 
 /** Why a path is uncommitted: the policy is off, or its failed batch was abandoned. */
 export const UNCOMMITTED_REASONS = ['auto-commit-off', 'abandoned'] as const;
@@ -58,7 +62,7 @@ export const UncommittedViewSchema = Type.Object(
 );
 export type UncommittedView = Static<typeof UncommittedViewSchema>;
 
-/** Most paths a manual commit may name (the ledger holds at most this many). */
+/** Most paths a manual commit may name. */
 export const MANUAL_COMMIT_PATHS_MAX = UNCOMMITTED_ENTRIES_MAX;
 
 /**

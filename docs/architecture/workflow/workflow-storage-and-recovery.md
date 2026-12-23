@@ -140,7 +140,8 @@ node tools/migrations/split-run-history.mjs --write <project>
 - It refuses the whole checkout while affected `.execution/` files are uncommitted, a workflow change
   journal of an affected Specification is pending, or a Runtime holds the project. A journal of the
   previous version is finished with the previous version of SpecFlow.
-- An attempt in progress stays in the state file. The script commits nothing. A converted project is
+- An attempt in progress stays in the state file. An agent attempt that is open can be finished after the
+  conversion. The script commits nothing. A converted project is
   left as it is.
 
 ### Commits of the execution state

@@ -15,8 +15,8 @@ import type { CheckoutGitSource } from './source';
 
 const SpecParamsSchema = Type.Object({ specId: SpecIdSchema }, { additionalProperties: false });
 
-/** The bound of a commit request: up to a thousand paths and a message. */
-export const CHECKOUT_COMMIT_BODY_LIMIT_BYTES = 1024 * 1024;
+/** The bound of a commit request: a message and the chosen paths, as many as a manual commit's. */
+export const CHECKOUT_COMMIT_BODY_LIMIT_BYTES = 4 * 1024 * 1024;
 
 export interface CheckoutGitRoutesOptions {
   readonly source?: CheckoutGitSource;

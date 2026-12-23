@@ -22,12 +22,26 @@ import {
   takeOverAgentAttempt,
   type CheckoutGitState,
 } from '../../src/testing';
-import { readLedgerRecord, withLedgerLock, writeLedgerRecord } from '../../src/specs/durable';
+import { sha256Hex } from '../../src/hash';
+import {
+  applyLedgerUpsert,
+  readLedgerRecord,
+  withLedgerLock,
+  writeLedgerRecord,
+} from '../../src/specs/durable';
 import { ManualCommitInterrupted } from '../../src/specs/manual-commit';
 import {
   recordOwnerCommitIntent,
   recoverOwnerCommits,
 } from '../../src/workflow/agent/owner/owner-commit';
+import { serializeRunRecord } from '../../src/workflow/state/codec';
+import { withLongHistory } from '../../src/workflow/state/long-history.test-support';
+import {
+  readSpecificationRun,
+  stateTextOf,
+  writeRunFiles,
+} from '../../src/workflow/state/run-files.test-support';
+import { runEntryFileName } from '../../src/workflow/state/run-history';
 import {
   agentAttempt,
   autoCommitDocuments,
@@ -37,6 +51,7 @@ import {
   newSpecification,
   owner,
   ownerSave,
+  ownerStep,
   put,
   root,
   saveDocument,
@@ -249,6 +264,73 @@ it('reads the Git state and commits every saved file together once an entry forg
   await commit(spec, [notes, overview], state);
   expect(filesOf('HEAD')).toEqual([notes, overview].sort());
   expect(dirty()).toEqual([]);
+}, 600_000);
+
+it('records hundreds of uncommitted history entries, runs the next steps and commits them together', async () => {
+  await autoCommitDocuments(false);
+  const spec = await newSpecification('Long uncommitted history');
+  await toBreakdownReview(spec);
+  await ownerStep(spec, { result: 'fail', feedback: 'Once more.' });
+  const directory = join(root, spec.directory);
+  const run = await readSpecificationRun(directory);
+  const lengthened = { ...run, run: withLongHistory(run.run, 700, 'Once more.') };
+  await writeRunFiles(directory, lengthened);
+  const uncommitted = () =>
+    readLedgerRecord(engine.context, engine.workspace.workspaceId, {
+      kind: 'specification',
+      id: spec.specId,
+    });
+  // Each entry is one more operation on the state file, as the steps themselves record it.
+  const state = `${spec.directory}/.execution/specification.yaml`;
+  const stateSha256 = sha256Hex(stateTextOf(lengthened));
+  await withLedgerLock(engine.context, async () => {
+    const subject = {
+      projectId: engine.context.project.projectId,
+      workspaceId: engine.workspace.workspaceId,
+      workspaceRoot: root,
+      owner: { kind: 'specification', id: spec.specId },
+    } as const;
+    let record = await uncommitted();
+    // The entries of the steps above are committed already.
+    const committed = serializeRunRecord(run).entries.length;
+    for (const { sequence, text } of serializeRunRecord(lengthened).entries.slice(committed)) {
+      record = applyLedgerUpsert(record, subject, {
+        operationId: randomUUID(),
+        reason: 'auto-commit-off',
+        recordedAt: '2026-12-23T10:00:00.000Z',
+        branch: 'feature/work',
+        head: null,
+        paths: [
+          { path: state, postSha256: stateSha256 },
+          {
+            path: `${spec.directory}/.execution/history/specification/${runEntryFileName(sequence)}`,
+            postSha256: sha256Hex(text),
+          },
+        ],
+      });
+    }
+
+    await writeLedgerRecord(engine.context, record!);
+  });
+
+  await ownerStep(spec, { tasks: [{ id: 'web', title: 'Web', type: 'implementation' }] });
+  await ownerStep(spec, { result: 'pass' });
+  const entries = (await uncommitted())!.entries.map((entry) => entry.path);
+  expect(entries.length).toBeGreaterThan(600);
+
+  // Nothing is cut: the agent's admission and the owner see every file, all of them SpecFlow's.
+  const git = await stateOf(spec);
+  expect(git).toMatchObject({ incomplete: false });
+  expect(git.files.map((file) => file.path).sort()).toEqual(dirty());
+  expect(new Set(git.files.map((file) => file.kind))).toEqual(new Set(['saved']));
+  await commit(
+    spec,
+    git.files.map((file) => file.path),
+    git,
+  );
+  expect(filesOf('HEAD')).toEqual([...entries].sort());
+  expect(dirty()).toEqual([]);
+  expect(await uncommitted()).toBeUndefined();
 }, 600_000);
 
 it('commits an open attempt’s settled work, and refuses an attempt file whose save still waits in the queue', async () => {

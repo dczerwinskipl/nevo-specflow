@@ -329,7 +329,9 @@ RESULT                        Copy    the original output, verbatim, no gutter
   usable mode.
 - **Checkout lock.** While another agent holds the checkout, a short inline message says the
   conversation can continue read-only (or that writes are unavailable when the provider has no
-  read-only fallback). The picker shows **Read only** with a lock while that fallback is effective;
+  read-only fallback). In such a Turn SpecFlow tells the agent that it cannot write, and the
+  conversation shows what the agent was told as SpecFlow's notice, apart from the owner's message;
+  the next writing Turn shows that writing is available again. The picker shows **Read only** with a lock while that fallback is effective;
   the user's selected mode remains saved and reappears when the lock clears. The permission scope
   of an unrestricted provider mode appears in the picker option, not as a permanent Composer banner.
 - **Unusable modes are omitted**, not shown disabled (not ready, not authorized, outside the
@@ -757,6 +759,9 @@ notice of its own for that reason, the [outcome event](#turn-outcome)'s cause wo
   Turn was started for was moved, removed or is no longer bound to the Specification): the agent
   did not start and nothing was written; the cause says so and to try again (after checking the
   workspace).
+- An error with a recorded reason why the agent's process ended (`error.stop.detail`, any code): that
+  sentence is the cause, for example "The Codex process ended before it reported a result.", followed
+  by SpecFlow's other notices of the Turn. The codes below apply when no reason was recorded.
 - `PROCESS_STOPPED` (settled on native-stop evidence after a Runtime restart): "The agent's process
   stopped unexpectedly." What it may have left is the event's consequence line.
 - `RUNTIME_STOPPED` (the Runtime's shutdown or restart stopped the Turn): "Stopped when SpecFlow

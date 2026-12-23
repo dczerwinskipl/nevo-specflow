@@ -78,6 +78,7 @@ Disabled Session capability gives 503 SESSION_DISABLED for these routes.
 - **Answer:** text up to 16 KiB; only declared, unique option IDs. Text requires `allowText`. `maxSelections` is 1–20, default 1. Reject an empty answer unless an explicit empty option was offered.
 - **Permission:** denial resolves the interaction without automatically failing the Turn.
 - **Start override:** mode, native `providerModeId`, model and effort may override Session defaults for **this Turn only**. Provider identity is fixed; unspecified values inherit defaults.
+- **Read-only fallback:** while another writer holds the checkout, a conversation Turn of a writing Session runs read-only when the provider offers it (never a workflow agent's Turn). The provider then receives a note from SpecFlow ahead of the message: the Turn is read-only, why, which tools are missing, and to answer or describe the change instead. The first writing Turn that resumes a conversation holding that note says writing is available again. The stored message stays the owner's own words; the note is shown in the Turn as SpecFlow's notice.
 - **Admission:** validate the effective combination and write authorization before starting. Reject unsupported choices as `MODEL_UNSUPPORTED` / `CAPABILITY_UNSUPPORTED`; never reconfigure a running Turn.
 - **Projection:** `capabilities.start` and default-mode readiness describe defaults, not every override. The composer needs Session-scoped admission capability; a project catalogue alone is insufficient.
 

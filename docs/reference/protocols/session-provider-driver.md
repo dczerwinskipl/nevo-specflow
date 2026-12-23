@@ -58,8 +58,8 @@ They do not extend this implemented contract.
   admitted answers expire on native expiry or restart. An admitted answer is never resent
   automatically after an uncertain write.
 - `ProviderOperation.done` resolves when the operation ends. `settlement` (required for a managed
-  writer) resolves positive process evidence `{process: stopped|unknown, source, result?}` from the
-  shared process owner; see [provider process ownership](../../architecture/ai/provider-process-ownership.md).
+  writer) resolves positive process evidence `{process: stopped|unknown, source, result?, stop?}` from
+  the shared process owner (`stop`: [who ended the process](#who-ended-the-process)); see [provider process ownership](../../architecture/ai/provider-process-ownership.md).
 - Optional declarations: `nativeContextMode` (`reserved`, or `provider-assigned` when the native
   protocol allocates the context during thread start; its identity is durably correlated before any
   user input), `supportsManagedWrites`, `contextScope()`, `telemetryGroups` and a read-only
@@ -102,8 +102,8 @@ facts by owner epoch, active invocation and terminal state before canonical muta
 | usage               | sampleId, basis delta/turn-total/session-cumulative, the provider's native nonnegative counters, optional `baseline`; no inferred price. Counter meaning is declared in `providers/usage.ts`, never normalized in the UI |
 | measurement         | sampleId, metric cost/context/limits and strict neutral value; money has explicit currency/scope/basis; limits may declare windowUpdate                                                                                  |
 | progress            | positive semantic activity (`waiting`/`responding`) with a bounded label, distinct from a decorative thinking flag                                                                                                       |
-| outcome             | completed/failed/cancelled/interrupted, structured `{code, message}` error if relevant                                                                                                                                   |
-| lost                | operation liveness/correlation cannot be established; Runtime enters unknown if settlement is unproven                                                                                                                   |
+| outcome             | completed/failed/cancelled/interrupted, structured `{code, message, stop?}` error if relevant                                                                                                                            |
+| lost                | operation liveness/correlation cannot be established; Runtime enters unknown if settlement is unproven; optional `stop`                                                                                                  |
 | context-compacted   | the provider compacted (summarised) the native conversation (Claude `system/compact_boundary`, Codex completed `contextCompaction` item); Runtime forgets the Session's brief delivery registry                          |
 
 Process settlement is not a fact: it arrives through `ProviderOperation.settlement`.
@@ -134,6 +134,8 @@ TRANSPORT_FAILED, PROCESS_FAILED, PROVIDER_FAILED, TIMEOUT, INTERRUPTED, OPERATI
 A Turn the Runtime itself stopped (the shutdown abort, the restart settle) is `interrupted` with
 RUNTIME_STOPPED; native-stop recovery settles `interrupted` with PROCESS_STOPPED. A provider's own
 interrupted status carries neither code.
+A process SpecFlow stopped itself because it refused the provider's output, with its tree proven
+ended, settles `interrupted` with INTERRUPTED (source `host-stopped`; Claude, Codex and Antigravity).
 Cancellation normally uses its outcome without an error. Native diagnostics remain private.
 A failure the provider classified as a limit adds the provider-neutral reason `provider-limit` and
 `limit {kind: usage | rate | budget | unspecified, resetsAt?}` (code stays PROVIDER_FAILED); the
@@ -155,6 +157,25 @@ after admission store the error with truthful Turn terminal/unknown state.
 Native structured codes/status are preferred; arbitrary stderr prose is diagnostic evidence.
 An unavailable/auth failure proven before dispatch may fail the admitted Turn without replay.
 If work might have started, never retry start automatically because a native ID was not recorded.
+
+### Who ended the process
+
+When a dispatched operation ends without the provider's own result, the driver records what it knows
+in `stop` (on the settlement, the `lost` fact and the outcome's error), and the Turn keeps it as
+`error.stop`:
+
+- `by`: `specflow` (it refused the output, a deadline of its own, a shutdown or its own failure),
+  `provider` (the process closed its output or exited by itself before a result), `owner` (a stop
+  request) or `unknown`. A failed connection and a tree that is not proven ended are `unknown`.
+- `detail`: one sentence for the owner that names identifiers only (method, item type, frame, tool),
+  never native text. Absent when nothing is known.
+- `lastMethod`, `cliVersion`, `exit {code, signal}`: the last native message by name, the launched
+  version and how the process exited, each only when known. After SpecFlow's own stop, `exit`
+  describes that stop.
+
+`stop` is information, never settlement evidence. It is kept when the Turn becomes unknown, over a
+Runtime restart and in the later PROCESS_STOPPED outcome; a Turn whose Runtime crashed has
+`by: unknown`.
 
 Each invocation has exactly one resource owner; cleanup covers partial startup, abort, MCP request,
 temporary files, child/process tree, listeners and stdout/stderr pipes. Process termination proves

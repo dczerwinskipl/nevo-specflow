@@ -31,8 +31,8 @@ describe('resolveExecutionTarget & primaryExecutionLabel', () => {
     expect(target?.primary).toBe('run-with-agent');
     expect(target?.sessionKind).toBe('new-session');
     expect(target?.canExecuteManually).toBe(true);
-    expect(primaryExecutionLabel(t, target!.primary)).toBe('Run with agent');
-    expect(primaryExecutionLabel(plT, target!.primary)).toBe('Uruchom z agentem');
+    expect(primaryExecutionLabel(t, target!.primary)).toBe('Run with agent…');
+    expect(primaryExecutionLabel(plT, target!.primary)).toBe('Uruchom agenta…');
   });
 
   it('recommends Continue with agent for the current session and exposes fresh & manual alternatives', () => {
@@ -43,8 +43,17 @@ describe('resolveExecutionTarget & primaryExecutionLabel', () => {
     expect(target?.sessionKind).toBe('current-session');
     expect(target?.canStartFreshAlternative).toBe(true);
     expect(target?.canExecuteManually).toBe(true);
-    expect(primaryExecutionLabel(t, target!.primary)).toBe('Continue with agent');
-    expect(primaryExecutionLabel(plT, target!.primary)).toBe('Kontynuuj z agentem');
+    expect(primaryExecutionLabel(t, target!.primary)).toBe('Continue with agent…');
+    expect(primaryExecutionLabel(plT, target!.primary)).toBe('Kontynuuj z agentem…');
+  });
+
+  it('continues a preferred session although a new one would still need a model', () => {
+    const target = resolveExecutionTarget(
+      readyProjection({ ...agentOptions.reuse, modelRequired: true }),
+    );
+    expect(target?.agentNeedsConfiguration).toBe(true);
+    expect(target?.primary).toBe('continue-with-agent');
+    expect(target?.launch).toEqual(target?.reuseOption?.launch);
   });
 
   it('identifies an earlier eligible session when outside that session', () => {
@@ -81,14 +90,14 @@ describe('resolveExecutionTarget & primaryExecutionLabel', () => {
     expect(target?.sessionKind).toBeUndefined();
   });
 
-  it('recommends Configure agent when provider or model is not chosen yet, keeping manual as alternative', () => {
+  it('keeps Run with agent when provider or model is not chosen yet, with manual as alternative', () => {
     const unconfiguredAgentOnly = resolveExecutionTarget(
       readyProjection({ kind: 'unavailable', reason: 'provider-not-chosen' }, false),
     );
     expect(unconfiguredAgentOnly?.mode).toBe('agent');
     expect(unconfiguredAgentOnly?.primary).toBe('configure-agent');
-    expect(primaryExecutionLabel(t, unconfiguredAgentOnly!.primary)).toBe('Configure agent');
-    expect(primaryExecutionLabel(plT, unconfiguredAgentOnly!.primary)).toBe('Konfiguruj agenta');
+    expect(primaryExecutionLabel(t, unconfiguredAgentOnly!.primary)).toBe('Run with agent…');
+    expect(primaryExecutionLabel(plT, unconfiguredAgentOnly!.primary)).toBe('Uruchom agenta…');
     expect(unconfiguredAgentOnly?.manualAvailable).toBe(false);
     expect(unconfiguredAgentOnly?.agentNeedsConfiguration).toBe(true);
     expect(unconfiguredAgentOnly?.canExecutePrimary).toBe(true);

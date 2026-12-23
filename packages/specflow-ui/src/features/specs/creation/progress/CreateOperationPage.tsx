@@ -405,7 +405,7 @@ export function CreateOperationPage({
           <div className="flex flex-col gap-3 @lg:flex-row">
             {created && agentNotStarted && (
               <Button leadingIcon="circle-play" onClick={() => setRunWithAgent(true)}>
-                {`${t('workflowExecution.now.runWithAgent')}…`}
+                {t('workflowExecution.execution.runWithAgent')}
               </Button>
             )}
             {stayedSession !== undefined && onOpenSession && (

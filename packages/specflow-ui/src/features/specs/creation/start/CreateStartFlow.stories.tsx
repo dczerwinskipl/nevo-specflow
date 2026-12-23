@@ -165,7 +165,7 @@ export const AgentForm: Story = {
     await expect(section.queryByText('Zbieranie wymagań')).toBeNull();
     await expect(await section.findByText('Nowa sesja')).toBeVisible();
     await expect(section.queryByText(/Wstępnie wybrane/)).toBeNull();
-    await expect(canvas.getByRole('button', { name: 'Utwórz i uruchom z agentem' })).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'Utwórz i uruchom agenta' })).toBeVisible();
     await userEvent.type(canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' }), 'Limity');
     await expect(canvas.queryByText('Otworzy sesję agenta, gdy ten wystartuje.')).toBeNull();
   },
@@ -285,7 +285,7 @@ export const AgentFormAtTheAgentLimit: Story = {
     await expect(
       await canvas.findByText(/Pracuje już tylu agentów, ilu projekt pozwala naraz/),
     ).toBeVisible();
-    await userEvent.click(canvas.getByRole('button', { name: 'Utwórz i uruchom z agentem' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Utwórz i uruchom agenta' }));
     await expect(args.onProjectStarted).not.toHaveBeenCalled();
   },
 };
@@ -301,7 +301,7 @@ export const AgentFormAdmissionCheckFailed: Story = {
     await expect(await section.findByText(/Nie udało się sprawdzić limitu agentów/)).toBeVisible();
     await canvas.findByRole('radio', { name: 'Nowe środowisko pracy' });
     await userEvent.type(canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' }), 'Limity');
-    await userEvent.click(canvas.getByRole('button', { name: 'Utwórz i uruchom z agentem' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Utwórz i uruchom agenta' }));
     await waitFor(() => expect(args.onProjectStarted).toHaveBeenCalled());
   },
 };
@@ -314,7 +314,7 @@ export const AgentFormSendsTheIntent: Story = {
     await canvas.findByText('Nowa sesja');
     await canvas.findByRole('radio', { name: 'Nowe środowisko pracy' });
     await userEvent.type(canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' }), 'Limity');
-    await userEvent.click(canvas.getByRole('button', { name: 'Utwórz i uruchom z agentem' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Utwórz i uruchom agenta' }));
     await waitFor(() => expect(args.onProjectStarted).toHaveBeenCalled());
     const operationId = (args.onProjectStarted as ReturnType<typeof fn>).mock
       .calls[0]![0] as string;

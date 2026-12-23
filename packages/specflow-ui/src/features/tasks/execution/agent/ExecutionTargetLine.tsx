@@ -127,7 +127,7 @@ export function ExecutionTargetLine({
   const agentLabel = target.launch
     ? compactAgentLabel(target.launch, titles, target.reuseOption?.sessionId)
     : target.agentNeedsConfiguration
-      ? t('workflowExecution.execution.target.agentConfigurationRequired')
+      ? t('workflowExecution.execution.target.agentToChoose')
       : '';
   const workMode = showWorkMode ? target.workModeTitle : undefined;
 

@@ -95,17 +95,17 @@ export const ProviderLimits: Story = {
   args: { readProviderLimits: () => Promise.resolve(providerLimitsScenario('nearAndAtLimit')) },
 };
 
-/** The workflow continues the Session that did the step before: read-only, no picker. */
+/** The workflow continues the Session that did the step before: no agent to pick. */
 export const ContinuesSession: Story = {
   args: { scenario: 'agent-reuse' },
   play: async ({ canvasElement }) => {
     const dialog = await openDialog(canvasElement);
     await expect(within(dialog).getByText('Session')).toBeVisible();
-    // The Session it continues: its agent, model and effort, and its title.
-    await expect(within(dialog).getByText('Implement token exchange')).toBeVisible();
-    await expect(within(dialog).getByText(/Sonnet 5\.6 · high/)).toBeVisible();
-    // The choice of a new Session or this one; the preferred one is selected, no agent picker.
-    await expect(within(dialog).getByRole('radio', { name: 'Earlier session' })).toBeChecked();
+    // The Session it continues, by its last work, its model and effort; selected, no agent picker.
+    await expect(
+      within(dialog).getByRole('radio', { name: 'Implementation · attempt 2' }),
+    ).toBeChecked();
+    await expect(await within(dialog).findByText('Sonnet 5.6', {}, wait)).toBeVisible();
     await expect(within(dialog).queryByRole('radio', { name: /Claude/ })).toBeNull();
     await expectFooter(dialog, true);
   },
@@ -123,37 +123,34 @@ export const ReviewStep: Story = {
   },
 };
 
-/** Three choices: a new Session, the run's latest one and the group's earlier one (preferred). */
+/** A new Session, or one of the run's two: the role's own earlier one is preferred. */
 export const ThreeSessionChoices: Story = {
   args: { scenario: 'agent-three-options' },
   play: async ({ canvasElement }) => {
     const dialog = await openDialog(canvasElement);
-    const choice = within(dialog).getByRole('radiogroup', { name: 'Session' });
+    const list = within(dialog).getByRole('radiogroup', { name: 'Existing session' });
+    await expect(within(list).getAllByRole('radio')).toHaveLength(2);
     await expect(
-      within(choice)
-        .getAllByRole('radio')
-        .map((segment) => segment.textContent),
-    ).toEqual(['New session', 'Latest session', 'Earlier session']);
-    await expect(within(choice).getByRole('radio', { name: 'Earlier session' })).toBeChecked();
-    await userEvent.click(within(choice).getByRole('radio', { name: 'New session' }));
+      within(list).getByRole('radio', { name: 'Implementation · attempt 1' }),
+    ).toBeChecked();
+    await userEvent.click(within(dialog).getByRole('radio', { name: 'New session' }));
     await expect(await within(dialog).findByRole('radio', { name: /Claude/ }, wait)).toBeChecked();
     await expectFooter(dialog, true);
   },
 };
 
-/**
- * The group's Session is busy: a new Session is selected (the owner's start, never one of its own),
- * the busy one stays in view, disabled, with why.
- */
+/** The role's Session is busy: it stays selected, with why, and the start waits for it. */
 export const PreferredSessionBusy: Story = {
   args: { scenario: 'agent-reuse-busy' },
   play: async ({ canvasElement }) => {
     const dialog = await openDialog(canvasElement);
-    const choice = await within(dialog).findByRole('radiogroup', { name: 'Session' });
-    await expect(within(choice).getByRole('radio', { name: 'New session' })).toBeChecked();
-    await expect(within(choice).getByRole('radio', { name: 'Earlier session' })).toBeDisabled();
-    await expect(within(dialog).getByText(/A turn is running in this session now/)).toBeVisible();
-    await waitFor(() => expectFooter(dialog, true), wait);
+    await expect(
+      within(dialog).getByRole('radio', { name: 'Implementation · attempt 2' }),
+    ).toBeChecked();
+    await expect(
+      within(dialog).getByText('An agent is working in this session. Wait or choose another.'),
+    ).toBeVisible();
+    await expectFooter(dialog, false);
   },
 };
 

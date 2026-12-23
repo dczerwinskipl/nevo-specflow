@@ -120,9 +120,10 @@ export interface ManagedSessionsApi {
    * 404 `SESSION_NOT_FOUND` for a delete this view sent means it is done.
    */
   delete(sessionId: string): Promise<void>;
+  /** The Session's changes after `after`; `undefined` starts from now. */
   watch(
     sessionId: string,
-    after: number,
+    after: number | undefined,
     signal: AbortSignal,
     onReconnect: () => void,
   ): AsyncIterable<SessionChange | undefined>;
@@ -262,7 +263,7 @@ export function createManagedSessionsApi(http: HttpRequestClient): ManagedSessio
     async *watch(id, after, signal, onReconnect) {
       const stream = http.sse(path(id) + '/events', {
         signal,
-        lastEventId: String(after),
+        ...(after !== undefined ? { lastEventId: String(after) } : {}),
         onReconnecting: onReconnect,
       });
       try {

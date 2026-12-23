@@ -1,0 +1,208 @@
+import { useState } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { SessionChange } from '@nevo/specflow-contracts/sessions';
+import type {
+  AgentOption,
+  SessionOptions,
+  SessionReuseOption,
+} from '@nevo/specflow-contracts/workflow';
+import { TestServicesRouterContext } from '../../../../../test-support/app/TestServicesRouterContext';
+import { createSpecFlowAppServices } from '../../../../services';
+import { providerLimitsScenario } from '../../../sessions/limits/providerLimits.stories-support';
+import { managedProviders } from '../../../sessions/start/catalogue/providerDescriptors.stories-support';
+import { refusal } from '../ProjectWorkflowExecution.stories-support';
+import { workspaceResponse } from '../../pages/ProjectTaskAuthoring.stories-support';
+import { AgentStartDialog } from './AgentStartDialog';
+
+/*
+ * "Review the breakdown" after the Specification went back to add Tasks: the reviewer worked in
+ * other steps too, so its Sessions of the solution reviews can be continued as well.
+ */
+
+const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+
+function session(
+  sessionId: string,
+  [step, stepTitle, attempt]: readonly [string, string, number],
+  minutes: number,
+  agent: 'opus' | 'astra',
+  extra: Partial<SessionReuseOption> = {},
+): SessionReuseOption {
+  return {
+    sessionId,
+    source: 'earlier',
+    origin: { step, stepTitle, attempt, at: minutesAgo(minutes) },
+    available: true,
+    launch:
+      agent === 'opus'
+        ? { archetype: 'reviewer', provider: 'claude', model: 'opus', effort: 'high' }
+        : { archetype: 'reviewer', provider: 'codex', model: 'gpt-6.3-astra', effort: 'xhigh' },
+    ...extra,
+  };
+}
+
+const solution = (attempt: number) => ['solution-review', 'Review the solution', attempt] as const;
+const breakdown = (attempt: number) =>
+  ['breakdown-review', 'Review the breakdown', attempt] as const;
+// Only Codex reports how full its context is today.
+const context = (occupiedTokens: number) => ({
+  context: { occupiedTokens, capacityTokens: 272_000 },
+});
+
+/** Three Sessions, the newest preferred although it worked in another step. */
+export const severalSessions: SessionOptions = {
+  preferred: { kind: 'reuse', sessionId: 's-1' },
+  canStartFresh: true,
+  canReuseCurrent: false,
+  reuse: [
+    session('s-1', solution(3), 25, 'opus'),
+    session('s-2', solution(1), 60 * 5, 'astra', context(168_000)),
+    session('s-3', breakdown(1), 60 * 26, 'astra', context(84_000)),
+  ],
+};
+
+/** As many Sessions as the Runtime lists, and three older ones it left out. */
+export const longList: SessionOptions = {
+  ...severalSessions,
+  omitted: 3,
+  reuse: Array.from({ length: 20 }, (_, index) =>
+    session(
+      `s-${String(index + 1)}`,
+      index % 3 === 2
+        ? breakdown(8 - Math.floor(index / 3))
+        : solution(15 - index + Math.floor((index + 1) / 3)),
+      25 + index * index * 40,
+      index % 4 === 1 ? 'astra' : 'opus',
+      index % 4 === 1 ? context(40_000 + index * 9_000) : {},
+    ),
+  ),
+};
+
+/** The same choice with Sessions (by position) that cannot be continued, and why. */
+export function unavailableSessions(
+  options: SessionOptions,
+  reasons: Readonly<Record<number, SessionReuseOption['reason']>>,
+  detail?: string,
+): SessionOptions {
+  return {
+    ...options,
+    reuse: options.reuse.map((entry, index) =>
+      reasons[index]
+        ? { ...entry, available: false, reason: reasons[index], ...(detail ? { detail } : {}) }
+        : entry,
+    ),
+  };
+}
+
+const optionOf = (session: SessionOptions) =>
+  ({
+    kind: 'available',
+    launch: { archetype: 'reviewer', provider: 'claude', model: 'opus', effort: 'high' },
+    session,
+  }) satisfies AgentOption;
+
+/** A play function dispatches it on `window`: the Turn of the busy Session ends. */
+export const TURN_ENDED = 'nevo-story-turn-ended';
+
+/**
+ * The start dialog of "Review the breakdown" over a Runtime that offers `options`; `later` is what
+ * it offers once the busy Session's Turn ended (`TURN_ENDED`) or once it refused the start.
+ */
+export function SessionChoiceFixture({
+  options,
+  later,
+  refuses = false,
+}: {
+  readonly options: SessionOptions;
+  readonly later?: SessionOptions;
+  readonly refuses?: boolean;
+}) {
+  const [{ client, services }] = useState(() => {
+    const defaults = createSpecFlowAppServices();
+    let offered = options;
+
+    return {
+      client: new QueryClient(),
+      services: createSpecFlowAppServices({
+        specificationApi: {
+          getSpecificationWorkspace: async () => {
+            const workspace = await workspaceResponse('draft-problems');
+
+            return {
+              ...workspace,
+              sections: {
+                ...workspace.sections,
+                repository: {
+                  state: 'available' as const,
+                  data: {
+                    repositoryName: 'acme-portal',
+                    branch: 'nevo-1/single-sign-on',
+                    attention: [],
+                  },
+                },
+              },
+            };
+          },
+        },
+        managedSessionsApi: {
+          ...defaults.managedSessionsApi,
+          providers: () => Promise.resolve({ items: managedProviders }),
+          providerLimits: () => Promise.resolve(providerLimitsScenario('typical')),
+          async *watch(sessionId, _after, signal) {
+            await new Promise<void>((resolve) => {
+              window.addEventListener(TURN_ENDED, () => resolve(), { once: true, signal });
+              signal.addEventListener('abort', () => resolve(), { once: true });
+            });
+            if (!signal.aborted) {
+              offered = later ?? offered;
+              yield {
+                sessionId,
+                eventSeq: 1,
+                kind: 'turn',
+                changes: { projection: { activeTurn: null } },
+              } as unknown as SessionChange;
+            }
+          },
+        },
+        workflowExecutionApi: {
+          ...defaults.workflowExecutionApi,
+          checkAgentExecution: () =>
+            Promise.resolve({ position: { step: 'breakdown-review' }, agent: optionOf(offered) }),
+          startAgentExecution: () => {
+            if (!refuses) {
+              return new Promise<never>(() => undefined);
+            }
+
+            offered = later ?? offered;
+
+            return Promise.reject(
+              refusal('WORKFLOW_AGENT_UNAVAILABLE', {
+                details: {
+                  agent: {
+                    ...optionOf(offered),
+                    kind: 'unavailable',
+                    reason: 'session-unavailable',
+                  },
+                },
+              }),
+            );
+          },
+        },
+      }),
+    };
+  });
+
+  return (
+    <QueryClientProvider client={client}>
+      <TestServicesRouterContext services={services}>
+        <AgentStartDialog
+          subject={{ specId: 'sso' }}
+          step={{ id: 'breakdown-review', title: 'Review the breakdown' }}
+          archetype="reviewer"
+          open
+          onOpenChange={() => undefined}
+        />
+      </TestServicesRouterContext>
+    </QueryClientProvider>
+  );
+}

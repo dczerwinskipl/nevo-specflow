@@ -708,7 +708,9 @@ when the catalogue cannot be read.
   a new session…**. The button in that dialog has none and starts the agent.
 - The button keeps its name when an agent or model is still to be chosen; the line beside it says so.
   A preferred earlier Session names its own agent and model, so the button stays **Continue with
-  agent…** even when a new Session would still need a choice.
+  agent…** even when a new Session would still need a choice, and also while that Session cannot be
+  continued only for now (a Turn runs in it): the dialog says why and waits for it. The menu names at
+  most the run's latest Session and the preferred one; the dialog lists all of them.
 
 **Action placement rule.** In every Run with agent dialog and Now block state, an action that
 resolves a blocker lives inside that blocker's alert or note (**Check again**, **Retry commit**). A
@@ -731,7 +733,7 @@ action order. Then, in order:
 1. **What blocks the start**, only when something does: one attention alert per precondition with
    what, why and what to do, and **Check again** at the bottom of the alert. The footer stays
    **Cancel** and **Run with agent** (primary, disabled while anything blocks; "Starting…" while it
-   is sent). A refusal of the start that names the agent or the dirty checkout is shown as the same
+   is sent; in the secondary look while it only waits for the selected session, below). A refusal of the start that names the agent or the dirty checkout is shown as the same
    blocker (announced as an alert); any other refusal is explained in its own words and code.
    - **Commit or undo these changes first** (uncommitted changes): the files changed outside
      SpecFlow and are not committed; the agent starts from a committed checkout so that everything
@@ -765,44 +767,52 @@ action order. Then, in order:
      takes a few seconds, and this page checks again by itself." The dialog and the Now's Continue
      read again by themselves until the check ends; **Check again** stays.
    - **The session to continue cannot be continued** (gone, busy with another turn, or not one
-     this role may continue): the workflow prefers that session and SpecFlow does not start another
-     in its place on its own. The Session section shows it with the reason (a gone title struck
-     through); choose **New session** to start anyway, or do the step with **Start step**.
+     this role may continue): SpecFlow does not start another one in its place on its own. This is no
+     alert: the session's card says why (below). A start the Runtime refused for it adds the alert
+     "The agent did not start", and the list is read again.
    - **The project is busy**: another change is being saved; wait, then check again.
    - **Agents do not run in the demo**: do the step yourself with **Start step** (no Check again).
    - **An agent cannot run this step now**: the step changed since it was opened, or no agent does
      it; check again to read it once more.
 2. **Session** (ADR 0030). The Runtime resolves which sessions may be chosen; the dialog shows
-   them and never derives them from the workflow. With only a new session there is no choice; with
-   more, a `SegmentedControl` labelled "Session" lists **New session** and the sessions to continue:
-   **Continue here** (the session in view), otherwise **Earlier session**, or **Latest session** for
-   the run's latest one when an earlier one is offered beside it. At most two sessions are offered:
-   the run's latest one and the preferred one (the newest session of the step's role). The Runtime
-   lists every session the step may continue; a list of all of them in the dialog waits for its
-   accepted design. The workflow's preferred
-   choice is selected when the dialog opens; a notice action preselects its own (**Continue here**
-   the session in view). A session the owner chose (in the notice or in the dialog) stays selected:
-   when the check no longer offers it, or it becomes busy or gone while the dialog is open, it stays
-   as a disabled segment with its reason, the start is disabled, and **New session** is one click
-   away; the dialog never switches to another choice by itself. A session the check stops listing
-   is shown as it was last seen (its own agent, model and title, never the new session's agent). A session that can never be
-   continued (not the role's own, its agent not allowed, gone) or is archived is not listed; with nothing else to
-   choose there is no switch at all, only the new session. The preferred one is listed while it
-   cannot be continued only for now (busy, its agent not ready): then it is a disabled segment with its reason under the control ("Earlier session: …"),
-   and **New session** is selected, so the dialog never ends on a disabled start for it. **New
-   session** is the owner's explicit start; automatic continuation still never starts one in its
-   place.
+   them and never derives them from the workflow. A `SegmentedControl` labelled "Session" chooses
+   **New session** or **Existing session**; with no session that could be continued, now or later,
+   there is no choice at all, only the new session. The workflow's preferred choice (the newest
+   session of the step's role) is selected when the dialog opens; a notice action preselects its own.
+
+   A session that cannot be continued **only for now** (an agent works in it, nobody can tell whether
+   its last turn still runs, its agent is not ready) stays a choice and stays the default. While it
+   is selected the start is disabled in the secondary look, and it becomes available by itself, with
+   the choice kept and the change announced: the dialog follows the events of that session and reads
+   the check again when its turn ends. It also reads the check when the owner comes back to the
+   window and every 10 s while the window is visible, for what sends no event (an agent that became
+   ready, the commit after an attempt's turn, a lost connection). The Runtime still judges the
+   session at the start.
+
+   A session the owner chose stays selected whatever the check says later; when it is archived, gone
+   or no longer offered, its card says so, the start is disabled and another choice is one click
+   away. One the check stops listing is shown as it was last seen, never with the new session's agent.
    - **New session**: the shared provider cards and separate compact Model/Effort triggers
      ([Starting a Session](full-session.md#starting-a-session)), with each agent's own account limits.
      The visual component is the same as New Session and Create; the choice is preselected from the
      agent role's settings ("Your choice applies to this attempt only"). While the agents load it
      says so; when they cannot be listed it says the attempt starts with the preselected agent.
-   - **A session to continue**: read-only, the selected session itself: its agent (the provider's
-     icon and name) with "model · effort · work mode" under it (the mode by the provider's title, when
-     the provider still lists it), then the session icon and its title as a link (its own title, else
-     "Implementation · attempt 2") and, when it cannot be continued now, why. The summary always
-     describes the selected segment. A new session names its
-     mode on the selected agent's card ("Work mode: Auto"), for the agent and model chosen there.
+   - **Existing session**: the sessions the step may continue, newest first, on the agent picker's
+     card (`ChoiceTile`): the provider's mark, the last work in the session ("Review the solution ·
+     attempt 3") and its model, effort, age and how full its context is. The context is information
+     only and is left out when the provider did not report it. The provider's name is said to
+     assistive technology only. The selected card has the frame, with no radio mark; the list is one
+     radio group with the arrow keys. A card says why its session cannot be continued: "An agent is
+     working in this session.", and on the selected one also what to do: "Wait or choose another.".
+     "Wait" is said only where waiting helps. One that can never be continued (archived, gone) is
+     greyed out and cannot be selected.
+     The five newest and the selected one show first, then **Show N more** (the Runtime lists at most
+     20, and the dialog says how many older ones it left out). The list scrolls inside the dialog
+     with the footer in reach. **Open the selected session** is under the list.
+
+     A new session names its mode on the selected agent's card ("Work mode: Auto"), for the agent and
+     model chosen there; a session to continue keeps its own.
+
 3. **Commit disclosure**, always once the check is read: an info note with the commit icon, "When
    the agent finishes, SpecFlow commits its work on `<branch>` as one commit; changes of others are
    never included." (the specification's branch when its name is not known). A branch name is never
@@ -1181,11 +1191,11 @@ workflow took the result:
   submit) leads with the start mark, a circled play (`circle-play`): the agent starts or resumes the
   work. The owner's own **Start <step>** has no icon, so it reads apart from Run with agent beside
   it; what only opens something (Open the Task, Open session), Confirm and Reject have no icon
-  either. The start dialog's Session choice keeps its own labels. Only starts that are available
-  are offered. When the preferred session cannot be continued now (the dialog says why), **New
-  session** is primary and another session that can be continued is offered beside it (with none,
-  **Run in a new session** alone); when no new session may start, the notice continues the session
-  that can be continued. "A new session may start" is the definitions' answer, not the preselected
+  either. The start dialog's Session choice keeps its own labels. The preferred
+  session stays primary while it cannot be continued only for now: the dialog says why and waits
+  for it; the other starts offered are ones available now. When it can never be continued, **New
+  session** is primary; when no new session may start either, the notice continues the session that
+  can be continued. "A new session may start" is the definitions' answer, not the preselected
   agent's readiness: a down agent is the dialog's to explain, where another agent can be picked.
   Each opens the start dialog with its own choice selected; a third choice is only in the dialog.
   Two actions share one row (secondary left, primary right) and stack only when their labels do not

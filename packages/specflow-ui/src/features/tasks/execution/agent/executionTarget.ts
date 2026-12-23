@@ -9,7 +9,7 @@ import type { TFunction } from 'i18next';
 import { agentDisplayName } from '../../../../shared/agents/agentDisplayName';
 import { offersAgent, type UnavailableAgent } from './agentOption';
 import type { useAgentTitles } from './modelTitles';
-import { availableReuse, initialSelection, reuseOf } from './sessionChoice';
+import { initialSelection, menuReuse, reuseOf } from './sessionChoice';
 
 export type PrimaryExecutionKind =
   'run-with-agent' | 'continue-with-agent' | 'configure-agent' | 'execute-manually';
@@ -188,7 +188,7 @@ export function resolveExecutionTarget(
       : undefined;
 
   const alternativeSessions = sessionOptions
-    ? availableReuse(sessionOptions).filter(
+    ? menuReuse(sessionOptions).filter(
         (entry) =>
           !(sessionSelection?.kind === 'reuse' && entry.sessionId === sessionSelection.sessionId),
       )

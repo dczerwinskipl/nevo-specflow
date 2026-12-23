@@ -374,7 +374,7 @@ describe('BranchUpdatePanel', () => {
     expect(
       sessions.getByRole<HTMLButtonElement>('radio', { name: 'Implementation' }).disabled,
     ).toBe(true);
-    expect(sessions.getByText(/A turn is running in this session now/u)).toBeTruthy();
+    expect(sessions.getByText(/An agent is working in this session/u)).toBeTruthy();
     // Continuing a Session keeps its agent, model and effort, shown as Run with agent shows them.
     expect(await dialog.findByText('Opus 4.7 · high')).toBeTruthy();
     fireEvent.click(dialog.getByRole('button', { name: 'Start agent' }));
@@ -744,7 +744,11 @@ describe('ResolveWithAgentDialog: the chosen Session', () => {
   const start = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Start agent' });
 
   it.each([
-    ['a turn starts in it', [{ ...chosen, status: 'active' }, other], /A turn is running/u],
+    [
+      'a turn starts in it',
+      [{ ...chosen, status: 'active' }, other],
+      /An agent is working in this session\. Wait or choose another/u,
+    ],
     ['it is removed', [other], /This session no longer exists/u],
     ['it was the only one and is removed', [], /This session no longer exists/u],
   ])('stays chosen and cannot start when %s', (_, next, why) => {

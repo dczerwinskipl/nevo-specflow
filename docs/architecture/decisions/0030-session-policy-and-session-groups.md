@@ -95,7 +95,7 @@ choice, and the default is the newest one of the same role, not only of the same
    owns the choice (`chooseSessions`). The Runtime makes the same choice again without the Sessions it
    knows can never be continued (`neverContinuable`, the one place that separates them from the ones
    that only cannot be continued now). The Runtime adds what only it knows (`session-missing`,
-   `session-archived`, `session-busy`, `provider-not-ready`) and the agent the Session really runs (its model, effort and
+   `session-archived`, `session-busy`, `session-outcome-unknown`, `provider-not-ready`) and the agent the Session really runs (its model, effort and
    work mode). The projection, the explicit check and the start use this same resolution. Clients get
    `SessionOptions {preferred, canStartFresh, canReuseCurrent, reuse: SessionReuseOption[], omitted?}` on the
    agent option, each reuse option with `{sessionId, source, origin, available, reason?, detail?,
@@ -124,22 +124,19 @@ launch, workMode?, context?}`; `source` is `current` (the run's latest agent att
    carries it out takes the default of decision 4, so an archived or deleted Session never stops it.
    A preferred Session that cannot be continued now waits for the owner; a preferred Session the policy refuses gives attention `session-unavailable` (after an
    agent's attempt) or an owner action (after a person's), never a new Session in its place.
-8. **UI.** Until the start dialog lists every choice (its design is not accepted yet), the UI offers
-   the `current` and the `preferred` Session of the list. The Session's notice and the next step's preview show at most two starts, only ones that
-   are available now: "Run in a new session" when only a new Session can start; otherwise "New
-   session" and "Continue here" (the Session in view) or "Earlier session", the preferred one
-   primary. When the preferred Session cannot be continued now, "New session" is primary (no other
-   Session takes the preference's place) and another Session that can be continued is offered beside
-   it; with none, the notice shows "Run in a new session" alone. With no new Session possible, the
-   notice continues the Session that can be continued. The clicked action preselects its choice in the existing
-   start dialog, which shows the same choices in a `SegmentedControl`; the Now block's Run with agent
-   opens it with the preferred choice. A preferred Session that cannot be continued for now (busy,
-   its provider not ready) is a disabled segment with its reason, one that never can (policy,
-   provider not allowed, archived, gone) is not listed, and "New session" is selected instead: the owner's explicit start, never
-   a dead end and never an automatic substitute. A Session the owner chose explicitly (in the notice
-   or the dialog) is never replaced: when it is no longer offered or can no longer be continued, it
-   stays selected, disabled with its reason, and the owner changes the choice deliberately. The info line is the role's name, with "or
-   manually" when a person may do the step.
+8. **UI** (amended 2026-12-23). The start dialog lists every Session of `reuse` beside "New session",
+   with the preferred choice selected. A preferred Session that cannot be continued only for now
+   (busy, its outcome unknown, its provider not ready) stays selected in the dialog and stays the
+   main action of the Session's notice, the next step's preview and the Now block: its card says why,
+   and the start waits for it and becomes available by itself. Nothing falls back to a new Session;
+   that is the owner's explicit choice, one click away. A Session that can never be continued (policy,
+   provider not allowed, archived, gone) is listed with its reason and cannot be selected; when the
+   preferred one is such, "New session" is selected, and with no Session that could be continued now
+   or later the choice is not shown. The menus beside a main action name at most the
+   `current` and the `preferred` Session, only while they are available. A Session the owner chose
+   explicitly is never replaced: when it is no longer offered or can no longer be continued, it stays
+   selected with its reason, and the owner changes the choice deliberately. The info line is the
+   role's name, with "or manually" when a person may do the step.
 
 ## Consequences
 

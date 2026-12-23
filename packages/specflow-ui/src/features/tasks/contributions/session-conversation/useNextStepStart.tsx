@@ -49,7 +49,6 @@ export function useNextStepStart({
         archetype={starting.archetype}
         {...(starting.session ? { initialSession: starting.session } : {})}
         {...(starting.reuse ? { knownReuse: starting.reuse } : {})}
-        viewedSessionId={sessionId}
         open
         intent={intent}
         onOpenChange={(open) => !open && setStarting(undefined)}

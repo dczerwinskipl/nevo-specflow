@@ -66,6 +66,46 @@ describe('resolveExecutionTarget & primaryExecutionLabel', () => {
     expect(target?.alternativeSessions.map((entry) => entry.sessionId)).toContain(SESSION_ID);
   });
 
+  it.each(['session-busy', 'session-outcome-unknown', 'provider-not-ready'] as const)(
+    'keeps the preferred session as the target while it cannot be continued only for now: %s',
+    (reason) => {
+      const option = agentOptions['three-options'];
+      const session = option.session!;
+      const target = resolveExecutionTarget(
+        readyProjection({
+          ...option,
+          session: {
+            ...session,
+            reuse: session.reuse.map((entry) =>
+              entry.sessionId === EARLIER_SESSION_ID
+                ? { ...entry, available: false, reason }
+                : entry,
+            ),
+          },
+        }),
+      );
+      expect(target?.primary).toBe('continue-with-agent');
+      expect(target?.reuseOption?.sessionId).toBe(EARLIER_SESSION_ID);
+      expect(target?.canStartFreshAlternative).toBe(true);
+    },
+  );
+
+  it('names only the latest and the preferred session in the menu, of all the run lists', () => {
+    const option = agentOptions['three-options'];
+    const session = option.session!;
+    const target = resolveExecutionTarget(
+      readyProjection({
+        ...option,
+        session: {
+          ...session,
+          preferred: { kind: 'fresh' },
+          reuse: [...session.reuse, { ...session.reuse[1]!, sessionId: 's-other' }],
+        },
+      }),
+    );
+    expect(target?.alternativeSessions.map((entry) => entry.sessionId)).toEqual([SESSION_ID]);
+  });
+
   it('recommends Execute manually for a human-only step with no agent alternatives', () => {
     const target = resolveExecutionTarget(
       readyProjection({ kind: 'unavailable', reason: 'not-an-executor' }, true),

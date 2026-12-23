@@ -27,7 +27,8 @@ General component ownership, accessibility and authoring rules remain in
 single-choice case once in `shared/controls/ChoiceTile.tsx` (`ChoiceTileGroup` + `ChoiceTile`: native
 radio in a `label`, title/description wired with `aria-labelledby`/`aria-describedby`,
 `disabled` for a skipped option and `blocked` for one whose reason must stay readable);
-Create's workspace place and agent provider use it. A command tile that is a `button` (the Create method
+Create's workspace place, the agent provider (`compact`) and the start dialog's Sessions (`row`: a
+24 px provider mark, the title and one block of facts under it) use it. A command tile that is a `button` (the Create method
 choice) is not a radio and keeps the recipe directly.
 
 - Display/layout is composition-owned. `choiceSurfaceTracksClassName` provides icon / text /

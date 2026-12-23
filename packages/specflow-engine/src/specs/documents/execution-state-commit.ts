@@ -21,6 +21,7 @@ import {
 import { containerDirectory } from './changes/plan/container';
 import {
   closedOver,
+  leftDecisionOperationsOf,
   orphanNoteOperationsOf,
   planOwnerCommit,
   withAgentWork,
@@ -100,7 +101,9 @@ const messageText = (message: { subject: string; body: string }): string =>
  * lists).
  *
  * A run is one unit of the plan, its state file with its history entries (`foldRunRecords`): the
- * commit takes or holds all of its uncommitted files.
+ * commit takes or holds all of its uncommitted files. An owner's decision about a finding is a unit of
+ * its own while no other history entry of its run is uncommitted (ADR 0040), so it is committed while an
+ * agent's attempt of the run is open.
  *
  * A path edited since the Engine wrote it (an agent or a person writing `tasks/<id>/task.md`
  * directly, for example) would refuse the whole manual commit, and keep refusing every later one.
@@ -163,9 +166,14 @@ export async function commitExecutionState(
     const { closure, authored, shared, admitted, inseparable } = planOwnerCommit({
       entries: ledger,
       directory,
-      // The agent notes ended attempts left travel with any owner's commit (ADR 0031).
+      // The agent notes ended attempts left (ADR 0031) and the finding decisions whose own commit did
+      // not run (ADR 0040) travel with any owner's commit.
       operationIds: [
-        ...new Set([...change.operationIds, ...orphanNoteOperationsOf(ledger, directory, pending)]),
+        ...new Set([
+          ...change.operationIds,
+          ...orphanNoteOperationsOf(ledger, directory, pending),
+          ...leftDecisionOperationsOf(ledger),
+        ]),
       ],
       subject: change.subject,
       pending,
@@ -327,7 +335,11 @@ async function heldOf(
     return undefined;
   }
 
-  const records = edited.map((path) => runRecordOfEntry(directory, path) ?? path);
+  // A decision about a finding that stands alone is an entry of its own, not its run's.
+  const planned = new Set(entries.map(({ path }) => path));
+  const records = edited.map((path) =>
+    planned.has(path) ? path : (runRecordOfEntry(directory, path) ?? path),
+  );
   const travelling = new Set(closedOver(entries, records, unlinked));
 
   return { edited, paths: closure.filter((path) => travelling.has(path)) };

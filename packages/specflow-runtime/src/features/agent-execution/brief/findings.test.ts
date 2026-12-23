@@ -180,8 +180,17 @@ describe('the findings of the brief', () => {
     expect(findingRows(mixed, true, '`--result rework`').map(([have]) => have)).toEqual([
       'A finding about the work this step judges',
       'A verdict on an open finding this step raised',
-      'An answer to an open finding another step raised',
+      'A reason why an open finding of another step is wrong',
     ]);
+  });
+
+  it("shows a judging step another step's findings for information, never to fix", () => {
+    const shown = text(context('check', [pass, back], [finding('F2', { step: 'other' })]));
+
+    expect(shown).toContain('F2. They belong to that step and are shown for information');
+    expect(shown).toContain('You may answer `disputed`');
+    expect(shown).toContain('- id: F2\n  disputed: Why the finding is wrong.');
+    expect(shown).not.toMatch(/Fix each one|addressed: What you changed/u);
   });
 
   it('is part of the brief of an attempt', () => {

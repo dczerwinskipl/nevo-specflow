@@ -40,8 +40,8 @@ const phraseOf = ({ state, finding, subject }: DecideFindingInput): string =>
 /**
  * The owner accepts the risk of an open finding, or rejects it, outside a finish: at any position of
  * a run that has not ended, also while an attempt that is not in a Turn is active. The decision is a
- * file of its own in the run's history and leaves the run's state as it is. It closes the finding
- * for good. The same decision again changes nothing (`replayed`); another one is refused
+ * file of its own in the run's history and leaves the run's state as it is, so the owner's commit
+ * takes it at once, also while an agent's attempt is open. It closes the finding for good. The same decision again changes nothing (`replayed`); another one is refused
  * (`WORKFLOW_FINDING_STATE_INVALID`).
  */
 export async function decideFinding(
@@ -118,7 +118,9 @@ export async function decideFinding(
         reason,
         at: isoNow(dependencies),
         actor: input.actor,
-        after: nextSequence(run) - 1,
+        ...(run.position.state === 'active'
+          ? { after: nextSequence(run) - 2, during: true as const }
+          : { after: nextSequence(run) - 1 }),
       };
       const applied = await dependencies.store.apply(subject.specId, {
         findingDecisions: [decision],

@@ -287,6 +287,7 @@ const FindingDecisionFileSchema = closed({
   at: timestamp(),
   actor: ActorSchema,
   after: sequence(),
+  during: optional(Type.Literal(true)),
 });
 
 function corrupt(what: string): never {

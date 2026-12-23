@@ -70,8 +70,9 @@ place to answer one point, and the owner had none to accept one risk without pas
    are computed. They accept nothing, lower no standard and refuse no start.
 10. **The owner's decision outside a finish is a create-only file** beside the history entries of the
     run. The run record is not rewritten and no sequence number is used, so the decision can be made
-    while an attempt is open, a second one is refused, and it is not mixed into the commit of an agent's
-    attempt.
+    while an attempt is open, and a second one is refused. It is the record of an accepted risk, so the
+    owner's commit takes it at once, by itself, and a later owner's commit when Git refused that one. The
+    commit of an agent's attempt never holds it, and it never keeps an agent from starting.
 
 ## Alternatives considered
 

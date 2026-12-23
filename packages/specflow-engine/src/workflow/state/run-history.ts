@@ -1,5 +1,6 @@
 import { isReturnRecord, type ReturnRecord } from '@nevo/workflow';
 
+import { FINDING_DECISION_SUFFIX } from '../../specs/execution-paths';
 import { WorkflowError } from '../errors';
 import { isFindingId } from './finding-decision';
 import type { AttemptRecord, WorkflowRun } from './model';
@@ -38,16 +39,14 @@ export function sequenceOfEntryFile(name: string): number | undefined {
   return sequence > 0 && runEntryFileName(sequence) === name ? sequence : undefined;
 }
 
-const DECISION_FILE_SUFFIX = '.decision.yaml';
-
 /** The file name of the owner's decision about a finding of the run, beside the run's entries. */
 export const findingDecisionFileName = (finding: string): string =>
-  `${finding}${DECISION_FILE_SUFFIX}`;
+  `${finding}${FINDING_DECISION_SUFFIX}`;
 
 /** The finding a decision's file name stands for, `undefined` when no decision has that name. */
 export function findingOfDecisionFile(name: string): string | undefined {
-  const finding = name.endsWith(DECISION_FILE_SUFFIX)
-    ? name.slice(0, -DECISION_FILE_SUFFIX.length)
+  const finding = name.endsWith(FINDING_DECISION_SUFFIX)
+    ? name.slice(0, -FINDING_DECISION_SUFFIX.length)
     : '';
 
   return isFindingId(finding) ? finding : undefined;

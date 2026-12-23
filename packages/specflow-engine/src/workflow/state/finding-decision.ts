@@ -17,8 +17,10 @@ export interface FindingDecision {
   readonly reason: string;
   readonly at: string;
   readonly actor: OwnerActor;
-  /** The sequence of the run's latest record when the owner decided (its active attempt included). */
+  /** The sequence of the last history entry of the run when the owner decided. */
   readonly after: number;
+  /** The attempt after that entry was in progress when the owner decided. */
+  readonly during?: true;
 }
 
 export const findingNumber = (id: string): number => Number.parseInt(id.slice(1), 10);

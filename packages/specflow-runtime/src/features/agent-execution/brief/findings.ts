@@ -77,7 +77,16 @@ export function findingRows(
           ] as const,
         ]
       : []),
-    ...(others.length > 0
+    ...(others.length > 0 && judges
+      ? [
+          [
+            'A reason why an open finding of another step is wrong',
+            '`disputed` with its id in `--findings-file`',
+            'Finish; you cannot close it',
+          ] as const,
+        ]
+      : []),
+    ...(others.length > 0 && !judges
       ? [
           [
             'An answer to an open finding another step raised',
@@ -138,7 +147,12 @@ function fileFormat(
         ]
       : []),
     ...(others
-      ? [`- id: ${others.id}`, '  addressed: What you changed.   # or disputed, with the reason']
+      ? [
+          `- id: ${others.id}`,
+          judges
+            ? '  disputed: Why the finding is wrong.'
+            : '  addressed: What you changed.   # or disputed, with the reason',
+        ]
       : []),
     '```',
   ];
@@ -183,7 +197,12 @@ export function renderFindings(context: StepContext, command: string): string[] 
           ),
         ]
       : []),
-    ...(others.length > 0
+    ...(others.length > 0 && judges
+      ? [
+          `Raised by another step: ${idsOf(others)}. They belong to that step and are shown for information: do not fix them here, and they need no answer from this step. You may answer \`disputed\` with the reason when one is wrong. You cannot close it: the step that raised it, or the owner, does.`,
+        ]
+      : []),
+    ...(others.length > 0 && !judges
       ? [
           `Raised by another step: ${idsOf(others)}. Fix each one and answer \`addressed\`, or answer \`disputed\` with the reason when it is wrong or should not be fixed here. You cannot close it: the step that raised it, or the owner, does. Without an answer it stays open and is shown as "no answer".`,
         ]

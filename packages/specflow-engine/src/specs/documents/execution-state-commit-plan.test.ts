@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { LedgerEntry } from '../durable/ledger/model';
 import {
   foreignSharedOf,
+  leftDecisionOperationsOf,
   orphanNoteOperationsOf,
   planOwnerCommit,
   startCommitPathsOf,
@@ -393,6 +394,57 @@ describe('the agent notes an ended attempt left (ADR 0031)', () => {
     expect(
       startCommitPathsOf({ ledger: adHoc, directory: DIR, pending: new Set(), subject: {} }),
     ).toEqual({ operationIds: ['n-chat'], paths: [noteOf('n-chat')] });
+  });
+});
+
+describe("the owner's decision about a finding (ADR 0040)", () => {
+  const decisionOf = (task: string) => `${DIR}/.execution/history/tasks/${task}/F1.decision.yaml`;
+  const turn = { executions: [{ operationId: 'agent-start', executionId: 'open-turn' }] };
+  const pending = new Set(['open-turn']);
+
+  it("is committed alone while an agent's attempt of its run is open", () => {
+    const { entries } = foldRunRecords(
+      [entry(runOf('a'), ['agent-start'], turn), entry(decisionOf('a'), ['decide'])],
+      DIR,
+    );
+    const planned = planOwnerCommit({
+      entries,
+      directory: DIR,
+      operationIds: ['decide'],
+      subject: { taskId: 'a' },
+      pending,
+    });
+
+    expect(planned.closure).toEqual([decisionOf('a')]);
+    expect([...planned.authored]).toEqual([runOf('a')]);
+  });
+
+  it('goes with its run while another history entry of the run is uncommitted', () => {
+    const history = `${DIR}/.execution/history/tasks/a/000001.yaml`;
+    const { entries, expand } = foldRunRecords(
+      [
+        entry(runOf('a'), ['finish']),
+        entry(history, ['finish']),
+        entry(decisionOf('a'), ['decide']),
+      ],
+      DIR,
+    );
+
+    expect(entries.map(({ path }) => path)).toEqual([runOf('a')]);
+    expect(expand([runOf('a')])).toEqual([decisionOf('a'), history, runOf('a')].sort());
+    expect(leftDecisionOperationsOf(entries)).toEqual([]);
+  });
+
+  it("left uncommitted goes with the start of another Task's attempt, never one an agent wrote", () => {
+    const left = [entry(runOf('a'), ['agent-start'], turn), entry(decisionOf('a'), ['decide'])];
+    expect(
+      startCommitPathsOf({ ledger: left, directory: DIR, pending, subject: { taskId: 'b' } }),
+    ).toEqual({ operationIds: ['decide'], paths: [decisionOf('a')] });
+
+    const written = entry(decisionOf('a'), ['op'], {
+      executions: [{ operationId: 'op', executionId: 'ended-turn' }],
+    });
+    expect(leftDecisionOperationsOf([written])).toEqual([]);
   });
 });
 

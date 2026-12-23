@@ -29,7 +29,7 @@ export interface FindingClosing {
   /** Who closed it: an attempt's result, or the owner outside a finish. */
   readonly by:
     | ({ readonly kind: 'attempt' } & FindingAttempt)
-    | { readonly kind: 'owner'; readonly after: number };
+    | ({ readonly kind: 'owner' } & Pick<FindingDecision, 'after' | 'during'>);
 }
 
 export interface Finding extends FindingAttempt {
@@ -99,7 +99,11 @@ export function foldFindings(
         closed: {
           reason: decision.reason,
           at: decision.at,
-          by: { kind: 'owner', after: decision.after },
+          by: {
+            kind: 'owner',
+            after: decision.after,
+            ...(decision.during ? { during: true } : {}),
+          },
         },
       });
     }

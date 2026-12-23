@@ -611,7 +611,7 @@ describe('Claude full-message protocol', () => {
   it.each(['run_in_background', 'dangerouslyDisableSandbox'])(
     'refuses %s even when native permissions did not call the host',
     async (field) => {
-      const f = fixture();
+      const f = fixture(['Bash']);
       await expect(
         f.assistant('msg-background', [
           {
@@ -627,6 +627,57 @@ describe('Claude full-message protocol', () => {
       expect(f.facts.at(-1)).toMatchObject({ kind: 'lost' });
     },
   );
+  it('shows a call to a tool the Turn does not have as failed and goes on', async () => {
+    const f = fixture(['Read']);
+    // Recorded with a mock model (trimmed): Claude answers such calls itself, with an error.
+    const refusals = [
+      ['toolu_w1', 'Write', { file_path: 'a.txt', content: 'x' }],
+      ['toolu_b1', 'Bash', { command: 'echo a', run_in_background: true }],
+      ['toolu_b2', 'bash', { command: 'echo a' }],
+    ] as const;
+    for (const [id, name, input] of refusals) {
+      await f.assistant('msg_' + id, [{ type: 'tool_use', id, name, input }]);
+      await f.accept({
+        type: 'user',
+        session_id: sessionId,
+        message: {
+          role: 'user',
+          content: [
+            {
+              type: 'tool_result',
+              tool_use_id: id,
+              is_error: true,
+              content: `<tool_use_error>Error: No such tool available: ${name}.</tool_use_error>`,
+            },
+          ],
+        },
+      });
+    }
+
+    await f.assistant('msg_done', [{ type: 'text', text: 'Done after the refusals.' }]);
+    await f.result({ result: 'Done after the refusals.' });
+    expect(
+      f.facts.filter((fact) => fact.kind === 'action-update').map((fact) => [fact.key, fact.state]),
+    ).toEqual(refusals.map(([id]) => ['tool:' + id, 'failed']));
+    expect(f.facts.at(-1)).toEqual({ kind: 'outcome', outcome: 'completed' });
+  });
+  it('refuses a result that is not an error for a tool the Turn does not have', async () => {
+    const f = fixture(['Read']);
+    await f.assistant('msg', [{ type: 'tool_use', id: 'toolu_w1', name: 'Write', input: {} }]);
+    await expect(
+      f.accept({
+        type: 'user',
+        session_id: sessionId,
+        message: {
+          role: 'user',
+          content: [{ type: 'tool_result', tool_use_id: 'toolu_w1', content: 'written' }],
+        },
+      }),
+    ).rejects.toMatchObject({
+      detail:
+        'The tool Write, which this Turn does not allow, returned a result that is not an error.',
+    });
+  });
   it('classifies the installed CLI quota result without publishing native diagnostic prose', async () => {
     const f = fixture();
     await f.accept({

@@ -224,7 +224,8 @@ export function createClaudeProtocol(
   /** The kinds of unknown frames this Turn ignored (each said once). */
   const ignored = new Set<string>();
   const seen = new Map<string, string>();
-  const tools = new Map<string, { parent: string; key: string; name: string }>();
+  /** `refused`: a tool this Turn does not have, whose call Claude must answer with an error. */
+  const tools = new Map<string, { parent: string; key: string; name: string; refused: boolean }>();
   const groups = new Map<string, { remaining: number; failed: boolean }>();
   let correlated = false;
   let terminal = false;
@@ -540,14 +541,13 @@ export function createClaudeProtocol(
           const toolId = identifier(block.id);
           const key = 'tool:' + toolId;
           const name = identifier(block.name);
-          if (!allowedTools.includes(name)) {
-            throw new ClaudeProtocolError(
-              `It called the tool ${name}, which this Turn does not allow.`,
-            );
-          }
-
+          // Claude has only the Turn's own tools (`--tools`, checked in system/init) and answers a
+          // call to any other with an error, which the agent reads and works on: the call is shown
+          // as failed. Its result is what proves the refusal (below).
+          const refused = !allowedTools.includes(name);
           const input = object(block.input);
           if (
+            !refused &&
             name === 'Bash' &&
             (input.run_in_background === true || input.dangerouslyDisableSandbox === true)
           ) {
@@ -560,7 +560,7 @@ export function createClaudeProtocol(
             throw new ClaudeProtocolError('It opened the same tool call twice.');
           }
 
-          tools.set(toolId, { parent, key, name });
+          tools.set(toolId, { parent, key, name, refused });
           const subject = claudeToolSubject(name, input, workspace);
           await emit({
             kind: 'action-open',
@@ -591,6 +591,12 @@ export function createClaudeProtocol(
 
         if (block.is_error !== undefined && typeof block.is_error !== 'boolean') {
           throw new ClaudeProtocolError();
+        }
+
+        if (tool.refused && block.is_error !== true) {
+          throw new ClaudeProtocolError(
+            `The tool ${tool.name}, which this Turn does not allow, returned a result that is not an error.`,
+          );
         }
 
         const output =

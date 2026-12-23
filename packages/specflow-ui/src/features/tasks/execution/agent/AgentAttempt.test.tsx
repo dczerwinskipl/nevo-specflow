@@ -280,7 +280,7 @@ describe('an agent that stopped', () => {
     expect(screen.getByText('The agent stopped without proposing a result.')).toBeTruthy();
     // One button (owner, 2026-12-15 round 4): Switch agent… and Take over… are the row's `⋯`.
     expect(actions(container)).toEqual(['Resume agent']);
-    expect(rowMenu(container)).toEqual(['Switch agent…', 'Take over…', 'Open session']);
+    expect(rowMenu(container)).toEqual(['Switch agent…', 'Take over…']);
     fireEvent.click(screen.getByRole('button', { name: 'Resume agent' }));
     // The dialog asks for an optional note; Continue has the focus, so no note is one more press.
     const dialog = await screen.findByRole('dialog');
@@ -395,7 +395,7 @@ describe('an agent that stopped', () => {
     expect(screen.queryByText('The agent stopped without proposing a result.')).toBeNull();
     // Resuming is refused, so Switch agent… leads; Check again is the row's `⋯` (round 4).
     expect(actions(container)).toEqual(['Switch agent…']);
-    expect(rowMenu(container)).toEqual(['Check again', 'Take over…', 'Open session']);
+    expect(rowMenu(container)).toEqual(['Check again', 'Take over…']);
     expect(screen.queryByRole('button', { name: 'Resume agent' })).toBeNull();
     expect(start).not.toHaveBeenCalled();
   });
@@ -408,11 +408,7 @@ describe('an agent that stopped', () => {
 
     expect(container.textContent).toContain('refused to resume the conversation');
     expect(actions(container)).toEqual(['Switch agent…']);
-    expect(rowMenu(container)).toEqual([
-      'Resume agentProvider refused to resume',
-      'Take over…',
-      'Open session',
-    ]);
+    expect(rowMenu(container)).toEqual(['Resume agentProvider refused to resume', 'Take over…']);
     const item = screen.getByRole('menuitem', { name: /Resume agent/ });
     expect(item.getAttribute('aria-disabled')).not.toBe('true');
     expect(start).not.toHaveBeenCalled();

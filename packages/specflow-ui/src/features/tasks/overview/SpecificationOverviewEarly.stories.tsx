@@ -370,9 +370,7 @@ export const Ready: Story = {
   args: { scenario: 'ready' },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(
-      await canvas.findByRole('button', { name: 'Start Design the solution' }),
-    ).toBeVisible();
+    await expect(await canvas.findByRole('button', { name: 'Run with agent' })).toBeVisible();
     await expect(canvas.getByText('Ready to start')).toBeVisible();
     await expectPhase(canvasElement, 'Step 3 of 7: Design the solution · Preparation');
   },

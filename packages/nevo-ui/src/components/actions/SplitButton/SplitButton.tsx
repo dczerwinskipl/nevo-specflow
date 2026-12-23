@@ -91,7 +91,7 @@ export const SplitButton = forwardRef<HTMLButtonElement, SplitButtonProps>(funct
       >
         {children}
       </Button>
-      <Menu>
+      <Menu modal={false}>
         <MenuTrigger asChild>
           <button
             type="button"

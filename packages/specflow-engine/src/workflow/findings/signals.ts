@@ -140,8 +140,9 @@ function samePlace(step: string, raised: readonly Finding[], threshold: number):
  * progress. A finding the round raised itself is not judged by it: nobody could answer it yet.
  *
  * A person's finished attempt of another step that says nothing about findings ends the count: the
- * app offers no answers there, so what they corrected is unknown, never "nothing". The same events
- * after the latest round end the signal.
+ * app offers no answers there, so what they corrected is unknown, never "nothing". Not when a blocking
+ * finding of the step was disputed in the same interval: then somebody did say where it stands, and
+ * the person may have worked on something else. The same events after the latest round end the signal.
  */
 function withoutProgress(
   step: string,
@@ -150,7 +151,17 @@ function withoutProgress(
   rounds: readonly AttemptRecord[],
   threshold: number,
 ): FindingSignal[] {
+  const disputed = (from: number, until: number): boolean =>
+    raised.some(
+      (finding) =>
+        finding.severity === 'blocking' &&
+        finding.answers.some(
+          (answer) =>
+            answer.kind === 'disputed' && answer.sequence > from && answer.sequence < until,
+        ),
+    );
   const workedByHand = (from: number, until: number): boolean =>
+    !disputed(from, until) &&
     run.attempts.some(
       (record) =>
         record.sequence > from &&

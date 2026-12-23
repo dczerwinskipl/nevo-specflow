@@ -257,6 +257,20 @@ describe('a round without progress', () => {
     ]);
   });
 
+  it('is one after a dispute, also when a person finished an unrelated step between', () => {
+    const rounds: Entry[] = [['review', raised('F1', 'a.ts')]];
+    for (let round = 0; round < 3; round += 1) {
+      rounds.push(['implement', disputed('F1')], ['implement'], ['review', stillOpen('F1')]);
+    }
+
+    const records = attempts(...rounds).map((record, index) =>
+      index % 3 === 2 ? { ...record, actor: owner } : record,
+    );
+    expect(signalsOf(records)).toEqual([
+      { kind: 'no-progress', step: 'review', findings: ['F1'], rounds: 3 },
+    ]);
+  });
+
   it('is over with an answer or a decision of the owner after it', () => {
     expect(signalsOf(attempts(...unanswered, ['implement', addressed('F1')]))).toEqual([]);
     const both = attempts(

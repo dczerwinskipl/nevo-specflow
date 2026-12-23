@@ -1,6 +1,7 @@
 import type {
   Finding,
   FindingList,
+  FindingSignal,
   RunFindings,
   WorkflowActionProjection,
   WorkflowHistory,
@@ -97,7 +98,7 @@ export const longFinding: Finding = {
   ],
 };
 
-const closed: readonly Finding[] = [
+export const closedFindings: readonly Finding[] = [
   {
     ...notFixed,
     id: 'F1',
@@ -136,6 +137,77 @@ const closed: readonly Finding[] = [
 
 export const openFindings: readonly Finding[] = [notFixed, disputed, unanswered];
 
+/** Findings as agents write them: a sentence with code places, its reasoning, and a long answer. */
+const PROBLEMS: readonly (readonly [place: string, text: string])[] = [
+  [
+    'packages/session-runtime/src/refresh/refreshCoordinator.ts:148',
+    'Two requests that expire together both call `refreshSession()`, and the second answer overwrites the cookie of the first one, so the next request is refused with `SESSION_REFRESH_TOKEN_ALREADY_CONSUMED`.',
+  ],
+  [
+    'src/session/cookie.ts:12',
+    'The session cookie is set without `SameSite`, so a form on another site can send it to `/api/session/logout` and end the session of a signed-in user.',
+  ],
+  [
+    'src/session/returnUrl.ts:31',
+    '`parseReturnUrl()` accepts `//evil.example` as a local path, because it only checks that the value starts with a slash.',
+  ],
+  ['src/session/store.ts:77', 'Expired entries stay in the store until the Runtime restarts.'],
+  [
+    'docs/session.md#refresh',
+    'The document still says that a refresh runs at most once per minute, while the code has no such limit since the coordinator was added.',
+  ],
+];
+
+const LONG_ANSWER = [
+  'The coordinator now keeps one running refresh for each session: a request that finds one waits for its result instead of starting another.',
+  '',
+  '- `refreshCoordinator.ts` keeps the promise until it settles;',
+  '- `refreshCoordinator.test.ts` starts two requests with the same expired token.',
+].join('\n');
+
+/** A run with many open findings: the first `blocking` of them hold back approval. */
+export function manyFindings(total: number, blocking: number): readonly Finding[] {
+  return Array.from({ length: total }, (_, index): Finding => {
+    const [place, problem] = PROBLEMS[index % PROBLEMS.length]!;
+    const said = index % 4;
+
+    return {
+      ...notFixed,
+      id: `F${index + 5}`,
+      place,
+      severity: index < blocking ? 'blocking' : 'minor',
+      text: `${problem}\n\nFound while reading \`${place}\` for the second time; the first round did not cover it.`,
+      answers:
+        said === 3
+          ? []
+          : [
+              {
+                ...implemented,
+                kind: said === 1 ? 'disputed' : 'addressed',
+                text:
+                  said === 1
+                    ? 'Decision D3 allows it while the login page is on another domain.'
+                    : LONG_ANSWER,
+              },
+            ],
+      remarks:
+        said === 0 ? [{ ...reviewed, text: 'Two Runtimes on one store still refresh twice.' }] : [],
+    };
+  });
+}
+
+/** What repeats among them: one finding still open, and one place with blocking findings. */
+export const repeatingSignals: readonly FindingSignal[] = [
+  { kind: 'still-open-after-fixes', step: 'review', findings: ['F9'], rounds: 3 },
+  {
+    kind: 'same-place',
+    step: 'review',
+    findings: ['F6', 'F11'],
+    rounds: 3,
+    place: 'src/session/cookie.ts',
+  },
+];
+
 export function runFindings(
   open: readonly Finding[] = openFindings,
   rest: Partial<RunFindings> = {},
@@ -150,7 +222,7 @@ export function runFindings(
 export function findingList(open: readonly Finding[] = openFindings): FindingList {
   return {
     subject: { kind: 'task', specId: SPEC, taskId: TASK },
-    findings: [...closed, ...open],
+    findings: [...closedFindings, ...open],
     pending: [],
   };
 }

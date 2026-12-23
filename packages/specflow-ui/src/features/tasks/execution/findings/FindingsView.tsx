@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Button,
@@ -17,6 +17,7 @@ import type {
   WorkflowHistory,
 } from '@nevo/specflow-contracts/workflow';
 import { LoadingPresentation } from '../../../../app/loading/LoadingPresentation';
+import { TextAction } from '../../../../shared/actions';
 import { OperationalGroupHeader } from '../../../../shared/operational-list';
 import type { WorkflowSubjectRef } from '../api';
 import type { PostAction } from '../commitResult';
@@ -24,14 +25,24 @@ import { CommitResultNote } from '../CommitResultNote';
 import { personLabel } from '../presentation';
 import { useViewer } from '../useViewer';
 import { FindingDecisionDialog, type FindingDecisionKind } from './FindingDecisionDialog';
-import { FindingLine, FindingStanding, FindingText } from './FindingStanding';
+import { FindingItem } from './FindingItem';
+import { FindingLine, FindingStanding } from './FindingStanding';
 import {
-  attemptIn,
+  MARKED_VERIFIED,
   decisionHoldOf,
   findingGroupsOf,
   findingsTurnOf,
+  introWayOf,
+  mentionsOf,
+  openGroupsOf,
   pendingChangeOf,
+  signalsOf,
+  stepTitleIn,
+  wayOutOf,
+  type FindingGroupKey,
 } from './findingsModel';
+import { useFindingsWay } from './useFindingsWay';
+import { useOpenDetails } from './useOpenDetails';
 
 /** The closed findings, read only while the screen is open. */
 export type ClosedFindings =
@@ -39,47 +50,17 @@ export type ClosedFindings =
   | { readonly kind: 'failed'; readonly retry: () => void }
   | { readonly kind: 'ready'; readonly findings: readonly Finding[] };
 
-/** One finding: the problem, where it stands, and last its id and place. */
-function FindingItem({
-  text,
-  meta,
-  menu,
-  children,
-}: {
-  readonly text: string;
-  readonly meta: string;
-  readonly menu?: ReactNode;
-  readonly children: ReactNode;
-}) {
-  return (
-    <li
-      className="flex min-w-0 items-start gap-2 border-t border-divider py-3 pl-2 first:border-t-0"
-      data-finding=""
-    >
-      <div className="grid min-w-0 flex-1 gap-1">
-        <FindingText source={text} />
-        {children}
-        <Typography
-          as="p"
-          variant="body-sm"
-          className="text-content-muted [overflow-wrap:anywhere]"
-        >
-          {meta}
-        </Typography>
-      </div>
-      {menu}
-    </li>
-  );
-}
-
-/** What the owner may do with an open finding; unavailable, the menu says why and what to do. */
+/** What the owner may do with an open finding; unavailable, the menu says why and leads there. */
 function FindingMenu({
   id,
   holdReason,
+  wayOut,
   onDecide,
 }: {
   readonly id: string;
   readonly holdReason: string | undefined;
+  /** Where the reason is dealt with, when that is known. */
+  readonly wayOut: { readonly label: string; readonly go: () => void } | undefined;
   /** `opener`: the menu's own button, which takes the focus back after a cancelled decision. */
   readonly onDecide: (kind: FindingDecisionKind, opener: HTMLElement | null) => void;
 }) {
@@ -108,6 +89,7 @@ function FindingMenu({
         </MenuItem>
         {held ? (
           <>
+            {wayOut ? <MenuItem onSelect={wayOut.go}>{wayOut.label}</MenuItem> : null}
             <MenuSeparator />
             <MenuNote id={noteId}>{holdReason}</MenuNote>
           </>
@@ -120,16 +102,17 @@ function FindingMenu({
 function FindingGroup({
   group,
   count,
-  initiallyOpen = true,
+  expanded,
+  onToggle,
   children,
 }: {
-  readonly group: 'open' | 'blocking' | 'minor' | 'pending' | 'closed';
+  readonly group: FindingGroupKey;
   readonly count: number;
-  readonly initiallyOpen?: boolean;
+  readonly expanded: boolean;
+  readonly onToggle: () => void;
   readonly children: ReactNode;
 }) {
   const { t } = useTranslation();
-  const [expanded, setExpanded] = useState(initiallyOpen);
   const id = useId();
   if (count === 0) {
     return null;
@@ -141,7 +124,7 @@ function FindingGroup({
         label={t(`workflowExecution.findings.group.${group}`)}
         count={count}
         expanded={expanded}
-        onToggle={() => setExpanded((open) => !open)}
+        onToggle={onToggle}
         headingTag="h3"
         headingId={`${id}-label`}
         {...(expanded ? { controlsId: `${id}-rows` } : {})}
@@ -156,23 +139,29 @@ const Rows = ({ children }: { readonly children: ReactNode }) => (
 );
 
 /**
- * The findings of one run: what they are and whose turn it is, then those that must be solved,
- * those that can stay open, the ones a result waiting for confirmation raises, and the closed ones.
+ * The findings of one run: whose turn it is and the way to what is expected, then the blocking ones,
+ * the others, those a result waiting for confirmation raises, and the closed ones. Opened for named
+ * findings (an attention item), it shows them open and focuses the first.
  */
 export function FindingsView({
   subject,
   projection,
   history,
   closed,
+  named = [],
 }: {
   readonly subject: WorkflowSubjectRef;
   readonly projection: WorkflowActionProjection;
   /** Names who answered and the steps; a history that cannot be read leaves both neutral. */
   readonly history: WorkflowHistory | undefined;
   readonly closed: ClosedFindings;
+  /** The findings the screen was opened for. */
+  readonly named?: readonly string[];
 }) {
   const { t } = useTranslation();
   const viewer = useViewer();
+  const wayTo = useFindingsWay(subject);
+  const rootRef = useRef<HTMLDivElement>(null);
   const introRef = useRef<HTMLParagraphElement>(null);
   const [deciding, setDeciding] = useState<{
     readonly finding: Finding;
@@ -181,37 +170,126 @@ export function FindingsView({
   // What the commit of the latest decision left to say, until the next decision.
   const [postActions, setPostActions] = useState<readonly PostAction[]>([]);
   const returnFocusRef = useRef<HTMLElement | null>(null);
+  // What the reader opened or closed; a group they did not touch follows `openGroupsOf`.
+  const [touchedGroups, setTouchedGroups] = useState<
+    Readonly<Partial<Record<FindingGroupKey, boolean>>>
+  >({});
+  const details = useOpenDetails(named);
   const findings = projection.findings;
+  const closedList = closed.kind === 'ready' ? closed.findings : [];
+  // The first named one in the order of the screen; a closed one counts once the list is read.
+  const target = named.length
+    ? (['blocking', 'minor'] as const)
+        .flatMap((severity) => findings?.open.filter((f) => f.severity === severity) ?? [])
+        .concat(closedList.filter((finding) => finding.state !== 'open'))
+        .find((finding) => named.includes(finding.id))?.id
+    : undefined;
+  const focused = useRef(false);
+  // The rows exist only after a render, and the Secondary focuses its title in the frame after it
+  // opened: the finding takes the focus after that, once.
+  useEffect(() => {
+    if (target === undefined || focused.current) {
+      return;
+    }
+
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        const row = rootRef.current?.querySelector<HTMLElement>(`[data-finding="${target}"]`);
+        if (row) {
+          focused.current = true;
+          row.scrollIntoView({ block: 'start' });
+          row.focus({ preventScroll: true });
+        }
+      });
+    });
+
+    return () => cancelAnimationFrame(frame);
+  }, [target]);
   if (!findings) {
     return null;
   }
 
   const scope = subject.taskId === undefined ? 'specification' : 'task';
-  const where = t(`workflowExecution.findings.where.${scope}`);
   const person = (actorId: string) => personLabel(t, actorId, viewer);
   const turn = findingsTurnOf(
     projection,
     (actorId) => person(actorId) === t('workflowExecution.actor.you'),
   );
   const hold = decisionHoldOf(projection);
-  const holdReason = hold ? t(`workflowExecution.findings.hold.${hold}`, { where }) : undefined;
+  const ended = hold === 'ended';
+  const holdReason = hold ? t(`workflowExecution.findings.hold.${hold}`) : undefined;
+  const leadTo = (way: ReturnType<typeof wayOutOf>) => {
+    const go = wayTo(way);
+
+    return way && go ? { label: t(`workflowExecution.findings.way.${way.kind}`), go } : undefined;
+  };
+
+  const introWay = leadTo(introWayOf(projection, turn));
+  const wayOut = leadTo(wayOutOf(projection));
   const groups = findingGroupsOf(findings);
+  const isNamed = (list: readonly { readonly id: string }[]) =>
+    list.some(({ id }) => named.includes(id));
+  const openIds = new Set(findings.open.map(({ id }) => id));
+  const openGroups = openGroupsOf([
+    ...(ended
+      ? ([['open', findings.open.length, isNamed(findings.open)]] as const)
+      : ([
+          ['blocking', groups.blocking.length, isNamed(groups.blocking)],
+          ['minor', groups.minor.length, isNamed(groups.minor)],
+        ] as const)),
+    ['pending', groups.pending.length, false],
+    ['closed', groups.closed, named.some((id) => !openIds.has(id))],
+  ]);
+  const groupProps = (group: FindingGroupKey) => {
+    const expanded = touchedGroups[group] ?? openGroups.has(group);
+
+    return {
+      group,
+      expanded,
+      onToggle: () => setTouchedGroups((touched) => ({ ...touched, [group]: !expanded })),
+    };
+  };
+
+  const rowProps = ({ id, text, place }: Pick<Finding, 'id' | 'text' | 'place'>) => ({
+    id,
+    text,
+    place,
+    history,
+    signals: signalsOf(findings, id),
+    open: details.isOpen(id),
+    onToggle: () => details.toggle(id),
+  });
   const openRows = (group: readonly Finding[]) => (
     <Rows>
       {group.map((finding) => {
         const change = pendingChangeOf(findings, finding.id);
+        const standing = (full: boolean) => (
+          <>
+            <FindingStanding finding={finding} ended={ended} full={full} history={history} />
+            {change ? (
+              <FindingLine
+                lead={t(`workflowExecution.findings.pending.${change.change}`)}
+                source={full ? change.text : undefined}
+              />
+            ) : null}
+          </>
+        );
 
         return (
           <FindingItem
             key={finding.id}
-            text={finding.text}
-            meta={`${finding.id} · ${finding.place}`}
+            {...rowProps(finding)}
+            stepTitle={stepTitleIn(history, finding.step)}
+            state={standing(false)}
+            details={standing(true)}
+            mentions={mentionsOf(finding)}
             // An ended run changes no more: the introduction says so, no row offers anything.
             menu={
-              hold === 'ended' ? undefined : (
+              ended ? undefined : (
                 <FindingMenu
                   id={finding.id}
                   holdReason={holdReason}
+                  wayOut={wayOut}
                   onDecide={(kind, opener) => {
                     returnFocusRef.current = opener;
                     setPostActions([]);
@@ -220,114 +298,125 @@ export function FindingsView({
                 />
               )
             }
-          >
-            <FindingStanding finding={finding} ended={hold === 'ended'} history={history} />
-            {change ? (
-              <FindingLine
-                lead={t(`workflowExecution.findings.pending.${change.change}`)}
-                source={change.text}
-              />
-            ) : null}
-          </FindingItem>
+          />
         );
       })}
     </Rows>
   );
-  const closedBy = (finding: Finding) => {
-    const by = finding.closed?.by;
-    if (by?.kind !== 'attempt') {
-      return t('workflowExecution.findings.closed.byOwner');
+  const closedRow = (finding: Finding) => {
+    if (finding.state === 'open') {
+      return null;
     }
 
-    // Until the history names the step, the id of the finding stands alone.
-    const step = attemptIn(history, by)?.stepTitle;
+    const { reason, by } = finding.closed ?? {};
+    const lead = t(`workflowExecution.findings.closed.${finding.state}`);
+    const leadClassName =
+      finding.state === 'verified' ? 'text-status-success' : 'text-content-primary';
 
-    return step
-      ? t('workflowExecution.findings.closed.byAttempt', { step, attempt: by.attempt })
-      : undefined;
+    return (
+      <FindingItem
+        key={finding.id}
+        {...rowProps(finding)}
+        stepTitle={stepTitleIn(history, finding.step)}
+        state={<FindingLine lead={lead} leadClassName={leadClassName} />}
+        details={
+          <>
+            <FindingLine
+              lead={lead}
+              leadClassName={leadClassName}
+              source={
+                reason === MARKED_VERIFIED
+                  ? t('workflowExecution.findings.closed.markedVerified')
+                  : reason
+              }
+            />
+            {by?.kind === 'owner' ? (
+              <FindingLine lead={t('workflowExecution.findings.closed.byOwner')} />
+            ) : null}
+          </>
+        }
+        mentions={[
+          { did: 'raised', by: finding },
+          ...(by?.kind === 'attempt' ? [{ did: 'closed' as const, by }] : []),
+        ]}
+      />
+    );
   };
 
+  // Whose turn it is comes first: it answers whether the owner has to do anything.
+  const intro = turn
+    ? t(`workflowExecution.findings.intro.turn.${turn.key}`, {
+        step: turn.step,
+        actor: turn.actorId === undefined ? undefined : person(turn.actorId),
+      })
+    : (holdReason ?? t(`workflowExecution.findings.intro.${scope}`));
+
   return (
-    <div className="grid min-w-0 gap-3 p-4" data-findings-view="">
-      <Typography
-        ref={introRef}
-        as="p"
-        variant="body-sm"
-        tabIndex={-1}
-        className="text-content-secondary outline-none [overflow-wrap:anywhere]"
-        data-findings-intro={turn?.key ?? hold ?? ''}
-      >
-        {t(`workflowExecution.findings.intro.${scope}`)}
-        {turn
-          ? ` ${t(`workflowExecution.findings.intro.turn.${turn.key}`, {
-              step: turn.step,
-              actor: turn.actorId === undefined ? undefined : person(turn.actorId),
-              where,
-            })}`
-          : holdReason
-            ? ` ${holdReason}`
-            : null}
-      </Typography>
+    <div ref={rootRef} className="grid min-w-0 gap-3 p-4" data-findings-view="">
+      <div className="grid min-w-0 justify-items-start gap-1 text-body-sm">
+        <Typography
+          ref={introRef}
+          as="p"
+          variant="body-sm"
+          tabIndex={-1}
+          className="text-content-primary outline-none [overflow-wrap:anywhere]"
+          data-findings-intro={turn?.key ?? hold ?? ''}
+        >
+          {intro}
+        </Typography>
+        {introWay ? (
+          <TextAction chevron="navigate" onClick={introWay.go}>
+            {introWay.label}
+          </TextAction>
+        ) : null}
+      </div>
       {postActions.length > 0 ? (
         <CommitResultNote
           postActions={postActions}
           done={t('workflowExecution.findings.decision.done')}
         />
       ) : null}
-      {hold === 'ended' ? (
+      {ended ? (
         // Nothing can be solved any more, so how serious each one was no longer asks for anything.
-        <FindingGroup group="open" count={findings.open.length}>
+        <FindingGroup {...groupProps('open')} count={findings.open.length}>
           {openRows(findings.open)}
         </FindingGroup>
       ) : (
         <>
-          <FindingGroup group="blocking" count={groups.blocking.length}>
+          <FindingGroup {...groupProps('blocking')} count={groups.blocking.length}>
             {openRows(groups.blocking)}
           </FindingGroup>
-          <FindingGroup group="minor" count={groups.minor.length}>
+          <FindingGroup {...groupProps('minor')} count={groups.minor.length}>
             {openRows(groups.minor)}
           </FindingGroup>
         </>
       )}
-      <FindingGroup group="pending" count={groups.pending.length}>
+      <FindingGroup {...groupProps('pending')} count={groups.pending.length}>
         <Rows>
-          {groups.pending.map((finding) => (
-            <FindingItem
-              key={finding.id}
-              text={finding.text}
-              meta={`${finding.id} · ${finding.place}`}
-            >
+          {groups.pending.map((finding) => {
+            const state = (
               <FindingLine lead={t('workflowExecution.findings.state.pendingRaised')} />
-            </FindingItem>
-          ))}
+            );
+
+            return (
+              <FindingItem
+                key={finding.id}
+                {...rowProps(finding)}
+                stepTitle={
+                  projection.position.kind === 'awaiting-confirmation'
+                    ? projection.position.step.title
+                    : undefined
+                }
+                state={state}
+                details={state}
+              />
+            );
+          })}
         </Rows>
       </FindingGroup>
-      {/* Alone on the screen, the closed ones are what it was opened for. */}
-      <FindingGroup
-        group="closed"
-        count={groups.closed}
-        initiallyOpen={groups.blocking.length + groups.minor.length + groups.pending.length === 0}
-      >
+      <FindingGroup {...groupProps('closed')} count={groups.closed}>
         {closed.kind === 'ready' ? (
-          <Rows>
-            {closed.findings.map((finding) =>
-              finding.state === 'open' ? null : (
-                <FindingItem
-                  key={finding.id}
-                  text={finding.text}
-                  meta={[finding.id, closedBy(finding)].filter(Boolean).join(' · ')}
-                >
-                  <FindingLine
-                    lead={t(`workflowExecution.findings.closed.${finding.state}`)}
-                    leadClassName={
-                      finding.state === 'verified' ? 'text-status-success' : 'text-content-primary'
-                    }
-                    source={finding.state === 'verified' ? undefined : finding.closed?.reason}
-                  />
-                </FindingItem>
-              ),
-            )}
-          </Rows>
+          <Rows>{closed.findings.map(closedRow)}</Rows>
         ) : closed.kind === 'loading' ? (
           <div className="p-2">
             <LoadingPresentation

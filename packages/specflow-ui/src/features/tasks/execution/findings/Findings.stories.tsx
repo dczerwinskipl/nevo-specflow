@@ -16,8 +16,10 @@ import {
   findingList,
   findingsHistory,
   longFinding,
+  manyFindings,
   notFixed,
   onlyPendingFindings,
+  repeatingSignals,
   reportedFixed,
   reviewWithFindings,
   runFindings,
@@ -50,7 +52,10 @@ type Variant =
   | 'pending-only'
   | 'commit-failed'
   | 'other-agent'
-  | 'closed-failed';
+  | 'closed-failed'
+  | 'many-working'
+  | 'many-yours'
+  | 'many-finish';
 
 function projectionOf(variant: Variant): WorkflowActionProjection {
   switch (variant) {
@@ -90,6 +95,12 @@ function projectionOf(variant: Variant): WorkflowActionProjection {
       };
     case 'other-agent':
       return { ...reviewWithFindings(), ...elsewhereHolds.otherAgent };
+    case 'many-working':
+      return { ...agentAttemptProjection('working'), findings: runFindings(manyFindings(15, 5)) };
+    case 'many-yours':
+      return reviewWithFindings(runFindings(manyFindings(15, 5)));
+    case 'many-finish':
+      return reviewWithFindings(runFindings(manyFindings(12, 12)));
     case 'ended-closed':
       return endedWithFindings(runFindings([]));
     case 'closed-only':
@@ -158,7 +169,7 @@ function FindingsFixture({
   }, [variant]);
   const scenario: WorkflowStoryScenario = onSpecification(variant)
     ? 'attempt-confirmation'
-    : variant === 'your-review' || variant === 'long' || variant === 'closed-only'
+    : ['your-review', 'long', 'closed-only', 'many-yours', 'many-finish'].includes(variant)
       ? 'review'
       : 'attempt-working';
 
@@ -193,6 +204,10 @@ async function openFindings(canvasElement: HTMLElement, label = 'View findings')
   }, wait);
 }
 
+const PL_OPEN: Story['play'] = async ({ canvasElement }) => {
+  await openFindings(canvasElement, 'Pokaż uwagi z review');
+};
+
 /** An agent works on them: nothing to do, and the menu says why a decision has to wait. */
 export const Default: Story = {
   play: async ({ canvasElement }) => {
@@ -213,9 +228,108 @@ export const Closed: Story = {
   play: async ({ canvasElement }) => {
     const view = await openFindings(canvasElement);
     await userEvent.click(within(view).getByRole('button', { name: /Closed/ }));
-    await expect(await within(view).findByText('F4 · Owner decision')).toBeInTheDocument();
-    await expect(within(view).getByText('F1 · Review, attempt 2')).toBeInTheDocument();
+    await expect(await within(view).findByText('F4 · Review · screens.md')).toBeInTheDocument();
+    await expect(
+      within(view).getByText('F1 · Review · src/session/refresh.ts:48'),
+    ).toBeInTheDocument();
   },
+};
+
+/** The details of closed ones: the reason, who closed them and the attempts, for a verified one too. */
+export const ClosedDetails: Story = {
+  tags: ['visual'],
+  play: async ({ canvasElement }) => {
+    const view = await openFindings(canvasElement);
+    await userEvent.click(within(view).getByRole('button', { name: /Closed/ }));
+    for (const id of ['F1', 'F3', 'F4']) {
+      await userEvent.click(await within(view).findByRole('button', { name: `Details of ${id}` }));
+    }
+
+    await expect(within(view).getByText('Checked with a changed state.')).toBeInTheDocument();
+  },
+};
+
+/** From the keyboard: Enter opens the details and Space hides them, the focus stays. */
+export const DetailsByKeyboard: Story = {
+  tags: ['contract'],
+  play: async ({ canvasElement }) => {
+    const view = await openFindings(canvasElement);
+    const toggle = within(view).getByRole('button', { name: 'Details of F2' });
+    toggle.focus();
+    await userEvent.keyboard('{Enter}');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(toggle).toHaveFocus();
+    await expect(within(view).getByText(/a retried one still loses it/)).toBeInTheDocument();
+    await userEvent.keyboard(' ');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  },
+};
+
+/** The way to the step, from both presentations: Now's heading takes the focus. */
+export const WayToTheStep: Story = {
+  tags: ['contract'],
+  args: { variant: 'your-review' },
+  play: async ({ canvasElement }) => {
+    const view = await openFindings(canvasElement);
+    await userEvent.click(within(view).getByRole('button', { name: 'Go to the step' }));
+    await waitFor(
+      () => expect(document.getElementById('task-workflow-heading')).toHaveFocus(),
+      wait,
+    );
+  },
+};
+
+/** The same from a finding's menu, which gives its own button the focus back first. */
+export const WayFromTheMenu: Story = {
+  tags: ['contract'],
+  play: async ({ canvasElement }) => {
+    const view = await openFindings(canvasElement);
+    await userEvent.click(within(view).getByRole('button', { name: 'Actions for F2' }));
+    await userEvent.click(
+      await within(document.body).findByRole('menuitem', { name: 'Go to the step' }),
+    );
+    await waitFor(
+      () => expect(document.getElementById('task-workflow-heading')).toHaveFocus(),
+      wait,
+    );
+  },
+};
+
+/** The same where the findings cover the screen: they close first. */
+export const WayToTheStepNarrow: Story = {
+  ...WayToTheStep,
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+};
+
+/** Fifteen open findings while the agent works on them: whose turn it is and how many block. */
+export const Fifteen: Story = {
+  tags: ['visual'],
+  args: { variant: 'many-working' },
+  play: async ({ canvasElement }) => {
+    const view = await openFindings(canvasElement);
+    await expect(within(view).getByText(/You do not have to do anything/)).toBeInTheDocument();
+    await expect(view.querySelectorAll('[data-finding]')).toHaveLength(5);
+  },
+};
+export const PolishFifteen: Story = {
+  tags: ['visual'],
+  args: { variant: 'many-working', locale: 'pl' },
+  play: PL_OPEN,
+};
+
+/** The same fifteen while the owner reviews: the introduction leads to the step. */
+export const FifteenYours: Story = {
+  tags: ['visual'],
+  args: { variant: 'many-yours' },
+  play: async ({ canvasElement }) => {
+    const view = await openFindings(canvasElement);
+    await expect(within(view).getByRole('button', { name: 'Go to the step' })).toBeInTheDocument();
+  },
+};
+export const PolishFifteenYours: Story = {
+  tags: ['visual'],
+  args: { variant: 'many-yours', locale: 'pl' },
+  play: PL_OPEN,
 };
 
 /** The closed ones could not be read: the open ones stay, the group offers Retry. */
@@ -282,7 +396,7 @@ export const CommitFailed: Story = {
   args: { variant: 'commit-failed' },
   play: async ({ canvasElement }) => {
     const view = await openFindings(canvasElement);
-    await expect(within(view).getByText(/not committed yet/)).toBeInTheDocument();
+    await expect(within(view).getByText(/the commit failed/)).toBeInTheDocument();
   },
 };
 
@@ -341,7 +455,7 @@ export const OnlyClosedOpen: Story = {
   args: { variant: 'ended-closed' },
   play: async ({ canvasElement }) => {
     const view = await openFindings(canvasElement);
-    await expect(await within(view).findByText('F4 · Owner decision')).toBeInTheDocument();
+    await expect(await within(view).findByText('F4 · Review · screens.md')).toBeInTheDocument();
   },
 };
 
@@ -448,6 +562,65 @@ export const FinishReview: Story = {
   },
 };
 
+/** Twelve outcomes, some decided: the count, and a reason only where the outcome needs it. */
+const decideSome =
+  (labels: {
+    finish: string;
+    approved: RegExp;
+    outcome: (id: string) => string;
+    options: readonly [string, string];
+  }): Story['play'] =>
+  async ({ canvasElement }) => {
+    await userEvent.click(
+      await within(canvasElement).findByRole('button', { name: labels.finish }, wait),
+    );
+    const dialog = await within(document.body).findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('radio', { name: labels.approved }));
+    for (const [id, option] of [
+      ['F5', labels.options[0]],
+      ['F6', labels.options[0]],
+      ['F7', labels.options[1]],
+    ] as const) {
+      await userEvent.click(within(dialog).getByRole('combobox', { name: labels.outcome(id) }));
+      await userEvent.click(await within(document.body).findByRole('option', { name: option }));
+    }
+
+    await expect(dialog.querySelectorAll('[data-finish-findings] textarea')).toHaveLength(1);
+    await userEvent.type(dialog.querySelector('[data-finish-findings] textarea')!, 'Preview only.');
+    // Only the form scrolls: `scrollIntoView` would move the dialog's own clipped box too.
+    const list = dialog.querySelector<HTMLElement>('[data-finish-findings]')!;
+    let form = list.parentElement!;
+    while (
+      form.scrollHeight <= form.clientHeight ||
+      getComputedStyle(form).overflowY === 'visible'
+    ) {
+      form = form.parentElement!;
+    }
+
+    form.scrollTop += list.getBoundingClientRect().top - form.getBoundingClientRect().top - 16;
+  };
+
+export const FinishTwelve: Story = {
+  tags: ['visual'],
+  args: { variant: 'many-finish' },
+  play: decideSome({
+    finish: 'Finish step',
+    approved: /^Approved/,
+    outcome: (id) => `Outcome of ${id}`,
+    options: ['Verified', 'Risk accepted'],
+  }),
+};
+export const PolishFinishTwelve: Story = {
+  tags: ['visual'],
+  args: { variant: 'many-finish', locale: 'pl' },
+  play: decideSome({
+    finish: 'Zakończ krok',
+    approved: /^Approved/,
+    outcome: (id) => `Co stało się z ${id}`,
+    options: ['Zweryfikowana', 'Ryzyko zaakceptowane'],
+  }),
+};
+
 /** Finish submitted too early: what is missing is named at each finding. */
 export const FinishReviewMissing: Story = {
   tags: ['visual'],
@@ -511,7 +684,7 @@ const samePlace: FindingSignal = {
 };
 
 /** The Overview of a Specification with a Task whose findings repeat. */
-async function repeatedFindingWorkspace(signal: FindingSignal = stillOpen) {
+async function repeatedFindingWorkspace(signals: readonly FindingSignal[] = [stillOpen]) {
   const workspace = await controlCenterWorkspace('waiting');
   const { tasks } = workspace.sections;
 
@@ -537,7 +710,7 @@ async function repeatedFindingWorkspace(signal: FindingSignal = stillOpen) {
                   stepTitle: 'Review',
                   actor: 'owner' as const,
                   action: 'review-findings' as const,
-                  findingSignals: [signal],
+                  findingSignals: [...signals],
                 },
               ],
             },
@@ -553,7 +726,10 @@ const repeatedFinding = {
   taskList: (query: Parameters<typeof controlCenterTaskList>[1]) =>
     controlCenterTaskList('waiting', query),
   history: () => controlCenterHistory('waiting'),
-  taskActions: () => projectionOf('agent-stopped'),
+  taskActions: () => ({
+    ...projectionOf('agent-stopped'),
+    findings: runFindings(undefined, { signals: [stillOpen] }),
+  }),
   findings: () => findingList(),
 };
 
@@ -564,7 +740,10 @@ export const RepeatedFinding: Story = {
 };
 
 /** Another pattern, in Polish: blocking findings at one place in three rounds. */
-const repeatedPlace = { ...repeatedFinding, workspace: () => repeatedFindingWorkspace(samePlace) };
+const repeatedPlace = {
+  ...repeatedFinding,
+  workspace: () => repeatedFindingWorkspace([samePlace]),
+};
 export const PolishRepeatedPlace: Story = {
   tags: ['visual'],
   render: () => <RoutedSpecificationApp source={repeatedPlace} locale="pl" />,
@@ -574,6 +753,35 @@ export const RepeatedFindingOpen: Story = {
   ...RepeatedFinding,
   play: async ({ canvasElement }) => {
     const view = await openFindings(canvasElement);
-    await expect(within(view).getByText(/this Task/)).toBeInTheDocument();
+    await expect(within(view).getByText('Still open after 2 reported fixes')).toBeInTheDocument();
+    await waitFor(() => expect(view.querySelector('[data-finding="F2"]')).toHaveFocus());
   },
+};
+
+/** Two signals among fifteen findings: each named one is open with its reason, the first focused. */
+const repeatedMany = {
+  ...repeatedFinding,
+  workspace: () => repeatedFindingWorkspace(repeatingSignals),
+  taskActions: () => ({
+    ...projectionOf('agent-stopped'),
+    findings: runFindings(manyFindings(15, 5), { signals: [...repeatingSignals] }),
+  }),
+  history: () => findingsHistory(),
+};
+export const FromAttention: Story = {
+  tags: ['visual'],
+  render: () => <RoutedSpecificationApp source={repeatedMany} />,
+  play: async ({ canvasElement }) => {
+    const view = await openFindings(canvasElement);
+    await expect(within(view).getByText('Still open after 3 reported fixes')).toBeInTheDocument();
+    await expect(
+      within(view).getAllByText('src/session/cookie.ts got blocking findings in 3 rounds'),
+    ).toHaveLength(2);
+    await waitFor(() => expect(view.querySelector('[data-finding="F6"]')).toHaveFocus());
+  },
+};
+export const PolishFromAttention: Story = {
+  tags: ['visual'],
+  render: () => <RoutedSpecificationApp source={repeatedMany} locale="pl" />,
+  play: PL_OPEN,
 };

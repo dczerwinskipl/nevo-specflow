@@ -1,6 +1,7 @@
 import type {
   Finding,
   FindingChange,
+  FindingSignal,
   FinishWorkflowRequest,
   RunFindings,
   WorkflowActionProjection,
@@ -67,6 +68,29 @@ export function pendingChangeOf(findings: RunFindings, id: string): PendingChang
   );
 }
 
+/** The patterns the Engine reports that name this finding: each says why it needs the owner's look. */
+export const signalsOf = (findings: RunFindings, id: string): readonly FindingSignal[] =>
+  (findings.signals ?? []).filter((signal) => signal.findings.includes(id));
+
+export type FindingGroupKey = 'open' | 'blocking' | 'minor' | 'pending' | 'closed';
+
+/**
+ * The groups that are open before the reader touches one: the blocking ones and those a result
+ * waiting for confirmation raises, the first group that has any (the screen is never only headers),
+ * and every group with a finding the screen was opened for.
+ */
+export function openGroupsOf(
+  groups: readonly (readonly [FindingGroupKey, count: number, named: boolean])[],
+): ReadonlySet<FindingGroupKey> {
+  const first = groups.find(([, count]) => count > 0)?.[0];
+
+  return new Set(
+    groups
+      .filter(([key, , named]) => key === first || key === 'blocking' || key === 'pending' || named)
+      .map(([key]) => key),
+  );
+}
+
 type TurnKey =
   | 'agentWorking'
   | 'agentWaiting'
@@ -91,12 +115,30 @@ export interface FindingsTurn {
   readonly actorId?: string;
 }
 
+/** The turns the owner is expected to act in: only these lead somewhere from the introduction. */
+const OWNERS_TURNS: ReadonlySet<TurnKey> = new Set<TurnKey>([
+  'agentWaiting',
+  'agentStopped',
+  'youWorking',
+  'youChecking',
+  'youCheckingNone',
+  'confirm',
+  'ready',
+  'blocked',
+]);
+
 /**
  * Why the owner cannot decide a finding now, before they try (`workflowExecution.findings.hold.*`):
  * the Engine refuses the decision then. Undefined: they can.
  */
 export type DecisionHold =
-  'agentWorking' | 'agentStopping' | 'otherAgent' | 'unknown' | 'commit' | 'ended';
+  | 'agentWorking'
+  | 'agentStopping'
+  | 'otherAgent'
+  | 'unknown'
+  | 'commitPending'
+  | 'commitFailed'
+  | 'ended';
 
 export function decisionHoldOf(
   projection: Pick<
@@ -124,7 +166,78 @@ export function decisionHoldOf(
     return checkoutHold.kind === 'agent-working' ? 'otherAgent' : 'unknown';
   }
 
-  return attemptCommit ? 'commit' : undefined;
+  return attemptCommit
+    ? attemptCommit.reason === 'attempt-commit-failed'
+      ? 'commitFailed'
+      : 'commitPending'
+    : undefined;
+}
+
+/**
+ * Where a state of the findings is dealt with (`workflowExecution.findings.way.*`): the subject's
+ * step in Now (`step`, or `why` when only its reason is there), the commit in Now, an agent's
+ * Session, or the step of another subject whose agent holds the checkout.
+ */
+export type FindingsWay =
+  | { readonly kind: 'step' | 'why' | 'commit' }
+  | { readonly kind: 'session'; readonly sessionId: string }
+  | {
+      readonly kind: 'step';
+      readonly subject: { readonly specId: string; readonly taskId?: string };
+    };
+
+/** The way out of what holds the owner's decision back; undefined where no target is known. */
+export function wayOutOf(
+  projection: Pick<
+    WorkflowActionProjection,
+    'position' | 'agentAttempt' | 'checkoutHold' | 'attemptCommit'
+  >,
+): FindingsWay | undefined {
+  const { agentAttempt, checkoutHold } = projection;
+  switch (decisionHoldOf(projection)) {
+    case 'agentWorking':
+      return agentAttempt?.turn.state === 'working' && agentAttempt.turn.waitingForOwner
+        ? { kind: 'session', sessionId: agentAttempt.sessionId }
+        : { kind: 'step' };
+    case 'unknown':
+    case 'otherAgent':
+      if (!checkoutHold) {
+        return { kind: 'step' };
+      }
+
+      if (!('subject' in checkoutHold)) {
+        return undefined;
+      }
+
+      // An outcome is checked at its step; a Session's own Turn has no step, and an agent that
+      // only works is seen in its Session.
+      return checkoutHold.sessionTurn || checkoutHold.kind === 'agent-working'
+        ? { kind: 'session', sessionId: checkoutHold.sessionId }
+        : { kind: 'step', subject: checkoutHold.subject };
+    case 'commitPending':
+    case 'commitFailed':
+      return { kind: 'commit' };
+    default:
+      return undefined;
+  }
+}
+
+/** Where the introduction leads: only while something is expected of the owner. */
+export function introWayOf(
+  projection: WorkflowActionProjection,
+  turn: FindingsTurn | undefined,
+): FindingsWay | undefined {
+  if (turn) {
+    return !OWNERS_TURNS.has(turn.key)
+      ? undefined
+      : turn.key === 'agentWaiting'
+        ? wayOutOf(projection)
+        : { kind: turn.key === 'blocked' ? 'why' : 'step' };
+  }
+
+  const hold = decisionHoldOf(projection);
+
+  return hold === 'unknown' || hold === 'commitFailed' ? wayOutOf(projection) : undefined;
 }
 
 /**
@@ -272,6 +385,34 @@ export function attemptIn(
   );
 }
 
+/** An attempt that said something about a finding, and what it did (`findings.details.*`). */
+export interface FindingMention {
+  readonly did: 'raised' | 'answered' | 'checked' | 'closed';
+  readonly by: { readonly step: string; readonly attempt: number };
+}
+
+/** Who spoke about an open finding: the raising attempt, then the latest of each side. */
+export function mentionsOf(finding: Finding): readonly FindingMention[] {
+  const answer = finding.answers.at(-1);
+  const remark = finding.remarks.at(-1);
+
+  return [
+    { did: 'raised', by: finding },
+    ...(answer ? [{ did: 'answered' as const, by: answer }] : []),
+    ...(remark ? [{ did: 'checked' as const, by: remark }] : []),
+  ];
+}
+
+/** The title of a step, as far as the history names it; its id is never shown instead. */
+export const stepTitleIn = (
+  history: WorkflowHistory | undefined,
+  step: string,
+): string | undefined =>
+  history?.items.find(
+    (item): item is Extract<WorkflowHistory['items'][number], { kind: 'attempt' }> =>
+      item.kind === 'attempt' && item.step === step && Boolean(item.stepTitle),
+  )?.stepTitle;
+
 /** What the owner says of one open finding when they finish with a result it holds back. */
 export type FindingOutcome = 'verified' | 'rejected' | 'risk-accepted';
 export const FINDING_OUTCOMES = [
@@ -288,10 +429,11 @@ export interface FindingOutcomeDraft {
 export const EMPTY_OUTCOME: FindingOutcomeDraft = { reason: '' };
 
 /**
- * The record of a finding the owner marked Fixed: the finish requires a text, the dialog asks for
- * none, so the history says exactly that. Stored data, read by agents and the CLI: not translated.
+ * The record of a finding the owner marked Verified: the finish requires a text, the dialog asks for
+ * none, so the history says exactly that. Stored data, read by agents and the CLI: not translated;
+ * the closed finding's details say it in the reader's language.
  */
-export const MARKED_FIXED = 'Marked as fixed when finishing the step, without a note.';
+export const MARKED_VERIFIED = 'Marked as verified when finishing the step, without a note.';
 
 /** What is missing in one outcome (`undefined`: nothing). */
 export function outcomeProblem(
@@ -320,7 +462,7 @@ export function outcomeEntries(
     const draft = drafts[id];
     switch (draft?.outcome) {
       case 'verified':
-        return [{ id, verified: MARKED_FIXED }];
+        return [{ id, verified: MARKED_VERIFIED }];
       case 'rejected':
         return [{ id, rejected: draft.reason.trim() }];
       case 'risk-accepted':

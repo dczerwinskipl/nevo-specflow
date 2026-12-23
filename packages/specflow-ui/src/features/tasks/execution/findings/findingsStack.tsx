@@ -11,6 +11,7 @@ import {
 } from '@nevo/ui';
 import type { WorkflowActionProjection, WorkflowHistory } from '@nevo/specflow-contracts/workflow';
 import { LoadingPresentation } from '../../../../app/loading/LoadingPresentation';
+import { TextAction } from '../../../../shared/actions';
 import { translateNow } from '../../../../i18n/message';
 import { useTaskActions } from '../../authoring/useTaskAuthoring';
 import { useSpecificationActions } from '../../read-model';
@@ -19,6 +20,7 @@ import { usePolling } from '../agent/usePolling';
 import type { WorkflowSubjectRef } from '../api';
 import { FindingsView, type ClosedFindings } from './FindingsView';
 import { findingGroupsOf, findingsUnreadable } from './findingsModel';
+import { useFindingsWay } from './useFindingsWay';
 import { useFindingsHistory } from './useFindingsHistory';
 import { useRunFindings } from './useRunFindings';
 
@@ -26,7 +28,10 @@ import { useRunFindings } from './useRunFindings';
 const REFRESH_MS = 10_000;
 
 /** Whose findings: a Task's, or the Specification's own. */
-export type FindingsRoot = WorkflowSubjectRef;
+export type FindingsRoot = WorkflowSubjectRef & {
+  /** The findings the screen is opened for: shown open, the first one focused. */
+  readonly named?: readonly string[];
+};
 
 /** The reads' own states are the screen's, so it keeps its reading width in every one of them. */
 type FindingsState =
@@ -44,6 +49,7 @@ type FindingsState =
 
 interface FindingsData {
   readonly subject: WorkflowSubjectRef;
+  readonly named: readonly string[];
   readonly state: FindingsState;
 }
 
@@ -51,7 +57,11 @@ interface FindingsPages {
   findings: Record<never, never>;
 }
 
-function useFindingsData({ specId, taskId }: FindingsRoot): SecondaryData<FindingsData> {
+function useFindingsData({
+  specId,
+  taskId,
+  named = [],
+}: FindingsRoot): SecondaryData<FindingsData> {
   const subject: WorkflowSubjectRef = taskId === undefined ? { specId } : { specId, taskId };
   const task = useTaskActions(specId, taskId ?? '', taskId !== undefined, 'always');
   const specification = useSpecificationActions(specId, taskId === undefined, 'always');
@@ -79,7 +89,7 @@ function useFindingsData({ specId, taskId }: FindingsRoot): SecondaryData<Findin
       ? { kind: 'failed', retry: () => void read.refetch() }
       : { kind: 'loading', fetching: read.fetchStatus === 'fetching' };
 
-  return { status: 'ready', data: { subject, state } };
+  return { status: 'ready', data: { subject, named, state } };
 }
 
 function FindingsHeader() {
@@ -90,7 +100,8 @@ function FindingsHeader() {
 
 function FindingsScreen({ data }: SecondaryScreenProps<FindingsData, Record<never, never>>) {
   const { t } = useTranslation();
-  const { state, subject } = data;
+  const { state, subject, named } = data;
+  const seeWhy = useFindingsWay(subject)({ kind: 'why' });
 
   return (
     <AppContent className="w-content-standard max-w-full">
@@ -101,6 +112,7 @@ function FindingsScreen({ data }: SecondaryScreenProps<FindingsData, Record<neve
             projection={state.projection}
             history={state.history}
             closed={state.closed}
+            named={named}
           />
         ) : (
           <div className="grid justify-items-start gap-3 p-4" data-findings-state={state.kind}>
@@ -112,13 +124,14 @@ function FindingsScreen({ data }: SecondaryScreenProps<FindingsData, Record<neve
               />
             ) : (
               <Typography as="p" variant="body-md" role="status">
-                {t(`workflowExecution.findings.${state.kind}`, {
-                  where: t(
-                    `workflowExecution.findings.where.${subject.taskId === undefined ? 'specification' : 'task'}`,
-                  ),
-                })}
+                {t(`workflowExecution.findings.${state.kind}`)}
               </Typography>
             )}
+            {state.kind === 'unreadable' && seeWhy ? (
+              <TextAction chevron="navigate" className="text-body-sm" onClick={seeWhy}>
+                {t('workflowExecution.findings.way.why')}
+              </TextAction>
+            ) : null}
             {state.kind === 'failed' ? (
               <Button variant="secondary" size="sm" onClick={state.retry}>
                 {t('common.retry')}

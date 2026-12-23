@@ -120,11 +120,19 @@ export function attentionReason(
 
     case 'decision-unexecuted':
       return message('taskOverview.attention.reason.decisionUnexecuted');
-    // Findings that repeat (ADR 0040): the first pattern; its action opens their list.
+    // Findings that repeat (ADR 0040): the first pattern and how many more there are; its action
+    // opens their list, where each finding has its own reason.
     case 'findings-repeat': {
-      const signal = item.findingSignals?.[0];
+      const [signal, ...more] = item.findingSignals ?? [];
+      if (!signal) {
+        return undefined;
+      }
 
-      return signal ? findingSignalReason(signal) : undefined;
+      const reason = findingSignalReason(signal);
+
+      return more.length > 0
+        ? message('taskOverview.attention.reason.findingsMore', { reason, count: more.length })
+        : reason;
     }
 
     default:

@@ -188,9 +188,13 @@ function SpecificationWorkspaceInner({
 
   // The review findings of the Specification or of one of its Tasks, as the Feedback view.
   const handleOpenFindings = useCallback(
-    (taskId?: string) => {
+    (taskId?: string, named?: readonly string[]) => {
       recordOpen(
-        secondaryNavigation.open(findingsStack, { specId, ...(taskId ? { taskId } : {}) }),
+        secondaryNavigation.open(findingsStack, {
+          specId,
+          ...(taskId ? { taskId } : {}),
+          ...(named ? { named } : {}),
+        }),
         false,
       );
     },

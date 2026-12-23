@@ -114,9 +114,14 @@ function actionOf(
         : undefined;
     }
 
-    // The findings of the Task's run, or of the Specification's own, beside the Overview.
-    case 'review-findings':
-      return { label, onClick: () => actions.openFindings(taskId) };
+    // The findings of the Task's run, or of the Specification's own, beside the Overview, opened at
+    // the ones the item is about.
+    case 'review-findings': {
+      const named = [...new Set((item.findingSignals ?? []).flatMap(({ findings }) => findings))];
+
+      return { label, onClick: () => actions.openFindings(taskId, named) };
+    }
+
     case 'return-to-step':
       // The Specification's own Return dialog (its Now block, which also offers it in its menu
       // while it loads); a Task's on the Task page.

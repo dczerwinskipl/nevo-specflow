@@ -275,7 +275,7 @@ describe('findings that repeat', () => {
       key: 'taskOverview.attention.action.review-findings',
     });
     entry.action!.onClick();
-    expect(actions.openFindings).toHaveBeenCalledWith(entry.item.targetId);
+    expect(actions.openFindings).toHaveBeenCalledWith(entry.item.targetId, signal.findings);
   });
 
   it.each([
@@ -291,8 +291,8 @@ describe('findings that repeat', () => {
     ],
     [
       { kind: 'same-place', findings: ['F1', 'F4', 'F7'], rounds: 3, place: 'a.ts' },
-      'In 3 rounds, a.ts got findings that must be solved',
-      'W 3 rundach zgłoszono do a.ts uwagi, które trzeba rozwiązać',
+      'In 3 rounds, a.ts got blocking findings',
+      'W 3 rundach zgłoszono do a.ts blokujące uwagi',
     ],
     [
       { kind: 'no-progress', findings: ['F2', 'F5'], rounds: 1 },
@@ -317,6 +317,30 @@ describe('findings that repeat', () => {
     expect(read('pl')).toBe(pl);
   });
 
+  it('say how many more there are, and open the list at every finding they name', () => {
+    const more = { kind: 'same-place' as const, step: 'review', findings: ['F2', 'F6'], rounds: 3 };
+    const { entry, actions } = entryOf({
+      code: 'findings-repeat',
+      action: 'review-findings',
+      findingSignals: [
+        { kind: 'still-open-after-fixes', step: 'review', findings: ['F2'], rounds: 2 },
+        { ...more, place: 'a.ts' },
+        { ...more, place: 'b.ts' },
+      ],
+    });
+
+    const read = (locale: 'en' | 'pl') =>
+      translateMessage(createSpecFlowI18n(locale).t, entry.reason!, locale);
+    expect(read('en')).toBe(
+      'F2 is still open after 2 reported fixes, and 2 more signals in the list',
+    );
+    expect(read('pl')).toBe(
+      'F2 nadal otwarta po 2 zgłoszonych poprawkach (i jeszcze 2 sygnały na liście)',
+    );
+    entry.action!.onClick();
+    expect(actions.openFindings).toHaveBeenCalledWith(entry.item.targetId, ['F2', 'F6']);
+  });
+
   it('open the Specification’s own findings without a Task', () => {
     const { entry, actions } = entryOf({
       kind: 'specification',
@@ -326,6 +350,6 @@ describe('findings that repeat', () => {
     });
 
     entry.action!.onClick();
-    expect(actions.openFindings).toHaveBeenCalledWith(undefined);
+    expect(actions.openFindings).toHaveBeenCalledWith(undefined, []);
   });
 });

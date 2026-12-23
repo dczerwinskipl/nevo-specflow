@@ -18,7 +18,7 @@ import {
   you,
 } from './findings.stories-support';
 import {
-  MARKED_FIXED,
+  MARKED_VERIFIED,
   decisionHoldOf,
   findingStandingOf,
   findingsMarkOf,
@@ -67,9 +67,14 @@ describe('whose turn it is, and why a decision has to wait', () => {
       undefined,
     ],
     ['a result waits for confirmation', confirmation, 'confirm', undefined],
-    ['its commit waits', { ...confirmation, ...elsewhereHolds.commitPending }, undefined, 'commit'],
+    [
+      'its commit waits',
+      { ...confirmation, ...elsewhereHolds.commitPending },
+      undefined,
+      'commitPending',
+    ],
     ['the step has not started', ready, 'ready', undefined],
-    ['its commit failed', { ...ready, ...elsewhereHolds.commitFailed }, undefined, 'commit'],
+    ['its commit failed', { ...ready, ...elsewhereHolds.commitFailed }, undefined, 'commitFailed'],
     ['another agent works', { ...ready, ...elsewhereHolds.otherAgent }, undefined, 'otherAgent'],
     [
       'the step cannot start',
@@ -173,7 +178,7 @@ it('sends one entry per finding, trimmed, with a record for one marked fixed', (
       F9: { outcome: 'verified', reason: '' },
     }),
   ).toEqual([
-    { id: 'F1', verified: MARKED_FIXED },
+    { id: 'F1', verified: MARKED_VERIFIED },
     { id: 'F2', rejected: 'not a problem' },
     { id: 'F3', 'risk-accepted': 'preview only' },
   ]);

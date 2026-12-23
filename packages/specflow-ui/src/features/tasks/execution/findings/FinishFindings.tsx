@@ -12,18 +12,23 @@ import {
 } from '@nevo/ui';
 import { FINDING_TEXT_MAX_LENGTH } from '@nevo/specflow-contracts/documents';
 import type { Finding, WorkflowHistory } from '@nevo/specflow-contracts/workflow';
-import { FindingStanding, FindingText } from './FindingStanding';
+import { FindingItem } from './FindingItem';
+import { FindingStanding } from './FindingStanding';
 import {
   EMPTY_OUTCOME,
   FINDING_OUTCOMES,
+  mentionsOf,
   outcomeProblem,
+  stepTitleIn,
   type FindingOutcome,
   type FindingOutcomeDraft,
 } from './findingsModel';
+import { useOpenDetails } from './useOpenDetails';
 
 /**
  * The open findings that hold the chosen result back: the owner says what became of each one, and
- * the finish carries it. Nothing is chosen for them; a missing answer is named once they submit.
+ * the finish carries it. Nothing is chosen for them; how many are decided is counted, and a missing
+ * answer is named once they submit.
  */
 export function FinishFindings({
   ids,
@@ -46,18 +51,33 @@ export function FinishFindings({
 }) {
   const { t } = useTranslation();
   const headingId = useId();
+  const details = useOpenDetails();
+  const decided = ids.filter(
+    (id) => outcomeProblem(drafts[id] ?? EMPTY_OUTCOME, FINDING_TEXT_MAX_LENGTH) === undefined,
+  ).length;
 
   return (
-    <section className="grid min-w-0 gap-5" aria-labelledby={headingId} data-finish-findings="">
+    <section className="grid min-w-0 gap-2" aria-labelledby={headingId} data-finish-findings="">
       <div className="grid gap-1">
-        <Typography as="h3" variant="label-sm" id={headingId}>
-          {t('workflowExecution.findings.finish.heading')}
-        </Typography>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+          <Typography as="h3" variant="label-sm" id={headingId}>
+            {t('workflowExecution.findings.finish.heading')}
+          </Typography>
+          <Typography
+            as="p"
+            variant="body-sm"
+            role="status"
+            className="text-content-secondary"
+            data-finish-decided=""
+          >
+            {t('workflowExecution.findings.finish.decided', { count: decided, total: ids.length })}
+          </Typography>
+        </div>
         <Typography as="p" variant="body-sm" className="text-content-secondary">
           {t('workflowExecution.findings.finish.hint', { result })}
         </Typography>
       </div>
-      <ul className="m-0 grid min-w-0 list-none gap-6 p-0">
+      <ul className="m-0 grid min-w-0 list-none p-0">
         {ids.map((id) => {
           const finding = findings.find((candidate) => candidate.id === id);
           const draft = drafts[id] ?? EMPTY_OUTCOME;
@@ -65,19 +85,8 @@ export function FinishFindings({
           const reasonProblem = problem === 'reason' || problem === 'reason-too-long';
           const change = (next: Partial<FindingOutcomeDraft>) =>
             onChange({ ...drafts, [id]: { ...draft, ...next } });
-
-          return (
-            <li key={id} className="grid min-w-0 gap-2" data-finish-finding={id}>
-              {finding ? (
-                <div className="grid min-w-0 gap-2">
-                  <FindingText source={finding.text} size="sm" />
-                  <FindingStanding finding={finding} history={history} />
-                </div>
-              ) : (
-                <Typography as="p" variant="body-md">
-                  {id}
-                </Typography>
-              )}
+          const outcome = (
+            <div className="grid min-w-0 gap-2 pt-1" data-finish-finding={id}>
               <Field invalid={problem === 'outcome'}>
                 <Select
                   value={draft.outcome ?? ''}
@@ -124,6 +133,32 @@ export function FinishFindings({
                   ) : null}
                 </Field>
               ) : null}
+            </div>
+          );
+
+          return finding ? (
+            <FindingItem
+              key={id}
+              id={id}
+              text={finding.text}
+              place={finding.place}
+              stepTitle={stepTitleIn(history, finding.step)}
+              size="sm"
+              state={<FindingStanding finding={finding} history={history} />}
+              details={<FindingStanding finding={finding} full history={history} />}
+              mentions={mentionsOf(finding)}
+              history={history}
+              open={details.isOpen(id)}
+              onToggle={() => details.toggle(id)}
+            >
+              {outcome}
+            </FindingItem>
+          ) : (
+            <li key={id} className="grid min-w-0 gap-1 py-3 pl-2">
+              <Typography as="p" variant="body-md">
+                {id}
+              </Typography>
+              {outcome}
             </li>
           );
         })}

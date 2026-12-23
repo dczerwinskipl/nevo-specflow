@@ -7,7 +7,7 @@ import { findingGroupsOf } from './findingsModel';
 
 /**
  * Now's one row about the findings of the run, under what was completed last: how many are open, how
- * many of them must be solved, and the way to their list. New ones in a result that waits for the
+ * many of them are blocking, and the way to their list. New ones in a result that waits for the
  * owner's confirmation are named before they confirm it. With neither it counts the closed ones, so
  * what was accepted or rejected stays reachable. A run without a finding has no row.
  */
@@ -50,8 +50,8 @@ export function FindingsRow({
                 projection.position.kind === 'terminal'
                   ? t('workflowExecution.findings.now.ended', { count: open })
                   : blocking > 0
-                    ? t('workflowExecution.findings.now.mustSolve', { count: blocking })
-                    : t('workflowExecution.findings.now.canStayOpen', { count: open }),
+                    ? t('workflowExecution.findings.now.blocking', { count: blocking })
+                    : t('workflowExecution.findings.now.minor', { count: open }),
                 pending > 0 && t('workflowExecution.findings.now.pendingToo', { count: pending }),
               ]}
             />

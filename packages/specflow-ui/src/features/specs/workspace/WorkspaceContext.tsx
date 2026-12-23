@@ -33,6 +33,8 @@ export interface WorkspaceRuntime {
   readonly openWorkflow: () => void;
   /** Opens a hand-off's feedback in the shared Feedback view ("View feedback"); a Task's with `taskId`. */
   readonly openFeedback: (ref: FeedbackRef, taskId?: string) => void;
+  /** Opens the review findings of the Specification, or of a Task with `taskId` ("View findings"). */
+  readonly openFindings: (taskId?: string) => void;
   /** Opens an attempt commit's Changes viewer (NOW's "View changes"); Back or Close returns. */
   readonly openCommitChanges: (target: CommitChangesTarget) => void;
   /** Opens the Specification's New Session; its entry points are gated by `startSession`. */
@@ -86,6 +88,7 @@ export function createFakeWorkspaceRuntime(
     openHistory: noop,
     openWorkflow: noop,
     openFeedback: noop,
+    openFindings: noop,
     openCommitChanges: noop,
     openNewSession: noop,
     refresh: noop,

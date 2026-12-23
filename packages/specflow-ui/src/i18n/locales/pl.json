@@ -3189,7 +3189,6 @@
         "noResult": "Wybierz wynik, aby zakończyć.",
         "feedback": "Ten wynik wymaga informacji zwrotnej.",
         "gates": "Nie wszystko, co potrzebne dla tego wyniku, jest jeszcze gotowe.",
-        "findings": "Blokujące uwagi tego kroku są nadal otwarte: {{findings}}. Rozstrzygnij je poleceniem specflow workflow findings albo wybierz inny wynik.",
         "unavailable": "Tego wyniku nie można jeszcze wybrać; szczegóły powyżej."
       },
       "title": "Zakończ: {{step}}",
@@ -3562,7 +3561,9 @@
       "suspendedWorkChanged": "Pliki niedokończonej pracy agenta zmieniły się po jego zatrzymaniu, więc nic nie zostało zapisane. Wczytaj krok ponownie; odrzuć wstrzymanie, jeśli praca ma być kontynuowana.",
       "workUnsupported": "Git nie zachowa dokładnie plików agenta, więc nic nie trafiło do stashu ani nie zostało porzucone. Zamiast tego zacommituj pracę.",
       "workRestoreRefused": "Ta praca nie wróci bez scalania: część jej plików zmieniła się od tego czasu albo ma niezacommitowane zmiany. Nic się nie zmieniło; praca jest nadal zachowana, dopóki jej nie przywrócisz albo nie usuniesz.",
-      "workNotFound": "Tej pracy już nie ma: w międzyczasie została przywrócona albo usunięta."
+      "workNotFound": "Tej pracy już nie ma: w międzyczasie została przywrócona albo usunięta.",
+      "findingsOpen": "Część uwag, które trzeba rozwiązać, jest nadal otwarta. Powiedz poniżej, co stało się z każdą z nich.",
+      "findingChanged": "Ta uwaga zmieniła się w międzyczasie. Zamknij to okno i sprawdź jej obecny stan."
     },
     "time": {
       "today": "Dziś {{time}}",
@@ -4018,6 +4019,126 @@
       "rejectionSection": "Dlaczego wynik odrzucono",
       "loading": "Wczytywanie uwag…"
     },
+    "findings": {
+      "title": "Uwagi z review",
+      "view": "Pokaż uwagi z review",
+      "loading": "Wczytywanie uwag z review…",
+      "failed": "Nie udało się odczytać uwag z review.",
+      "none": "Nie ma tu uwag z review.",
+      "now": {
+        "title_one": "{{count}} otwarta uwaga z review",
+        "title_few": "{{count}} otwarte uwagi z review",
+        "title_many": "{{count}} otwartych uwag z review",
+        "title_other": "{{count}} otwartej uwagi z review",
+        "mustSolve_one": "{{count}} trzeba rozwiązać przed zatwierdzeniem",
+        "mustSolve_few": "{{count}} trzeba rozwiązać przed zatwierdzeniem",
+        "mustSolve_many": "{{count}} trzeba rozwiązać przed zatwierdzeniem",
+        "mustSolve_other": "{{count}} trzeba rozwiązać przed zatwierdzeniem",
+        "canStayOpen": "Nie trzeba ich rozwiązywać przed zatwierdzeniem",
+        "ended": "Nierozwiązane, gdy przepływ się zakończył"
+      },
+      "where": {
+        "task": "na stronie zadania",
+        "specification": "w bloku Teraz specyfikacji"
+      },
+      "intro": {
+        "task": "Problemy, które review znalazło w tym zadaniu.",
+        "specification": "Problemy, które review znalazło w tej specyfikacji.",
+        "turn": {
+          "agentWorking": "Agent pracuje teraz nad krokiem {{step}}. Nie musisz nic robić.",
+          "agentChecking": "Agent sprawdza teraz pracę w kroku {{step}}. Nie musisz nic robić.",
+          "agentWaiting": "Agent pracujący nad krokiem {{step}} czeka na Twoją odpowiedź. Otwórz jego sesję {{where}}.",
+          "agentStopping": "Agent pracujący nad krokiem {{step}} jest zatrzymywany.",
+          "agentUnknown": "SpecFlow nie wie, czy agent nadal pracuje nad krokiem {{step}}. Sprawdź to {{where}}.",
+          "agentStopped": "Agent zatrzymał się, zanim skończył krok {{step}}. Wybierz {{where}}, co dalej.",
+          "agentHeld": "Agent chce wstrzymać krok {{step}} i czeka na Twoją decyzję {{where}}.",
+          "personWorking": "Nad krokiem {{step}} pracuje teraz {{actor}}. Nie musisz nic robić.",
+          "youWorking": "Twoja kolej: pracujesz nad krokiem {{step}}. Popraw je albo z menu uwagi zaakceptuj ryzyko lub ją odrzuć.",
+          "youChecking": "Twoja kolej: pracujesz nad krokiem {{step}}. Aby zatwierdzić, przy zakończeniu kroku powiedz, co stało się z każdą uwagą, którą trzeba rozwiązać.",
+          "youCheckingNone": "Twoja kolej: pracujesz nad krokiem {{step}}. Żadna z nich nie wstrzymuje zatwierdzenia.",
+          "confirm": "Wynik kroku {{step}} czeka na Twoje potwierdzenie {{where}}. To, co mówi o uwagach, liczy się dopiero po potwierdzeniu.",
+          "ready": "Następny krok, {{step}}, jeszcze się nie zaczął. Rozpocznij go {{where}}, aby kontynuować.",
+          "blocked": "Następny krok nie może się jeszcze zacząć. Powód zobaczysz {{where}}.",
+          "tasks": "Przepływ czeka na zadania. Z uwagami nie musisz teraz nic robić.",
+          "ended": "Przepływ się zakończył, więc uwagi już się nie zmienią.",
+          "closed": "Wszystkie są zamknięte. Nie musisz nic z nimi robić."
+        }
+      },
+      "group": {
+        "blocking": "Trzeba rozwiązać",
+        "minor": "Mogą pozostać otwarte",
+        "pending": "Nowe, jeszcze niepotwierdzone",
+        "closed": "Zamknięte"
+      },
+      "state": {
+        "notFixed": "Jeszcze nie naprawiono",
+        "agentDisagrees": "Agent się nie zgadza",
+        "youDisagree": "Nie zgadzasz się",
+        "personDisagrees": "{{actor}} się nie zgadza",
+        "disputed": "Zakwestionowano",
+        "reportedFixed": "Zgłoszono jako naprawione, czeka na sprawdzenie",
+        "waiting": "Czeka na odpowiedź",
+        "pendingRaised": "Liczy się dopiero po potwierdzeniu wyniku."
+      },
+      "pending": {
+        "addressed": "Jeśli potwierdzisz wynik: zgłoszona jako naprawiona",
+        "disputed": "Jeśli potwierdzisz wynik: zakwestionowana",
+        "still-open": "Jeśli potwierdzisz wynik: pozostanie otwarta",
+        "verified": "Jeśli potwierdzisz wynik: zamknięta jako naprawiona",
+        "rejected": "Jeśli potwierdzisz wynik: zamknięta jako bezzasadna",
+        "risk-accepted": "Jeśli potwierdzisz wynik: zamknięta z zaakceptowanym ryzykiem"
+      },
+      "closed": {
+        "verified": "Naprawiona",
+        "rejected": "Bezzasadna",
+        "risk-accepted": "Ryzyko zaakceptowane",
+        "byAttempt": "{{step}}, próba {{attempt}}",
+        "byOwner": "Decyzja właściciela",
+        "loading": "Wczytywanie zamkniętych uwag…",
+        "failed": "Nie udało się odczytać zamkniętych uwag."
+      },
+      "menu": {
+        "label": "Działania dla {{id}}",
+        "accept": "Zaakceptuj ryzyko",
+        "reject": "Odrzuć jako bezzasadną"
+      },
+      "hold": {
+        "agentWorking": "Zdecydujesz, gdy agent przestanie pracować. Aby zrobić to wcześniej, zatrzymaj go {{where}}.",
+        "otherAgent": "W tym samym checkoucie pracuje agent. Zdecydujesz, gdy się zatrzyma.",
+        "unknown": "SpecFlow nie wie, czy agent nadal pracuje w tym checkoucie. Sprawdź to {{where}}; potem możesz zdecydować.",
+        "commit": "Praca agenta nie jest jeszcze zacommitowana. Poczekaj na commit albo ponów go {{where}}; potem możesz zdecydować.",
+        "ended": "Przepływ się zakończył, więc jego uwagi już się nie zmienią."
+      },
+      "decision": {
+        "reason": "Powód",
+        "reasonRequired": "Podaj powód.",
+        "reasonTooLong": "Powód może mieć maksymalnie {{max}} znaków (obecnie {{current}}).",
+        "saving": "Zapisywanie…",
+        "accept": {
+          "title": "Zaakceptuj ryzyko {{id}}",
+          "blocking": "Problem istnieje i nie zostanie naprawiony. Uwaga nie wstrzymuje już zatwierdzenia.",
+          "minor": "Problem istnieje i nie zostanie naprawiony. Uwaga zostaje zamknięta na stałe.",
+          "submit": "Zaakceptuj ryzyko"
+        },
+        "reject": {
+          "title": "Odrzuć {{id}} jako bezzasadną",
+          "blocking": "Takiego problemu nie ma. Uwaga nie wstrzymuje już zatwierdzenia, a agenci mogą przeczytać Twój powód.",
+          "minor": "Takiego problemu nie ma. Uwaga zostaje zamknięta na stałe, a agenci mogą przeczytać Twój powód.",
+          "submit": "Odrzuć uwagę"
+        }
+      },
+      "finish": {
+        "heading": "Otwarte uwagi",
+        "hint": "Aby zakończyć z wynikiem {{result}}, powiedz, co stało się z każdą z nich.",
+        "outcome": "Co stało się z {{id}}",
+        "choose": "Wybierz",
+        "outcomeRequired": "Wybierz, co się z nią stało.",
+        "missing": "Powiedz, co stało się z każdą otwartą uwagą.",
+        "verified": "Naprawiona",
+        "rejected": "Bezzasadna",
+        "risk-accepted": "Ryzyko zaakceptowane"
+      }
+    },
     "nowGrammar": {
       "groups": {
         "needs-you": "Czeka na ciebie",
@@ -4276,7 +4397,8 @@
         "reevaluate-wait": "Przejdź do bieżącego kroku",
         "return-to-step": "Wróć do wcześniejszego kroku",
         "confirm-result": "Przejrzyj wynik",
-        "reject-result": "Odrzuć wynik"
+        "reject-result": "Odrzuć wynik",
+        "review-findings": "Pokaż uwagi z review"
       },
       "specification": "Specyfikacja",
       "stuckTitle_one": "Rozwiąż {{count}} blokujące zadanie",

@@ -20,6 +20,7 @@ import {
   History,
   Home,
   Library,
+  ListChecks,
   ListOrdered,
   Lightbulb,
   LocateFixed,
@@ -127,6 +128,8 @@ export const productIcons = {
   changedFiles: Diff,
   /** A step's result waits for the owner's review (an attention reason; the Eye is a preview). */
   review: ScanEye,
+  /** The findings of a review: problems to solve or to decide, each one until it is closed. */
+  findings: ListChecks,
   /** The agent's standing instructions. */
   instructions: ScrollText,
   /** Files an agent produced. */

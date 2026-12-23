@@ -41,6 +41,7 @@ import {
   SpecificationWorkflowProvider,
   useSpecificationExitActions,
   feedbackStack,
+  findingsStack,
   SpecificationInspectorHistory,
   specificationInspectorStack,
   type CommitChangesTarget,
@@ -185,6 +186,17 @@ function SpecificationWorkspaceInner({
     [secondaryNavigation, specId, recordOpen],
   );
 
+  // The review findings of the Specification or of one of its Tasks, as the Feedback view.
+  const handleOpenFindings = useCallback(
+    (taskId?: string) => {
+      recordOpen(
+        secondaryNavigation.open(findingsStack, { specId, ...(taskId ? { taskId } : {}) }),
+        false,
+      );
+    },
+    [secondaryNavigation, specId, recordOpen],
+  );
+
   // An attempt commit's changes, as the Feedback view: Back (or Close) returns to the Overview.
   const handleOpenCommitChanges = useCallback(
     (target: CommitChangesTarget) => {
@@ -267,6 +279,7 @@ function SpecificationWorkspaceInner({
       openHistory: handleOpenHistory,
       openWorkflow: handleOpenWorkflow,
       openFeedback: handleOpenFeedback,
+      openFindings: handleOpenFindings,
       openCommitChanges: handleOpenCommitChanges,
       openNewSession: () => onNewSession?.(),
       refresh: () => {
@@ -290,6 +303,7 @@ function SpecificationWorkspaceInner({
       handleOpenHistory,
       handleOpenWorkflow,
       handleOpenFeedback,
+      handleOpenFindings,
       handleOpenCommitChanges,
       onOpenTasks,
       secondaryNavigation,

@@ -52,6 +52,8 @@ export interface ProjectTaskWorkspaceProps {
   readonly onOpenWorkflow?: () => void;
   /** Opens a hand-off's feedback in the shared Feedback view ("View feedback"). */
   readonly onOpenFeedback: (ref: FeedbackRef) => void;
+  /** Opens the Task's review findings beside it ("View findings"). */
+  readonly onOpenFindings: () => void;
   /** Opens a committed attempt's changes from Now ("View changes"): it replaces the Secondary. */
   readonly onViewChanges?: OpenCommitChanges;
 }
@@ -93,6 +95,7 @@ function Workspace({
   onOpenHistory,
   onOpenWorkflow,
   onOpenFeedback,
+  onOpenFindings,
   onViewChanges,
 }: ProjectTaskWorkspaceProps) {
   const { t } = useTranslation();
@@ -207,6 +210,7 @@ function Workspace({
                     onOpenHistory={onOpenHistory}
                     {...(onOpenWorkflow ? { onOpenWorkflow } : {})}
                     onOpenFeedback={onOpenFeedback}
+                    onOpenFindings={onOpenFindings}
                     {...(onViewChanges ? { onViewChanges } : {})}
                     onReload={() => void reload()}
                   />

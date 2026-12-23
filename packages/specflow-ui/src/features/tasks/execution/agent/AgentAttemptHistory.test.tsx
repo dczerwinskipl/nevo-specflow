@@ -35,6 +35,8 @@ function renderAttempt(
   const services = createSpecFlowAppServices({
     workflowExecutionApi: {
       ...defaults.workflowExecutionApi,
+      findings: vi.fn(never),
+      decideFinding: vi.fn(never),
       retryAttemptCommit: options.retryAttemptCommit ?? vi.fn(never),
     },
   });

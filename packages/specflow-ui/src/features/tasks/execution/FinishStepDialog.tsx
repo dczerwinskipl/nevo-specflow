@@ -20,8 +20,18 @@ import {
   TextArea,
   Typography,
 } from '@nevo/ui';
-import { TASK_STATUS_REASON_MAX_LENGTH } from '@nevo/specflow-contracts/documents';
-import type { GateStatus, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
+import {
+  FINDING_TEXT_MAX_LENGTH,
+  TASK_STATUS_REASON_MAX_LENGTH,
+} from '@nevo/specflow-contracts/documents';
+import type {
+  Finding,
+  GateStatus,
+  WorkflowActionProjection,
+  WorkflowHistory,
+} from '@nevo/specflow-contracts/workflow';
+import { FinishFindings } from './findings/FinishFindings';
+import { EMPTY_OUTCOME, outcomeProblem, type FindingOutcomeDraft } from './findings/findingsModel';
 import {
   closableInFinishDialog,
   FinishTasksOpenNote,
@@ -46,6 +56,8 @@ export interface FinishDraft {
   readonly artifacts: readonly string[];
   /** Drafts this step produced earlier that the owner unticked: the finish cancels them. */
   readonly droppedDrafts: readonly string[];
+  /** What the owner said of the open findings a result waits for, by finding. */
+  readonly findings: Readonly<Record<string, FindingOutcomeDraft>>;
 }
 
 export interface ArtifactOption {
@@ -98,6 +110,10 @@ export interface FinishStepDialogProps {
   readonly finish: Finish;
   readonly draft: FinishDraft;
   readonly onDraftChange: (draft: FinishDraft) => void;
+  /** The open findings of the run: a result that waits for some of them asks for their outcomes. */
+  readonly findings?: readonly Finding[];
+  /** Says who answered those findings. */
+  readonly history?: WorkflowHistory | undefined;
   /** Reopened after a gate action: the gates were read again, the draft is as it was left. */
   readonly rechecked: boolean;
   readonly artifactOptions: readonly ArtifactOption[];
@@ -121,7 +137,8 @@ export interface FinishStepDialogProps {
 /**
  * Finish the active attempt: one result of the projection's transitions, feedback (required when
  * the result demands it), optional artifacts and the exit gates of the chosen result. Finish stays
- * disabled while a gate of that result is unmet; other results stay available. A submit in
+ * disabled while a gate of that result is unmet; other results stay available. A result that waits
+ * for open findings asks what became of each one and says what is missing on submit. A submit in
  * progress cannot be repeated; after a lost answer the same finish may be sent again (the Engine
  * returns the recorded result).
  */
@@ -132,6 +149,8 @@ export function FinishStepDialog({
   finish,
   draft,
   onDraftChange,
+  findings = [],
+  history,
   rechecked,
   artifactOptions,
   gateActionFor,
@@ -151,6 +170,9 @@ export function FinishStepDialog({
   const [artifactQuery, setArtifactQuery] = useState('');
   const focusAttached = useRef<string | undefined>(undefined);
   const focusArtifactPicker = useRef(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  // A submit without every outcome: each missing one is named at its finding from then on.
+  const [outcomesAsked, setOutcomesAsked] = useState(false);
   const selected = finish.transitions.find((transition) => transition.id === draft.transitionId);
   const feedbackRequired = selected?.feedback === 'required';
   const feedbackLength = draft.feedback.trim().length;
@@ -172,11 +194,18 @@ export function FinishStepDialog({
     stillOpenAfterFinish(selected, draft.droppedDrafts).length === 0 &&
     !gatesUnmet;
   const gatesMetHere = unavailable === 'gate-unsatisfied' && !gatesUnmet;
+  // The findings this result waits for, whatever else holds it back: the finish carries an outcome
+  // for each of them, and any other result carries none.
+  const openFindings = selected?.openFindings ?? [];
+  const missingOutcome = openFindings.find(
+    (id) =>
+      outcomeProblem(draft.findings[id] ?? EMPTY_OUTCOME, FINDING_TEXT_MAX_LENGTH) !== undefined,
+  );
   const blocked =
     !selected ||
     feedbackMissing ||
     feedbackTooLong ||
-    (unavailable !== undefined && !closedHere && !gatesMetHere);
+    (unavailable !== undefined && unavailable !== 'findings-open' && !closedHere && !gatesMetHere);
   // Why Finish is disabled, next to it: the detail stays where the form shows it.
   const blockedReason = (() => {
     if (!selected) {
@@ -194,18 +223,16 @@ export function FinishStepDialog({
       });
     }
 
-    if (unavailable === 'findings-open') {
-      return t('workflowExecution.finish.blocked.findings', {
-        findings: (selected.openFindings ?? []).join(', '),
-      });
-    }
-
     if (gatesUnmet) {
       return t('workflowExecution.finish.blocked.gates');
     }
 
     if (blocked) {
       return t('workflowExecution.finish.blocked.unavailable');
+    }
+
+    if (outcomesAsked && missingOutcome !== undefined) {
+      return t('workflowExecution.findings.finish.missing');
     }
 
     return undefined;
@@ -225,6 +252,18 @@ export function FinishStepDialog({
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (blocked || pending) {
+      return;
+    }
+
+    if (missingOutcome !== undefined) {
+      setOutcomesAsked(true);
+      const fields = formRef.current?.querySelector(`[data-finish-finding="${missingOutcome}"]`);
+      // The reason once the outcome is chosen, else the choice itself.
+      (
+        fields?.querySelector<HTMLElement>('textarea') ??
+        fields?.querySelector<HTMLElement>('[role="combobox"]')
+      )?.focus();
+
       return;
     }
 
@@ -273,7 +312,7 @@ export function FinishStepDialog({
           </DialogDescription>
         </DialogHeader>
         <DialogBody>
-          <form id={formId} noValidate onSubmit={submit} className="grid gap-6">
+          <form ref={formRef} id={formId} noValidate onSubmit={submit} className="grid gap-6">
             {error ? <WorkflowRefusalAlert error={error} retrySafe /> : null}
             <div className="grid gap-2">
               <Typography as="p" variant="label-sm" id={resultLabelId}>
@@ -329,6 +368,17 @@ export function FinishStepDialog({
               <Typography as="p" variant="body-sm" className="text-content-secondary">
                 {t('workflowExecution.finish.documentChangePending')}
               </Typography>
+            ) : null}
+            {selected && openFindings.length > 0 ? (
+              <FinishFindings
+                ids={openFindings}
+                findings={findings}
+                history={history}
+                drafts={draft.findings}
+                onChange={(outcomes) => onDraftChange({ ...draft, findings: outcomes })}
+                result={transitionLabel(selected)}
+                showProblems={outcomesAsked}
+              />
             ) : null}
             <Field invalid={feedbackMissing || feedbackTooLong}>
               <Field.Label>

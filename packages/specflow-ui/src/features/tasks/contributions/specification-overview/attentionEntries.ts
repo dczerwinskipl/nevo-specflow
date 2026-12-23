@@ -114,6 +114,9 @@ function actionOf(
         : undefined;
     }
 
+    // The findings of the Task's run, or of the Specification's own, beside the Overview.
+    case 'review-findings':
+      return { label, onClick: () => actions.openFindings(taskId) };
     case 'return-to-step':
       // The Specification's own Return dialog (its Now block, which also offers it in its menu
       // while it loads); a Task's on the Task page.
@@ -151,6 +154,7 @@ export function taskAttentionEntry(
 ): SpecificationAttentionEntry {
   const broken = item.code === 'task-broken';
   const decision = item.code === 'decision-required' || item.code === 'decision-unexecuted';
+  const repeats = item.code === 'findings-repeat';
   const firstNote = decision ? item.notes?.[0] : undefined;
   const factsReason = attentionReason(item, context.data.taskOverview?.taskTitles);
   const stuckTitle = attentionStuckTitle(item);
@@ -194,9 +198,12 @@ export function taskAttentionEntry(
     facts: decision
       ? [message('agentNotes.decision.marker')]
       : item.kind === 'task' && item.targetId
-        ? typeTitle
-          ? [typeTitle]
-          : []
+        ? // Findings repeat in one step: it says more here than the Task's type.
+          repeats && item.stepTitle
+          ? [item.stepTitle]
+          : typeTitle
+            ? [typeTitle]
+            : []
         : [message('taskOverview.attention.specification')],
     ...(stuckTitle
       ? { title: stuckTitle, reason: message('taskOverview.attention.stuckReason') }
@@ -205,7 +212,7 @@ export function taskAttentionEntry(
     tone: broken ? 'danger' : 'attention',
     reasonIcon: decision
       ? productIcons.decisionRequest
-      : broken
+      : broken || repeats
         ? 'circle-alert'
         : 'triangle-alert',
     ...(action ? { action } : {}),

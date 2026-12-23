@@ -3189,7 +3189,6 @@
         "noResult": "Choose a result to finish.",
         "feedback": "This result needs feedback.",
         "gates": "Not everything needed for this result is done yet.",
-        "findings": "Blocking findings of this step are still open: {{findings}}. Settle them with specflow workflow findings, or choose another result.",
         "unavailable": "This result cannot be taken yet; see above."
       },
       "title": "Finish {{step}}",
@@ -3562,7 +3561,9 @@
       "suspendedWorkChanged": "Files of the agent’s unfinished work changed after it stopped, so nothing was committed. Read the step again; reject the suspension if the work should continue.",
       "workUnsupported": "Git cannot keep the agent’s files exactly, so nothing was stashed or discarded. Commit the work instead.",
       "workRestoreRefused": "This work cannot come back without a merge: some of its files changed since, or have uncommitted changes. Nothing changed; it is still kept until you restore or drop it.",
-      "workNotFound": "This work is not there any more: it was restored or dropped meanwhile."
+      "workNotFound": "This work is not there any more: it was restored or dropped meanwhile.",
+      "findingsOpen": "Some findings that must be solved are still open. Say what became of each one, shown below.",
+      "findingChanged": "This finding changed in the meantime. Close this window and see where it stands now."
     },
     "time": {
       "today": "Today {{time}}",
@@ -4018,6 +4019,126 @@
       "rejectionSection": "Why the result was rejected",
       "loading": "Loading feedback…"
     },
+    "findings": {
+      "title": "Review findings",
+      "view": "View findings",
+      "loading": "Loading the review findings…",
+      "failed": "The review findings could not be read.",
+      "none": "There are no review findings here.",
+      "now": {
+        "title_one": "{{count}} open review finding",
+        "title_few": "{{count}} open review findings",
+        "title_many": "{{count}} open review findings",
+        "title_other": "{{count}} open review findings",
+        "mustSolve_one": "{{count}} must be solved before approval",
+        "mustSolve_few": "{{count}} must be solved before approval",
+        "mustSolve_many": "{{count}} must be solved before approval",
+        "mustSolve_other": "{{count}} must be solved before approval",
+        "canStayOpen": "Can stay open",
+        "ended": "Left open when the workflow ended"
+      },
+      "where": {
+        "task": "on the task page",
+        "specification": "in the specification’s Now"
+      },
+      "intro": {
+        "task": "Problems the review found in this Task.",
+        "specification": "Problems the review found in this specification.",
+        "turn": {
+          "agentWorking": "The agent is working on {{step}} now. You do not have to do anything.",
+          "agentChecking": "The agent is checking the work in {{step}} now. You do not have to do anything.",
+          "agentWaiting": "The agent working on {{step}} waits for your answer. Open its session {{where}}.",
+          "agentStopping": "The agent working on {{step}} is being stopped.",
+          "agentUnknown": "SpecFlow cannot tell whether the agent still works on {{step}}. Check its outcome {{where}}.",
+          "agentStopped": "The agent stopped before it finished {{step}}. Choose {{where}} how to continue.",
+          "agentHeld": "The agent wants to suspend {{step}} and waits for your decision {{where}}.",
+          "personWorking": "{{actor}} is working on {{step}} now. You do not have to do anything.",
+          "youWorking": "It is your turn: you are working on {{step}}. Fix them, or accept a risk or reject a finding from its menu.",
+          "youChecking": "It is your turn: you are working on {{step}}. To approve, say in Finish step what became of each one that must be solved.",
+          "youCheckingNone": "It is your turn: you are working on {{step}}. None of them holds back approval.",
+          "confirm": "The result of {{step}} waits for your confirmation {{where}}. What it says about findings counts only after you confirm it.",
+          "ready": "The next step, {{step}}, has not started. Start it {{where}} to continue.",
+          "blocked": "The next step cannot start yet. See why {{where}}.",
+          "tasks": "The workflow waits for its tasks. You do not have to do anything about the findings now.",
+          "ended": "The workflow has ended, so they do not change any more.",
+          "closed": "All of them are closed. You do not have to do anything about them."
+        }
+      },
+      "group": {
+        "blocking": "Must be solved",
+        "minor": "Can stay open",
+        "pending": "New, not confirmed yet",
+        "closed": "Closed"
+      },
+      "state": {
+        "notFixed": "Not fixed yet",
+        "agentDisagrees": "The agent disagrees",
+        "youDisagree": "You disagree",
+        "personDisagrees": "{{actor}} disagrees",
+        "disputed": "Disputed",
+        "reportedFixed": "Reported as fixed, not checked yet",
+        "waiting": "Waiting for an answer",
+        "pendingRaised": "Counts only after you confirm the result."
+      },
+      "pending": {
+        "addressed": "If you confirm the result: reported as fixed",
+        "disputed": "If you confirm the result: disputed",
+        "still-open": "If you confirm the result: stays open",
+        "verified": "If you confirm the result: closed as fixed",
+        "rejected": "If you confirm the result: closed as unfounded",
+        "risk-accepted": "If you confirm the result: closed with the risk accepted"
+      },
+      "closed": {
+        "verified": "Fixed",
+        "rejected": "Unfounded",
+        "risk-accepted": "Risk accepted",
+        "byAttempt": "{{step}}, attempt {{attempt}}",
+        "byOwner": "Owner decision",
+        "loading": "Loading the closed findings…",
+        "failed": "The closed findings could not be read."
+      },
+      "menu": {
+        "label": "Actions for {{id}}",
+        "accept": "Accept the risk",
+        "reject": "Reject as unfounded"
+      },
+      "hold": {
+        "agentWorking": "You can decide once the agent stops working. To decide sooner, stop it {{where}} first.",
+        "otherAgent": "An agent is working in the same checkout. You can decide once it stops.",
+        "unknown": "SpecFlow cannot tell whether an agent still works in this checkout. See where to check it {{where}}; then you can decide.",
+        "commit": "The agent’s work is not committed yet. Wait for its commit, or retry it {{where}}; then you can decide.",
+        "ended": "The workflow has ended, so its findings do not change any more."
+      },
+      "decision": {
+        "reason": "Reason",
+        "reasonRequired": "Give a reason.",
+        "reasonTooLong": "The reason cannot exceed {{max}} characters (currently {{current}}).",
+        "saving": "Saving…",
+        "accept": {
+          "title": "Accept the risk of {{id}}",
+          "blocking": "The problem is real and stays unfixed. The finding no longer holds back approval.",
+          "minor": "The problem is real and stays unfixed. The finding is closed for good.",
+          "submit": "Accept the risk"
+        },
+        "reject": {
+          "title": "Reject {{id}} as unfounded",
+          "blocking": "There is no such problem. The finding no longer holds back approval, and agents can read your reason.",
+          "minor": "There is no such problem. The finding is closed for good, and agents can read your reason.",
+          "submit": "Reject finding"
+        }
+      },
+      "finish": {
+        "heading": "Open findings",
+        "hint": "To finish with {{result}}, say what became of each one.",
+        "outcome": "Outcome of {{id}}",
+        "choose": "Choose an outcome",
+        "outcomeRequired": "Choose what became of it.",
+        "missing": "Say what became of each open finding.",
+        "verified": "Fixed",
+        "rejected": "Unfounded",
+        "risk-accepted": "Risk accepted"
+      }
+    },
     "nowGrammar": {
       "groups": {
         "needs-you": "Needs you",
@@ -4276,7 +4397,8 @@
         "reevaluate-wait": "Go to current step",
         "return-to-step": "Return to earlier step",
         "confirm-result": "Review result",
-        "reject-result": "Reject result"
+        "reject-result": "Reject result",
+        "review-findings": "View findings"
       },
       "specification": "Specification",
       "stuckTitle_one": "Resolve {{count}} blocking task",

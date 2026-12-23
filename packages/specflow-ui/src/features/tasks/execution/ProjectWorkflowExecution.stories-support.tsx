@@ -894,6 +894,8 @@ function services(
           )
         : never(),
     stopAgentExecution: never,
+    findings: never,
+    decideFinding: never,
     retryAttemptCommit: never,
     confirmResult: never,
     takeOverAgentExecution: never,

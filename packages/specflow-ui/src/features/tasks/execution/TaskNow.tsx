@@ -46,6 +46,8 @@ export interface TaskNowProps {
   readonly onOpenWorkflow?: () => void;
   /** Opens a hand-off's feedback in the shared Feedback view ("View feedback"). */
   readonly onOpenFeedback?: (ref: FeedbackRef) => void;
+  /** Opens the Task's review findings ("View findings"). */
+  readonly onOpenFindings?: () => void;
   /** Opens the Specification's Notes page on its open notes (an unmet `notes` gate's fix). */
   readonly onOpenNotes?: () => void;
   /** Opens a committed attempt's changes ("View changes" of Last completed and the hand-off). */
@@ -91,6 +93,7 @@ export function TaskNow({
   onOpenHistory,
   onOpenWorkflow,
   onOpenFeedback,
+  onOpenFindings,
   onOpenNotes,
   onViewChanges,
 }: TaskNowProps) {
@@ -178,6 +181,7 @@ export function TaskNow({
             dependencies: () => goToHeading('task-dependencies-heading'),
             ...(onOpenHistory ? { attempt: onOpenHistory } : {}),
             ...(onOpenFeedback ? { feedback: onOpenFeedback } : {}),
+            ...(onOpenFindings ? { findings: onOpenFindings } : {}),
             ...(onViewChanges ? { changes: onViewChanges } : {}),
             // The agent's paths are checkout-relative; the Task's documents are its folder's.
             document: (path) => {

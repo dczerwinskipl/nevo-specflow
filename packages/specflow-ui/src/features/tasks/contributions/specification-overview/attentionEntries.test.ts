@@ -30,6 +30,7 @@ function entryOf(fields: Partial<AttentionItem>) {
   const actions = createFakeWorkspaceRuntime({
     openTask: vi.fn(),
     openTasks: vi.fn(),
+    openFindings: vi.fn(),
     openNotes: vi.fn(),
     noteHref: (noteId: string) => `/specs/${specId}/notes/${noteId}`,
     openNewSession: vi.fn(),
@@ -256,8 +257,8 @@ describe('findings that repeat', () => {
     [{ kind: 'still-open-after-fixes', findings: ['F1'], rounds: 2 }, 'findingStillOpen'],
     [{ kind: 'same-place', findings: ['F1', 'F4'], rounds: 3, place: 'a.ts' }, 'findingsSamePlace'],
     [{ kind: 'no-progress', findings: ['F1'], rounds: 1 }, 'findingsNoProgress'],
-  ] as const)('name what repeats and offer the return only: %o', (signal, key) => {
-    const { entry } = entryOf({
+  ] as const)('name what repeats and open the findings: %o', (signal, key) => {
+    const { entry, actions } = entryOf({
       code: 'findings-repeat',
       action: 'review-findings',
       secondaryAction: 'return-to-step',
@@ -269,8 +270,21 @@ describe('findings that repeat', () => {
       values: { findings: signal.findings },
     });
     expect(entry.action?.label).toMatchObject({
-      key: 'taskOverview.attention.action.return-to-step',
+      key: 'taskOverview.attention.action.review-findings',
     });
-    expect(entry.secondaryAction).toBeUndefined();
+    entry.action!.onClick();
+    expect(actions.openFindings).toHaveBeenCalledWith(entry.item.targetId);
+  });
+
+  it('open the Specification’s own findings without a Task', () => {
+    const { entry, actions } = entryOf({
+      kind: 'specification',
+      targetId: undefined,
+      code: 'findings-repeat',
+      action: 'review-findings',
+    });
+
+    entry.action!.onClick();
+    expect(actions.openFindings).toHaveBeenCalledWith(undefined);
   });
 });

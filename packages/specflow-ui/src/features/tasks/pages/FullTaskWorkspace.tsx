@@ -24,6 +24,7 @@ import { changesStack } from '../../git';
 import { ProjectTaskWorkspace } from './ProjectTaskWorkspace';
 import { TaskViewStateProvider } from '../detail/TaskViewState';
 import { feedbackStack } from '../execution/feedback/feedbackStack';
+import { findingsStack } from '../execution/findings/findingsStack';
 import { useTaskActions } from '../authoring/useTaskAuthoring';
 import { taskAuthoringKeys } from '../authoring/queries';
 import { useWorkflowHistory } from '../execution/agent/useWorkflowHistory';
@@ -255,6 +256,9 @@ function FullTaskWithHistory(props: Parameters<typeof FullTaskWorkspace>[0]) {
       onOpenWorkflow={() => void navigation.open(taskInspectorStack, { taskId: props.task.id })}
       onOpenFeedback={(ref) =>
         void navigation.open(feedbackStack, { specId: props.specId, taskId: props.task.id, ref })
+      }
+      onOpenFindings={() =>
+        void navigation.open(findingsStack, { specId: props.specId, taskId: props.task.id })
       }
       // From Now the viewer replaces the Secondary, as the Feedback view: Back or Close returns.
       onViewChanges={(target) => void navigation.open(changesStack, target)}

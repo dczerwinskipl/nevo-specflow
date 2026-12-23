@@ -1,0 +1,150 @@
+import { useTranslation } from 'react-i18next';
+import {
+  AppContent,
+  AppWorkspaceBody,
+  Button,
+  Typography,
+  WorkspaceHeaderIdentity,
+  defineSecondaryStack,
+  type SecondaryData,
+  type SecondaryScreenProps,
+} from '@nevo/ui';
+import type { WorkflowActionProjection, WorkflowHistory } from '@nevo/specflow-contracts/workflow';
+import { LoadingPresentation } from '../../../../app/loading/LoadingPresentation';
+import { translateNow } from '../../../../i18n/message';
+import { useTaskActions } from '../../authoring/useTaskAuthoring';
+import { useSpecificationActions } from '../../read-model';
+import { needsPolling } from '../agent/agentAttempt';
+import { usePolling } from '../agent/usePolling';
+import { useWorkflowHistory } from '../agent/useWorkflowHistory';
+import type { WorkflowSubjectRef } from '../api';
+import { FindingsView, type ClosedFindings } from './FindingsView';
+import { findingGroupsOf } from './findingsModel';
+import { useRunFindings } from './useRunFindings';
+
+/** How often the open screen reads a Task whose agent works: its own page may not be mounted. */
+const REFRESH_MS = 10_000;
+
+/** Whose findings: a Task's, or the Specification's own. */
+export type FindingsRoot = WorkflowSubjectRef;
+
+/** The reads' own states are the screen's, so it keeps its reading width in every one of them. */
+type FindingsState =
+  | { readonly kind: 'loading'; readonly fetching: boolean }
+  | { readonly kind: 'failed'; readonly retry: () => void }
+  | { readonly kind: 'none' }
+  | {
+      readonly kind: 'ready';
+      readonly projection: WorkflowActionProjection;
+      readonly history: WorkflowHistory | undefined;
+      readonly closed: ClosedFindings;
+    };
+
+interface FindingsData {
+  readonly subject: WorkflowSubjectRef;
+  readonly state: FindingsState;
+}
+
+interface FindingsPages {
+  findings: Record<never, never>;
+}
+
+function useFindingsData({ specId, taskId }: FindingsRoot): SecondaryData<FindingsData> {
+  const subject: WorkflowSubjectRef = taskId === undefined ? { specId } : { specId, taskId };
+  const task = useTaskActions(specId, taskId ?? '', taskId !== undefined, 'always');
+  const specification = useSpecificationActions(specId, taskId === undefined, 'always');
+  const read = taskId === undefined ? specification : task;
+  const projection = read.data;
+  usePolling(
+    taskId !== undefined && projection !== undefined && needsPolling(projection),
+    () => task.refetch(),
+    REFRESH_MS,
+  );
+  const history = useWorkflowHistory(subject);
+  const findings = projection?.findings;
+  const closedCount = findings ? findingGroupsOf(findings).closed : 0;
+  const list = useRunFindings(subject, closedCount, closedCount > 0);
+  const closed: ClosedFindings = list.data
+    ? { kind: 'ready', findings: list.data.findings }
+    : list.isError
+      ? { kind: 'failed', retry: () => void list.refetch() }
+      : { kind: 'loading', fetching: list.fetchStatus === 'fetching' };
+  const state: FindingsState = projection
+    ? findings
+      ? { kind: 'ready', projection, history: history.data, closed }
+      : { kind: 'none' }
+    : read.isError
+      ? { kind: 'failed', retry: () => void read.refetch() }
+      : { kind: 'loading', fetching: read.fetchStatus === 'fetching' };
+
+  return { status: 'ready', data: { subject, state } };
+}
+
+function FindingsHeader() {
+  const { t } = useTranslation();
+
+  return <WorkspaceHeaderIdentity headingLevel={2} title={t('workflowExecution.findings.title')} />;
+}
+
+function FindingsScreen({ data }: SecondaryScreenProps<FindingsData, Record<never, never>>) {
+  const { t } = useTranslation();
+  const { state, subject } = data;
+
+  return (
+    <AppContent className="w-content-standard max-w-full">
+      <AppWorkspaceBody padding="none" scroll="area">
+        {state.kind === 'ready' ? (
+          <FindingsView
+            subject={subject}
+            projection={state.projection}
+            history={state.history}
+            closed={state.closed}
+          />
+        ) : (
+          <div className="grid justify-items-start gap-3 p-4" data-findings-state={state.kind}>
+            {state.kind === 'loading' ? (
+              <LoadingPresentation
+                shape="document"
+                label={t('workflowExecution.findings.loading')}
+                fetching={state.fetching}
+              />
+            ) : (
+              <Typography as="p" variant="body-md" role="status">
+                {t(
+                  state.kind === 'failed'
+                    ? 'workflowExecution.findings.failed'
+                    : 'workflowExecution.findings.none',
+                )}
+              </Typography>
+            )}
+            {state.kind === 'failed' ? (
+              <Button variant="secondary" size="sm" onClick={state.retry}>
+                {t('common.retry')}
+              </Button>
+            ) : null}
+          </div>
+        )}
+      </AppWorkspaceBody>
+    </AppContent>
+  );
+}
+
+/**
+ * The review findings of one subject's run (workflow-execution.md, "Review findings"), in the
+ * Secondary on Wide and stacked on Narrow. Opened from Now's row and from the attention item about
+ * findings that repeat.
+ */
+export const findingsStack = defineSecondaryStack<FindingsRoot, FindingsData, FindingsPages>({
+  id: 'review-findings',
+  initial: 'findings',
+  useData: useFindingsData,
+  screens: {
+    findings: {
+      get title() {
+        return translateNow('workflowExecution.findings.title');
+      },
+      header: FindingsHeader,
+      component: FindingsScreen,
+    },
+  },
+});

@@ -6,9 +6,12 @@ import type {
   AgentStepExecutionResult,
   ConfirmWorkflowRequest,
   ConfirmWorkflowResult,
+  DecideFindingRequest,
+  DecideFindingResult,
   SecuredWorkList,
   DropSecuredWorkRequest,
   DropSecuredWorkResult,
+  FindingList,
   FinishWorkflowRequest,
   FinishWorkflowResult,
   InterruptAgentStepExecutionRequest,
@@ -100,6 +103,13 @@ export interface WorkflowExecutionApi {
     subject: WorkflowSubjectRef,
     input: RetryAttemptCommitRequest,
   ): Promise<RetryAttemptCommitResult>;
+  /** Every finding of the subject's run, the closed ones included (`GET .../workflow/findings`). */
+  findings(subject: WorkflowSubjectRef, signal?: AbortSignal): Promise<FindingList>;
+  /** The owner closes an open finding outside a finish (`POST .../workflow/findings/decision`). */
+  decideFinding(
+    subject: WorkflowSubjectRef,
+    input: DecideFindingRequest,
+  ): Promise<DecideFindingResult>;
   /** Confirm the agent's result that waits for the owner (`POST .../workflow/confirmation/confirm`). */
   confirmResult(
     subject: WorkflowSubjectRef,
@@ -222,6 +232,15 @@ export function createRuntimeWorkflowExecutionApi(transport: ApiTransport): Work
     retryAttemptCommit: (subject, input) =>
       transport.post(`${workflowBase(subject)}/attempt-commit/retry`, input, {
         operation: 'workflow.attempt-commit-retry',
+      }),
+    findings: (subject, signal) =>
+      transport.get(`${workflowBase(subject)}/findings`, {
+        operation: 'workflow.findings',
+        ...(signal ? { signal } : {}),
+      }),
+    decideFinding: (subject, input) =>
+      transport.post(`${workflowBase(subject)}/findings/decision`, input, {
+        operation: 'workflow.findings-decision',
       }),
     confirmResult: (subject, input) =>
       transport.post(`${workflowBase(subject)}/confirmation/confirm`, input, {

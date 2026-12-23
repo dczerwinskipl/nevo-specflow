@@ -75,6 +75,7 @@ export function heldSuspensionFactsOf(
     transition: proposal.transition,
     ...(typeof feedback === 'string' && feedback.trim() !== '' ? { feedback } : {}),
     ...(proposal.work !== undefined ? { work: proposal.work } : {}),
+    ...(proposal.input.findings?.length ? { findings: proposal.input.findings } : {}),
     digest: heldSuspensionDigest(journal),
     heldAt: journal.suspension.heldAt,
   };

@@ -337,6 +337,56 @@ describe('the findings of a run', () => {
     expect(after.every((finding) => finding.answers.length === 0)).toBe(true);
   });
 
+  it('name a bounded number of open findings when an id is unknown', async () => {
+    const dependencies = await reviewed();
+    await implement(dependencies);
+    await review(
+      dependencies,
+      'fail',
+      Array.from({ length: 10 }, () => A),
+    );
+    await expect(
+      implement(dependencies, [{ id: 'F99', addressed: 'Done.' }]),
+    ).rejects.toMatchObject({
+      code: 'WORKFLOW_INPUT_INVALID',
+      message: expect.stringMatching(/Open: F1(, F\d+){9} and 3 more\. /u) as unknown,
+    });
+  });
+
+  it.each<[string, unknown, RegExp]>([
+    ['no list', { id: 'F1' }, /findings must be a list of entries/u],
+    ['an entry that is a text', ['F1'], /^Finding entry 1 must be fields/u],
+    [
+      'a wrong severity',
+      [A, { ...B, severity: 'major' }],
+      /^Finding entry 2 is not valid: "severity" must be one of blocking, minor\.$/u,
+    ],
+    [
+      'a change that is no text',
+      [{ id: 'F2', verified: true }],
+      /^Finding entry 1 \(F2\) is not valid: "verified" must be a text of 1 to 4000 characters\.$/u,
+    ],
+    ['a wrong id', [{ id: '2', verified: 'Read.' }], /"id" must be the id of a finding/u],
+    [
+      'an unknown field',
+      [{ id: 'F1', fixed: 'Yes.' }],
+      /does not know "fixed" \(allowed: id, place/u,
+    ],
+    [
+      'a field name that is no plain text',
+      [{ ['x"\u202e\n'.padEnd(500, 'y')]: 'secret value' }],
+      /does not know "x\\u\{22\}\\u\{202e\}\\u\{a\}y+…" \(/u,
+    ],
+  ])('name the entry and the field of the wrong shape: %s', async (_name, findings, message) => {
+    const dependencies = await reviewed();
+    const refused = implement(dependencies, findings as readonly FindingEntry[]);
+    await expect(refused).rejects.toMatchObject({
+      code: 'WORKFLOW_INPUT_INVALID',
+      message: expect.stringMatching(message) as unknown,
+    });
+    await expect(refused).rejects.not.toThrow(/secret value|.{600}/u);
+  });
+
   it('let the raising step only judge its findings, and never one closed before', async () => {
     const dependencies = await reviewed();
     await implement(dependencies);
@@ -405,6 +455,60 @@ describe('the findings of a run', () => {
   });
 });
 
+describe('a result confirmed after the owner decided the finding', () => {
+  const at = '2026-11-05T10:00:00.000Z';
+  const record = (
+    sequence: number,
+    step: string,
+    findings: readonly FindingChange[],
+    confirmation?: AttemptRecord['confirmation'],
+  ): AttemptRecord => ({
+    step,
+    attempt: sequence,
+    sequence,
+    startedAt: at,
+    endedAt: at,
+    outcome: {
+      kind: 'transition',
+      transition: 'done',
+      artifacts: [],
+      hostData: { kind: 'findings', findings },
+    },
+    ...(confirmation ? { confirmation } : {}),
+  });
+
+  it.each(['still-open', 'verified', 'addressed'] as const)('adds no `%s` to it', (change) => {
+    const attempts = [
+      record(1, 'review', [
+        { id: 'F1', change: 'raised', place: 'a.md', severity: 'minor', text: 'x' },
+      ]),
+      record(
+        2,
+        change === 'addressed' ? 'implement' : 'review',
+        [{ id: 'F1', change, text: 'y' }],
+        {
+          state: 'confirmed',
+          at,
+          actor: owner,
+        },
+      ),
+    ];
+    const decision = {
+      finding: 'F1',
+      state: 'risk-accepted',
+      reason: 'Known.',
+      at,
+      actor: owner,
+      after: 1,
+      during: true,
+    } as const;
+
+    expect(foldFindings({ attempts }, [decision])).toMatchObject([
+      { state: 'risk-accepted', answers: [], remarks: [], closed: { reason: 'Known.' } },
+    ]);
+  });
+});
+
 describe("the owner's decision outside a finish", () => {
   const decide = (
     dependencies: WorkflowDependencies,
@@ -447,6 +551,41 @@ describe("the owner's decision outside a finish", () => {
     });
     expect(await stateOf(dependencies)).toMatchObject({ F1: 'rejected' });
   });
+
+  it.each(['addressed', 'still-open'] as const)(
+    'closes the finding for the attempt in progress: its `%s` adds nothing to it',
+    async (change) => {
+      const dependencies = await reviewed();
+      if (change === 'still-open') {
+        await implement(dependencies);
+      }
+
+      await started(dependencies, change === 'addressed' ? claude : codex);
+      await decide(dependencies, { state: 'risk-accepted', reason: 'Known.' });
+      await finishStep(dependencies, {
+        subject: API,
+        step: change === 'addressed' ? 'implement' : 'review',
+        attempt: 2,
+        input: {
+          ...(change === 'addressed' ? { result: 'done' } : { result: 'fail', feedback: 'More.' }),
+          findings: [
+            { id: 'F1', [change]: 'Late.' },
+            { id: 'F2', [change]: 'In time.' },
+          ],
+        },
+        actor: change === 'addressed' ? claude : codex,
+      });
+
+      const [first, second] = (await listFindings(dependencies, API)).findings;
+      expect(first).toMatchObject({
+        state: 'risk-accepted',
+        answers: [],
+        remarks: [],
+        closed: { reason: 'Known.', by: { kind: 'owner', after: change === 'addressed' ? 2 : 3 } },
+      });
+      expect([...second!.answers, ...second!.remarks]).toMatchObject([{ text: 'In time.' }]);
+    },
+  );
 
   it('refuses an agent, a missing reason, a closed or unknown finding and an ended run', async () => {
     const dependencies = await reviewed();

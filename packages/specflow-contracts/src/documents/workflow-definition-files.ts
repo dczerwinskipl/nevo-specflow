@@ -306,7 +306,7 @@ export const FindingSignalsFileSchema = Type.Object(
       'Signal blocking findings raised at one place in this many rounds (default 3).',
     ),
     roundsWithoutProgress: signalRounds(
-      'Signal this many latest rounds that closed no finding while no open one was answered (default 1).',
+      'Signal this many latest rounds that closed no open blocking finding while no fix of one was reported (default 1).',
     ),
   },
   { additionalProperties: false },

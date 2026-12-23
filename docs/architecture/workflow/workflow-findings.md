@@ -57,15 +57,31 @@ new finding or one change of a finding the run has:
   (`AGENT_SCOPE_REFUSED`, reason `owner-decision`).
 - A change of a finding that was closed before the attempt started is refused. When the owner decided
   it while the attempt was active, the entry is accepted without effect: the owner's decision stands.
+- An entry of the wrong shape is refused with its position and the field, for example
+  `Finding entry 2 (F3) is not valid: "severity" must be one of blocking, minor.`
 - A run has no limit on its findings.
+
+**Known limit:** one finish carries at most 100 entries while a run may have more open findings. A step
+that has to settle more than 100 blocking findings before it passes cannot do it in one finish: it
+settles some with a result that sends the work back, or the owner decides some outside a finish.
 
 ## State
 
 `foldFindings(run, decisions)` computes every finding from the attempts and the owner's decisions; no
 list is stored. The entries of an attempt count when its result is in effect: it ended with a
 transition that did not wait for the owner, or that the owner confirmed. A result that waits is shown
-as `pending`. A rejected result and an attempt that was returned, taken over, interrupted or abandoned
-change nothing.
+as `pending`, in the projection and in the list alike, until the run ends. A suspension held for the
+owner shows what its Confirm would change as `heldSuspension.findings`. A rejected result and an
+attempt that was returned, taken over, interrupted or abandoned change nothing.
+
+The history is replayed in order. Once the owner decided a finding outside a finish, a result that takes
+effect later changes nothing about it: neither its state nor its answers and remarks. That holds for
+the attempt that was in progress and for a result that waited for confirmation when the owner decided.
+
+What a rejected result said about findings stays in its attempt. The step's next attempt gets it as
+`previousAttempt.rejectedFindings` of the step context, marked as not in effect, and says again what
+still holds. When the owner rejects a held suspension the same attempt continues and nothing was
+recorded; the message to the agent says that the entries of that finish are not in effect.
 
 Ids are assigned in the order findings are raised. A raise in a rejected result uses up its id, so the
 ids of a run may have gaps and are never reused.
@@ -92,8 +108,8 @@ create-only file next to the history entries
   included, so it never blocks a start.
 - A decision file SpecFlow did not write is refused like any other file changed past it
   (`WORKFLOW_ENGINE_FILE_EDITED` for an agent's finish) and no commit of the workflow takes it.
-- `after` is the last history entry when the owner decided; `during: true` says that the attempt after it
-  was in progress.
+- `after` is the last settled history entry when the owner decided; `during: true` says that the attempt
+  after it was in progress, or that its result waited for confirmation.
 - A finding that is only in a result waiting for confirmation cannot be decided yet.
 - While an agent Turn holds the checkout the decision is refused (`WORKFLOW_SPECIFICATION_BUSY`), like
   every other workflow write.
@@ -108,7 +124,8 @@ what settles it. The projection shows the result as `unavailable: findings-open`
 `judgingResults` (`definitions/finish-result.ts`) tells which results pass, for the Engine and the
 agent brief alike: among the results that do not escalate, those that need feedback send the work back
 and those that do not pass it. When all of them need feedback, or none does, the results do not tell
-and nothing is refused.
+and nothing is refused. This reading has a
+[known limitation](../decisions/0040-findings-of-a-workflow-run.md#known-limitations).
 
 Nothing else is held back: no start, no result that sends the work back or escalates, no return and no
 other Task. Closing every finding does not pass the work either. No code finishes, preselects or
@@ -121,11 +138,11 @@ may raise new findings and send the work back when every earlier one is closed.
 is an attempt of that step whose result is in effect and does not escalate. An interrupted, failed or
 rejected attempt is not a round.
 
-| Signal                   | When                                                                                                                                    | Field and default          |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
-| `still-open-after-fixes` | A finding is open after this many rounds that each followed an `addressed` answer.                                                      | `addressedRounds: 2`       |
-| `same-place`             | Blocking findings were raised at one place (without its line) in this many rounds, and one of them is open. Rejected ones are left out. | `samePlaceRounds: 3`       |
-| `no-progress`            | In this many latest rounds nothing was closed and nothing answered, while a blocking finding raised before the round is open.           | `roundsWithoutProgress: 1` |
+| Signal                   | When                                                                                                                                     | Field and default          |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| `still-open-after-fixes` | A finding is open after this many rounds that each followed an `addressed` answer.                                                       | `addressedRounds: 2`       |
+| `same-place`             | Blocking findings were raised at one place (without its line) in this many rounds, and one of them is open. Rejected ones are left out.  | `samePlaceRounds: 3`       |
+| `no-progress`            | In this many latest rounds no blocking finding that was open before the round was closed or answered `addressed`, and one is still open. | `roundsWithoutProgress: 1` |
 
 A workflow may set the thresholds:
 
@@ -136,8 +153,15 @@ findingSignals:
 
 New problems in other places give no signal. A round that raises new findings is not a round without
 progress because of them: nobody could answer them yet. An owner decision made during a round counts for
-that round, not for the next one. An answer or an owner decision after the latest
-round ends `no-progress`.
+that round, not for the next one. An `addressed` answer or an owner decision about a blocking finding
+after the latest round ends `no-progress`.
+
+A dispute alone is not progress, so a step and an author who only disagree reach the owner. What is said
+about minor findings is not progress either. A person who finishes a step in the app cannot answer
+findings there. When a person finished an attempt of another step between two rounds, or after the
+latest one, and it says nothing about findings, what they corrected is unknown: the count of rounds
+without progress ends there. It does not end there when a blocking finding of the step was disputed in
+the same interval.
 
 The projection carries the signals in `findings.signals`. The run gets one attention item for all of
 them, `findings-repeat`

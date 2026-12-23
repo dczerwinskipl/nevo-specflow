@@ -1,4 +1,12 @@
-import { FindingEntriesSchema, type FindingEntry } from '@nevo/specflow-contracts/documents';
+import {
+  FINDING_PLACE_MAX_LENGTH,
+  FINDING_SEVERITIES,
+  FINDING_TEXT_MAX_LENGTH,
+  FINDINGS_PER_FINISH_MAX,
+  FindingEntriesSchema,
+  FindingEntrySchema,
+  type FindingEntry,
+} from '@nevo/specflow-contracts/documents';
 import { Type, type TSchema } from 'typebox';
 import { Value } from 'typebox/value';
 
@@ -66,8 +74,85 @@ function assertShape(schema: TSchema, value: unknown, what: string): void {
   }
 }
 
+/** Most unknown fields a refusal names, and the longest name it repeats. */
+const UNKNOWN_FIELDS_MAX = 5;
+const FIELD_NAME_MAX = 80;
+/** Characters that would change how a text reads: the quote around it, controls, invisible formatting. */
+const UNPRINTABLE = /["\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}]/gu;
+
+/** A field name of the input, as a message may repeat it: bounded, unprintable characters as codes. */
+function inputName(name: string): string {
+  const cut = name.length > FIELD_NAME_MAX ? `${name.slice(0, FIELD_NAME_MAX)}…` : name;
+
+  return `"${cut.replace(UNPRINTABLE, (character) => `\\u{${character.codePointAt(0)!.toString(16)}}`)}"`;
+}
+
+const FINDING_FIELDS = FindingEntrySchema.properties;
+
+/** What a field of a finding entry takes. */
+function expectedOf(field: string): string {
+  switch (field) {
+    case 'id':
+      return 'the id of a finding, for example F3';
+    case 'severity':
+      return `one of ${FINDING_SEVERITIES.join(', ')}`;
+    default:
+      return `a text of 1 to ${String(field === 'place' ? FINDING_PLACE_MAX_LENGTH : FINDING_TEXT_MAX_LENGTH)} characters`;
+  }
+}
+
+/**
+ * The findings of a finish input, refused by the first entry of the wrong shape and its fields. The
+ * list is a file the caller wrote, so its field names are repeated ({@link inputName}), its values
+ * never.
+ */
+function assertFindingsShape(findings: unknown): void {
+  if (findings === undefined) {
+    return;
+  }
+
+  if (!Array.isArray(findings)) {
+    invalidInput('The findings must be a list of entries.');
+  }
+
+  if (findings.length > FINDINGS_PER_FINISH_MAX) {
+    invalidInput(`A finish carries at most ${String(FINDINGS_PER_FINISH_MAX)} findings.`);
+  }
+
+  for (const [index, entry] of (findings as readonly unknown[]).entries()) {
+    const position = `Finding entry ${String(index + 1)}`;
+    if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) {
+      invalidInput(
+        `${position} must be fields with their values, for example "id" and "verified".`,
+      );
+    }
+
+    const fields = entry as Readonly<Record<string, unknown>>;
+    const unknown = Object.keys(fields).filter((field) => !Object.hasOwn(FINDING_FIELDS, field));
+    const problems = [
+      ...(unknown.length > 0
+        ? [
+            `it does not know ${unknown.slice(0, UNKNOWN_FIELDS_MAX).map(inputName).join(', ')}${unknown.length > UNKNOWN_FIELDS_MAX ? ` and ${String(unknown.length - UNKNOWN_FIELDS_MAX)} more fields` : ''} (allowed: ${Object.keys(FINDING_FIELDS).join(', ')})`,
+          ]
+        : []),
+      ...Object.entries(FINDING_FIELDS).flatMap(([field, schema]) =>
+        fields[field] === undefined || Value.Check(schema, fields[field])
+          ? []
+          : [`"${field}" must be ${expectedOf(field)}`],
+      ),
+    ];
+    if (problems.length > 0) {
+      const id = fields.id;
+      const named =
+        Value.Check(FINDING_FIELDS.id, id) && id !== undefined ? ` (${String(id)})` : '';
+      invalidInput(`${position}${named} is not valid: ${problems.join('; ')}.`);
+    }
+  }
+}
+
 /** The finish input of `finishStep`. */
 export function assertFinishInputShape(input: unknown): void {
+  assertFindingsShape((input as { readonly findings?: unknown } | null | undefined)?.findings);
   assertShape(FinishInputSchema, input, 'finish input');
 }
 

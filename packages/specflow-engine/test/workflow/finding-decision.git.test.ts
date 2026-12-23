@@ -291,3 +291,23 @@ it('refuses a decision file an agent wrote, and no commit takes it', async () =>
   expect(commitsSince(head)).toEqual([]);
   expect(dirty()).toContain(review.decision);
 }, 600_000);
+
+it('commits a decision about a finding of the Specification run by itself', async () => {
+  await autoCommitDocuments(false);
+  const spec = await newSpecification('Specification finding');
+  for (let step = 0; step < 3; step += 1) {
+    await ownerStep(spec);
+  }
+
+  await ownerStep(spec, breakdown);
+  await ownerStep(spec, F1);
+  expect(dirty()).toEqual([]);
+
+  const decided = await acceptRisk(spec.subject);
+  const decision = `${spec.directory}/.execution/history/specification/F1.decision.yaml`;
+  expect(decided.postActions).toMatchObject([
+    { action: 'commit-execution-state', status: 'completed', commit: { paths: [decision] } },
+  ]);
+  expect(filesOf(ownersCommitOf(decision))).toEqual([decision]);
+  expect(dirty()).toEqual([]);
+}, 600_000);

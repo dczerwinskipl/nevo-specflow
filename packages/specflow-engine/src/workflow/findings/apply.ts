@@ -45,6 +45,32 @@ export function planFindings(finish: FindingFinish): AttemptFindings | undefined
   return changes.length > 0 ? { kind: 'findings', findings: changes } : undefined;
 }
 
+/**
+ * What the entries of a held finish (validated when it was proposed) would change now: new findings
+ * with the id they would get, and the changes of findings that are still open. Judges nothing; the
+ * finish itself does.
+ */
+export function proposedFindingChanges(
+  run: WorkflowRun,
+  decisions: readonly FindingDecision[],
+  entries: readonly FindingEntry[],
+): readonly FindingChange[] {
+  const open = new Set(openFindings(foldFindings(run, decisions)).map(({ id }) => id));
+  let next = nextFindingNumber(run, decisions);
+
+  return entries.flatMap((entry, index): FindingChange[] => {
+    const named = entryName(entry, index);
+    if (entry.id === undefined) {
+      return [{ id: `F${String(next++)}`, ...newFinding(entry, named) }];
+    }
+
+    return open.has(entry.id) ? [{ id: entry.id, ...changeOf(entry, named) }] : [];
+  });
+}
+
+const entryName = (entry: FindingEntry, index: number): string =>
+  `Finding entry ${String(index + 1)}${entry.id !== undefined ? ` (${entry.id})` : ''}`;
+
 function invalid(message: string): never {
   throw new WorkflowError('WORKFLOW_INPUT_INVALID', message);
 }
@@ -63,7 +89,7 @@ function compileEntries(
   let next = nextFindingNumber(finish.run, finish.decisions);
 
   return entries.map((entry, index): FindingChange => {
-    const named = `Finding entry ${String(index + 1)}${entry.id !== undefined ? ` (${entry.id})` : ''}`;
+    const named = entryName(entry, index);
     if (entry.id === undefined) {
       return { id: `F${String(next++)}`, ...newFinding(entry, named) };
     }
@@ -77,7 +103,7 @@ function compileEntries(
     if (!finding) {
       const open = openFindings(findings).map((candidate) => candidate.id);
       invalid(
-        `${named} names no finding of this run. ${open.length > 0 ? `Open: ${open.join(', ')}.` : 'It has no open finding.'} For a new finding leave the id out: SpecFlow assigns it.`,
+        `${named} names no finding of this run. ${open.length > 0 ? `Open: ${bounded(open)}.` : 'It has no open finding.'} For a new finding leave the id out: SpecFlow assigns it.`,
       );
     }
 
@@ -216,6 +242,12 @@ function assertStillOpen(run: WorkflowRun, finding: Finding, named: string): voi
 /** At most this many findings are named in a refusal; the list command shows all. */
 const NAMED_IN_MESSAGE = 10;
 
+function bounded(names: readonly string[]): string {
+  const more = names.length - NAMED_IN_MESSAGE;
+
+  return `${names.slice(0, NAMED_IN_MESSAGE).join(', ')}${more > 0 ? ` and ${String(more)} more` : ''}`;
+}
+
 function assertNoneBlocking(
   step: WorkStep,
   findings: readonly Finding[],
@@ -241,13 +273,9 @@ function assertNoneBlocking(
     return;
   }
 
-  const named = open.slice(0, NAMED_IN_MESSAGE).join(', ');
-  const more =
-    open.length > NAMED_IN_MESSAGE ? ` and ${String(open.length - NAMED_IN_MESSAGE)} more` : '';
-
   throw new WorkflowError(
     'WORKFLOW_FINDINGS_OPEN',
-    `The step "${step.id}" cannot pass while blocking findings it raised are open: ${named}${more}. Mark each one verified, or rejected with a reason, in the findings of this finish; or finish with the result that sends the work back; or the owner accepts the risk.`,
+    `The step "${step.id}" cannot pass while blocking findings it raised are open: ${bounded(open)}. Mark each one verified, or rejected with a reason, in the findings of this finish; or finish with the result that sends the work back; or the owner accepts the risk.`,
   );
 }
 

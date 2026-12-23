@@ -1,7 +1,7 @@
-import type { Finding, StepContext } from '@nevo/specflow-engine';
+import type { Finding, PriorAttempt, StepContext } from '@nevo/specflow-engine';
 import { judgingResults } from '@nevo/specflow-engine';
 
-import { boundedText, flat, neutralise, oneLine, untrustedList } from './text';
+import { boundedText, flat, listLines, neutralise, oneLine, untrustedList } from './text';
 
 /** The open findings shown inline (characters): whole entries, then a count with the full read. */
 export const BRIEF_FINDINGS_BUDGET = 12_000;
@@ -9,6 +9,8 @@ export const BRIEF_FINDINGS_BUDGET = 12_000;
 export const BRIEF_FINDING_TEXT_BUDGET = 1500;
 /** An answer to a finding, or a remark that keeps it open, shown inline (characters). */
 export const BRIEF_FINDING_REPLY_BUDGET = 700;
+/** The findings a sentence of the guidance names by id; the rest are counted. */
+export const BRIEF_FINDING_IDS_SHOWN = 20;
 /** The latest remarks of one finding shown; the rest are counted. */
 export const BRIEF_FINDING_REMARKS_SHOWN = 3;
 
@@ -77,16 +79,7 @@ export function findingRows(
           ] as const,
         ]
       : []),
-    ...(others.length > 0 && judges
-      ? [
-          [
-            'A reason why an open finding of another step is wrong',
-            '`disputed` with its id in `--findings-file`',
-            'Finish; you cannot close it',
-          ] as const,
-        ]
-      : []),
-    ...(others.length > 0 && !judges
+    ...(others.length > 0
       ? [
           [
             'An answer to an open finding another step raised',
@@ -122,18 +115,24 @@ function findingEntry(finding: Finding, fullRead: string): string {
   ].join('\n');
 }
 
-const idsOf = (findings: readonly Finding[]): string => findings.map(({ id }) => id).join(', ');
+/** The ids of at most {@link BRIEF_FINDING_IDS_SHOWN} findings, then how many more there are. */
+function idsOf(findings: readonly { readonly id: string }[], fullRead: string): string {
+  const more = findings.length - BRIEF_FINDING_IDS_SHOWN;
+  const ids = findings.slice(0, BRIEF_FINDING_IDS_SHOWN).map(({ id }) => id);
+
+  return `${ids.join(', ')}${more > 0 ? ` and ${String(more)} more, which ${fullRead} lists` : ''}`;
+}
 
 /** The entries the file may hold for this attempt, as an example. */
 function fileFormat(
-  judges: boolean,
+  mayRaise: boolean,
   own: Finding | undefined,
   others: Finding | undefined,
 ): string[] {
   return [
     'Pass your entries with `--findings-file <file>`: one YAML (or JSON) list, one entry per finding. A finding you have nothing to say about stays as it is. For example:',
     '```yaml',
-    ...(judges
+    ...(mayRaise
       ? [
           '- place: src/export.ts:42',
           '  severity: blocking   # or minor',
@@ -147,45 +146,43 @@ function fileFormat(
         ]
       : []),
     ...(others
-      ? [
-          `- id: ${others.id}`,
-          judges
-            ? '  disputed: Why the finding is wrong.'
-            : '  addressed: What you changed.   # or disputed, with the reason',
-        ]
+      ? [`- id: ${others.id}`, '  addressed: What you changed.   # or disputed, with the reason']
       : []),
     '```',
   ];
 }
 
 /**
- * The findings of the run (ADR 0040, `findings`): every open one, how many are closed, and what this
- * attempt does about them. The guidance follows from the step's results and from who raised the
- * findings: a step that judges reports everything at once in its first attempt, and concentrates on
- * its findings and their corrections in a later one, free to report anything else and to review
- * everything again; every other step answers. No text implies a pass from closed findings. Nothing for a step that
- * judges no work while no finding is open.
+ * The latest change of any open finding, shown or not. An attempt finishes once, so its step and
+ * number name everything it said: the text of the section differs after each change, also of a finding
+ * that did not fit in the list.
+ */
+function lastChange(open: readonly Finding[]): string {
+  const [latest] = open
+    .flatMap((finding) => [finding, ...finding.answers, ...finding.remarks])
+    .sort((left, right) => right.sequence - left.sequence);
+
+  return latest ? ` Last change of an open one: ${attemptOf(latest)}.` : '';
+}
+
+/**
+ * The open findings of the run and how many are closed (ADR 0040, `findings`). Nothing for a run
+ * without any. What this attempt does about them is {@link renderFindingsHandling}, sent every Turn;
+ * this list is sent again only when it changed.
  */
 export function renderFindings(context: StepContext, command: string): string[] {
   const { findings } = context;
-  const { judges, passing } = judgementOf(context);
-  const open = findings?.open ?? [];
-  if (!judges && open.length === 0) {
+  if (!findings) {
     return [];
   }
 
+  const { open, closed } = findings;
   const fullRead = `\`${command}\``;
-  const { own, others } = openByOwner(context);
-  const recheck = judges && findings?.raisedHere === true;
   const blocking = open.filter((finding) => finding.severity === 'blocking').length;
 
   return [
     '## Findings',
-    ...(findings
-      ? [
-          `Open in this run: ${String(open.length)} (${String(blocking)} blocking). Closed: ${String(findings.closed.verified)} verified, ${String(findings.closed.rejected)} rejected, ${String(findings.closed['risk-accepted'])} with the risk accepted by the owner. ${fullRead} lists them all.`,
-        ]
-      : []),
+    `Open in this run: ${String(open.length)} (${String(blocking)} blocking). Closed: ${String(closed.verified)} verified, ${String(closed.rejected)} rejected, ${String(closed['risk-accepted'])} with the risk accepted by the owner.${lastChange(open)} ${fullRead} lists them all.`,
     ...(open.length > 0
       ? [
           untrustedList(
@@ -197,14 +194,44 @@ export function renderFindings(context: StepContext, command: string): string[] 
           ),
         ]
       : []),
-    ...(others.length > 0 && judges
+  ];
+}
+
+/**
+ * What this attempt does about findings, and the format of its entries (`findings-handling`). It
+ * follows from the step's results and from who raised the findings. The results cannot tell a step
+ * that reviews from one that does the work and may send it back, so the text never forbids a
+ * correction and asks for a review only of what the step judges. A step that raised findings before
+ * concentrates on them and their corrections, free to report anything else and to review everything
+ * again. No text implies a pass from closed findings. Nothing for a step that judges no work while no
+ * finding is open and none was lost with a rejected result.
+ */
+export function renderFindingsHandling(context: StepContext, command: string): string[] {
+  const { findings } = context;
+  const { judges, passing } = judgementOf(context);
+  const { own, others } = openByOwner(context);
+  const rejected = context.previousAttempt?.rejectedFindings ?? [];
+  if (!judges && own.length + others.length + rejected.length === 0) {
+    return [];
+  }
+
+  const fullRead = `\`${command}\``;
+  const recheck = judges && findings?.raisedHere === true;
+
+  return [
+    '## Handling findings',
+    ...(rejected.length > 0
       ? [
-          `Raised by another step: ${idsOf(others)}. They belong to that step and are shown for information: do not fix them here, and they need no answer from this step. You may answer \`disputed\` with the reason when one is wrong. You cannot close it: the step that raised it, or the owner, does.`,
+          `The owner rejected the result of this step's previous attempt, so what it said about findings is not in effect: ${idsOf(rejected, 'the previous attempt in the step context')}. Its entries are in "This step's previous attempt". Pass again, with this finish, what still holds: a new finding without its old id.`,
         ]
       : []),
-    ...(others.length > 0 && !judges
+    ...(others.length > 0
       ? [
-          `Raised by another step: ${idsOf(others)}. Fix each one and answer \`addressed\`, or answer \`disputed\` with the reason when it is wrong or should not be fixed here. You cannot close it: the step that raised it, or the owner, does. Without an answer it stays open and is shown as "no answer".`,
+          `Raised by another step: ${idsOf(others, fullRead)}. ${
+            judges
+              ? 'If this step changes that work, fix each one and answer `addressed`; otherwise leave it, or answer `disputed` with the reason when it is wrong.'
+              : 'Fix each one and answer `addressed`, or answer `disputed` with the reason when it is wrong or should not be fixed here.'
+          } You cannot close it: the step that raised it, or the owner, does. Without an answer it stays open and is shown as "no answer".`,
         ]
       : []),
     ...(recheck
@@ -212,17 +239,17 @@ export function renderFindings(context: StepContext, command: string): string[] 
           'This step reported findings before. By default concentrate on the open ones with their answers, and on what the corrections could have broken. Report every real problem you find as a new finding, inside or outside the corrected area, blocking or minor. Review everything again when that is justified, for example when the change touches security, public contracts or architecture; then say in the feedback that you did and why.',
           ...(own.length > 0
             ? [
-                `Give each open finding of this step (${idsOf(own)}) a verdict: \`verified\`, \`rejected\` with the reason, or \`still-open\` with what is missing.`,
+                `Give each open finding of this step (${idsOf(own, fullRead)}) a verdict: \`verified\`, \`rejected\` with the reason, or \`still-open\` with what is missing.`,
               ]
             : []),
         ]
       : judges
         ? [
-            'Review everything this step judges and report all findings now, in one finish, so that they are corrected together. Say in the feedback what you did not cover.',
+            'If this step judges work another step did, review all of it and report all findings now, in one finish, so that they are corrected together. Say in the feedback what you did not cover.',
           ]
         : own.length > 0
           ? [
-              `Raised by this step: ${idsOf(own)}. Mark each one you checked \`verified\`, \`rejected\` with the reason, or \`still-open\` with what is missing.`,
+              `Raised by this step: ${idsOf(own, fullRead)}. Mark each one you checked \`verified\`, \`rejected\` with the reason, or \`still-open\` with what is missing.`,
             ]
           : []),
     ...(judges
@@ -235,6 +262,35 @@ export function renderFindings(context: StepContext, command: string): string[] 
           `A finish with ${passing.map((transition) => (transition.result !== undefined ? `\`--result ${oneLine(transition.result)}\`` : 'no `--result`')).join(' or ')} is refused while a blocking finding this step raised is open. Only the owner accepts the risk of a finding.`,
         ]
       : []),
-    ...fileFormat(judges, own[0], others[0]),
+    ...fileFormat(judges || rejected.length > 0, own[0], others[0]),
   ];
+}
+
+/** The entries of a rejected result shown inline (characters). */
+export const BRIEF_REJECTED_FINDINGS_BUDGET = 4000;
+
+/**
+ * What a rejected result said about findings, as fields inside the fence of its attempt: whole entries
+ * up to {@link BRIEF_REJECTED_FINDINGS_BUDGET}, then a count with the read that prints all of them.
+ */
+export function rejectedFindingLines(attempt: PriorAttempt, fullRead: string): string[] {
+  const rejected = attempt.rejectedFindings ?? [];
+
+  return rejected.length === 0
+    ? []
+    : [
+        `Findings of this rejected result, not in effect (${String(rejected.length)}):`,
+        ...listLines(
+          rejected.map((entry) => {
+            const text = boundedText(entry.text, BRIEF_FINDING_REPLY_BUDGET, fullRead);
+
+            return entry.change === 'raised'
+              ? `- new, ${entry.severity}, at ${neutralise(flat(entry.place))} (it was ${entry.id}): ${text}`
+              : `- ${entry.id} ${entry.change}: ${text}`;
+          }),
+          fullRead,
+          0,
+          BRIEF_REJECTED_FINDINGS_BUDGET,
+        ),
+      ];
 }

@@ -49,7 +49,7 @@ export const FindingSchema = Type.Object({
       at: Type.String(),
       by: Type.Union([
         Type.Object({ kind: Type.Literal('attempt'), ...byAttempt }),
-        /** `after`: the last ended record of the run; `during`: the attempt after it was in progress. */
+        /** `after`: the last settled record of the run; `during`: the attempt after it was in progress or waited. */
         Type.Object({
           kind: Type.Literal('owner'),
           after: Type.Integer({ minimum: 0 }),
@@ -82,7 +82,7 @@ export const FINDING_SIGNAL_KINDS = [
 /**
  * A pattern that repeats in the findings of a run, computed by the Engine: a finding still open
  * after several reported fixes, blocking findings at one place in several rounds, or rounds that
- * closed nothing while nobody answered. For the owner's information; it holds nothing back.
+ * closed no blocking finding while nobody reported a fix of one. For the owner's information; it holds nothing back.
  */
 export const FindingSignalSchema = Type.Object({
   kind: literals(FINDING_SIGNAL_KINDS),

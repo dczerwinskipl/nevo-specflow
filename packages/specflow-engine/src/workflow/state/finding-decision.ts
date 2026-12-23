@@ -17,9 +17,13 @@ export interface FindingDecision {
   readonly reason: string;
   readonly at: string;
   readonly actor: OwnerActor;
-  /** The sequence of the last history entry of the run when the owner decided. */
+  /** The sequence of the last settled history entry of the run when the owner decided. */
   readonly after: number;
-  /** The attempt after that entry was in progress when the owner decided. */
+  /**
+   * The entry after that one was not settled when the owner decided: its attempt was in progress, or
+   * its result waited for the owner's confirmation. What that attempt says about the finding then
+   * takes effect after the decision, so it changes nothing.
+   */
   readonly during?: true;
 }
 

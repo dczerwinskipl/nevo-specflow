@@ -42,10 +42,15 @@ export function createCodexDriver(
     managedWrites?: boolean;
     defaultModeId?: string;
     /**
-     * The Runtime log: why a dispatched Turn ended without an outcome from Codex, with the end of
-     * what the process wrote to its error output (secrets removed), if anything.
+     * The Runtime log: why a dispatched Turn ended without an outcome from Codex; with
+     * `logErrorOutput` also the end of what the process wrote to its error output, if anything.
      */
     logStop?: (reason: string, stderr?: string) => void;
+    /**
+     * Capture Codex's error output for `logStop`. Off by default: only known secrets are removed from
+     * it, so it may hold paths, tool errors or parts of API answers.
+     */
+    logErrorOutput?: boolean;
     /** The Runtime log: a notification or item type SpecFlow does not know was ignored. */
     logIgnored?: (name: string) => void;
   },
@@ -106,7 +111,7 @@ export function createCodexDriver(
   let checkedInstallation: Awaited<ReturnType<typeof inspect>> | undefined;
   const authentication = createProviderAuthentication();
   const diagnostics = createDiagnosticStore({
-    enabled: true,
+    enabled: options.logErrorOutput === true,
     maxInvocationBytes: 64 * 1024,
     maxTotalBytes: 2 * 1024 * 1024,
     maxAgeMs: 60 * 60 * 1000,

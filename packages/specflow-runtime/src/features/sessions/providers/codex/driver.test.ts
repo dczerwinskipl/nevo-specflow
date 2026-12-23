@@ -279,6 +279,7 @@ function worktreeCodexFixture(options: {
   /** The process writes this to its error output and ends without finishing the Turn. */
   dyingWords?: string;
   logStop?: (reason: string, stderr?: string) => void;
+  logErrorOutput?: boolean;
 }) {
   const mainWorkspace = resolve('workspace');
   const home = resolve('private-native-home');
@@ -420,6 +421,7 @@ function worktreeCodexFixture(options: {
       homeRoot: home,
       managedWrites: true,
       ...(options.logStop ? { logStop: options.logStop } : {}),
+      ...(options.logErrorOutput ? { logErrorOutput: true } : {}),
     },
     { inspect, probe, launch },
   );
@@ -515,10 +517,18 @@ it('runs thread/start and thread/resume in a separate Specification worktree wit
   expect(threadResume?.params).toMatchObject({ threadId: 'worktree-thread', cwd: worktree });
 });
 
-it('logs the end of the error output when Codex ends without finishing the Turn', async () => {
+it.each([
+  ['only the reason by default', false, undefined],
+  ['the end of the error output when asked to', true, 'thread panicked\n'],
+])('logs %s when Codex ends without finishing the Turn', async (_label, logErrorOutput, logged) => {
   const worktree = resolve('spec-worktree');
   const logStop = vi.fn();
-  const f = worktreeCodexFixture({ worktree, dyingWords: 'thread panicked\n', logStop });
+  const f = worktreeCodexFixture({
+    worktree,
+    dyingWords: 'thread panicked\n',
+    logStop,
+    logErrorOutput,
+  });
   await f.driver.refresh!(signal());
   const invocationId = randomUUID();
   const operation = f.driver.start(
@@ -555,7 +565,7 @@ it('logs the end of the error output when Codex ends without finishing the Turn'
 
   await operation.done.catch(() => undefined);
   await operation.settlement;
-  expect(logStop).toHaveBeenCalledExactlyOnceWith(expect.any(String), 'thread panicked\n');
+  expect(logStop).toHaveBeenCalledExactlyOnceWith(expect.any(String), logged);
 });
 
 it.each([

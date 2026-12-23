@@ -48,11 +48,12 @@ type Process = Pick<
 >;
 type Questions =
   ReturnType<typeof prepareCodexQuestions> | ReturnType<typeof prepareCodexPermission>;
-/** For a resumed conversation: Codex runs in a new process, so its earlier commands are gone. */
-const earlierProcessesEnded =
-  'This SpecFlow Turn runs in a newly started Codex process. Process IDs from earlier Turns are no ' +
-  'longer available. Do not poll, interrupt, or write to those process IDs; treat their commands as ' +
-  'interrupted and rerun any needed work in a new command session.';
+/** For a resumed conversation: Codex runs in a new process, so its earlier command sessions are gone. */
+const earlierSessionsGone =
+  'This Turn runs in a newly started Codex process. Process IDs and command session handles from ' +
+  'earlier Turns are no longer available: do not poll or reuse them. Commands that completed remain ' +
+  'completed. For a command that had not finished, inspect the current state and its existing effects ' +
+  'before you decide whether to run it again.';
 
 export function createCodexOperation(
   invocation: Invocation,
@@ -548,9 +549,17 @@ export function createCodexOperation(
               settings: {
                 model: model.modelId,
                 reasoning_effort: invocation.selection.effort ?? null,
-                developer_instructions: context.resume ? earlierProcessesEnded : null,
+                // `null` keeps Codex's own instructions of the mode; a text would replace them.
+                developer_instructions: null,
               },
             },
+            ...(context.resume
+              ? {
+                  additionalContext: {
+                    'nevo-specflow': { kind: 'application', value: earlierSessionsGone },
+                  },
+                }
+              : {}),
             ...(invocation.selection.modelId ? { model: invocation.selection.modelId } : {}),
             ...(invocation.selection.effort ? { effort: invocation.selection.effort } : {}),
           },

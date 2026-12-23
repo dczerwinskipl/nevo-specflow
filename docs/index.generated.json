@@ -5148,10 +5148,9 @@
       "file": "docs/ideas/specflow-engine/reusable-workflow-manual-execution/typed-transition-inputs.md",
       "read_when": [
         "adding typed inputs (enum, number, Markdown, ...) to a workflow transition",
-        "rendering a generic finish form from a workflow definition",
-        "bounding run history (plan 06 F19)"
+        "rendering a generic finish form from a workflow definition"
       ],
-      "summary": "Open idea: a workflow transition declares typed inputs that the Engine validates, stores within a bounded run history and hands to the next step, and a generic UI form renders them. Requires F19 (bounded run history) first.",
+      "summary": "Open idea: a workflow transition declares typed inputs that the Engine validates, stores in the attempt and hands to the next step, and a generic UI form renders them.",
       "related": [
         "adr.0023-neutral-workflow-coordinator-and-manual-execution",
         "architecture.workflow.workflow-kernel",

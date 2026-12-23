@@ -289,22 +289,20 @@ that records the takeover, ends or transfers the agent attempt, and lets the Run
 on the workflow module. Register the workflow kinds from a composition root instead, keeping the
 definitions module independent of the workflow capability.
 
-### F19 — Bound run history so a long run cannot reach the record byte budget
+### F19 — Run history without a total limit
 
-**Open.** A prerequisite of typed transition inputs
-([E5 idea](../../reusable-workflow-manual-execution/typed-transition-inputs.md)).
+**Settled** (owner decision 2026-12): a valid Specification never stops working because of the size of
+its history. A run has no maximum number of attempts or returns and no byte budget, and notes and their
+changes have no total either. One entry stays bounded, and a corruption guard refuses a damaged or
+foreign file ([storage budgets](../../../../architecture/workflow/workflow-storage-and-recovery.md#storage-budgets)).
 
-A run's attempts and returns are stored in its record, which is bounded to `RECORD_BYTES_MAX`. Each
-attempt may carry up to 16 384 characters of feedback and 100 artifacts, so a long run with many
-returns can grow its record over the budget. The change is then refused when it is serialized
-(`WORKFLOW_INPUT_INVALID`) and the run cannot progress. Bound the history instead (for example by
-moving the feedback of ended attempts out of the record, or capping what an ended attempt keeps), so
-that no sequence of valid operations reaches the budget.
+**Open, a later improvement for reading:** a run record is one file that every operation reads and
+writes whole, so the time grows in proportion to the history. Storing the entries one by one would let
+a read load only what it needs. It is not a precondition of other work.
 
 - **Acceptance criteria:**
-  - a run with the maximum number of attempts, each with maximal input, still serializes within
-    `RECORD_BYTES_MAX`;
-  - the handoff of the latest attempt is unchanged.
+  - starting, finishing and returning a step does not read the entries it does not use;
+  - the handoff of the latest attempt is unchanged, and stored records still read.
 
 ### F20 — Task resource, lifecycle and context
 
@@ -319,7 +317,7 @@ context authoring with process artifacts, and broken-Task isolation. The context
 Runtime orchestration (F01), the MCP completion transport (F02), `command` and `human` gates (F03),
 admission against writers outside the Engine (F05), acceptance after cancelled Tasks (F06),
 re-pinning (F07), parallel Tasks of one Specification (F08), the quick start screen (F09), caching (F11), running
-selected Tasks (F12, deferred), status projection (F14), model availability (F15) and a bounded run
-history (F19). Typed inputs are the open idea
+selected Tasks (F12, deferred), status projection (F14), model availability (F15) and storing run
+history entry by entry (F19). Typed inputs are the open idea
 [E5](../../reusable-workflow-manual-execution/typed-transition-inputs.md); agent delegation of single
 steps shipped ([ADR 0026](../../../../architecture/decisions/0026-agent-step-execution.md)).

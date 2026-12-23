@@ -412,6 +412,12 @@ export async function runSessionWorker(): Promise<void> {
       outcome = t.summary.outcome;
     }
 
+    // A completed writing Turn proves the agent read that writing is available again. Any other end
+    // may have come before the provider took the input: the next writing Turn says it again.
+    if (outcome === 'completed' && t.effectBinding) {
+      delete s.toldReadOnly;
+    }
+
     run(
       "UPDATE interactions SET state='expired' WHERE turn=? AND state IN ('pending','admitted')",
       t.summary.turnId,
@@ -1269,16 +1275,11 @@ export async function runSessionWorker(): Promise<void> {
         }
 
         run('UPDATE provider_contexts SET dispatched=1 WHERE session=?', c.sessionId);
-        // The input is about to be sent: from here on the conversation holds its note, or a writing
-        // Turn has replaced it. An ordinary read-only Turn changes neither.
-        if (t.readOnlyFallback || (t.effectBinding && session(c.sessionId).toldReadOnly)) {
+        // The input is about to be sent: from here on the conversation may hold its note. Only a
+        // completed writing Turn takes that back (`settle`).
+        if (t.readOnlyFallback) {
           const s = session(c.sessionId);
-          if (t.readOnlyFallback) {
-            s.toldReadOnly = true;
-          } else {
-            delete s.toldReadOnly;
-          }
-
+          s.toldReadOnly = true;
           saveSession(s);
         }
 

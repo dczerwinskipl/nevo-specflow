@@ -425,7 +425,7 @@ export interface WorkerReply {
 }
 export interface StoredSession {
   nativeWorkspaceIdentity?: string;
-  /** The agent was told its Turn is read-only (a fallback) and received no writing Turn since. */
+  /** The agent was told its Turn is read-only (a fallback) and completed no writing Turn since. */
   toldReadOnly?: true;
   snapshot: SessionSnapshot;
   ordinal: number;

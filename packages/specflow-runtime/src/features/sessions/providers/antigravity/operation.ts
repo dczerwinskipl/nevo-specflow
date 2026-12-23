@@ -5,7 +5,14 @@ import {
 } from '@nevo/specflow-contracts/sessions';
 import type { DriverFact } from '../../persistence/protocol';
 import { SessionError } from '../../errors';
-import { abortedStop, nativeName, stopDetails, stoppedOutcome, turnStop } from '../stop';
+import {
+  abortedStop,
+  isFrameTooLarge,
+  nativeName,
+  stopDetails,
+  stoppedOutcome,
+  turnStop,
+} from '../stop';
 import {
   ProviderTimeouts,
   type EmitFact,
@@ -23,7 +30,7 @@ import {
 
 export type AntigravityProcess = Pick<
   Awaited<ReturnType<typeof launchOwnedProcess>>,
-  'write' | 'endInput' | 'lines' | 'dispose' | 'done'
+  'write' | 'endInput' | 'lines' | 'endedMidLine' | 'dispose' | 'done'
 >;
 export interface AntigravityInteractions {
   activate(): void;
@@ -210,7 +217,16 @@ export function createAntigravityOperation(
         }
 
         reading = undefined;
-        const frame = parseAntigravityFrame(next.value);
+        let frame: Record<string, unknown>;
+        try {
+          frame = parseAntigravityFrame(next.value);
+        } catch (error) {
+          // A last line cut off by the end of the output is no frame: Antigravity ended writing it.
+          throw owner.endedMidLine()
+            ? new AntigravityStopped('provider', 'PROVIDER_UNAVAILABLE', details.exited)
+            : error;
+        }
+
         reading = frameName(frame);
         lastFrame = reading;
         await protocol.frame(frame);
@@ -307,7 +323,7 @@ export function createAntigravityOperation(
         !signal.aborted &&
         !pendingOutcome &&
         bridgeClosed !== false &&
-        failure instanceof AntigravityProtocolError;
+        (failure instanceof AntigravityProtocolError || isFrameTooLarge(failure));
       let result: Extract<DriverFact, { kind: 'outcome' }> | undefined;
       let stop: TurnStop | undefined;
       if (
@@ -439,6 +455,10 @@ function antigravityStopCause(
         ? `${details.rejected} SpecFlow could not accept its ${reading} frame.`
         : details.rejected,
     };
+  }
+
+  if (isFrameTooLarge(failure)) {
+    return { by: 'specflow', detail: details.tooLarge };
   }
 
   if (failure instanceof ProviderProcessError) {

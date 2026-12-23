@@ -2251,6 +2251,10 @@
       }
     },
     "outcomeReason": {
+      "stoppedBy": {
+        "specflow": "SpecFlow zatrzymał proces agenta.",
+        "provider": "Proces agenta zakończył się, zanim zgłosił wynik."
+      },
       "claude-policy-check-failed": "SpecFlow nie mógł sprawdzić ustawień Claude na tym komputerze. Spróbuj ponownie; jeśli to się powtarza, uruchom Runtime ponownie.",
       "project-busy": "Agent nie wystartował: w tym momencie inna operacja SpecFlow zmieniała projekt. Nic nie zostało zapisane. Spróbuj ponownie.",
       "execution-workspace-unavailable": "Agent nie wystartował: obszar roboczy, dla którego go uruchomiono, był niedostępny (przeniesiony, usunięty albo nie jest już powiązany z tą specyfikacją). Nic nie zostało zapisane. Sprawdź obszar roboczy, a potem spróbuj ponownie.",
@@ -3648,10 +3652,6 @@
       "failed": "Tura nie powiodła się.",
       "no-result": "Zakończono bez wyniku.",
       "native-resume-refused": "Dostawca odmówił wznowienia rozmowy.",
-      "stoppedBy": {
-        "specflow": "SpecFlow zatrzymał proces agenta.",
-        "provider": "Proces agenta zakończył się, zanim zgłosił wynik."
-      },
       "named": {
         "provider-auth": "{{provider}} wymagał ponownego zalogowania.",
         "provider-error": "{{provider}} zgłosił błąd.",

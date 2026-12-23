@@ -36,6 +36,7 @@ it.each(['compatible', 'malformed', 'uncertain-settlement'] as const)(
 
           return Promise.resolve();
         },
+        endedMidLine: () => false,
         async *lines() {
           yield JSON.stringify(
             scenario === 'malformed'

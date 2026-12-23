@@ -57,7 +57,8 @@ describe('turnEndOf', () => {
       stoppedBy: 'provider',
     });
     expect(interrupted('PROCESS_STOPPED', 'unknown')).toEqual({ cause: 'process-stopped' });
-    expect(interrupted('PROCESS_STOPPED', 'owner')).toEqual({ cause: 'process-stopped' });
+    // A stop request that ended the process, settled later on native-stop evidence.
+    expect(interrupted('PROCESS_STOPPED', 'owner')).toEqual({ cause: 'owner-stopped' });
   });
   it('keeps the provider limit with its reset only as recorded', () => {
     const limit = { kind: 'usage' as const, resetsAt: '2026-12-15T18:00:00.000Z' };

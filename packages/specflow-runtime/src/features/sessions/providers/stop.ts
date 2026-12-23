@@ -1,6 +1,6 @@
 import { RUNTIME_STOPPED, type TurnStop } from '@nevo/specflow-contracts/sessions';
 import type { DriverFact } from '../persistence/protocol';
-import type { ProcessExit } from './process';
+import { ProviderProcessError, type ProcessExit } from './process';
 
 /**
  * The outcome of an operation SpecFlow aborted: `interrupted` with {@link RUNTIME_STOPPED} when the
@@ -52,6 +52,8 @@ export function stopDetails(title: string) {
   return {
     /** SpecFlow refused the provider's output and stopped the process. */
     rejected: `SpecFlow stopped the ${title} process because it sent output that SpecFlow does not support.`,
+    /** The same, for a message over the frame limit, which SpecFlow does not read. */
+    tooLarge: `SpecFlow stopped the ${title} process because it sent output that SpecFlow does not support. It sent a message over 1 MiB.`,
     /** The provider closed its output stream before its result: it exited or crashed. */
     exited: `The ${title} process ended before it reported a result.`,
     /** The stdio connection to the process failed; who ended it is not known. */
@@ -60,6 +62,10 @@ export function stopDetails(title: string) {
     internal: `SpecFlow stopped the ${title} process because of an error in its own handling of the Turn.`,
   } as const;
 }
+
+/** SpecFlow refused to read a line of the provider's output because of its size. */
+export const isFrameTooLarge = (failure: unknown): boolean =>
+  failure instanceof ProviderProcessError && failure.code === 'FRAME_TOO_LARGE';
 
 /** Who ended an operation whose signal was aborted (see {@link stoppedOutcome}), and why. */
 export function abortedStop(

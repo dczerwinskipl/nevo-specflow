@@ -58,6 +58,7 @@ describe('Codex native account telemetry normalization', () => {
 
             return Promise.resolve();
           },
+          endedMidLine: () => false,
           async *lines() {
             while (!ended) {
               if (!replies.length) {

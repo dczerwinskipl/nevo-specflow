@@ -116,7 +116,9 @@ has no such escape (no breakaway). Cases the evidence cannot settle follow the
 ## Streams and framing
 
 - Output is consumed once through `lines()`. UTF-8 framing is pull-based and therefore
-  backpressured; malformed or oversized frames fail with `PROTOCOL_FAILED`.
+  backpressured; malformed frames fail with `PROTOCOL_FAILED`, oversized ones with `FRAME_TOO_LARGE`.
+- Output that ends without a newline still yields its last line, and `endedMidLine()` says so: an
+  adapter that cannot parse that line treats it as the end of the output, not as a refused message.
 - The frame limit defaults to 1 MiB and is configurable up to 8 MiB at the adapter boundary. There
   is no transcript-sized residual buffer or queue of asynchronous per-line handlers. Protocol bytes
   are never dropped because diagnostic retention is full.

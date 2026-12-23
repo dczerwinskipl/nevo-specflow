@@ -34,6 +34,7 @@ function fixture(
   const frames: string[] = [];
   let wake: (() => void) | undefined;
   let ended = false;
+  let endedMidLine = false;
   let broken: Error | undefined;
   const push = (frame: unknown) => {
     frames.push(JSON.stringify(frame));
@@ -53,6 +54,7 @@ function fixture(
     ...options.invocation,
   };
   const owner: ClaudeProcess = {
+    endedMidLine: () => endedMidLine,
     write(line) {
       const frame = JSON.parse(line) as Record<string, unknown>;
       sent.push(frame);
@@ -166,9 +168,12 @@ function fixture(
   });
 
   /** Claude closes its output (its process ended), or the stdio connection fails. */
-  const endOutput = (error?: Error) => {
-    if (error) {
-      broken = error;
+  const endOutput = (end?: Error | string) => {
+    if (typeof end === 'string') {
+      endedMidLine = true;
+      frames.push(end);
+    } else if (end) {
+      broken = end;
     } else {
       ended = true;
     }
@@ -280,6 +285,30 @@ describe('Claude bidirectional operation', () => {
       expect(f.rejected).toEqual([]);
     },
   );
+  it('records that Claude ended by itself when its output stops inside a frame', async () => {
+    const f = fixture();
+    await f.ready();
+    f.endOutput('{"type":"assis');
+    await f.operation.done;
+    const settled = await f.operation.settlement;
+    expect(settled).toMatchObject({
+      process: 'stopped',
+      source: 'unverified',
+      stop: { by: 'provider', detail: claudeLoss.exited },
+    });
+    expect(settled?.result).toBeUndefined();
+    expect(f.rejected).toEqual([]);
+  });
+  it('names a frame over the limit as refused output, not as a lost connection', async () => {
+    const f = fixture();
+    await f.ready();
+    f.endOutput(new ProviderProcessError('FRAME_TOO_LARGE', 'Too large.'));
+    await f.operation.done;
+    expect(await f.operation.settlement).toMatchObject({
+      source: 'host-stopped',
+      stop: { by: 'specflow', detail: claudeLoss.tooLarge },
+    });
+  });
   it('names the frame it was reading when a refusal has no own reason', async () => {
     const f = fixture();
     await f.ready();

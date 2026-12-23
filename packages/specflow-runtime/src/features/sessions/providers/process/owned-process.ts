@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { isAbsolute, extname } from 'node:path';
-import { readProviderLines } from './framing';
+import { ProviderFrameLimitError, readProviderLines } from './framing';
 import { createDiagnosticStore, type DiagnosticStore } from './diagnostics';
 import { terminateOwnedProcess, type ProcessDisposition } from './termination';
 import type { InvocationScope, CleanupIssue } from './scope';
@@ -11,7 +11,13 @@ import type { NativeProcessIdentity } from './process-identity';
 
 export class ProviderProcessError extends Error {
   readonly code:
-    'UNAVAILABLE' | 'START_FAILED' | 'CANCELLED' | 'PROTOCOL_FAILED' | 'INPUT_INVALID' | 'BUSY';
+    | 'UNAVAILABLE'
+    | 'START_FAILED'
+    | 'CANCELLED'
+    | 'PROTOCOL_FAILED'
+    | 'FRAME_TOO_LARGE'
+    | 'INPUT_INVALID'
+    | 'BUSY';
   readonly cleanup: readonly CleanupIssue[];
   constructor(
     code: ProviderProcessError['code'],
@@ -175,6 +181,7 @@ export async function launchOwnedProcess(options: {
   child.once('exit', () => {
     void stopTree();
   });
+  let endedMidLine = false;
   let disposal:
     | Promise<{
         process: ProcessDisposition;
@@ -350,6 +357,8 @@ export async function launchOwnedProcess(options: {
         writing = false;
       }
     },
+    /** The provider's output ended inside its last line: the process ended while it wrote it. */
+    endedMidLine: () => endedMidLine,
     async *lines(): AsyncGenerator<string> {
       if (consumed) {
         throw new ProviderProcessError('BUSY', 'Provider output already has a consumer.');
@@ -364,8 +373,17 @@ export async function launchOwnedProcess(options: {
       }
 
       try {
-        yield* readProviderLines(source(), options.maxFrameBytes);
-      } catch {
+        yield* readProviderLines(source(), options.maxFrameBytes, () => {
+          endedMidLine = true;
+        });
+      } catch (error) {
+        if (error instanceof ProviderFrameLimitError) {
+          throw new ProviderProcessError(
+            'FRAME_TOO_LARGE',
+            'Provider output has a line over the frame limit.',
+          );
+        }
+
         throw new ProviderProcessError(
           'PROTOCOL_FAILED',
           'Provider output violates the bounded transport contract.',

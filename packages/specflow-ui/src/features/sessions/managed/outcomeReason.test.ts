@@ -71,9 +71,18 @@ describe('outcome cause', () => {
       message: 'The agent process stopped.',
       stop: { by: 'provider' as const, detail },
     };
-    expect(outcomeCause('interrupted', error, [], t)).toBe(detail);
+    const lead = "The agent's process ended before it reported a result.";
+    expect(outcomeCause('interrupted', error, [], t)).toBe(`${lead} ${detail}`);
+    // The detail is English, so another language says who ended the process first.
+    expect(outcomeCause('interrupted', error, [], createSpecFlowI18n('pl').t)).toBe(
+      `Proces agenta zakończył się, zanim zgłosił wynik. ${detail}`,
+    );
+    const stopped = { ...error, stop: { by: 'owner' as const, detail: 'Stopped.' } };
+    expect(outcomeCause('interrupted', stopped, [], createSpecFlowI18n('pl').t)).toBe(
+      'Agent został zatrzymany, zanim skończył. Stopped.',
+    );
     expect(outcomeCause('interrupted', error, [detail, 'Another notice.'], t)).toBe(
-      detail + ' Another notice.',
+      `${lead} ${detail} Another notice.`,
     );
     // A process that ended for an unknown reason keeps the general words.
     expect(outcomeCause('interrupted', { ...error, stop: { by: 'unknown' } }, [], t)).toBe(

@@ -1,6 +1,9 @@
 import type { launchOwnedProcess } from '../process';
 
-type Process = Pick<Awaited<ReturnType<typeof launchOwnedProcess>>, 'write' | 'lines' | 'dispose'>;
+type Process = Pick<
+  Awaited<ReturnType<typeof launchOwnedProcess>>,
+  'write' | 'lines' | 'endedMidLine' | 'dispose'
+>;
 export type RpcId = number | string;
 export interface RpcMessage {
   method: string;
@@ -105,10 +108,6 @@ export function createCodexRpc(
   const done = (async () => {
     try {
       for await (const line of process.lines()) {
-        if (Buffer.byteLength(line) > 1024 * 1024) {
-          throw new CodexRpcError('protocol', undefined, 'It sent a message over 1 MiB.');
-        }
-
         const frame = rpcObject(JSON.parse(line));
         if (typeof frame.method === 'string') {
           if (frame.method.length > 128) {
@@ -158,7 +157,8 @@ export function createCodexRpc(
       }
     } catch (error) {
       if (!closed) {
-        ended ??= { error };
+        // A last line cut off by the end of the output is no message: Codex ended while writing it.
+        ended ??= error instanceof SyntaxError && process.endedMidLine() ? {} : { error };
       }
 
       throw error instanceof CodexRpcError ? error : new CodexRpcError('protocol');

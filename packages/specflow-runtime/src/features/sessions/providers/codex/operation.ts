@@ -7,7 +7,14 @@ import {
 } from '@nevo/specflow-contracts/sessions';
 import type { DriverFact } from '../../persistence/protocol';
 import { SessionError } from '../../errors';
-import { abortedStop, nativeName, stopDetails, stoppedOutcome, turnStop } from '../stop';
+import {
+  abortedStop,
+  isFrameTooLarge,
+  nativeName,
+  stopDetails,
+  stoppedOutcome,
+  turnStop,
+} from '../stop';
 import {
   ProviderTimeouts,
   type EmitFact,
@@ -33,7 +40,10 @@ import { prepareCodexQuestions } from './questions';
 import { prepareCodexPermission } from './permissions';
 import { createHash } from 'node:crypto';
 
-type Process = Pick<Awaited<ReturnType<typeof launchOwnedProcess>>, 'write' | 'lines' | 'dispose'>;
+type Process = Pick<
+  Awaited<ReturnType<typeof launchOwnedProcess>>,
+  'write' | 'lines' | 'endedMidLine' | 'dispose'
+>;
 type Questions =
   ReturnType<typeof prepareCodexQuestions> | ReturnType<typeof prepareCodexPermission>;
 export function createCodexOperation(
@@ -755,6 +765,10 @@ function codexStopCause(
       detail: details.rejected + ' It sent a line that is not JSON.',
       refused: true,
     };
+  }
+
+  if (isFrameTooLarge(error)) {
+    return { by: 'specflow', detail: details.tooLarge, refused: true };
   }
 
   if (error instanceof ProviderProcessError) {

@@ -759,9 +759,11 @@ notice of its own for that reason, the [outcome event](#turn-outcome)'s cause wo
   Turn was started for was moved, removed or is no longer bound to the Specification): the agent
   did not start and nothing was written; the cause says so and to try again (after checking the
   workspace).
-- An error with a recorded reason why the agent's process ended (`error.stop.detail`, any code): that
-  sentence is the cause, for example "The Codex process ended before it reported a result.", followed
-  by SpecFlow's other notices of the Turn. The codes below apply when no reason was recorded.
+- An error with a recorded reason why the agent's process ended (`error.stop.detail`, any code): the
+  cause leads with who ended it, in the UI language ("SpecFlow stopped the agent's process.", "The
+  agent's process ended before it reported a result.", "The agent was stopped before it finished.";
+  when that is not known, the code's or the outcome's words). The recorded English detail follows,
+  then SpecFlow's other notices of the Turn. The codes below apply when no reason was recorded.
 - `PROCESS_STOPPED` (settled on native-stop evidence after a Runtime restart): "The agent's process
   stopped unexpectedly." What it may have left is the event's consequence line.
 - `RUNTIME_STOPPED` (the Runtime's shutdown or restart stopped the Turn): "Stopped when SpecFlow

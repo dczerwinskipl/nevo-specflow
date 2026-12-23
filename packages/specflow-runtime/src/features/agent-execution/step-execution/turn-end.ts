@@ -41,6 +41,10 @@ export function turnEndOf(ending: TurnEndingRecord, proposed: boolean): AgentTur
       return { cause: ending.stopRequested ? 'owner-stopped' : 'interrupted' };
     case 'interrupted': {
       const by = error?.stop?.by;
+      if (error?.code === 'PROCESS_STOPPED' && by === 'owner') {
+        // Recovered later on native-stop evidence, but ended by a recorded stop request.
+        return { cause: 'owner-stopped' };
+      }
 
       // A provider's own report of an interruption is often SpecFlow's interrupt request: neutral.
       return {

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { DriverFact } from '../../persistence/protocol';
 import type { Invocation } from '../driver';
 import { validateDriverFact } from '../facts';
+import { ProviderProcessError } from '../process';
 import { createAntigravityOperation, type AntigravityProcess } from './operation';
 
 function fixture(
@@ -23,10 +24,24 @@ function fixture(
   const frames: string[] = [];
   let ended = false;
   let naturalExit = false;
+  let endedMidLine = false;
+  let broken: Error | undefined;
   let wake: (() => void) | undefined;
   const exit = Promise.withResolvers<{ code: number | null; signal: NodeJS.Signals | null }>();
   const push = (frame: unknown) => {
     frames.push(JSON.stringify(frame));
+    wake?.();
+  };
+
+  /** Antigravity's output ends inside this line, or reading it fails. */
+  const cutOutput = (end: string | Error) => {
+    if (typeof end === 'string') {
+      endedMidLine = true;
+      frames.push(end);
+    } else {
+      broken = end;
+    }
+
     wake?.();
   };
 
@@ -57,6 +72,7 @@ function fixture(
     beforeDispatch,
   };
   const owner: AntigravityProcess = {
+    endedMidLine: () => endedMidLine,
     done: exit.promise,
     write(line) {
       writes.push(JSON.parse(line));
@@ -80,6 +96,10 @@ function fixture(
         }
 
         wake = undefined;
+        if (broken) {
+          throw broken;
+        }
+
         const frame = frames.shift();
         if (frame !== undefined) {
           yield frame;
@@ -159,6 +179,7 @@ function fixture(
     facts,
     writes,
     push,
+    cutOutput,
     init,
     result,
     ready,
@@ -602,6 +623,40 @@ describe('Antigravity operation lifecycle', () => {
       stop,
     });
     expect(f.facts.at(-1)).toEqual(interrupted);
+  });
+
+  it('records that Antigravity ended by itself when its output stops inside a frame', async () => {
+    const f = fixture();
+    f.init();
+    await f.ready();
+    f.cutOutput('{"event":"step_up');
+    await f.operation.done;
+    const settled = await f.operation.settlement;
+    expect(settled).toMatchObject({
+      process: 'stopped',
+      source: 'unverified',
+      stop: {
+        by: 'provider',
+        detail: 'The Antigravity process ended before it reported a result.',
+      },
+    });
+    expect(settled?.result).toBeUndefined();
+  });
+
+  it('names a frame over the limit as refused output', async () => {
+    const f = fixture();
+    f.init();
+    await f.ready();
+    f.cutOutput(new ProviderProcessError('FRAME_TOO_LARGE', 'Too large.'));
+    await f.operation.done;
+    expect(await f.operation.settlement).toMatchObject({
+      source: 'host-stopped',
+      stop: {
+        by: 'specflow',
+        detail:
+          'SpecFlow stopped the Antigravity process because it sent output that SpecFlow does not support. It sent a message over 1 MiB.',
+      },
+    });
   });
 
   it('does not infer a terminal result from EOF or process exit alone', async () => {

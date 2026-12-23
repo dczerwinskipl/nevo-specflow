@@ -260,6 +260,7 @@ describe('Claude read-only limits process', () => {
 
           return Promise.resolve();
         },
+        endedMidLine: () => false,
         async *lines() {
           for (let index = 0; index < 2; index++) {
             if (writes.length <= index) {

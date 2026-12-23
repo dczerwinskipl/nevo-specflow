@@ -6,6 +6,7 @@ import type { Invocation } from '../driver';
 import { disabledCodexFeatures } from './installation';
 import { createCodexOperation, resumeCodexThread } from './operation';
 import { CodexRpcError } from './rpc';
+import { ProviderProcessError } from '../process';
 
 function fixture(
   options: {
@@ -31,11 +32,15 @@ function fixture(
   const sent: { id?: number | string; method?: string; params?: Record<string, unknown> }[] = [];
   const incoming: string[] = [];
   let ended = false;
+  let endedMidLine = false;
+  let broken: Error | undefined;
   let wake: (() => void) | undefined;
-  const push = (frame: unknown) => {
-    incoming.push(JSON.stringify(frame));
+  const pushLine = (line: string) => {
+    incoming.push(line);
     wake?.();
   };
+
+  const push = (frame: unknown) => pushLine(JSON.stringify(frame));
 
   const abort = new AbortController();
   const beforeDispatch = vi.fn(() => {
@@ -190,12 +195,17 @@ function fixture(
               }
 
               wake = undefined;
+              if (broken) {
+                throw broken;
+              }
+
               const line = incoming.shift();
               if (line !== undefined) {
                 yield line;
               }
             }
           },
+          endedMidLine: () => endedMidLine,
           dispose() {
             ended = true;
             wake?.();
@@ -227,8 +237,20 @@ function fixture(
     vi.waitFor(() => expect(sent.some((frame) => frame.method === 'turn/start')).toBe(true));
 
   /** Codex closes its output: its process ended. */
-  const endOutput = () => {
-    ended = true;
+  const endOutput = (cut?: string) => {
+    if (cut === undefined) {
+      ended = true;
+    } else {
+      endedMidLine = true;
+      incoming.push(cut);
+    }
+
+    wake?.();
+  };
+
+  /** Reading Codex's output fails. */
+  const failOutput = (error: Error) => {
+    broken = error;
     wake?.();
   };
 
@@ -243,7 +265,9 @@ function fixture(
     ready,
     finish,
     push,
+    pushLine,
     endOutput,
+    failOutput,
   };
 }
 
@@ -614,6 +638,41 @@ it('records that Codex ended by itself, without an outcome, when its output clos
   expect(settled).toMatchObject({ process: 'stopped', source: 'unverified', stop });
   expect(settled.result).toBeUndefined();
   expect(f.facts.at(-1)).toMatchObject({ kind: 'lost', stop });
+});
+
+it('records that Codex ended by itself when its output stops inside a message', async () => {
+  const f = fixture();
+  await f.ready();
+  f.endOutput('{"method":"item/comp');
+  await f.operation.done;
+  const settled = (await f.operation.settlement)!;
+  expect(settled).toMatchObject({
+    process: 'stopped',
+    source: 'unverified',
+    stop: { by: 'provider', detail: 'The Codex process ended before it reported a result.' },
+  });
+  expect(settled.result).toBeUndefined();
+});
+
+it('names a complete line that is not JSON and a message over the limit as refused output', async () => {
+  const text =
+    'SpecFlow stopped the Codex process because it sent output that SpecFlow does not support.';
+  const garbled = fixture();
+  await garbled.ready();
+  garbled.pushLine('not json');
+  await garbled.operation.done;
+  expect((await garbled.operation.settlement)?.stop).toMatchObject({
+    by: 'specflow',
+    detail: text + ' It sent a line that is not JSON.',
+  });
+  const large = fixture();
+  await large.ready();
+  large.failOutput(new ProviderProcessError('FRAME_TOO_LARGE', 'Too large.'));
+  await large.operation.done;
+  expect(await large.operation.settlement).toMatchObject({
+    source: 'host-stopped',
+    stop: { by: 'specflow', detail: text + ' It sent a message over 1 MiB.' },
+  });
 });
 
 it('claims no cause while the process tree is not proven ended', async () => {

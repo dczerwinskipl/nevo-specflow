@@ -312,6 +312,15 @@ describe('owned provider process', () => {
     await expect(access(input.scope.directory)).rejects.toThrow();
     await reader.return(undefined);
   });
+  it('tells output that ended inside its last line', async () => {
+    const input = await setup();
+    running = await launchOwnedProcess({
+      ...input,
+      args: ['-e', `process.stdout.write('{"done":true}\\n{"cut":')`],
+    });
+    expect(await collect(running.lines())).toEqual(['{"done":true}', '{"cut":']);
+    expect(running.endedMidLine()).toBe(true);
+  });
   it('fails oversized protocol output and cleans up the active process', async () => {
     const input = await setup();
     running = await launchOwnedProcess({
@@ -320,7 +329,7 @@ describe('owned provider process', () => {
       args: ['-e', `process.stdout.write('x'.repeat(100));setInterval(()=>{},1000)`],
     });
     await expect(collect(running.lines())).rejects.toMatchObject({
-      code: 'PROTOCOL_FAILED',
+      code: 'FRAME_TOO_LARGE',
     });
     expect((await running.dispose()).process.state).toBe('stopped');
   });

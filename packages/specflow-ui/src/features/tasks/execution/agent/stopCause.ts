@@ -26,7 +26,7 @@ export function stopCauseText(
   }
 
   if (end.stoppedBy) {
-    return { text: t(`workflowExecution.stopCause.stoppedBy.${end.stoppedBy}`) };
+    return { text: t(`managedSession.outcomeReason.stoppedBy.${end.stoppedBy}`) };
   }
 
   if (

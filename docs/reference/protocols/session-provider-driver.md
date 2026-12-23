@@ -166,7 +166,8 @@ in `stop` (on the settlement, the `lost` fact and the outcome's error), and the 
 
 - `by`: `specflow` (it refused the output, a deadline of its own, a shutdown or its own failure),
   `provider` (the process closed its output or exited by itself before a result), `owner` (a stop
-  request) or `unknown`. A failed connection and a tree that is not proven ended are `unknown`.
+  request) or `unknown`. Output that stops inside its last line is the provider ending by itself, not
+  a refused message; a message over the frame limit is refused. A failed connection and a tree that is not proven ended are `unknown`.
 - `detail`: one sentence for the owner that names identifiers only (method, item type, frame, tool),
   never native text. Absent when nothing is known.
 - `lastMethod`, `cliVersion`, `exit {code, signal}`: the last native message by name, the launched

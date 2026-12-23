@@ -4,7 +4,7 @@ import { judgeAgentCliCommand } from '@nevo/specflow-contracts/documents';
 import type { RespondInteraction, TurnStop } from '@nevo/specflow-contracts/sessions';
 import type { DriverFact } from '../../persistence/protocol';
 import { SessionError } from '../../errors';
-import { abortedStop, stopDetails, stoppedOutcome, turnStop } from '../stop';
+import { abortedStop, isFrameTooLarge, stopDetails, stoppedOutcome, turnStop } from '../stop';
 import type { EmitFact, Invocation, ProviderOperation } from '../driver';
 import { ProviderTimeouts } from '../driver';
 import type { launchOwnedProcess } from '../process';
@@ -28,7 +28,7 @@ import { nativeToolOperation } from '../tool-operations';
 
 export type ClaudeProcess = Pick<
   Awaited<ReturnType<typeof launchOwnedProcess>>,
-  'write' | 'lines' | 'dispose'
+  'write' | 'lines' | 'endedMidLine' | 'dispose'
 >;
 type Questions = Extract<ReturnType<typeof prepareClaudeRequest>, { kind: 'questions' }>;
 
@@ -64,6 +64,10 @@ export function rejection(failure: unknown, reading?: string): string | undefine
     return claudeLoss.rejected + ' It sent a line that is not JSON.';
   }
 
+  if (isFrameTooLarge(failure)) {
+    return claudeLoss.tooLarge;
+  }
+
   if (!(failure instanceof ClaudeProtocolError)) {
     return undefined;
   }
@@ -83,7 +87,7 @@ function claudeStopCause(
     return { by: 'provider', detail: claudeLoss.exited };
   }
 
-  if (failure instanceof ProviderProcessError) {
+  if (failure instanceof ProviderProcessError && !isFrameTooLarge(failure)) {
     return { by: 'unknown', detail: claudeLoss.connection };
   }
 
@@ -316,7 +320,19 @@ export function createClaudeOperation(
       });
       for await (const line of owner.lines()) {
         reading = undefined;
-        const frame = object(JSON.parse(line));
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(line);
+        } catch (error) {
+          if (owner.endedMidLine()) {
+            // A last line cut off by the end of the output is no frame: Claude ended writing it.
+            break;
+          }
+
+          throw error;
+        }
+
+        const frame = object(parsed);
         reading = claudeFrameName(frame);
         lastFrame = reading;
         if (frame.type === 'control_response') {

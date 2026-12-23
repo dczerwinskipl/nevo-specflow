@@ -408,15 +408,17 @@ export const ResponsiveModeFocus: Story = {
 };
 /**
  * The demo agent picker is Run with agent's: the work mode is the one the Session starts in (the
- * provider's default when the model runs it), said as a sentence, not a setting.
+ * provider's default when the model runs it), said as a fact, not a setting.
  */
 export const ExplicitModeFallback: Story = {
   args: { path: '/specs/new?collection=current' },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole('button', { name: /Z agentem/ }));
-    await expect(canvas.queryByRole('radiogroup', { name: 'Tryb pracy' })).toBeNull();
+    await expect(canvas.queryByRole('button', { name: /^Tryb pracy/ })).toBeNull();
     await userEvent.click(await canvas.findByRole('radio', { name: /Claude/ }));
-    await expect(canvas.getByText(/Agent pracuje w trybie/)).toBeVisible();
+    await expect(document.querySelector('[data-agent-setting-fact]')).toHaveTextContent(
+      /^Tryb pracy: \S/,
+    );
   },
 };
 

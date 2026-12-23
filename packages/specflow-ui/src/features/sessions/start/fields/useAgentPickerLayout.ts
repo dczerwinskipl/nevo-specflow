@@ -10,6 +10,7 @@ export function useAgentPickerLayout(revision: unknown, demo: boolean) {
   const text = useMessage();
   const root = useRef<HTMLDivElement>(null);
   const [layout, setLayout] = useState<AgentPickerLayout>({
+    beside: false,
     row: false,
     identityWidth: 0,
     columns: 1,
@@ -121,9 +122,13 @@ export function useAgentPickerLayout(revision: unknown, demo: boolean) {
       // when longer. This is measured in the component; no viewport breakpoint decides its layout.
       const barMeasure =
         Number.parseFloat(getComputedStyle(document.documentElement).fontSize) * 10;
-      const available = element.getBoundingClientRect().width - inset;
+      const cards = element.querySelectorAll<HTMLElement>('[data-choice-card]');
+      const group = cards[0]?.parentElement;
       const next = agentPickerFit({
-        available,
+        width: element.getBoundingClientRect().width,
+        inset,
+        cardCount: cards.length,
+        cardGap: group ? Number.parseFloat(getComputedStyle(group).columnGap) || 0 : 0,
         identityWidth,
         identityGap,
         barMeasure,

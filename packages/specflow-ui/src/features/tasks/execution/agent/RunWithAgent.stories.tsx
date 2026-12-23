@@ -83,9 +83,9 @@ export const NewSession: Story = {
     await expect(await within(dialog).findByRole('radio', { name: /Claude/ }, wait)).toBeChecked();
     await expect(within(dialog).getByText('nevo-1/single-sign-on')).toBeVisible();
     // The work mode the Runtime names for this launch.
-    await expect(
-      within(dialog).getByText('The agent works in the Accept edits mode.'),
-    ).toBeVisible();
+    await expect(dialog.querySelector('[data-agent-setting-fact]')).toHaveTextContent(
+      'Work mode: Accept edits',
+    );
     await expectFooter(dialog, true);
   },
 };

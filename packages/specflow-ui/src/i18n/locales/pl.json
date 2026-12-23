@@ -530,7 +530,6 @@
     "specificationCreated": "Specyfikacja utworzona",
     "nameLabel": "Nazwa specyfikacji",
     "namePlaceholder": "Np. Logowanie SSO",
-    "providerDefault": "Domyślny wykonawcy",
     "formRegion": "Utworzenie specyfikacji",
     "method": {
       "aiText": "Rozpocznij sesję Spec Writera. Kolejne etapy mogą korzystać z innych agentów."
@@ -540,8 +539,7 @@
     },
     "agent": {
       "initialTitle": "Początkowa sesja agenta",
-      "introInitial": "Wybierz wykonawcę pierwszej sesji Spec Writera. Kolejne sesje mogą korzystać z innych agentów.",
-      "noProviders": "Brak dostępnych agentów."
+      "introInitial": "Wybierz wykonawcę pierwszej sesji Spec Writera. Kolejne sesje mogą korzystać z innych agentów."
     },
     "provider": {
       "accessApi": "API",
@@ -621,7 +619,6 @@
     },
     "archetype": {
       "title": "Archetyp",
-      "intro": "Kształt pracy: od jakich dokumentów zaczyna się specyfikacja i jakich się oczekuje. Dokumenty możesz później dodawać, usuwać i klasyfikować.",
       "guidance": "Jak pracować z archetypem {{archetype}}",
       "documents": "Dokumenty do utworzenia",
       "choosePrompt": "Wybierz archetyp, aby zobaczyć dokumenty, które powstaną.",
@@ -831,6 +828,10 @@
         "body": "Pokazujemy ostatnio wczytane opcje. Formularz został zachowany."
       },
       "baseHead": "Aktualny commit bieżącego katalogu",
+      "compact": {
+        "show": "Zmień ustawienia",
+        "hide": "Ukryj ustawienia"
+      },
       "fact": {
         "base": "Zacznij od",
         "target": "Scal do",
@@ -1987,16 +1988,13 @@
       "description": "Napisz wiadomość poniżej, aby rozpocząć rozmowę."
     },
     "model": {
-      "label": "Model i Effort dla następnej wiadomości",
       "placeholder": "Wybierz model",
       "default": "Model domyślny",
       "triggerLabel": "Wybrany model: {{value}}",
       "sectionLabel": "Model",
-      "effortSectionLabel": "Effort",
       "modeUnsupported": "Niedostępny w wybranym trybie pracy"
     },
     "intent": {
-      "label": "Tryb pracy — następny Turn",
       "placeholder": "Wybierz tryb pracy",
       "triggerLabel": "Tryb pracy: {{value}}",
       "sectionLabel": "Tryb pracy",
@@ -2396,6 +2394,7 @@
     "fields": {
       "effort": "Effort",
       "effortDefault": "Domyślny",
+      "defaultModelRecommended": "Domyślny (zalecany)",
       "settings": "Ustawienia agenta",
       "providerDefaultModel": "Domyślny dostawcy"
     },

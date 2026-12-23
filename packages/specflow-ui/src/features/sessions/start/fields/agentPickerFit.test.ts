@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { agentIdentityBudget, agentPickerFit } from './agentPickerFit';
 const host = {
-  available: 800,
+  width: 660,
+  inset: 0,
+  cardCount: 3,
+  cardGap: 12,
   identityWidth: 210,
   identityGap: 10,
   barMeasure: 160,
@@ -25,11 +28,11 @@ describe('content-fit provider composition', () => {
     });
     expect(identityWidth).toBe(262);
     // Both sides of the former620px flip use one budget, not available48+dot6 vs unavailable64+icon16.
-    expect(agentPickerFit({ ...host, available: 590, identityWidth })).toMatchObject({
+    expect(agentPickerFit({ ...host, width: 590, identityWidth })).toMatchObject({
       row: false,
       identityWidth: 262,
     });
-    expect(agentPickerFit({ ...host, available: 930, identityWidth })).toMatchObject({
+    expect(agentPickerFit({ ...host, width: 660, identityWidth })).toMatchObject({
       row: true,
       identityWidth: 262,
     });
@@ -53,12 +56,12 @@ describe('content-fit provider composition', () => {
     expect(stale.metadataBelow).toBe(true);
   });
   it('uses narrow cards while independently allowing a readable pair of quota columns', () => {
-    expect(agentPickerFit({ ...host, available: 430 })).toMatchObject({
+    expect(agentPickerFit({ ...host, width: 430 })).toMatchObject({
       row: false,
       columns: 2,
       metadataBelow: false,
     });
-    expect(agentPickerFit({ ...host, available: 270 })).toMatchObject({
+    expect(agentPickerFit({ ...host, width: 270 })).toMatchObject({
       row: false,
       columns: 1,
       metadataBelow: false,
@@ -67,5 +70,20 @@ describe('content-fit provider composition', () => {
   it('uses actual window count, preserving a single window and wrapping three without fake slots', () => {
     expect(agentPickerFit({ ...host, quotaCount: 1 }).columns).toBe(1);
     expect(agentPickerFit({ ...host, quotaCount: 3 }).columns).toBe(2);
+  });
+  it('puts the cards side by side once each keeps a readable measure, whatever the limits say', () => {
+    const wide = { ...host, width: 1129, inset: 28 };
+    expect(agentPickerFit(wide)).toMatchObject({ beside: true, row: false, columns: 2 });
+    // Late or long limits never change that choice, only their own columns.
+    expect(agentPickerFit({ ...wide, quotaCount: 0 }).beside).toBe(true);
+    expect(agentPickerFit({ ...wide, metadataWidth: 200 })).toMatchObject({
+      beside: true,
+      columns: 1,
+    });
+    // The start form beside an open Context: one column of bars in each card.
+    expect(agentPickerFit({ ...wide, width: 800 })).toMatchObject({ beside: true, columns: 1 });
+    expect(agentPickerFit({ ...wide, width: 700 })).toMatchObject({ beside: false, row: true });
+    // A single agent has nothing to stand beside.
+    expect(agentPickerFit({ ...wide, cardCount: 1 }).beside).toBe(false);
   });
 });

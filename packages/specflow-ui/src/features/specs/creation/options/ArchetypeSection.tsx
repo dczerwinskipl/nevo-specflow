@@ -26,6 +26,7 @@ import {
   unmetWhenUnticked,
   type ArchetypeChoice,
 } from './archetypeChoice';
+import { createSectionSplit } from '../createFormLayout';
 
 /** The catalogue as the section shows it: loading, failed (with Retry) or ready. */
 export type ArchetypeCatalogueState =
@@ -76,15 +77,10 @@ export function ArchetypeSection({
 
   return (
     <section aria-labelledby={headingId} className="grid gap-4">
-      <header className="grid gap-1">
+      <header>
         <Typography as="h2" id={headingId} variant="title-md">
           {t('create.archetype.title')}
         </Typography>
-        {!unavailable && (
-          <Typography as="p" variant="body-md" className="text-content-secondary">
-            {t('create.archetype.intro')}
-          </Typography>
-        )}
       </header>
       {state.status === 'loading' && (
         <p role="status" className="text-body-sm text-content-muted">
@@ -129,7 +125,7 @@ export function ArchetypeSection({
         </div>
       )}
       {catalogue && catalogue.archetypes.length > 0 && (
-        <div className="grid min-w-0 items-start gap-6 @min-[56rem]:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
+        <div className={createSectionSplit}>
           <div className="grid min-w-0 gap-3">
             {/* Catalogue default or sole option is selected; otherwise the first radio is the Tab stop. */}
             <RadioGroup
@@ -217,9 +213,9 @@ export function ArchetypeSection({
                   );
                 })}
               </fieldset>
+              {firstStepNotice}
             </div>
           )}
-          {firstStepNotice && <div className="col-span-full">{firstStepNotice}</div>}
         </div>
       )}
     </section>

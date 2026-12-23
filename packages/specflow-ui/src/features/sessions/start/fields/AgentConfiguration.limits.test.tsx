@@ -176,7 +176,9 @@ describe('AgentPicker limits', () => {
 
   it('marks each stale window visibly and describes its own stale value', async () => {
     await renderScenario('staleAll');
-    expect(within(tile('Claude')).getAllByText('Stale')).toHaveLength(2);
+    // The word once, then the mark alone on the other stale window.
+    expect(within(tile('Claude')).getAllByText('Stale')).toHaveLength(1);
+    expect(tile('Claude').querySelectorAll('[data-stale-scope="window"] svg')).toHaveLength(2);
     expect(tile('Claude').querySelectorAll('[data-stale-scope="window"]')).toHaveLength(2);
 
     expect(description('Claude')).toContain('Limit 5 hours: 48% used, out of date.');
@@ -277,7 +279,9 @@ describe('AgentPicker limits', () => {
     expect(read.mock.calls.length).toBeGreaterThan(2);
     // Still the last values, now marked: never shown as current after their staleAt.
     expect(within(tile('Claude')).getByText('48%')).toBeTruthy();
-    expect(within(tile('Claude')).getAllByText('Stale')).toHaveLength(2);
+    // The word once, then the mark alone on the other stale window.
+    expect(within(tile('Claude')).getAllByText('Stale')).toHaveLength(1);
+    expect(tile('Claude').querySelectorAll('[data-stale-scope="window"] svg')).toHaveLength(2);
     expect(description('Claude')).toContain('48% used, out of date.');
   });
 

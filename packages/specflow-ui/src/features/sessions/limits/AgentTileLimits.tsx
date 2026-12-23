@@ -43,7 +43,8 @@ function spokenWindow(entry: ShownLimitWindow, reset: string | undefined, t: TFu
  *
  * The visible parts are hidden from screen readers; `descriptionId` is one sentence per window
  * saying the same (with the group, the reset time and staleness), which describes the tile's radio.
- * Each stale window has a visible plain mark. Reset metadata can move to a local second line,
+ * Each stale window is marked: the first with the word, the others with
+ * its icon, so two old values do not repeat the badge. Reset metadata can move to a local second line,
  * while a short period and its percent keep their shared line even in a narrow dialog.
  */
 export function AgentTileLimits({
@@ -61,6 +62,7 @@ export function AgentTileLimits({
   const { t, i18n } = useTranslation();
   const { shown } = selection;
   const first = shown[0]?.window;
+  const firstStale = shown.find((entry) => entry.stale);
   const group =
     first?.scope === 'model' &&
     shown.every(
@@ -119,7 +121,7 @@ export function AgentTileLimits({
                         data-agent-limit-stale=""
                         className="inline-flex ml-1.5"
                       >
-                        <StaleMark plain />
+                        <StaleMark plain short={entry !== firstStale} />
                       </span>
                     )}
                   </span>

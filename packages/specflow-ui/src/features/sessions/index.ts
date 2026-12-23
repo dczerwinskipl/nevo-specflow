@@ -29,8 +29,6 @@ export {
 export { seedSessionDraft } from './managed/feed';
 export { chosenSessionName, type SessionNameChoice } from './start/choice/sessionName';
 export type { SentStart } from './start/handoff/startedSession';
-export { AgentFields } from './start/fields/AgentFields';
-export { ProviderChoice } from './start/fields/ProviderChoice';
 export type { ContextFact, ContextSpecification } from './managed/context/sessionContextTypes';
 export { SessionStartScreen } from './start/screen/SessionStartScreen';
 export type { SessionStartSource } from './start/source/sessionStartSource';

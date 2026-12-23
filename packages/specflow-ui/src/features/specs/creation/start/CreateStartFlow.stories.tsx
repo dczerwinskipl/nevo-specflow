@@ -1,16 +1,7 @@
-import { useMemo } from 'react';
-import { QueryClientProvider } from '@tanstack/react-query';
-import { AppShell, AppWorkspaceProvider } from '@nevo/ui';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, waitFor, within } from 'storybook/test';
-import type { DemoCatalogue } from '@nevo/specflow-contracts/demo';
-import type { ProviderDescriptor, ProviderLimits } from '@nevo/specflow-contracts/sessions';
-import type { AgentAdmissionCheck } from '@nevo/specflow-contracts/workflow';
-import { TestServicesRouterContext } from '../../../../../test-support/app/TestServicesRouterContext';
-import { createSpecFlowQueryClient } from '../../../../app/queryClient';
-import { VisitStateProvider } from '../../../../app/VisitStateProvider';
+import type { ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
 import { withLocale } from '../../../../i18n/StoryLocalization';
-import { createSpecFlowAppServices } from '../../../../services';
 import {
   antigravityTurnedOff,
   claudeDescriptor,
@@ -20,88 +11,9 @@ import {
 } from '../../../sessions/start/catalogue/providerDescriptors.stories-support';
 import { providerLimitsScenario } from '../../../sessions/limits/providerLimits.stories-support';
 import { readControlledLimits } from '../../../sessions/limits/controlledLimits.stories-support';
-import { CreateSpecificationScreen } from '../CreateSpecificationScreen';
-import { catalogue as storyCatalogue } from '../options/creationCatalogue.stories-support';
-import {
-  createOptionsWireFixture,
-  workspaceApiFixture,
-} from '../options/creationOptions.stories-support';
 import { createSessionOperationStorage } from '../operation/createOperationStorage';
 
-/** The project catalogue with each archetype's first step: Feature's is an agent's, Minimal's the owner's. */
-const catalogue: DemoCatalogue = {
-  ...storyCatalogue,
-  archetypes: storyCatalogue.archetypes.map((archetype, index) => ({
-    ...archetype,
-    firstStep:
-      index === 0
-        ? { id: 'requirements', title: 'Zbieranie wymagań', agent: true }
-        : { id: 'overview', title: 'Napisz przegląd', agent: false },
-  })),
-};
-
-function Fixture({
-  providers = managedProviders,
-  admission = {},
-  admissionFails = false,
-  limits = { items: [] },
-  readProviderLimits,
-  onProjectStarted = () => undefined,
-}: {
-  providers?: ProviderDescriptor[];
-  /** The providers' account limits the agent tiles read (none by default). */
-  limits?: ProviderLimits;
-  readProviderLimits?: () => Promise<ProviderLimits>;
-  /** What the project says about starting a new agent now (its limit of agents at once). */
-  admission?: AgentAdmissionCheck;
-  /** The project's limit cannot be checked (the Runtime does not answer). */
-  admissionFails?: boolean;
-  onProjectStarted?: (operationId: string) => void;
-}) {
-  const client = useMemo(createSpecFlowQueryClient, []);
-  useMemo(() => sessionStorage.clear(), []);
-  const services = useMemo(() => {
-    const defaults = createSpecFlowAppServices();
-
-    return createSpecFlowAppServices({
-      runtimeInfoApi: { getInfo: () => Promise.resolve({ dataMode: 'project' }) },
-      workspaceApi: workspaceApiFixture('default'),
-      projectCreationApi: {
-        ...defaults.projectCreationApi,
-        archetypes: () => Promise.resolve(catalogue),
-        createOptions: () => Promise.resolve(createOptionsWireFixture('default')),
-        agentAdmission: () =>
-          admissionFails ? Promise.reject(new Error('unavailable')) : Promise.resolve(admission),
-      },
-      managedSessionsApi: {
-        ...defaults.managedSessionsApi,
-        providers: () => Promise.resolve({ items: providers }),
-        providerLimits: readProviderLimits ?? (() => Promise.resolve(limits)),
-      },
-    });
-  }, [providers, admission, admissionFails, limits, readProviderLimits]);
-
-  return (
-    <QueryClientProvider client={client}>
-      <TestServicesRouterContext services={services}>
-        <VisitStateProvider>
-          <div style={{ width: '100%', height: '100vh' }}>
-            <AppWorkspaceProvider>
-              <AppShell navigation={<div />} style={{ height: '100%', width: '100%' }}>
-                <CreateSpecificationScreen
-                  onProjectStarted={onProjectStarted}
-                  onCreated={() => undefined}
-                  onSession={() => undefined}
-                  onBack={() => undefined}
-                />
-              </AppShell>
-            </AppWorkspaceProvider>
-          </div>
-        </VisitStateProvider>
-      </TestServicesRouterContext>
-    </QueryClientProvider>
-  );
-}
+import { CreateStartFixture as Fixture, catalogue } from './createStart.stories-support';
 
 const meta = {
   decorators: [withLocale('pl')],
@@ -163,7 +75,7 @@ export const AgentForm: Story = {
     const archetype = canvas.getByRole('heading', { name: 'Archetyp' }).closest('section')!;
     await expect(within(archetype).getByText('Zbieranie wymagań')).toBeVisible();
     await expect(section.queryByText('Zbieranie wymagań')).toBeNull();
-    await expect(await section.findByText('Nowa sesja')).toBeVisible();
+    await expect(await section.findByRole('radio', { name: 'Claude' })).toBeChecked();
     await expect(section.queryByText(/Wstępnie wybrane/)).toBeNull();
     await expect(canvas.getByRole('button', { name: 'Utwórz i uruchom z agentem' })).toBeVisible();
     await userEvent.type(canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' }), 'Limity');
@@ -242,7 +154,11 @@ export const AgentFormOtherAgentsUnavailable: Story = {
     const section = within(
       (await canvas.findByRole('heading', { name: 'Agent' })).closest('section')!,
     );
-    await expect(await section.findByText('Agent pracuje w trybie „Auto”.')).toBeVisible();
+    await waitFor(() =>
+      expect(document.querySelector('[data-agent-setting-fact]')).toHaveTextContent(
+        'Tryb pracy: Auto',
+      ),
+    );
     await expect(section.queryByText(/^Niedostępne: /)).toBeNull();
     await expect(section.queryByRole('button', { name: 'Jak naprawić' })).toBeNull();
     // The other agents still say why, in their own tiles.
@@ -311,7 +227,7 @@ export const AgentFormSendsTheIntent: Story = {
   args: { onProjectStarted: fn() },
   play: async ({ canvas, userEvent, args }) => {
     await userEvent.click(await canvas.findByRole('button', { name: /^Z agentem/ }));
-    await canvas.findByText('Nowa sesja');
+    await canvas.findByRole('radio', { name: 'Claude' });
     await canvas.findByRole('radio', { name: 'Nowe środowisko pracy' });
     await userEvent.type(canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' }), 'Limity');
     await userEvent.click(canvas.getByRole('button', { name: 'Utwórz i uruchom z agentem' }));
@@ -338,7 +254,7 @@ export const AgentFormOwnerFirstStep: Story = {
     });
     await userEvent.click(minimal);
     await expect(await canvas.findByText('Pierwszy krok należy do Ciebie.')).toBeVisible();
-    await expect(canvas.getByText('Nowa sesja')).toBeInTheDocument();
+    await expect(canvas.getByRole('radio', { name: 'Claude' })).toBeInTheDocument();
     await expect(
       canvas.getByText('Pierwszy krok należy do Ciebie. Wybierz Ręcznie.'),
     ).toBeInTheDocument();

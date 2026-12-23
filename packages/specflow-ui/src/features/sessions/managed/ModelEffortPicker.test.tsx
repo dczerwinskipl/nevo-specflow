@@ -19,8 +19,9 @@ describe('ModelEffortPicker trigger', () => {
   it('names its purpose and the selected model (N-D3)', () => {
     renderModel({ modelId: 'mock-standard', effort: 'low' });
 
-    const trigger = screen.getByRole('button', { name: 'Model: Standard · low' });
-    expect(trigger.textContent).toBe('Standard · low');
+    const trigger = screen.getByRole('button', { name: 'Model: Standard' });
+    expect(trigger.textContent).toBe('Standard');
+    expect(screen.getByRole('button', { name: 'Effort: low' }).textContent).toBe('low');
   });
 
   it('shows the raw model id when the catalogue does not list the session model', () => {

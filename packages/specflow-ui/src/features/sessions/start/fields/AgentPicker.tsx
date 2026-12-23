@@ -1,4 +1,4 @@
-import { useId, useMemo, type Ref, type ReactNode } from 'react';
+import { useId, useMemo, type CSSProperties, type Ref, type ReactNode } from 'react';
 import { Icon } from '@nevo/ui';
 import { useMessage } from '../../../../i18n/message';
 import { ChoiceTile, ChoiceTileGroup } from '../../../../shared/controls/ChoiceTile';
@@ -22,8 +22,9 @@ import { AgentStatusGlyph, agentStatusText } from '../diagnostics/agentStatus';
  *
  * The owning AgentConfiguration reads account limits; this pure picker matches its readings to
  * catalogue providers and presents each available agent's actual windows (AgentTileLimits).
- * Identity and quota facts share a compact row when their actual content fits the picker. Narrow
- * hosts keep cards; each card's quota group chooses one or two columns from its available measure.
+ * A wide host puts the cards side by side, at one height: another choice moves nothing. Between that
+ * and a phone, identity and quota facts share a compact row when their actual content fits. Narrow
+ * hosts keep stacked cards; each card's quota group chooses one or two columns from its available measure.
  */
 export function AgentPicker(
   picker: AgentTilesProps & { readings?: ReadonlyMap<string, LimitsReading> },
@@ -74,12 +75,19 @@ function AgentTiles({
       <div
         ref={root}
         className="@container relative min-w-0"
-        data-agent-picker-layout={layout.row ? 'rows' : 'cards'}
+        data-agent-picker-layout={layout.beside ? 'beside' : layout.row ? 'rows' : 'cards'}
+        style={{ '--agent-count': providers.length } as CSSProperties}
       >
         <span aria-hidden="true" inert className="pointer-events-none invisible absolute -z-10">
           <Icon name="circle-alert" size="sm" data-agent-status-glyph-measure="" />
         </span>
-        <ChoiceTileGroup aria-labelledby={labelledBy} describedBy={describedBy}>
+        <ChoiceTileGroup
+          aria-labelledby={labelledBy}
+          describedBy={describedBy}
+          columns={
+            layout.beside ? 'grid-cols-[repeat(var(--agent-count),minmax(0,1fr))]' : undefined
+          }
+        >
           {providers.map((provider, index) => (
             <AgentTile
               key={provider.id}

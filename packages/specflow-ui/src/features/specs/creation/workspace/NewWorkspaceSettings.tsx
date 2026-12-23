@@ -181,6 +181,53 @@ function DecisionRow({
 }
 
 /**
+ * The three values Create will use, one line each, without their actions and explanations: the
+ * collapsed form of the settings in one column. A merge target that cannot be used stays explained.
+ */
+export function NewWorkspaceSummary({
+  options,
+  choice,
+  title,
+}: {
+  options: CreateOptionsView;
+  choice: WorkspaceChoice;
+  title: string;
+}) {
+  const { t } = useTranslation();
+  const text = useMessage();
+  const merge = mergeDefault(options, t, text);
+  const target = options.workspaces.find((item) => item.workspaceId === choice.target.workspaceId);
+  const branch =
+    createOverrides(choice, options, title).branch ??
+    branchPreview(options, effectiveSlug(choice, title));
+  const line = (label: string, value: ReactNode) => (
+    <p className="m-0 flex min-w-0 flex-wrap items-baseline gap-x-2">
+      <span className="text-content-secondary">{label}</span>
+      <span className="min-w-0 text-content-primary">{value}</span>
+    </p>
+  );
+
+  return (
+    <div className="grid min-w-0 gap-1 text-body-sm">
+      {line(
+        t('create.workspace.fact.base'),
+        choice.base.on ? (
+          <BranchRef name={refDisplayName(choice.base.ref)} />
+        ) : (
+          <BaseDefault options={options} />
+        ),
+      )}
+      {line(
+        t('create.workspace.fact.target'),
+        choice.target.on && target ? <WorkspaceRef workspace={target} /> : merge.value,
+      )}
+      {!choice.target.on && merge.note ? rowNote(merge.note) : null}
+      {line(t('create.workspace.fact.branch'), <BranchRef name={branch} />)}
+    </div>
+  );
+}
+
+/**
  * The settings of a new workspace as three decision rows: Start from, Merge into and Branch name.
  * Each row shows the value Create will use and one action: "Change" replaces the value with its
  * field, "Restore default" goes back. The actions use the transitions of `workspaceOverrides`, so an

@@ -44,6 +44,8 @@ export interface ChoiceTileProps {
   readonly onSelect: () => void;
   readonly icon: ReactNode;
   readonly title: ReactNode;
+  /** `default` only: a badge on the title's line; it is not part of the choice's name. */
+  readonly titleMeta?: ReactNode;
   /** The explanation under the title; it describes the radio for assistive technology. */
   readonly description?: ReactNode;
   /** A row of facts (availability, badges) below the description. */
@@ -82,6 +84,7 @@ export function ChoiceTile({
   onSelect,
   icon,
   title,
+  titleMeta,
   description,
   meta,
   note,
@@ -154,9 +157,7 @@ export function ChoiceTile({
             >
               {icon}
             </span>
-            <span
-              className={cn('flex min-h-7 min-w-0 items-center justify-between gap-x-3 gap-y-1')}
-            >
+            <span className="flex min-h-7 min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
               <span
                 id={titleId}
                 className={cn(
@@ -206,15 +207,18 @@ export function ChoiceTile({
       {radio}
       <span className={cn(unavailable ? 'text-content-muted' : iconClassName)}>{icon}</span>
       <span className="min-w-0 break-words">
-        <strong
-          id={titleId}
-          className={cn(
-            'block text-title-sm',
-            unavailable ? 'text-content-secondary' : 'text-content-primary',
-          )}
-        >
-          {title}
-        </strong>
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <strong
+            id={titleId}
+            className={cn(
+              'block text-title-sm',
+              unavailable ? 'text-content-secondary' : 'text-content-primary',
+            )}
+          >
+            {title}
+          </strong>
+          {titleMeta}
+        </span>
         {description ? (
           <span id={descriptionId} className="mt-1 block text-body-sm text-content-secondary">
             {description}

@@ -320,8 +320,10 @@ RESULT                        Copy    the original output, verbatim, no gutter
   through them; the conversation's scroll area ends above the whole docked stack.
 - **The floating ☰ / ⋯ controls** keep their behaviour: they appear once the header scrolls away
   and stay; they never hide on scroll.
-- The toolbar holds the attachment entry, one **work-mode** picker, one **Model · effort** picker
-  and Send/Stop, inside the Composer frame; no extra settings row below it.
+- The toolbar holds the attachment entry, the **work mode**, **Model** and **Effort** menus and
+  Send/Stop, inside the Composer frame; no extra settings row below it. The three menus are the
+  control an agent card uses (`AgentSettingMenu`) in its toolbar form: the value alone, with the
+  setting's name as the menu's heading. On a phone they lose padding, and the mode is cut first.
 - **The Runtime owns work modes.** The picker lists exactly the provider catalogue's modes, in
   catalogue order, under the catalogue's titles. Mode ids are opaque; the UI has no Ask/Plan/Agent
   wording or per-mode copy, and no separate approval selector (a provider's native permission
@@ -406,8 +408,11 @@ RESULT                        Copy    the original output, verbatim, no gutter
   Composer then sends no new message to the stopped attempt (typing stays, a kept request is still
   retried) and shows the reason as its placeholder. The notice reads the step's workflow itself and shows nothing otherwise, never for a
   standalone or archived Session.
-- Model and effort are one picker; effort appears only when the provider allows the override. A
-  provider without models or without the model override renders no picker.
+- Model and Effort are two menus side by side; Effort appears only when the provider allows the
+  override and the model has more than one effort (or the Session already runs with one). A new
+  model keeps the chosen effort when it offers it, else takes its own first one, shown at once.
+  There is no **Default** effort here: a Turn that names none inherits the Session's. A provider
+  without models or without the model override renders neither.
 - **Refused vs unknown outcome.** A definitely refused Send (any 4xx, including a start's 409
   `SESSION_RECOVERY_REQUIRED`: its admission is one transaction, so nothing was started) is
   released: draft and overrides stay for the user to adjust and resend. Only an answer that was lost
@@ -428,18 +433,21 @@ Every UI start is from a Specification: **New session** opens `/specs/:specId/se
 `/sessions/new` has no UI entry and redirects with `replace` to `/`.
 
 **Shared start configuration (owner acceptance, 2026-12-12, #288).** New Session, Create with an
-agent and Run with agent use one shared visual composition: providers always form a single-column
-list, with separate compact **Model** and **Effort** triggers on their own line inside the selected
-provider card. Unselected cards contain no settings or empty reserved settings region. The accepted
-pattern is the paired controls, without a visible
+agent, Run with agent and Resolve with agent use one shared visual composition: one card per
+provider, with separate compact **Model**, **Effort** and **Work mode** settings inside the selected
+card. Unselected cards contain no settings. The accepted
+pattern is separate controls, without a visible
 model-search field; the combined-panel alternative is not selected. This shares presentation, not
-initialization or launch policy. The Composer's existing compact picker above remains a separate
-context: it never offers provider selection.
+initialization or launch policy. The Composer uses the same setting menus for the running Session,
+but never offers provider selection.
 
-**Responsive provider composition (owner accepted, #288).** The shared picker uses compact
-identity/availability rows with limits to the right when its own width fits the known identity rail
-and a readable pair of quota measures. Narrow hosts use the same cards with their facts below the
-header. Identity and selected Model/Effort keep their horizontal track before telemetry arrives;
+**Responsive provider composition (#288; side by side since 2026-12-23).** On a wide host (a desktop
+form, a tablet) the cards stand side by side in one row at one height, as soon as each keeps a
+readable measure: a full-width row would stretch a few short facts across the screen. Only the
+host's width and the number of agents decide it. A narrower host that still fits the known identity
+rail and a readable pair of quota measures uses compact identity/availability rows with limits to
+the right. Dialogs and phones stack the same cards with their facts below the
+header. A long status goes under the name when both do not fit on one line. Identity and selected Model/Effort keep their horizontal track before telemetry arrives;
 loading or stale/reset metadata never selects another structural composition. Name and status
 have a predictable gap, without a trailing selection-check gutter.
 The identity rail budgets the finite localized availability vocabulary and its largest status
@@ -449,9 +457,10 @@ or flip the row/card composition at the same host width.
 Inside the limit region, the real captions and metadata decide whether windows fit in two columns
 or stack. Short periods and their percentages share a line; a reset can move to a local next line
 when it cannot fit. A common model group is named once; mixed scopes keep their own group names.
-Every stale window is visibly marked and described to assistive technology. Missing readings are
+Stale readings are visibly marked and described to assistive technology. Missing readings are
 never 0% or invented windows. Different window counts, scopes and metadata grow naturally; no empty
-duration rows, reserved settings in unselected cards or artificial equal card heights are added.
+duration rows or reserved settings in unselected cards are added. Cards side by side share their
+row's height; stacked cards keep their own.
 The materials, logos, usage thresholds and availability/admission meanings remain unchanged.
 
 **Quota loading and an active decision (#289).** The shared configuration owns one quota query.
@@ -516,7 +525,7 @@ full-form alternatives A/B were rejected and are not an implementation target.
   choice. The logo is centred against the whole header. The name is primary, with a quieter status
   beside it with a consistent gap in compact rows, and at the header's right edge in narrow cards.
   Providers always remain separate selectable items. Only the selected card
-  owns the Model/Effort line; its additional height is intentional. The card frame stays stable
+  owns the settings; its additional height is intentional. The card frame stays stable
   across selection, with a native radio/label hit area and a sibling configuration region.
   Responsiveness follows the picker's available container, not the viewport alone. Do not reserve
   artificial gaps between the header and limits to align unrelated content. An unavailable agent is
@@ -547,8 +556,9 @@ full-form alternatives A/B were rejected and are not an implementation target.
   stale (the Runtime says so, or its stale time has passed, also while later reads fail and the last
   values stay) or its reset time has passed (it was not read again yet). A window without a stated
   length is not shown (its id is never a label). A refused read (signed out or no longer allowed)
-  removes every value read before. Each stale window carries its own visible **Stale** mark beside
-  its label; real metadata can grow naturally without artificial card-height reserves.
+  removes every value read before. The first stale window of a card carries the visible **Stale**
+  mark beside its label, every further one its icon alone (a crossed-out refresh, distinct from the
+  clock of a reset time); real metadata can grow naturally without artificial card-height reserves.
   The marks have no tooltip on a card (a tap selects the card): the radio's description says it
   instead, one sentence per window ("Limit 7 days: 93% used, resets Sun 09:00, out of date."). Limits are information only: an exhausted limit never disables
   a card or changes its status. No permission (`NOT_AUTHORIZED`), no data, an unsupported provider,
@@ -577,10 +587,10 @@ full-form alternatives A/B were rejected and are not an implementation target.
   **Availability could not be determined** and **Check again** comes first. On a phone the
   workspace sheet steps back (`AppWorkspace.Primary stackedSurface="plain"`), so the short content
   just ends on the workbench background instead of reading as an empty card.
-- **Model and Effort.** Inside the selected provider card, on a separate line below its header and
+- **Model, Effort and Work mode.** Inside the selected provider card, on a separate line below its header and
   quota information, compact ghost-style triggers show
-  both field identities and current values without opening a menu. Values are more prominent than
-  their quiet labels. Both controls share material, typography and hover/pressed/focus treatment,
+  each setting's name and current value without opening a menu. Values are more prominent than
+  their quiet labels. The controls share material, typography and hover/pressed/focus treatment,
   with content-appropriate widths rather than stretched form fields. The embedded row shares the
   card's content edge: trigger padding contributes to its inset, rather than adding a second inset
   or padded panel. Compact controls retain their native hit areas and focus treatment. Their menus use the existing
@@ -591,9 +601,10 @@ full-form alternatives A/B were rejected and are not an implementation target.
   The catalogue controls what is offered: a provider without a model choice shows the fact
   **Provider default**, and no unsupported effort is invented. **Default** is the provider's own
   behavior, never the first listed effort. In New Session, Effort stays disabled until a model is
-  chosen. **Work mode** remains a separate editable catalogue control there (segmented for up to 4,
-  a picker beyond), disabled until a model decides it; Create and Run keep their informational
-  Runtime-owned mode. Then New Session's **Session name** is optional, see Naming. Initialization
+  chosen. **Work mode** is the third setting of the card: in New Session an editable menu of the
+  catalogue's modes, disabled until a model decides it; in Create, Run and Resolve, where the
+  Runtime decides it, the same words without a control ("Work mode: Auto").
+  The model alias `default` is shown in the owner's language; every other title is the provider's. Then New Session's **Session name** is optional, see Naming. Initialization
   and edit behavior remain as defined above, independently of the shared visual component.
 - **Composer before Start.** Split layout: inactive in its final place, placeholder **Start the
   session to send a message**, no pickers, Send disabled. Single-surface (narrow) layout: not shown

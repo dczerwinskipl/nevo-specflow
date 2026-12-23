@@ -380,7 +380,9 @@ describe('a blocked Create in the demo', () => {
     const { create } = renderDemo();
     fireEvent.click(await screen.findByRole('button', { name: /With an agent/ }));
     await formReady();
-    expect(screen.getByText('New session')).toBeTruthy();
+    expect(document.querySelector('[data-agent-setting-fact]')?.textContent).toMatch(
+      /^Work mode: \S/,
+    );
     fireEvent.click(createButton('Create and open session'));
     // Only the name is missing: the agent never blocks Create.
     await waitFor(() => expect(document.activeElement).toBe(nameField()));

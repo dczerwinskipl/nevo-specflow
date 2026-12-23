@@ -1,4 +1,5 @@
 import { Icon, Spinner, cn, type IconGlyph } from '@nevo/ui';
+import { productIcons } from '../../product-icons';
 
 /** How the operation currently stands, as one glance: turning, done, needs a look, or not done. */
 export type OperationStatusTone = 'running' | 'success' | 'attention' | 'danger';
@@ -54,7 +55,7 @@ export function OperationStatusTile({
       )}
     >
       {tone === 'running' && !animated ? (
-        <Icon name="loader" size={size === 'sm' ? 'sm' : 'md'} />
+        <Icon name={productIcons.specification.item} size={size === 'sm' ? 'sm' : 'md'} />
       ) : tone === 'running' ? (
         <Spinner size={size === 'sm' ? 'sm' : 'md'} className={toneColor.running} />
       ) : (

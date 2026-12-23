@@ -371,7 +371,9 @@ export const ChoiceAndConfiguration: Story = {
     await expect(canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' })).toHaveValue(
       'Logowanie SSO',
     );
-    await expect(canvas.getByText('Nowa sesja')).toBeVisible();
+    await expect(document.querySelector('[data-agent-setting-fact]')).toHaveTextContent(
+      /^Tryb pracy: \S/,
+    );
     await settleViewport();
     await settleViewport(390, 844);
     await settleViewport(390, 844, () =>
@@ -384,7 +386,9 @@ export const ExplicitModelCapabilities: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole('button', { name: /Z agentem/ }));
     await expect(await canvas.findByRole('radio', { name: /Codex/ })).toBeChecked();
-    await expect(canvas.getByText(/Agent pracuje w trybie/)).toBeVisible();
+    await expect(document.querySelector('[data-agent-setting-fact]')).toHaveTextContent(
+      /^Tryb pracy: \S/,
+    );
     await userEvent.click(canvas.getByRole('radio', { name: /Claude/ }));
     await expect(canvas.getByRole('radio', { name: /Claude/ })).toBeChecked();
     // Never "Preselected from the settings": nothing preselects a Create's agent.
@@ -501,15 +505,15 @@ const providerCards = (canvas: Canvas) =>
     .queryAllByRole('radio')
     .filter((element: HTMLElement) => element.getAttribute('name') === 'provider')
     .map((element: HTMLElement) => element.closest<HTMLElement>('[data-choice-card]')!);
-async function expectProviderRows(canvas: Canvas) {
+async function expectSeparateProviderCards(canvas: Canvas) {
   const cards = providerCards(canvas);
   for (let index = 0; index < cards.length; index += 1) {
     const rect = cards[index]!.getBoundingClientRect();
     await expect(rect.height).toBeGreaterThanOrEqual(44);
     if (index > 0) {
-      await expect(rect.top).toBeGreaterThanOrEqual(
-        cards[index - 1]!.getBoundingClientRect().bottom,
-      );
+      const previous = cards[index - 1]!.getBoundingClientRect();
+      const beside = rect.left >= previous.right && Math.abs(rect.top - previous.top) < 1;
+      await expect(beside || rect.top >= previous.bottom).toBe(true);
     }
 
     const selected = cards[index]!.querySelector<HTMLInputElement>('input')?.checked;
@@ -553,8 +557,9 @@ export const TwoProviders: Story = {
     const [first, second] = providerCards(canvas).map((card: HTMLElement) =>
       card.getBoundingClientRect(),
     );
-    await expect(second!.top).toBeGreaterThanOrEqual(first!.bottom);
-    await expectProviderRows(canvas);
+    await expect(second!.left).toBeGreaterThanOrEqual(first!.right);
+    await expect(second!.top).toBeCloseTo(first!.top, 0);
+    await expectSeparateProviderCards(canvas);
     await settle(390);
     const stacked = providerCards(canvas).map((card: HTMLElement) => card.getBoundingClientRect());
     await expect(stacked[1]!.top).toBeGreaterThan(stacked[0]!.bottom - 1);
@@ -571,10 +576,10 @@ export const ThreeProvidersNoOrphan: Story = {
         Math.round(card.getBoundingClientRect().top),
       ),
     );
-    // Every provider owns its own row, including on desktop.
-    await expect(tops.size).toBe(3);
+    // One row of cards on desktop, without an orphan below.
+    await expect(tops.size).toBe(1);
     await expect(canvas.getByText('Adapter nie jest skonfigurowany.')).toBeVisible();
-    await expectProviderRows(canvas);
+    await expectSeparateProviderCards(canvas);
     await expectNoOverflow(390);
   },
 };
@@ -584,7 +589,7 @@ export const FiveProvidersLongNames: Story = {
     await openAgentForm(canvas, userEvent);
     for (const width of [320, 390, 768, 1440]) {
       await expectNoOverflow(width);
-      await expectProviderRows(canvas);
+      await expectSeparateProviderCards(canvas);
     }
 
     await userEvent.click(canvas.getByRole('radio', { name: /Zewnętrzny wykonawca/ }));
@@ -685,20 +690,21 @@ export const SingleModeModel: Story = {
   ),
   play: async ({ canvas, userEvent }) => {
     await openAgentForm(canvas, userEvent);
-    // The only mode the model runs is the one its Session starts in: a sentence, not a setting.
-    await expect(canvas.queryByRole('radiogroup', { name: 'Tryb pracy' })).toBeNull();
-    await expect(canvas.getByText(/Agent pracuje w trybie/)).toBeVisible();
+    // The only mode the model runs is the one its Session starts in: a fact, not a setting.
+    await expect(canvas.queryByRole('button', { name: /^Tryb pracy/ })).toBeNull();
+    await expect(document.querySelector('[data-agent-setting-fact]')).toHaveTextContent(
+      /^Tryb pracy: \S/,
+    );
   },
 };
-export const SeparatorsOnlyBetweenRenderedSections: Story = {
+/** Headings and space divide the sections: the only rule is the pinned footer's. */
+export const NoRulesBetweenSections: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole('button', { name: /^Ręcznie/ }));
-    // Manual mode has no agent section: basics | archetype | git, then the divider above the pinned
-    // footer.
-    await expect(canvas.getAllByRole('separator')).toHaveLength(3);
+    await expect(canvas.getAllByRole('separator')).toHaveLength(1);
     await userEvent.click(canvas.getByRole('button', { name: /Wróć do sposobów rozpoczęcia/ }));
     await userEvent.click(canvas.getByRole('button', { name: /Z agentem/ }));
-    await expect(canvas.getAllByRole('separator')).toHaveLength(4);
+    await expect(canvas.getAllByRole('separator')).toHaveLength(1);
   },
 };
 
@@ -722,7 +728,14 @@ async function changeRow(
   name: 'Zacznij od' | 'Scal do' | 'Nazwa gałęzi',
   label: 'Zmień' | 'Przywróć domyślne' = 'Zmień',
 ) {
-  // Workspace choices render before the asynchronous Git options finish loading.
+  // Workspace choices render before the asynchronous Git options finish loading. In one column the
+  // rows start as a summary and are opened first.
+  await canvas.findByText(/^(Ustawienia domyślne|Zmienione ustawienia)/);
+  const open = canvas.queryByRole('button', { name: 'Zmień ustawienia' });
+  if (open) {
+    await userEvent.click(open);
+  }
+
   const row = await canvas.findByRole('group', { name });
   await userEvent.click(within(row).getByRole('button', { name: `${label}: ${name}` }));
 }

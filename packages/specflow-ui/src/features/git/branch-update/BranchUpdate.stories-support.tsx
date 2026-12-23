@@ -815,6 +815,7 @@ export function branchUpdateServices(
     managedSessionsApi: {
       ...defaults.managedSessionsApi,
       providers: () => Promise.resolve({ items: PROVIDERS }),
+      providerLimits: () => Promise.resolve({ items: [] }),
       snapshot: () =>
         resolverSession === 'pending'
           ? new Promise<never>(() => undefined)

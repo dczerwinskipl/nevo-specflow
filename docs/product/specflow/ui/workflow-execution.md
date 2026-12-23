@@ -764,8 +764,8 @@ action order. Then, in order:
      (its own title, else "Implementation · attempt 2"), then "The agent keeps the history of this
      conversation." (or why it cannot be continued now), and the session's own work mode ("The
      agent works in the Auto mode.", the provider's title) when the provider still lists it. The
-     summary always describes the selected segment. A new session states its
-     mode the same way when the Runtime names it for the preselected agent and model.
+     summary always describes the selected segment. A new session names its
+     mode on the selected agent's card ("Work mode: Auto"), for the agent and model chosen there.
 3. **Commit disclosure**, always once the check is read: an info note with the commit icon, "When
    the agent finishes, SpecFlow commits its work on `<branch>` as one commit; changes of others are
    never included." (the specification's branch when its name is not known). A branch name is never

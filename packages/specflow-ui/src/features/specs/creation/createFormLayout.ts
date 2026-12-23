@@ -3,5 +3,11 @@ export const createFormWidth = 'w-full max-w-288';
 /** A section sequence, never a global pair of columns. */
 export const createFormColumns = 'grid min-w-0 gap-8';
 export const createFormColumn = '@container grid min-w-0 content-start gap-8';
+/**
+ * A section's local split: the decision on the left, what it causes on the right. Below the width
+ * where both keep a readable measure it is one sequence.
+ */
+export const createSectionSplit =
+  'grid min-w-0 items-start gap-6 @min-[56rem]:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]';
 /** Fields keep a readable measure within their section. */
 export const createControlWidth = 'w-full max-w-240';

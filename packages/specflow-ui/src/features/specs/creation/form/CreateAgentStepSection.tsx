@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { InlineNote, Typography, cn } from '@nevo/ui';
 import type { ArchetypeFirstStep } from '@nevo/specflow-contracts/documents';
 import { TextAction } from '../../../../shared/actions/TextAction';
-import { workModeFor } from '@nevo/specflow-contracts/sessions';
 import {
   AgentAvailabilityNote,
   AgentSession,
@@ -58,13 +57,6 @@ export function CreateAgentStepSection({
   const ready = agents.status === 'ready' ? agents : undefined;
   // The chosen agent can start: the others' state is in their tiles, not a warning under them.
   const chosenCanStart = ready ? agentCanStart(ready.catalogue, choice.providerId) : false;
-  // The mode the Runtime starts the agent's Session in (the same rule), said as Run with agent says it.
-  const workMode = ready
-    ? workModeFor(
-        ready.providers.find((provider) => provider.providerId === choice.providerId),
-        choice.modelId,
-      )?.title
-    : undefined;
 
   return (
     // The agent tiles take the form's full width (owner, #261); the intro keeps its measure.
@@ -94,7 +86,7 @@ export function CreateAgentStepSection({
               launch={undefined}
               catalogue={agents}
               choice={choice}
-              workMode={chosenCanStart ? workMode : undefined}
+              labelledBy={headingId}
               onChoice={onChoice}
               modelTriggerRef={modelTriggerRef}
               effortTriggerRef={effortTriggerRef}

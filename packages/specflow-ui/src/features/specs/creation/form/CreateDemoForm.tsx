@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { isHttpClientError } from '@nevo/http-client';
 import { useTranslation } from 'react-i18next';
-import { Separator, Typography, cn, useWorkspaceCapabilities } from '@nevo/ui';
+import { Typography, cn, useWorkspaceCapabilities } from '@nevo/ui';
 import type { DemoCatalogue } from '@nevo/specflow-contracts/demo';
 import { FlowBack } from '../../../../app/navigation/ApplicationLocation';
 import { useAppServices } from '../../../../app/useAppServices';
@@ -83,6 +83,7 @@ export function CreateDemoForm({
   const headingRef = useRef<HTMLHeadingElement>(null);
   const submitRef = useRef<HTMLButtonElement>(null);
   const gitHeadingId = useId();
+  const agentHeadingId = useId();
   const { announce, region } = useAnnouncer();
 
   const createOptions = useCreateOptions({
@@ -316,9 +317,14 @@ export function CreateDemoForm({
       showRequired={tried}
     />,
     method === 'agent' && (
-      <fieldset key="agent" disabled={locked} className={cn('grid gap-4', createControlWidth)}>
-        <div className="grid gap-1">
-          <Typography as="legend" variant="title-md" className="p-0">
+      <fieldset
+        key="agent"
+        disabled={locked}
+        aria-labelledby={agentHeadingId}
+        className="m-0 grid min-w-0 gap-4 border-0 p-0"
+      >
+        <div className={cn('grid gap-1', createControlWidth)}>
+          <Typography as="h2" id={agentHeadingId} variant="title-md">
             {t('create.agent.initialTitle')}
           </Typography>
           <Typography as="p" variant="body-md" className="text-content-secondary">
@@ -332,6 +338,7 @@ export function CreateDemoForm({
             launch={undefined}
             catalogue={agentCatalogue}
             choice={agent}
+            labelledBy={agentHeadingId}
             workMode={workMode?.title}
             onChoice={(next) => setAgent(providerDrafts.select(agent, next))}
             modelTriggerRef={modelTriggerRef}
@@ -346,11 +353,6 @@ export function CreateDemoForm({
       </fieldset>
     ),
   ].filter(Boolean);
-  const separated = (sections: ReactNode[], column: string) =>
-    sections.flatMap((section, index) => [
-      index > 0 ? <Separator key={`separator-${column}-${index}`} /> : null,
-      section,
-    ]);
   // Under the last section, in the scrolling form: what went wrong and how to go on. The pinned
   // footer stays one line; a failure is revealed here (`useRevealFailure`).
   const failureRegion = (
@@ -447,9 +449,8 @@ export function CreateDemoForm({
           heading={t('create.heading.specification')}
         />
         <div className={createFormColumns}>
-          <div className={createFormColumn}>{separated(whatSections, 'what')}</div>
-          <Separator />
-          <div className={createFormColumn}>{separated(whoAndWhereSections, 'who')}</div>
+          <div className={createFormColumn}>{whatSections}</div>
+          <div className={createFormColumn}>{whoAndWhereSections}</div>
         </div>
         {failureRegion}
         {region}

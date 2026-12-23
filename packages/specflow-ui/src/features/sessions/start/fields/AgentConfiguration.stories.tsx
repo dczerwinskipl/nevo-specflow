@@ -227,14 +227,14 @@ export const ResponsiveRowsAndLocalQuota: Story = {
   play: async ({ canvas }) => {
     const original = { width: window.innerWidth, height: window.innerHeight };
     try {
-      for (const width of [1440, 844, 390, 320]) {
+      for (const width of [1440, 844, 700, 390, 320]) {
         await settleViewport(width, 900);
         await canvas.findByText('0%');
         const group = canvas.getByRole('radiogroup');
         const picker = group.parentElement!;
         await waitFor(() =>
           expect(picker.getAttribute('data-agent-picker-layout')).toBe(
-            width >= 844 ? 'rows' : 'cards',
+            width >= 844 ? 'beside' : width === 700 ? 'rows' : 'cards',
           ),
         );
         const cards = canvas
@@ -306,15 +306,18 @@ export const KeyboardAndShortViewport: Story = {
       }
 
       for (let index = 1; index < cards.length; index += 1) {
-        await expect(cards[index]!.getBoundingClientRect().top).toBeGreaterThanOrEqual(
-          cards[index - 1]!.getBoundingClientRect().bottom,
+        // Side by side at one height on a landscape tablet.
+        await expect(cards[index]!.getBoundingClientRect().left).toBeGreaterThanOrEqual(
+          cards[index - 1]!.getBoundingClientRect().right,
+        );
+        await expect(cards[index]!.getBoundingClientRect().height).toBeCloseTo(
+          cards[0]!.getBoundingClientRect().height,
+          0,
         );
       }
 
       await userEvent.click(model);
-      const menu = await within(document.body).findByRole('menu', {
-        name: 'Wybrany model: Gemini 2 Pro',
-      });
+      const menu = await within(document.body).findByRole('menu', { name: 'Model' });
       await expect(within(menu).queryByRole('textbox')).toBeNull();
       await expect(within(menu).getAllByRole('menuitemradio')).toHaveLength(13);
       await userEvent.keyboard('Gemini 4');

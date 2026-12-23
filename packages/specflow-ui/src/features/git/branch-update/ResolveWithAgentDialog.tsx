@@ -8,7 +8,9 @@ import { productIcons } from '../../../shared/product-icons';
 import {
   AgentSession,
   ContinuedSession,
+  restoreProviderDraft,
   startCatalogueFromProviders,
+  useProviderDrafts,
   type AgentCatalogue,
   type FreshChoice,
 } from '../../sessions';
@@ -136,10 +138,24 @@ export function ResolveWithAgentDialog({
         status: 'ready',
         catalogue: startCatalogueFromProviders(providers.data.items),
         providers: providers.data.items,
+        limits: {
+          queryKey: [{ specId }],
+          read: (signal) => managedSessionsApi.providerLimits({ specId }, signal),
+        },
       }
     : providers.isError
       ? { status: 'error' }
       : { status: 'loading' };
+  // Each provider keeps the model and effort picked for it while the dialog is open.
+  const providerDrafts = useProviderDrafts<FreshChoice>((remembered) =>
+    catalogue.status === 'ready'
+      ? restoreProviderDraft(
+          remembered,
+          catalogue.catalogue.providers.find((item) => item.id === remembered.providerId),
+          undefined,
+        )
+      : remembered,
+  );
   const fresh = session === 'fresh' || continued === undefined;
   const ready = fresh
     ? choice.providerId !== '' && choice.modelId !== ''
@@ -227,12 +243,15 @@ export function ResolveWithAgentDialog({
       ) : (
         <AgentSession
           mode="fresh"
+          {...(offered.length > 0
+            ? { heading: t('workflowExecution.agent.session.agentAndModel') }
+            : {})}
           role={t('git.branchUpdate.agentLegend')}
           launch={undefined}
           catalogue={catalogue}
           choice={choice}
           agentUnassigned={choice.providerId === ''}
-          onChoice={setChoice}
+          onChoice={(next) => setChoice(providerDrafts.select(choice, next))}
         />
       )}
       {refusal ? (

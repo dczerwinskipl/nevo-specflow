@@ -1,7 +1,7 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
-import { Alert, Button, Field, Separator, TextArea, TextInput, cn } from '@nevo/ui';
+import { Alert, Button, Field, TextArea, TextInput, cn } from '@nevo/ui';
 import { isApiError } from '../../../../api';
 import { FlowBack } from '../../../../app/navigation/ApplicationLocation';
 import { useAppServices } from '../../../../app/useAppServices';
@@ -45,6 +45,7 @@ import {
   createFormColumn,
   createFormColumns,
   createFormWidth,
+  createSectionSplit,
 } from '../createFormLayout';
 import { firstChoiceControl } from './createGuide';
 import { revealControl, useCreateGuide } from './useCreateGuide';
@@ -88,6 +89,7 @@ export function CreateProjectForm({
   agentPath = false,
   onBack,
   onUseManual,
+  lead,
 }: {
   /** The request is stored: continue on the page of this operation. */
   onStarted: (operationId: string) => void;
@@ -101,6 +103,11 @@ export function CreateProjectForm({
   onBack: (draft: CreateFormDraft) => void;
   /** The agent path's **Use Manually**: the manual form with the draft as it is now. */
   onUseManual?: (draft: CreateFormDraft) => void;
+  /**
+   * Shown above the fields instead of the way back to the start screen: where the way to start is
+   * chosen on this screen. `agentPath` may then change while the form keeps every entry.
+   */
+  lead?: ReactNode;
 }) {
   const { t } = useTranslation();
   const text = useMessage();
@@ -485,14 +492,19 @@ export function CreateProjectForm({
         <CreateFormHeader
           headingRef={headingRef}
           lead={
-            <FlowBack label={t('create.start.backToStart')} onBack={() => onBack(currentDraft())} />
+            lead ?? (
+              <FlowBack
+                label={t('create.start.backToStart')}
+                onBack={() => onBack(currentDraft())}
+              />
+            )
           }
           heading={t('create.heading.specification')}
         />
         {/* Reading and Tab order follow the independent sections. */}
         <div className={createFormColumns}>
           <div className={createFormColumn}>
-            <div className="grid gap-4">
+            <div className={createSectionSplit}>
               <Field invalid={nameRefused || nameMissing} className={createControlWidth}>
                 <Field.Label>{t('create.nameLabel')}</Field.Label>
                 <TextInput
@@ -537,7 +549,6 @@ export function CreateProjectForm({
                 </Field.Description>
               </Field>
             </div>
-            <Separator />
             <div ref={archetypeRef} className="min-w-0">
               <ArchetypeSection
                 firstStepNotice={
@@ -580,7 +591,6 @@ export function CreateProjectForm({
               )}
             </div>
           </div>
-          <Separator />
           <div className={createFormColumn}>
             <CreateWorkspaceSection
               headingId={gitHeadingId}
@@ -593,24 +603,21 @@ export function CreateProjectForm({
               showRequired={tried}
             />
             {agentPath && (
-              <>
-                <Separator />
-                <CreateAgentStepSection
-                  firstStep={firstStep}
-                  agents={agents}
-                  refreshing={createAgents.refreshing}
-                  onRefresh={createAgents.refresh}
-                  choice={agent}
-                  onChoice={(next) => setAgentChoice(providerDrafts.select(agent, next))}
-                  providersRef={providersRef}
-                  modelTriggerRef={modelTriggerRef}
-                  effortTriggerRef={effortTriggerRef}
-                  blocker={agentBlocker}
-                  blockerCheckFailed={admission.isError}
-                  checkingBlocker={admission.isFetching}
-                  onCheckBlocker={() => void admission.refetch()}
-                />
-              </>
+              <CreateAgentStepSection
+                firstStep={firstStep}
+                agents={agents}
+                refreshing={createAgents.refreshing}
+                onRefresh={createAgents.refresh}
+                choice={agent}
+                onChoice={(next) => setAgentChoice(providerDrafts.select(agent, next))}
+                providersRef={providersRef}
+                modelTriggerRef={modelTriggerRef}
+                effortTriggerRef={effortTriggerRef}
+                blocker={agentBlocker}
+                blockerCheckFailed={admission.isError}
+                checkingBlocker={admission.isFetching}
+                onCheckBlocker={() => void admission.refetch()}
+              />
             )}
           </div>
         </div>

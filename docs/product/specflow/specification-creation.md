@@ -41,17 +41,20 @@ the end), in a bar as high as the navigation's account row; only the form above 
 went wrong after a submit is explained at the end of the form, above that action.
 
 **Layout (owner acceptance #228, 2026-12-13).** The Focused form is a sequence of
-independent sections: Name above the multiline optional Goal, Archetype and documents, Workspace
+independent sections: Name and the multiline optional Goal, Archetype and documents, Workspace
 and its settings, then Agent on the agent path, then Create. The workspace title stays visible; the body
 keeps one screen-reader H1 as its focus target, without repeating the title or introductory copy. Reading and keyboard order follow
-that sequence. The form remains left aligned and at most 72rem wide; Name and Goal keep a readable
-measure. Archetype/documents and workspace/settings each own their local split from a 56rem form
-container, stacking below it. There is no global pair of columns, preview panel or Secondary.
+that sequence. The form remains left aligned and at most 72rem wide. Name/Goal,
+Archetype/documents and workspace/settings each own their local split, with the same two columns,
+from a 56rem form container, stacking below it. Space alone separates the sections, without rules.
+Stacked, a selected workspace tile is followed directly by its own settings, before the next tile;
+the settings of a new workspace are then a short summary with **Change settings**, which opens the
+rows. They open by themselves when one of them blocks Create or takes the focus. There is no global pair of columns, preview panel or Secondary.
 The Manual path has no Agent section and reserves no empty space for it. Agent configuration stays
 available before an archetype is chosen and independent of archetype/workspace changes. First-step
 information and an owner-first/no-workflow remedy belong with Archetype and documents. The shared
 AgentConfiguration owns provider presentation across Create, New Session and Run with agent;
-its accepted compact-row/wide and card/narrow composition follows the shared
+its responsive composition follows the shared
 [Starting a Session](ui/full-session.md#starting-a-session) contract.
 
 **When Create is blocked.** A Create blocked by the form's own values stays a focusable submit button
@@ -227,7 +230,7 @@ idea") is one more entry and its own form. Wide: two columns; narrow: stacked; t
 vertically centred in the tile.
 
 **Shared agent configuration (#288, owner acceptance 2026-12-06).** The Agent section uses the same
-provider cards and paired compact Model/Effort controls as New Session and Run with agent. Their
+provider cards and compact Model/Effort settings as New Session and Run with agent. Their
 presentation, catalogue capabilities and distinct entry policies are owned by
 [Starting a Session](ui/full-session.md#starting-a-session). Create retains its initial provider/model,
 omitted default effort, Runtime-owned work mode and existing submission/admission rules. Sharing the
@@ -240,9 +243,9 @@ rejected, and are not an implementation target for #288.
   diagnosis panel) and **Check again**. Manually stays usable.
 - **Manually** is the project Create form described above.
 - **With an agent** is the same form with one extra **Agent** section after Workspace, with the shared agent configuration of Run with agent (a new Session; no work
-  mode to choose, nothing is said to be preselected), with the sentence naming the work mode the
-  agent's Session starts in (**The agent works in the Auto mode.**, the Runtime's `workModeFor`
-  rule, as Run with agent says it). Other agents that cannot start show their state only in their
+  mode to choose, nothing is said to be preselected). The selected card names the work mode the
+  agent's Session starts in (**Work mode: Auto**, the Runtime's `workModeFor`
+  rule, as Run with agent shows it). Other agents that cannot start show their state only in their
   tiles: the availability note (with **How to fix**) appears only when the chosen agent cannot
   start (`agentCanStart`). The button reads **Create and run with agent**
   without a redundant valid-state footer note. An archetype whose first step only the

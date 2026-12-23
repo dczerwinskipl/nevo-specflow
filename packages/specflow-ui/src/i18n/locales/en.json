@@ -530,7 +530,6 @@
     "specificationCreated": "Specification created",
     "nameLabel": "Specification name",
     "namePlaceholder": "E.g. SSO sign-in",
-    "providerDefault": "Executor default",
     "formRegion": "Specification creation",
     "method": {
       "aiText": "Start a Spec Writer session. Later stages can use other agents."
@@ -540,8 +539,7 @@
     },
     "agent": {
       "initialTitle": "Initial agent session",
-      "introInitial": "Choose the executor of the first Spec Writer session. Later sessions can use other agents.",
-      "noProviders": "No agents are available."
+      "introInitial": "Choose the executor of the first Spec Writer session. Later sessions can use other agents."
     },
     "provider": {
       "accessApi": "API",
@@ -621,7 +619,6 @@
     },
     "archetype": {
       "title": "Archetype",
-      "intro": "The shape of the work: which documents the specification starts with and which are expected. You can add, remove or classify documents later.",
       "guidance": "How to work with a {{archetype}} specification",
       "documents": "Documents to create",
       "choosePrompt": "Choose an archetype to see the documents Create makes.",
@@ -831,6 +828,10 @@
         "body": "We are showing the most recently loaded options. The form is kept."
       },
       "baseHead": "Current commit of the current folder",
+      "compact": {
+        "show": "Change settings",
+        "hide": "Hide settings"
+      },
       "fact": {
         "base": "Start from",
         "target": "Merge into",
@@ -1987,16 +1988,13 @@
       "description": "Write a message below to start the conversation."
     },
     "model": {
-      "label": "Model and effort for the next message",
       "placeholder": "Select model",
       "default": "Default model",
       "triggerLabel": "Model: {{value}}",
       "sectionLabel": "Model",
-      "effortSectionLabel": "Reasoning effort",
       "modeUnsupported": "Not in the selected work mode"
     },
     "intent": {
-      "label": "Work mode — next Turn",
       "placeholder": "Select work mode",
       "triggerLabel": "Work mode: {{value}}",
       "sectionLabel": "Work mode",
@@ -2396,6 +2394,7 @@
     "fields": {
       "effort": "Effort",
       "effortDefault": "Default",
+      "defaultModelRecommended": "Default (recommended)",
       "settings": "Agent settings",
       "providerDefaultModel": "Provider default"
     },

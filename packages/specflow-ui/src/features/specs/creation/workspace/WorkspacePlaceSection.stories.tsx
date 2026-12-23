@@ -147,6 +147,9 @@ async function expectNoOverflow(width: number) {
 const row = (canvas: Context['canvas'], name: string) =>
   within(summary(canvas)).getByRole('group', { name });
 const rowValue = row;
+/** One column starts with the settings' summary: opens the rows. */
+const openSettings = async (canvas: Context['canvas'], userEvent: Context['userEvent']) =>
+  userEvent.click(await canvas.findByRole('button', { name: 'Zmień ustawienia' }));
 /** Presses the one action of a decision row ("Zmień" or "Przywróć domyślne"). */
 async function rowAction(
   canvas: Context['canvas'],
@@ -1052,6 +1055,10 @@ export const ResponsiveColumnsAndNoOverflow: Story = {
       ];
     const expectLocalDetails = async (sideBySide: boolean) => {
       const group = canvas.getByRole('radiogroup', { name: 'Miejsce pracy' });
+      const places = tiles(canvas);
+      const selected = places.findIndex((tile) => (tile as HTMLInputElement).checked);
+      const chosen = label(places[selected]!).getBoundingClientRect();
+      const following = places[selected + 1];
       const details = summary(canvas);
       const choices = group.getBoundingClientRect();
       const selectedDetails = details.getBoundingClientRect();
@@ -1063,8 +1070,14 @@ export const ResponsiveColumnsAndNoOverflow: Story = {
         await expect(selectedDetails.left).toBeGreaterThanOrEqual(choices.right);
         await expect(Math.abs(selectedDetails.top - choices.top)).toBeLessThan(1);
       } else {
-        await expect(selectedDetails.top).toBeGreaterThanOrEqual(choices.bottom);
-        await expect(Math.abs(selectedDetails.left - choices.left)).toBeLessThan(1);
+        // One column: directly under the selected tile, before the tiles that follow it.
+        await expect(selectedDetails.top).toBeGreaterThanOrEqual(chosen.bottom);
+        await expect(selectedDetails.left).toBeGreaterThanOrEqual(chosen.left);
+        if (following) {
+          await expect(selectedDetails.bottom).toBeLessThanOrEqual(
+            label(following).getBoundingClientRect().top,
+          );
+        }
       }
     };
 
@@ -1094,9 +1107,7 @@ export const ResponsiveColumnsAndNoOverflow: Story = {
         ).toBeVisible();
         await expectLocalDetails(width >= 1024);
         await userEvent.click(tiles(canvas)[0]);
-        await expect(rowValue(canvas, 'Nazwa gałęzi')).toHaveTextContent(
-          'feature/limity-platnosci',
-        );
+        await expect(summary(canvas)).toHaveTextContent('feature/limity-platnosci');
         await expectLocalDetails(width >= 1024);
       }
 
@@ -1236,7 +1247,9 @@ export const RowsKeepWordsWholeAt320: Story = {
     },
   },
   parameters: { a11y: { test: 'off' } },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, userEvent }) => {
+    await settle(320);
+    await openSettings(canvas, userEvent);
     for (const width of [320, 360, 390]) {
       await settle(width);
       // F-03: the label of the changed settings and every row action stay whole words.
@@ -1271,8 +1284,9 @@ export const BranchIconStaysOnTheFirstLineOfAWrappingValue: Story = {
     },
   },
   parameters: { a11y: { test: 'off' } },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, userEvent }) => {
     await settle(320);
+    await openSettings(canvas, userEvent);
     const value = within(summary(canvas)).getByText(/^feature\/a-very-long-segment/);
     const icon = value.parentElement!.firstElementChild as HTMLElement;
     await expect(value.getBoundingClientRect().height).toBeGreaterThan(30);

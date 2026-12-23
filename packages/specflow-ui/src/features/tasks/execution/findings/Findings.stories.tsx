@@ -1,0 +1,401 @@
+import { useMemo } from 'react';
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
+import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
+import type { SpecFlowServicesOptions } from '../../../../services';
+import { agentAttemptProjection } from '../agent/agentAttempt.stories-support';
+import {
+  WorkflowExecutionFixture,
+  type WorkflowStoryScenario,
+} from '../ProjectWorkflowExecution.stories-support';
+import { taskWorkflowProjection } from '../projections.stories-support';
+import {
+  endedWithFindings,
+  findingList,
+  findingsHistory,
+  longFinding,
+  reportedFixed,
+  reviewWithFindings,
+  runFindings,
+} from './findings.stories-support';
+import { RoutedSpecificationApp } from '../../overview/ControlCenterApp.stories-support';
+import {
+  controlCenterHistory,
+  controlCenterProjection,
+  controlCenterTaskList,
+  controlCenterWorkspace,
+} from '../../overview/controlCenter.stories-support';
+
+/*
+ * The review findings of a run (workflow-execution.md, "Review findings") in the routed application:
+ * Now's row, the screen it opens, the owner's two decisions and the Finish dialog of a result that
+ * waits for findings. Only the Runtime ports are fakes.
+ */
+
+type Variant =
+  | 'agent-working'
+  | 'agent-stopped'
+  | 'your-review'
+  | 'not-started'
+  | 'confirmation'
+  | 'ended'
+  | 'long'
+  | 'closed-only'
+  | 'closed-failed';
+
+function projectionOf(variant: Variant): WorkflowActionProjection {
+  switch (variant) {
+    case 'agent-stopped':
+      return { ...agentAttemptProjection('stopped'), findings: runFindings() };
+    case 'your-review':
+      return reviewWithFindings();
+    case 'long':
+      return reviewWithFindings(runFindings([longFinding, reportedFixed]));
+    case 'not-started':
+      return { ...taskWorkflowProjection('ready-agent'), findings: runFindings() };
+    case 'confirmation':
+      return {
+        ...agentAttemptProjection('confirmation'),
+        findings: runFindings(undefined, {
+          pending: [
+            { id: 'F2', change: 'verified', text: 'A retried request keeps the return URL.' },
+            {
+              id: 'F9',
+              change: 'raised',
+              place: 'requirements.md#logout',
+              severity: 'blocking',
+              text: 'Nothing says what happens to the other sessions after a logout.',
+            },
+          ],
+        }),
+      };
+    case 'ended':
+      return endedWithFindings();
+    case 'closed-only':
+      return reviewWithFindings(runFindings([]));
+    default:
+      return { ...agentAttemptProjection('working'), findings: runFindings() };
+  }
+}
+
+function FindingsFixture({
+  variant,
+  locale = 'en',
+}: {
+  readonly variant: Variant;
+  readonly locale?: 'en' | 'pl';
+}) {
+  const override = useMemo(() => {
+    const read = () => Promise.resolve(projectionOf(variant));
+
+    return (options: SpecFlowServicesOptions): SpecFlowServicesOptions => ({
+      ...options,
+      taskAuthoringApi: {
+        ...options.taskAuthoringApi!,
+        taskActions: read,
+        ...(variant === 'confirmation' ? { specificationActions: read } : {}),
+      },
+      workflowExecutionApi: {
+        ...options.workflowExecutionApi!,
+        history: () => Promise.resolve(findingsHistory()),
+        findings: () =>
+          variant === 'closed-failed'
+            ? Promise.reject(new Error('not read'))
+            : Promise.resolve(findingList()),
+      },
+    });
+  }, [variant]);
+  const scenario: WorkflowStoryScenario =
+    variant === 'confirmation'
+      ? 'attempt-confirmation'
+      : variant === 'your-review' || variant === 'long' || variant === 'closed-only'
+        ? 'review'
+        : 'attempt-working';
+
+  return (
+    <WorkflowExecutionFixture scenario={scenario} locale={locale} overrideServices={override} />
+  );
+}
+
+const meta = {
+  title: 'SpecFlow/Screens/Review findings',
+  component: FindingsFixture,
+  parameters: { layout: 'fullscreen' },
+  args: { variant: 'agent-working' },
+} satisfies Meta<typeof FindingsFixture>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+const wait = { timeout: 10000 };
+
+/** Now's View findings, then the screen it opens. */
+async function openFindings(canvasElement: HTMLElement, label = 'View findings') {
+  await userEvent.click(await within(canvasElement).findByRole('button', { name: label }, wait));
+
+  return waitFor(() => {
+    const view = document.body.querySelector<HTMLElement>('[data-findings-view]');
+    if (!view) {
+      throw new Error('the findings are not open yet');
+    }
+
+    return view;
+  }, wait);
+}
+
+/** An agent works on them: nothing to do, and the menu says why a decision has to wait. */
+export const Default: Story = {
+  play: async ({ canvasElement }) => {
+    const view = await openFindings(canvasElement);
+    await expect(within(view).getByText(/You do not have to do anything/)).toBeVisible();
+    await userEvent.click(within(view).getByRole('button', { name: 'Actions for F2' }));
+    const menu = await within(document.body).findByRole('menu');
+    await waitFor(() =>
+      expect(within(menu).getByText(/once the agent stops working/)).toBeVisible(),
+    );
+    await userEvent.keyboard('{Escape}');
+  },
+};
+
+/** The closed ones, read when the screen opens: what became of each and who said so. */
+export const Closed: Story = {
+  tags: ['visual'],
+  play: async ({ canvasElement }) => {
+    const view = await openFindings(canvasElement);
+    await userEvent.click(within(view).getByRole('button', { name: /Closed/ }));
+    await expect(await within(view).findByText('F4 · Owner decision')).toBeInTheDocument();
+    await expect(within(view).getByText('F1 · Review, attempt 2')).toBeInTheDocument();
+  },
+};
+
+/** The closed ones could not be read: the open ones stay, the group offers Retry. */
+export const ClosedNotRead: Story = {
+  tags: ['visual'],
+  args: { variant: 'closed-failed' },
+  play: async ({ canvasElement }) => {
+    const view = await openFindings(canvasElement);
+    await userEvent.click(within(view).getByRole('button', { name: /Closed/ }));
+    await expect(await within(view).findByRole('button', { name: 'Retry' })).toBeVisible();
+  },
+};
+
+/** The agent stopped without a result. */
+export const AgentStopped: Story = {
+  tags: ['visual'],
+  args: { variant: 'agent-stopped' },
+  play: async ({ canvasElement }) => {
+    await openFindings(canvasElement);
+  },
+};
+
+/** The next step has not started. */
+export const NotStarted: Story = {
+  tags: ['visual'],
+  args: { variant: 'not-started' },
+  play: async ({ canvasElement }) => {
+    await openFindings(canvasElement);
+  },
+};
+
+/** A result waits for confirmation: what it says about findings is told as not decided yet. */
+export const WaitsForConfirmation: Story = {
+  tags: ['visual'],
+  args: { variant: 'confirmation' },
+  play: async ({ canvasElement }) => {
+    const view = await openFindings(canvasElement);
+    await expect(within(view).getByText('New, not confirmed yet')).toBeInTheDocument();
+  },
+};
+
+/** The workflow ended with a finding left open: nothing can be decided any more. */
+export const Ended: Story = {
+  tags: ['visual'],
+  args: { variant: 'ended' },
+  play: async ({ canvasElement }) => {
+    const view = await openFindings(canvasElement);
+    await expect(within(view).queryByRole('button', { name: /^Actions for/ })).toBeNull();
+  },
+};
+
+/** Long Markdown and an unbroken path in the narrow pane. */
+export const LongText: Story = {
+  tags: ['visual'],
+  args: { variant: 'long' },
+  play: async ({ canvasElement }) => {
+    const view = await openFindings(canvasElement);
+    await expect(view.scrollWidth).toBeLessThanOrEqual(view.clientWidth);
+  },
+};
+
+/** Only closed findings: Now has no row. */
+export const OnlyClosed: Story = {
+  tags: ['contract'],
+  args: { variant: 'closed-only' },
+  play: async ({ canvasElement }) => {
+    await within(canvasElement).findByRole('button', { name: 'Finish step' }, wait);
+    await expect(within(canvasElement).queryByRole('button', { name: 'View findings' })).toBeNull();
+  },
+};
+
+async function openDecision(canvasElement: HTMLElement, action: string) {
+  const view = await openFindings(canvasElement);
+  await userEvent.click(within(view).getByRole('button', { name: 'Actions for F2' }));
+  await userEvent.click(await within(document.body).findByRole('menuitem', { name: action }));
+
+  return within(document.body).findByRole('dialog');
+}
+
+/** The owner reviews: a finding's menu. */
+export const FindingMenu: Story = {
+  tags: ['visual'],
+  args: { variant: 'your-review' },
+  play: async ({ canvasElement }) => {
+    const view = await openFindings(canvasElement);
+    await userEvent.click(within(view).getByRole('button', { name: 'Actions for F2' }));
+    const menu = await within(document.body).findByRole('menu');
+    await waitFor(() => expect(menu).toBeVisible());
+  },
+};
+
+/** Accept the risk, with its reason. */
+export const AcceptRisk: Story = {
+  tags: ['visual'],
+  args: { variant: 'your-review' },
+  play: async ({ canvasElement }) => {
+    const dialog = await openDecision(canvasElement, 'Accept the risk');
+    await userEvent.type(
+      within(dialog).getByRole('textbox', { name: 'Reason' }),
+      'Internal preview only. The session store is replaced before release.',
+    );
+  },
+};
+
+/** Reject as unfounded, submitted without a reason. */
+export const RejectWithoutReason: Story = {
+  tags: ['visual'],
+  args: { variant: 'your-review' },
+  play: async ({ canvasElement }) => {
+    const dialog = await openDecision(canvasElement, 'Reject as unfounded');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Reject finding' }));
+    await expect(within(dialog).getByText('Give a reason.')).toBeVisible();
+  },
+};
+
+async function openFinish(canvasElement: HTMLElement) {
+  await userEvent.click(
+    await within(canvasElement).findByRole('button', { name: 'Finish step' }, wait),
+  );
+  const dialog = await within(document.body).findByRole('dialog');
+  await userEvent.click(within(dialog).getByRole('radio', { name: /^Approved/ }));
+
+  return dialog;
+}
+
+/** Finish with a result that waits for findings: nothing is chosen for the owner. */
+export const FinishReview: Story = {
+  tags: ['visual'],
+  args: { variant: 'your-review' },
+  play: async ({ canvasElement }) => {
+    const dialog = await openFinish(canvasElement);
+    await expect(within(dialog).getAllByText('Choose an outcome')).toHaveLength(2);
+  },
+};
+
+/** Finish submitted too early: what is missing is named at each finding. */
+export const FinishReviewMissing: Story = {
+  tags: ['visual'],
+  args: { variant: 'your-review' },
+  play: async ({ canvasElement }) => {
+    const dialog = await openFinish(canvasElement);
+    await userEvent.click(within(dialog).getByRole('combobox', { name: 'Outcome of F2' }));
+    await userEvent.click(
+      await within(document.body).findByRole('option', { name: 'Risk accepted' }),
+    );
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Finish step' }));
+    await expect(within(dialog).getByText('Give a reason.')).toBeInTheDocument();
+    await expect(within(dialog).getByText('Choose what became of it.')).toBeInTheDocument();
+  },
+};
+
+/** The screen in Polish. */
+export const Polish: Story = {
+  tags: ['visual'],
+  args: { variant: 'your-review', locale: 'pl' },
+  play: async ({ canvasElement }) => {
+    await openFindings(canvasElement, 'Pokaż uwagi z review');
+  },
+};
+
+export const PolishWaiting: Story = {
+  tags: ['visual'],
+  args: { variant: 'agent-working', locale: 'pl' },
+  play: async ({ canvasElement }) => {
+    await openFindings(canvasElement, 'Pokaż uwagi z review');
+  },
+};
+
+/** The Overview of a Specification with a Task whose findings repeat. */
+async function repeatedFindingWorkspace() {
+  const workspace = await controlCenterWorkspace('waiting');
+  const { tasks } = workspace.sections;
+
+  return tasks.state === 'available'
+    ? {
+        ...workspace,
+        sections: {
+          ...workspace.sections,
+          tasks: {
+            ...tasks,
+            data: {
+              ...tasks.data,
+              attention: [
+                ...(tasks.data.attention ?? []),
+                {
+                  id: 'task-findings.T-02',
+                  kind: 'task' as const,
+                  title: 'Token exchange endpoint and session cookie',
+                  targetId: 'T-02',
+                  priority: 'normal' as const,
+                  reason: 'Finding F2 is still open.',
+                  code: 'findings-repeat' as const,
+                  stepTitle: 'Review',
+                  actor: 'owner' as const,
+                  action: 'review-findings' as const,
+                  findingSignals: [
+                    {
+                      kind: 'still-open-after-fixes' as const,
+                      step: 'review',
+                      findings: ['F2'],
+                      rounds: 2,
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+        },
+      }
+    : workspace;
+}
+
+const repeatedFinding = {
+  workspace: repeatedFindingWorkspace,
+  projection: () => controlCenterProjection('waiting'),
+  taskList: (query: Parameters<typeof controlCenterTaskList>[1]) =>
+    controlCenterTaskList('waiting', query),
+  history: () => controlCenterHistory('waiting'),
+  taskActions: () => projectionOf('agent-stopped'),
+  findings: () => findingList(),
+};
+
+/** Needs you names the finding that repeats; its action opens the Task's findings in place. */
+export const RepeatedFinding: Story = {
+  tags: ['visual'],
+  render: () => <RoutedSpecificationApp source={repeatedFinding} />,
+};
+
+export const RepeatedFindingOpen: Story = {
+  ...RepeatedFinding,
+  play: async ({ canvasElement }) => {
+    const view = await openFindings(canvasElement);
+    await expect(within(view).getByText(/this Task/)).toBeInTheDocument();
+  },
+};

@@ -1,5 +1,6 @@
 import { RUNTIME_STOPPED, type TurnStop } from '@nevo/specflow-contracts/sessions';
 import type { DriverFact } from '../persistence/protocol';
+import { semanticVersion } from './executable/version';
 import { ProviderProcessError, type ProcessExit } from './process';
 
 /**
@@ -26,8 +27,11 @@ export interface StopEvidence {
 }
 
 /**
- * A sentence of SpecFlow's own within what the Turn stores (`TurnStopSchema.detail`), so that no
- * name in it can make the store refuse the reason.
+ * Bounds a sentence to what the Turn stores (`TurnStopSchema.detail`): one line of at most 1024
+ * characters. It does not detect or remove provider content. The adapters guarantee that: they pass
+ * SpecFlow's own sentences, and a value from the provider enters one only as a number, a version, or
+ * a single name of at most 128 identifier characters (`nativeName`, Claude's `identifier` and
+ * `shown`).
  */
 function storedSentence(detail: string): string {
   return detail
@@ -39,7 +43,8 @@ function storedSentence(detail: string): string {
 
 /**
  * A stop as the Turn records it, always within its schema: only a short native identifier is kept
- * as its last method, and a version that is not a short text is left out.
+ * as its last method, and only a semantic version as the CLI version. Pass no provider text as
+ * `detail` (see {@link storedSentence}).
  */
 export function turnStop(
   by: TurnStop['by'],
@@ -47,7 +52,7 @@ export function turnStop(
   evidence: StopEvidence = {},
 ): TurnStop {
   const lastMethod = nativeName(evidence.lastMethod);
-  const cliVersion = /^[\x20-\x7e]{1,128}$/u.exec(evidence.cliVersion ?? '')?.[0];
+  const cliVersion = semanticVersion(evidence.cliVersion ?? '');
 
   return {
     by,

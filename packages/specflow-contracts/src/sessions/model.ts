@@ -433,7 +433,7 @@ export const TurnStopSchema = Type.Object(
       Type.Literal('owner'),
       Type.Literal('unknown'),
     ]),
-    /** SpecFlow's own sentence; from the provider it names identifiers only, never its text. */
+    /** SpecFlow's own sentence. From the provider it holds only names, numbers and versions. */
     detail: Type.Optional(text(1024)),
     /** The last message SpecFlow received from the provider, by its native method or type name. */
     lastMethod: Type.Optional(text(128)),

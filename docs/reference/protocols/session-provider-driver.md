@@ -170,14 +170,15 @@ in `stop` (on the settlement, the `lost` fact and the outcome's error), and the 
   ended the process: they are `unknown`, and `detail` says what was observed. The same holds for
   output that stops inside its last line, which is not a refused message, while a message over the
   frame limit is refused. A failed connection and a tree that is not proven ended are `unknown`.
-- `detail`: one sentence for the owner that names identifiers only (method, item type, frame, tool),
-  never native text. Absent when nothing is known.
+- `detail`: SpecFlow's own words for the owner. From the provider they hold only single names
+  (method, item type, frame, tool, mode; identifier characters, at most 128), numbers and versions.
+  The adapter that writes the sentence guarantees this; storing it only bounds its length. Absent when nothing is known.
 - `lastMethod`, `cliVersion`, `exit {code, signal}`: the last native message by name, the launched
   version and how the process exited, each only when known. After SpecFlow's own stop, `exit`
   describes that stop.
 
-`stop` always fits its schema: `detail` is cut to its limit, and a `lastMethod` or `cliVersion` that
-is not a short plain text is left out. The outcome or loss that carries it is emitted even when a
+`stop` always fits its schema: `detail` is cut to its limit, and a `lastMethod` that is not
+a name and a `cliVersion` that is not a semantic version are left out. The outcome or loss that carries it is emitted even when a
 notice before it could not be stored.
 
 `stop` is information, never settlement evidence. It is kept when the Turn becomes unknown, over a

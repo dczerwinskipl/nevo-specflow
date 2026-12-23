@@ -335,12 +335,17 @@ export function withReuseFacts(option: SessionReuseOption, facts: ReuseFacts): S
     return refused('session-archived', 'This Session is archived; unarchive it to continue it.');
   }
 
+  if (facts.busy === 'unknown') {
+    return refused(
+      'session-outcome-unknown',
+      'SpecFlow cannot tell whether the last Turn of this Session still runs; check its outcome first.',
+    );
+  }
+
   if (facts.busy) {
     return refused(
       'session-busy',
-      facts.busy === 'unknown'
-        ? 'SpecFlow cannot tell whether the last Turn of this Session still runs; check its outcome first.'
-        : 'A Turn is running in this Session now; it can be continued once it ends.',
+      'A Turn is running in this Session now; it can be continued once it ends.',
     );
   }
 

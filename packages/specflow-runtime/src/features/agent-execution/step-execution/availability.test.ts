@@ -277,7 +277,11 @@ describe('a Session a new attempt could continue, as the Runtime judges it (ADR 
     ['a Session that no longer exists', { exists: false }, 'session-missing'],
     ['an archived Session', { exists: true, archived: true }, 'session-archived'],
     ['a Session a Turn runs in', { exists: true, busy: true }, 'session-busy'],
-    ['a Session whose Turn may still run', { exists: true, busy: 'unknown' }, 'session-busy'],
+    [
+      'a Session whose Turn may still run',
+      { exists: true, busy: 'unknown' },
+      'session-outcome-unknown',
+    ],
     [
       'a Session whose provider cannot run',
       { exists: true, provider: { ready: false, detail: 'Not signed in.' } },

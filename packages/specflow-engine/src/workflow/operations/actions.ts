@@ -215,13 +215,14 @@ export type SessionUnavailableReason =
   | 'session-missing'
   | 'session-archived'
   | 'session-busy'
+  | 'session-outcome-unknown'
   | 'provider-not-ready';
 
 /**
  * An existing Session of the run a new attempt could continue (`current`: the run's latest agent
  * attempt's; `earlier`: any other), whether it can be now, and the agent it runs. The Engine judges
  * the definitions (`session-policy`, `provider-not-allowed`); the Runtime adds what only it knows
- * (missing, archived, busy, provider not ready, how full its context is).
+ * (missing, archived, busy, outcome unknown, provider not ready, how full its context is).
  */
 export interface SessionReuseOption {
   readonly sessionId: string;

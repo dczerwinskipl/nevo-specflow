@@ -9695,6 +9695,12 @@
                                             {
                                               "type": "string",
                                               "enum": [
+                                                "session-outcome-unknown"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
                                                 "provider-not-ready"
                                               ]
                                             }
@@ -10289,6 +10295,12 @@
                                               "type": "string",
                                               "enum": [
                                                 "session-busy"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "session-outcome-unknown"
                                               ]
                                             },
                                             {
@@ -11081,6 +11093,12 @@
                                             {
                                               "type": "string",
                                               "enum": [
+                                                "session-outcome-unknown"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
                                                 "provider-not-ready"
                                               ]
                                             }
@@ -11675,6 +11693,12 @@
                                               "type": "string",
                                               "enum": [
                                                 "session-busy"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "session-outcome-unknown"
                                               ]
                                             },
                                             {
@@ -15217,6 +15241,12 @@
                                             {
                                               "type": "string",
                                               "enum": [
+                                                "session-outcome-unknown"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
                                                 "provider-not-ready"
                                               ]
                                             }
@@ -15811,6 +15841,12 @@
                                               "type": "string",
                                               "enum": [
                                                 "session-busy"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "session-outcome-unknown"
                                               ]
                                             },
                                             {
@@ -18562,6 +18598,12 @@
                                         {
                                           "type": "string",
                                           "enum": [
+                                            "session-outcome-unknown"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
                                             "provider-not-ready"
                                           ]
                                         }
@@ -19156,6 +19198,12 @@
                                           "type": "string",
                                           "enum": [
                                             "session-busy"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "session-outcome-unknown"
                                           ]
                                         },
                                         {
@@ -23256,6 +23304,12 @@
                                     {
                                       "type": "string",
                                       "enum": [
+                                        "session-outcome-unknown"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
                                         "provider-not-ready"
                                       ]
                                     }
@@ -23850,6 +23904,12 @@
                                       "type": "string",
                                       "enum": [
                                         "session-busy"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "session-outcome-unknown"
                                       ]
                                     },
                                     {
@@ -25763,6 +25823,12 @@
                                     {
                                       "type": "string",
                                       "enum": [
+                                        "session-outcome-unknown"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
                                         "provider-not-ready"
                                       ]
                                     }
@@ -26357,6 +26423,12 @@
                                       "type": "string",
                                       "enum": [
                                         "session-busy"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "session-outcome-unknown"
                                       ]
                                     },
                                     {
@@ -28250,6 +28322,12 @@
                                     {
                                       "type": "string",
                                       "enum": [
+                                        "session-outcome-unknown"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
                                         "provider-not-ready"
                                       ]
                                     }
@@ -28844,6 +28922,12 @@
                                       "type": "string",
                                       "enum": [
                                         "session-busy"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "session-outcome-unknown"
                                       ]
                                     },
                                     {
@@ -30963,6 +31047,12 @@
                                         "type": "string",
                                         "enum": [
                                           "session-busy"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "session-outcome-unknown"
                                         ]
                                       },
                                       {
@@ -45714,6 +45804,12 @@
                                                   {
                                                     "type": "string",
                                                     "enum": [
+                                                      "session-outcome-unknown"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
                                                       "provider-not-ready"
                                                     ]
                                                   }
@@ -46308,6 +46404,12 @@
                                                     "type": "string",
                                                     "enum": [
                                                       "session-busy"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "session-outcome-unknown"
                                                     ]
                                                   },
                                                   {
@@ -48114,6 +48216,12 @@
                                                       {
                                                         "type": "string",
                                                         "enum": [
+                                                          "session-outcome-unknown"
+                                                        ]
+                                                      },
+                                                      {
+                                                        "type": "string",
+                                                        "enum": [
                                                           "provider-not-ready"
                                                         ]
                                                       }
@@ -48708,6 +48816,12 @@
                                                         "type": "string",
                                                         "enum": [
                                                           "session-busy"
+                                                        ]
+                                                      },
+                                                      {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "session-outcome-unknown"
                                                         ]
                                                       },
                                                       {
@@ -74361,6 +74475,12 @@
                                                               {
                                                                 "type": "string",
                                                                 "enum": [
+                                                                  "session-outcome-unknown"
+                                                                ]
+                                                              },
+                                                              {
+                                                                "type": "string",
+                                                                "enum": [
                                                                   "provider-not-ready"
                                                                 ]
                                                               }
@@ -74955,6 +75075,12 @@
                                                                 "type": "string",
                                                                 "enum": [
                                                                   "session-busy"
+                                                                ]
+                                                              },
+                                                              {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                  "session-outcome-unknown"
                                                                 ]
                                                               },
                                                               {
@@ -87098,6 +87224,12 @@
                                           {
                                             "type": "string",
                                             "enum": [
+                                              "session-outcome-unknown"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
                                               "provider-not-ready"
                                             ]
                                           }
@@ -87692,6 +87824,12 @@
                                             "type": "string",
                                             "enum": [
                                               "session-busy"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "session-outcome-unknown"
                                             ]
                                           },
                                           {
@@ -89021,6 +89159,12 @@
                                               {
                                                 "type": "string",
                                                 "enum": [
+                                                  "session-outcome-unknown"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
                                                   "provider-not-ready"
                                                 ]
                                               }
@@ -89615,6 +89759,12 @@
                                                 "type": "string",
                                                 "enum": [
                                                   "session-busy"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "session-outcome-unknown"
                                                 ]
                                               },
                                               {
@@ -100665,6 +100815,12 @@
                                           {
                                             "type": "string",
                                             "enum": [
+                                              "session-outcome-unknown"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
                                               "provider-not-ready"
                                             ]
                                           }
@@ -101259,6 +101415,12 @@
                                             "type": "string",
                                             "enum": [
                                               "session-busy"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "session-outcome-unknown"
                                             ]
                                           },
                                           {
@@ -102572,6 +102734,12 @@
                                               {
                                                 "type": "string",
                                                 "enum": [
+                                                  "session-outcome-unknown"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
                                                   "provider-not-ready"
                                                 ]
                                               }
@@ -103166,6 +103334,12 @@
                                                 "type": "string",
                                                 "enum": [
                                                   "session-busy"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "session-outcome-unknown"
                                                 ]
                                               },
                                               {
@@ -116388,6 +116562,12 @@
                                                                                   {
                                                                                     "type": "string",
                                                                                     "enum": [
+                                                                                      "session-outcome-unknown"
+                                                                                    ]
+                                                                                  },
+                                                                                  {
+                                                                                    "type": "string",
+                                                                                    "enum": [
                                                                                       "provider-not-ready"
                                                                                     ]
                                                                                   }
@@ -116982,6 +117162,12 @@
                                                                                     "type": "string",
                                                                                     "enum": [
                                                                                       "session-busy"
+                                                                                    ]
+                                                                                  },
+                                                                                  {
+                                                                                    "type": "string",
+                                                                                    "enum": [
+                                                                                      "session-outcome-unknown"
                                                                                     ]
                                                                                   },
                                                                                   {

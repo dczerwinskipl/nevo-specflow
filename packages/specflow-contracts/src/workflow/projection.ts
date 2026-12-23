@@ -254,7 +254,9 @@ export type SessionSelection = Static<typeof SessionSelectionSchema>;
  * - `provider-not-allowed`: the agent role does not list the Session's provider;
  * - `session-missing`: the Session no longer exists;
  * - `session-archived`: the Session is archived, so it takes no Turn until it is unarchived;
- * - `session-busy`: a Turn runs in the Session now;
+ * - `session-busy`: a Turn runs in the Session now; it can be continued once the Turn ends;
+ * - `session-outcome-unknown`: nobody can tell whether the Session's last Turn still runs. It does not
+ *   pass by waiting: its outcome is checked in the Session;
  * - `provider-not-ready`: the Session's provider cannot run now (`detail` says why).
  */
 export const SESSION_UNAVAILABLE_REASONS = [
@@ -263,6 +265,7 @@ export const SESSION_UNAVAILABLE_REASONS = [
   'session-missing',
   'session-archived',
   'session-busy',
+  'session-outcome-unknown',
   'provider-not-ready',
 ] as const;
 export type SessionUnavailableReason = (typeof SESSION_UNAVAILABLE_REASONS)[number];

@@ -16,16 +16,18 @@ const subject = {
 } as const;
 
 let operation = 0;
-/** The ledger after `writes` (path and the Turn that made the operation, none for the owner). */
-function ledger(writes: readonly (readonly [string, string | undefined])[]): LedgerEntry[] {
+/** The ledger after `writes` (the paths saved together and the Turn that made the operation, none for the owner). */
+function ledger(
+  writes: readonly (readonly [string | readonly string[], string | undefined])[],
+): LedgerEntry[] {
   let record: LedgerRecord | undefined;
-  for (const [path, executionId] of writes) {
+  for (const [saved, executionId] of writes) {
     operation += 1;
     record = applyLedgerUpsert(record, subject, {
       operationId: `00000000-0000-4000-8000-${String(operation).padStart(12, '0')}`,
       reason: 'auto-commit-off',
       recordedAt: '2026-11-21T10:00:00.000Z',
-      paths: [{ path, postSha256: null }],
+      paths: [saved].flat().map((path) => ({ path, postSha256: null })),
       ...(executionId !== undefined ? { executionId } : {}),
       branch: 'main',
       head: null,
@@ -38,7 +40,7 @@ function ledger(writes: readonly (readonly [string, string | undefined])[]): Led
 describe('the ledger entries of an attempt commit', () => {
   it("selects the attempt's own entries, a truncated one too, and leaves another author's out", () => {
     const entries = ledger([
-      ...Array.from({ length: 60 }, () => ['a.md', OURS] as const),
+      ...Array.from({ length: 60 }, () => [['a.md', 'a-2.md'], OURS] as const),
       ['b.md', LATER],
       ...Array.from({ length: 60 }, () => ['c.md', undefined] as const),
       ['d.md', OTHER],
@@ -49,7 +51,7 @@ describe('the ledger entries of an attempt commit', () => {
     });
 
     expect(selectAttemptLedgerEntries(entries, invocations)).toEqual({
-      paths: ['a.md', 'b.md'],
+      paths: ['a-2.md', 'a.md', 'b.md'],
       mixed: [],
     });
   });
@@ -58,14 +60,14 @@ describe('the ledger entries of an attempt commit', () => {
     const entries = ledger([
       ['a.md', undefined],
       ['a.md', OURS],
-      ...Array.from({ length: 55 }, () => ['b.md', OURS] as const),
+      ...Array.from({ length: 55 }, () => [['b.md', 'b-2.md'], OURS] as const),
       ['c.md', OTHER],
       ['c.md', LATER],
     ]);
     const b = entries.find((entry) => entry.path === 'b.md')!;
 
     expect(selectAttemptLedgerEntries(entries, invocations)).toEqual({
-      paths: ['b.md'],
+      paths: ['b-2.md', 'b.md'],
       mixed: ['a.md', 'c.md'],
     });
     // A record written before authors existed: a truncated entry is not provably the attempt's.

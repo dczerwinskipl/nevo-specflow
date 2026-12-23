@@ -3,8 +3,10 @@ import { createHash } from 'node:crypto';
 import {
   AGENT_NOTE_TASK_RESOLUTIONS,
   isDecisionEventChange,
+  isPlanningEventChange,
   type AgentNote,
   type AgentNoteEvent,
+  type AgentNotePlanTaskProgress,
   type AgentNoteStatus,
   isAttemptNoteSource,
 } from '@nevo/specflow-contracts/documents';
@@ -28,14 +30,25 @@ import type { ExecutionSnapshot } from './store';
  * - Each event's recorded state follows from its parents: `resolve` → `done`, `reject` →
  *   `rejected`, `reopen` → `open`, `retarget` → the new target, the status unchanged. A note with no
  *   event is `open` about its own `target` (notes stored before the lifecycle read unchanged).
+ *   `plan` → `open`, to be closed by its Tasks; `postpone` → `open` (later) or `outside`; both
+ *   replace the outcome, target and earlier plan, and every later change but a Task's own part
+ *   (below) ends them. A `resolve` by an agent of one planned Task, while another has not handled
+ *   its part, only marks that part handled.
  * - A fork (two heads, from changes made in two checkouts and merged) is never decided by time. The
  *   heads agree only when their status, resolution and its Task are all equal: then that outcome
  *   holds (one of the agreeing events decides it, so a derived reopen still works); otherwise the
  *   note is `open` with no deciding event. The same holds when a change joins the heads, so a
- *   retarget never restores `done`/`rejected` from a conflict. The target is the heads' common one,
+ *   retarget never restores `done`/`rejected` from a conflict. Heads under the same `plan` event
+ *   agree: each Task handled its part, and the parts add up. The target is the heads' common one,
  *   else the whole Specification; `diverged` names the heads while they are not joined.
- * - Effective status: a `done` note resolved `task-created`/`task-updated` reads `open` again while
- *   that Task is not registered or is cancelled (`reopened`), derived at read and never written.
+ * - Effective status: a note resolved `task-created`/`task-updated` is `done` once that Task
+ *   completed. While the Task still works it is `open` and planned (`plan`), about that Task; when
+ *   the Task is not registered, is cancelled or ended without completing it is `open` again
+ *   (`reopened`). Derived at read and never written.
+ * - `plan` (derived): the live Tasks that will close an open note: of a Task resolution, of a `plan`
+ *   event, or the Task it is about. One planned Task that will not handle its part ends the plan:
+ *   the whole note falls back, naming that Task.
+ * - `postponed.due` (derived): every Task of the Specification ended, and there is one.
  * - Effective target: an effectively open note (a derived reopen included) whose target Task is not
  *   registered, is cancelled or whose run ended is about the whole Specification (`fallback`, the
  *   recorded target kept there), derived at read and never written, so it reaches Specification
@@ -53,6 +66,10 @@ export type AgentNoteTasks = ReadonlyMap<
     readonly title: string;
     /** The Task's run ended (`terminal`): it takes no more work. */
     readonly finished: boolean;
+    /** Its run ended without completing. */
+    readonly abandoned?: true;
+    /** Its run started. */
+    readonly started?: true;
     /** The agent attempt that escalated, while the Task is on hold by it ({@link escalatedByOf}). */
     readonly escalatedBy?: EscalatingAttempt;
   }
@@ -81,6 +98,14 @@ function escalatedByOf(
     : undefined;
 }
 
+/** The owner's `plan` in force: its Tasks, and which of them handled their part. */
+interface RecordedPlan {
+  readonly eventId: string;
+  readonly taskIds: readonly string[];
+  readonly titles: readonly string[];
+  readonly handled: readonly { readonly taskId: string; readonly eventId: string }[];
+}
+
 interface RecordedState {
   readonly status: AgentNoteStatus;
   readonly target: { readonly taskId?: string };
@@ -98,6 +123,30 @@ interface RecordedState {
   readonly outcome: string;
   /** The decisions the heads of a fork held when they disagreed (the conflict an owner settles). */
   readonly conflict?: readonly string[];
+  /** The heads of a fork disagreed on the outcome, and no change settled it yet. */
+  readonly disputed?: true;
+  readonly plan?: RecordedPlan;
+  readonly postponed?: Pick<
+    NonNullable<AgentNoteState['postponed']>,
+    'until' | 'eventId' | 'reason'
+  >;
+}
+
+const planOutcome = (plan: RecordedPlan): string =>
+  `open|plan:${plan.taskIds.join(',')}|handled:${plan.handled.map((part) => part.taskId).join(',')}`;
+
+/** The state with more parts of its plan handled; `undefined` once every Task's part is. */
+function withHandled(
+  prior: RecordedState & { readonly plan: RecordedPlan },
+  parts: RecordedPlan['handled'],
+): RecordedState | undefined {
+  const all = [...prior.plan.handled, ...parts];
+  const handled = prior.plan.taskIds.flatMap((id) => all.find((part) => part.taskId === id) ?? []);
+  const plan = { ...prior.plan, handled };
+
+  return handled.length === plan.taskIds.length
+    ? undefined
+    : { ...prior, plan, outcome: planOutcome(plan) };
 }
 
 /** The outcome with the decision in force: an ordinary note's outcome is unchanged. */
@@ -147,6 +196,21 @@ function combined(states: readonly RecordedState[], base: RecordedState): Record
     return base;
   }
 
+  const plan = first.plan;
+  if (plan !== undefined && rest.every((state) => state.plan?.eventId === plan.eventId)) {
+    // Tasks of one plan handled their parts in two checkouts: the parts add up.
+    const parts = states.flatMap((state) => state.plan?.handled ?? []);
+
+    return (
+      withHandled({ ...first, plan }, parts) ?? {
+        status: 'done',
+        outcome: `done:${plan.eventId}`,
+        target: first.target,
+        statusEventId: parts.map((part) => part.eventId).sort()[0]!,
+      }
+    );
+  }
+
   const agree = rest.every((state) => state.outcome === first.outcome);
   const sameTarget = rest.every((state) => state.target.taskId === first.target.taskId);
   const target = sameTarget ? first.target : {};
@@ -157,7 +221,12 @@ function combined(states: readonly RecordedState[], base: RecordedState): Record
       ...new Set(states.flatMap((state) => (state.decision !== undefined ? [state.decision] : []))),
     ].sort();
 
-    return { ...OPEN, target, ...(decisions.length > 1 ? { conflict: decisions } : {}) };
+    return {
+      ...OPEN,
+      target,
+      disputed: true,
+      ...(decisions.length > 1 ? { conflict: decisions } : {}),
+    };
   }
 
   // Agreeing states decide alike; the lowest event id stands for them, whatever their order.
@@ -171,15 +240,35 @@ function combined(states: readonly RecordedState[], base: RecordedState): Record
     target,
     ...(statusEventId !== undefined ? { statusEventId } : {}),
     ...(first.decision !== undefined ? { decision: first.decision } : {}),
+    ...(first.plan !== undefined ? { plan: first.plan } : {}),
+    ...(first.postponed !== undefined ? { postponed: first.postponed } : {}),
   };
 }
 
+/** The Task of the agent attempt that made a change, if one did. */
+const authorTaskId = (event: AgentNoteEvent): string | undefined =>
+  event.author.kind === 'attempt' ? event.author.taskId : undefined;
+
 function applied(event: AgentNoteEvent, prior: RecordedState): RecordedState {
   const change = event.change;
-  const { conflict: _settled, ...base } = prior;
+  const { conflict: _settled, disputed: _joined, plan, postponed, ...rest } = prior;
+  // Every change but a Task's own part ends a plan and a postponement, the event that set it too.
+  const base: RecordedState =
+    plan === undefined && postponed === undefined
+      ? rest
+      : { ...OPEN, outcome: withDecision(OPEN.outcome, prior.decision), target: prior.target };
   const decision = prior.decision !== undefined ? { decision: prior.decision } : {};
   switch (change.kind) {
-    case 'resolve':
+    case 'resolve': {
+      const part = authorTaskId(event);
+      const pending =
+        plan !== undefined && part !== undefined
+          ? withHandled({ ...prior, plan }, [{ taskId: part, eventId: event.id }])
+          : undefined;
+      if (pending !== undefined && plan?.taskIds.includes(part!)) {
+        return pending;
+      }
+
       return {
         status: 'done',
         outcome: withDecision(`done:${change.resolution}:${change.taskId ?? ''}`, prior.decision),
@@ -187,6 +276,8 @@ function applied(event: AgentNoteEvent, prior: RecordedState): RecordedState {
         statusEventId: event.id,
         ...decision,
       };
+    }
+
     case 'reject':
       // The owner declined: no decision stays in force.
       return {
@@ -222,6 +313,35 @@ function applied(event: AgentNoteEvent, prior: RecordedState): RecordedState {
         target: {},
         outcome: withDecision('open', event.id),
         decision: event.id,
+      };
+    case 'plan': {
+      const planned = {
+        eventId: event.id,
+        taskIds: change.taskIds,
+        titles: change.taskTitles,
+        handled: [],
+      };
+
+      return {
+        status: 'open',
+        outcome: planOutcome(planned),
+        target: {},
+        statusEventId: event.id,
+        plan: planned,
+      };
+    }
+
+    case 'postpone':
+      return {
+        status: change.until === 'outside' ? 'outside' : 'open',
+        outcome: change.until === 'outside' ? 'outside' : 'open|postponed',
+        target: {},
+        statusEventId: event.id,
+        postponed: {
+          until: change.until,
+          eventId: event.id,
+          ...(change.reason !== undefined ? { reason: change.reason } : {}),
+        },
       };
   }
 }
@@ -297,13 +417,13 @@ export function isDecisionRequest(events: readonly AgentNoteEvent[]): boolean {
 /**
  * The decision-request part of a note's state: the latest `escalate`, the decision in force, a
  * conflict of decisions, the escalation recorded with the note (`raisedWith`) and the Task on hold by
- * the attempt that raised it (`heldTasks`); `phase` from the effective status.
+ * the attempt that raised it (`heldTasks`); `phase` while it `waits` (open, and no Task carries it out).
  */
 function decisionStateOf(
   note: AgentNote,
   own: readonly AgentNoteEvent[],
   recorded: RecordedState,
-  status: AgentNoteStatus,
+  waits: boolean,
   tasks: AgentNoteTasks | undefined,
 ): AgentNoteDecisionState {
   const noteId = note.id;
@@ -331,9 +451,7 @@ function decisionStateOf(
       : undefined;
 
   return {
-    ...(status === 'open'
-      ? { phase: current !== undefined ? 'awaiting-execution' : 'awaiting-owner' }
-      : {}),
+    ...(waits ? { phase: current !== undefined ? 'awaiting-execution' : 'awaiting-owner' } : {}),
     ...(escalation?.change.kind === 'escalate'
       ? {
           escalation: {
@@ -393,8 +511,8 @@ function heldTasksOf(
 
 /**
  * Whether a note's effective state depends on its Specification's Tasks: it has a resolution naming
- * a Task (derived reopen), it is, or was, about a Task (effective target fallback), or it is a
- * decision request a Task's attempt raised (`heldTasks`).
+ * a Task (derived plan or reopen), it is, or was, about a Task (effective target fallback), it was
+ * planned or postponed, or it is a decision request a Task's attempt raised (`heldTasks`).
  */
 export function needsTaskStatuses(note: AgentNote, events: readonly AgentNoteEvent[]): boolean {
   return (
@@ -402,6 +520,7 @@ export function needsTaskStatuses(note: AgentNote, events: readonly AgentNoteEve
     (isDecisionRequest(events) && sourceTaskId(note) !== undefined) ||
     events.some(
       (event) =>
+        isPlanningEventChange(event.change) ||
         (event.change.kind === 'resolve' &&
           AGENT_NOTE_TASK_RESOLUTIONS.includes(event.change.resolution)) ||
         (event.change.kind === 'retarget' && event.change.targetTaskId !== null),
@@ -420,15 +539,31 @@ export const FALLBACK_WORDS = {
  * Why a Task will not handle a note about it: not registered, cancelled, or its run finished
  * (`undefined`: it still will). A note is never added or moved to such a Task (#374).
  */
-export function notHandledBy(
-  task: (AgentNoteTasks extends ReadonlyMap<string, infer T> ? T : never) | undefined,
-): string | undefined {
+export function notHandledBy(task: NoteTask | undefined): string | undefined {
   if (task === undefined) {
     return 'is not a Task of the Specification';
   }
 
   return task.status === 'cancelled' ? 'was cancelled' : task.finished ? 'has finished' : undefined;
 }
+
+type NoteTask = AgentNoteTasks extends ReadonlyMap<string, infer T> ? T : never;
+
+/** How far a Task that will close a note is. */
+function progressOf(task: NoteTask): AgentNotePlanTaskProgress {
+  return task.finished
+    ? 'finished'
+    : task.status === 'draft' || task.status === 'on-hold'
+      ? task.status
+      : task.started
+        ? 'in-progress'
+        : 'waiting';
+}
+
+/** Whether nothing is left to work on: the Specification has Tasks, and every one of them ended. */
+export const everyTaskEnded = (tasks: AgentNoteTasks): boolean =>
+  tasks.size > 0 &&
+  [...tasks.values()].every((task) => task.finished || task.status === 'cancelled');
 
 /** Why an open note about `taskId` is effectively about the whole Specification, if it is. */
 function fallbackOf(taskId: string, tasks: AgentNoteTasks): AgentNoteState['fallback'] {
@@ -471,6 +606,7 @@ export function foldAgentNote(
   const last = own.at(-1);
   let status = recorded.status;
   let reopened: AgentNoteState['reopened'];
+  let plan: AgentNoteState['plan'];
   const decided =
     recorded.statusEventId !== undefined ? byId.get(recorded.statusEventId) : undefined;
   const change = decided?.change;
@@ -481,12 +617,23 @@ export function foldAgentNote(
     change.taskId !== undefined
   ) {
     const task = tasks.get(change.taskId);
-    if (task === undefined || task.status === 'cancelled') {
+    if (task !== undefined && task.status !== 'cancelled' && !task.finished) {
+      status = 'open';
+      plan = {
+        by: 'resolution',
+        tasks: [{ taskId: change.taskId, taskTitle: task.title, progress: progressOf(task) }],
+      };
+    } else if (task === undefined || task.status === 'cancelled' || task.abandoned) {
       // The current title while the Task is registered, else the one the resolution stored.
       const taskTitle = task?.title ?? change.taskTitle;
       status = 'open';
       reopened = {
-        reason: task === undefined ? 'task-removed' : 'task-cancelled',
+        reason:
+          task === undefined
+            ? 'task-removed'
+            : task.status === 'cancelled'
+              ? 'task-cancelled'
+              : 'task-finished',
         taskId: change.taskId,
         ...(taskTitle !== undefined ? { taskTitle } : {}),
       };
@@ -496,17 +643,60 @@ export function foldAgentNote(
   // A decision request is always about the whole Specification (#328 S2): it never falls back.
   const decisionRequest = isDecisionRequest(own);
   // Only open work falls back: a handled note keeps the target it was handled about.
-  const fallback =
-    !decisionRequest &&
-    status === 'open' &&
-    tasks !== undefined &&
-    recorded.target.taskId !== undefined
-      ? fallbackOf(recorded.target.taskId, tasks)
-      : undefined;
+  const openWork = !decisionRequest && status === 'open' && plan === undefined;
+  let fallback: AgentNoteState['fallback'];
+  if (openWork && tasks !== undefined && recorded.plan !== undefined) {
+    const { taskIds, titles, handled } = recorded.plan;
+    const parts = taskIds.map((taskId, index) => ({
+      taskId,
+      title: titles[index] ?? taskId,
+      handled: handled.some((part) => part.taskId === taskId),
+    }));
+    const lost = parts.find((part) => !part.handled && fallbackOf(part.taskId, tasks));
+    if (lost !== undefined) {
+      fallback = { taskTitle: lost.title, ...fallbackOf(lost.taskId, tasks)! };
+    } else {
+      plan = {
+        by: 'plan',
+        tasks: parts.map((part) => {
+          const task = tasks.get(part.taskId);
+
+          return {
+            taskId: part.taskId,
+            taskTitle: task?.title ?? part.title,
+            progress: task === undefined ? 'finished' : progressOf(task),
+            ...(part.handled ? { handled: true as const } : {}),
+          };
+        }),
+      };
+    }
+  } else if (openWork && tasks !== undefined && recorded.target.taskId !== undefined) {
+    const { taskId } = recorded.target;
+    fallback = fallbackOf(taskId, tasks);
+    const task = tasks.get(taskId);
+    if (
+      task !== undefined &&
+      fallback === undefined &&
+      reopened === undefined &&
+      !recorded.disputed
+    ) {
+      plan = {
+        by: 'target',
+        tasks: [{ taskId, taskTitle: task.title, progress: progressOf(task) }],
+      };
+    }
+  }
+
+  const closing = plan?.tasks.find((task) => !task.handled)?.taskId;
   const state: AgentNoteState = {
     status,
     storedStatus: recorded.status,
-    target: fallback !== undefined || decisionRequest ? {} : recorded.target,
+    target:
+      closing !== undefined
+        ? { taskId: closing }
+        : fallback !== undefined || decisionRequest
+          ? {}
+          : recorded.target,
     revision: heads.at(-1)?.id ?? note.id,
     changedAt: last?.at ?? note.createdAt,
     ...(recorded.statusEventId !== undefined ? { statusEventId: recorded.statusEventId } : {}),
@@ -523,10 +713,46 @@ export function foldAgentNote(
           },
         }
       : {}),
-    ...(decisionRequest ? { decision: decisionStateOf(note, own, recorded, status, tasks) } : {}),
+    ...(decisionRequest
+      ? {
+          decision: decisionStateOf(
+            note,
+            own,
+            recorded,
+            status === 'open' && plan === undefined,
+            tasks,
+          ),
+        }
+      : {}),
+    ...(plan !== undefined ? { plan } : {}),
+    ...(recorded.postponed !== undefined && !decisionRequest
+      ? {
+          postponed: {
+            ...recorded.postponed,
+            ...(recorded.postponed.until === 'later' && tasks !== undefined && everyTaskEnded(tasks)
+              ? { due: true as const }
+              : {}),
+          },
+        }
+      : {}),
   };
 
   return { note, state, events: own };
+}
+
+/** How far a Task's run is, from its position (none: it never started). */
+function progressFacts(
+  position: ReturnType<typeof taskPosition> | undefined,
+): Pick<NoteTask, 'finished' | 'abandoned' | 'started'> {
+  const finished = position?.state === 'terminal';
+
+  return {
+    finished,
+    ...(finished && position.outcome !== 'completed' ? { abandoned: true as const } : {}),
+    ...(position !== undefined && position.state !== 'not-started'
+      ? { started: true as const }
+      : {}),
+  };
 }
 
 /**
@@ -554,7 +780,7 @@ export function noteTasksOf(
               {
                 status: manifest.status,
                 title: manifest.title,
-                finished: run?.position.state === 'terminal',
+                ...progressFacts(run?.position),
                 ...(escalatedBy ? { escalatedBy } : {}),
               },
             ] as const,
@@ -566,7 +792,7 @@ export function noteTasksOf(
     tasks.set(task.taskId, {
       status: task.status,
       title: task.title,
-      finished: taskPosition(task).state === 'terminal',
+      ...progressFacts(taskPosition(task)),
       ...(escalatedBy ? { escalatedBy } : {}),
     });
   }

@@ -4,6 +4,7 @@ import type { AgentNoteCounts, AgentNoteEntry } from '@nevo/specflow-contracts/d
 import { WorkflowError } from '../errors';
 import type { WorkflowDependencies } from '../operations/loaded-execution';
 import type { ExecutionSnapshot, WorkflowStore } from '../state/store';
+import { attentionContextOf, withAttention } from './attention';
 import { eventsByNote, foldAgentNote, needsTaskStatuses, noteTasksOf } from '../state/note-fold';
 
 /**
@@ -21,6 +22,8 @@ export interface AgentNoteFilter {
    * `awaiting-execution`), or every decision request in any status (`any`).
    */
   readonly decision?: 'awaiting-owner' | 'awaiting-execution' | 'any';
+  /** Open notes that need the owner's attention (`noteAttention`), or the open ones that do not. */
+  readonly view?: 'attention' | 'planned';
 }
 
 /** A list read: the matching notes, oldest first, and the counts of the whole Specification. */
@@ -49,6 +52,45 @@ export async function readAgentNoteEntries(
   return notes.map((note) => foldAgentNote(note, grouped.get(note.id) ?? [], tasks));
 }
 
+/** What the note reads need of the workflow. */
+type AgentNoteReader = Pick<WorkflowDependencies, 'store' | 'serialize' | 'catalogue'>;
+
+/**
+ * {@link readAgentNoteEntries} with each open note's attention, from one snapshot. A workflow state
+ * that does not read back never fails the notes that do not depend on it (#333): their attention is
+ * then judged without it.
+ */
+async function entriesWithAttention(
+  dependencies: AgentNoteReader,
+  specId: string,
+): Promise<readonly AgentNoteEntry[]> {
+  const { store, catalogue } = dependencies;
+  const files = await store.readNotes(specId);
+  const grouped = eventsByNote(files.events);
+  const eventsOf = (id: string) => grouped.get(id) ?? [];
+  const needsTasks = files.notes.some((note) => needsTaskStatuses(note, eventsOf(note.id)));
+  const snapshot =
+    files.notes.length === 0
+      ? undefined
+      : await store.read(specId).catch((error: unknown) => {
+          if (
+            needsTasks ||
+            !(error instanceof WorkflowError) ||
+            error.code !== 'WORKFLOW_STATE_CORRUPT'
+          ) {
+            throw error;
+          }
+
+          return undefined;
+        });
+  const tasks = needsTasks && snapshot !== undefined ? noteTasksOf(snapshot) : undefined;
+  const context = attentionContextOf(catalogue, snapshot);
+
+  return files.notes.map((note) =>
+    withAttention(foldAgentNote(note, eventsOf(note.id), tasks), context),
+  );
+}
+
 function invalidFilter(): never {
   throw new WorkflowError(
     'WORKFLOW_INPUT_INVALID',
@@ -56,13 +98,16 @@ function invalidFilter(): never {
   );
 }
 
-/** Whether an entry matches a filter (effective status, target and decision phase). */
+/** Whether an entry matches a filter (effective status, view, target and decision phase). */
 export function matchesAgentNoteFilter(entry: AgentNoteEntry, filter: AgentNoteFilter): boolean {
   const status = filter.status ?? 'all';
   const decision = entry.state.decision;
 
   return (
     (status === 'all' || entry.state.status === status) &&
+    (filter.view === undefined ||
+      (entry.state.status === 'open' &&
+        (entry.state.attention !== undefined) === (filter.view === 'attention'))) &&
     (filter.decision === undefined ||
       (decision !== undefined &&
         (filter.decision === 'any' || decision.phase === filter.decision))) &&
@@ -74,10 +119,11 @@ export function matchesAgentNoteFilter(entry: AgentNoteEntry, filter: AgentNoteF
 /**
  * A Specification's agent notes (ADR 0031, lifecycle ADR 0032), oldest first, all of them (merged
  * checkouts may hold more than an add admits), filtered by effective status and target, with the
- * counts of every note by effective status.
+ * counts of every note by effective status. Each entry says whether it needs the owner's attention
+ * (`noteAttention`).
  */
 export function listAgentNotes(
-  dependencies: Pick<WorkflowDependencies, 'store' | 'serialize'>,
+  dependencies: AgentNoteReader,
   specId: string,
   filter: AgentNoteFilter = {},
 ): Promise<AgentNoteList> {
@@ -86,11 +132,15 @@ export function listAgentNotes(
   }
 
   return dependencies.serialize(async () => {
-    const entries = await readAgentNoteEntries(dependencies.store, specId);
-    const counts = { open: 0, done: 0, rejected: 0 };
+    const entries = await entriesWithAttention(dependencies, specId);
+    const counts = { open: 0, done: 0, rejected: 0, outside: 0, attention: 0, planned: 0 };
     const decisions = { awaitingOwner: 0, awaitingExecution: 0 };
     for (const entry of entries) {
       counts[entry.state.status] += 1;
+      if (entry.state.status === 'open') {
+        counts[entry.state.attention !== undefined ? 'attention' : 'planned'] += 1;
+      }
+
       const phase = entry.state.decision?.phase;
       if (phase === 'awaiting-owner') {
         decisions.awaitingOwner += 1;
@@ -111,7 +161,7 @@ export function listAgentNotes(
  * has none of that id.
  */
 export async function readAgentNote(
-  dependencies: Pick<WorkflowDependencies, 'store' | 'serialize'>,
+  dependencies: AgentNoteReader,
   specId: string,
   noteId: string,
 ): Promise<AgentNoteEntry> {

@@ -300,6 +300,12 @@
                     "enum": [
                       "rejected"
                     ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "outside"
+                    ]
                   }
                 ]
               },
@@ -321,6 +327,12 @@
                     "type": "string",
                     "enum": [
                       "rejected"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "outside"
                     ]
                   }
                 ]
@@ -366,6 +378,12 @@
                         "type": "string",
                         "enum": [
                           "task-cancelled"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "task-finished"
                         ]
                       }
                     ]
@@ -460,6 +478,12 @@
                               "type": "string",
                               "enum": [
                                 "rejected"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "outside"
                               ]
                             }
                           ]
@@ -662,6 +686,247 @@
                   }
                 },
                 "additionalProperties": false
+              },
+              "plan": {
+                "type": "object",
+                "required": [
+                  "by",
+                  "tasks"
+                ],
+                "properties": {
+                  "by": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "resolution"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "target"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "plan"
+                        ]
+                      }
+                    ]
+                  },
+                  "tasks": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "taskId",
+                        "taskTitle",
+                        "progress"
+                      ],
+                      "properties": {
+                        "taskId": {
+                          "$ref": "#/components/schemas/TaskId"
+                        },
+                        "taskTitle": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "progress": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "draft"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "waiting"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "in-progress"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "on-hold"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "finished"
+                              ]
+                            }
+                          ]
+                        },
+                        "handled": {
+                          "type": "boolean",
+                          "enum": [
+                            true
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "minItems": 1
+                  }
+                },
+                "additionalProperties": false
+              },
+              "postponed": {
+                "type": "object",
+                "required": [
+                  "until",
+                  "eventId"
+                ],
+                "properties": {
+                  "until": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "later"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "outside"
+                        ]
+                      }
+                    ]
+                  },
+                  "eventId": {
+                    "type": "string",
+                    "title": "AgentNoteEventId",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4000
+                  },
+                  "due": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              },
+              "attention": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "kind",
+                      "reason"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "decide"
+                        ]
+                      },
+                      "reason": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "decision-requested"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "decisions-conflict"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "decision-not-carried-out"
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "kind",
+                      "reason"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "review"
+                        ]
+                      },
+                      "reason": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "new"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "task-cancelled"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "task-removed"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "task-finished"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "conflict"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "reopened"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "postponed-due"
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                ]
               }
             },
             "additionalProperties": false
@@ -26646,6 +26911,12 @@
               {
                 "type": "string",
                 "enum": [
+                  "WORKFLOW_NOTE_CHANGED"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
                   "WORKFLOW_NOTE_OUT_OF_SCOPE"
                 ]
               },
@@ -27005,6 +27276,12 @@
                 "type": "string",
                 "enum": [
                   "WORKFLOW_NOTE_STATE_INVALID"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "WORKFLOW_NOTE_CHANGED"
                 ]
               },
               {
@@ -66348,7 +66625,7 @@
         "tags": [
           "Workflow"
         ],
-        "description": "The non-blocking observations agents recorded (ADR 0031), each with its state and history (ADR 0032), oldest first. The list holds every matching note and is never cut. status filters by the effective status (default all; a note whose Task resolution lost its Task reads open); targetTaskId keeps the notes about that Task, scope=specification those about the whole Specification (not both: 422 WORKFLOW_INPUT_INVALID); decision keeps the decision requests (#328 S2): open ones awaiting-owner or awaiting-execution, or any. counts cover every note of the Specification by effective status, and the open decision requests by phase (counts.decisions), whatever the filters. Requires spec.view at trusted Specification scope. Cache-Control: no-store.",
+        "description": "The non-blocking observations agents recorded (ADR 0031), each with its state and history (ADR 0032), oldest first. The list holds every matching note and is never cut. status filters by the effective status (default all; a note resolved by creating or updating a Task reads open until that Task completes, planned in it, and open again when the Task is gone); view keeps the open notes that need the owner (attention: state.attention says why) or the other open ones (planned: Tasks will close them, a step carries out their decision, or they are postponed); targetTaskId keeps the notes about that Task, scope=specification those about the whole Specification (not both: 422 WORKFLOW_INPUT_INVALID); decision keeps the decision requests (#328 S2): open ones awaiting-owner or awaiting-execution, or any. counts cover every note of the Specification by effective status (attention and planned split the open ones), and the open decision requests by phase (counts.decisions), whatever the filters. Requires spec.view at trusted Specification scope. Cache-Control: no-store.",
         "parameters": [
           {
             "schema": {
@@ -66374,6 +66651,12 @@
                 {
                   "type": "string",
                   "enum": [
+                    "outside"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
                     "all"
                   ]
                 }
@@ -66381,6 +66664,27 @@
             },
             "in": "query",
             "name": "status",
+            "required": false
+          },
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "attention"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "planned"
+                  ]
+                }
+              ]
+            },
+            "in": "query",
+            "name": "view",
             "required": false
           },
           {
@@ -66724,6 +67028,12 @@
                                     "enum": [
                                       "rejected"
                                     ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "outside"
+                                    ]
                                   }
                                 ]
                               },
@@ -66745,6 +67055,12 @@
                                     "type": "string",
                                     "enum": [
                                       "rejected"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "outside"
                                     ]
                                   }
                                 ]
@@ -66790,6 +67106,12 @@
                                         "type": "string",
                                         "enum": [
                                           "task-cancelled"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "task-finished"
                                         ]
                                       }
                                     ]
@@ -66884,6 +67206,12 @@
                                               "type": "string",
                                               "enum": [
                                                 "rejected"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "outside"
                                               ]
                                             }
                                           ]
@@ -67086,6 +67414,247 @@
                                   }
                                 },
                                 "additionalProperties": false
+                              },
+                              "plan": {
+                                "type": "object",
+                                "required": [
+                                  "by",
+                                  "tasks"
+                                ],
+                                "properties": {
+                                  "by": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "resolution"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "target"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "plan"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "tasks": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "required": [
+                                        "taskId",
+                                        "taskTitle",
+                                        "progress"
+                                      ],
+                                      "properties": {
+                                        "taskId": {
+                                          "$ref": "#/components/schemas/TaskId"
+                                        },
+                                        "taskTitle": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 200
+                                        },
+                                        "progress": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "draft"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "waiting"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "in-progress"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "on-hold"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "finished"
+                                              ]
+                                            }
+                                          ]
+                                        },
+                                        "handled": {
+                                          "type": "boolean",
+                                          "enum": [
+                                            true
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    "minItems": 1
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "postponed": {
+                                "type": "object",
+                                "required": [
+                                  "until",
+                                  "eventId"
+                                ],
+                                "properties": {
+                                  "until": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "later"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "outside"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "eventId": {
+                                    "type": "string",
+                                    "title": "AgentNoteEventId",
+                                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                  },
+                                  "reason": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 4000
+                                  },
+                                  "due": {
+                                    "type": "boolean",
+                                    "enum": [
+                                      true
+                                    ]
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "attention": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "required": [
+                                      "kind",
+                                      "reason"
+                                    ],
+                                    "properties": {
+                                      "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "decide"
+                                        ]
+                                      },
+                                      "reason": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "decision-requested"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "decisions-conflict"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "decision-not-carried-out"
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "required": [
+                                      "kind",
+                                      "reason"
+                                    ],
+                                    "properties": {
+                                      "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "review"
+                                        ]
+                                      },
+                                      "reason": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "new"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "task-cancelled"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "task-removed"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "task-finished"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "conflict"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "reopened"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "postponed-due"
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  }
+                                ]
                               }
                             },
                             "additionalProperties": false
@@ -67116,6 +67685,12 @@
                                       "type": "number",
                                       "enum": [
                                         2
+                                      ]
+                                    },
+                                    {
+                                      "type": "number",
+                                      "enum": [
+                                        3
                                       ]
                                     }
                                   ]
@@ -67576,6 +68151,84 @@
                                         }
                                       },
                                       "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "kind",
+                                        "taskIds",
+                                        "taskTitles"
+                                      ],
+                                      "properties": {
+                                        "kind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "plan"
+                                          ]
+                                        },
+                                        "taskIds": {
+                                          "type": "array",
+                                          "items": {
+                                            "$ref": "#/components/schemas/TaskId"
+                                          },
+                                          "minItems": 1,
+                                          "maxItems": 10,
+                                          "uniqueItems": true
+                                        },
+                                        "reason": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 4000
+                                        },
+                                        "taskTitles": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 200
+                                          },
+                                          "minItems": 1,
+                                          "maxItems": 10
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "kind",
+                                        "until"
+                                      ],
+                                      "properties": {
+                                        "kind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "postpone"
+                                          ]
+                                        },
+                                        "until": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "later"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "outside"
+                                              ]
+                                            }
+                                          ]
+                                        },
+                                        "reason": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 4000
+                                        }
+                                      },
+                                      "additionalProperties": false
                                     }
                                   ]
                                 }
@@ -67592,7 +68245,10 @@
                       "required": [
                         "open",
                         "done",
-                        "rejected"
+                        "rejected",
+                        "outside",
+                        "attention",
+                        "planned"
                       ],
                       "properties": {
                         "open": {
@@ -67604,6 +68260,18 @@
                           "minimum": 0
                         },
                         "rejected": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "outside": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "attention": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "planned": {
                           "type": "integer",
                           "minimum": 0
                         },
@@ -68148,6 +68816,12 @@
                                   "enum": [
                                     "rejected"
                                   ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "outside"
+                                  ]
                                 }
                               ]
                             },
@@ -68169,6 +68843,12 @@
                                   "type": "string",
                                   "enum": [
                                     "rejected"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "outside"
                                   ]
                                 }
                               ]
@@ -68214,6 +68894,12 @@
                                       "type": "string",
                                       "enum": [
                                         "task-cancelled"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "task-finished"
                                       ]
                                     }
                                   ]
@@ -68308,6 +68994,12 @@
                                             "type": "string",
                                             "enum": [
                                               "rejected"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "outside"
                                             ]
                                           }
                                         ]
@@ -68510,6 +69202,247 @@
                                 }
                               },
                               "additionalProperties": false
+                            },
+                            "plan": {
+                              "type": "object",
+                              "required": [
+                                "by",
+                                "tasks"
+                              ],
+                              "properties": {
+                                "by": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "resolution"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "target"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "plan"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "tasks": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "taskId",
+                                      "taskTitle",
+                                      "progress"
+                                    ],
+                                    "properties": {
+                                      "taskId": {
+                                        "$ref": "#/components/schemas/TaskId"
+                                      },
+                                      "taskTitle": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 200
+                                      },
+                                      "progress": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "draft"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "waiting"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "in-progress"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "on-hold"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "finished"
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      "handled": {
+                                        "type": "boolean",
+                                        "enum": [
+                                          true
+                                        ]
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  "minItems": 1
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "postponed": {
+                              "type": "object",
+                              "required": [
+                                "until",
+                                "eventId"
+                              ],
+                              "properties": {
+                                "until": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "later"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "outside"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "eventId": {
+                                  "type": "string",
+                                  "title": "AgentNoteEventId",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "reason": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 4000
+                                },
+                                "due": {
+                                  "type": "boolean",
+                                  "enum": [
+                                    true
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "attention": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "kind",
+                                    "reason"
+                                  ],
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "decide"
+                                      ]
+                                    },
+                                    "reason": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "decision-requested"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "decisions-conflict"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "decision-not-carried-out"
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "kind",
+                                    "reason"
+                                  ],
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "review"
+                                      ]
+                                    },
+                                    "reason": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "new"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "task-cancelled"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "task-removed"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "task-finished"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "conflict"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "reopened"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "postponed-due"
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                }
+                              ]
                             }
                           },
                           "additionalProperties": false
@@ -68540,6 +69473,12 @@
                                     "type": "number",
                                     "enum": [
                                       2
+                                    ]
+                                  },
+                                  {
+                                    "type": "number",
+                                    "enum": [
+                                      3
                                     ]
                                   }
                                 ]
@@ -69000,6 +69939,84 @@
                                       }
                                     },
                                     "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "required": [
+                                      "kind",
+                                      "taskIds",
+                                      "taskTitles"
+                                    ],
+                                    "properties": {
+                                      "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "plan"
+                                        ]
+                                      },
+                                      "taskIds": {
+                                        "type": "array",
+                                        "items": {
+                                          "$ref": "#/components/schemas/TaskId"
+                                        },
+                                        "minItems": 1,
+                                        "maxItems": 10,
+                                        "uniqueItems": true
+                                      },
+                                      "reason": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 4000
+                                      },
+                                      "taskTitles": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 200
+                                        },
+                                        "minItems": 1,
+                                        "maxItems": 10
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "required": [
+                                      "kind",
+                                      "until"
+                                    ],
+                                    "properties": {
+                                      "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "postpone"
+                                        ]
+                                      },
+                                      "until": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "later"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "outside"
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      "reason": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 4000
+                                      }
+                                    },
+                                    "additionalProperties": false
                                   }
                                 ]
                               }
@@ -69009,6 +70026,1405 @@
                         }
                       },
                       "additionalProperties": false
+                    },
+                    "commit": {
+                      "type": "object",
+                      "required": [
+                        "state"
+                      ],
+                      "properties": {
+                        "state": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "pending"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "committed"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "failed"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "uncommitted"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "not-applicable"
+                              ]
+                            }
+                          ]
+                        },
+                        "sha": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "queuedAt": {
+                          "type": "string"
+                        },
+                        "settledAt": {
+                          "type": "string"
+                        },
+                        "batchId": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "coalescedWith": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "reason": {
+                          "type": "string",
+                          "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+                        },
+                        "blockedBy": {
+                          "type": "string",
+                          "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+                        },
+                        "attempts": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "nextAttemptAt": {
+                          "type": "string"
+                        },
+                        "overdue": {
+                          "type": "boolean"
+                        },
+                        "recoveryRequired": {
+                          "type": "boolean"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "postActions": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "required": [
+                              "action",
+                              "status"
+                            ],
+                            "properties": {
+                              "action": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "commit-execution-state"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "attempt-commit"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "work-snapshot"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "completed"
+                                ]
+                              },
+                              "commit": {
+                                "type": "object",
+                                "required": [
+                                  "paths"
+                                ],
+                                "properties": {
+                                  "sha": {
+                                    "type": "string"
+                                  },
+                                  "paths": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  }
+                                }
+                              },
+                              "held": {
+                                "type": "object",
+                                "required": [
+                                  "edited",
+                                  "paths"
+                                ],
+                                "properties": {
+                                  "edited": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "paths": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "shared": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "inseparable": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  }
+                                }
+                              },
+                              "snapshot": {
+                                "type": "object",
+                                "required": [
+                                  "sha",
+                                  "base",
+                                  "files"
+                                ],
+                                "properties": {
+                                  "sha": {
+                                    "type": "string"
+                                  },
+                                  "base": {
+                                    "type": "string"
+                                  },
+                                  "files": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "type": "object",
+                            "required": [
+                              "action",
+                              "status",
+                              "reason"
+                            ],
+                            "properties": {
+                              "action": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "commit-execution-state"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "attempt-commit"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "work-snapshot"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "skipped"
+                                ]
+                              },
+                              "reason": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          {
+                            "type": "object",
+                            "required": [
+                              "action",
+                              "status",
+                              "code",
+                              "message"
+                            ],
+                            "properties": {
+                              "action": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "commit-execution-state"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "attempt-commit"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "work-snapshot"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "failed"
+                                ]
+                              },
+                              "code": {
+                                "type": "string"
+                              },
+                              "message": {
+                                "type": "string"
+                              },
+                              "gitMessage": {
+                                "type": "string"
+                              },
+                              "held": {
+                                "type": "object",
+                                "required": [
+                                  "edited",
+                                  "paths"
+                                ],
+                                "properties": {
+                                  "edited": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "paths": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "shared": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "inseparable": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match the route schema: the request error with `code` `FST_ERR_VALIDATION`, or `FST_ERR_CTP_INVALID_JSON_BODY` or `FST_ERR_CTP_EMPTY_JSON_BODY` for a malformed or empty JSON body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state of the resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is well-formed but cannot be processed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/specs/{specId}/notes/changes": {
+      "post": {
+        "operationId": "postSpecsBySpecIdNotesChanges",
+        "summary": "Change several agent notes at once",
+        "tags": [
+          "Workflow"
+        ],
+        "description": "The owner's one change (plan, postpone, resolve or reject) of 1 to 100 notes, without an agent, by the rules of the single change. Each note names the state.revision the caller saw: one that changed since is refused alone (WORKFLOW_NOTE_CHANGED), as is one its state does not allow, and the others go through; the answer says for each note recorded, replayed or refused with why. One document operation (operationId), so one commit. Refused as a whole, with nothing written: an invalid change or a Task that will not handle the notes (422 WORKFLOW_INPUT_INVALID), WORKFLOW_SPECIFICATION_ENDED, WORKFLOW_SPECIFICATION_BUSY while an agent Turn holds its checkout. requestId makes the request idempotent: once it recorded anything, repeating it writes nothing more. Requires spec.manage at trusted Specification scope; the actor is the authenticated caller. Cache-Control: no-store.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "requestId",
+                  "notes",
+                  "change"
+                ],
+                "properties": {
+                  "requestId": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                  },
+                  "notes": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "noteId",
+                        "revision"
+                      ],
+                      "properties": {
+                        "noteId": {
+                          "type": "string",
+                          "title": "AgentNoteId",
+                          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                        },
+                        "revision": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "minItems": 1,
+                    "maxItems": 100
+                  },
+                  "change": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "required": [
+                          "kind",
+                          "taskIds"
+                        ],
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "plan"
+                            ]
+                          },
+                          "taskIds": {
+                            "type": "array",
+                            "items": {
+                              "$ref": "#/components/schemas/TaskId"
+                            },
+                            "minItems": 1,
+                            "maxItems": 10,
+                            "uniqueItems": true
+                          },
+                          "reason": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 4000
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "kind",
+                          "until"
+                        ],
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "postpone"
+                            ]
+                          },
+                          "until": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "later"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "outside"
+                                ]
+                              }
+                            ]
+                          },
+                          "reason": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 4000
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "kind",
+                          "resolution",
+                          "reason"
+                        ],
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "resolve"
+                            ]
+                          },
+                          "resolution": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "implemented"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "task-created"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "task-updated"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "already-addressed"
+                                ]
+                              }
+                            ]
+                          },
+                          "reason": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 4000
+                          },
+                          "taskId": {
+                            "$ref": "#/components/schemas/TaskId"
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "kind",
+                          "reason"
+                        ],
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "reject"
+                            ]
+                          },
+                          "reason": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 4000
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/SpecId"
+            },
+            "in": "path",
+            "name": "specId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "operationId",
+                    "notes"
+                  ],
+                  "properties": {
+                    "operationId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "notes": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "required": [
+                              "noteId",
+                              "kind",
+                              "eventId",
+                              "state"
+                            ],
+                            "properties": {
+                              "noteId": {
+                                "type": "string",
+                                "title": "AgentNoteId",
+                                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                              },
+                              "kind": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "recorded"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "replayed"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "eventId": {
+                                "type": "string",
+                                "title": "AgentNoteEventId",
+                                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                              },
+                              "state": {
+                                "type": "object",
+                                "required": [
+                                  "status",
+                                  "storedStatus",
+                                  "target",
+                                  "revision",
+                                  "changedAt"
+                                ],
+                                "properties": {
+                                  "status": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "open"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "done"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "rejected"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "outside"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "storedStatus": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "open"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "done"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "rejected"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "outside"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "target": {
+                                    "type": "object",
+                                    "properties": {
+                                      "taskId": {
+                                        "$ref": "#/components/schemas/TaskId"
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  "revision": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "changedAt": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "statusEventId": {
+                                    "type": "string",
+                                    "title": "AgentNoteEventId",
+                                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                  },
+                                  "reopened": {
+                                    "type": "object",
+                                    "required": [
+                                      "reason",
+                                      "taskId"
+                                    ],
+                                    "properties": {
+                                      "reason": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "task-removed"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "task-cancelled"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "task-finished"
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      "taskId": {
+                                        "$ref": "#/components/schemas/TaskId"
+                                      },
+                                      "taskTitle": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 200
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  "fallback": {
+                                    "type": "object",
+                                    "required": [
+                                      "reason",
+                                      "taskId"
+                                    ],
+                                    "properties": {
+                                      "reason": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "task-removed"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "task-cancelled"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "task-finished"
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      "taskId": {
+                                        "$ref": "#/components/schemas/TaskId"
+                                      },
+                                      "taskTitle": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 200
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  "diverged": {
+                                    "type": "object",
+                                    "required": [
+                                      "heads"
+                                    ],
+                                    "properties": {
+                                      "heads": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "required": [
+                                            "eventId",
+                                            "status",
+                                            "target"
+                                          ],
+                                          "properties": {
+                                            "eventId": {
+                                              "type": "string",
+                                              "title": "AgentNoteEventId",
+                                              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                            },
+                                            "status": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "open"
+                                                  ]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "done"
+                                                  ]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "rejected"
+                                                  ]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "outside"
+                                                  ]
+                                                }
+                                              ]
+                                            },
+                                            "target": {
+                                              "type": "object",
+                                              "properties": {
+                                                "taskId": {
+                                                  "$ref": "#/components/schemas/TaskId"
+                                                }
+                                              },
+                                              "additionalProperties": false
+                                            }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        "minItems": 2
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  "decision": {
+                                    "type": "object",
+                                    "properties": {
+                                      "phase": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "awaiting-owner"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "awaiting-execution"
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      "escalation": {
+                                        "type": "object",
+                                        "required": [
+                                          "eventId",
+                                          "at",
+                                          "reason"
+                                        ],
+                                        "properties": {
+                                          "eventId": {
+                                            "type": "string",
+                                            "title": "AgentNoteEventId",
+                                            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                          },
+                                          "at": {
+                                            "type": "string",
+                                            "minLength": 1
+                                          },
+                                          "reason": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 4000
+                                          },
+                                          "recommendedReturn": {
+                                            "type": "object",
+                                            "required": [
+                                              "step"
+                                            ],
+                                            "properties": {
+                                              "step": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "maxLength": 200
+                                              },
+                                              "title": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "maxLength": 200
+                                              }
+                                            },
+                                            "additionalProperties": false
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      "current": {
+                                        "type": "object",
+                                        "required": [
+                                          "eventId",
+                                          "at",
+                                          "instruction",
+                                          "route"
+                                        ],
+                                        "properties": {
+                                          "eventId": {
+                                            "type": "string",
+                                            "title": "AgentNoteEventId",
+                                            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                          },
+                                          "at": {
+                                            "type": "string",
+                                            "minLength": 1
+                                          },
+                                          "instruction": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 4000
+                                          },
+                                          "route": {
+                                            "anyOf": [
+                                              {
+                                                "type": "object",
+                                                "required": [
+                                                  "kind"
+                                                ],
+                                                "properties": {
+                                                  "kind": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "in-place"
+                                                    ]
+                                                  }
+                                                },
+                                                "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "object",
+                                                "required": [
+                                                  "kind",
+                                                  "step"
+                                                ],
+                                                "properties": {
+                                                  "kind": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "return"
+                                                    ]
+                                                  },
+                                                  "step": {
+                                                    "type": "string",
+                                                    "minLength": 1,
+                                                    "maxLength": 200
+                                                  },
+                                                  "title": {
+                                                    "type": "string",
+                                                    "minLength": 1,
+                                                    "maxLength": 200
+                                                  }
+                                                },
+                                                "additionalProperties": false
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      "conflict": {
+                                        "type": "object",
+                                        "required": [
+                                          "decisions"
+                                        ],
+                                        "properties": {
+                                          "decisions": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string",
+                                              "title": "AgentNoteEventId",
+                                              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                            },
+                                            "minItems": 2
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      "raisedWith": {
+                                        "type": "string",
+                                        "title": "AgentNoteEventId",
+                                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                      },
+                                      "heldTasks": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "required": [
+                                            "taskId",
+                                            "taskTitle"
+                                          ],
+                                          "properties": {
+                                            "taskId": {
+                                              "$ref": "#/components/schemas/TaskId"
+                                            },
+                                            "taskTitle": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 200
+                                            }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        "minItems": 1
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  "plan": {
+                                    "type": "object",
+                                    "required": [
+                                      "by",
+                                      "tasks"
+                                    ],
+                                    "properties": {
+                                      "by": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "resolution"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "target"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "plan"
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      "tasks": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "required": [
+                                            "taskId",
+                                            "taskTitle",
+                                            "progress"
+                                          ],
+                                          "properties": {
+                                            "taskId": {
+                                              "$ref": "#/components/schemas/TaskId"
+                                            },
+                                            "taskTitle": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 200
+                                            },
+                                            "progress": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "draft"
+                                                  ]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "waiting"
+                                                  ]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "in-progress"
+                                                  ]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "on-hold"
+                                                  ]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "finished"
+                                                  ]
+                                                }
+                                              ]
+                                            },
+                                            "handled": {
+                                              "type": "boolean",
+                                              "enum": [
+                                                true
+                                              ]
+                                            }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        "minItems": 1
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  "postponed": {
+                                    "type": "object",
+                                    "required": [
+                                      "until",
+                                      "eventId"
+                                    ],
+                                    "properties": {
+                                      "until": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "later"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "outside"
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      "eventId": {
+                                        "type": "string",
+                                        "title": "AgentNoteEventId",
+                                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                      },
+                                      "reason": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 4000
+                                      },
+                                      "due": {
+                                        "type": "boolean",
+                                        "enum": [
+                                          true
+                                        ]
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  "attention": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "kind",
+                                          "reason"
+                                        ],
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                              "decide"
+                                            ]
+                                          },
+                                          "reason": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "decision-requested"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "decisions-conflict"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "decision-not-carried-out"
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "kind",
+                                          "reason"
+                                        ],
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                              "review"
+                                            ]
+                                          },
+                                          "reason": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "new"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "task-cancelled"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "task-removed"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "task-finished"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "conflict"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "reopened"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "postponed-due"
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      }
+                                    ]
+                                  }
+                                },
+                                "additionalProperties": false
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "required": [
+                              "noteId",
+                              "kind",
+                              "code",
+                              "message"
+                            ],
+                            "properties": {
+                              "noteId": {
+                                "type": "string",
+                                "title": "AgentNoteId",
+                                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "refused"
+                                ]
+                              },
+                              "code": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "message": {
+                                "type": "string",
+                                "minLength": 1
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        ]
+                      }
                     },
                     "commit": {
                       "type": "object",
@@ -69754,6 +72170,12 @@
                                   "enum": [
                                     "rejected"
                                   ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "outside"
+                                  ]
                                 }
                               ]
                             },
@@ -69775,6 +72197,12 @@
                                   "type": "string",
                                   "enum": [
                                     "rejected"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "outside"
                                   ]
                                 }
                               ]
@@ -69820,6 +72248,12 @@
                                       "type": "string",
                                       "enum": [
                                         "task-cancelled"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "task-finished"
                                       ]
                                     }
                                   ]
@@ -69914,6 +72348,12 @@
                                             "type": "string",
                                             "enum": [
                                               "rejected"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "outside"
                                             ]
                                           }
                                         ]
@@ -70116,6 +72556,247 @@
                                 }
                               },
                               "additionalProperties": false
+                            },
+                            "plan": {
+                              "type": "object",
+                              "required": [
+                                "by",
+                                "tasks"
+                              ],
+                              "properties": {
+                                "by": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "resolution"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "target"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "plan"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "tasks": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "taskId",
+                                      "taskTitle",
+                                      "progress"
+                                    ],
+                                    "properties": {
+                                      "taskId": {
+                                        "$ref": "#/components/schemas/TaskId"
+                                      },
+                                      "taskTitle": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 200
+                                      },
+                                      "progress": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "draft"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "waiting"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "in-progress"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "on-hold"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "finished"
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      "handled": {
+                                        "type": "boolean",
+                                        "enum": [
+                                          true
+                                        ]
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  "minItems": 1
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "postponed": {
+                              "type": "object",
+                              "required": [
+                                "until",
+                                "eventId"
+                              ],
+                              "properties": {
+                                "until": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "later"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "outside"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "eventId": {
+                                  "type": "string",
+                                  "title": "AgentNoteEventId",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "reason": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 4000
+                                },
+                                "due": {
+                                  "type": "boolean",
+                                  "enum": [
+                                    true
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "attention": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "kind",
+                                    "reason"
+                                  ],
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "decide"
+                                      ]
+                                    },
+                                    "reason": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "decision-requested"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "decisions-conflict"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "decision-not-carried-out"
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "kind",
+                                    "reason"
+                                  ],
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "review"
+                                      ]
+                                    },
+                                    "reason": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "new"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "task-cancelled"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "task-removed"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "task-finished"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "conflict"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "reopened"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "postponed-due"
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                }
+                              ]
                             }
                           },
                           "additionalProperties": false
@@ -70146,6 +72827,12 @@
                                     "type": "number",
                                     "enum": [
                                       2
+                                    ]
+                                  },
+                                  {
+                                    "type": "number",
+                                    "enum": [
+                                      3
                                     ]
                                   }
                                 ]
@@ -70603,6 +73290,84 @@
                                         "type": "string",
                                         "minLength": 1,
                                         "maxLength": 200
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "required": [
+                                      "kind",
+                                      "taskIds",
+                                      "taskTitles"
+                                    ],
+                                    "properties": {
+                                      "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "plan"
+                                        ]
+                                      },
+                                      "taskIds": {
+                                        "type": "array",
+                                        "items": {
+                                          "$ref": "#/components/schemas/TaskId"
+                                        },
+                                        "minItems": 1,
+                                        "maxItems": 10,
+                                        "uniqueItems": true
+                                      },
+                                      "reason": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 4000
+                                      },
+                                      "taskTitles": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 200
+                                        },
+                                        "minItems": 1,
+                                        "maxItems": 10
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "required": [
+                                      "kind",
+                                      "until"
+                                    ],
+                                    "properties": {
+                                      "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "postpone"
+                                        ]
+                                      },
+                                      "until": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "later"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "outside"
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      "reason": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 4000
                                       }
                                     },
                                     "additionalProperties": false
@@ -71135,6 +73900,389 @@
         }
       }
     },
+    "/api/specs/{specId}/notes/{noteId}/plan": {
+      "post": {
+        "operationId": "postSpecsBySpecIdNotesByNoteIdPlan",
+        "summary": "Give an agent note to Tasks",
+        "tags": [
+          "Workflow"
+        ],
+        "description": "Name the Tasks (taskIds, 1 to 10, each one that will still handle it) that will close an open note: the agent of each resolves its part, and the last one closes the note. Replaces an earlier plan, Task resolution or postponement. The note comes back to the owner when one of the Tasks is removed, cancelled or ends without its part. 409 WORKFLOW_NOTE_STATE_INVALID unless the note is open and not a decision request. One create-only event of the note (ADR 0032), committed by the commit policy of the Specification's writes (postActions: the owner's commit with automatic commits off; commit: the state of its document operation where recorded). requestId makes the request idempotent (the same request again answers replayed). Refused WORKFLOW_SPECIFICATION_ENDED for an ended Specification, WORKFLOW_SPECIFICATION_BUSY while an agent Turn holds its checkout (details.sessionId names its Session), WORKFLOW_ATTEMPT_COMMIT_REQUIRED while an agent attempt's commit waits. A resolution of a decision request may name the decision it carried out (decision: the decide event id); 409 WORKFLOW_NOTE_STATE_INVALID when that is not the current one. Requires spec.manage at trusted Specification scope; the actor is the authenticated caller. Cache-Control: no-store.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "requestId",
+                  "taskIds"
+                ],
+                "properties": {
+                  "requestId": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                  },
+                  "taskIds": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/TaskId"
+                    },
+                    "minItems": 1,
+                    "maxItems": 10,
+                    "uniqueItems": true
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4000
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/SpecId"
+            },
+            "in": "path",
+            "name": "specId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "title": "AgentNoteId",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "in": "path",
+            "name": "noteId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeAgentNoteResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match the route schema: the request error with `code` `FST_ERR_VALIDATION`, or `FST_ERR_CTP_INVALID_JSON_BODY` or `FST_ERR_CTP_EMPTY_JSON_BODY` for a malformed or empty JSON body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state of the resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is well-formed but cannot be processed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/specs/{specId}/notes/{noteId}/postpone": {
+      "post": {
+        "operationId": "postSpecsBySpecIdNotesByNoteIdPostpone",
+        "summary": "Postpone an agent note",
+        "tags": [
+          "Workflow"
+        ],
+        "description": "Put an open note off: until later in this Specification (it stays open and needs attention again once every Task of the Specification ended), or outside it, with a required reason (status outside: no gate or completion waits for it). 409 WORKFLOW_NOTE_STATE_INVALID unless the note is open and not a decision request, or for later when no Task has work left. One create-only event of the note (ADR 0032), committed by the commit policy of the Specification's writes (postActions: the owner's commit with automatic commits off; commit: the state of its document operation where recorded). requestId makes the request idempotent (the same request again answers replayed). Refused WORKFLOW_SPECIFICATION_ENDED for an ended Specification, WORKFLOW_SPECIFICATION_BUSY while an agent Turn holds its checkout (details.sessionId names its Session), WORKFLOW_ATTEMPT_COMMIT_REQUIRED while an agent attempt's commit waits. A resolution of a decision request may name the decision it carried out (decision: the decide event id); 409 WORKFLOW_NOTE_STATE_INVALID when that is not the current one. Requires spec.manage at trusted Specification scope; the actor is the authenticated caller. Cache-Control: no-store.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "requestId",
+                  "until"
+                ],
+                "properties": {
+                  "requestId": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                  },
+                  "until": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "later"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "outside"
+                        ]
+                      }
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4000
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/SpecId"
+            },
+            "in": "path",
+            "name": "specId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "title": "AgentNoteId",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "in": "path",
+            "name": "noteId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeAgentNoteResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match the route schema: the request error with `code` `FST_ERR_VALIDATION`, or `FST_ERR_CTP_INVALID_JSON_BODY` or `FST_ERR_CTP_EMPTY_JSON_BODY` for a malformed or empty JSON body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state of the resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is well-formed but cannot be processed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/specs/{specId}/notes/{noteId}/reject": {
       "post": {
         "operationId": "postSpecsBySpecIdNotesByNoteIdReject",
@@ -71347,7 +74495,7 @@
         "tags": [
           "Workflow"
         ],
-        "description": "Open a resolved or rejected note again with a required reason. 409 WORKFLOW_NOTE_STATE_INVALID when it is effectively open. One create-only event of the note (ADR 0032), committed by the commit policy of the Specification's writes (postActions: the owner's commit with automatic commits off; commit: the state of its document operation where recorded). requestId makes the request idempotent (the same request again answers replayed). Refused WORKFLOW_SPECIFICATION_ENDED for an ended Specification, WORKFLOW_SPECIFICATION_BUSY while an agent Turn holds its checkout (details.sessionId names its Session), WORKFLOW_ATTEMPT_COMMIT_REQUIRED while an agent attempt's commit waits. A resolution of a decision request may name the decision it carried out (decision: the decide event id); 409 WORKFLOW_NOTE_STATE_INVALID when that is not the current one. Requires spec.manage at trusted Specification scope; the actor is the authenticated caller. Cache-Control: no-store.",
+        "description": "Open a resolved, rejected or outside note again with a required reason, or take back the plan or postponement of an open one. 409 WORKFLOW_NOTE_STATE_INVALID when it is open without either. One create-only event of the note (ADR 0032), committed by the commit policy of the Specification's writes (postActions: the owner's commit with automatic commits off; commit: the state of its document operation where recorded). requestId makes the request idempotent (the same request again answers replayed). Refused WORKFLOW_SPECIFICATION_ENDED for an ended Specification, WORKFLOW_SPECIFICATION_BUSY while an agent Turn holds its checkout (details.sessionId names its Session), WORKFLOW_ATTEMPT_COMMIT_REQUIRED while an agent attempt's commit waits. A resolution of a decision request may name the decision it carried out (decision: the decide event id); 409 WORKFLOW_NOTE_STATE_INVALID when that is not the current one. Requires spec.manage at trusted Specification scope; the actor is the authenticated caller. Cache-Control: no-store.",
         "requestBody": {
           "required": true,
           "content": {
@@ -71768,7 +74916,7 @@
         "tags": [
           "Workflow"
         ],
-        "description": "Move a note to a registered Task (targetTaskId) or the whole Specification (null), with an optional reason. It keeps its status: an open note stays open. 409 WORKFLOW_NOTE_STATE_INVALID when it is about that target already, or for a decision request (always about the whole Specification). One create-only event of the note (ADR 0032), committed by the commit policy of the Specification's writes (postActions: the owner's commit with automatic commits off; commit: the state of its document operation where recorded). requestId makes the request idempotent (the same request again answers replayed). Refused WORKFLOW_SPECIFICATION_ENDED for an ended Specification, WORKFLOW_SPECIFICATION_BUSY while an agent Turn holds its checkout (details.sessionId names its Session), WORKFLOW_ATTEMPT_COMMIT_REQUIRED while an agent attempt's commit waits. A resolution of a decision request may name the decision it carried out (decision: the decide event id); 409 WORKFLOW_NOTE_STATE_INVALID when that is not the current one. Requires spec.manage at trusted Specification scope; the actor is the authenticated caller. Cache-Control: no-store.",
+        "description": "Move a note to a registered Task (targetTaskId) or the whole Specification (null), with an optional reason. It keeps its status: an open note stays open, no longer planned elsewhere or postponed. 409 WORKFLOW_NOTE_STATE_INVALID when it is about that target already, or for a decision request (always about the whole Specification). One create-only event of the note (ADR 0032), committed by the commit policy of the Specification's writes (postActions: the owner's commit with automatic commits off; commit: the state of its document operation where recorded). requestId makes the request idempotent (the same request again answers replayed). Refused WORKFLOW_SPECIFICATION_ENDED for an ended Specification, WORKFLOW_SPECIFICATION_BUSY while an agent Turn holds its checkout (details.sessionId names its Session), WORKFLOW_ATTEMPT_COMMIT_REQUIRED while an agent attempt's commit waits. A resolution of a decision request may name the decision it carried out (decision: the decide event id); 409 WORKFLOW_NOTE_STATE_INVALID when that is not the current one. Requires spec.manage at trusted Specification scope; the actor is the authenticated caller. Cache-Control: no-store.",
         "requestBody": {
           "required": true,
           "content": {

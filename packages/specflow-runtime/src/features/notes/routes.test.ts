@@ -1,6 +1,10 @@
 import { createAuthorization } from '@nevo/authorization';
 import type { AgentNote } from '@nevo/specflow-contracts/documents';
-import type { AgentNoteEntry, ChangeAgentNoteResult } from '@nevo/specflow-contracts/notes';
+import type {
+  AgentNoteEntry,
+  ChangeAgentNoteResult,
+  ChangeAgentNotesResult,
+} from '@nevo/specflow-contracts/notes';
 import { SpecCapabilities } from '@nevo/specflow-contracts/specs';
 import { WorkflowError } from '@nevo/specflow-engine';
 import { describe, expect, it } from 'vitest';
@@ -52,7 +56,7 @@ const entry: AgentNoteEntry = {
   },
   events: [],
 };
-const counts = { open: 1, done: 0, rejected: 0 };
+const counts = { open: 1, done: 0, rejected: 0, outside: 0, attention: 1, planned: 0 };
 
 describe('agent note routes', () => {
   it('lists and reads notes with spec.view, filtered by target Task, and refuses others', async () => {
@@ -81,10 +85,10 @@ describe('agent note routes', () => {
     expect(list.statusCode).toBe(200);
     expect(list.headers['cache-control']).toBe('no-store');
     expect(list.json()).toEqual({ notes: [entry], counts });
-    await app.inject(`/api/specs/${SPEC}/notes?scope=specification`);
+    await app.inject(`/api/specs/${SPEC}/notes?scope=specification&view=attention`);
     expect(calls).toEqual([
       [SPEC, { targetTaskId: 'api', status: 'open' }],
-      [SPEC, { scope: 'specification' }],
+      [SPEC, { scope: 'specification', view: 'attention' }],
     ]);
     expect((await app.inject(`/api/specs/${SPEC}/notes?status=closed`)).statusCode).toBe(400);
     expect((await app.inject(`/api/specs/${SPEC}/notes/${note.id}`)).json()).toEqual({
@@ -193,6 +197,79 @@ describe('agent note routes', () => {
     user = viewer;
     expect((await post('reject', { reason: 'No.' })).statusCode).toBe(403);
     expect(changes).toHaveLength(2);
+    await app.close();
+  });
+
+  it('changes several notes at once and answers for each of them', async () => {
+    const app = Fastify({ ajv: RUNTIME_FASTIFY_OPTIONS.ajv });
+    registerSharedContracts(app);
+    registerRuntimeErrorHandler(app);
+    let user = manager;
+    app.decorateRequest('authz', {
+      getter: () => createRequestAuthorization({ mode: 'subject', subject: user }, policy),
+    });
+    const requests: Parameters<NonNullable<AgentNotesPort['changeMany']>>[0][] = [];
+    const result: ChangeAgentNotesResult = {
+      operationId: '1c0b9d8e-7f6a-8b5c-8d3e-2f1a0b9c8d7e',
+      notes: [
+        {
+          noteId: note.id,
+          kind: 'recorded',
+          eventId: '00000000-0000-4000-8000-000000000001',
+          state: {
+            ...entry.state,
+            plan: {
+              by: 'plan',
+              tasks: [{ taskId: 'api', taskTitle: 'API', progress: 'draft' }],
+            },
+          },
+        },
+        {
+          noteId: '1c0b9d8e-7f6a-4b5c-8d3e-2f1a0b9c8d7e',
+          kind: 'refused',
+          code: 'WORKFLOW_NOTE_CHANGED',
+          message: 'It changed.',
+        },
+      ],
+    };
+    app.register(agentNotesEndpoint, {
+      port: {
+        list: () => Promise.resolve({ notes: [], counts }),
+        read: () => Promise.resolve(entry),
+        changeMany: (request) => {
+          requests.push(request);
+
+          return Promise.resolve(result);
+        },
+      },
+    });
+    const body = {
+      requestId: '7d6c5b4a-3f2e-4d1c-8b0a-9f8e7d6c5b4a',
+      notes: result.notes.map(({ noteId }) => ({ noteId, revision: noteId })),
+      change: { kind: 'plan', taskIds: ['api'] },
+    };
+    const post = (payload: object) =>
+      app.inject({ method: 'POST', url: `/api/specs/${SPEC}/notes/changes`, payload });
+
+    const answer = await post(body);
+    expect(answer.statusCode).toBe(200);
+    expect(answer.json()).toEqual(result);
+    expect(requests).toEqual([
+      {
+        specId: SPEC,
+        body,
+        actor: { class: 'human', details: { actorId: 'user:manager', trust: 'authenticated' } },
+      },
+    ]);
+    // Only the four direct changes, and at least one note.
+    expect((await post({ ...body, notes: [] })).statusCode).toBe(400);
+    expect((await post({ ...body, change: { kind: 'reopen', reason: 'Again.' } })).statusCode).toBe(
+      400,
+    );
+
+    user = viewer;
+    expect((await post(body)).statusCode).toBe(403);
+    expect(requests).toHaveLength(1);
     await app.close();
   });
 

@@ -1,4 +1,4 @@
-import type { AgentNote } from '@nevo/specflow-contracts/documents';
+import type { AgentNote, AgentNoteEntry, AgentNoteEvent } from '@nevo/specflow-contracts/documents';
 import { describe, expect, it } from 'vitest';
 
 import { createDefaultDefinitionRegistry } from '../../definitions/shipped-registry';
@@ -76,6 +76,45 @@ describe('evaluateNotesGate', () => {
       status: 'satisfied',
     });
     expect(evaluateNotesGate(gate('all'), 'spec', [])).not.toHaveProperty('notes');
+  });
+
+  it('counts what the owner planned or postponed only for scope all, and a note resolved into a live Task never', () => {
+    const changed = (n: number, change: AgentNoteEvent['change'], tasksNow = tasks) =>
+      foldAgentNote(
+        note(n),
+        [
+          agentNoteEvent(
+            '00000000-0000-4000-8000-000000000002',
+            noteId(n),
+            '2026-12-10T09:00:00.000Z',
+            change,
+          ),
+        ],
+        tasksNow,
+      );
+    const count = (scope: NotesGate['scope'], entry: AgentNoteEntry) =>
+      evaluateNotesGate(gate(scope), 'spec', [entry]).openCount ?? 0;
+    const planned = changed(5, { kind: 'plan', taskIds: ['api'], taskTitles: ['API'] });
+    const later = changed(6, { kind: 'postpone', until: 'later' });
+    const due = changed(
+      7,
+      { kind: 'postpone', until: 'later' },
+      new Map([['cli', tasks.get('cli')!]]),
+    );
+    const outside = changed(8, { kind: 'postpone', until: 'outside', reason: 'Next one.' });
+    const created = changed(9, {
+      kind: 'resolve',
+      resolution: 'task-created',
+      reason: 'Covered.',
+      taskId: 'api',
+    });
+
+    expect(
+      [planned, later, due, outside, created].map((entry) => count('specification', entry)),
+    ).toEqual([0, 0, 1, 0, 0]);
+    expect([planned, later, due, outside, created].map((entry) => count('all', entry))).toEqual([
+      1, 1, 1, 0, 0,
+    ]);
   });
 
   it('names the oldest open notes and counts every one of them', () => {

@@ -143,7 +143,7 @@ export const AGENT_COMMANDS: Readonly<Record<string, AgentCommandEntry>> = {
     form: (c) =>
       `notes list ${c.specId} [--status (open | done | rejected | all)] [--target-task <task-id> | --specification]`,
     purpose:
-      "List the Specification's agent notes with their status and what they are about (open includes a note that needs handling again).",
+      "List the Specification's agent notes with their status and what they are about (open includes a note that needs handling again, and one planned in a Task or postponed by the owner, each marked so).",
   },
   'notes read': {
     placement: 'read',

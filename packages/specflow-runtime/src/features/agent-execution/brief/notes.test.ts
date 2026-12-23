@@ -167,7 +167,7 @@ describe('agent brief: agent notes', () => {
       "## Handling agent notes
       When working on a Specification or Task, process relevant open notes within your authorized scope. – If you implement a fix addressing a note, resolve the note with a description of the change and supporting evidence. – If you create or update a Task that explicitly covers a note, resolve the note and reference that Task. – If you verify that a note has already been addressed, resolve it with evidence. – Reject invalid or intentionally declined notes with an explicit reason, subject to owner approval boundaries. – Leave a note open only when it has not been addressed or transferred into an actionable Task. Do not leave addressed notes open. Record their resolution before finishing your workflow step. Note changes must follow the existing commit policy.
       The commands (their options are under "Operation syntax"):
-      - \`nevo-specflow notes list spec-1 [--status (open | done | rejected | all)] [--target-task <task-id> | --specification]\` - List the Specification's agent notes with their status and what they are about (open includes a note that needs handling again).
+      - \`nevo-specflow notes list spec-1 [--status (open | done | rejected | all)] [--target-task <task-id> | --specification]\` - List the Specification's agent notes with their status and what they are about (open includes a note that needs handling again, and one planned in a Task or postponed by the owner, each marked so).
       - \`nevo-specflow notes read spec-1 <note-id>\` - Read one agent note whole: its observation, status, resolution and history.
       - \`nevo-specflow notes resolve spec-1 <note-id> --as (implemented | task-created | task-updated | already-addressed) (--reason <text> | --reason-file <file>) [--task <task-id>] [--decision <decision-id>] [--ref <path[:line[-endLine]]>]\` - Record how an open agent note was handled, with the reason: implemented (fixed in code in this work), task-created (a Task was created to address it; --task names it), task-updated (an existing Task was actually changed to cover it; --task names it), already-addressed (nothing is left to do). Changing what a note is about (notes edit) does not resolve it. A decision request is resolved only after the owner decided it: --decision names the decision you carried out.
       - \`nevo-specflow notes reject spec-1 <note-id> (--reason <text> | --reason-file <file>) [--ref <path[:line[-endLine]]>]\` - Close an open agent note that is wrong or not worth doing, with the reason; the owner sees who rejected it and can reopen it.
@@ -178,6 +178,22 @@ describe('agent brief: agent notes', () => {
     expect(sectionOf(sections, 'notes-handling')).toContain(AGENT_NOTES_HANDLING_INSTRUCTIONS);
     expect(sectionOf(sections, 'finishing')).toContain(
       '2 agent notes in your scope are open (see "Agent notes"): record the resolution of each one you handled before you finish, as "Handling agent notes" says. `workflow finish` does not check this.',
+    );
+  });
+
+  it('tells a Task to handle only its part of a note the owner gave to several Tasks', () => {
+    const text = sectionOf(
+      composeAgentBrief({
+        context: taskContext(
+          notesOf([{ ...open('n-1'), sharedWith: [{ taskId: 'web', taskTitle: 'Web' }] }]),
+        ),
+        scope: taskScope,
+      }),
+      'notes',
+    );
+
+    expect(text).toContain(
+      'resolve only the part that belongs to this Task\'s scope. The rest is for Task web "Web".',
     );
   });
 
@@ -266,6 +282,11 @@ describe('agent brief: agent notes', () => {
       notes: notesOf([
         { ...open('n-4'), target: {}, openAgain: { kind: 'conflict' } },
         {
+          ...open('n-6'),
+          target: {},
+          openAgain: { kind: 'task-finished', taskId: 'cli', taskTitle: 'CLI' },
+        },
+        {
           ...open('n-5'),
           target: {},
           openAgain: { kind: 'reopened', reason: 'The fix is not there.', by: 'owner' },
@@ -289,6 +310,9 @@ describe('agent brief: agent notes', () => {
       '- n-4 [issue] The login form ignores the locale - about the whole Specification',
     );
     expect(text).toContain('In conflict: it was changed in two places that disagree');
+    expect(text).toContain(
+      'Open again: it was resolved with Task cli "CLI", which ended without completing since; handle it again.',
+    );
     expect(text).toContain('Open again: reopened by the owner, who said:\n  The fix is not there.');
   });
 

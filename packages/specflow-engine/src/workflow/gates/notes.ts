@@ -55,12 +55,22 @@ export function countsForNotesGates(entry: AgentNoteEntry): boolean {
   return entry.state.decision === undefined;
 }
 
-/** Whether an open note is in a `notes` gate's scope: about the whole Specification, or any (`all`). */
+/**
+ * Whether an open note is in a `notes` gate's scope: about the whole Specification, or any (`all`).
+ * A note resolved by creating or updating a Task is handled for a gate while that Task works (the
+ * Task itself is what completion waits for). One the owner postponed for later in the Specification
+ * waits only for `all`, until it is due.
+ */
 function inScope(gate: NotesGate, entry: AgentNoteEntry): boolean {
+  const { state } = entry;
+
   return (
-    entry.state.status === 'open' &&
+    state.status === 'open' &&
     countsForNotesGates(entry) &&
-    (gate.scope === 'all' || entry.state.target.taskId === undefined)
+    state.plan?.by !== 'resolution' &&
+    (gate.scope === 'all' ||
+      (state.target.taskId === undefined &&
+        (state.postponed === undefined || state.postponed.due === true)))
   );
 }
 

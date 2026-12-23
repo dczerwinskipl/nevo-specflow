@@ -3,12 +3,10 @@ import { isDeepStrictEqual } from 'node:util';
 import { activeAttempt } from '@nevo/workflow';
 
 import {
-  AGENT_NOTE_DECISION_EVENT_SCHEMA_VERSION,
-  AGENT_NOTE_EVENT_SCHEMA_VERSION,
   AGENT_NOTE_TASK_RESOLUTIONS,
   AgentNoteChangeSchema,
   isAgentNoteRefPath,
-  isDecisionEventChange,
+  type AgentNote,
   type AgentNoteChange,
   type AgentNoteEvent,
   type AgentNoteEventChange,
@@ -26,14 +24,18 @@ import { assertDecisionReturn } from '../operations/decision-facts';
 import { planReturn, returnDecisions } from '../operations/return';
 import { agentAttemptBindingOf, type OwnerActor } from '../state/model';
 import { ownOperationIds, type ExecutionChange, type ExecutionSnapshot } from '../state/store';
+import { agentNoteEventSchemaVersion } from '../state/note-codec';
 import { attemptSource, type AgentNoteOwner, type AgentNoteTurn } from './add';
+import { attentionContextOf, withAttention } from './attention';
 import {
   eventsByNote,
+  everyTaskEnded,
   FALLBACK_WORDS,
   foldAgentNote,
   noteHeads,
   noteTasksOf,
   notHandledBy,
+  type AgentNoteTasks,
 } from '../state/note-fold';
 
 /**
@@ -104,11 +106,18 @@ function requiredReason(reason: string): string {
   return trimmed;
 }
 
+function optionalReason(reason: string | undefined): { reason?: string } {
+  const trimmed = reason?.trim();
+
+  return trimmed ? { reason: trimmed } : {};
+}
+
 /**
- * The change as stored: shape checked, reasons trimmed (required for resolve, reject and reopen),
+ * The change as stored: shape checked, reasons trimmed (required for resolve, reject, reopen and
+ * a postponement outside the Specification),
  * refs checkout-relative paths, a Task named exactly for a resolution that references one.
  */
-function normalizedChange(change: AgentNoteChange): AgentNoteChange {
+export function normalizedChange(change: AgentNoteChange): AgentNoteChange {
   if (!Value.Check(AgentNoteChangeSchema, change)) {
     const [first] = [...Value.Errors(AgentNoteChangeSchema, change)];
     invalid(
@@ -153,15 +162,12 @@ function normalizedChange(change: AgentNoteChange): AgentNoteChange {
 
     case 'reopen':
       return { kind: 'reopen', reason: requiredReason(change.reason) };
-    case 'retarget': {
-      const reason = change.reason?.trim();
-
+    case 'retarget':
       return {
         kind: 'retarget',
         targetTaskId: change.targetTaskId,
-        ...(reason !== undefined && reason.length > 0 ? { reason } : {}),
+        ...optionalReason(change.reason),
       };
-    }
 
     case 'escalate':
       return {
@@ -188,6 +194,17 @@ function normalizedChange(change: AgentNoteChange): AgentNoteChange {
             : { kind: 'in-place' },
       };
     }
+
+    case 'plan':
+      return { kind: 'plan', taskIds: [...change.taskIds], ...optionalReason(change.reason) };
+    case 'postpone':
+      return {
+        kind: 'postpone',
+        until: change.until,
+        ...(change.until === 'outside'
+          ? { reason: requiredReason(change.reason ?? '') }
+          : optionalReason(change.reason)),
+      };
   }
 }
 
@@ -207,13 +224,23 @@ export function requestedChange(change: AgentNoteEventChange): AgentNoteChange {
       return given;
     }
 
+    case 'plan': {
+      const { taskTitles: _titles, ...given } = change;
+
+      return given;
+    }
+
     default:
       return change;
   }
 }
 
 /** Whether a stored event is this request's (its changer and its change). */
-function sameChange(event: AgentNoteEvent, by: AgentNoteChanger, change: AgentNoteChange): boolean {
+export function sameChange(
+  event: AgentNoteEvent,
+  by: AgentNoteChanger,
+  change: AgentNoteChange,
+): boolean {
   const author = event.author;
   const sameAuthor =
     author.kind === 'owner'
@@ -236,6 +263,8 @@ const SUMMARIES: Readonly<Record<AgentNoteChange['kind'], string>> = {
   retarget: 'change the target of an agent note',
   escalate: 'escalate an agent note to the owner',
   decide: 'decide on an agent note',
+  plan: 'give an agent note to its Tasks',
+  postpone: 'postpone an agent note',
 };
 
 /** The commit subject of an owner's change (a decision with a return names the step). */
@@ -245,7 +274,12 @@ function ownerPhrase(change: AgentNoteChange): string {
     : SUMMARIES[change.kind];
 }
 
-const statusWords = { open: 'open', done: 'resolved', rejected: 'rejected' } as const;
+const statusWords = {
+  open: 'open',
+  done: 'resolved',
+  rejected: 'rejected',
+  outside: 'postponed outside the Specification',
+} as const;
 
 /**
  * Change an agent note's lifecycle (ADR 0032): resolve, reject, reopen or retarget it, as one
@@ -261,7 +295,10 @@ const statusWords = { open: 'open', done: 'resolved', rejected: 'rejected' } as 
  * - Judged on the EFFECTIVE status (derived reopen included, ADR 0032): resolve and reject only an
  *   open note (one reopened because its Task is gone is resolved again directly), reopen only a
  *   resolved or rejected one, retarget any note to another registered Task that will still handle it (not cancelled, run not finished) or
- *   the whole Specification (it keeps its status); `WORKFLOW_NOTE_STATE_INVALID` otherwise.
+ *   the whole Specification (it keeps its status); `WORKFLOW_NOTE_STATE_INVALID` otherwise. A
+ *   planned or postponed note is open; "reopen" also takes back its plan or postponement.
+ * - `plan` and `postpone` are the owner's only, on an open note that is no decision request; only
+ *   the owner brings a postponed note back, and moves or rejects one several Tasks have a part of.
  * - `task-created`/`task-updated` name a registered Task that is not cancelled (a draft counts, also
  *   one this attempt drafted).
  * - An attempt's Turn only while its attempt is active (`WORKFLOW_ATTEMPT_MISMATCH`); a Task subject
@@ -334,7 +371,10 @@ async function recordChange(
       return {
         kind: 'replayed',
         event: existing,
-        entry: foldAgentNote(note, own, noteTasksOf(snapshot)),
+        entry: withAttention(
+          foldAgentNote(note, own, noteTasksOf(snapshot)),
+          attentionContextOf(dependencies.catalogue, snapshot),
+        ),
         operationIds: [],
       };
     }
@@ -353,21 +393,77 @@ async function recordChange(
     );
   }
 
+  const tasks = noteTasksOf(snapshot);
+  const event = judgedEvent(dependencies, snapshot, tasks, { by, note, own, eventId, change });
+  const { author } = event;
+  const summary =
+    author.kind === 'attempt'
+      ? `${SUMMARIES[change.kind]} from ${author.step} (attempt ${String(author.attempt)})`
+      : author.kind === 'session'
+        ? `${SUMMARIES[change.kind]} from a Session`
+        : ownerPhrase(change);
+  const storeChange: ExecutionChange =
+    change.kind === 'decide' && change.route.kind === 'return' && by.kind === 'owner'
+      ? await decisionReturnChange(dependencies, snapshot, {
+          specId,
+          note: { id: noteId, title: note.title },
+          event,
+          step: change.route.step,
+          instruction: change.instruction,
+          actor: by.actor,
+        })
+      : { noteEvents: [event] };
+  const applied = await dependencies.store.apply(specId, {
+    ...storeChange,
+    summary,
+    operationId: eventId,
+  });
+
+  return {
+    kind: 'recorded',
+    event,
+    entry: withAttention(
+      foldAgentNote(note, [...own, event], tasks),
+      attentionContextOf(dependencies.catalogue, snapshot),
+    ),
+    operationIds: ownOperationIds(applied),
+  };
+}
+
+/**
+ * The event of a change of one note, judged against the note's state now (every rule of
+ * {@link changeAgentNote}); throws the refusal. Writes nothing.
+ */
+export function judgedEvent(
+  dependencies: WorkflowDependencies,
+  snapshot: ExecutionSnapshot,
+  tasks: AgentNoteTasks,
+  request: {
+    readonly by: AgentNoteChanger;
+    readonly note: AgentNote;
+    /** The note's events. */
+    readonly own: readonly AgentNoteEvent[];
+    readonly eventId: string;
+    /** As {@link normalizedChange} returns it. */
+    readonly change: AgentNoteChange;
+  },
+): AgentNoteEvent {
+  const { by, note, own, eventId, change } = request;
+  const noteId = note.id;
   const author: AgentNoteEventAuthor =
     by.kind === 'owner'
       ? { kind: 'owner', actorId: by.actor.details.actorId, trust: by.actor.details.trust }
       : by.kind === 'session'
         ? { kind: 'session', sessionId: by.sessionId }
         : { kind: 'attempt', ...attemptSource(dependencies, snapshot, by) };
-  const tasks = noteTasksOf(snapshot);
-  const before = foldAgentNote(note, own, tasks);
-  const { state } = before;
+  const { state } = foldAgentNote(note, own, tasks);
+  const partOf = state.plan?.by === 'plan' ? state.plan.tasks.filter((task) => !task.handled) : [];
 
   if (
     by.kind !== 'owner' &&
     by.kind !== 'session' &&
     by.subject.kind === 'task' &&
-    state.target.taskId !== by.subject.taskId
+    !concernsTask(state, own, by.subject.taskId)
   ) {
     throw new WorkflowError(
       'WORKFLOW_NOTE_OUT_OF_SCOPE',
@@ -390,6 +486,13 @@ async function recordChange(
 
   const decision = state.decision;
   const owner = by.kind === 'owner';
+  const ownersPlan = (what: string): never => {
+    throw new WorkflowError(
+      'WORKFLOW_OWNER_DECISION_REQUIRED',
+      `Only the owner ${what} (the agent note "${noteId}"). Leave it as it is and finish your step normally.`,
+    );
+  };
+
   const ownerOnly = (what: string): never => {
     throw new WorkflowError(
       'WORKFLOW_OWNER_DECISION_REQUIRED',
@@ -410,6 +513,16 @@ async function recordChange(
         ownerOnly('rejects it (declines the request)');
       }
 
+      if (
+        !owner &&
+        partOf.length > 1 &&
+        (change.kind === 'reject' || change.taskId !== undefined)
+      ) {
+        invalid(
+          `Other Tasks have a part of the agent note "${noteId}" too; resolve your Task's part as implemented or already-addressed.`,
+        );
+      }
+
       if (change.kind === 'resolve') {
         if (change.taskId !== undefined) {
           registered(change.taskId, 'name the Task that addresses the note');
@@ -420,8 +533,18 @@ async function recordChange(
 
       break;
     case 'reopen':
-      if (state.status === 'open') {
+      // A planned note (but one only about its Task) and a postponed one are open: reopening them
+      // takes the plan or the postponement back.
+      if (
+        state.status === 'open' &&
+        state.postponed === undefined &&
+        (state.plan === undefined || state.plan.by === 'target')
+      ) {
         stateInvalid(`The agent note "${noteId}" is open already.`);
+      }
+
+      if (!owner && (state.postponed !== undefined || state.plan?.by === 'plan')) {
+        ownersPlan('brings back a note they planned or postponed');
       }
 
       // An agent reopens a decision request only to say its decision was not carried out enough.
@@ -437,6 +560,16 @@ async function recordChange(
         );
       }
 
+      if (state.status === 'outside') {
+        stateInvalid(
+          `The agent note "${noteId}" is ${statusWords.outside}; reopen it first (with the reason).`,
+        );
+      }
+
+      if (!owner && (state.postponed !== undefined || partOf.length > 1)) {
+        ownersPlan('moves a note they postponed or gave to several Tasks');
+      }
+
       // Against the recorded target: a note that fell back to the Specification from its Task may
       // be moved to the Specification explicitly, or to another Task, never back to that Task.
       if (state.fallback?.taskId === change.targetTaskId && state.fallback) {
@@ -445,7 +578,11 @@ async function recordChange(
         );
       }
 
-      if ((change.targetTaskId ?? undefined) === (state.fallback?.taskId ?? state.target.taskId)) {
+      if (
+        state.postponed === undefined &&
+        (state.plan === undefined || state.plan.by === 'target') &&
+        (change.targetTaskId ?? undefined) === (state.fallback?.taskId ?? state.target.taskId)
+      ) {
         stateInvalid(
           `The agent note "${noteId}" is about ${
             change.targetTaskId === null ? 'the whole Specification' : `Task ${change.targetTaskId}`
@@ -498,6 +635,45 @@ async function recordChange(
       }
 
       break;
+    case 'plan':
+    case 'postpone':
+      if (!owner) {
+        ownersPlan('gives a note to Tasks or postpones it');
+      }
+
+      if (decision !== undefined) {
+        stateInvalid(
+          `The agent note "${noteId}" is a decision request; decide on it or reject it instead.`,
+        );
+      }
+
+      if (state.status !== 'open') {
+        stateInvalid(
+          `The agent note "${noteId}" is ${statusWords[state.status]}; reopen it first (with the reason).`,
+        );
+      }
+
+      if (change.kind === 'plan') {
+        assertTasksTakeNotes(change.taskIds, tasks);
+        const planned = state.plan?.tasks.map((task) => task.taskId);
+        if (planned !== undefined && isDeepStrictEqual(planned, change.taskIds)) {
+          stateInvalid(
+            `The agent note "${noteId}" is planned in ${change.taskIds.join(', ')} already.`,
+          );
+        }
+      } else if (change.until === 'later') {
+        if (everyTaskEnded(tasks)) {
+          stateInvalid(
+            `No Task of the Specification has work left, so the agent note "${noteId}" would come back at once; give it to a Task, resolve or reject it, or postpone it outside the Specification.`,
+          );
+        }
+
+        if (state.postponed !== undefined) {
+          stateInvalid(`The agent note "${noteId}" is postponed already.`);
+        }
+      }
+
+      break;
   }
 
   const heads = noteHeads(own);
@@ -513,10 +689,10 @@ async function recordChange(
           provider: by.actor.details.provider,
           ...(by.actor.details.model !== undefined ? { model: by.actor.details.model } : {}),
         };
-  const event: AgentNoteEvent = {
-    schemaVersion: isDecisionEventChange(change)
-      ? AGENT_NOTE_DECISION_EVENT_SCHEMA_VERSION
-      : AGENT_NOTE_EVENT_SCHEMA_VERSION,
+  const stored = storedChange(dependencies, snapshot, change, tasks);
+
+  return {
+    schemaVersion: agentNoteEventSchemaVersion({ change: stored }),
     id: eventId,
     noteId,
     previous,
@@ -524,37 +700,44 @@ async function recordChange(
     at: isoNow(dependencies),
     author,
     ...(actor !== undefined ? { actor } : {}),
-    change: storedChange(dependencies, snapshot, change, tasks),
+    change: stored,
   };
-  const summary =
-    author.kind === 'attempt'
-      ? `${SUMMARIES[change.kind]} from ${author.step} (attempt ${String(author.attempt)})`
-      : author.kind === 'session'
-        ? `${SUMMARIES[change.kind]} from a Session`
-        : ownerPhrase(change);
-  const storeChange: ExecutionChange =
-    change.kind === 'decide' && change.route.kind === 'return' && by.kind === 'owner'
-      ? await decisionReturnChange(dependencies, snapshot, {
-          specId,
-          note: { id: noteId, title: note.title },
-          event,
-          step: change.route.step,
-          instruction: change.instruction,
-          actor: by.actor,
-        })
-      : { noteEvents: [event] };
-  const applied = await dependencies.store.apply(specId, {
-    ...storeChange,
-    summary,
-    operationId: eventId,
-  });
+}
 
-  return {
-    kind: 'recorded',
-    event,
-    entry: foldAgentNote(note, [...own, event], tasks),
-    operationIds: ownOperationIds(applied),
-  };
+/**
+ * Whether a note is a Task attempt's to change: it is about its Task, its Task still has a part of
+ * it, or an agent of that Task gave it to another Task (`task-created`/`task-updated`).
+ */
+function concernsTask(
+  state: AgentNoteEntry['state'],
+  own: readonly AgentNoteEvent[],
+  taskId: string,
+): boolean {
+  if (state.target.taskId === taskId) {
+    return true;
+  }
+
+  if (state.plan?.by === 'plan') {
+    return state.plan.tasks.some((task) => task.taskId === taskId && !task.handled);
+  }
+
+  const decided = own.find((event) => event.id === state.statusEventId)?.author;
+
+  return (
+    state.plan?.by === 'resolution' && decided?.kind === 'attempt' && decided.taskId === taskId
+  );
+}
+
+/** Refuse Tasks whose agents would not handle a note given to them (`WORKFLOW_INPUT_INVALID`). */
+export function assertTasksTakeNotes(taskIds: readonly string[], tasks: AgentNoteTasks): void {
+  for (const taskId of taskIds) {
+    const why = notHandledBy(tasks.get(taskId));
+    if (why !== undefined) {
+      invalid(
+        `Task "${taskId}" ${why}, so no agent of it will handle the note; name a Task that will still handle it.`,
+      );
+    }
+  }
 }
 
 /**
@@ -647,6 +830,8 @@ function storedChange(
             ).slice(0, 200),
           }
         : change;
+    case 'plan':
+      return { ...change, taskTitles: change.taskIds.map((id) => tasks.get(id)!.title) };
     default:
       return change;
   }

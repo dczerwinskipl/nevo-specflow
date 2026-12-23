@@ -1305,8 +1305,9 @@ function openAgainLine(entry: StepNote, read: string): string[] {
       ];
     case 'task-removed':
     case 'task-cancelled':
+    case 'task-finished':
       return [
-        `  Open again: it was resolved with Task ${oneLine(again.taskId)}${again.taskTitle !== undefined ? ` "${oneLine(again.taskTitle)}"` : ''}, which was ${again.kind === 'task-removed' ? 'removed' : 'cancelled'} since; handle it again.`,
+        `  Open again: it was resolved with Task ${oneLine(again.taskId)}${again.taskTitle !== undefined ? ` "${oneLine(again.taskTitle)}"` : ''}, which ${again.kind === 'task-finished' ? 'ended without completing' : FALLBACK_WORDS[again.kind]} since; handle it again.`,
       ];
     case 'conflict':
       return [
@@ -1329,6 +1330,19 @@ function fallbackLine(entry: StepNote): string[] {
     ? []
     : [
         `  About the Specification now: it was recorded about Task ${oneLine(fallback.taskId)}${fallback.taskTitle !== undefined ? ` "${oneLine(fallback.taskTitle)}"` : ''}, which ${FALLBACK_WORDS[fallback.reason]}, so no agent of that Task will handle it.`,
+      ];
+}
+
+/** The other Tasks that close a note the owner gave to several, in one line. */
+function sharedLine(entry: StepNote): string[] {
+  const others = entry.sharedWith;
+
+  return others === undefined
+    ? []
+    : [
+        `  The owner gave this note to several Tasks: handle and resolve only the part that belongs to this Task's scope. The rest is for ${others
+          .map((task) => `Task ${oneLine(task.taskId)} "${oneLine(task.taskTitle)}"`)
+          .join(', ')}.`,
       ];
 }
 
@@ -1361,6 +1375,7 @@ function renderNotes(
       ...decisionRequestLines(entry, read(entry.note.id)),
       ...openAgainLine(entry, read(entry.note.id)),
       ...fallbackLine(entry),
+      ...sharedLine(entry),
       ...noteRefs(entry.note.refs),
       noteText(entry.note.body, BRIEF_NOTE_BODY_BUDGET, read(entry.note.id)),
     ].join('\n');

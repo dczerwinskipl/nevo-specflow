@@ -55,14 +55,38 @@ const authorOf = ({ author }: AgentNoteEvent): string => {
   }
 };
 
+const REOPENED_WORDS = {
+  'task-removed': 'is no longer registered',
+  'task-cancelled': 'is cancelled',
+  'task-finished': 'ended without completing',
+} as const;
+
+/** The Tasks that will close a planned note, or how the owner postponed one. */
+function planText(state: AgentNoteState): string | undefined {
+  if (state.plan !== undefined) {
+    return `planned in ${state.plan.tasks
+      .map(
+        (task) =>
+          `Task ${task.taskId} "${task.taskTitle}"${task.handled ? ' (its part is done)' : ''}`,
+      )
+      .join(', ')}`;
+  }
+
+  return state.postponed?.until === 'later'
+    ? state.postponed.due
+      ? 'postponed until now: no Task has work left'
+      : 'postponed by the owner for later; leave it'
+    : undefined;
+}
+
 /** Why an open note needs handling again, or `undefined`. */
 function attentionOf(state: AgentNoteState): string | undefined {
   if (state.reopened !== undefined) {
     const { taskId, taskTitle } = state.reopened;
     const task = taskTitle !== undefined ? `Task ${taskId} "${taskTitle}"` : `Task ${taskId}`;
 
-    return `it was resolved with ${task}, which is ${
-      state.reopened.reason === 'task-removed' ? 'no longer registered' : 'cancelled'
+    return `it was resolved with ${task}, which ${
+      REOPENED_WORDS[state.reopened.reason]
     }; it needs handling again`;
   }
 
@@ -83,12 +107,18 @@ const PHASE_WORDS = {
 /** The status, with why an effectively open note reads open and a decision request's phase. */
 function statusText(state: AgentNoteState): string {
   const why = attentionOf(state);
+  const plan = planText(state);
   const phase = state.decision?.phase;
   const notes = [
     ...(phase !== undefined ? [PHASE_WORDS[phase]] : []),
     ...(phase === undefined && state.decision !== undefined ? ['decision request'] : []),
     ...(why !== undefined ? [why] : []),
+    ...(plan !== undefined ? [plan] : []),
   ];
+
+  if (state.status === 'outside') {
+    return 'outside this Specification';
+  }
 
   return notes.length === 0 ? state.status : `${state.status} (${notes.join('; ')})`;
 }
@@ -146,7 +176,15 @@ function eventLine(event: AgentNoteEvent): string {
             ? `escalated to the owner${change.recommendedReturn !== undefined ? ` (recommended return: ${change.recommendedReturn})` : ''}`
             : change.kind === 'decide'
               ? `decided ${change.route.kind === 'return' ? `with a return to ${change.route.step}` : 'in place'}`
-              : `moved to ${targetText(change.targetTaskId === null ? {} : { taskId: change.targetTaskId })}`;
+              : change.kind === 'plan'
+                ? `given to ${change.taskIds
+                    .map((id, index) => `Task ${id} "${change.taskTitles[index] ?? id}"`)
+                    .join(', ')}`
+                : change.kind === 'postpone'
+                  ? change.until === 'later'
+                    ? 'postponed for later in this Specification'
+                    : 'put outside this Specification'
+                  : `moved to ${targetText(change.targetTaskId === null ? {} : { taskId: change.targetTaskId })}`;
   const refs =
     (change.kind === 'resolve' || change.kind === 'reject') && change.refs !== undefined
       ? ` [${change.refs.map(refText).join(', ')}]`

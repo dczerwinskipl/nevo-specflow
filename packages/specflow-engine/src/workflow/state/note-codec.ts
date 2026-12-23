@@ -2,11 +2,13 @@ import {
   AGENT_NOTE_DECISION_EVENT_SCHEMA_VERSION,
   AGENT_NOTE_EVENT_SCHEMA_VERSION,
   AGENT_NOTE_OWNER_SCHEMA_VERSION,
+  AGENT_NOTE_PLANNING_EVENT_SCHEMA_VERSION,
   AGENT_NOTE_SCHEMA_VERSION,
   AgentNoteEventSchema,
   AgentNoteSchema,
   isDecisionEventChange,
   isOwnerNoteSource,
+  isPlanningEventChange,
   type AgentNote,
   type AgentNoteEvent,
 } from '@nevo/specflow-contracts/documents';
@@ -61,12 +63,15 @@ export function agentNoteSchemaVersion(note: Pick<AgentNote, 'source'>): 1 | 2 {
 
 /**
  * The schema version an event is stored with: 2 exactly when it uses the decision-request vocabulary
- * (#328 S2), so a binary that knows only version 1 refuses it rather than skipping it.
+ * (#328 S2), 3 when it plans or postpones the note, so a binary that does not know it refuses it
+ * rather than skipping it.
  */
-export function agentNoteEventSchemaVersion(event: Pick<AgentNoteEvent, 'change'>): 1 | 2 {
+export function agentNoteEventSchemaVersion(event: Pick<AgentNoteEvent, 'change'>): 1 | 2 | 3 {
   return isDecisionEventChange(event.change)
     ? AGENT_NOTE_DECISION_EVENT_SCHEMA_VERSION
-    : AGENT_NOTE_EVENT_SCHEMA_VERSION;
+    : isPlanningEventChange(event.change)
+      ? AGENT_NOTE_PLANNING_EVENT_SCHEMA_VERSION
+      : AGENT_NOTE_EVENT_SCHEMA_VERSION;
 }
 
 /** The note in `text`, which must be the note `id`. */

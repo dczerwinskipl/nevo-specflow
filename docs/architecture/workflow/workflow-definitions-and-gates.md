@@ -380,6 +380,12 @@ exitGates:
   rejected or moved); whether the settling is right is for a review step: a Specification attempt that
   reviews an earlier attempt of its run sees how that attempt settled each note in the brief's "work
   under review" group (reject reasons, resolutions with their Task, moves to a Task).
+- **Planned and postponed notes.** A note the owner gave to Tasks is about the first of them that has
+  a part left, so only `all` counts it. A note resolved `task-created` or `task-updated` counts for
+  neither scope while its Task works: it is settled for the gate, and completion waits for the Task
+  itself. A note postponed for later in the Specification counts for `all`, and for `specification`
+  only once every Task of the Specification ended. A note postponed outside the Specification never
+  counts.
 - **Excluded notes.** `countsForNotesGates` (`workflow/gates/notes.ts`) is the single predicate that
   decides whether an open note counts for any `notes` gate. A decision request
   ([ADR 0034](../decisions/0034-decision-requests-are-escalated-agent-notes.md)) never counts, whatever

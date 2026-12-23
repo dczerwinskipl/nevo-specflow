@@ -17,9 +17,9 @@ import type {
 export type StepNoteOpenAgain =
   /** A reopen event: its reason, by the owner or an agent. */
   | { readonly kind: 'reopened'; readonly reason: string; readonly by: 'owner' | 'agent' }
-  /** Its `task-created`/`task-updated` resolution's Task was removed or cancelled (derived). */
+  /** Its `task-created`/`task-updated` resolution's Task was removed, cancelled or ended without completing (derived). */
   | {
-      readonly kind: 'task-removed' | 'task-cancelled';
+      readonly kind: 'task-removed' | 'task-cancelled' | 'task-finished';
       readonly taskId: string;
       readonly taskTitle?: string;
     }
@@ -61,6 +61,7 @@ export interface StepNoteFallback {
 
 export interface StepNote {
   readonly note: AgentNote;
+  /** Effective, but `done` for a note resolved into a Task that still works: handled for this work. */
   readonly status: AgentNoteStatus;
   /** The effective target: a Task, or (no `taskId`) the whole Specification. */
   readonly target: { readonly taskId?: string };
@@ -68,6 +69,8 @@ export interface StepNote {
   readonly openAgain?: StepNoteOpenAgain;
   /** Open notes only: the Task it was recorded about, when it falls back to the Specification. */
   readonly fallback?: StepNoteFallback;
+  /** Open notes only: the other Tasks the owner gave the note to; each closes its own part of it. */
+  readonly sharedWith?: readonly { readonly taskId: string; readonly taskTitle: string }[];
   /** Resolved group only. */
   readonly decision?: StepNoteDecision;
   /**

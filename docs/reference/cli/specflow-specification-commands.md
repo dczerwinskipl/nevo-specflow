@@ -420,6 +420,21 @@ tasks-undecided`, with `undecided task <id>: <cause> (<what decides it>)` for ea
   says that the owner does, and what the agent may do itself: propose the result of its own attempt and, in a
   Specification step, Task decisions. Actions that are not available are printed as `unavailable` with the reason
   and, where there is one, what to do first.
+- **Planned and postponed notes.**
+  - `notes plan <spec-id> <note-id...> --task <task-id>... [--reason <text>]` gives open notes to the Tasks (1 to
+    10, `--task` repeated) that will close them: the agent of each Task resolves its part, and the last one closes the
+    note. A note resolved `task-created` or `task-updated` is planned in its Task too, and `done` once that Task
+    completed. When a planned Task is removed, cancelled or ends without its part, the note needs the owner again.
+  - `notes postpone <spec-id> <note-id...> [--outside] [--reason <text> | --reason-file <file>]` puts open notes off.
+    Without `--outside` they stay open and come back once every Task of the Specification ended (refused when no Task
+    has work left); with it they get the status `outside`, nothing waits for them, and the reason is required.
+  - Both take up to 100 notes, make one commit, and are the owner's only (refused inside an agent Turn). A note that
+    cannot be changed, for example a decision request, is refused alone with its reason on stderr; the others are
+    changed, and the exit code is 1. `--request-id <id>` makes the same command again the same change.
+  - `notes edit <spec-id> <note-id> --specification` brings a planned or postponed note back; `notes reopen` with a
+    reason does it for one `outside`, or resolved into a Task that still works.
+  - `notes list --view attention` lists the open notes that need the owner (`state.attention` in `--json` says why),
+    `--view planned` the other open ones. The last line of `notes list` counts both.
 - **Decision requests (#328 S2,
   [ADR 0034](../../architecture/decisions/0034-decision-requests-are-escalated-agent-notes.md)).**
   - `notes add <spec-id> --kind <issue|idea> --title <text> (--body <text> | --body-file <file>) --decision

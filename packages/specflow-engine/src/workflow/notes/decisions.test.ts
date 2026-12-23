@@ -472,7 +472,10 @@ describe('decision requests (#328 S2)', () => {
       },
       bySession,
     );
-    expect(carried.entry.state.status).toBe('done');
+    // Carried out by the Task while it works: nobody else waits for it.
+    expect(carried.entry.state).toMatchObject({ status: 'open', plan: { by: 'resolution' } });
+    expect(carried.entry.state.decision?.phase).toBeUndefined();
+    expect(carried.entry.state.attention).toBeUndefined();
 
     await setTaskStatus(workflow, {
       specId: SPEC,

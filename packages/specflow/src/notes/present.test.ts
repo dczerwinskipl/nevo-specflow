@@ -27,6 +27,49 @@ const resolved: AgentNoteEvent = {
 };
 
 describe('note presentation', () => {
+  it('says that an open note is planned in Tasks or postponed, and names one put outside', () => {
+    const base = { note, events: [] };
+    const state = {
+      status: 'open',
+      storedStatus: 'open',
+      target: { taskId: 'web' },
+      revision: note.id,
+      changedAt: note.createdAt,
+    } as const;
+    const planned: AgentNoteEntry = {
+      ...base,
+      state: {
+        ...state,
+        plan: {
+          by: 'plan',
+          tasks: [
+            { taskId: 'api', taskTitle: 'API', progress: 'in-progress', handled: true },
+            { taskId: 'web', taskTitle: 'Web', progress: 'draft' },
+          ],
+        },
+      },
+    };
+    expect(noteLines(planned)).toContain(
+      'Status: open (planned in Task api "API" (its part is done), Task web "Web")',
+    );
+    const postponed = { until: 'later', eventId: resolved.id } as const;
+    expect(noteLines({ ...base, state: { ...state, target: {}, postponed } })).toContain(
+      'Status: open (postponed by the owner for later; leave it)',
+    );
+    expect(
+      noteLines({
+        ...base,
+        state: {
+          ...state,
+          status: 'outside',
+          storedStatus: 'outside',
+          target: {},
+          postponed: { ...postponed, until: 'outside' },
+        },
+      }),
+    ).toContain('Status: outside this Specification');
+  });
+
   it('shows a note whose Task was cancelled as open again, with why and its history', () => {
     const entry: AgentNoteEntry = {
       note,

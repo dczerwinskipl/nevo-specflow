@@ -575,6 +575,8 @@ export const WORKFLOW_ERROR_CODES = [
   'WORKFLOW_NOTE_EXISTS',
   /** The note's effective status does not allow the change (resolve or reject an open note, reopen a closed one). */
   'WORKFLOW_NOTE_STATE_INVALID',
+  /** The note changed since the caller read it (another revision); nothing of it was changed. */
+  'WORKFLOW_NOTE_CHANGED',
   /** A Task attempt's Turn changes only the notes about its own Task. */
   'WORKFLOW_NOTE_OUT_OF_SCOPE',
   'WORKFLOW_TASK_TYPE_NOT_ALLOWED',

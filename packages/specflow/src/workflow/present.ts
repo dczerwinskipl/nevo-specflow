@@ -29,6 +29,7 @@ import type {
   UndecidedTask,
   WorkflowSubject,
   TakeOverAgentAttemptResult,
+  UnconfirmedFindings,
 } from '@nevo/specflow-engine';
 import { draftGateLines } from '@nevo/specflow-engine';
 import type { AgentBrokerResult, AgentBrokerScope } from '@nevo/specflow-contracts/runtime';
@@ -201,11 +202,14 @@ export function attentionLine(item: AttentionItem): string {
 const oneLine = (text: string): string => text.replaceAll('\n', '; ');
 
 /** What a result says about findings, whole. */
-const findingChangeLines = (changes: readonly FindingChange[], depth: string): string[] =>
+const findingChangeLines = (
+  changes: readonly (FindingChange | UnconfirmedFindings['findings'][number])[],
+  depth: string,
+): string[] =>
   changes.flatMap((entry) =>
     indented(
       entry.change === 'raised'
-        ? `${entry.id} new, ${entry.severity}, ${entry.place}: ${entry.text}`
+        ? `${'id' in entry ? `${entry.id} ` : ''}new, ${entry.severity}, ${entry.place}: ${entry.text}`
         : `${entry.id} ${entry.change}: ${entry.text}`,
       depth,
     ),
@@ -759,6 +763,13 @@ function priorWorkLines(context: StepContext): string[] {
     lines.push(
       'Previous attempt of this step:',
       ...priorAttemptLines(context.previousAttempt, '  '),
+    );
+  }
+
+  for (const attempt of context.unconfirmedFindings ?? []) {
+    lines.push(
+      `Unconfirmed findings of attempt ${String(attempt.attempt)} (${attempt.ended}, its finish ${attempt.refused}), never in effect:`,
+      ...findingChangeLines(attempt.findings, '  '),
     );
   }
 

@@ -30,6 +30,19 @@ export interface AttemptFindings {
   readonly findings: readonly FindingChange[];
 }
 
+/**
+ * An entry of a finish that never took effect: as {@link FindingChange}, but a new finding has no id,
+ * since the Engine assigns one only when it records the finish.
+ */
+export type UnrecordedFinding =
+  | {
+      readonly change: 'raised';
+      readonly place: string;
+      readonly severity: FindingSeverity;
+      readonly text: string;
+    }
+  | { readonly id: string; readonly change: FindingChangeKind; readonly text: string };
+
 /** What the attempt's result says about findings, whether or not the result is in effect. */
 export function recordedFindingsOf(record: AttemptRecord): readonly FindingChange[] {
   const outcome = record.outcome;

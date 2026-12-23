@@ -5,9 +5,18 @@ import type {
   PriorAttempt,
   PriorAttemptCommit,
   PriorInterruption,
+  RefusedFindings,
+  UnconfirmedFindings,
 } from '../../operations/prior-work';
+import { unrecordedFindings } from '../../findings/apply';
+import type { UnrecordedFinding } from '../../findings/model';
 import { isSpecFlowRecord } from '../history/records';
-import { securedDispositionOf, type AgentAttemptJournal } from '../journal/model';
+import {
+  RETURN_REQUESTED_CODE,
+  securedDispositionOf,
+  type AgentAttemptJournal,
+} from '../journal/model';
+import { SUSPENSION_REJECTED_CODE, SUSPENSION_TAKEN_OVER_CODE } from '../suspension/held';
 import type { AgentContextSource } from './gather';
 
 /**
@@ -85,6 +94,72 @@ export function priorInterruptionOf(journal: AgentAttemptJournal): PriorInterrup
   };
 }
 
+/**
+ * What the refused finish in an attempt's journal said about findings, and why it never took effect
+ * (ADR 0040). `undefined` without a refused finish, or when it said nothing about findings. Pure.
+ */
+export function refusedFindingsOf(journal: AgentAttemptJournal): RefusedFindings | undefined {
+  const proposal = journal.proposal;
+  const entries = proposal?.input.findings ?? [];
+  if (proposal?.state !== 'refused' || entries.length === 0) {
+    return undefined;
+  }
+
+  const code = proposal.refusal?.code;
+
+  return {
+    refused:
+      code === SUSPENSION_REJECTED_CODE
+        ? 'owner-rejected'
+        : code === SUSPENSION_TAKEN_OVER_CODE || code === RETURN_REQUESTED_CODE
+          ? 'attempt-ended'
+          : 'not-accepted',
+    findings: unrecordedFindings(entries),
+  };
+}
+
+/** What makes two entries say the same, whatever id a recorded new finding got. */
+const saidBy = (entry: UnrecordedFinding): string =>
+  JSON.stringify(
+    entry.change === 'raised'
+      ? [entry.change, entry.place, entry.severity, entry.text]
+      : [entry.change, entry.id, entry.text],
+  );
+
+/**
+ * The step's unconfirmed findings: each entry once, from the newest attempt that wrote it, without
+ * what a later suspension recorded and without changes of findings that are closed by now.
+ */
+function unconfirmedFindingsOf(
+  context: StepContext,
+  refused: ReadonlyMap<string, RefusedFindings>,
+): UnconfirmedFindings[] {
+  const open = new Set(context.findings?.open.map((finding) => finding.id));
+  const said = new Set<string>();
+
+  return (context.endedWithoutResult ?? []).flatMap((ended): UnconfirmedFindings[] => {
+    const { recordedLater, agentAttemptId, ...attempt } = ended;
+    const recorded = new Set(recordedLater.map(saidBy));
+    const finish = refused.get(agentAttemptId);
+    const findings = (finish?.findings ?? []).filter((entry) => {
+      const key = saidBy(entry);
+      if (
+        said.has(key) ||
+        recorded.has(key) ||
+        (entry.change !== 'raised' && !open.has(entry.id))
+      ) {
+        return false;
+      }
+
+      said.add(key);
+
+      return true;
+    });
+
+    return finish && findings.length > 0 ? [{ ...attempt, refused: finish.refused, findings }] : [];
+  });
+}
+
 /** How many trail entries and dependencies get their commits; absent: all of them. */
 export type AttemptCommitLimits = { readonly [K in keyof typeof PRIOR_WORK_BRIEF_LIMITS]: number };
 
@@ -118,13 +193,27 @@ function priorAgentAttempts(context: StepContext, limits?: AttemptCommitLimits):
  * The step context with the commit of the agent attempts its prior work names, read from the local
  * attempt journals in one batch (`unknown` where this Project Home has none). `limits`: only the
  * attempts the brief shows (`PRIOR_WORK_BRIEF_LIMITS`); the others keep no `commit`. Read-only and
- * lock-free.
+ * lock-free. It also fills `unconfirmedFindings` from the journals of `endedWithoutResult`, which it
+ * drops.
  */
 export async function withAttemptCommits(
-  source: Pick<AgentContextSource, 'attemptCommits' | 'interruptions'>,
-  context: StepContext,
+  source: Pick<AgentContextSource, 'attemptCommits' | 'interruptions' | 'refusedFindings'>,
+  compiled: StepContext,
   limits?: AttemptCommitLimits,
 ): Promise<StepContext> {
+  const { endedWithoutResult, ...rest } = compiled;
+  const refused =
+    endedWithoutResult && source.refusedFindings
+      ? await source.refusedFindings(
+          compiled.subject.specId,
+          endedWithoutResult.map((ended) => ended.agentAttemptId),
+        )
+      : new Map<string, RefusedFindings>();
+  const unconfirmedFindings = unconfirmedFindingsOf(compiled, refused);
+  const context: StepContext = {
+    ...rest,
+    ...(unconfirmedFindings.length > 0 ? { unconfirmedFindings } : {}),
+  };
   const ids = priorAgentAttempts(context, limits);
   if (ids.length === 0) {
     return context;

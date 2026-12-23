@@ -1,4 +1,9 @@
-import type { Finding, PriorAttempt, StepContext } from '@nevo/specflow-engine';
+import type {
+  Finding,
+  PriorAttempt,
+  StepContext,
+  UnconfirmedFindings,
+} from '@nevo/specflow-engine';
 import { judgingResults } from '@nevo/specflow-engine';
 
 import { boundedText, flat, listLines, neutralise, oneLine, untrustedList } from './text';
@@ -204,14 +209,18 @@ export function renderFindings(context: StepContext, command: string): string[] 
  * correction and asks for a review only of what the step judges. A step that raised findings before
  * concentrates on them and their corrections, free to report anything else and to review everything
  * again. No text implies a pass from closed findings. Nothing for a step that judges no work while no
- * finding is open and none was lost with a rejected result.
+ * finding is open and none was lost with a rejected result or a refused finish.
  */
 export function renderFindingsHandling(context: StepContext, command: string): string[] {
   const { findings } = context;
   const { judges, passing } = judgementOf(context);
   const { own, others } = openByOwner(context);
   const rejected = context.previousAttempt?.rejectedFindings ?? [];
-  if (!judges && own.length + others.length + rejected.length === 0) {
+  const unconfirmed = (context.unconfirmedFindings ?? []).reduce(
+    (count, attempt) => count + attempt.findings.length,
+    0,
+  );
+  if (!judges && own.length + others.length + rejected.length + unconfirmed === 0) {
     return [];
   }
 
@@ -223,6 +232,11 @@ export function renderFindingsHandling(context: StepContext, command: string): s
     ...(rejected.length > 0
       ? [
           `The owner rejected the result of this step's previous attempt, so what it said about findings is not in effect: ${idsOf(rejected, 'the previous attempt in the step context')}. Its entries are in "This step's previous attempt". Pass again, with this finish, what still holds: a new finding without its old id.`,
+        ]
+      : []),
+    ...(unconfirmed > 0
+      ? [
+          `Earlier attempts of this step left ${String(unconfirmed)} ${unconfirmed === 1 ? 'entry' : 'entries'} about findings that never took effect ("${UNCONFIRMED_FINDINGS_TITLE}"). Check each one against the work as it is now. Pass, with this finish, what you confirm yourself; leave out the rest.`,
         ]
       : []),
     ...(others.length > 0
@@ -262,11 +276,11 @@ export function renderFindingsHandling(context: StepContext, command: string): s
           `A finish with ${passing.map((transition) => (transition.result !== undefined ? `\`--result ${oneLine(transition.result)}\`` : 'no `--result`')).join(' or ')} is refused while a blocking finding this step raised is open. Only the owner accepts the risk of a finding.`,
         ]
       : []),
-    ...fileFormat(judges || rejected.length > 0, own[0], others[0]),
+    ...fileFormat(judges || rejected.length + unconfirmed > 0, own[0], others[0]),
   ];
 }
 
-/** The entries of a rejected result shown inline (characters). */
+/** The entries of a rejected result, and those of refused finishes, shown inline (characters each). */
 export const BRIEF_REJECTED_FINDINGS_BUDGET = 4000;
 
 /**
@@ -281,16 +295,70 @@ export function rejectedFindingLines(attempt: PriorAttempt, fullRead: string): s
     : [
         `Findings of this rejected result, not in effect (${String(rejected.length)}):`,
         ...listLines(
-          rejected.map((entry) => {
-            const text = boundedText(entry.text, BRIEF_FINDING_REPLY_BUDGET, fullRead);
-
-            return entry.change === 'raised'
-              ? `- new, ${entry.severity}, at ${neutralise(flat(entry.place))} (it was ${entry.id}): ${text}`
-              : `- ${entry.id} ${entry.change}: ${text}`;
-          }),
+          rejected.map((entry) => `- ${ineffectiveEntry(entry, fullRead)}`),
           fullRead,
           0,
           BRIEF_REJECTED_FINDINGS_BUDGET,
         ),
       ];
+}
+
+/** An entry that is not in effect, bounded: a new finding (with the id it had, if any) or a change. */
+function ineffectiveEntry(
+  entry:
+    NonNullable<PriorAttempt['rejectedFindings']>[number] | UnconfirmedFindings['findings'][number],
+  fullRead: string,
+): string {
+  const text = boundedText(entry.text, BRIEF_FINDING_REPLY_BUDGET, fullRead);
+  if (entry.change !== 'raised') {
+    return `${entry.id} ${entry.change}: ${text}`;
+  }
+
+  const id = 'id' in entry ? ` (it was ${entry.id})` : '';
+
+  return `new, ${entry.severity}, at ${neutralise(flat(entry.place))}${id}: ${text}`;
+}
+
+export const UNCONFIRMED_FINDINGS_TITLE = 'Unconfirmed findings of earlier attempts';
+
+const ENDED_WORDS: Readonly<Record<UnconfirmedFindings['ended'], string>> = {
+  interrupted: 'was interrupted',
+  'taken-over': 'was taken over by the owner',
+  returned: 'was returned by the owner',
+};
+
+const REFUSED_WORDS: Readonly<Record<UnconfirmedFindings['refused'], string>> = {
+  'owner-rejected': 'the owner rejected its finish',
+  'attempt-ended': 'it ended before its finish was decided',
+  'not-accepted': 'SpecFlow refused its finish',
+};
+
+/**
+ * What the refused finishes of the step's earlier attempts said about findings (ADR 0040,
+ * `unconfirmed-findings`): observations of those attempts, apart from the findings of the run. Every
+ * line names its attempt, how it ended and why its finish never took effect. Bounded like the entries
+ * of a rejected result.
+ */
+export function renderUnconfirmedFindings(context: StepContext, fullRead: string): string[] {
+  const attempts = context.unconfirmedFindings ?? [];
+  if (attempts.length === 0) {
+    return [];
+  }
+
+  return [
+    `## ${UNCONFIRMED_FINDINGS_TITLE}`,
+    'Earlier attempts of this step ended without a result and wrote these in a finish that never took effect. They are observations nobody confirmed, not findings of the run, and they change nothing.',
+    untrustedList(
+      'findings.unconfirmed',
+      attempts.flatMap((attempt) =>
+        attempt.findings.map(
+          (entry) =>
+            `- attempt ${String(attempt.attempt)} (${ENDED_WORDS[attempt.ended]}; ${REFUSED_WORDS[attempt.refused]}): ${ineffectiveEntry(entry, fullRead)}`,
+        ),
+      ),
+      fullRead,
+      0,
+      BRIEF_REJECTED_FINDINGS_BUDGET,
+    ),
+  ];
 }

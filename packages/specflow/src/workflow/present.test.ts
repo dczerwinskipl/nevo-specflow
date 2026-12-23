@@ -781,6 +781,14 @@ describe('contextLines', () => {
         agentAttemptId: 'att-2',
         commit: { state: 'unknown' },
       },
+      unconfirmedFindings: [
+        {
+          attempt: 3,
+          ended: 'interrupted',
+          refused: 'owner-rejected',
+          findings: [{ change: 'raised', place: 'b.md', severity: 'blocking', text: 'Lost.' }],
+        },
+      ],
       dependencies: [
         {
           id: 'api',
@@ -816,6 +824,8 @@ describe('contextLines', () => {
       '    Did A.',
       '  Findings of this rejected result, not in effect:',
       '    F4 new, minor, a.md: Vague.',
+      'Unconfirmed findings of attempt 3 (interrupted, its finish owner-rejected), never in effect:',
+      '  new, blocking, b.md: Lost.',
       'Dependencies (1):',
       '  api API: ready, terminal (completed)',
       '    implement attempt 1 by agent claude/opus, transition done',

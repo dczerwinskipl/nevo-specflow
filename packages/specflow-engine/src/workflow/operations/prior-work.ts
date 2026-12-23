@@ -12,7 +12,7 @@ import {
 } from '@nevo/workflow';
 
 import type { ExecutionCatalogue } from '../definitions/catalogue';
-import { recordedFindingsOf, type FindingChange } from '../findings/model';
+import { recordedFindingsOf, type FindingChange, type UnrecordedFinding } from '../findings/model';
 import {
   agentAttemptBindingOf,
   taskPosition,
@@ -168,6 +168,42 @@ export interface InterruptedChain {
 }
 
 /**
+ * An agent attempt of the step that ended without a result (interrupted, taken over or returned) and
+ * that no ordinary finish of the step followed, so nobody settled what it had proposed.
+ */
+export interface EndedWithoutResult {
+  readonly attempt: number;
+  readonly actor?: PriorAttemptActor;
+  readonly agentAttemptId: string;
+  readonly ended: 'interrupted' | 'taken-over' | 'returned';
+  /** What later suspensions of the step recorded about findings: never repeated as unconfirmed. */
+  readonly recordedLater: readonly FindingChange[];
+}
+
+/**
+ * What the refused finish of an attempt that ended without a result said about findings (ADR 0040),
+ * from its local journal, the only place that holds it. Unconfirmed observations of that attempt: they
+ * are not findings of the run, no fold reads them and they change nothing.
+ */
+export interface UnconfirmedFindings extends Omit<
+  EndedWithoutResult,
+  'recordedLater' | 'agentAttemptId'
+> {
+  /**
+   * Why the finish never took effect: the owner rejected it, the attempt ended while it waited for
+   * the owner, or SpecFlow refused it.
+   */
+  readonly refused: RefusedFindings['refused'];
+  readonly findings: readonly UnrecordedFinding[];
+}
+
+/** The findings of an attempt's refused finish, as its journal holds them. */
+export interface RefusedFindings {
+  readonly refused: 'owner-rejected' | 'attempt-ended' | 'not-accepted';
+  readonly findings: readonly UnrecordedFinding[];
+}
+
+/**
  * A direct dependency of the Task (`dependsOn`, declared order) and what its run delivered: for each
  * step it reached, the last finished attempt of that step (steps in the order the run first reached
  * them). `broken`: its record cannot be read (restore it from Git); `missing`: no such Task.
@@ -223,6 +259,16 @@ export interface PriorWork {
    * the continuation brief's facts.
    */
   readonly interrupted?: InterruptedChain;
+  /**
+   * The step's attempts that ended without a result since its last ordinary finish, newest first. The
+   * agent context read replaces it with {@link unconfirmedFindings}.
+   */
+  readonly endedWithoutResult?: readonly EndedWithoutResult[];
+  /**
+   * What the refused finishes of those attempts said about findings, newest first; only entries no
+   * later finish recorded and, for a change, whose finding is still open.
+   */
+  readonly unconfirmedFindings?: readonly UnconfirmedFindings[];
 }
 
 export interface PriorWorkInput {
@@ -381,6 +427,62 @@ function interruptedChainIn(
     }),
     total: chain.length,
   };
+}
+
+/**
+ * The agent attempts of `step` before attempt `before` that ended without a result, newest first, back
+ * to the step's last ordinary finish: that one said what still held. A suspension (an escalating
+ * transition) judges no work, so the walk goes on behind it, without what it recorded itself. A step
+ * whose definition changed since cannot tell a suspension: any finish ends the walk.
+ */
+function endedWithoutResultOf(
+  catalogue: PriorWorkInput['catalogue'],
+  run: WorkflowRun,
+  step: string,
+  before: number,
+): EndedWithoutResult[] {
+  const definition = catalogue.workflow(run.workflow.id);
+  const described =
+    definition && isPinnedTo(run.workflow, definition) ? findStep(definition, step) : undefined;
+  const escalates = (transitionId: string) =>
+    described?.kind === 'work' &&
+    described.transitions.find((transition) => transition.id === transitionId)?.annotations
+      .escalate === true;
+  const recorded: FindingChange[] = [];
+  const ended: EndedWithoutResult[] = [];
+  const attempts = run.attempts
+    .filter((record) => record.step === step && record.attempt < before)
+    .sort((left, right) => right.attempt - left.attempt);
+  for (const record of attempts) {
+    const outcome = record.outcome;
+    if (outcome?.kind === 'transition') {
+      if (!escalates(outcome.transition)) {
+        break;
+      }
+
+      recorded.push(...recordedFindingsOf(record));
+      continue;
+    }
+
+    const agentAttemptId = agentAttemptBindingOf(record)?.attemptId;
+    if (
+      agentAttemptId !== undefined &&
+      (outcome?.kind === 'interrupted' ||
+        outcome?.kind === 'taken-over' ||
+        outcome?.kind === 'returned')
+    ) {
+      const actor = actorOf(record);
+      ended.push({
+        attempt: record.attempt,
+        ...(actor ? { actor } : {}),
+        agentAttemptId,
+        ended: outcome.kind,
+        recordedLater: [...recorded],
+      });
+    }
+  }
+
+  return ended;
 }
 
 /** A finished attempt (transition outcome) as later work sees it; anything else is not one. */
@@ -582,6 +684,7 @@ export function compilePriorWork(input: PriorWorkInput): PriorWork {
       ? priorAttemptOf(input.catalogue, run, historyOf(run), previousRecord)
       : undefined;
   const dependencies = input.task ? dependenciesOf(input, input.task) : [];
+  const endedWithoutResult = endedWithoutResultOf(input.catalogue, run, input.step, input.attempt);
 
   return {
     ...(handoffActor || handoffAgentAttemptId !== undefined
@@ -599,5 +702,6 @@ export function compilePriorWork(input: PriorWorkInput): PriorWork {
     ...(previousAttempt ? { previousAttempt } : {}),
     ...(dependencies.length > 0 ? { dependencies } : {}),
     ...(interrupted ? { interrupted } : {}),
+    ...(endedWithoutResult.length > 0 ? { endedWithoutResult } : {}),
   };
 }

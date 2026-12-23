@@ -20,6 +20,7 @@ import type { AgentAttemptDependencies } from '../dependencies';
 import { isSpecFlowRecord } from '../history/records';
 import {
   agentPostActionId,
+  RETURN_REQUESTED_CODE,
   type AgentAttemptJournal,
   type AgentDeclaredPath,
   type AgentJudgedSuspension,
@@ -102,7 +103,7 @@ function corrupt(message: string): never {
  * if the return was refused. A journal-only code, not a workflow error code.
  */
 export const RETURN_REQUESTED_REFUSAL: AgentRefusal = {
-  code: 'WORKFLOW_RETURN_REQUESTED',
+  code: RETURN_REQUESTED_CODE,
   message: 'The owner returned the step during the Turn; the proposal was not applied.',
 };
 

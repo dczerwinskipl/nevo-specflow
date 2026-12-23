@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 
 import { AGENT_ROUTING_TITLE } from '@nevo/specflow-engine';
 
+import { UNCONFIRMED_FINDINGS_TITLE } from './findings';
 import type { BriefSection, BriefSectionId } from './render';
 
 /**
@@ -56,6 +57,7 @@ export const BRIEF_SECTION_TITLES: Readonly<Record<BriefSectionId, string>> = {
   handoff: 'Handoff from the previous step',
   'previous-attempt': "This step's previous attempt",
   findings: 'Findings',
+  'unconfirmed-findings': UNCONFIRMED_FINDINGS_TITLE,
   'findings-handling': 'Handling findings',
   continuation: 'Continuing interrupted work',
   'restored-work': 'Restored work',

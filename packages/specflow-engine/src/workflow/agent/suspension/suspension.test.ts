@@ -27,6 +27,7 @@ import { setTaskStatus } from '../../operations/task-status';
 import type { AgentActor } from '../../state/model';
 import { heldSuspensionsOf, specificationWaitOf } from '../../attempt-commit-admission';
 import { confirmAgentResult, rejectAgentResult } from '../confirmation/confirmation';
+import { readStepContext } from '../context/read';
 import { attemptCommitHoldsOf } from '../finalize/attempt-commit/holds';
 import { finalizeAgentAttempt } from '../finalize/finalize';
 import { recoverAgentAttempts } from '../recovery';
@@ -263,6 +264,47 @@ describe('a suspension with uncommitted work (#328 S3a)', () => {
       parseAgentAttemptJournal(JSON.parse(JSON.stringify(withoutSuspension)), ATTEMPT_ID),
     ).toThrow(WorkflowError);
   });
+
+  it.each(['owner-rejected', 'attempt-ended'] as const)(
+    'gives the next attempt its findings as unconfirmed, never in effect: %s',
+    async (refused) => {
+      const fixture = await suspendedTurn({
+        findings: [{ place: 'src/a.ts', severity: 'minor', text: 'The name misleads.' }],
+      });
+      await finalizeAgentAttempt(fixture.dependencies, finalizeInput());
+      if (refused === 'owner-rejected') {
+        await reject(fixture);
+      }
+
+      await takeOverAgentAttempt(fixture.dependencies, {
+        subject: API,
+        step: 'implement',
+        attempt: 1,
+        actor: owner,
+      });
+
+      const { workflow, context } = fixture.dependencies;
+      const next = await readStepContext(workflow, context, API);
+      expect(next.attempt).toBe(2);
+      expect(next.unconfirmedFindings).toMatchObject([
+        {
+          attempt: 1,
+          ended: 'taken-over',
+          refused,
+          findings: [{ change: 'raised', place: 'src/a.ts', text: 'The name misleads.' }],
+        },
+      ]);
+      expect(next.findings).toBeUndefined();
+      expect((await listFindings(fixture.workflow, API)).findings).toEqual([]);
+
+      // Without the journal (another clone) the context is read all the same.
+      fixture.journal.journals.clear();
+      fixture.journal.settled.clear();
+      expect(await readStepContext(workflow, context, API)).not.toHaveProperty(
+        'unconfirmedFindings',
+      );
+    },
+  );
 
   it('refuses Continue, Return and a second Confirm request while held; take over ends it', async () => {
     const fixture = await suspendedTurn();

@@ -44,7 +44,9 @@ place to answer one point, and the owner had none to accept one risk without pas
    in its result and take effect exactly with it. A result that waits for the owner's confirmation,
    a rejected one and an attempt that ended without a result change no finding. A refused finish
    applies none of its entries. The entries of a result the owner rejected are not lost: the next
-   attempt of the step gets them, marked as not in effect, and says again what still holds.
+   attempt of the step gets them, marked as not in effect, and says again what still holds. The entries
+   of a refused finish of an attempt that then ended without a result are given to the next attempt
+   too, as unconfirmed observations.
 3. **States are computed, never stored.** `open`, `verified`, `rejected` and `risk-accepted` follow
    from the recorded results and the owner's decisions, so there is no second copy that could
    disagree with the history.
@@ -97,14 +99,14 @@ place to answer one point, and the owner had none to accept one risk without pas
   results also cannot tell a step that reviews from one that does the work and may send it back; the
   agent brief therefore only says what to do if the step changes the work or judges it. An explicit
   verdict of each result in the workflow definition would separate these cases.
-- **One finish carries at most 100 entries**, while a run has no limit on its findings.
-- **Findings of a refused suspension can stay unseen.** They are not shown to the next attempt when the
-  attempt was interrupted or taken over before its next finish; they remain in the attempt journal.
+- **The entries of a refused finish exist only in the local journal of the attempt.** In another clone,
+  or when the journal was removed, the next attempt does not get them.
 
 ## Consequences
 
 - A point nobody settled is shown to every later attempt of the run, with its last answer.
-- Finishing with a passing result needs a verdict on each blocking finding the step raised.
+- Finishing with a passing result needs a verdict on each blocking finding the step raised. One finish
+  can settle all of them: its entries are bounded by their total size, never by their number.
 - Runs recorded before this decision have no findings and read as before.
 - The owner lists and decides them on the "Review findings" screen or with `workflow findings`; the
   finish form asks for an outcome of each open finding that holds a result back.

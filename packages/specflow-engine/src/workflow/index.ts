@@ -377,6 +377,7 @@ export type {
   InterruptedChain,
   PriorWork,
   StepDependency,
+  UnconfirmedFindings,
 } from './operations/prior-work';
 export { INTERRUPTED_CHAIN_MAX } from './operations/prior-work';
 export {

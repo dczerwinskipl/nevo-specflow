@@ -10,7 +10,11 @@ import { effectiveContextOf } from '../../operations/task-policy';
 import type { WorkflowDependencies } from '../../operations/loaded-execution';
 import type { TaskContextEntry } from '../../../tasks/resource/model';
 import { compileAgentContext } from './compile';
-import type { PriorAttemptCommit, PriorInterruption } from '../../operations/prior-work';
+import type {
+  PriorAttemptCommit,
+  PriorInterruption,
+  RefusedFindings,
+} from '../../operations/prior-work';
 import type {
   AgentStepContext,
   ContextArchetype,
@@ -84,6 +88,15 @@ export interface AgentContextSource {
     specId: string,
     attemptIds: readonly string[],
   ): Promise<ReadonlyMap<string, PriorInterruption>>;
+  /**
+   * What the refused finishes of the attempts `attemptIds` said about findings (`refusedFindingsOf`),
+   * by attempt id; none for an attempt without one or without a readable journal here. Absent: none
+   * is read.
+   */
+  refusedFindings?(
+    specId: string,
+    attemptIds: readonly string[],
+  ): Promise<ReadonlyMap<string, RefusedFindings>>;
 }
 
 /** The agent profile a step's agent archetype names (`profile`, a repository-relative path). */

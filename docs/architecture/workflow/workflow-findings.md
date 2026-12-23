@@ -31,8 +31,8 @@ stored decision is `workflow/state/finding-decision.ts` and its operation
 
 ## Entries of a finish
 
-`finishStep` and an agent's finish proposal take `findings`, at most 100 entries. An entry is either a
-new finding or one change of a finding the run has:
+`finishStep` and an agent's finish proposal take `findings`. An entry is either a new finding or one
+change of a finding the run has:
 
 ```yaml
 - place: src/export.ts:42 # one line, at most 300 characters
@@ -59,11 +59,12 @@ new finding or one change of a finding the run has:
   it while the attempt was active, the entry is accepted without effect: the owner's decision stands.
 - An entry of the wrong shape is refused with its position and the field, for example
   `Finding entry 2 (F3) is not valid: "severity" must be one of blocking, minor.`
-- A run has no limit on its findings.
-
-**Known limit:** one finish carries at most 100 entries while a run may have more open findings. A step
-that has to settle more than 100 blocking findings before it passes cannot do it in one finish: it
-settles some with a result that sends the work back, or the owner decides some outside a finish.
+- A run has no limit on its findings, and a finish none on the number of its entries. Together the
+  entries of one finish take at most 512 KiB of JSON (`FINDINGS_PER_FINISH_MAX_BYTES`): several
+  thousand with a remark of one sentence. Larger ones are `WORKFLOW_INPUT_INVALID`, and the message
+  says to shorten the texts and keep every entry. The bounds around it leave room for that much: 1 MiB
+  for the HTTP body of a finish, 2 MiB for a broker request, 8 MiB for `--findings-file` and 2.5 MiB for
+  the attempt journal, whose indented JSON takes up to three times the size.
 
 ## State
 
@@ -82,6 +83,15 @@ What a rejected result said about findings stays in its attempt. The step's next
 `previousAttempt.rejectedFindings` of the step context, marked as not in effect, and says again what
 still holds. When the owner rejects a held suspension the same attempt continues and nothing was
 recorded; the message to the agent says that the entries of that finish are not in effect.
+
+An agent's attempt may end without a result (interrupted, taken over or returned) after its finish was
+refused: the owner rejected its suspension, the attempt ended while the finish waited, or the Engine did
+not accept it at the finalize. The step's next attempt gets those entries as `unconfirmedFindings` of the
+step context, with the attempt, how it ended and why its finish never took effect. They are
+observations to check, not findings of the run: no fold reads them. Their only source is the local
+journal of the attempt (`agent/context/attempt-commits.ts`); a missing or unreadable one gives nothing
+and refuses nothing. All attempts since the step's last ordinary finish count, each entry once. Left out
+is what a later suspension recorded and a change of a finding that is closed by now.
 
 Ids are assigned in the order findings are raised. A raise in a rejected result uses up its id, so the
 ids of a run may have gaps and are never reused.

@@ -388,7 +388,7 @@ for a `content: non-baseline` gate, that a Task only the `--tasks-file` creates 
 
 **Sections.** The brief is an ordered list of sections with stable ids (`BRIEF_SECTION_IDS`:
 `header`, `purpose`, `step-instructions`, `archetype`, `role`, `task`, `dependencies`, `handoff`,
-`previous-attempt`, `findings`, `findings-handling`, `continuation`, `task-context`,
+`previous-attempt`, `findings`, `unconfirmed-findings`, `findings-handling`, `continuation`, `task-context`,
 `documents`, `document-registration`, `task-types`, `tasks`, `notes`, `notes-handling`,
 `decision-requests`,
 `repository-instructions`,
@@ -435,8 +435,8 @@ that a change of a finding that is not shown sends the list again. A text over i
 fit are counted; `workflow findings list` prints everything. The list is left out of a Turn whose
 conversation holds it unchanged ([incremental brief](#incremental-brief)). `findings-handling` says what
 the attempt does about findings and how it writes its entries. It is sent every Turn of an attempt
-whose step judges work, whose run has open findings, or whose previous result the owner rejected with
-findings in it, and names at most 20 findings by id. The guidance depends on the step's results and on
+whose step judges work, whose run has open findings, whose previous result the owner rejected with
+findings in it, or that has unconfirmed findings of earlier attempts, and names at most 20 findings by id. The guidance depends on the step's results and on
 who raised the findings, never on a name. The results cannot tell a step that reviews from an author
 step that may send work back, so the text states the condition where the two differ:
 
@@ -445,6 +445,10 @@ step that may send work back, so the text states the condition where the two dif
   otherwise it leaves them or disputes one with a reason. Neither can close them.
 - **The owner rejected the step's previous result:** its entries are in `previous-attempt`, fenced, at
   most 4 000 characters, as not in effect. The step passes again what still holds.
+- **An earlier attempt ended without a result after its finish was refused:** its entries are in
+  `unconfirmed-findings`, fenced, at most 4 000 characters, each with its attempt and why the finish never
+  took effect. The step checks each one and passes what it confirms itself. An independent archetype gets
+  them too.
 - **No finding of this step yet:** if the step judges work another step did, review all of it, report all
   findings in one finish and say what was not covered.
 - **The step raised findings before:** by default concentrate on the open ones and on what the corrections

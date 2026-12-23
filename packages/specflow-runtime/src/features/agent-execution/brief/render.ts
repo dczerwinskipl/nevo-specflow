@@ -42,6 +42,7 @@ import {
   findingRows,
   judgementOf,
   rejectedFindingLines,
+  renderUnconfirmedFindings,
   renderFindings,
   renderFindingsHandling,
 } from './findings';
@@ -123,6 +124,7 @@ export const BRIEF_SECTION_IDS = [
   'previous-attempt',
   // The run's findings (ADR 0040) and what this attempt does about them.
   'findings',
+  'unconfirmed-findings',
   'findings-handling',
   // A continuation of attempts the owner interrupted (ADR 0036): their facts, apart from their claims.
   'continuation',
@@ -1765,6 +1767,7 @@ export function composeAgentBrief(input: BriefInput): readonly BriefSection[] {
   if (scope.attempt !== undefined) {
     const list = commandLine('workflow findings list', formContext);
     add('findings', renderFindings(context, list));
+    add('unconfirmed-findings', renderUnconfirmedFindings(context, reads.stepContext));
     add('findings-handling', renderFindingsHandling(context, list));
   }
 

@@ -6,7 +6,7 @@ import {
 } from '../../tasks/resource/validate';
 import { foldPathKey } from '../../specs/document-rules/document-paths';
 import { WorkflowError } from '../errors';
-import { isValidTaskId, RECORD_BYTES_MAX, TASKS_PER_SPECIFICATION_MAX } from '../limits';
+import { isValidTaskId, RESOURCE_BYTES_MAX, TASKS_PER_SPECIFICATION_MAX } from '../limits';
 import { isTaskDocumentPath } from './journal';
 import type {
   AttemptRecord,
@@ -73,7 +73,12 @@ function validateRun(run: WorkflowRun, owner: string): void {
       corrupt(`has an ended attempt of ${owner} without its end or outcome`);
     }
 
-    numbers.set(record.step, [...(numbers.get(record.step) ?? []), record.attempt]);
+    const ofStep = numbers.get(record.step);
+    if (ofStep === undefined) {
+      numbers.set(record.step, [record.attempt]);
+    } else {
+      ofStep.push(record.attempt);
+    }
   }
 
   const position = run.position;
@@ -211,10 +216,10 @@ export function assertChangeIdentity(change: ExecutionChange): void {
     }
 
     // A document the store creates is a first text (`initialTaskDocument`), bounded like a record.
-    if (write.text !== null && Buffer.byteLength(write.text, 'utf8') > RECORD_BYTES_MAX) {
+    if (write.text !== null && Buffer.byteLength(write.text, 'utf8') > RESOURCE_BYTES_MAX) {
       throw new WorkflowError(
         'WORKFLOW_INPUT_INVALID',
-        `A new Task document may hold at most ${String(RECORD_BYTES_MAX)} bytes.`,
+        `A new Task document may hold at most ${String(RESOURCE_BYTES_MAX)} bytes.`,
       );
     }
   }

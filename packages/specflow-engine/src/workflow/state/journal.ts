@@ -2,7 +2,7 @@ import { sha256Hex } from '../../hash';
 import { foldPathKey, validateDocumentPath } from '../../specs/document-rules/document-paths';
 import { TASK_MANIFEST_FILE } from '../../tasks/resource/model';
 import { WorkflowError } from '../errors';
-import { isValidTaskId, JOURNAL_BYTES_MAX } from '../limits';
+import { isValidTaskId, JOURNAL_GUARD_BYTES } from '../limits';
 
 /**
  * Format of the local change journal of one Specification (`<stateRoot>/engine/operations/workflow/<specId>.json`).
@@ -162,7 +162,7 @@ export function holdsPlannedRevision(current: string | undefined, write: Journal
 
 export function serializeJournal(journal: Journal): string {
   const text = `${JSON.stringify(journal, null, 2)}\n`;
-  if (Buffer.byteLength(text, 'utf8') > JOURNAL_BYTES_MAX) {
+  if (Buffer.byteLength(text, 'utf8') > JOURNAL_GUARD_BYTES) {
     throw new WorkflowError('WORKFLOW_STATE_CORRUPT', 'The change is too large to store.');
   }
 

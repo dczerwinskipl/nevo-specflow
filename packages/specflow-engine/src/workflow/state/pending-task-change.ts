@@ -1,4 +1,4 @@
-import { JOURNAL_BYTES_MAX } from '../limits';
+import { JOURNAL_GUARD_BYTES } from '../limits';
 import { JOURNAL_FOLDER_SEGMENTS, parseJournal } from './journal';
 import { readRecordFile } from './record-files';
 
@@ -17,7 +17,7 @@ export async function hasPendingTaskResourceChange(
   const text = await readRecordFile(
     { root: stateRoot, segments: [...JOURNAL_FOLDER_SEGMENTS] },
     `${specId}.json`,
-    JOURNAL_BYTES_MAX,
+    JOURNAL_GUARD_BYTES,
   );
   if (text === undefined) {
     return false;
@@ -41,7 +41,7 @@ export async function hasPendingExecutionChange(
   const text = await readRecordFile(
     { root: stateRoot, segments: [...JOURNAL_FOLDER_SEGMENTS] },
     `${specId}.json`,
-    JOURNAL_BYTES_MAX,
+    JOURNAL_GUARD_BYTES,
   );
 
   return text !== undefined;

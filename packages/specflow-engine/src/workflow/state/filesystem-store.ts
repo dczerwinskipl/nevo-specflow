@@ -35,8 +35,9 @@ import {
 } from './note-codec';
 import {
   isValidTaskId,
-  JOURNAL_BYTES_MAX,
-  RECORD_BYTES_MAX,
+  JOURNAL_GUARD_BYTES,
+  RESOURCE_BYTES_MAX,
+  RUN_RECORD_GUARD_BYTES,
   TASKS_PER_SPECIFICATION_MAX,
 } from '../limits';
 import {
@@ -319,20 +320,24 @@ function createStore(
   ): { folder: RecordFolder; name: string; maxBytes: number } {
     switch (target.target) {
       case 'specification':
-        return { folder: folders.execution, name: SPECIFICATION_FILE, maxBytes: RECORD_BYTES_MAX };
+        return {
+          folder: folders.execution,
+          name: SPECIFICATION_FILE,
+          maxBytes: RUN_RECORD_GUARD_BYTES,
+        };
       case 'task-run':
         return {
           folder: folders.runs,
           name: runFileName(target.taskId),
-          maxBytes: RECORD_BYTES_MAX,
+          maxBytes: RUN_RECORD_GUARD_BYTES,
         };
       case 'task-index':
-        return { folder: folders.tasks, name: TASK_INDEX_FILE, maxBytes: RECORD_BYTES_MAX };
+        return { folder: folders.tasks, name: TASK_INDEX_FILE, maxBytes: RESOURCE_BYTES_MAX };
       case 'task-manifest':
         return {
           folder: taskFolder(folders, target.taskId),
           name: TASK_MANIFEST_FILE,
-          maxBytes: RECORD_BYTES_MAX,
+          maxBytes: RESOURCE_BYTES_MAX,
         };
       case 'task-document': {
         const segments = target.path.split('/');
@@ -352,13 +357,13 @@ function createStore(
         return {
           folder: folders.notes,
           name: noteFileName(target.noteId),
-          maxBytes: RECORD_BYTES_MAX,
+          maxBytes: RESOURCE_BYTES_MAX,
         };
       case 'note-event':
         return {
           folder: folders.notes,
           name: noteEventFileName(target.noteId, target.eventId),
-          maxBytes: RECORD_BYTES_MAX,
+          maxBytes: RESOURCE_BYTES_MAX,
         };
     }
   }
@@ -392,7 +397,7 @@ function createStore(
     }
 
     const runs = new Map<string, string>();
-    for (const [name, text] of await readRecordFiles(folders.runs, names, RECORD_BYTES_MAX)) {
+    for (const [name, text] of await readRecordFiles(folders.runs, names, RUN_RECORD_GUARD_BYTES)) {
       runs.set(name.slice(0, -RUN_FILE_SUFFIX.length), text);
     }
 
@@ -400,7 +405,7 @@ function createStore(
   }
 
   const readJournalText = (specId: string, folders: Folders) =>
-    readRecordFile(folders.journal, stateFileName(specId), JOURNAL_BYTES_MAX);
+    readRecordFile(folders.journal, stateFileName(specId), JOURNAL_GUARD_BYTES);
 
   function conflictWithJournal(specId: string, folders: Folders): WorkflowError {
     return new WorkflowError(
@@ -770,7 +775,7 @@ function createStore(
         const files = await readRecordFiles(
           folders.notes,
           wanted.filter((name) => !texts.has(name)),
-          RECORD_BYTES_MAX,
+          RESOURCE_BYTES_MAX,
         );
         for (const [name, text] of files) {
           texts.set(name, text);

@@ -8,6 +8,7 @@ import {
   rename,
   rm,
   symlink,
+  truncate,
   writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -49,7 +50,7 @@ import { createDefaultDefinitionRegistry } from '../../definitions/shipped-regis
 import { loadDefinitions } from '../../specs/definitions/loader';
 import { MemoryDefinitionSource } from '../../specs/definitions/test-support';
 import { resolveExecutionCatalogue } from '../definitions/catalogue';
-import { TASKS_PER_SPECIFICATION_MAX } from '../limits';
+import { RUN_RECORD_GUARD_BYTES, TASKS_PER_SPECIFICATION_MAX } from '../limits';
 import { serializeTaskIndex, serializeTaskManifest } from '../../tasks/resource/codec';
 import type { TaskManifest } from '../../tasks/resource/model';
 import {
@@ -1031,19 +1032,28 @@ describe('filesystem workflow store: read budgets', () => {
   }, 60_000);
 
   const padding = `# ${'x'.repeat(300 * 1024)}\n`;
+  const writeSpecification = async (text: string) => {
+    await mkdir(executionDirectory(), { recursive: true });
+    await writeFile(specificationPath(), text);
+  };
+
+  /** A sparse file one byte over the corruption guard: nothing of it may be loaded. */
+  const overGuard = async (path: string) => {
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, '');
+    await truncate(path, RUN_RECORD_GUARD_BYTES + 1);
+  };
+
+  it('reads run records over 256 KiB', async () => {
+    await writeSpecification(padding + serializeSpecificationRecord(record('requirements')));
+    await mkdir(resourceDirectory(), { recursive: true });
+
+    expect((await store().read(SPEC)).specification?.value.specId).toBe(SPEC);
+  });
 
   it.each<[string, () => Promise<void>]>([
-    [
-      'Specification record',
-      async () => {
-        await mkdir(executionDirectory(), { recursive: true });
-        await writeFile(specificationPath(), padding + serializeSpecificationRecord(record('x')));
-      },
-    ],
-    [
-      'Task run record',
-      () => writeTaskFile('api.yaml', padding + serializeTaskRunRecord(runRecord('api'))),
-    ],
+    ['Specification record', () => overGuard(specificationPath())],
+    ['Task run record', () => overGuard(join(tasksDirectory(), 'api.yaml'))],
     [
       'Task index',
       async () => {
@@ -1057,6 +1067,20 @@ describe('filesystem workflow store: read budgets', () => {
   ])('refuses an oversized %s', async (_name, seed) => {
     await seed();
 
+    await expect(store().read(SPEC)).rejects.toMatchObject(corrupt);
+  });
+
+  it('refuses a run record that is cut off or expands YAML aliases', async () => {
+    const text = serializeSpecificationRecord(record('requirements'));
+    await writeSpecification(text.slice(0, Math.floor(text.length / 2)));
+    await expect(store().read(SPEC)).rejects.toMatchObject(corrupt);
+
+    const bomb = ['a0: &a0 [x, x]'];
+    for (let level = 1; level < 30; level += 1) {
+      bomb.push(`a${level}: &a${level} [*a${level - 1}, *a${level - 1}]`);
+    }
+
+    await writeSpecification(`${text}${bomb.join('\n')}\n`);
     await expect(store().read(SPEC)).rejects.toMatchObject(corrupt);
   });
 });

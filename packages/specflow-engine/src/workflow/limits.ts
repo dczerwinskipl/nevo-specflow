@@ -1,10 +1,14 @@
 /**
  * Size limits of the stored execution state, single source for the codec and the operations' input
- * checks. The operations reject agent input over a field limit before anything is planned. The byte
- * budget `RECORD_BYTES_MAX` is enforced when a change is serialized: a
- * change that would produce a file over its budget is refused (`WORKFLOW_INPUT_INVALID`) and nothing
- * is stored. A stored file over its budget fails a read as `WORKFLOW_STATE_CORRUPT`.
+ * checks. The operations reject agent input over a field limit before anything is planned.
+ *
+ * History has no total limit: a run holds any number of attempts and returns, a Specification any
+ * number of notes and a note any number of changes. What is bounded is one entry (its feedback,
+ * artifacts, ids), the resources that are not history (`RESOURCE_BYTES_MAX`), and the bytes loaded
+ * from a file that is not one of ours (`RUN_RECORD_GUARD_BYTES`, `JOURNAL_GUARD_BYTES`).
  */
+
+import { constants } from 'node:buffer';
 
 import {
   TASK_DEPENDENCIES_MAX,
@@ -32,14 +36,12 @@ export const TASK_ID_PATTERN = new RegExp(TASK_ID_PATTERN_SOURCE, 'u');
 
 /**
  * The agent note bounds (ADR 0031) are defined once with their published schema in
- * `@nevo/specflow-contracts/notes` and re-exported here: title, body, refs per note, and notes per
- * Specification.
+ * `@nevo/specflow-contracts/notes` and re-exported here: title, body and refs per note.
  */
 export {
   AGENT_NOTE_BODY_MAX_LENGTH,
   AGENT_NOTE_REFS_MAX,
   AGENT_NOTE_TITLE_MAX_LENGTH,
-  AGENT_NOTES_PER_SPECIFICATION_MAX,
 } from '@nevo/specflow-contracts/documents';
 
 export const isValidTaskId = (id: string): boolean => TASK_ID_PATTERN.test(id);
@@ -60,21 +62,27 @@ export const ARTIFACT_MAX = 1000;
  * check runs under the project control lock.
  */
 export const CONTEXT_PATH_ENTRIES_MAX = 20_000;
-/** Plain size bounds of a run's history, checked when a record is written. */
-export const ATTEMPTS_MAX = 1000;
-export const RETURNS_MAX = 1000;
 
 /**
- * Byte budget of a stored record. The codec refuses a change that would serialize a record over it,
- * and the store checks the size of a file before it reads it, so a hand-made or foreign file cannot
- * make a read load an unbounded amount of data.
+ * Byte budget of a stored resource that is not history: the Task index, a Task manifest, a new Task
+ * document, one note and one change of a note. A change that would store a larger one is refused
+ * (`WORKFLOW_INPUT_INVALID`); a stored file over it fails a read as `WORKFLOW_STATE_CORRUPT`.
  */
-export const RECORD_BYTES_MAX = 256 * 1024;
+export const RESOURCE_BYTES_MAX = 256 * 1024;
 /**
- * A change journal holds at most every target once, JSON-escaped: the Specification run, the Task
- * index, and per Task its run record, its manifest and its initial `task.md`.
+ * Corruption guard of a run record (`.execution/specification.yaml`, `.execution/tasks/<id>.yaml`):
+ * a larger file is damaged or foreign and is not loaded (`WORKFLOW_STATE_CORRUPT`). It is not a
+ * budget of the history: a real attempt takes about 3 KB, so a run reaches it after some 20 000. A
+ * change that would pass it is refused before anything is stored, since the record could not be read
+ * back. Every later reader of the committed file (commit queue, manual commit, Close) accepts it.
  */
-export const JOURNAL_BYTES_MAX = 2 * (3 * TASKS_PER_SPECIFICATION_MAX + 2) * RECORD_BYTES_MAX;
+export const RUN_RECORD_GUARD_BYTES = 64 * 1024 * 1024;
+/**
+ * Corruption guard of the local change journal, which holds every record of one change JSON-escaped.
+ * It is the longest text the JavaScript engine can hold (about 512 MiB), so it adds no limit of its
+ * own to the size of the records.
+ */
+export const JOURNAL_GUARD_BYTES = constants.MAX_STRING_LENGTH;
 
 /**
  * Budgets of the agent step context (`workflow/agent/context`). The context is references with

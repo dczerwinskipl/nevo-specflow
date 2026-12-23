@@ -7,6 +7,7 @@ import {
   DocumentErrorDetailsSchema,
   DocumentOperationStatusSchema,
   DocumentTreeSchema,
+  MANUAL_COMMIT_PATHS_MAX,
   ManualCommitInputSchema,
   ManualCommitResultSchema,
   UNCOMMITTED_ENTRIES_MAX,
@@ -97,7 +98,7 @@ describe('manual commit contract', () => {
       { operationId, scope: 'definitions' },
       { operationId, paths: [] },
       { operationId, paths: [''] },
-      { operationId, paths: Array.from({ length: 201 }, (_, index) => 'p' + String(index)) },
+      { operationId, paths: Array.from({ length: MANUAL_COMMIT_PATHS_MAX + 1 }, () => 'p') },
       { operationId, ledgerRevision: '' },
       { operationId, extra: true },
     ]) {

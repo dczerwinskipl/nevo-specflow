@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { isAbsolute, extname } from 'node:path';
 import { ProviderFrameLimitError, readProviderLines } from './framing';
 import { createDiagnosticStore, type DiagnosticStore } from './diagnostics';
-import { terminateOwnedProcess, type ProcessDisposition } from './termination';
+import { terminateOwnedProcess, waitForOwnExit, type ProcessDisposition } from './termination';
 import type { InvocationScope, CleanupIssue } from './scope';
 import type { ProviderEnvironment } from './environment';
 import { createWindowsJob } from './windows-job';
@@ -202,13 +202,10 @@ export async function launchOwnedProcess(options: {
     | undefined;
   function dispose() {
     disposal ??= (async () => {
-      if (outputEnded && !options.signal.aborted) {
+      if (outputEnded) {
         // The end of the output usually comes just before the exit. Stopping the tree at once would
         // hide whether, and how, the process ended by itself.
-        const timer = Promise.withResolvers<void>();
-        const timeout = setTimeout(timer.resolve, exitGraceMs);
-        await Promise.race([rootExit, timer.promise]);
-        clearTimeout(timeout);
+        await waitForOwnExit(rootExit, exitGraceMs, options.signal);
       }
 
       let processDisposition: ProcessDisposition;

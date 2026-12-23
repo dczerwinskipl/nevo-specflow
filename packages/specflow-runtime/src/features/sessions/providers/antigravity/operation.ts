@@ -230,8 +230,15 @@ export function createAntigravityOperation(
         try {
           frame = parseAntigravityFrame(next.value);
         } catch (error) {
-          // A last line cut off by the end of the output is no frame.
-          throw owner.endedMidLine() ? new AntigravityOutputEnded() : error;
+          if (!owner.endedMidLine()) {
+            throw error;
+          }
+
+          // A last line cut off by the end of the output is no frame. Ending the reader waits for
+          // the process while a stop request can still end that wait.
+          await Promise.race([reader.return?.(), aborted.promise]);
+
+          throw new AntigravityOutputEnded();
         }
 
         reading = frameName(frame);

@@ -17,6 +17,8 @@ function fixture(
     nativeExitCode?: number;
     forcedSettlement?: boolean;
     discoveryUnverified?: boolean;
+    /** After its output ended the process runs on until the operation is aborted. */
+    runsOn?: boolean;
     /** How the process ended, when it did so before SpecFlow stopped it. */
     exitedItself?: { code: number | null; signal: NodeJS.Signals | null };
   } = {},
@@ -29,6 +31,8 @@ function fixture(
   let endedMidLine = false;
   let broken: Error | undefined;
   let wake: (() => void) | undefined;
+  const launchAborted = Promise.withResolvers<void>();
+  const closing = vi.fn();
   const exit = Promise.withResolvers<{ code: number | null; signal: NodeJS.Signals | null }>();
   const push = (frame: unknown) => {
     frames.push(JSON.stringify(frame));
@@ -90,21 +94,28 @@ function fixture(
       return Promise.resolve();
     }),
     async *lines() {
-      while (!ended || frames.length) {
-        if (!frames.length) {
-          await new Promise<void>((resolve) => {
-            wake = resolve;
-          });
-        }
+      try {
+        while (!ended || frames.length) {
+          if (!frames.length) {
+            await new Promise<void>((resolve) => {
+              wake = resolve;
+            });
+          }
 
-        wake = undefined;
-        if (broken) {
-          throw broken;
-        }
+          wake = undefined;
+          if (broken) {
+            throw broken;
+          }
 
-        const frame = frames.shift();
-        if (frame !== undefined) {
-          yield frame;
+          const frame = frames.shift();
+          if (frame !== undefined) {
+            yield frame;
+          }
+        }
+      } finally {
+        if (options.runsOn) {
+          closing();
+          await launchAborted.promise;
         }
       }
     },
@@ -156,11 +167,14 @@ function fixture(
     },
     controller.signal,
     {
-      launch: () =>
-        Promise.resolve({
+      launch: (signal) => {
+        signal.addEventListener('abort', () => launchAborted.resolve(), { once: true });
+
+        return Promise.resolve({
           owner,
           ...(!options.withoutInteractions ? { interactions: bridge } : {}),
-        }),
+        });
+      },
       beforeInput,
       beforeDispatch: options.dispatchValidation,
       cliVersion: () => '1.5.25',
@@ -194,6 +208,7 @@ function fixture(
     bridge,
     owner,
     controller,
+    closing,
   };
 }
 
@@ -646,6 +661,20 @@ describe('Antigravity operation lifecycle', () => {
       },
     });
     expect(settled?.result).toBeUndefined();
+  });
+
+  it('still takes a stop while it waits for a process that ended its output inside a frame', async () => {
+    const f = fixture({ runsOn: true });
+    f.init();
+    await f.ready();
+    f.cutOutput('{"event":"step_up');
+    await vi.waitFor(() => expect(f.closing).toHaveBeenCalled());
+    f.controller.abort('shutdown');
+    await f.operation.done;
+    expect(await f.operation.settlement).toMatchObject({
+      source: 'forced-stop',
+      stop: { by: 'specflow', detail: 'The Runtime shut down while the agent worked.' },
+    });
   });
 
   it('names a frame over the limit as refused output', async () => {

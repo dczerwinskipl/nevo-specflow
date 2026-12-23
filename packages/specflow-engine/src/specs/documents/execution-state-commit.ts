@@ -10,6 +10,7 @@ import { readLedgerRecord } from '../durable';
 import { pruneUncommitted } from '../uncommitted';
 import { NO_ATTEMPT_COMMIT_HOLDS } from '../uncommitted/attempts';
 import { DocumentError } from '../document-rules/errors';
+import { runRecordOfEntry } from '../execution-paths';
 import {
   editedSince,
   operationsRevisionOf,
@@ -26,6 +27,7 @@ import {
   withShared,
   type HeldExecutionState,
 } from './execution-state-commit-plan';
+import { foldRunRecords } from './execution-state-run-records';
 import { manualCommit, type ManualCommitCommandOptions } from './manual-commit';
 import { workflowCommitMessage } from './queue/commit-summary';
 
@@ -97,6 +99,9 @@ const messageText = (message: { subject: string; body: string }): string =>
  * creates or removes are held with the index (HEAD keeps the old index and exactly the Tasks it
  * lists).
  *
+ * A run is one unit of the plan, its state file with its history entries (`foldRunRecords`): the
+ * commit takes or holds all of its uncommitted files.
+ *
  * A path edited since the Engine wrote it (an agent or a person writing `tasks/<id>/task.md`
  * directly, for example) would refuse the whole manual commit, and keep refusing every later one.
  * So it is left out before the commit, with every path of its operations (`held`: the files of that
@@ -152,8 +157,9 @@ export async function commitExecutionState(
       kind: 'specification',
       id: specId,
     });
-    const ledger = record?.entries ?? [];
-    const entries = scopeEntriesOf(record === undefined ? [] : [record]);
+    const { entries: ledger, expand } = foldRunRecords(record?.entries ?? [], directory);
+    const files = scopeEntriesOf(record === undefined ? [] : [record]);
+    const entries = scopeEntriesOf(record === undefined ? [] : [{ ...record, entries: ledger }]);
     const { closure, authored, shared, admitted, inseparable } = planOwnerCommit({
       entries: ledger,
       directory,
@@ -177,7 +183,9 @@ export async function commitExecutionState(
     if (inseparable.length > 0) {
       return {
         ledger,
+        files,
         entries,
+        expand,
         closure,
         shared,
         admitted,
@@ -185,7 +193,12 @@ export async function commitExecutionState(
       };
     }
 
-    const edited = await heldOf(found.workspaceRoot, entries, closure, shared);
+    const edited = await heldOf(
+      found.workspaceRoot,
+      { files, entries, expand, directory },
+      closure,
+      shared,
+    );
     const withAgents =
       agents.length > 0
         ? withAgentWork(edited, closedOver(entries, agents, shared), closure)
@@ -193,7 +206,9 @@ export async function commitExecutionState(
 
     return {
       ledger,
+      files,
       entries,
+      expand,
       closure,
       shared,
       admitted,
@@ -218,13 +233,18 @@ export async function commitExecutionState(
       planned = await plan();
     }
 
-    const { ledger, entries, closure, shared, admitted } = planned;
-    const held = await withShared(
+    const { ledger, files, entries, expand, closure, shared, admitted } = planned;
+    const heldRecords = await withShared(
       planned.held,
       { ledger, admitted, entries, closure, index, directory, unlinked: shared },
       (paths) => commits.pathFacts(found.workspaceRoot, paths),
     );
-    const paths = held ? closure.filter((path) => !held.paths.includes(path)) : closure;
+    const held = heldRecords && {
+      ...heldRecords,
+      paths: expand(heldRecords.paths),
+      ...(heldRecords.inseparable ? { inseparable: expand(heldRecords.inseparable) } : {}),
+    };
+    const paths = expand(closure.filter((path) => !(heldRecords?.paths.includes(path) ?? false)));
     if (paths.length === 0) {
       return { kind: 'nothing-to-commit', ...(held ? { held } : {}) };
     }
@@ -239,10 +259,10 @@ export async function commitExecutionState(
           workflowCommitMessage(change.phrase, found.specification.slug, change.details),
         ),
         paths,
-        unlinkedPaths: [...shared],
+        unlinkedPaths: expand([...shared]),
         // The plan holds for exactly these operations: one that lands before the admission (on a
         // shared file, even with the same content) refuses it, and the commit is planned again.
-        operationsRevision: operationsRevisionOf(entries),
+        operationsRevision: operationsRevisionOf(files),
       },
       options,
     );
@@ -274,10 +294,22 @@ function isOperationsChanged(error: unknown): boolean {
   return error instanceof DocumentError && error.details?.cause === 'operations-changed';
 }
 
-/** The paths of `closure` edited since their post-image, and everything that travels with them. */
+/** The files of `closure` edited since their post-image, and everything that travels with them. */
 async function heldOf(
   root: string,
-  entries: readonly ScopeEntry[],
+  {
+    files,
+    entries,
+    expand,
+    directory,
+  }: {
+    /** The ledger entries as they are. */
+    readonly files: readonly ScopeEntry[];
+    /** The same with one entry per run. */
+    readonly entries: readonly ScopeEntry[];
+    readonly expand: (paths: readonly string[]) => string[];
+    readonly directory: string;
+  },
   closure: readonly string[],
   unlinked: ReadonlySet<string>,
 ): Promise<HeldExecutionState | undefined> {
@@ -285,17 +317,18 @@ async function heldOf(
     return undefined;
   }
 
-  const working = await readWorkingContents(root, closure);
+  const working = await readWorkingContents(root, expand(closure));
   // The manual commit's own rule (admission step 8), judged here so the rest can still be committed.
   const edited = editedSince(
-    entries.filter((entry) => working.has(entry.path)),
+    files.filter((entry) => working.has(entry.path)),
     working,
   );
   if (edited.length === 0) {
     return undefined;
   }
 
-  const travelling = new Set(closedOver(entries, edited, unlinked));
+  const records = edited.map((path) => runRecordOfEntry(directory, path) ?? path);
+  const travelling = new Set(closedOver(entries, records, unlinked));
 
   return { edited, paths: closure.filter((path) => travelling.has(path)) };
 }

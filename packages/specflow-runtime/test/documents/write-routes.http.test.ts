@@ -11,6 +11,7 @@ import {
   DocumentOperationResultSchema,
   DocumentOperationStatusSchema,
   FlushResultSchema,
+  MANUAL_COMMIT_PATHS_MAX,
   ManualCommitResultSchema,
   SaveResultSchema,
   UncommittedViewSchema,
@@ -322,7 +323,7 @@ const ROUTES: readonly RouteCase[] = [
     capability: 'manage',
     call: 'commit',
     schema: ManualCommitResultSchema,
-    limit: 256 * KIB,
+    limit: 4 * MIB,
   },
   {
     name: 'authoring declaration',
@@ -574,8 +575,8 @@ describe('the manual commit request', () => {
     ['a path that is not text', { paths: [7] }],
     ['an empty path', { paths: [''] }],
     [
-      'more than 200 paths',
-      { paths: Array.from({ length: 201 }, (_, index) => 'p' + String(index)) },
+      'more paths than the contract allows, in a body below the limit',
+      { paths: Array.from({ length: MANUAL_COMMIT_PATHS_MAX + 1 }, () => 'p') },
     ],
     ['an empty ledger revision', { ledgerRevision: '' }],
     ['the assertion of an operator that an executor stopped', { confirmExecutorStopped: true }],

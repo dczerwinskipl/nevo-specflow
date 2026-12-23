@@ -6,11 +6,11 @@ import type { CommitPort } from '../../../version-control/commits/port';
 import { resolveSpecification } from '../../discovery';
 import {
   LEDGER_BRANCH_MAX_CHARACTERS,
-  LEDGER_MAX_PATHS,
   LedgerCorruptError,
   LedgerLimitError,
   SharedResourceError,
   ensureJournalDirectory,
+  exceedsLedgerLimit,
   moveJournalToSettled,
   publishJournal,
   readLedgerRecord,
@@ -316,7 +316,7 @@ async function assertWithinBounds(
   }
 
   const known = new Set([...(record?.entries ?? []).map((entry) => entry.path), ...paths]);
-  if (known.size > LEDGER_MAX_PATHS) {
+  if (exceedsLedgerLimit(known)) {
     throw documentChangeError(
       'uncommitted-limit',
       'Too many uncommitted paths; commit the pending changes first.',

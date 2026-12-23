@@ -45,7 +45,9 @@ without a commit; absent while Git is disabled). Manual-mode and queued operatio
 the first, the queue the second.
 
 The reservation counts the ledger's paths plus the ones of manual writers still in
-flight and refuses the 201st distinct path with `DOCUMENT_UNCOMMITTED_LIMIT` before anything is written. The journal stage
+flight and refuses the 201st distinct path with `DOCUMENT_UNCOMMITTED_LIMIT` before anything is written. History files
+(run history entries and agent notes) are recorded in the ledger like every other path, but they do not count
+(`exceedsLedgerLimit`): the history has no total limit. The journal stage
 `abandoned` does not exist as a stage or a commit state (`completed` with outcome `uncommitted`, state `uncommitted`).
 
 ### Auto-commit disabled
@@ -64,7 +66,7 @@ entries. It holds no claim.
 A record is `engine/operations/ledger/<workspaceId>/<owner>.json`, published by atomic rename
 under the control lock and read lock-free; entries are `{ path, postSha256 | null, operationIds, operationCount,
 recordedAt, reason, executions?, authors? }` and the record pins `branch`, `head` and `workspaceRoot`.
-A record is at most 4 MiB.
+A record file is at most 64 MiB, a guard against a damaged file.
 
 **Authors** (agent step execution, [ADR 0026](../decisions/0026-agent-step-execution.md)): `executions`
 names, for the kept operation ids an agent Turn made, that Turn's execution claim; `authors` is who
@@ -178,8 +180,8 @@ with it off it is always available once queued work has drained.
 ## Commits of workflow state
 
 the writes of the Specification execution store (`.execution/**` and
-`tasks/**` of a Specification: the Task index and manifests, the initial `task.md`, the run records and
-removals) made by owner, UI or CLI operations are committed like the Specification's documents. Each
+`tasks/**` of a Specification: the Task index and manifests, the initial `task.md`, the run states and history
+entries, and removals) made by owner, UI or CLI operations are committed like the Specification's documents. Each
 published change is ONE document operation of action `workflow` (contract
 `DOCUMENT_OPERATION_STATUS_ACTIONS`) in the document journal store
 (`specs/documents/write/execution-state.ts`):
@@ -253,6 +255,13 @@ published change is ONE document operation of action `workflow` (contract
     operations). So a finish whose drafted Tasks wait with a held index,
     or whose edited file is held, keeps its run record back too: HEAD never shows the run past a step
     without that step's files.
+  - **State and history of a run.** A run is stored in its state file and one file per history entry
+    ([storage layout](../workflow/workflow-storage-and-recovery.md#storage-layout-and-revisions)). The
+    commit is planned with one entry per run (`foldRunRecords`): "run record" above means all of its
+    uncommitted files, and they are committed or held together. So HEAD never has a state file without
+    its history. Every entry that is not committed yet is one path of the ledger, but entries do not
+    count toward its limit of 200 paths, so they never refuse a step. Thousands of them can be
+    committed together.
   - **Edited paths.** A path edited since the Engine wrote it (an agent writing `tasks/<id>/task.md`
     directly) would refuse the manual commit. So before the commit the post action prunes the ledger
     once (an edit already committed with Git is no edit), then leaves out the edited paths with every

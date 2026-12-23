@@ -93,7 +93,8 @@ Behaviour: [Workflow kernel](../workflow/workflow-kernel.md). HTTP:
 - A person can do any step an agent may do, and history shows who did each attempt.
 - A second host can reuse the coordinator, proven by a test host with two independent runs.
 - Still open: F01, E6 agent delegation, F17, F19 and E5 typed inputs. (Amended 2026-12-23: F19 is
-  settled. The run history has no total limit, so it is no precondition of E5.)
+  settled. The run history has no total limit, so it is no precondition of E5. Each history entry is
+  stored in its own file; the coordinator's run value did not change.)
 
 ## Rejected
 

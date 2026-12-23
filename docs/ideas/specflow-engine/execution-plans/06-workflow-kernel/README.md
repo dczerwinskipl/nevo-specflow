@@ -83,7 +83,7 @@ authoring and the agent's resolved context); **partly done** F02 (CLI and the ag
 Session binding through the broker; MCP open), F03 (`document` gates; `command` and `human` open),
 F06, F08 (claims per checkout; parallel Tasks of one Specification open), F09 (manual commands and
 UI; the quick screen and "remember" are open); **deferred** F12;
-**open** F01, F07, F11, F14, F15, F19.
+**open** F01, F07, F11, F14, F15.
 
 ## 3. Follow-ups
 
@@ -296,13 +296,10 @@ its history. A run has no maximum number of attempts or returns and no byte budg
 changes have no total either. One entry stays bounded, and a corruption guard refuses a damaged or
 foreign file ([storage budgets](../../../../architecture/workflow/workflow-storage-and-recovery.md#storage-budgets)).
 
-**Open, a later improvement for reading:** a run record is one file that every operation reads and
-writes whole, so the time grows in proportion to the history. Storing the entries one by one would let
-a read load only what it needs. It is not a precondition of other work.
-
-- **Acceptance criteria:**
-  - starting, finishing and returning a step does not read the entries it does not use;
-  - the handoff of the latest attempt is unchanged, and stored records still read.
+**Done** (2026-12-23): each ended attempt and each return is stored in its own file, and a change writes
+the state file and the entry it ends
+([storage layout](../../../../architecture/workflow/workflow-storage-and-recovery.md#storage-layout-and-revisions)).
+A read still loads every entry, because the position is checked against the whole history.
 
 ### F20 — Task resource, lifecycle and context
 
@@ -317,7 +314,6 @@ context authoring with process artifacts, and broken-Task isolation. The context
 Runtime orchestration (F01), the MCP completion transport (F02), `command` and `human` gates (F03),
 admission against writers outside the Engine (F05), acceptance after cancelled Tasks (F06),
 re-pinning (F07), parallel Tasks of one Specification (F08), the quick start screen (F09), caching (F11), running
-selected Tasks (F12, deferred), status projection (F14), model availability (F15) and storing run
-history entry by entry (F19). Typed inputs are the open idea
+selected Tasks (F12, deferred), status projection (F14) and model availability (F15). Typed inputs are the open idea
 [E5](../../reusable-workflow-manual-execution/typed-transition-inputs.md); agent delegation of single
 steps shipped ([ADR 0026](../../../../architecture/decisions/0026-agent-step-execution.md)).

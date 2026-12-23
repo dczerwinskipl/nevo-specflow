@@ -6,3 +6,8 @@ export { inspectCloseOperation as inspectCloseOperationDiagnostic } from './spec
 export { inspectCreateSpecification as inspectCreateSpecificationDiagnostic } from './specs/create';
 export type { CloseJournal, ClosePlan } from './specs/lifecycle';
 export type { CreateJournal } from './specs/create';
+export {
+  migrateRunHistory,
+  type RunHistoryMigration,
+  type SpecificationMigration,
+} from './workflow/state/migration/split-run-history';

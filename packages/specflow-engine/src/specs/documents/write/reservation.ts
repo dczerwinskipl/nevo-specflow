@@ -7,9 +7,9 @@ import { DocumentError } from '../../document-rules/errors';
 import { openVerifiedFile } from '../../document-rules/verified-file';
 import {
   LEDGER_BRANCH_MAX_CHARACTERS,
-  LEDGER_MAX_PATHS,
   LedgerCorruptError,
   SharedResourceError,
+  exceedsLedgerLimit,
   ownedTurnOf,
   publishJournal,
   readLedgerRecord,
@@ -336,7 +336,7 @@ export async function reserveOnce(
 
 /**
  * Whether the uncommitted paths of the Specification, the ones its manual-mode writers still in flight
- * will add, and this plan's would exceed what one ledger record holds. Judged before anything is
+ * will add, and this plan's would exceed what one ledger record holds (`exceedsLedgerLimit`). Judged before anything is
  * written, so a refusal changes nothing (ADR 0018 decision 6).
  */
 async function ledgerWouldOverflow(
@@ -382,7 +382,7 @@ async function ledgerWouldOverflow(
     paths.add(path.path);
   }
 
-  return paths.size > LEDGER_MAX_PATHS;
+  return exceedsLedgerLimit(paths);
 }
 
 function busy(

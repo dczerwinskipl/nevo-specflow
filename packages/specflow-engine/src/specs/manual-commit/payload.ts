@@ -7,7 +7,7 @@ import { sha256Hex } from '../../hash';
 import { exactKeys, isCount, isRecord } from '../durable/guards';
 import { ledgerOwnerOfKey } from '../durable/ledger/model';
 import { manualCommitError } from './errors';
-import { MANUAL_COMMIT_MAX_OWNERS, MANUAL_COMMIT_MAX_PATHS } from './model';
+import { MANUAL_COMMIT_MAX_PATHS } from './model';
 
 /**
  * The owner key of a snapshot entry that is no ledger entry: a path outside the ledger the commit
@@ -80,7 +80,7 @@ export function decodeSnapshot(text: string): SnapshotEntry[] {
     value.version !== SNAPSHOT_VERSION ||
     !Array.isArray(value.entries) ||
     value.entries.length === 0 ||
-    value.entries.length > MANUAL_COMMIT_MAX_PATHS * MANUAL_COMMIT_MAX_OWNERS
+    value.entries.length > MANUAL_COMMIT_MAX_PATHS
   ) {
     throw unprovable();
   }

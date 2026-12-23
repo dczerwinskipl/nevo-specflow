@@ -3,10 +3,10 @@ import {
   LEDGER_MAX_AUTHORS,
   LEDGER_MAX_BYTES,
   LEDGER_MAX_OPERATION_IDS,
-  LEDGER_MAX_PATHS,
   LEDGER_REASONS,
   LEDGER_VERSION,
   LedgerCorruptError,
+  exceedsLedgerLimit,
   ledgerOwnerKey,
   ledgerOwnerOfKey,
   type LedgerEntry,
@@ -179,8 +179,8 @@ export function parseLedgerRecord(
     !isInstant(value.createdAt) ||
     !isInstant(value.updatedAt) ||
     !Array.isArray(value.entries) ||
-    value.entries.length > LEDGER_MAX_PATHS ||
     !value.entries.every(isValidEntry) ||
+    exceedsLedgerLimit(value.entries.map((entry) => entry.path)) ||
     new Set(value.entries.map((entry) => entry.path)).size !== value.entries.length
   ) {
     throw new LedgerCorruptError();

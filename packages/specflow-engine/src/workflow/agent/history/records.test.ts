@@ -10,6 +10,7 @@ describe('isSpecFlowRecord', () => {
 
     expect(record(`${SPEC}/specification.yaml`)).toBe(true);
     expect(record(`${SPEC}/.execution/tasks/login.yaml`)).toBe(true);
+    expect(record(`${SPEC}/.execution/history/tasks/login/000001.yaml`)).toBe(true);
     expect(record(`${SPEC}/tasks/index.yaml`)).toBe(true);
     expect(record(`${SPEC}/tasks/login/task.yaml`)).toBe(true);
     // A Task's content and documents are an agent's work, registered or not.

@@ -9,6 +9,7 @@ import {
   MANUAL_COMMIT_MAX_OWNERS,
   MANUAL_COMMIT_MAX_PATHS,
   MANUAL_COMMIT_OUTCOMES,
+  MANUAL_COMMIT_PAYLOAD_MAX_BYTES,
   MANUAL_COMMIT_SCOPES,
   isManualCommitStage,
   type ManualCommitJournal,
@@ -40,8 +41,8 @@ function isEvidence(value: unknown, withPathCount: boolean): boolean {
     exactKeys(value, withPathCount ? ['sha256', 'bytes', 'pathCount'] : ['sha256', 'bytes']) &&
     typeof value.sha256 === 'string' &&
     SHA256.test(value.sha256) &&
-    isCount(value.bytes, 1024 * 1024) &&
-    (!withPathCount || isCount(value.pathCount, MANUAL_COMMIT_MAX_PATHS * MANUAL_COMMIT_MAX_OWNERS))
+    isCount(value.bytes, MANUAL_COMMIT_PAYLOAD_MAX_BYTES) &&
+    (!withPathCount || isCount(value.pathCount, MANUAL_COMMIT_MAX_PATHS))
   );
 }
 

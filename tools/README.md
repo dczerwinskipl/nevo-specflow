@@ -15,6 +15,7 @@ Repository-internal tooling. **Never** published and never a Nevo SpecFlow produ
 | `tools/eslint`          | Shared ESLint rules: boundaries, import cycles, hardcoded copy.   |
 | `tools/git`             | Git hook helpers, such as formatting staged files.                |
 | `tools/dev`             | Developer scripts, such as running test suites in Linux.          |
+| `tools/migrations`      | One-time conversions of a project's stored files.                 |
 
 Product-specific build/packaging logic does not live here; it belongs to
 `packages/specflow/packaging/` because it exists solely to produce `@nevo/specflow`.

@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, realpath, rm, stat } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, realpath, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -7,6 +7,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 import { createFilesystemWorkflowStore } from '../state/filesystem-store';
 import { withLongHistory } from '../state/long-history.test-support';
 import type { WorkflowSubject } from '../state/model';
+import { writeRunFiles } from '../state/run-files.test-support';
 import {
   claude,
   memoryDependencies,
@@ -27,7 +28,8 @@ import { startTaskExecution } from './start';
 
 const ATTEMPTS = 1010;
 const FEEDBACK = 'x'.repeat(1000);
-const MIB = 1024 * 1024;
+/** What a state file stays below, whatever the length of the history. */
+const STATE_BYTES = 2048;
 
 let root: string;
 let directory: string;
@@ -46,29 +48,17 @@ afterEach(async () => {
 /** Store the subject's run with a long history before its current position. */
 async function lengthen(dependencies: WorkflowDependencies, subject: WorkflowSubject) {
   const snapshot = await dependencies.store.read(SPEC);
-  if (subject.kind === 'specification') {
-    const { value, revision } = snapshot.specification!;
-    await dependencies.store.apply(SPEC, {
-      specification: {
-        expected: revision,
-        next: { ...value, run: withLongHistory(value.run, ATTEMPTS, FEEDBACK) },
-      },
-    });
-  } else {
-    const entry = snapshot.runs.find(({ value }) => value.taskId === subject.taskId)!;
-    await dependencies.store.apply(SPEC, {
-      runs: [
-        {
-          taskId: subject.taskId,
-          expected: entry.revision,
-          next: { ...entry.value, run: withLongHistory(entry.value.run, ATTEMPTS, FEEDBACK) },
-        },
-      ],
-    });
-  }
+  const { value } =
+    subject.kind === 'specification'
+      ? snapshot.specification!
+      : snapshot.runs.find((entry) => entry.value.taskId === subject.taskId)!;
+  await writeRunFiles(directory, {
+    ...value,
+    run: withLongHistory(value.run, ATTEMPTS, FEEDBACK),
+  });
 }
 
-it('starts, finishes, returns and accepts with over 1000 attempts and 1 MiB in both runs', async () => {
+it('starts, finishes, returns and accepts with over 1000 attempts in both runs, and keeps their state files small', async () => {
   const dependencies: WorkflowDependencies = {
     ...memoryDependencies(await seedExecutionCatalogue()),
     store: createFilesystemWorkflowStore({
@@ -129,7 +119,12 @@ it('starts, finishes, returns and accepts with over 1000 attempts and 1 MiB in b
     outcome: 'completed',
   });
 
-  for (const path of ['specification.yaml', join('tasks', 'api.yaml')]) {
-    expect((await stat(join(directory, '.execution', path))).size).toBeGreaterThan(MIB);
+  for (const [state, history] of [
+    ['specification.yaml', 'specification'],
+    [join('tasks', 'api.yaml'), join('tasks', 'api')],
+  ] as const) {
+    expect((await stat(join(directory, '.execution', state))).size).toBeLessThan(STATE_BYTES);
+    const entries = await readdir(join(directory, '.execution', 'history', history));
+    expect(entries.length).toBeGreaterThan(ATTEMPTS);
   }
 }, 120_000);

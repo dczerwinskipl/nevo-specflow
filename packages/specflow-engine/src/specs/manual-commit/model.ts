@@ -25,8 +25,12 @@ export const MANUAL_COMMIT_SETTLED_RETENTION_MS = 24 * 60 * 60 * 1000;
 export const MANUAL_COMMIT_SETTLED_SWEEP_BUDGET_MS = 50;
 /** How long the flush of the document queue before a manual commit waits at most. */
 export const MANUAL_COMMIT_FLUSH_WAIT_MS = 10_000;
-/** Most paths one manual commit holds: the ledger holds at most this many per owner. */
-export const MANUAL_COMMIT_MAX_PATHS = 200;
+/**
+ * Most paths and payload bytes of one manual commit: corruption guards above what the ledgers of a
+ * checkout hold (`LEDGER_MAX_PATHS` for documents; history files are not limited).
+ */
+export const MANUAL_COMMIT_MAX_PATHS = 1_000_000;
+export const MANUAL_COMMIT_PAYLOAD_MAX_BYTES = 64 * KIB * KIB;
 /** Most ledger owners one manual commit covers (the ledger lists this many records per checkout). */
 export const MANUAL_COMMIT_MAX_OWNERS = 64;
 

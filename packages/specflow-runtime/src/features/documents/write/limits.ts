@@ -15,5 +15,8 @@ export const BATCH_SAVE_BODY_LIMIT_BYTES = 8 * MIB;
 export const CREATE_DOCUMENTS_BODY_LIMIT_BYTES = 2 * MIB;
 /** Operations (rename, move, delete, classify), folders, flush, retry and abandon. */
 export const OPERATION_BODY_LIMIT_BYTES = 256 * KIB;
-/** Manual commit: the message (100 + 2000 characters) and at most 200 paths, with room for JSON escaping. */
-export const MANUAL_COMMIT_BODY_LIMIT_BYTES = 256 * KIB;
+/**
+ * Manual commit: the message (100 + 2000 characters) and the chosen paths, which may be the whole
+ * history of a Specification (about 40,000 paths of 100 characters).
+ */
+export const MANUAL_COMMIT_BODY_LIMIT_BYTES = 4 * MIB;

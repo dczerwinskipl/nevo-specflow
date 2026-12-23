@@ -1798,6 +1798,10 @@
     }
   },
   "apiErrors": {
+    "workflowStateCorrupt": {
+      "title": "Nie można odczytać zapisanego stanu workflow",
+      "description": "Prawdopodobnie brakuje pliku workflow tej Specyfikacji, jest on uszkodzony albo pochodzi z innego brancha. Porównaj jej folder .execution z Gitem i przywróć plik stanu razem z historią."
+    },
     "kind": {
       "network": {
         "title": "Brak połączenia z Runtime",

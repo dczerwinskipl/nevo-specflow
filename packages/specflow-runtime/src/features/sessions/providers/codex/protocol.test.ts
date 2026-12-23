@@ -674,6 +674,41 @@ describe('Codex MCP tool call and web search items', () => {
       'Codex sent output SpecFlow does not know (unreadable name). SpecFlow ignored it and the Turn went on.',
     ]);
   });
+  it('only logs an image the agent opened and the output of a function call', async () => {
+    const f = fixture();
+    await f.start();
+    // Shapes of the schema codex 0.167.0-alpha.3.2 generates.
+    for (const item of [
+      { type: 'imageView', id: 'image', path: 'C:/private/screenshot.png' },
+      { type: 'functionCallOutput', id: 'call', name: 'f', namespace: null, output: 'private' },
+    ]) {
+      await f.send('item/started', { item });
+      await f.send('item/completed', { item });
+    }
+
+    await f.finish();
+    expect(f.ignored).toEqual(['item type imageView', 'item type functionCallOutput']);
+    expect(f.warnings()).toEqual([]);
+    expect(f.facts.at(-1)).toEqual({ kind: 'outcome', outcome: 'completed' });
+  });
+  it('says once that further unknown output is not shown, and once that it is not logged', async () => {
+    const f = fixture();
+    await f.start();
+    for (let at = 0; at < 70; at++) {
+      await f.send('custom/error' + String(at), {});
+    }
+
+    await f.finish();
+    expect(f.warnings()).toHaveLength(17);
+    expect(f.warnings()[15]).toContain('(custom/error15)');
+    expect(f.warnings()[16]).toBe(
+      'Codex sent more output SpecFlow does not know. SpecFlow ignored it and shows no more of it in this Turn; the names are in the Runtime log.',
+    );
+    expect(f.ignored).toHaveLength(65);
+    expect(f.ignored[63]).toBe('custom/error63');
+    expect(f.ignored[64]).toBe('more than 64 unknown names; the rest of this Turn is not logged');
+    expect(f.facts.at(-1)).toEqual({ kind: 'outcome', outcome: 'completed' });
+  });
   it('accepts a sleep item', async () => {
     const f = fixture();
     await f.start();

@@ -174,7 +174,9 @@ type has its rule:
 A command may stay open because the agent's last call only polled it
 (`item/commandExecution/terminalInteraction`; observed with 0.167.0-alpha.3.2). SpecFlow stops it with
 the process. A completed Turn alone never finishes an agent attempt; only a proposal the agent
-submitted does ([ADR 0026](../../architecture/decisions/0026-agent-step-execution.md), D12).
+submitted does ([ADR 0026](../../architecture/decisions/0026-agent-step-execution.md), D12). With Git
+on, that proposal is checked against the changed files again after the process has stopped, so a file
+an open change left behind and the proposal does not list refuses it.
 
 Output for a finished item is ignored. Output for an item that never started is handled as unknown
 output. Output of another type than the open item ends the Turn.
@@ -183,9 +185,11 @@ output. Output of another type than the open item ends the Turn.
 
 A notification or an item type the adapter does not know is ignored and never tracked as an open
 item. The Runtime logs each name once per Turn, never the content. The conversation also shows a
-warning with the name, once per Turn, when the message may bear on the result: an unknown item type,
+warning with the name, once per Turn, when the message may bear on the result: an unknown item type
+(except `imageView` and `functionCallOutput`, which are only logged),
 a method name about an error, approval, permission, request or tool, an `error` in the message, or a
-failed status. At most 64 names are logged and 16 are shown. This needs no configuration;
+failed status. At most 64 names are logged and 16 warnings are shown; one more log line and one more
+warning say that there was more. This needs no configuration;
 `ignoreUnknownFrames` has no effect for Codex. These stay strict and end the Turn: a server request
 the adapter cannot answer, a message of another thread or Turn, a malformed message of a known kind,
 a malformed terminal result, and the size and capacity bounds.

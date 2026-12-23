@@ -3813,6 +3813,7 @@
         "cancelled": "zostało anulowane",
         "ended": "zostało zakończone",
         "active-attempt": "ma krok w toku",
+        "held-again": "zostało ponownie wstrzymane po tym wyniku",
         "missing": "nie daje się odczytać"
       },
       "applies": "Potwierdzenie {{what}}.",

@@ -3813,6 +3813,7 @@
         "cancelled": "was cancelled",
         "ended": "has ended",
         "active-attempt": "has a step in progress",
+        "held-again": "was put on hold again after this result",
         "missing": "cannot be read"
       },
       "applies": "Confirming {{what}}.",

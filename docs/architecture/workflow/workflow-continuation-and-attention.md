@@ -114,8 +114,8 @@ order:
 
 1. A Specification item already names it (`task-escalated` on the wait step, or `tasks-stuck` where
    it is the bottleneck), or an agent's result that waits for the owner decides it (its Task
-   decisions, `awaiting-confirmation`): no Task item. A decision the Task no longer allows does not
-   count.
+   decisions, `awaiting-confirmation`): no Task item. A decision the Task no longer allows, or one about an
+   earlier hold of a Task that was put on hold again since, does not count.
 2. It escalated (`statusChange.source: escalation`): no Task item while the Specification is at a
    work step (`ready` or `active`). That step decides it: its context lists every Task
    (`existingTasks`) and its finish takes `taskDecisions`, as after the seed's `task-escalated`

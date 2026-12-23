@@ -161,11 +161,13 @@ async function confirmShown(fixture: Fixture, requestId = REQUEST_1) {
 
 /**
  * #464: `api` escalated, its request was decided in place, and the breakdown agent finished with a
- * Task decision `api` → `status` that waits for the owner. `inspect` sees the agent's step context.
+ * Task decision `api` → `status` that waits for the owner. `inspect` sees the agent's step context,
+ * `beforeTurnEnds` runs between the proposal and its finalize.
  */
 async function apiDecisionAwaitingOwner(
   status: 'ready' | 'cancelled' = 'ready',
   inspect: (context: StepContext) => void = () => undefined,
+  beforeTurnEnds: (fixture: MemoryFixture) => Promise<void> = () => Promise.resolve(),
 ) {
   const fixture = memoryAgentDependencies(catalogue, ATTEMPT_ID);
   const { dependencies, workflow, claims, state } = fixture;
@@ -217,6 +219,7 @@ async function apiDecisionAwaitingOwner(
       taskDecisions: [{ taskId: 'api', status, reason: 'The owner chose CSV.' }],
     },
   });
+  await beforeTurnEnds(fixture);
   state.claimDispatched = false;
   await finalizeAgentAttempt(dependencies, {
     attemptId: ATTEMPT_ID,
@@ -320,6 +323,84 @@ describe('an agent result that waits for the owner (D17)', () => {
       });
     },
   );
+
+  it.each([
+    {
+      hold: 'a second escalation',
+      again: async (fixture: Fixture464) => {
+        await work(fixture.workflow, task('api'), {
+          result: 'needs-spec-change',
+          feedback: 'The design names no encoding.',
+        });
+      },
+      reason: 'The design names no encoding.',
+      item: 'task-escalated',
+    },
+    {
+      hold: 'a hold by the owner',
+      again: async (fixture: Fixture464) =>
+        setTaskStatus(fixture.workflow, {
+          specId: SPEC,
+          taskId: 'api',
+          status: 'on-hold',
+          reason: 'Not now.',
+          actor: owner,
+        }),
+      reason: 'Not now.',
+      item: 'on-hold-blocking',
+    },
+  ])(
+    'leaves $hold after the result to the owner: no Confirm, the item of the Task, Reject',
+    async ({ again, reason, item }) => {
+      const fixture = await apiDecisionAwaitingOwner('ready');
+      const apiRecord = async () =>
+        (await inspectExecution(fixture.workflow, SPEC)).tasks.find(
+          ({ record }) => record.taskId === 'api',
+        )?.record;
+      await decideApi(fixture, 'ready');
+      await again(fixture);
+      const held = await apiRecord();
+      expect(held).toMatchObject({ status: 'on-hold', statusChange: { reason } });
+
+      const actions = await actionsOf(fixture);
+      expect(actions.confirm).toMatchObject({
+        unavailable: {
+          reason: 'task-decisions-conflict',
+          conflictingDecisions: [
+            { taskId: 'api', status: 'ready', current: 'on-hold', cause: 'held-again' },
+          ],
+        },
+      });
+      expect(actions.reject).not.toHaveProperty('unavailable');
+      expect(await heldTaskItems(fixture)).toEqual([
+        expect.objectContaining({ subject: task('api'), reason: item }),
+      ]);
+      await expect(fixture.confirm()).rejects.toMatchObject({
+        code: 'WORKFLOW_CONFIRMATION_CHANGED',
+        message: expect.stringContaining('"api" was put on hold again') as string,
+      });
+      expect(await apiRecord()).toEqual(held);
+      expect(await positionOf(fixture.workflow, specification)).toMatchObject({
+        state: 'awaiting-confirmation',
+      });
+    },
+  );
+
+  it('compares the hold with the one at the proposal, not at the end of the Turn', async () => {
+    const fixture = await apiDecisionAwaitingOwner('ready', undefined, async ({ workflow }) => {
+      await decideApi({ workflow }, 'ready');
+      await setTaskStatus(workflow, {
+        specId: SPEC,
+        taskId: 'api',
+        status: 'on-hold',
+        actor: owner,
+      });
+    });
+
+    expect((await actionsOf(fixture)).confirm).toMatchObject({
+      unavailable: { conflictingDecisions: [{ taskId: 'api', cause: 'held-again' }] },
+    });
+  });
 
   it('the Specs list names it as the Overview does: Review result, on the step', async () => {
     const fixture = await reviewAwaitingOwner();

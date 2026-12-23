@@ -25,13 +25,13 @@ related:
 A Task is a resource of its Specification ([ADR 0024](../decisions/0024-tasks-are-resources.md)):
 what it is lives in its folder, how far it got in its run record.
 
-| File                                 | Holds                                                                                                                             |
-| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
-| `tasks/index.yaml`                   | The Task ids in order: the only authority for which Tasks exist.                                                                  |
-| `tasks/<id>/task.yaml`               | The manifest: `title`, `summary?`, `type` (immutable), `status`, `statusChange?`, `dependsOn`, `origin`, `documents`, `context?`. |
-| `tasks/<id>/task.md` and other files | The required `task` document and the Task's other registered documents.                                                           |
-| `.execution/tasks/<id>.yaml`         | The state of the run, created at the first start.                                                                                 |
-| `.execution/history/tasks/<id>/`     | One file per ended attempt or return of the run.                                                                                  |
+| File                                 | Holds                                                                                                                                       |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tasks/index.yaml`                   | The Task ids in order: the only authority for which Tasks exist.                                                                            |
+| `tasks/<id>/task.yaml`               | The manifest: `title`, `summary?`, `type` (immutable), `status`, `statusChange?`, `holds?`, `dependsOn`, `origin`, `documents`, `context?`. |
+| `tasks/<id>/task.md` and other files | The required `task` document and the Task's other registered documents.                                                                     |
+| `.execution/tasks/<id>.yaml`         | The state of the run, created at the first start.                                                                                           |
+| `.execution/history/tasks/<id>/`     | One file per ended attempt or return of the run.                                                                                            |
 
 The formats are `@nevo/specflow-contracts/documents` (`task-resource-files.ts`), parsed strictly by
 `tasks/resource/codec.ts`. `tasks/` is reserved: the Specification's document tree and registry exclude
@@ -179,6 +179,12 @@ last explicit change in `statusChange {source: decision | escalation, at, reason
 | `ready`     | Approved. It starts once its dependencies completed.                           |
 | `on-hold`   | Kept, but no step of it starts until a decision makes it `ready` again.        |
 | `cancelled` | Will not be done. Final: a cancelled Task is replaced by a new Task if needed. |
+
+`holds` counts how often the Task was put on hold, by a decision or an escalation. While the Task is
+on hold it is the number of that hold, so a Task decision of an agent's result that waits for the
+owner is told apart from a later hold: the result records the number with the decision (`hold`), and
+Confirm refuses a decision about an earlier hold
+([undecided Tasks and conflicts](workflow-action-projections.md#tasks-undecided-at-a-wait-step)).
 
 #### Task status versus completion
 

@@ -234,6 +234,7 @@ export function serializeTaskManifest(manifest: TaskManifest): string {
       type: manifest.type,
       status: manifest.status,
       ...(manifest.statusChange !== undefined ? { statusChange: manifest.statusChange } : {}),
+      ...(manifest.holds !== undefined ? { holds: manifest.holds } : {}),
       dependsOn: manifest.dependsOn,
       origin: manifest.origin,
       documents: manifest.documents,

@@ -1955,7 +1955,11 @@ async function awaitingProjection(
         ...(confirms.approvesDrafts !== undefined
           ? { approvesDrafts: confirms.approvesDrafts.map((draft) => draft.taskId) }
           : {}),
-        ...(confirms.taskDecisions.length > 0 ? { taskDecisions: confirms.taskDecisions } : {}),
+        ...(confirms.taskDecisions.length > 0
+          ? {
+              taskDecisions: confirms.taskDecisions.map(({ hold: _hold, ...decision }) => decision),
+            }
+          : {}),
       },
       confirmsDigest: confirmsDigestOf(confirms),
     },

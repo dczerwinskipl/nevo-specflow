@@ -1103,12 +1103,14 @@ export type UndecidedTask = Static<typeof UndecidedTaskSchema>;
  * A Task decision of a result that waits for Confirm, refused by the Task as it is now: `status` is
  * what the result proposes, `current` the Task's status. `status`: the Task cannot go from one to the
  * other (it was cancelled, for example); `ended`: its work ended; `active-attempt`: a step of it is
- * being worked on; `missing`: the Task cannot be read (no `current`). Mirrors the Engine's lists.
+ * being worked on; `held-again`: the Task was put on hold again after the result, which decides an
+ * earlier hold; `missing`: the Task cannot be read (no `current`). Mirrors the Engine's lists.
  */
 export const CONFLICTING_DECISION_CAUSES = [
   'status',
   'ended',
   'active-attempt',
+  'held-again',
   'missing',
 ] as const;
 export const ConflictingDecisionSchema = Type.Object({

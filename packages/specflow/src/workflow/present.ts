@@ -218,6 +218,7 @@ const CONFLICT_WORDS: Record<ConflictingDecision['cause'], string> = {
   status: 'its status does not allow it',
   ended: 'its work has ended',
   'active-attempt': 'one of its steps is being worked on',
+  'held-again': 'it was put on hold again after the result',
   missing: 'it cannot be read',
 };
 

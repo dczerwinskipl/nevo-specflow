@@ -123,6 +123,7 @@ const PendingOwnerDecisionsSchema = closed({
         Type.Literal('cancelled'),
       ]),
       reason: optional(text(FEEDBACK_MAX)),
+      hold: optional(Type.Integer({ minimum: 1 })),
     }),
     { minItems: 1, maxItems: TASKS_PER_SPECIFICATION_MAX },
   ),

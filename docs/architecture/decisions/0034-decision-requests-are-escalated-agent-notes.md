@@ -125,7 +125,9 @@ whose finish escalated the Task. A request the owner, a Session or another attem
 escalation, whatever Task it is about, so a changed decision on an earlier request does not answer a
 later escalation. Once the owner has answered every request of the escalation, the Task has its own
 item with Resume and Cancel, unless an agent works on the Specification step and may still propose the
-decision, or a result that waits for the owner's Confirm decides the Task.
+decision, or a result that waits for the owner's Confirm decides the Task. Such a result decides
+only the hold it was proposed against (the Task's `holds` number, recorded with the proposal): after a
+later escalation or hold it can only be rejected, and the Task has its own item again.
 
 **Versions.** An owner note and every event that uses the decision vocabulary (`escalate`, `decide`,
 a resolution naming a decision) are `schemaVersion: 2`. A binary that does not know version 2

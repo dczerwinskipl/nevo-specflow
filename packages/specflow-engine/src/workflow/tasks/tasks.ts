@@ -24,6 +24,7 @@ import {
   type ExecutionTask,
   type SpecificationExecutionRecord,
   type TaskStatus,
+  type PendingOwnerDecisions,
 } from '../state/model';
 
 /**
@@ -359,6 +360,13 @@ export function taskDecisionRefusal(
     : undefined;
 }
 
+/** The next hold of the Task: `holds` numbers it, so a decision about an earlier one is told apart. */
+export function putOnHold(
+  task: Pick<ExecutionTask, 'holds'>,
+): Required<Pick<ExecutionTask, 'status' | 'holds'>> {
+  return { status: 'on-hold', holds: (task.holds ?? 0) + 1 };
+}
+
 /**
  * The Task after a decision, or a refusal when the change is not allowed (`taskDecisionRefusal`):
  * `WORKFLOW_INPUT_INVALID` when its run ended or its status does not allow it, `WORKFLOW_TASK_BLOCKED`
@@ -394,7 +402,7 @@ export function decideTaskStatus(
 
   return {
     ...task,
-    status: decision.status,
+    ...(decision.status === 'on-hold' ? putOnHold(task) : { status: decision.status }),
     statusChange: { source: 'decision', at, ...(reason ? { reason } : {}) },
   };
 }
@@ -434,17 +442,19 @@ export interface ConflictingDecision {
   readonly status: TaskDecisionStatus;
   /** The Task's status now; absent for a Task that cannot be read (`missing`). */
   readonly current?: TaskStatus;
-  readonly cause: TaskDecisionRefusal | 'missing';
+  readonly cause: TaskDecisionRefusal | 'held-again' | 'missing';
 }
 
 /**
  * The Task decisions of a result that waited for the owner, on the Tasks as they are at its Confirm:
  * a decision already in effect (the owner took it on the Task meanwhile) is done and left out of
  * `open`; the others are applied by the ordinary rule (`taskDecisionRefusal`), and `conflicts` names
- * the ones it refuses. An escalated Task is not on hold by a decision, so a proposed hold of it is
+ * the ones it refuses. A decision applies only to the hold it was made against (`hold`, the Task's
+ * `holds` then): a Task put on hold since is a conflict (`held-again`), whatever is proposed. An
+ * escalated Task is not on hold by a decision, so a proposed hold of it is
  * not in effect. Asked by the Confirm, its projection and the attention. Pure.
  */
-export function pendingTaskDecisions<T extends Pick<TaskDecision, 'taskId' | 'status'>>(
+export function pendingTaskDecisions<T extends PendingOwnerDecisions['taskDecisions'][number]>(
   tasks: readonly ExecutionTask[],
   decisions: readonly T[],
 ): { readonly open: readonly T[]; readonly conflicts: readonly ConflictingDecision[] } {
@@ -454,9 +464,14 @@ export function pendingTaskDecisions<T extends Pick<TaskDecision, 'taskId' | 'st
 
     return task?.status !== decision.status || isTaskEscalated(task);
   });
-  const conflicts = open.flatMap(({ taskId, status }): ConflictingDecision[] => {
+  const conflicts = open.flatMap(({ taskId, status, hold }): ConflictingDecision[] => {
     const task = byId.get(taskId);
-    const cause = task === undefined ? 'missing' : taskDecisionRefusal(task, status);
+    const cause =
+      task === undefined
+        ? 'missing'
+        : task.status === 'on-hold' && task.holds !== hold
+          ? 'held-again'
+          : taskDecisionRefusal(task, status);
 
     return cause === undefined
       ? []

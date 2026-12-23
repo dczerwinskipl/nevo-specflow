@@ -356,7 +356,7 @@ async function publishStep(
         input: proposal.input,
         actor: proposal.actor,
       },
-      { agentProposal: true },
+      { agentProposal: true, taskHolds: proposal.taskHolds },
     );
     // The checkout as the ended Turn left it must still be attributable as declared (B3, B6); the
     // declared paths' hashes as judged now are what the attempt commit takes (D15). They are

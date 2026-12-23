@@ -398,6 +398,7 @@ describe('who may act, and why an action is unavailable', () => {
             reason: 'task-decisions-conflict',
             conflictingDecisions: [
               { taskId: 'api', status: 'ready', current: 'cancelled', cause: 'status' },
+              { taskId: 'web', status: 'ready', current: 'on-hold', cause: 'held-again' },
             ],
           },
         },
@@ -407,6 +408,9 @@ describe('who may act, and why an action is unavailable', () => {
 
     expect(lines).toContain(
       '  conflicting decision api: cancelled → ready (its status does not allow it)',
+    );
+    expect(lines).toContain(
+      '  conflicting decision web: on-hold → ready (it was put on hold again after the result)',
     );
     expect(lines.filter((line) => line.startsWith('Action: confirm'))).toEqual([]);
     expect(lines).toContain('Action: reject "breakdown" attempt 2 --feedback <text>');

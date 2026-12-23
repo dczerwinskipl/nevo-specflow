@@ -458,6 +458,11 @@ export interface AgentFinishProposal {
    * Confirm starts from it. Part of what makes two proposals the same.
    */
   readonly work?: 'commit' | SecuredWorkDisposition;
+  /**
+   * The `holds` of the Tasks its Task decisions name, as they were when it was submitted: Confirm
+   * applies a decision only to that hold (`pendingTaskDecisions`). Absent when none was ever on hold.
+   */
+  readonly taskHolds?: Readonly<Record<string, number>>;
   readonly submittedAt: string;
   /**
    * What the finalize judged the proposal on, recorded durably before it publishes the step state:
@@ -759,6 +764,9 @@ const JournalSchema = Type.Object(
             ),
           ),
           transition: text(200),
+          taskHolds: Type.Optional(
+            Type.Record(Type.String({ maxLength: 200 }), Type.Integer({ minimum: 1 })),
+          ),
           submittedAt: timestamp,
           judged: Type.Optional(
             Type.Object(

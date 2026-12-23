@@ -659,6 +659,7 @@ describe('a result that waits for the owner', () => {
                 reason: 'task-decisions-conflict',
                 conflictingDecisions: [
                   { taskId: 't-06', status: 'ready', current: 'cancelled', cause: 'status' },
+                  { taskId: 't-07', status: 'ready', current: 'on-hold', cause: 'held-again' },
                 ],
               },
             },
@@ -667,7 +668,11 @@ describe('a result that waits for the owner', () => {
       },
     );
 
-    expect(screen.getByText(/no longer apply: t-06 was cancelled/)).toBeTruthy();
+    expect(
+      screen.getByText(
+        /no longer apply: t-06 was cancelled, t-07 was put on hold again after this result/,
+      ),
+    ).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Confirm' }).hasAttribute('disabled')).toBe(true);
     expect(screen.getByRole('button', { name: 'Reject' }).hasAttribute('disabled')).toBe(false);
   });

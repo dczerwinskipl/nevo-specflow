@@ -99,6 +99,8 @@ export interface PendingOwnerDecisions {
     readonly taskId: string;
     readonly status: 'ready' | 'on-hold' | 'cancelled';
     readonly reason?: string;
+    /** The Task's `holds` when the agent proposed the decision; absent when it was never on hold. */
+    readonly hold?: number;
   }[];
 }
 
@@ -176,6 +178,7 @@ export function manifestOf(task: ExecutionTask): TaskManifest {
     type: task.type,
     status: task.status,
     ...(task.statusChange !== undefined ? { statusChange: task.statusChange } : {}),
+    ...(task.holds !== undefined ? { holds: task.holds } : {}),
     dependsOn: task.dependsOn,
     origin: task.origin,
     documents: task.documents,

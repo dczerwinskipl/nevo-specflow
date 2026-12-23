@@ -2060,7 +2060,10 @@ export const SessionThreeChoicesDialog: Story = {
     ).toEqual(['Nowa sesja', 'Kontynuuj tutaj', 'Wcześniejsza sesja']);
     await expect(within(choice).getByRole('radio', { name: 'Wcześniejsza sesja' })).toBeChecked();
     // The summary names the Session it continues.
-    await expect(await within(dialog).findByRole('link')).toBeVisible();
+    await expect(await within(dialog).findByRole('link')).toHaveAttribute(
+      'href',
+      expect.stringContaining(FRONTEND_SESSION_ID),
+    );
   },
 };
 
@@ -2144,7 +2147,10 @@ export const SessionContinueHereDialog: Story = {
       await within(dialog).findByRole('radio', { name: 'Kontynuuj tutaj' }),
     ).toBeChecked();
     // The summary is this Session's, not the group's earlier one.
-    await expect(await within(dialog).findByRole('link')).toBeVisible();
+    await expect(await within(dialog).findByRole('link')).toHaveAttribute(
+      'href',
+      expect.stringContaining(fixtureSessionId),
+    );
   },
 };
 

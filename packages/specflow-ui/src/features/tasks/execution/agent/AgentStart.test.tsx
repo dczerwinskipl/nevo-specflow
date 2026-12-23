@@ -1595,8 +1595,15 @@ describe('waiting for the checkout', () => {
     const expectWay = () => {
       expectWaiting(dialog);
       const notice = noticesOf(dialog)[0]!;
-      expect(notice.textContent).toContain('Check outcome');
-      expect(within(notice).getByRole('link').getAttribute('href')).toContain(EARLIER_SESSION_ID);
+      expect(notice.textContent).toContain(
+        'SpecFlow cannot tell whether the agent in this checkout is still working. Open its session and use Check outcome.',
+      );
+      const link = within(notice).getByRole('link');
+      expect(link.getAttribute('href')).toContain(EARLIER_SESSION_ID);
+      // Named as its card is.
+      expect(
+        within(dialog).getByRole('radio', { name: new RegExp(`^${link.textContent ?? ''}`) }),
+      ).toBe(sessionsOf(dialog)[1]);
     };
 
     expectWay();
@@ -1632,6 +1639,28 @@ describe('waiting for the checkout', () => {
       expect(within(dialog).getByRole('alert').textContent).toContain('It has finished');
     },
   );
+
+  it('says only what blocks the start now when the checkout is free after a refusal but the start is not', async () => {
+    const stream = sessionStream();
+    const check = checking(option);
+    const dialog = await opened(check, stream, () =>
+      Promise.reject(refusal('WORKFLOW_AGENT_UNAVAILABLE', { details: { agent: held } })),
+    );
+    await waitFor(() => expect(submitOf(dialog).disabled).toBe(false));
+    check.mockResolvedValue(checkOf(held));
+    fireEvent.click(submitOf(dialog));
+    await within(dialog).findByRole('alert');
+    await waitFor(() => expect(check).toHaveBeenCalledTimes(2));
+
+    // The Turn left files behind.
+    check.mockResolvedValue(checkOf({ ...agentOptions.dirty, session: option.session! }));
+    await stream.end();
+    await within(dialog).findByText('Commit or undo these changes first');
+    expect(dialog.textContent).not.toContain('It has finished');
+    expect(dialog.textContent).not.toContain('The agent did not start');
+    expect(noticesOf(dialog)).toHaveLength(0);
+    expect(submitOf(dialog).disabled).toBe(true);
+  });
 });
 
 /** Switch agent… (ADR 0036): the dialog over a stopped attempt 2, its work of two files. */

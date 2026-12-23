@@ -124,10 +124,10 @@ export function agentLimitDetail(agents: AgentRuntimeFacts['agents']): string | 
 
 /**
  * The agent option with the Runtime's reasons applied, in the order an owner resolves them: what the
- * definitions say first (unchanged), then the demo, a provider that cannot run, another agent in the
- * subject's checkout, the project's limit of agents at once, the agent profile the agent could not
- * read in the checkout, and the checkout's baseline. The launch stays on an unavailable option, so the dialog can show which
- * agent would run once the blocker is resolved.
+ * definitions say first (unchanged), then the demo, Sessions that are off, another agent in the
+ * subject's checkout, a provider that cannot run, the project's limit of agents at once, the agent
+ * profile the agent could not read in the checkout, and the checkout's baseline. The launch stays on
+ * an unavailable option, so the dialog can show which agent would run once the blocker is resolved.
  */
 export function withRuntimeReasons(option: AgentOption, facts: AgentRuntimeFacts): AgentOption {
   if (option.kind === 'unavailable') {
@@ -147,19 +147,20 @@ export function withRuntimeReasons(option: AgentOption, facts: AgentRuntimeFacts
     });
   }
 
-  if (facts.provider && !facts.provider.ready) {
-    return unavailable('provider-not-ready', {
-      detail: facts.provider.detail ?? `The provider ${option.launch.provider} is not ready.`,
-      ...(facts.provider.checking ? { checking: true as const } : {}),
-      ...(facts.provider.cause ? { cause: facts.provider.cause } : {}),
-    });
-  }
-
+  // Before the provider: a wait that holds for every agent, so another agent is no way around it.
   if (facts.busy) {
     return unavailable('checkout-busy', {
       detail: facts.busy.detail,
       ...(facts.busy.holder ? { holder: facts.busy.holder } : {}),
       ...(facts.busy.cause ? { cause: facts.busy.cause } : {}),
+    });
+  }
+
+  if (facts.provider && !facts.provider.ready) {
+    return unavailable('provider-not-ready', {
+      detail: facts.provider.detail ?? `The provider ${option.launch.provider} is not ready.`,
+      ...(facts.provider.checking ? { checking: true as const } : {}),
+      ...(facts.provider.cause ? { cause: facts.provider.cause } : {}),
     });
   }
 

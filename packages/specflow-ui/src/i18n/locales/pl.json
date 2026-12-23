@@ -2912,7 +2912,8 @@
         "refusedBody": "Nie można było kontynuować wybranej sesji. Lista pokazuje obecny stan sesji.",
         "checkout": {
           "busy": "Agent pracuje w tym katalogu. Uruchomienie będzie możliwe po zakończeniu jego pracy.",
-          "checkOutcome": "Otwórz jego sesję i użyj tam „Sprawdź wynik”.",
+          "unknown": "Nie wiadomo, czy agent w tym katalogu nadal pracuje.",
+          "checkOutcome": "Otwórz jego sesję i wybierz „Sprawdź wynik”.",
           "freed": "W tym katalogu pracował agent. Zakończył już pracę, więc możesz teraz uruchomić krok.",
           "availableNow": "Agenta można już uruchomić."
         },

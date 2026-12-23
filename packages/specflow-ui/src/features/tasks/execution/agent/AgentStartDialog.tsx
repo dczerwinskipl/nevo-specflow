@@ -725,18 +725,29 @@ export function AgentStartDialog({
   };
 
   const branch = workspace?.repoContext?.branch;
+  // Once the checkout is free, the refusal is over only when the start can run; whatever blocks it
+  // by then is the one message.
   const startRefused =
-    checkoutRefused || (sessionRefused && (continued !== undefined || !refusedOption));
+    (checkoutRefused && (checkoutHold !== undefined || canStart)) ||
+    (sessionRefused && (continued !== undefined || !refusedOption));
+  // The holder's Session under the name its card has.
+  const holderListed = sessions.find(
+    (entry) => entry.sessionId === checkoutHold?.session?.sessionId,
+  );
   // Why nothing can start in the checkout now, in one place whatever is selected.
   const checkoutWait =
     checkoutHold === undefined ? undefined : checkoutHold.unknown ? (
       <>
-        {t('workflowExecution.agent.blocker.checkoutBusy.bodyHolderUnknown')}
+        {t('workflowExecution.agent.session.checkout.unknown')}
         {checkoutHold.session ? (
           <>
             {' '}
             {t('workflowExecution.agent.session.checkout.checkOutcome')}
-            <HoldSessionLine {...checkoutHold.session} linkClassName="underline" />
+            <HoldSessionLine
+              {...checkoutHold.session}
+              title={holderListed && reuseSessionDisplayTitle(t, holderListed)}
+              linkClassName="underline"
+            />
           </>
         ) : null}
       </>

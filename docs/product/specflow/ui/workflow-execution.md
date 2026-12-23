@@ -782,7 +782,8 @@ action order. Then, in order:
      is known. There is no **Check again**, because the dialog follows the state itself; it stays
      where nothing does: Switch agent…, Resume agent and the progress page of Create. A start refused
      because an agent took the checkout first says "The agent did not start" with the same sentence,
-     and waits the same way.
+     and waits the same way. Once the checkout is free it says that the start can run
+     now; when something else blocks the start by then, only that is said.
    - **The project is busy**: another change is being saved; wait, then check again.
    - **Agents do not run in the demo**: do the step yourself with **Start step** (no Check again).
    - **An agent cannot run this step now**: the step changed since it was opened, or no agent does

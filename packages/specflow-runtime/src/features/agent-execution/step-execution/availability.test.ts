@@ -166,14 +166,31 @@ describe('the agent option with the Runtime reasons', () => {
   });
 
   it('names the first blocker an owner resolves first', () => {
+    const baseline = { reason: 'dirty-baseline' as const, paths: [], count: 1 };
+    const provider = { ready: false };
+    expect(withRuntimeReasons(available, { sessions: true, provider, baseline })).toMatchObject({
+      reason: 'provider-not-ready',
+    });
+    // No other agent could start in a busy checkout either.
     expect(
       withRuntimeReasons(available, {
         sessions: true,
-        provider: { ready: false },
+        provider,
         busy: { detail: 'x' },
-        baseline: { reason: 'dirty-baseline', paths: [], count: 1 },
+        baseline,
       }),
-    ).toMatchObject({ reason: 'provider-not-ready' });
+    ).toMatchObject({ reason: 'checkout-busy', detail: 'x' });
+  });
+
+  it('names the demo and Sessions that are off before the busy checkout', () => {
+    const busy = { detail: 'x' };
+    expect(withRuntimeReasons(available, { ...ready, demo: true, busy })).toMatchObject({
+      reason: 'demo',
+    });
+    expect(withRuntimeReasons(available, { sessions: false, busy })).toMatchObject({
+      reason: 'provider-not-ready',
+      cause: 'sessions-disabled',
+    });
   });
 
   it('starts below the limit, and names the busy checkout before the limit', () => {

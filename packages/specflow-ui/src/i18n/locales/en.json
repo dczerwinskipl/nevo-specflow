@@ -2912,7 +2912,8 @@
         "refusedBody": "The selected session could not be continued. The list shows how the sessions are now.",
         "checkout": {
           "busy": "An agent is working in this checkout. You can start once it finishes.",
-          "checkOutcome": "Open its session and use Check outcome there.",
+          "unknown": "SpecFlow cannot tell whether the agent in this checkout is still working.",
+          "checkOutcome": "Open its session and use Check outcome.",
           "freed": "An agent was working in this checkout. It has finished, so you can start now.",
           "availableNow": "The agent can start now."
         },

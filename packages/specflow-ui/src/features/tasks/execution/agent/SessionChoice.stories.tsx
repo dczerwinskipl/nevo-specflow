@@ -169,7 +169,11 @@ export const OutcomeUnknown: Story = {
     await userEvent.click(listOf(dialog).getAllByRole('radio')[1]!);
     // Another Session is selected: the way to the holder's stays.
     await expect(
-      await within(dialog).findByRole('link', { name: 'Review the solution · attempt 3' }, wait),
+      await within(dialog).findByRole(
+        'link',
+        { name: /^Review the solution · (attempt|próba) 3$/ },
+        wait,
+      ),
     ).toHaveAttribute('href', expect.stringContaining('s-1'));
     await expect(submitOf(dialog)).toBeDisabled();
   },

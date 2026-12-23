@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 
-import { parsedOnce } from './parsed-texts';
+import { parsedOnce, REMEMBERED_CHARACTERS_MAX } from './parsed-texts';
 
 it('parses a text once, a changed text and another kind again, and shares only frozen values', () => {
   const parse = vi.fn((text: string) => ({ list: [text] }));
@@ -14,6 +14,26 @@ it('parses a text once, a changed text and another kind again, and shares only f
   expect(parse).toHaveBeenCalledTimes(3);
 
   expect(() => first.list.push('x')).toThrow(TypeError);
+});
+
+it('drops the least recently used texts past its bound', () => {
+  const parse = vi.fn((text: string) => ({ first: text[0] }));
+  const [a, b, c] = ['a', 'b', 'c'].map((letter) =>
+    letter.repeat(Math.floor(REMEMBERED_CHARACTERS_MAX * 0.4)),
+  ) as [string, string, string];
+
+  parsedOnce('large', a, parse);
+  parsedOnce('large', b, parse);
+  parsedOnce('large', a, parse);
+  expect(parse).toHaveBeenCalledTimes(2);
+
+  parsedOnce('large', c, parse);
+  parsedOnce('large', a, parse);
+  parsedOnce('large', c, parse);
+  expect(parse).toHaveBeenCalledTimes(3);
+
+  parsedOnce('large', b, parse);
+  expect(parse).toHaveBeenCalledTimes(4);
 });
 
 it('does not remember a failure', () => {

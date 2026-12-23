@@ -1085,6 +1085,24 @@ describe('filesystem workflow store: read budgets', () => {
   });
 });
 
+describe('filesystem workflow store: YAML aliases', () => {
+  it('refuses an otherwise valid run record with a single alias', async () => {
+    // The archetype and the step have the same text, so the alias changes no value.
+    const text = serializeSpecificationRecord(record('feature'));
+    const aliased = text
+      .replace('archetype: feature', 'archetype: &name feature')
+      .replace('step: feature', 'step: *name');
+    expect(aliased).toContain('*name');
+    await mkdir(resourceDirectory(), { recursive: true });
+    await mkdir(executionDirectory(), { recursive: true });
+    await writeFile(specificationPath(), text);
+    expect((await store().read(SPEC)).specification?.value.archetype).toBe('feature');
+
+    await writeFile(specificationPath(), aliased);
+    await expect(store().read(SPEC)).rejects.toMatchObject(corrupt);
+  });
+});
+
 describe('filesystem workflow store: stage files', () => {
   it('removes only stage files of known record names', async () => {
     await store().apply(SPEC, {

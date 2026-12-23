@@ -1,5 +1,5 @@
 /** Characters of record text kept with their parsed value, over all records of the process. */
-const REMEMBERED_CHARACTERS_MAX = 32 * 1024 * 1024;
+export const REMEMBERED_CHARACTERS_MAX = 32 * 1024 * 1024;
 
 const remembered = new Map<string, { readonly kind: string; readonly value: object }>();
 let characters = 0;

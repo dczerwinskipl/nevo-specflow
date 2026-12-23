@@ -24896,6 +24896,116 @@
                     ]
                   }
                 ]
+              },
+              "findings": {
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "change",
+                        "place",
+                        "severity",
+                        "text"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^F[1-9][0-9]{0,8}$"
+                        },
+                        "change": {
+                          "type": "string",
+                          "enum": [
+                            "raised"
+                          ]
+                        },
+                        "place": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "blocking"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "minor"
+                              ]
+                            }
+                          ]
+                        },
+                        "text": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "change",
+                        "text"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^F[1-9][0-9]{0,8}$"
+                        },
+                        "change": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "verified"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "rejected"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "still-open"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "addressed"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "disputed"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "risk-accepted"
+                              ]
+                            }
+                          ]
+                        },
+                        "text": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "minItems": 1,
+                "maxItems": 100
               }
             },
             "additionalProperties": false

@@ -1,4 +1,5 @@
 import type {
+  FindingChange,
   AbandonSpecificationResult,
   AgentInterruptFacts,
   SecuredWork,
@@ -198,6 +199,17 @@ export function attentionLine(item: AttentionItem): string {
 
 /** Git's message is at most three lines; a sentence takes them as one. */
 const oneLine = (text: string): string => text.replaceAll('\n', '; ');
+
+/** What a result says about findings, whole. */
+const findingChangeLines = (changes: readonly FindingChange[], depth: string): string[] =>
+  changes.flatMap((entry) =>
+    indented(
+      entry.change === 'raised'
+        ? `${entry.id} new, ${entry.severity}, ${entry.place}: ${entry.text}`
+        : `${entry.id} ${entry.change}: ${entry.text}`,
+      depth,
+    ),
+  );
 
 const SETTLEMENT_WORDS: Readonly<Record<UndecidedTask['settledBy'][number], string>> = {
   approve: 'approve it',
@@ -498,6 +510,9 @@ export function actionLines(projection: ActionProjection, reader?: AgentReader):
             `The agent proposes: ${WORK_WORDS[held.proposedWork]}. Confirm does this unless you choose another with --work commit, set-aside or discard.`,
           ]
         : []),
+      ...(held.findings
+        ? ['Confirm also applies to the findings:', ...findingChangeLines(held.findings, '  ')]
+        : []),
       `Action: confirm "${held.step}" attempt ${String(held.attempt)} --confirms-digest ${held.confirmsDigest}${held.proposedWork === 'discard' ? ' --yes' : ''} (${WORK_WORDS[held.proposedWork ?? 'commit']} and suspends the step)`,
       `Action: reject "${held.step}" attempt ${String(held.attempt)} --rejects-digest ${held.confirmsDigest} --feedback <text> (the same attempt continues with your reason)`,
     );
@@ -708,14 +723,7 @@ function priorAttemptLines(attempt: PriorAttempt, depth: string): string[] {
     ...(attempt.rejectedFindings
       ? [
           `${depth}Findings of this rejected result, not in effect:`,
-          ...attempt.rejectedFindings.flatMap((entry) =>
-            indented(
-              entry.change === 'raised'
-                ? `${entry.id} new, ${entry.severity}, ${entry.place}: ${entry.text}`
-                : `${entry.id} ${entry.change}: ${entry.text}`,
-              `${depth}  `,
-            ),
-          ),
+          ...findingChangeLines(attempt.rejectedFindings, `${depth}  `),
         ]
       : []),
   ];

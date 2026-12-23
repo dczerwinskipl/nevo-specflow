@@ -1,4 +1,4 @@
-import type { AgentNoteEntry } from '@nevo/specflow-contracts/documents';
+import type { AgentNoteEntry, FindingEntry } from '@nevo/specflow-contracts/documents';
 import {
   activeAttempt,
   awaitingAttempt,
@@ -22,7 +22,8 @@ import { resolveSpecificationExecution, type ExecutionCatalogue } from '../defin
 import type { TaskTypes, WorkflowDefinition, WorkflowStep } from '../definitions/model';
 import { transitionVerdict } from '../definitions/finish-result';
 import { WorkflowError } from '../errors';
-import { blockingOf } from '../findings/apply';
+import { blockingOf, proposedFindingChanges } from '../findings/apply';
+import type { FindingChange } from '../findings/model';
 import { findingDecisionsOf, foldFindings } from '../findings/fold';
 import { runFindings, type RunFindings } from '../findings/read';
 import type { TaskProposal } from '../tasks/tasks';
@@ -63,6 +64,7 @@ import { deriveAttention, startBlockerAttention } from './attention';
 import type { AttentionItem } from '../attention/model';
 import type { BlockingTask } from '../tasks/tasks';
 import {
+  loadSubject,
   executionTasks,
   loadTask,
   pinnedDefinitionIfUnchanged,
@@ -982,6 +984,8 @@ export interface HeldSuspensionView {
   readonly confirmsDigest: string;
   /** What the agent proposed for its work; the owner's Confirm starts from it. */
   readonly proposedWork?: 'commit' | 'set-aside' | 'discard';
+  /** What Confirm also changes in the run's findings; absent when nothing. */
+  readonly findings?: readonly FindingChange[];
 }
 
 /** Most paths a {@link HeldSuspensionView} names (`count` is their total); the same as the contract's. */
@@ -997,6 +1001,7 @@ export const HELD_SUSPENSION_PATHS_MAX = 50;
 export function withHeldSuspensions<P extends ActionProjection>(
   projection: P,
   held: readonly AttemptCommitPathHold[],
+  changesOf: (entries: readonly FindingEntry[]) => readonly FindingChange[],
 ): P {
   if (held.length === 0) {
     return projection;
@@ -1034,6 +1039,7 @@ export function withHeldSuspensions<P extends ActionProjection>(
     own && position.kind === 'active'
       ? position.exits.find((exit) => exit.id === own.wait.suspension?.transition)
       : undefined;
+  const findings = changesOf(own?.wait.suspension?.findings ?? []);
 
   return {
     ...projection,
@@ -1079,6 +1085,7 @@ export function withHeldSuspensions<P extends ActionProjection>(
             ...(own.wait.suspension.work !== undefined
               ? { proposedWork: own.wait.suspension.work }
               : {}),
+            ...(findings.length > 0 ? { findings } : {}),
           },
         }
       : {}),
@@ -1196,7 +1203,15 @@ export function inspectActions(
       held.map((hold) => hold.wait),
     );
     const settled = <P extends ActionProjection>(projection: P): P =>
-      withHeldSuspensions(withAttemptCommitWait(projection, wait), held);
+      withHeldSuspensions(withAttemptCommitWait(projection, wait), held, (entries) =>
+        entries.length === 0
+          ? []
+          : proposedFindingChanges(
+              loadSubject(dependencies.catalogue, snapshot, subject).run,
+              findingDecisionsOf(snapshot, subject),
+              entries,
+            ),
+      );
     if (subject.kind === 'specification') {
       return settled(await specificationProjection(dependencies, snapshot, subject, derived));
     }

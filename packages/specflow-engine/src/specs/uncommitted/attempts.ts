@@ -1,4 +1,4 @@
-import type { AttemptWaitAction } from '@nevo/specflow-contracts/documents';
+import type { AttemptWaitAction, FindingEntry } from '@nevo/specflow-contracts/documents';
 
 import { foldPathKey } from '../document-rules/document-paths';
 
@@ -67,6 +67,8 @@ export interface HeldSuspensionFacts {
   readonly heldAt: string;
   /** What the agent proposed for its work (`workflow finish --work`); the owner's Confirm starts from it. */
   readonly work?: 'commit' | 'set-aside' | 'discard';
+  /** The finding entries of the held finish: they take effect with the owner's Confirm. */
+  readonly findings?: readonly FindingEntry[];
 }
 
 /**

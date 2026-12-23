@@ -298,6 +298,10 @@ describe('who may act, and why an action is unavailable', () => {
         paths: [],
         count: 0,
         confirmsDigest: 'd',
+        findings: [
+          { id: 'F1', change: 'addressed', text: 'Added a guard.' },
+          { id: 'F2', change: 'raised', place: 'a.ts', severity: 'minor', text: 'Misleads.' },
+        ],
       },
       actions: {
         start: { step: 'review', firstStart: false, unavailable },
@@ -318,6 +322,13 @@ describe('who may act, and why an action is unavailable', () => {
     expect(lines).toContain(
       "  hold unavailable: the agent's suspension waits: confirm or reject it first",
     );
+    const also = lines.indexOf('Confirm also applies to the findings:');
+    expect(lines.slice(also, also + 4)).toEqual([
+      'Confirm also applies to the findings:',
+      '  F1 addressed: Added a guard.',
+      '  F2 new, minor, a.ts: Misleads.',
+      expect.stringContaining('Action: confirm "review"'),
+    ]);
     expect(lines.filter((line) => line.startsWith('Action: start'))).toEqual([]);
     expect(lines.filter((line) => line.startsWith('Action: return'))).toEqual([]);
   });

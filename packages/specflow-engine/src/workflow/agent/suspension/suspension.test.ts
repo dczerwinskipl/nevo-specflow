@@ -487,6 +487,18 @@ describe('a suspension with uncommitted work (#328 S3a)', () => {
       await finalizeAgentAttempt(fixture.dependencies, finalizeInput());
       const findings = async () => (await listFindings(fixture.workflow, API)).findings;
       expect(await findings()).toEqual([]);
+      // The owner sees what Confirm also applies, with the id it gets.
+      expect(
+        (await inspectActions(withHeldSuspensions(fixture), API)).heldSuspension?.findings,
+      ).toEqual([
+        {
+          id: 'F1',
+          change: 'raised',
+          place: 'src/a.ts',
+          severity: 'minor',
+          text: 'The name misleads.',
+        },
+      ]);
 
       if (decision === 'confirm') {
         await confirm(fixture);

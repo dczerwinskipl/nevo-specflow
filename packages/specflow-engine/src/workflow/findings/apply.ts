@@ -45,6 +45,29 @@ export function planFindings(finish: FindingFinish): AttemptFindings | undefined
   return changes.length > 0 ? { kind: 'findings', findings: changes } : undefined;
 }
 
+/**
+ * What the entries of a held finish (validated when it was proposed) would change now: new findings
+ * with the id they would get, and the changes of findings that are still open. Judges nothing; the
+ * finish itself does.
+ */
+export function proposedFindingChanges(
+  run: WorkflowRun,
+  decisions: readonly FindingDecision[],
+  entries: readonly FindingEntry[],
+): readonly FindingChange[] {
+  const open = new Set(openFindings(foldFindings(run, decisions)).map(({ id }) => id));
+  let next = nextFindingNumber(run, decisions);
+
+  return entries.flatMap((entry, index): FindingChange[] => {
+    const named = entryName(entry, index);
+    if (entry.id === undefined) {
+      return [{ id: `F${String(next++)}`, ...newFinding(entry, named) }];
+    }
+
+    return open.has(entry.id) ? [{ id: entry.id, ...changeOf(entry, named) }] : [];
+  });
+}
+
 const entryName = (entry: FindingEntry, index: number): string =>
   `Finding entry ${String(index + 1)}${entry.id !== undefined ? ` (${entry.id})` : ''}`;
 

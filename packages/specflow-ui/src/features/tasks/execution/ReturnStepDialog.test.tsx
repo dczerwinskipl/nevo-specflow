@@ -62,7 +62,9 @@ describe('ReturnStepDialog', () => {
     expect(screen.getByText('Krok: Gather requirements')).toBeTruthy();
     expect(screen.getByText('Add or change Tasks')).toBeTruthy();
     expect(screen.getByText('Krok: Break the solution down')).toBeTruthy();
-    expect(screen.getByText('Zostaje zapisany jako uwagi dla wybranego kroku.')).toBeTruthy();
+    expect(
+      screen.getByText('Zostaje zapisany jako informacja zwrotna dla wybranego kroku.'),
+    ).toBeTruthy();
 
     const submit = screen.getByRole<HTMLButtonElement>('button', { name: 'Wróć do kroku' });
     expect(submit.disabled).toBe(true);

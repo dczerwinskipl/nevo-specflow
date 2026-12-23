@@ -115,9 +115,9 @@ function actionOf(
     }
 
     // The findings of the Task's run, or of the Specification's own, beside the Overview, opened at
-    // the ones the item is about.
+    // the ones the item is about, the first signal's (the one its sentence names) first.
     case 'review-findings': {
-      const named = [...new Set((item.findingSignals ?? []).flatMap(({ findings }) => findings))];
+      const named = (item.findingSignals ?? []).map(({ findings }) => findings);
 
       return { label, onClick: () => actions.openFindings(taskId, named) };
     }

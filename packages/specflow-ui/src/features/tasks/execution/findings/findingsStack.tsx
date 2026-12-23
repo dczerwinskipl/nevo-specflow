@@ -19,7 +19,12 @@ import { needsPolling } from '../agent/agentAttempt';
 import { usePolling } from '../agent/usePolling';
 import type { WorkflowSubjectRef } from '../api';
 import { FindingsView, type ClosedFindings } from './FindingsView';
-import { findingGroupsOf, findingsToConfirmIn, findingsUnreadable } from './findingsModel';
+import {
+  findingGroupsOf,
+  findingsToConfirmIn,
+  findingsUnreadable,
+  type NamedFindings,
+} from './findingsModel';
 import { useFindingsWay } from './useFindingsWay';
 import { useFindingsHistory } from './useFindingsHistory';
 import { useRunFindings } from './useRunFindings';
@@ -29,8 +34,8 @@ const REFRESH_MS = 10_000;
 
 /** Whose findings: a Task's, or the Specification's own. */
 export type FindingsRoot = WorkflowSubjectRef & {
-  /** The findings the screen is opened for: shown open, the first one focused. */
-  readonly named?: readonly string[];
+  /** The findings the screen is opened for: shown open, the one the sentence names focused. */
+  readonly named?: NamedFindings;
 };
 
 /** The reads' own states are the screen's, so it keeps its reading width in every one of them. */
@@ -49,7 +54,7 @@ type FindingsState =
 
 interface FindingsData {
   readonly subject: WorkflowSubjectRef;
-  readonly named: readonly string[];
+  readonly named: NamedFindings;
   readonly state: FindingsState;
 }
 

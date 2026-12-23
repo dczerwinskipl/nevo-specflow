@@ -37,13 +37,13 @@ import {
 } from './findings.stories-support';
 import { FindingDecisionDialog } from './FindingDecisionDialog';
 import { findingsStack } from './findingsStack';
-import { MARKED_VERIFIED } from './findingsModel';
+import { MARKED_VERIFIED, type NamedFindings } from './findingsModel';
 
 afterEach(cleanup);
 const never = () => new Promise<never>(() => undefined);
 
 /** The screen over its own reads, as the Secondary shows it. */
-function Screen({ named }: { readonly named?: readonly string[] }) {
+function Screen({ named }: { readonly named?: NamedFindings }) {
   const data = findingsStack.useData({ specId: SPEC, taskId: TASK, ...(named ? { named } : {}) });
   const { component: Component } = findingsStack.screens.findings;
 
@@ -140,7 +140,7 @@ describe('the Review findings screen', () => {
     await screen.findAllByText(/F2 · Review/);
     const first = within(blocking).getAllByRole('listitem')[0]!;
     expect(first.textContent).toMatch(
-      /^The refresh path drops.*Not fixed yet.*F2 · Review · src\/session\/refresh\.ts:48Details$/,
+      /^The refresh path drops.*Not fixed yet.*F2 · Review · src\/session\/refresh\.ts:48.*Details$/,
     );
     expect(await screen.findByText('Disputed by the agent')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Non-blocking' }));
@@ -343,6 +343,26 @@ describe('which groups are open', () => {
 });
 
 describe('the details of a finding', () => {
+  it('shortens the place in a closed row and gives it whole in the details', async () => {
+    show('screen', reviewWithFindings());
+    const button = await screen.findByRole('button', { name: 'Details of F2' });
+    const row = button.closest('li')!;
+    const seen = () => {
+      const copy = row.cloneNode(true) as HTMLElement;
+      copy.querySelectorAll('.sr-only').forEach((node) => node.remove());
+
+      return copy.textContent;
+    };
+
+    expect(seen()).toContain(' · refresh.ts:48');
+    expect(seen()).not.toContain('src/session/refresh.ts');
+    // Assistive technology has the whole place.
+    expect(within(row).getByText(/· src\/session\/refresh\.ts:48$/).className).toBe('sr-only');
+
+    fireEvent.click(button);
+    expect(seen()).toContain(' · src/session/refresh.ts:48');
+  });
+
   it('opens and hides them in place: the whole text, the last word and the attempts', async () => {
     const [long] = manyFindings(1, 1);
     show('screen', reviewWithFindings(runFindings([long!])));
@@ -377,7 +397,7 @@ describe('opened from attention', () => {
   const isOpen = (id: string) => screen.queryByRole('button', { name: `Hide details of ${id}` });
 
   it('with one signal: its finding is open, says why and has the focus', async () => {
-    show(<Screen named={['F9']} />, many([repeatingSignals[0]!]));
+    show(<Screen named={[['F9']]} />, many([repeatingSignals[0]!]));
 
     await waitFor(() => expect(document.activeElement?.getAttribute('data-finding')).toBe('F9'));
     expect(document.activeElement!.textContent).toContain('Still open after 3 reported fixes');
@@ -388,24 +408,34 @@ describe('opened from attention', () => {
   });
 
   it('with several: every named one is open in its group with its own reason', async () => {
-    show(<Screen named={['F9', 'F6', 'F11']} />, many(repeatingSignals));
+    const minor = { ...repeatingSignals[0]!, findings: ['F11'] };
+    show(<Screen named={[['F9'], ['F6', 'F8'], ['F11']]} />, many([...repeatingSignals, minor]));
 
-    await waitFor(() => expect(document.activeElement?.getAttribute('data-finding')).toBe('F6'));
-    for (const id of ['F6', 'F9', 'F11']) {
+    // The sentence tells the first signal, F9, although F6 is earlier on the screen.
+    await waitFor(() => expect(document.activeElement?.getAttribute('data-finding')).toBe('F9'));
+    for (const id of ['F6', 'F8', 'F9', 'F11']) {
       expect(isOpen(id)).toBeTruthy();
     }
 
     // F11 is not blocking: its group is open too.
     expect(isOpen('F11')!.closest('section')!.getAttribute('data-findings')).toBe('minor');
-    const place = 'src/session/cookie.ts got blocking findings in 3 rounds';
+    const place = 'src/session/cookie.ts got blocking findings in 2 rounds';
     expect(isOpen('F6')!.closest('li')!.textContent).toContain(place);
-    expect(isOpen('F11')!.closest('li')!.textContent).toContain(place);
+    expect(isOpen('F8')!.closest('li')!.textContent).toContain(place);
     expect(isOpen('F9')!.closest('li')!.textContent).toContain('Still open after 3 reported fixes');
+  });
+
+  it('leads to the first open finding of a place, past a closed one', async () => {
+    show(<Screen named={[['F1', 'F5']]} />, reviewWithFindings());
+
+    await waitFor(() => expect(document.activeElement?.getAttribute('data-finding')).toBe('F5'));
+    expect(await screen.findByRole('button', { name: 'Hide details of F1' })).toBeTruthy();
+    expect(document.activeElement?.getAttribute('data-finding')).toBe('F5');
   });
 
   it('leads to a closed one once the closed ones are read', async () => {
     show(
-      <Screen named={['F1']} />,
+      <Screen named={[['F1']]} />,
       reviewWithFindings(
         runFindings(undefined, {
           signals: [
@@ -417,6 +447,36 @@ describe('opened from attention', () => {
 
     await waitFor(() => expect(document.activeElement?.getAttribute('data-finding')).toBe('F1'));
     expect(document.activeElement!.textContent).toContain('a.ts got blocking findings in 3 rounds');
+  });
+
+  it('says in the introduction and at the finding that it repeats and when the owner can decide', async () => {
+    show(<Screen named={[['F9']]} />, {
+      ...working,
+      findings: runFindings(manyFindings(15, 5), { signals: [repeatingSignals[0]!] }),
+    });
+
+    expect(
+      await screen.findByText(
+        'The agent is working on Implementation now. One finding keeps coming back: you can decide about it once the agent stops.',
+      ),
+    ).toBeTruthy();
+    expect(isOpen('F9')!.closest('li')!.textContent).toContain(
+      'Still open after 3 reported fixesYou can decide about a finding once the agent stops working.',
+    );
+  });
+
+  it('puts what repeats and what can be done under the problem, before the state', async () => {
+    show(<Screen named={[['F9']]} />, many([repeatingSignals[0]!]));
+
+    const row = (await screen.findByRole('button', { name: 'Hide details of F9' })).closest('li')!;
+    const said = [
+      'Found while reading',
+      'Still open after 3 reported fixes',
+      'Accept the risk or reject it from its menu, or let the work continue.',
+      'Not fixed yet',
+    ].map((text) => row.textContent.indexOf(text));
+    expect(said).not.toContain(-1);
+    expect(said).toEqual([...said].sort((a, b) => a - b));
   });
 
   it('gives the reason from Now too, and opens nothing by itself', async () => {
@@ -777,7 +837,13 @@ describe('finishing with a result that waits for findings', () => {
 
     expect(within(dialog).getAllByText('Choose an outcome')).toHaveLength(2);
     expect(within(dialog).queryByRole('textbox', { name: 'Reason' })).toBeNull();
-    expect(within(dialog).getByText('0 of 2 decided')).toBeTruthy();
+    // One count, in the footer beside Finish, so it stays visible while the list scrolls.
+    const count = within(dialog).getByRole('status');
+    expect(count.textContent).toBe('0 of 2 decided');
+    expect(count.closest('form')).toBeNull();
+    expect(
+      within(dialog).getByText(/If one is still not fixed, choose another result\.$/),
+    ).toBeTruthy();
     submit(dialog);
     expect(within(dialog).getAllByText('Choose what became of it.')).toHaveLength(2);
 

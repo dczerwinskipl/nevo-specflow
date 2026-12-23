@@ -4073,6 +4073,23 @@
           "tasks": "The workflow waits for its tasks. You do not have to do anything about the findings now.",
           "ended": "The workflow has ended, so the findings do not change any more.",
           "closed": "All findings are closed. You do not have to do anything about them."
+        },
+        "repeats": {
+          "agentWorking": "The agent is working on {{step}} now.",
+          "personWorking": "{{actor}} is working on {{step}} now.",
+          "tasks": "The workflow waits for its tasks.",
+          "later_one": "One finding keeps coming back: you can decide about it once the agent stops.",
+          "later_few": "Some findings keep coming back: you can decide about them once the agent stops.",
+          "later_many": "Some findings keep coming back: you can decide about them once the agent stops.",
+          "later_other": "Some findings keep coming back: you can decide about them once the agent stops.",
+          "decide_one": "One finding keeps coming back. Accept its risk or reject it from its menu, or let the work continue.",
+          "decide_few": "Some findings keep coming back. Accept the risk or reject them from their menu, or let the work continue.",
+          "decide_many": "Some findings keep coming back. Accept the risk or reject them from their menu, or let the work continue.",
+          "decide_other": "Some findings keep coming back. Accept the risk or reject them from their menu, or let the work continue.",
+          "known_one": "One finding keeps coming back.",
+          "known_few": "Some findings keep coming back.",
+          "known_many": "Some findings keep coming back.",
+          "known_other": "Some findings keep coming back."
         }
       },
       "group": {
@@ -4145,7 +4162,7 @@
       },
       "finish": {
         "heading": "Open findings",
-        "hint": "To finish with {{result}}, say what became of each one.",
+        "hint": "To finish with {{result}}, say what became of each one. If one is still not fixed, choose another result.",
         "outcome": "Outcome of {{id}}",
         "choose": "Choose an outcome",
         "outcomeRequired": "Choose what became of it.",
@@ -4172,7 +4189,8 @@
         "raised": "Raised in {{step}}, attempt {{attempt}}",
         "answered": "Last answer in {{step}}, attempt {{attempt}}",
         "checked": "Last checked in {{step}}, attempt {{attempt}}",
-        "closed": "Closed in {{step}}, attempt {{attempt}}"
+        "closed": "Closed in {{step}}, attempt {{attempt}}",
+        "repeats": "Accept the risk or reject it from its menu, or let the work continue."
       },
       "signal": {
         "still-open-after-fixes_one": "Still open after {{count}} reported fix",

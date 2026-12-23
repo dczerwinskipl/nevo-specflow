@@ -24,6 +24,8 @@ import {
   findingsMarkOf,
   findingsTurnOf,
   outcomeEntries,
+  repeatsOf,
+  shortPlaceOf,
 } from './findingsModel';
 
 const isViewer = (id: string) => id === you.details.actorId;
@@ -37,6 +39,53 @@ const position = review.position as Extract<typeof review.position, { kind: 'act
 
 const ready = withFindings(taskWorkflowProjection('ready-agent'));
 const confirmation = agent('confirmation');
+
+describe('what repeats, for the introduction', () => {
+  const signals = [
+    { kind: 'still-open-after-fixes' as const, step: 'review', findings: ['F2'], rounds: 2 },
+  ];
+  const repeating = (projection: WorkflowActionProjection, list = signals) =>
+    repeatsOf(
+      { ...projection, findings: runFindings(undefined, { signals: list }) },
+      findingsTurnOf({ ...projection, findings: runFindings() }, isViewer),
+    );
+
+  it.each([
+    ['an agent works', agent('working'), { key: 'later', count: 1, idle: 'agentWorking' }],
+    ['an agent waits for an answer', agent('waiting-for-owner'), { key: 'later', count: 1 }],
+    ['an agent is being stopped', agent('stopping'), { key: 'known', count: 1 }],
+    ['an agent stopped', agent('stopped'), { key: 'decide', count: 1 }],
+    ['a result waits', confirmation, { key: 'decide', count: 1 }],
+    ['the run ended', endedWithFindings(), undefined],
+  ])('%s', (_name, projection, expected) => {
+    expect(repeating(projection)).toEqual(expected);
+  });
+
+  it('counts each open finding once and says nothing without a signal', () => {
+    const both = {
+      kind: 'no-progress' as const,
+      step: 'review',
+      findings: ['F2', 'F5'],
+      rounds: 1,
+    };
+    expect(repeating(agent('stopped'), [...signals, both as never])?.count).toBe(2);
+    expect(repeating(agent('stopped'), [])).toBeUndefined();
+  });
+});
+
+it.each([
+  ['packages/a/refreshCoordinator.ts:148', 'refreshCoordinator.ts', ':148'],
+  ['src/a.ts:12-20', 'a.ts', ':12-20'],
+  ['src\\a.ts:12:3', 'a.ts', ':12:3'],
+  ['docs/session.md#refresh', 'session.md#refresh', ''],
+  ['docs/session.md#a/b', 'session.md#a/b', ''],
+  ['screens.md', 'screens.md', ''],
+  ['src/session/', 'session', ''],
+  ['the sign-in and/or sign-out screen', 'the sign-in and/or sign-out screen', ''],
+  ['https://example.com/a', 'https://example.com/a', ''],
+])('shortens the place %s', (place, name, line) => {
+  expect(shortPlaceOf(place)).toEqual({ name, line });
+});
 
 describe('whose turn it is, and why a decision has to wait', () => {
   it.each<[string, WorkflowActionProjection, string | undefined, string | undefined]>([

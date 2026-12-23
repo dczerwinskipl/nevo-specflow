@@ -27,8 +27,8 @@ import { useOpenDetails } from './useOpenDetails';
 
 /**
  * The open findings that hold the chosen result back: the owner says what became of each one, and
- * the finish carries it. Nothing is chosen for them; how many are decided is counted, and a missing
- * answer is named once they submit.
+ * the finish carries it. Nothing is chosen for them, and a missing answer is named once they submit.
+ * The dialog's footer counts how many are decided.
  */
 export function FinishFindings({
   ids,
@@ -52,27 +52,13 @@ export function FinishFindings({
   const { t } = useTranslation();
   const headingId = useId();
   const details = useOpenDetails();
-  const decided = ids.filter(
-    (id) => outcomeProblem(drafts[id] ?? EMPTY_OUTCOME, FINDING_TEXT_MAX_LENGTH) === undefined,
-  ).length;
 
   return (
     <section className="grid min-w-0 gap-2" aria-labelledby={headingId} data-finish-findings="">
       <div className="grid gap-1">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-          <Typography as="h3" variant="label-sm" id={headingId}>
-            {t('workflowExecution.findings.finish.heading')}
-          </Typography>
-          <Typography
-            as="p"
-            variant="body-sm"
-            role="status"
-            className="text-content-secondary"
-            data-finish-decided=""
-          >
-            {t('workflowExecution.findings.finish.decided', { count: decided, total: ids.length })}
-          </Typography>
-        </div>
+        <Typography as="h3" variant="label-sm" id={headingId}>
+          {t('workflowExecution.findings.finish.heading')}
+        </Typography>
         <Typography as="p" variant="body-sm" className="text-content-secondary">
           {t('workflowExecution.findings.finish.hint', { result })}
         </Typography>

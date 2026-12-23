@@ -92,6 +92,24 @@ export function pendingChangeOf(findings: RunFindings, id: string): PendingChang
 export const signalsOf = (findings: RunFindings, id: string): readonly FindingSignal[] =>
   (findings.signals ?? []).filter((signal) => signal.findings.includes(id));
 
+/** The findings of each signal the screen is opened for; the first is the one its sentence tells. */
+export type NamedFindings = readonly (readonly string[])[];
+
+/**
+ * The finding the sentence leads to: its first open one, in its own order (a place may have closed
+ * ones before it), else its first closed one. `closed` is empty until they are read.
+ */
+export function leadFindingOf(
+  [told = []]: NamedFindings,
+  open: readonly Finding[],
+  closed: readonly Finding[],
+): string | undefined {
+  const firstIn = (list: readonly Finding[]) =>
+    told.find((id) => list.some((finding) => finding.id === id));
+
+  return firstIn(open) ?? firstIn(closed);
+}
+
 export type FindingGroupKey = 'open' | 'blocking' | 'minor' | 'pending' | 'closed';
 
 /**
@@ -240,6 +258,45 @@ export function wayOutOf(
     default:
       return undefined;
   }
+}
+
+/** The turns whose sentence tells the owner that nothing is expected of them. */
+type IdleTurn = 'agentWorking' | 'personWorking' | 'tasks';
+const isIdle = (key: TurnKey): key is IdleTurn =>
+  key === 'agentWorking' || key === 'personWorking' || key === 'tasks';
+
+/**
+ * What the introduction adds when findings repeat: that they do, how many open ones, and what the
+ * owner can do about it (`findings.intro.repeats.*`). `idle` is the turn whose "you do not have to do
+ * anything" then no longer holds. Undefined: nothing repeats, or the run ended.
+ */
+export function repeatsOf(
+  projection: WorkflowActionProjection,
+  turn: FindingsTurn | undefined,
+):
+  | {
+      readonly key: 'decide' | 'later' | 'known';
+      readonly count: number;
+      readonly idle?: IdleTurn;
+    }
+  | undefined {
+  const { open = [], signals = [] } = projection.findings ?? {};
+  const count = open.filter(({ id }) =>
+    signals.some(({ findings }) => findings.includes(id)),
+  ).length;
+  const hold = decisionHoldOf(projection);
+  if (count === 0 || hold === 'ended') {
+    return undefined;
+  }
+
+  return {
+    // The other holds are the introduction themselves and say when the owner can decide; the
+    // sentence of the owner's own work already says what they can do.
+    key:
+      hold === 'agentWorking' ? 'later' : hold || turn?.key === 'youWorking' ? 'known' : 'decide',
+    count,
+    ...(turn && isIdle(turn.key) ? { idle: turn.key } : {}),
+  };
 }
 
 /** Where the introduction leads: only while something is expected of the owner. */
@@ -436,6 +493,22 @@ export const stepTitleIn = (
     (item): item is Extract<WorkflowHistory['items'][number], { kind: 'attempt' }> =>
       item.kind === 'attempt' && item.step === step && Boolean(item.stepTitle),
   )?.stepTitle;
+
+/**
+ * The place of a finding in a row: the file with its anchor, and its line. Text that is no path
+ * (it has spaces, or is an address) stays as it was written.
+ */
+export function shortPlaceOf(place: string): { readonly name: string; readonly line: string } {
+  const line = /(?::\d+(?:-\d+)?)+$/u.exec(place)?.[0] ?? '';
+  const whole = place.slice(0, place.length - line.length);
+  const [, path = whole, anchor = ''] = /^([^#]*)(#.*)?$/su.exec(whole) ?? [];
+  const file = path.split(/[\\/]/u).filter(Boolean).at(-1);
+
+  return {
+    name: /\s|:\/\//u.test(whole) || !file ? whole : `${file}${anchor}`,
+    line,
+  };
+}
 
 /** What the owner says of one open finding when they finish with a result it holds back. */
 export type FindingOutcome = 'verified' | 'rejected' | 'risk-accepted';

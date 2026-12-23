@@ -33,13 +33,16 @@ import {
   findingGroupsOf,
   findingsTurnOf,
   introWayOf,
+  leadFindingOf,
   mentionsOf,
   openGroupsOf,
   pendingChangeOf,
+  repeatsOf,
   signalsOf,
   stepTitleIn,
   wayOutOf,
   type FindingGroupKey,
+  type NamedFindings,
 } from './findingsModel';
 import { useFindingsWay } from './useFindingsWay';
 import { useOpenDetails } from './useOpenDetails';
@@ -141,14 +144,14 @@ const Rows = ({ children }: { readonly children: ReactNode }) => (
 /**
  * The findings of one run: whose turn it is and the way to what is expected, then the blocking ones,
  * the others, those a result waiting for confirmation raises, and the closed ones. Opened for named
- * findings (an attention item), it shows them open and focuses the first.
+ * findings (an attention item), it shows them open and focuses the one its sentence leads to.
  */
 export function FindingsView({
   subject,
   projection,
   history,
   closed,
-  named = [],
+  named: signals = [],
 }: {
   readonly subject: WorkflowSubjectRef;
   readonly projection: WorkflowActionProjection;
@@ -156,8 +159,9 @@ export function FindingsView({
   readonly history: WorkflowHistory | undefined;
   readonly closed: ClosedFindings;
   /** The findings the screen was opened for. */
-  readonly named?: readonly string[];
+  readonly named?: NamedFindings;
 }) {
+  const named = signals.flat();
   const { t } = useTranslation();
   const viewer = useViewer();
   const wayTo = useFindingsWay(subject);
@@ -176,14 +180,11 @@ export function FindingsView({
   >({});
   const details = useOpenDetails(named);
   const findings = projection.findings;
-  const closedList = closed.kind === 'ready' ? closed.findings : [];
-  // The first named one in the order of the screen; a closed one counts once the list is read.
-  const target = named.length
-    ? (['blocking', 'minor'] as const)
-        .flatMap((severity) => findings?.open.filter((f) => f.severity === severity) ?? [])
-        .concat(closedList.filter((finding) => finding.state !== 'open'))
-        .find((finding) => named.includes(finding.id))?.id
-    : undefined;
+  const target = leadFindingOf(
+    signals,
+    findings?.open ?? [],
+    closed.kind === 'ready' ? closed.findings.filter(({ state }) => state !== 'open') : [],
+  );
   const focused = useRef(false);
   // The rows exist only after a render, and the Secondary focuses its title in the frame after it
   // opened: the finding takes the focus after that, once.
@@ -282,6 +283,7 @@ export function FindingsView({
             stepTitle={stepTitleIn(history, finding.step)}
             state={standing(false)}
             details={standing(true)}
+            advice={holdReason ?? t('workflowExecution.findings.details.repeats')}
             mentions={mentionsOf(finding)}
             // An ended run changes no more: the introduction says so, no row offers anything.
             menu={
@@ -344,12 +346,21 @@ export function FindingsView({
   };
 
   // Whose turn it is comes first: it answers whether the owner has to do anything.
-  const intro = turn
-    ? t(`workflowExecution.findings.intro.turn.${turn.key}`, {
-        step: turn.step,
-        actor: turn.actorId === undefined ? undefined : person(turn.actorId),
-      })
+  const repeats = repeatsOf(projection, turn);
+  const whoseTurn = turn
+    ? t(
+        repeats?.idle
+          ? `workflowExecution.findings.intro.repeats.${repeats.idle}`
+          : `workflowExecution.findings.intro.turn.${turn.key}`,
+        {
+          step: turn.step,
+          actor: turn.actorId === undefined ? undefined : person(turn.actorId),
+        },
+      )
     : (holdReason ?? t(`workflowExecution.findings.intro.${scope}`));
+  const intro = repeats
+    ? `${whoseTurn} ${t(`workflowExecution.findings.intro.repeats.${repeats.key}`, { count: repeats.count })}`
+    : whoseTurn;
 
   return (
     <div ref={rootRef} className="grid min-w-0 gap-3 p-4" data-findings-view="">

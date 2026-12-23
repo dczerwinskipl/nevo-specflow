@@ -298,8 +298,9 @@ opened by the header's history toggle.
 - **Open findings.** A result that waits for blocking findings of this step (`openFindings`) can be
   chosen, and Finish step stays the main action. The dialog then lists those findings between the
   gates and the feedback as the compact rows of [Review findings](#review-findings), each with an
-  outcome: Verified, Unfounded or Risk accepted. A count says how many are decided ("3 of 12
-  decided"; one that still needs its reason is not). Nothing is preselected; a reason field appears
+  outcome: Verified, Unfounded or Risk accepted. The hint says to choose another result when one is
+  still not fixed. The footer counts how many are decided ("3 of 12 decided"; one that still needs its
+  reason is not), above the reason why Finish cannot run, so the count stays while the list scrolls. Nothing is preselected; a reason field appears
   only for Unfounded and Risk accepted, which need one. Finish stays enabled: a submit without an outcome or a reason names it at the finding and focuses the first
   one. The outcomes go with the finish. Another result sends none, and what was chosen stays in the
   draft. A finding marked Verified is recorded with the text "Marked as verified when finishing the
@@ -1462,6 +1463,12 @@ It opens from Now's **View findings ›** and from the Needs you row about findi
   can be started or is blocked; Tasks run; the workflow ended; every finding is closed. In any other
   state it gives the reason why a decision has to wait (`decisionHoldOf`, the same text as the row's
   menu), or what the list is. It names the step by its title, never by its id.
+- **What repeats, in the introduction.** While findings repeat, the introduction never says that the
+  owner has nothing to do (`repeatsOf`). After whose turn it is it adds "Some findings keep coming
+  back" and what is possible now: accept the risk or reject them from their menu, or let the work
+  continue; or, while an agent works, that they can decide once it stops. The details of such a
+  finding say the same beside its reason, because opening from Needs you scrolls to the finding and the
+  introduction can be out of view.
 - **The way there.** The sentence says only what is going on. While something is expected of the
   owner, a text action under it leads there (`introWayOf`, `useFindingsWay`): "Go to the step" and
   "See why" (Now of the Task or Specification), "Go to the commit" (its Retry), or "Open the agent's
@@ -1471,17 +1478,21 @@ It opens from Now's **View findings ›** and from the Needs you row about findi
   "Closed". The blocking and the unconfirmed ones are open; without a blocking one, the first group
   that has any is. An empty group is not shown. Once the workflow ended, the open ones are one
   group, "Open": nothing can be solved any more.
-- **A row** is compact: the problem in at most two lines, its state in one, then the id, the title of
-  the step that raised it (only that step verifies it) and the place. The states are "Not fixed yet"
+- **A row** is compact: the problem in at most two lines, what repeats with it, its state in one
+  line, then the id, the title of the step that raised it (only that step verifies it) and the file with
+  its line or anchor ("refresh.ts:48"). That is one line with Details at its end; a long name is cut
+  before its line number. The whole path is in the details and for assistive technology. A place that
+  is not a path stays as written. The states are "Not fixed yet"
   (the latest check kept it open), "Disputed by the agent" (or by the person who answered), "To be
   verified" (a fix is reported) and "Waiting for an answer"; "Verified" is only said of a closed one.
   Once the workflow ended, every open finding says "Left open when the workflow ended".
-- **Details** opens in place: the whole problem, the last answer or check in full, and the attempts
+- **Details** opens in place: the whole problem, what repeats, the last answer or check in full, and the attempts
   that raised, answered and checked it. Text is Markdown.
 - **What repeats** (the projection's `signals`) is said on each finding it names, however the screen
   was opened: "Still open after 3 reported fixes", "src/session.ts got blocking findings in 3 rounds"
   or "No progress in the last 2 rounds". Opened from the Needs you row, the screen shows the named
-  findings with their groups and details open and focuses the first one.
+  findings with their groups and details open and focuses the one the row's sentence names; for a
+  sentence about a place, the first open finding there, or a closed one when none is open.
 - **A result that waits for confirmation** changes nothing yet: a finding it raises is in "New, not
   confirmed yet", and a finding it changes stays in its group with "If you confirm the result, it is
   closed as verified" (or what else the result says about it). A held suspension shows what its

@@ -275,7 +275,7 @@ describe('findings that repeat', () => {
       key: 'taskOverview.attention.action.review-findings',
     });
     entry.action!.onClick();
-    expect(actions.openFindings).toHaveBeenCalledWith(entry.item.targetId, signal.findings);
+    expect(actions.openFindings).toHaveBeenCalledWith(entry.item.targetId, [signal.findings]);
   });
 
   it.each([
@@ -338,7 +338,11 @@ describe('findings that repeat', () => {
       'F2 nadal otwarta po 2 zgłoszonych poprawkach (i jeszcze 2 sygnały na liście)',
     );
     entry.action!.onClick();
-    expect(actions.openFindings).toHaveBeenCalledWith(entry.item.targetId, ['F2', 'F6']);
+    expect(actions.openFindings).toHaveBeenCalledWith(entry.item.targetId, [
+      ['F2'],
+      ['F2', 'F6'],
+      ['F2', 'F6'],
+    ]);
   });
 
   it('open the Specification’s own findings without a Task', () => {

@@ -156,7 +156,7 @@ const PROBLEMS: readonly (readonly [place: string, text: string])[] = [
     'src/session/returnUrl.ts:31',
     '`parseReturnUrl()` accepts `//evil.example` as a local path, because it only checks that the value starts with a slash.',
   ],
-  ['src/session/store.ts:77', 'Expired entries stay in the store until the Runtime restarts.'],
+  ['src/session/cookie.ts:77', 'The cookie outlives its session: `Max-Age` is never set.'],
   [
     'docs/session.md#refresh',
     'The document still says that a refresh runs at most once per minute, while the code has no such limit since the coordinator was added.',
@@ -178,6 +178,8 @@ export function manyFindings(total: number, blocking: number): readonly Finding[
 
     return {
       ...notFixed,
+      // The one without an answer was raised by the second review.
+      ...(said === 3 ? reviewed : {}),
       id: `F${index + 5}`,
       place,
       severity: index < blocking ? 'blocking' : 'minor',
@@ -207,8 +209,8 @@ export const repeatingSignals: readonly FindingSignal[] = [
   {
     kind: 'same-place',
     step: 'review',
-    findings: ['F6', 'F11'],
-    rounds: 3,
+    findings: ['F6', 'F8'],
+    rounds: 2,
     place: 'src/session/cookie.ts',
   },
 ];

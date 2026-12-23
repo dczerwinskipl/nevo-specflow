@@ -197,10 +197,11 @@ export function FinishStepDialog({
   // The findings this result waits for, whatever else holds it back: the finish carries an outcome
   // for each of them, and any other result carries none.
   const openFindings = selected?.openFindings ?? [];
-  const missingOutcome = openFindings.find(
+  const undecided = openFindings.filter(
     (id) =>
       outcomeProblem(draft.findings[id] ?? EMPTY_OUTCOME, FINDING_TEXT_MAX_LENGTH) !== undefined,
   );
+  const missingOutcome = undecided[0];
   const blocked =
     !selected ||
     feedbackMissing ||
@@ -563,10 +564,26 @@ export function FinishStepDialog({
           </form>
         </DialogBody>
         <DialogFooter>
-          {blockedReason && !pending ? (
-            <InlineNote id={blockedReasonId} className="mr-auto min-w-0">
-              {blockedReason}
-            </InlineNote>
+          {openFindings.length > 0 || (blockedReason && !pending) ? (
+            <div className="mr-auto grid min-w-0 gap-1 sm:self-center">
+              {openFindings.length > 0 ? (
+                <Typography
+                  as="p"
+                  variant="body-sm"
+                  role="status"
+                  className="text-content-secondary"
+                  data-finish-decided=""
+                >
+                  {t('workflowExecution.findings.finish.decided', {
+                    count: openFindings.length - undecided.length,
+                    total: openFindings.length,
+                  })}
+                </Typography>
+              ) : null}
+              {blockedReason && !pending ? (
+                <InlineNote id={blockedReasonId}>{blockedReason}</InlineNote>
+              ) : null}
+            </div>
           ) : null}
           <Button variant="secondary" onClick={() => changeOpen(false)}>
             {t('common.cancel')}

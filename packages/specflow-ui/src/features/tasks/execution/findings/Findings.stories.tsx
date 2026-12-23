@@ -58,6 +58,7 @@ type Variant =
   | 'closed-failed'
   | 'many-working'
   | 'many-yours'
+  | 'repeats'
   | 'many-finish';
 
 function projectionOf(variant: Variant): WorkflowActionProjection {
@@ -102,6 +103,11 @@ function projectionOf(variant: Variant): WorkflowActionProjection {
       return { ...reviewWithFindings(), ...elsewhereHolds.otherAgent };
     case 'many-working':
       return { ...agentAttemptProjection('working'), findings: runFindings(manyFindings(15, 5)) };
+    case 'repeats':
+      return {
+        ...agentAttemptProjection('working'),
+        findings: runFindings(manyFindings(15, 5), { signals: [...repeatingSignals] }),
+      };
     case 'many-yours':
       return reviewWithFindings(runFindings(manyFindings(15, 5)));
     case 'many-finish':
@@ -199,9 +205,12 @@ const wait = { timeout: 10000 };
 async function openFindings(canvasElement: HTMLElement, label = 'View findings') {
   await userEvent.click(await within(canvasElement).findByRole('button', { name: label }, wait));
 
+  // The Secondary focuses its title in the frame after it opened, and that focus would dismiss a
+  // menu opened before it: the screen is open once it has the focus.
   return waitFor(() => {
     const view = document.body.querySelector<HTMLElement>('[data-findings-view]');
-    if (!view) {
+    const focused = document.activeElement;
+    if (!view || !focused?.matches('[data-workspace-header-title="true"], [data-finding]')) {
       throw new Error('the findings are not open yet');
     }
 
@@ -779,7 +788,8 @@ export const RepeatedFindingOpen: Story = {
   },
 };
 
-/** Two signals among fifteen findings: each named one is open with its reason, the first focused. */
+/** Two signals among fifteen findings: each named one is open with its reason; the one the sentence
+ * names has the focus, although another is earlier on the screen. */
 const repeatedMany = {
   ...repeatedFinding,
   workspace: () => repeatedFindingWorkspace(repeatingSignals),
@@ -796,13 +806,58 @@ export const FromAttention: Story = {
     const view = await openFindings(canvasElement);
     await expect(within(view).getByText('Still open after 3 reported fixes')).toBeInTheDocument();
     await expect(
-      within(view).getAllByText('src/session/cookie.ts got blocking findings in 3 rounds'),
+      within(view).getAllByText('src/session/cookie.ts got blocking findings in 2 rounds'),
     ).toHaveLength(2);
-    await waitFor(() => expect(view.querySelector('[data-finding="F6"]')).toHaveFocus());
+    await expect(
+      within(view).getByText(
+        /^The agent stopped .* Some findings keep coming back\. Accept the risk/,
+      ),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(view.querySelector('[data-finding="F9"]')).toHaveFocus());
   },
 };
 export const PolishFromAttention: Story = {
   tags: ['visual'],
   render: () => <RoutedSpecificationApp source={repeatedMany} locale="pl" />,
+  play: PL_OPEN,
+};
+
+/** The same while an agent works: nothing can be decided now, and the finding says when it can. */
+const repeatedManyWorking = {
+  ...repeatedMany,
+  taskActions: () => ({
+    ...projectionOf('agent-working'),
+    findings: runFindings(manyFindings(15, 5), { signals: [...repeatingSignals] }),
+  }),
+};
+export const FromAttentionWorking: Story = {
+  tags: ['visual'],
+  render: () => <RoutedSpecificationApp source={repeatedManyWorking} />,
+  play: async ({ canvasElement }) => {
+    const view = await openFindings(canvasElement);
+    await waitFor(() => expect(view.querySelector('[data-finding="F9"]')).toHaveFocus());
+    await expect(view.querySelector('[data-finding="F9"]')).toHaveTextContent(
+      'You can decide about a finding once the agent stops working.',
+    );
+    await expect(within(view).queryByText(/You do not have to do anything/)).toBeNull();
+  },
+};
+export const PolishFromAttentionWorking: Story = {
+  tags: ['visual'],
+  render: () => <RoutedSpecificationApp source={repeatedManyWorking} locale="pl" />,
+  play: PL_OPEN,
+};
+
+/** The same screen opened from Now: the introduction says what repeats and what can be done. */
+export const Repeats: Story = {
+  tags: ['visual'],
+  args: { variant: 'repeats' },
+  play: async ({ canvasElement }) => {
+    await openFindings(canvasElement);
+  },
+};
+export const PolishRepeats: Story = {
+  tags: ['visual'],
+  args: { variant: 'repeats', locale: 'pl' },
   play: PL_OPEN,
 };

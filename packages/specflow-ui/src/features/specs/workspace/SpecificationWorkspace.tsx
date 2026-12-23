@@ -46,6 +46,7 @@ import {
   specificationInspectorStack,
   type CommitChangesTarget,
   type FeedbackRef,
+  type NamedFindings,
   type PushSecondaryStack,
 } from '../../tasks';
 import { productIcons } from '../../../shared/product-icons';
@@ -188,7 +189,7 @@ function SpecificationWorkspaceInner({
 
   // The review findings of the Specification or of one of its Tasks, as the Feedback view.
   const handleOpenFindings = useCallback(
-    (taskId?: string, named?: readonly string[]) => {
+    (taskId?: string, named?: NamedFindings) => {
       recordOpen(
         secondaryNavigation.open(findingsStack, {
           specId,

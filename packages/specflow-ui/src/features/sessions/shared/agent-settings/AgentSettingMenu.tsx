@@ -48,6 +48,8 @@ export interface AgentSettingMenuProps {
   readonly maxWidth?: string;
   /** `toolbar` on a phone: less padding beside the value, so three settings stay readable. */
   readonly dense?: boolean;
+  /** `toolbar`: a short value (an effort) that the settings beside it give way to. */
+  readonly keepWidth?: boolean;
   readonly align?: 'start' | 'end';
   readonly leadingIcon?: IconGlyph | undefined;
   readonly id?: string;
@@ -75,6 +77,7 @@ export function AgentSettingMenu({
   appearance = 'labelled',
   maxWidth,
   dense = false,
+  keepWidth = false,
   align = 'start',
   leadingIcon,
   id,
@@ -99,7 +102,11 @@ export function AgentSettingMenu({
           className={toolbar ? undefined : cn('max-w-full', cardLineClassName)}
           // Inline, not a `max-w-*` class: `truncate` brings its own `max-w-full`, and `cn` does not
           // decide which of the two wins.
-          style={{ maxWidth, paddingInline: dense ? '0.25rem' : toolbar ? undefined : '0.375rem' }}
+          style={{
+            maxWidth,
+            paddingInline: dense ? '0.25rem' : toolbar ? undefined : '0.375rem',
+            ...(keepWidth ? { flexShrink: 0 } : {}),
+          }}
           aria-label={name}
           aria-describedby={describedBy}
           title={value}

@@ -145,7 +145,10 @@ The owner chooses how to resolve:
   merge tools work), then Continue.
 - **Resolve with agent**: choose **New session** or **Existing session**. A new one takes the agent
   configuration of Run with agent, under the heading **Agent**. An existing one is named only after that choice: its
-  agent and title, and with two to choose from a list where one that cannot be continued now says why. The agent edits the conflicted files and may run the
+  agent and title, and with two to choose from a list where one that cannot be continued now says why. If the
+  chosen session becomes busy or is removed while the dialog is open, it stays the choice, the dialog
+  says why and **Start agent** is disabled; it never moves to another session or to a new one. The
+  sessions are read again when the dialog opens and when the owner comes back to the tab. The agent edits the conflicted files and may run the
   project's checks; only the owner continues or aborts. The resolver line names the agent, links
   its Session and shows Working, Stopping, Stopped, Finished or Not confirmed; if the agent's Turn
   ended without finishing, it says why.

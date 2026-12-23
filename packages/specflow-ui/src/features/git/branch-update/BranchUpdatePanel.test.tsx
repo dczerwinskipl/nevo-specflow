@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider, focusManager } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type {
@@ -11,6 +11,7 @@ import type { SessionSnapshot } from '@nevo/specflow-contracts/sessions';
 import { TestServicesRouterContext } from '../../../../test-support/app/TestServicesRouterContext';
 import { stubLayoutApis } from '../../../../test-support/app/stubLayoutApis';
 import { createSpecFlowQueryClient } from '../../../app/queryClient';
+import { specificationKeys } from '../../specs/read-model';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../i18n';
 import {
   MERGE_BASE,
@@ -27,6 +28,7 @@ import {
   type BranchUpdateCall,
 } from './BranchUpdate.stories-support';
 import { BranchUpdatePanel } from './BranchUpdatePanel';
+import { ResolveWithAgentDialog, type ResolverSessionOption } from './ResolveWithAgentDialog';
 import type { OpenBranchCommitChanges } from './CommitHistory';
 
 afterEach(cleanup);
@@ -686,5 +688,110 @@ describe('BranchUpdatePanel', () => {
       expect(screen.queryByRole('button', { name: branchChanges })).toBeNull();
       expect(screen.queryByRole('button', { name: incomingChanges })).toBeNull();
     });
+  });
+});
+
+describe('ResolveWithAgentDialog: the chosen Session', () => {
+  const chosen: ResolverSessionOption = {
+    id: 'chosen',
+    title: 'Resolve conflicts with main',
+    providerId: 'claude',
+    modelId: 'claude-opus-4-7',
+    lastActivityAt: '2026-12-20T10:00:00Z',
+  };
+  const other: ResolverSessionOption = {
+    ...chosen,
+    id: 'other',
+    title: 'Implementation',
+    lastActivityAt: '2026-12-19T10:00:00Z',
+  };
+
+  /** Opens the dialog, chooses Existing session, then shows it another list of Sessions. */
+  function chooseExisting(sessions: readonly ResolverSessionOption[]) {
+    stubLayoutApis();
+    const onStart = vi.fn();
+    const services = branchUpdateServices(fakeBranchUpdateApi(branchUpdateScenarios.behind()));
+    const client = createSpecFlowQueryClient();
+    const view = (list: readonly ResolverSessionOption[]) => (
+      <QueryClientProvider client={client}>
+        <TestServicesRouterContext services={services}>
+          <LocalizationProvider instance={createSpecFlowI18n('en')}>
+            <ResolveWithAgentDialog
+              open
+              specId={SPEC_ID}
+              count={2}
+              sessions={list}
+              pending={false}
+              onCancel={() => undefined}
+              onStart={onStart}
+            />
+          </LocalizationProvider>
+        </TestServicesRouterContext>
+      </QueryClientProvider>
+    );
+    const { rerender } = render(view(sessions));
+    fireEvent.click(screen.getByRole('radio', { name: 'Existing session' }));
+
+    return {
+      client,
+      onStart,
+      show: (list: readonly ResolverSessionOption[]) => rerender(view(list)),
+    };
+  }
+
+  const checked = (name: string) =>
+    screen.getByRole('radio', { name }).getAttribute('aria-checked') === 'true';
+  const start = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Start agent' });
+
+  it.each([
+    ['a turn starts in it', [{ ...chosen, status: 'active' }, other], /A turn is running/u],
+    ['it is removed', [other], /This session no longer exists/u],
+    ['it was the only one and is removed', [], /This session no longer exists/u],
+  ])('stays chosen and cannot start when %s', (_, next, why) => {
+    const { onStart, show } = chooseExisting([chosen, other]);
+    expect(checked(chosen.title)).toBe(true);
+    expect(start().disabled).toBe(false);
+
+    show(next);
+    expect(checked('Existing session')).toBe(true);
+    expect(screen.getAllByText(chosen.title).length).toBeGreaterThan(0);
+    expect(screen.getByText(why)).toBeTruthy();
+    expect(start().disabled).toBe(true);
+    fireEvent.click(start());
+    expect(onStart).not.toHaveBeenCalled();
+  });
+
+  it('can start again when the turn ends, and in another Session once the owner picks it', () => {
+    const { onStart, show } = chooseExisting([chosen, other]);
+    show([{ ...chosen, status: 'active' }, other]);
+    show([chosen, other]);
+    expect(start().disabled).toBe(false);
+
+    show([other]);
+    fireEvent.click(screen.getByRole('radio', { name: other.title }));
+    fireEvent.click(start());
+    expect(onStart).toHaveBeenCalledWith({ session: { kind: 'reuse', sessionId: 'other' } });
+  });
+
+  it('reads the Sessions again when the owner comes back to the tab', () => {
+    const { client } = chooseExisting([chosen, other]);
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
+    act(() => focusManager.onFocus());
+    expect(invalidate).toHaveBeenCalledWith(
+      expect.objectContaining({ queryKey: specificationKeys.detail(SPEC_ID) }),
+    );
+  });
+
+  it('stays in the list when newer Sessions would take its place', () => {
+    const { show } = chooseExisting([chosen, other]);
+    const newer = ['a', 'b'].map((id) => ({
+      ...other,
+      id,
+      title: `Newer ${id}`,
+      lastActivityAt: '2026-12-22T10:00:00Z',
+    }));
+    show([chosen, other, ...newer]);
+    expect(checked(chosen.title)).toBe(true);
+    expect(start().disabled).toBe(false);
   });
 });

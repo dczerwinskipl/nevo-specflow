@@ -133,6 +133,7 @@ export function ModelEffortPicker({
           id="managed-effort"
           maxWidth={compact ? '5rem' : '8rem'}
           dense={compact}
+          keepWidth
           label={t('sessionStart.fields.effort')}
           name={`${t('sessionStart.fields.effort')}: ${effortLabel}`}
           value={effortLabel}

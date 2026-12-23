@@ -1389,9 +1389,15 @@ function ManagedSessionConversation({
                                   compact={!isSplit}
                                 />
                               </div>
-                              {/* `shrink-0`: Model/effort keeps its full text (capped by its own
-                            max-width); the work-mode picker on the left truncates first. */}
-                              <div className="ml-auto flex shrink-0 items-center justify-end gap-2">
+                              {/* Side by side, Model/effort keeps its full text (capped by its own
+                            max-width) and the work mode truncates first. On a phone both give way,
+                            so a long model name never pushes the work mode out. */}
+                              <div
+                                className={cn(
+                                  'ml-auto flex items-center justify-end gap-2',
+                                  isSplit ? 'shrink-0' : 'min-w-0',
+                                )}
+                              >
                                 <ModelEffortPicker
                                   provider={provider}
                                   value={

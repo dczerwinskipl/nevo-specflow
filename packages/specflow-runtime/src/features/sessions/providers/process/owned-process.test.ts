@@ -280,6 +280,23 @@ describe('owned provider process', () => {
     expect(diagnostics.read(input.invocationId)?.text).toContain('[redacted]');
     expect(diagnostics.read(input.invocationId)?.text).not.toContain('resolved-private-secret');
   });
+  it('records exit status while excluding protocol stdout from stderr diagnostics', async () => {
+    const input = await setup();
+    const diagnostics = createDiagnosticStore({ enabled: true });
+    running = await launchOwnedProcess({
+      ...input,
+      diagnostics,
+      diagnosticStreams: ['stderr'],
+      args: [
+        '-e',
+        `process.stdout.write('private protocol data\\n'); process.stderr.write('failure clue\\n');`,
+      ],
+    });
+    await collect(running.lines());
+    const result = await running.dispose();
+    expect(result.exit).toEqual({ code: 0, signal: null });
+    expect(diagnostics.read(input.invocationId)?.text).toBe('failure clue\n');
+  });
   it('terminates a live process tree on cancellation and closes MCP/temp resources once', async () => {
     const input = await setup(),
       controller = new AbortController(),

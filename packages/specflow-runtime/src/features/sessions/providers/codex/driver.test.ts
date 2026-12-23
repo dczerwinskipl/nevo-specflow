@@ -276,6 +276,10 @@ function worktreeCodexFixture(options: {
   worktree: string;
   reportedCwd?: string;
   reportedWritableRoots?: string[];
+  /** The process writes this to its error output and ends without finishing the Turn. */
+  dyingWords?: string;
+  logStop?: (reason: string, stderr?: string) => void;
+  logErrorOutput?: boolean;
 }) {
   const mainWorkspace = resolve('workspace');
   const home = resolve('private-native-home');
@@ -368,13 +372,20 @@ function worktreeCodexFixture(options: {
                 turn: { id: 'native-turn', status: 'inProgress' },
               },
             });
-            push({
-              method: 'turn/completed',
-              params: {
-                threadId: 'worktree-thread',
-                turn: { id: 'native-turn', status: 'completed' },
-              },
-            });
+            if (options.dyingWords) {
+              const capture = launchOptions.diagnostics!.open(launchOptions.invocationId, []);
+              capture.write('stderr', Buffer.from(options.dyingWords));
+              capture.finish();
+            } else {
+              push({
+                method: 'turn/completed',
+                params: {
+                  threadId: 'worktree-thread',
+                  turn: { id: 'native-turn', status: 'completed' },
+                },
+              });
+            }
+
             ended = true;
             wake?.();
           }
@@ -409,6 +420,8 @@ function worktreeCodexFixture(options: {
       temporaryRoot: resolve('temporary'),
       homeRoot: home,
       managedWrites: true,
+      ...(options.logStop ? { logStop: options.logStop } : {}),
+      ...(options.logErrorOutput ? { logErrorOutput: true } : {}),
     },
     { inspect, probe, launch },
   );
@@ -502,6 +515,57 @@ it('runs thread/start and thread/resume in a separate Specification worktree wit
   });
   const threadResume = f.sent.find((frame) => frame.method === 'thread/resume');
   expect(threadResume?.params).toMatchObject({ threadId: 'worktree-thread', cwd: worktree });
+});
+
+it.each([
+  ['only the reason by default', false, undefined],
+  ['the end of the error output when asked to', true, 'thread panicked\n'],
+])('logs %s when Codex ends without finishing the Turn', async (_label, logErrorOutput, logged) => {
+  const worktree = resolve('spec-worktree');
+  const logStop = vi.fn();
+  const f = worktreeCodexFixture({
+    worktree,
+    dyingWords: 'thread panicked\n',
+    logStop,
+    logErrorOutput,
+  });
+  await f.driver.refresh!(signal());
+  const invocationId = randomUUID();
+  const operation = f.driver.start(
+    {
+      sessionId: randomUUID(),
+      turnId: randomUUID(),
+      invocationId,
+      request: { requestId: randomUUID(), message: 'Review worktree' },
+      selection: {
+        providerId: 'codex',
+        mode: 'workspace-write',
+        providerModeId: 'default',
+        modelId: 'native-model',
+        effort: 'low',
+      },
+      executionContext: {
+        kind: 'workspace-write',
+        workspace: worktree,
+        temporaryRoot: resolve('temporary'),
+        workspaceIdentity: 'worktree-id',
+        specId: 'S1',
+        admission: { operationId: invocationId, scope: 'project', workspace: worktree },
+      },
+      providerContext: {
+        nativeSessionId: randomUUID(),
+        resume: false,
+        scope: f.driver.contextScope!(),
+      },
+      beforeDispatch: () => Promise.resolve(),
+    },
+    () => Promise.resolve(),
+    signal(),
+  );
+
+  await operation.done.catch(() => undefined);
+  await operation.settlement;
+  expect(logStop).toHaveBeenCalledExactlyOnceWith(expect.any(String), logged);
 });
 
 it.each([

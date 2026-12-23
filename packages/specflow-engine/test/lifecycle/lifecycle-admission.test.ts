@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { copyFile, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -529,6 +529,40 @@ describe('E2.T10 — read-only lifecycle admission and durable shared Git resour
     });
     expect(await listCloseJournals(engine.context)).toEqual([]);
   }, 90000);
+
+  it.each([
+    ['the primary checkout', false],
+    ['a linked worktree', true],
+  ])(
+    'ignores a stale REBASE_HEAD in %s, but no rebase in progress',
+    async (_label, linked) => {
+      const { engine } = await fixture();
+      const spec = await specification(engine, 'Stale rebase pseudo-ref', linked);
+      const at = spec.workspaceRoot;
+      const gitPath = (name: string) => resolve(at, git(at, 'rev-parse', '--git-path', name));
+      const preview = () =>
+        previewCloseOperation(engine, {
+          kind: 'specification-close',
+          operationId: randomUUID(),
+          specId: spec.specId,
+        });
+      // The pseudo-ref can outlive a rebase, so alone it is no evidence of one in progress. It names
+      // a real commit here: Git resolves it.
+      await writeFile(gitPath('REBASE_HEAD'), git(at, 'rev-parse', 'HEAD') + '\n');
+      expect(git(at, 'rev-parse', '--verify', 'REBASE_HEAD')).toBe(git(at, 'rev-parse', 'HEAD'));
+      await expect(preview()).resolves.toMatchObject({ specId: spec.specId });
+
+      for (const state of ['rebase-merge', 'rebase-apply']) {
+        await mkdir(gitPath(state));
+        await expect(preview()).rejects.toMatchObject({
+          code: 'CLOSE_PREFLIGHT',
+          repository: [{ kind: 'git-operation-in-progress' }],
+        });
+        await rm(gitPath(state), { recursive: true });
+      }
+    },
+    120000,
+  );
 
   it('rejects tampered or redirected journal resources and never overwrites them', async () => {
     const { engine } = await fixture();

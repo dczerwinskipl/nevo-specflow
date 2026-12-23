@@ -305,6 +305,31 @@ it('durably correlates the assigned context before dispatch and passes native wr
   });
 });
 
+it.each([true, false])(
+  'says that earlier command sessions are gone, beside the instructions of the mode, only on resume (%s)',
+  async (resume) => {
+    const f = fixture({ resume });
+    await f.ready();
+    const params = f.sent.find((frame) => frame.method === 'turn/start')?.params;
+    // A text here would replace Codex's own instructions of the mode.
+    expect(params).toMatchObject({
+      collaborationMode: { settings: { developer_instructions: null } },
+    });
+    expect(params?.additionalContext).toEqual(
+      resume
+        ? {
+            'nevo-specflow': {
+              kind: 'application',
+              value: expect.stringContaining('Commands that completed remain completed.') as string,
+            },
+          }
+        : undefined,
+    );
+    f.finish();
+    await f.operation.done;
+  },
+);
+
 it('publishes native rolling rate-limit updates as window updates of the account limits', async () => {
   const f = fixture();
   await f.ready();

@@ -23,6 +23,8 @@ export interface AgentFormContext {
    * the step has a single exit and the finish names no result.
    */
   readonly results?: readonly string[];
+  /** The finish of the bound step may propose Task status decisions (a Specification step). */
+  readonly taskDecisions?: boolean;
 }
 
 export interface AgentCommandEntry {
@@ -78,7 +80,8 @@ export const AGENT_COMMAND_MAX_BYTES = 7000;
 export const AGENT_OWNER_NOTE_MAX_LENGTH = 4000;
 
 /**
- * Where an agent writes the files it passes with `--content-file` / `--tasks-file`: inside its
+ * Where an agent writes the files it passes with `--content-file`, `--feedback-file`,
+ * `--tasks-file` and the like: inside its
  * worktree (its file tools reach nothing outside), under `.nevo/local/`, which a Project Home must
  * have Git-ignored, so the files never count as changes nor land in a commit.
  */
@@ -227,7 +230,7 @@ export const AGENT_COMMANDS: Readonly<Record<string, AgentCommandEntry>> = {
     operation: 'tasks.remove',
     form: (c) => `tasks remove ${c.specId} <task-id> --expected-revision <revision>`,
     purpose:
-      'Delete a draft Task this step drafted (in any attempt). An approved or started Task stays: propose closing it in your finish instead.',
+      'Delete a draft Task this step drafted (in any attempt). An approved or started Task stays: propose cancelling it with --task-decisions-file in your finish instead.',
   },
   'notes add': {
     placement: 'brokered',
@@ -235,7 +238,7 @@ export const AGENT_COMMANDS: Readonly<Record<string, AgentCommandEntry>> = {
     form: (c) =>
       `notes add ${c.specId} --kind (issue | idea) --title <title> (--content-file <file> | --stdin) [--target-task <task-id> | --decision [--recommend-return <step>]] [--ref <path[:line[-endLine]]>]`,
     purpose:
-      'Record a non-blocking observation for the owner: a defect outside your task, a contradiction in the Specification that does not block your work, an idea. It changes nothing else: continue your work afterwards (in an agent attempt, finish it normally). --target-task names the Task it is about, one that will still handle it: not cancelled, its work not finished (default: the whole Specification). --decision records it as a decision request for the owner (always about the whole Specification); --recommend-return names a checkpoint from `workflow actions` (decisions.returns).',
+      'Record a non-blocking observation for the owner: a defect outside your task, an idea. It changes nothing else: continue your work afterwards (in an agent attempt, finish it normally). --target-task names the Task it is about, one that will still handle it: not cancelled, its work not finished (default: the whole Specification). --decision records it as a decision request for the owner (always about the whole Specification); --recommend-return names a checkpoint from `workflow actions` (decisions.returns).',
   },
   'notes resolve': {
     placement: 'brokered',
@@ -290,7 +293,9 @@ export const AGENT_COMMANDS: Readonly<Record<string, AgentCommandEntry>> = {
     form: (c) =>
       `workflow finish ${c.specId}${task(c)} --step ${c.attempt?.step ?? '<step-id>'} --attempt ${
         c.attempt !== undefined ? String(c.attempt.attempt) : '<number>'
-      }${finishResult(c)} [--feedback <text>] [--artifact <ref>] [--tasks-file <file>]`,
+      }${finishResult(c)} [--feedback <text> | --feedback-file <file>] [--artifact <ref>]${
+        c.draftTasks ? ' --tasks-file <file>' : ''
+      }${c.taskDecisions ? ' [--task-decisions-file <file>]' : ''}`,
     purpose:
       'Propose the result of your attempt once its work is done. SpecFlow takes the files you changed outside SpecFlow and lists them in its answer. It is applied after you stop.',
   },
@@ -304,12 +309,19 @@ export const AGENT_COMMANDS: Readonly<Record<string, AgentCommandEntry>> = {
 export const AGENT_NOTES_HANDLING_INSTRUCTIONS =
   'When working on a Specification or Task, process relevant open notes within your authorized scope. – If you implement a fix addressing a note, resolve the note with a description of the change and supporting evidence. – If you create or update a Task that explicitly covers a note, resolve the note and reference that Task. – If you verify that a note has already been addressed, resolve it with evidence. – Reject invalid or intentionally declined notes with an explicit reason, subject to owner approval boundaries. – Leave a note open only when it has not been addressed or transferred into an actionable Task. Do not leave addressed notes open. Record their resolution before finishing your workflow step. Note changes must follow the existing commit policy.';
 
+/** How an agent raises a decision request (#328 S2); in a brief its routing table says it instead. */
+const RAISE_DECISION_REQUEST =
+  'Decision requests. When you find something that needs the owner to change the approved Specification (scope, design, requirements or Tasks), record a decision request: `notes add <spec> --decision [--recommend-return <step>]` (always about the whole Specification), or turn an open note into one with `notes escalate <spec> <note-id> --reason … [--recommend-return <step>]`. The checkpoints you may recommend are listed in `workflow actions <spec>` under decisions.returns. Then finish your step normally: a decision request does not fail your work.';
+
+/** How an agent treats a decision request that exists (#328 S2): the brief's "Decision requests". */
+export const AGENT_DECISION_REQUEST_CARRY_OUT_INSTRUCTIONS =
+  'Never resolve, reject or retarget a decision request that waits for the owner, and do not work around it. A decision request grants no right to change the approved scope beyond what the owner decided. When the owner has decided (shown as "owner decided" with an instruction and a decision id), carry out the instruction if it belongs to this step, then resolve the note with what you changed (`notes resolve <spec> <note-id> --as … --decision <decision-id> --reason …`, refs encouraged); if it does not belong to this step, leave it open. Act only on the current decision: a resolution naming a replaced decision is refused. The Specification cannot complete while a decision request is open.';
+
 /**
- * How an agent handles decision requests (#328 S2): the brief's "Handling agent notes" section of
- * every attempt and `notes --help` add it after {@link AGENT_NOTES_HANDLING_INSTRUCTIONS}.
+ * How an agent handles decision requests (#328 S2), raising one included: `notes --help` adds it
+ * after {@link AGENT_NOTES_HANDLING_INSTRUCTIONS}.
  */
-export const AGENT_DECISION_REQUEST_INSTRUCTIONS =
-  'Decision requests. When you find something that needs the owner to change the approved Specification (scope, design, requirements or Tasks), record a decision request: `notes add <spec> --decision [--recommend-return <step>]` (always about the whole Specification), or turn an open note into one with `notes escalate <spec> <note-id> --reason … [--recommend-return <step>]`. The checkpoints you may recommend are listed in `workflow actions <spec>` under decisions.returns. Then finish your step normally: a decision request does not fail your work. Never resolve, reject or retarget a decision request that waits for the owner, and do not work around it. A decision request grants no right to change the approved scope beyond what the owner decided. When the owner has decided (shown as "owner decided" with an instruction and a decision id), carry out the instruction if it belongs to this step, then resolve the note with what you changed (`notes resolve <spec> <note-id> --as … --decision <decision-id> --reason …`, refs encouraged); if it does not belong to this step, leave it open. Act only on the current decision: a resolution naming a replaced decision is refused. The Specification cannot complete while a decision request is open.';
+export const AGENT_DECISION_REQUEST_INSTRUCTIONS = `${RAISE_DECISION_REQUEST} ${AGENT_DECISION_REQUEST_CARRY_OUT_INSTRUCTIONS}`;
 
 /** The agent note commands, in the order the brief and the `notes` help list them. */
 export const AGENT_NOTE_COMMANDS = [

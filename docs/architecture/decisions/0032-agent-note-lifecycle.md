@@ -170,7 +170,10 @@ never through archetype prompts, and notes stay non-blocking: no gate, no attent
 
 1. **Step context.** `StepContext.notes` (the contract in `workflow/operations/step-notes.ts`,
    selected by `selectStepNotes` in `workflow/notes/step-notes.ts`) is compiled with the step context
-   (`stepContextInSection`), so a Turn's brief, `workflow brief` and `workflow context` agree.
+   (`stepContextInSection`), so a Turn's brief, `workflow brief` and `workflow context` agree. The
+   start of an attempt and a Continue read the same selection once the attempt is active
+   (`stepNotesInSection`; amended 2026-12-23: until then only a retry and `workflow brief` had
+   them). Notes are no part of the Task context digest, so a note change refuses no retry.
    Selection is structural and only what is relevant (owner review of S3, design §4): the _open_
    group holds the notes about the subject, a Task step those whose effective target is its Task, a
    Specification step those about the whole Specification (no target). What the scope may change is

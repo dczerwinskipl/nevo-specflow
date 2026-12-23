@@ -5,8 +5,13 @@ import { activeAttempt, findStep } from '@nevo/workflow';
 import { WorkflowError } from '../../errors';
 import { finishDigest } from '../../operations/actors';
 import { planFinish, type FinishStepInput } from '../../operations/finish';
-import { isoNow, loadSubject } from '../../operations/loaded-execution';
-import { agentAttemptBindingOf, type AgentActor, type WorkflowSubject } from '../../state/model';
+import { executionTasks, isoNow, loadSubject } from '../../operations/loaded-execution';
+import {
+  agentAttemptBindingOf,
+  type AgentActor,
+  type ExecutionTask,
+  type WorkflowSubject,
+} from '../../state/model';
 import {
   judgeAgentFinishChanges,
   resolveAgentFinishChanges,
@@ -207,6 +212,7 @@ export async function proposeAgentFinish(
         ...(changes !== undefined ? { changes } : {}),
         transition: plan.transition,
         ...(work !== undefined ? { work } : {}),
+        ...taskHoldsOf(executionTasks(workflow.catalogue, snapshot).tasks, input.taskDecisions),
         submittedAt: isoNow(workflow),
         state: 'pending',
       };
@@ -241,6 +247,19 @@ export async function proposeAgentFinish(
         }
       : {}),
   };
+}
+
+/** The proposal's `taskHolds`: the holds its Task decisions are made against. */
+function taskHoldsOf(
+  tasks: readonly ExecutionTask[],
+  decisions: ProposeAgentFinishInput['input']['taskDecisions'] = [],
+): Pick<AgentFinishProposal, 'taskHolds'> {
+  const decided = new Set(decisions.map((decision) => decision.taskId));
+  const holds = tasks.flatMap(({ taskId, holds }) =>
+    holds !== undefined && decided.has(taskId) ? [[taskId, holds] as const] : [],
+  );
+
+  return holds.length > 0 ? { taskHolds: Object.fromEntries(holds) } : {};
 }
 
 /**

@@ -717,11 +717,16 @@ function refusalError(failure: ClassifiedCommitFailure): Error {
     );
   }
 
-  return manualCommitError(
-    'commit-blocked',
-    'The checkout cannot take an Engine commit right now.',
-    { blockedBy: failure.blockedBy ?? failure.reason },
-  );
+  const blockedBy = failure.blockedBy ?? failure.reason;
+
+  return failure.gitMessage !== undefined
+    ? manualCommitError('commit-blocked', `Git refused the commit: ${failure.gitMessage}`, {
+        blockedBy,
+        gitMessage: failure.gitMessage,
+      })
+    : manualCommitError('commit-blocked', 'The checkout cannot take an Engine commit right now.', {
+        blockedBy,
+      });
 }
 
 /**

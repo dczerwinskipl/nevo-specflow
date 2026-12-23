@@ -16,7 +16,9 @@ export interface DocumentIndexDeps {
   readonly mutatePaths: (
     args: readonly string[],
     paths: readonly string[],
-  ) => Promise<{ readonly exitCode: number }>;
+  ) => Promise<{ readonly exitCode: number; readonly stderr: string }>;
+  /** What Git said about a failure, safe to report (`gitMessageOf` of the checkout). */
+  readonly gitMessage: (stderr: string) => string | undefined;
   /** Takes back index entries the Engine added (best effort). */
   readonly takeBack: (paths: readonly string[]) => Promise<void>;
   /** Called with the paths the Engine is about to add, BEFORE the add runs. */
@@ -63,7 +65,7 @@ export async function prepareDocumentIndex(
       stale.map((fact) => fact.path),
     );
     if (reset.exitCode !== 0) {
-      throw failed('stale-intent-to-add');
+      throw failed('stale-intent-to-add', deps.gitMessage(reset.stderr));
     }
   }
 
@@ -79,6 +81,6 @@ export async function prepareDocumentIndex(
   if (added.exitCode !== 0) {
     await deps.takeBack(fresh);
 
-    throw failed('intent-to-add');
+    throw failed('intent-to-add', deps.gitMessage(added.stderr));
   }
 }

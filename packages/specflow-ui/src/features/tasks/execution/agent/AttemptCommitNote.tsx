@@ -98,6 +98,8 @@ export type AttemptCommitView =
       /** The step that cannot be run with an agent until the commit is made. */
       readonly nextTitle?: string;
       readonly code: string;
+      /** What Git itself said when it refused the commit; it says more than the code. */
+      readonly gitMessage?: string;
       readonly branch?: string;
       readonly paths: readonly string[];
       readonly count?: number;
@@ -117,8 +119,17 @@ const REASONS: Readonly<Record<string, 'branchProtected' | 'blocked'>> = {
   COMMIT_BLOCKED: 'blocked',
 };
 
-/** Why a commit failed, in plain words (the Close dialog and the history say it the same way). */
-export function commitReason(t: TFunction, code: string): string {
+/**
+ * Why a commit failed: Git's own message when there is one, else the code in plain words (the Close
+ * dialog and the history say it the same way).
+ */
+export function commitReason(t: TFunction, code: string, gitMessage?: string): string {
+  if (gitMessage !== undefined) {
+    return t('workflowExecution.attemptCommit.reason.git', {
+      message: gitMessage.replaceAll('\n', '; '),
+    });
+  }
+
   return t(`workflowExecution.attemptCommit.reason.${REASONS[code] ?? 'other'}`);
 }
 
@@ -231,7 +242,7 @@ function Failed({
   const shown = commit.paths.slice(0, PATHS_SHOWN);
   const count = commit.count ?? commit.paths.length;
   const more = count - shown.length;
-  const reason = commitReason(t, commit.code);
+  const reason = commitReason(t, commit.code, commit.gitMessage);
   const paths = (
     <ul className="mt-1 grid list-disc gap-0.5 pl-5 text-body-sm marker:text-content-muted">
       {shown.map((path) => (
@@ -326,36 +337,87 @@ function Failed({
     );
   }
 
+  // What failed, Git's cause and the way on; the files, the branch and the code behind their count.
+  const [cause = '', ...rest] = (commit.gitMessage ?? '').split('\n');
+
   return (
     <div className="grid gap-2" data-now-attempt-commit="failed">
-      <InlineNote tone="attention" role="alert">
-        <Trans
-          i18nKey="workflowExecution.attemptCommit.failed"
-          values={{ step: commit.stepTitle, reason, code: commit.code }}
-          components={{ strong: STRONG, code: CODE }}
-        />{' '}
-        <Trans
-          i18nKey={
-            commit.branch
-              ? 'workflowExecution.attemptCommit.staysOn'
-              : 'workflowExecution.attemptCommit.stays'
-          }
-          count={count}
-          values={{ branch: commit.branch }}
-          components={{ code: CODE }}
-        />{' '}
-        {commit.waits === 'confirm'
-          ? t('workflowExecution.attemptCommit.blocksConfirm')
-          : commit.waits === 'workflow'
-            ? t('workflowExecution.attemptCommit.blocksWorkflowFailed')
-            : commit.nextTitle
-              ? t('workflowExecution.attemptCommit.blocksNext', { next: commit.nextTitle })
-              : t('workflowExecution.attemptCommit.blocksAgent')}
-        {paths}
-        <div className="mt-2">
-          <RetryButton retrying={retrying} onRetry={onRetry} secure={commit.secure} />
+      <div className="grid gap-1" role="alert">
+        <InlineNote tone="attention">
+          <span className="grid gap-1">
+            <span>
+              <Trans
+                i18nKey="workflowExecution.attemptCommit.failed"
+                values={{ step: commit.stepTitle }}
+                components={{ strong: STRONG }}
+              />
+            </span>
+            <span>
+              {cause ? (
+                <Trans
+                  i18nKey="workflowExecution.attemptCommit.causeGit"
+                  values={{ message: cause.replace(/^(?:error|fatal): /u, '') }}
+                  components={{ code: <span className={MONO} /> }}
+                />
+              ) : (
+                t('workflowExecution.attemptCommit.cause', { reason })
+              )}
+            </span>
+            <span>
+              {commit.waits === 'confirm'
+                ? t('workflowExecution.attemptCommit.blocksConfirm')
+                : commit.waits === 'workflow'
+                  ? t('workflowExecution.attemptCommit.blocksWorkflowFailed')
+                  : commit.nextTitle
+                    ? t('workflowExecution.attemptCommit.blocksNext', { next: commit.nextTitle })
+                    : t('workflowExecution.attemptCommit.blocksAgent')}
+            </span>
+          </span>
+        </InlineNote>
+        <div className="grid gap-2 pl-6 text-body-sm text-content-secondary">
+          <Collapsible density="inline">
+            <Collapsible.Trigger>
+              {count > 0
+                ? t('workflowExecution.attemptCommit.filesWait', { count })
+                : t('workflowExecution.attemptCommit.details')}
+            </Collapsible.Trigger>
+            <Collapsible.Content>
+              <div className="grid gap-1">
+                {count > 0 ? (
+                  <p>
+                    <Trans
+                      i18nKey={
+                        commit.branch
+                          ? 'workflowExecution.attemptCommit.staysOn'
+                          : 'workflowExecution.attemptCommit.stays'
+                      }
+                      count={count}
+                      values={{ branch: commit.branch }}
+                      components={{ code: CODE }}
+                    />
+                  </p>
+                ) : null}
+                <p>
+                  <Trans
+                    i18nKey="workflowExecution.attemptCommit.code"
+                    values={{ code: commit.code }}
+                    components={{ code: CODE }}
+                  />
+                </p>
+                {rest.map((line) => (
+                  <p key={line} className={MONO}>
+                    {line}
+                  </p>
+                ))}
+                {count > 0 ? paths : null}
+              </div>
+            </Collapsible.Content>
+          </Collapsible>
+          <div>
+            <RetryButton retrying={retrying} onRetry={onRetry} secure={commit.secure} />
+          </div>
         </div>
-      </InlineNote>
+      </div>
       {error ? <WorkflowRefusalAlert error={error} /> : null}
     </div>
   );

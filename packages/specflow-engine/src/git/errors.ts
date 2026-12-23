@@ -22,13 +22,19 @@ export class GitCapabilityError extends Error {
   readonly code: GitCapabilityErrorCode;
   /** Internal diagnostic detail for logs and tests; never part of a transport response. */
   readonly reason?: string;
+  /** What Git itself said, cleaned and bounded (`gitMessageOf`), when it refused a commit. */
+  readonly gitMessage?: string;
 
-  constructor(code: GitCapabilityErrorCode, message: string, reason?: string) {
+  constructor(code: GitCapabilityErrorCode, message: string, reason?: string, gitMessage?: string) {
     super(message);
     this.name = 'GitCapabilityError';
     this.code = code;
     if (reason !== undefined) {
       this.reason = reason;
+    }
+
+    if (gitMessage !== undefined) {
+      this.gitMessage = gitMessage;
     }
   }
 }

@@ -1417,6 +1417,12 @@ export const AGENT_COMMAND_USAGE: Readonly<Record<string, AgentCommandUsage>> = 
         "description": "Feedback handed to the next step; required by some transitions"
       },
       {
+        "flags": "--feedback-file <path>",
+        "long": "--feedback-file",
+        "required": false,
+        "description": "The feedback, read from this file (for a long one); the same limits as --feedback"
+      },
+      {
         "flags": "--artifact <ref>",
         "long": "--artifact",
         "required": false,
@@ -1432,7 +1438,7 @@ export const AGENT_COMMAND_USAGE: Readonly<Record<string, AgentCommandUsage>> = 
         "flags": "--task-decisions-file <path>",
         "long": "--task-decisions-file",
         "required": false,
-        "description": "A Specification step: YAML/JSON list of Task status decisions"
+        "description": "A Specification step: YAML/JSON list of Task status decisions, one entry per Task: taskId, status (ready, on-hold or cancelled) and an optional reason, for example [{\"taskId\": \"create-adapter\", \"status\": \"ready\", \"reason\": \"Its question is answered.\"}]. The owner confirms those an agent proposes"
       },
       {
         "flags": "--changed <path>",

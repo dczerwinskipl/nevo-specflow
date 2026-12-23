@@ -133,7 +133,9 @@ A wait step has no work and no executor, so entering it is part of the transitio
 
 - **Draft and escalation guard.** A wait step is never entered while a Task is `draft` or on hold by its own escalation (`statusChange.source: escalation`): every Task must be approved or cancelled, and every escalation resolved (the Task resumed or cancelled), before implementation is handed over.
 - The guard is checked on the state the change would produce, after the finish's `tasks`, its `taskDecisions` and the transition's effects (so `approve-draft-tasks` on the seed's `breakdown-review` `pass` satisfies it in the same change).
-- A change that would enter a wait step with a draft or escalated Task is refused with `WORKFLOW_INPUT_INVALID` naming them (`Cannot enter the wait step "implementation": Tasks still draft: a; Tasks escalated: b.`) before anything is written, so the attempt stays active and can finish again with other decisions.
+- A change that would enter a wait step with a draft or escalated Task is refused with `WORKFLOW_TASKS_UNDECIDED` naming them (`Cannot enter the wait step "implementation": Tasks still draft: a; Tasks escalated: b.`) before anything is written, so the attempt stays active and can finish again with other decisions.
+- `details.undecidedTasks` lists each one with its `cause` (`draft` or `escalated`) and `settledBy`: what decides it (`approve`, `resume`, `cancel`, or `leave-out` for a draft of the finished step), empty while a change of its documents is pending.
+- The action projection judges the same state: the transition reads `unavailable: tasks-undecided`, and so does Confirm of a result that enters a wait step ([action projections](workflow-action-projections.md#tasks-undecided-at-a-wait-step)).
 - The rule belongs to the kernel (`advance` in `operations/advance.ts`), so every workflow gets it.
 - Only a Specification finish enters a wait step: the entry step is not a wait step, a return never targets one, and no wait-step transition leads to another.
 

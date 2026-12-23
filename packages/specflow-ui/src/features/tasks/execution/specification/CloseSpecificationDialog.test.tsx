@@ -187,7 +187,9 @@ describe('agent work whose commit failed', () => {
       await within(dialog).findByRole('heading', { name: 'Agent work whose commit failed · 7' }),
     ).toBeTruthy();
     expect(
-      within(dialog).getByText(/Implementation of t-04, attempt 2: the commit failed: a Git hook/),
+      within(dialog).getByText(
+        /Implementation of t-04, attempt 2: the commit failed: Git cannot do/,
+      ),
     ).toBeTruthy();
     expect(within(dialog).getByText('and 2 more')).toBeTruthy();
     // Nothing else is left uncommitted: no second group, and no discard warning.

@@ -271,6 +271,11 @@ export interface StepContext extends PriorWork {
      * handled (the finish is refused otherwise). Absent when the step declares none.
      */
     readonly notesGates?: readonly NotesGateDescription[];
+    /**
+     * The finish may decide the status of Tasks (`taskDecisions`): a Specification work step. An
+     * agent's decisions are a proposal the owner confirms. Absent: the finish is refused with one.
+     */
+    readonly taskDecisions?: true;
   };
   readonly handoff?: Handoff;
   /**
@@ -415,6 +420,9 @@ export function compileStepContext(input: StepContextInput): StepContext {
           }
         : {}),
       ...(notesGatesOf(step).length > 0 ? { notesGates: notesGatesOf(step) } : {}),
+      ...(step.kind === 'work' && input.subject.kind === 'specification'
+        ? { taskDecisions: true as const }
+        : {}),
     },
     ...(handoff ? { handoff } : {}),
     ...(handoffStep

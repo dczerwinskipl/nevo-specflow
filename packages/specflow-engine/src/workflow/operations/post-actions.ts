@@ -106,6 +106,8 @@ export type PostActionResult =
       readonly status: 'failed';
       readonly code: string;
       readonly message: string;
+      /** What Git itself said (cleaned and bounded) when it refused the action's commit. */
+      readonly gitMessage?: string;
       /**
        * `commit-execution-state`: what it left uncommitted (`paths`, with the hand-edited ones in
        * `edited`) and why it failed (`code`); absent when it committed nothing because of an error.

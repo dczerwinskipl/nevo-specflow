@@ -5,6 +5,7 @@ import type {
   AgentOption,
   GateStatus,
   OpenTask,
+  UndecidedTask,
   WorkflowError,
 } from '@nevo/specflow-contracts/workflow';
 import { isApiError } from '../../../api';
@@ -39,6 +40,8 @@ export interface WorkflowRefusal {
   readonly draftConflicts: NonNullable<Details['draftConflicts']>;
   /** `WORKFLOW_TASKS_OPEN`: the open Tasks the Specification's completion waits for. */
   readonly openTasks: readonly OpenTask[];
+  /** `WORKFLOW_TASKS_UNDECIDED`: the Tasks the wait step it enters waits to be decided. */
+  readonly undecidedTasks: readonly UndecidedTask[];
   /** `WORKFLOW_AGENT_UNAVAILABLE`: why an agent cannot do the step now (`details.agent`). */
   readonly agent?: AgentOption;
   /**
@@ -118,9 +121,15 @@ export function workflowRefusalOf(error: unknown): WorkflowRefusal {
     ...(details?.attribution ? { attribution: details.attribution } : {}),
     draftConflicts: details?.draftConflicts ?? [],
     openTasks: details?.openTasks ?? [],
+    undecidedTasks: details?.undecidedTasks ?? [],
     outcomeUnknown: isApiError(error) && error.outcome === 'unknown',
     ...(detail !== undefined ? { detail } : {}),
   };
+}
+
+/** The Tasks a refusal names, open or undecided (one code names one kind). */
+export function refusedTasks(refusal: WorkflowRefusal) {
+  return [...refusal.openTasks, ...refusal.undecidedTasks];
 }
 
 /**
@@ -167,6 +176,8 @@ export function workflowRefusalKey(refusal: WorkflowRefusal) {
       return 'workflowExecution.refusal.gateUnsatisfied';
     case 'WORKFLOW_TASKS_OPEN':
       return 'workflowExecution.refusal.tasksOpen';
+    case 'WORKFLOW_TASKS_UNDECIDED':
+      return 'workflowExecution.refusal.tasksUndecided';
     case 'WORKFLOW_TASK_TYPE_NOT_ALLOWED':
       return 'workflowExecution.refusal.typeNotAllowed';
     case 'WORKFLOW_DEFINITION_MISSING':

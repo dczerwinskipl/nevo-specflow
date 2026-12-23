@@ -552,10 +552,11 @@ export const FinishedCommitFailed: Story = {
   play: async ({ canvasElement }) => {
     const now = await findNow(canvasElement);
     const alert = await within(now).findByRole('alert', {}, wait);
-    await expect(within(alert).getByText('COMMIT_BLOCKED')).toBeVisible();
-    await expect(
-      within(alert).getByText(/nothing in this specification’s workflow can change/),
-    ).toBeVisible();
+    await expect(within(alert).getByText(/The workflow waits for this commit/)).toBeVisible();
+    await expect(within(now).getByText('Step blocked')).toBeVisible();
+    await expect(within(now).queryByText('Agent unavailable')).toBeNull();
+    await userEvent.click(within(alert).getByRole('button', { name: /files wait for the commit/ }));
+    await expect(await within(alert).findByText('COMMIT_BLOCKED')).toBeVisible();
     await expect(within(alert).getByRole('button', { name: 'Retry commit' })).toBeVisible();
     await expect(within(now).getByRole('button', { name: 'Run with agent…' })).toBeDisabled();
   },
@@ -623,11 +624,7 @@ export const ConfirmationCommitFailed: Story = {
     const now = await findNow(canvasElement);
     const alert = await within(now).findByRole('alert', {}, wait);
     await expect(within(alert).getByText(/the branch is protected/)).toBeVisible();
-    await expect(
-      within(alert).getByText(
-        /Confirm and Reject become possible once the agent’s work is committed/,
-      ),
-    ).toBeVisible();
+    await expect(within(alert).getByText(/Confirm and Reject wait for this commit/)).toBeVisible();
     await expect(within(alert).getByRole('button', { name: 'Retry commit' })).toBeVisible();
     await expect(within(now).getByRole('button', { name: 'Confirm' })).toBeDisabled();
     await expect(within(now).getByRole('button', { name: 'Reject' })).toBeDisabled();

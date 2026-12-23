@@ -241,6 +241,8 @@ export const TaskManifestFileSchema = closed({
     Type.Literal('cancelled'),
   ]),
   statusChange: Type.Optional(TaskStatusChangeSchema),
+  /** How often the Task was put on hold; while it is on hold, the number of that hold. */
+  holds: Type.Optional(Type.Integer({ minimum: 1 })),
   dependsOn: Type.Array(taskId(), { maxItems: TASK_DEPENDENCIES_MAX, uniqueItems: true }),
   origin: TaskOriginSchema,
   /** The registry of the Task's documents; the `task` document (`task.md`) is required. */

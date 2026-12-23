@@ -48,6 +48,11 @@ export interface BriefDeliveries {
    * digest or {@link UNCERTAIN_DELIVERY}); empty: none.
    */
   readonly sections: readonly { readonly section: string; readonly sha256: string }[];
+  /**
+   * The Turn whose brief the native conversation answered last. Absent: none, or a later brief may
+   * be in it too ({@link UNCERTAIN_DELIVERY}).
+   */
+  readonly lastTurnId?: string;
 }
 
 const SECTION = /^[a-z][a-z-]{0,63}$/;
@@ -71,21 +76,31 @@ export function readBriefDeliveries(
   sessionId: string,
 ): BriefDeliveries {
   const native = resumedNative(db, sessionId);
-  const sections = native
-    ? db
-        .all(
-          'SELECT section,sha256 FROM brief_deliveries WHERE session=? AND native=? ORDER BY section',
-          sessionId,
-          native,
-        )
-        .map((row) => ({ section: String(row.section), sha256: String(row.sha256) }))
+  const rows = native
+    ? db.all(
+        'SELECT section,sha256,turn,delivered_at FROM brief_deliveries WHERE session=? AND native=? ORDER BY section',
+        sessionId,
+        native,
+      )
     : [];
+  const sections = rows.map((row) => ({
+    section: String(row.section),
+    sha256: String(row.sha256),
+  }));
+  // Every confirmed Turn writes all the sections of its brief, so the latest rows are the last one's.
+  const last = rows.reduce<(typeof rows)[number] | undefined>(
+    (latest, row) =>
+      latest === undefined || String(row.delivered_at) > String(latest.delivered_at) ? row : latest,
+    undefined,
+  );
+  const uncertain = sections.some((entry) => entry.sha256 === UNCERTAIN_DELIVERY);
 
   return {
     basis: createHash('sha256')
       .update(JSON.stringify([native ?? null, sections]))
       .digest('hex'),
     sections,
+    ...(last && !uncertain ? { lastTurnId: String(last.turn) } : {}),
   };
 }
 

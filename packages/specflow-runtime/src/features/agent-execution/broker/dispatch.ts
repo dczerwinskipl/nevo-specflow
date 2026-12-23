@@ -1,5 +1,6 @@
 import {
   AGENT_BROKER_PROTOCOL,
+  AgentBrokerOperationSchema,
   AgentBrokerRequestIdSchema,
   AgentBrokerRequestSchema,
   type AgentBrokerError,
@@ -24,7 +25,7 @@ import type { AddAgentNoteInput, AgentNoteChange } from '@nevo/specflow-contract
 import type { AddAgentNoteResult, ChangeAgentNoteResult } from '@nevo/specflow-contracts/notes';
 import type { AgentFinishProposalRequest } from '@nevo/specflow-contracts/workflow';
 import { DocumentError, admitAgentOperation, type OwnedExecution } from '@nevo/specflow-engine';
-import { Type, type Static, type TSchema } from 'typebox';
+import { Type, type Static } from 'typebox';
 import { Value } from 'typebox/value';
 
 import type {
@@ -34,6 +35,12 @@ import type {
 } from '../capability/registry';
 import { brokerOperationId } from './operation-id';
 import type { BrokerPrevious } from './previous';
+import {
+  fromRequest,
+  invalidOperationMessage,
+  invalidRequestMessage,
+  schemaProblems,
+} from './request-errors';
 
 /** What a recorded finish proposal answers the agent (`workflow.finish` in the broker results). */
 export type AgentFinishProposalResult = Extract<
@@ -171,12 +178,6 @@ const EnvelopeSchema = Type.Object({
   requestId: AgentBrokerRequestIdSchema,
   operation: Type.Object({ name: Type.String({ minLength: 1, maxLength: 64 }) }),
 });
-
-function firstError(schema: TSchema, value: unknown): string {
-  const first = Value.Errors(schema, value)[0];
-
-  return first ? ` (${first.instancePath || '/'}: ${first.message})` : '';
-}
 
 /** `code`: an {@link AgentBrokerErrorCode}, or the Engine's document error code it passes on. */
 const refusal = (
@@ -576,7 +577,10 @@ export function createBrokerDispatcher(options: {
       if (!Value.Check(EnvelopeSchema, parsed)) {
         return refusal(
           'AGENT_REQUEST_INVALID',
-          `The request is not a valid agent broker request${firstError(EnvelopeSchema, parsed)}.`,
+          invalidRequestMessage(
+            'The request is not a valid agent broker request',
+            schemaProblems(EnvelopeSchema, parsed),
+          ),
         );
       }
 
@@ -603,19 +607,25 @@ export function createBrokerDispatcher(options: {
     // A write the protocol or the scope does not know is the scope's refusal, never a fallback.
     const name = parsed.operation.name;
     if (name !== 'scope.describe' && !scope.operations.some((op) => op === name)) {
-      const decision = admitAgentOperation(scope, { operation: name, specId: scope.specId });
+      // Any text may stand in a name the protocol does not know.
+      const operation = fromRequest(name);
+      const decision = admitAgentOperation(scope, { operation, specId: scope.specId });
 
       return refusal(
         'AGENT_SCOPE_REFUSED',
         decision.admitted ? 'The operation is not in scope.' : decision.message,
-        { reason: 'operation-not-in-scope', operation: name },
+        { reason: 'operation-not-in-scope', operation },
       );
     }
 
     if (!Value.Check(AgentBrokerRequestSchema, parsed)) {
+      // The envelope holds, so the operation does not match its own schema, or the frame has a field
+      // beside the protocol's.
       return refusal(
         'AGENT_REQUEST_INVALID',
-        `The ${name} request is not valid${firstError(AgentBrokerRequestSchema, parsed)}.`,
+        Value.Check(AgentBrokerOperationSchema, parsed.operation)
+          ? 'The request has a field the agent broker protocol does not know.'
+          : invalidOperationMessage(parsed.operation),
       );
     }
 

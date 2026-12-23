@@ -313,7 +313,8 @@ dashboard configuration). The Overview renders what the reads deliver.
   read"), never an empty Needs you. The Specification-level `tasks-stuck` item states the
   intervention ("Resolve 2 blocking tasks"); Now's note carries the diagnosis. A Task on hold is a
   row only when the Engine reports it (`task-escalated`, or `on-hold-blocking` when open Tasks
-  wait on it or the current step cannot finish while it is on hold); a hold that nothing waits on
+  wait on it or the current step cannot finish while it is on hold); an escalated Task whose decision
+  request is answered is such a row, with Resume, until it is resumed or cancelled; a hold that nothing waits on
   is not listed and its Tasks row shows "On hold" with the reason
   ([workflow kernel, Held Tasks](../../../architecture/workflow/workflow-continuation-and-attention.md#continuation-and-attention)).
 - **Tasks** — the full list in the Runtime's configured grouping, read with the Tasks page's own

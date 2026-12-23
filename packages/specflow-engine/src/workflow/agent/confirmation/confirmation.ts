@@ -6,6 +6,7 @@ import { assertNoAttemptCommitWait } from '../../attempt-commit-admission';
 import { WorkflowError } from '../../errors';
 import { assertOwner } from '../../operations/actors';
 import { completionDecisions, type AdvanceContext } from '../../operations/advance';
+import { pendingTaskDecisions } from '../../tasks/tasks';
 import { confirmsDigestOf, describeConfirms, resultConfirmsOf } from '../../operations/confirms';
 import { completeFinish, recordedContinuation } from '../../operations/finish';
 import { executionTasks, isoNow, loadSubject, ofSubject } from '../../operations/loaded-execution';
@@ -302,7 +303,9 @@ async function decideInSection<TResult>(
  * The owner's **Confirm** of an agent's result that waits for them (D17): the held transition is
  * taken with the owner as actor, with its Task decisions and effects (for example `approve-draft-tasks`
  * approves the drafts), judged again by every rule of a finish on the state as it is now (open
- * Tasks, exit gates: a refusal leaves the result waiting). It applies exactly what the owner was
+ * Tasks, exit gates: a refusal leaves the result waiting). A Task decision the owner already took
+ * on the Task is done, not refused, and one about an earlier hold of the Task is refused
+ * (`pendingTaskDecisions`). It applies exactly what the owner was
  * shown: `confirmsDigest` must be the projection's digest of it now, else
  * `WORKFLOW_CONFIRMATION_CHANGED` names what Confirm would apply instead. Its change is an ordinary
  * owner write; the owner's post actions commit it as after an owner's finish (the agent's own work
@@ -443,13 +446,25 @@ async function planConfirm(
     );
   }
 
+  const { open, conflicts } = pendingTaskDecisions(
+    context.set.tasks(),
+    pendingOwnerDecisionsOf(finished),
+  );
+  const heldAgain = conflicts.filter((conflict) => conflict.cause === 'held-again');
+  if (heldAgain.length > 0) {
+    throw new WorkflowError(
+      'WORKFLOW_CONFIRMATION_CHANGED',
+      `The result of ${input.step}#${String(input.attempt)} cannot be confirmed: ${heldAgain.map(({ taskId }) => `"${taskId}" was put on hold again after it`).join(', ')}, and its decision is about the earlier hold. Reject the result.`,
+    );
+  }
+
   context.set.setRun(subject, decision.nextRun);
   const { continuation, specification } = await completeFinish(workflow, context, {
     loaded,
     step,
     transition: taken.transition,
     decision,
-    taskDecisions: pendingOwnerDecisionsOf(finished),
+    taskDecisions: open,
     ...(outcome.feedback !== undefined ? { feedback: outcome.feedback } : {}),
     advice: 'owner',
   });

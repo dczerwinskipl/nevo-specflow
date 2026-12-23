@@ -91,6 +91,10 @@
       },
       "additionalProperties": false
     },
+    "holds": {
+      "type": "integer",
+      "minimum": 1
+    },
     "dependsOn": {
       "type": "array",
       "items": {

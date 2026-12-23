@@ -403,6 +403,7 @@ export function describeWorkflowStoreContract(name: string, create: () => Workfl
         ...manifest('api'),
         status: 'on-hold',
         statusChange: { source: 'escalation', at: '2026-11-05T10:00:00.000Z', reason: 'Unclear.' },
+        holds: 2,
         origin: { kind: 'manual', actorId: 'local:owner' },
         context: [
           { kind: 'specification-document', id: 'overview', required: true },

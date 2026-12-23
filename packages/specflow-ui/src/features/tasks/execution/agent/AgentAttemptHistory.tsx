@@ -81,6 +81,7 @@ function commitOf(item: AgentHistoryItem): AttemptCommitView | undefined {
     attempt: item.attempt,
     stepTitle: item.stepTitle || item.step,
     code: work.commit.code ?? 'COMMIT_FAILED',
+    ...(work.commit.gitMessage !== undefined ? { gitMessage: work.commit.gitMessage } : {}),
     // Everything the attempt changed stays uncommitted: its documents, files and SpecFlow's records.
     paths: work.changes
       ? [...work.changes.documents, ...work.changes.files, ...work.changes.state]

@@ -8,12 +8,15 @@ import {
   executionTasks,
   loadSubject,
   loadTask,
+  type LoadedSubject,
   type WorkflowDependencies,
 } from '../../operations/loaded-execution';
 import type { AgentStepContext, ContextProfile } from '../../operations/agent-step-context';
 import { compileStepContext, type StepContext } from '../../operations/step-context';
+import type { StepNotes } from '../../operations/step-notes';
 import { forOneRead } from '../../operations/task-references';
 import type { WorkflowSubject } from '../../state/model';
+import type { ExecutionSnapshot } from '../../state/store';
 import { readAgentNoteEntries } from '../../notes/read';
 import { selectStepNotes } from '../../notes/step-notes';
 import {
@@ -135,9 +138,21 @@ export async function stepContextInSection(
     ...executionTasks(dependencies.catalogue, snapshot),
   });
 
-  const notes = selectStepNotes({
-    entries: await readAgentNoteEntries(dependencies.store, subject.specId, snapshot),
-    subject,
+  const notes = await stepNotesOf(dependencies, snapshot, loaded, position);
+
+  return withAttemptCommits(source, notes ? { ...context, notes } : context, commitLimits);
+}
+
+/** The agent notes of the attempt at `position` ({@link selectStepNotes}), from the loaded state. */
+async function stepNotesOf(
+  dependencies: WorkflowDependencies,
+  snapshot: ExecutionSnapshot,
+  loaded: LoadedSubject,
+  position: { readonly step: string; readonly attempt: number },
+): Promise<StepNotes | undefined> {
+  return selectStepNotes({
+    entries: await readAgentNoteEntries(dependencies.store, loaded.subject.specId, snapshot),
+    subject: loaded.subject,
     run: loaded.run,
     step: position.step,
     attempt: position.attempt,
@@ -146,8 +161,24 @@ export async function stepContextInSection(
         (candidate) => candidate.id === transitionId,
       )?.annotations.escalate === true,
   });
+}
 
-  return withAttemptCommits(source, notes ? { ...context, notes } : context, commitLimits);
+/**
+ * The agent notes of the subject's active attempt, for a caller that holds the `serialize` section
+ * and has the rest of the step context already: the start of an agent attempt, so its Turn is
+ * briefed with the notes {@link stepContextInSection} would read. Read-only.
+ */
+export async function stepNotesInSection(
+  dependencies: WorkflowDependencies,
+  subject: WorkflowSubject,
+): Promise<StepNotes | undefined> {
+  const snapshot = await dependencies.store.read(subject.specId);
+  const loaded = loadSubject(dependencies.catalogue, snapshot, subject);
+  const { position } = loaded.run;
+
+  return position.state === 'active'
+    ? stepNotesOf(dependencies, snapshot, loaded, position)
+    : undefined;
 }
 
 /**

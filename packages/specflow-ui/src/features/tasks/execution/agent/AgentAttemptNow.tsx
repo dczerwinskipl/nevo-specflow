@@ -187,6 +187,7 @@ function RefusalReasons({
       WORKFLOW_UNDECLARED_CHANGES: 'undeclared',
       WORKFLOW_UNREGISTERED_DOCUMENTS: 'unregistered',
       WORKFLOW_ENGINE_FILE_EDITED: 'engineFile',
+      WORKFLOW_PROJECT_CONFIG_EDITED: 'projectConfig',
       WORKFLOW_NESTED_REPOSITORY: 'nested',
     } as const
   )[refusal.code as 'WORKFLOW_UNDECLARED_CHANGES'];
@@ -194,6 +195,7 @@ function RefusalReasons({
     {
       WORKFLOW_GATE_UNSATISFIED: 'gate',
       WORKFLOW_TASKS_OPEN: 'tasksOpen',
+      WORKFLOW_TASKS_UNDECIDED: 'tasksUndecided',
     } as const
   )[refusal.code as 'WORKFLOW_GATE_UNSATISFIED'];
 
@@ -460,6 +462,7 @@ function useAgentAttemptNowParts({
               ...(attempt.actor.class === 'agent' ? agentOfActor(attempt.actor, titles) : {}),
             }}
             state="awaiting-confirmation"
+            title={confirmation.status}
             at={attempt.endedAt ?? attempt.startedAt}
             sessionId={sessionId}
             // Confirm and Reject lead; the Session is the row's `⋯`.
@@ -501,7 +504,9 @@ function useAgentAttemptNowParts({
               : {})}
             tone="waiting"
           />
-          <ConfirmApplies confirmation={position} links={links} />
+          {confirmation.onlyReject ? null : (
+            <ConfirmApplies confirmation={position} links={links} />
+          )}
           {position.notDelivered?.length ? (
             <NotDeliveredMessages
               messages={position.notDelivered}
@@ -523,6 +528,9 @@ function useAgentAttemptNowParts({
                 commands.retryCommit.mutate({ step: position.step.id, attempt: attempt.number })
               }
             />
+          ) : null}
+          {confirmation.confirmRefused ? (
+            <InlineNote tone="attention">{confirmation.confirmRefused}</InlineNote>
           ) : null}
           {failed ? <WorkflowRefusalAlert error={failed} /> : null}
         </div>

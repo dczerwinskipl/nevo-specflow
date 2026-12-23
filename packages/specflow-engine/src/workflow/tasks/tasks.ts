@@ -19,10 +19,12 @@ import { generatedTaskMainDocument, initialTaskDocument } from '../../tasks/reso
 import type { TaskOrigin } from '../../tasks/resource/model';
 import { dependencyCycle } from '../state/dependency-cycle';
 import {
+  isTaskEscalated,
   taskPosition,
   type ExecutionTask,
   type SpecificationExecutionRecord,
   type TaskStatus,
+  type PendingOwnerDecisions,
 } from '../state/model';
 
 /**
@@ -358,6 +360,13 @@ export function taskDecisionRefusal(
     : undefined;
 }
 
+/** The next hold of the Task: `holds` numbers it, so a decision about an earlier one is told apart. */
+export function putOnHold(
+  task: Pick<ExecutionTask, 'holds'>,
+): Required<Pick<ExecutionTask, 'status' | 'holds'>> {
+  return { status: 'on-hold', holds: (task.holds ?? 0) + 1 };
+}
+
 /**
  * The Task after a decision, or a refusal when the change is not allowed (`taskDecisionRefusal`):
  * `WORKFLOW_INPUT_INVALID` when its run ended or its status does not allow it, `WORKFLOW_TASK_BLOCKED`
@@ -393,7 +402,7 @@ export function decideTaskStatus(
 
   return {
     ...task,
-    status: decision.status,
+    ...(decision.status === 'on-hold' ? putOnHold(task) : { status: decision.status }),
     statusChange: { source: 'decision', at, ...(reason ? { reason } : {}) },
   };
 }
@@ -426,6 +435,52 @@ export function applyTaskDecisions(
   return [...changed.values()];
 }
 
+/** A decision of a pending result its Task no longer allows. */
+export interface ConflictingDecision {
+  readonly taskId: string;
+  /** The status the result proposes. */
+  readonly status: TaskDecisionStatus;
+  /** The Task's status now; absent for a Task that cannot be read (`missing`). */
+  readonly current?: TaskStatus;
+  readonly cause: TaskDecisionRefusal | 'held-again' | 'missing';
+}
+
+/**
+ * The Task decisions of a result that waited for the owner, on the Tasks as they are at its Confirm:
+ * a decision already in effect (the owner took it on the Task meanwhile) is done and left out of
+ * `open`; the others are applied by the ordinary rule (`taskDecisionRefusal`), and `conflicts` names
+ * the ones it refuses. A decision applies only to the hold it was made against (`hold`, the Task's
+ * `holds` then): a Task put on hold since is a conflict (`held-again`), whatever is proposed. An
+ * escalated Task is not on hold by a decision, so a proposed hold of it is
+ * not in effect. Asked by the Confirm, its projection and the attention. Pure.
+ */
+export function pendingTaskDecisions<T extends PendingOwnerDecisions['taskDecisions'][number]>(
+  tasks: readonly ExecutionTask[],
+  decisions: readonly T[],
+): { readonly open: readonly T[]; readonly conflicts: readonly ConflictingDecision[] } {
+  const byId = new Map(tasks.map((task) => [task.taskId, task] as const));
+  const open = decisions.filter((decision) => {
+    const task = byId.get(decision.taskId);
+
+    return task?.status !== decision.status || isTaskEscalated(task);
+  });
+  const conflicts = open.flatMap(({ taskId, status, hold }): ConflictingDecision[] => {
+    const task = byId.get(taskId);
+    const cause =
+      task === undefined
+        ? 'missing'
+        : task.status === 'on-hold' && task.holds !== hold
+          ? 'held-again'
+          : taskDecisionRefusal(task, status);
+
+    return cause === undefined
+      ? []
+      : [{ taskId, status, ...(task !== undefined ? { current: task.status } : {}), cause }];
+  });
+
+  return { open, conflicts };
+}
+
 /**
  * Apply Specification effects to the Tasks; returns only the Tasks that changed.
  * `approve-draft-tasks` makes every `draft` Task `ready`.
@@ -441,11 +496,6 @@ export function applyTaskEffects(
   return tasks
     .filter((task) => task.status === 'draft')
     .map((task): ExecutionTask => ({ ...task, status: 'ready' }));
-}
-
-/** The Task is on hold because one of its steps escalated to the Specification. */
-export function isTaskEscalated(task: ExecutionTask): boolean {
-  return task.status === 'on-hold' && task.statusChange?.source === 'escalation';
 }
 
 /** A closed Task no longer keeps the Specification waiting: its run ended, or it was cancelled. */
@@ -710,6 +760,93 @@ export class TasksOpenError extends WorkflowError {
         .join(', ')}. Finish or cancel them first; restore a broken Task from Git.`,
     );
     this.openTasks = open;
+  }
+}
+
+/** Why a Task keeps the Specification out of a wait step: a draft, or on hold by its escalation. */
+export const UNDECIDED_TASK_CAUSES = ['draft', 'escalated'] as const;
+export type UndecidedTaskCause = (typeof UNDECIDED_TASK_CAUSES)[number];
+
+/**
+ * What decides an undecided Task: the owner approves or cancels a draft, and resumes or cancels an
+ * escalated Task; a finish of the step that drafted it may leave it out (cancelled).
+ */
+export const TASK_SETTLEMENTS = ['approve', 'resume', 'cancel', 'leave-out'] as const;
+export type TaskSettlement = (typeof TASK_SETTLEMENTS)[number];
+
+export interface UndecidedTask {
+  readonly taskId: string;
+  readonly cause: UndecidedTaskCause;
+  /** What decides it now; empty while a pending change of its documents keeps it as it is. */
+  readonly settledBy: readonly TaskSettlement[];
+}
+
+/**
+ * The Tasks that refuse the entry of a wait step, in id order: every Task has to be approved or
+ * cancelled, and every escalation resolved, before its work is waited for. Asked on the Tasks as the
+ * change leaves them (its Task list, decisions and effects) by `advance`, the finish and the action
+ * projection. Pure.
+ */
+export function undecidedTasks(
+  tasks: readonly ExecutionTask[],
+  context: {
+    /** The finished step when it produces Tasks (its owned drafts can be left out). */
+    readonly producingStep?: string;
+    /** The Tasks with a pending document change (D03): nothing can write their folder now. */
+    readonly documentChangePending?: ReadonlySet<string>;
+  } = {},
+): UndecidedTask[] {
+  return tasks
+    .flatMap((task): UndecidedTask[] => {
+      const cause =
+        task.status === 'draft' ? 'draft' : isTaskEscalated(task) ? 'escalated' : undefined;
+      if (cause === undefined) {
+        return [];
+      }
+
+      const settledBy: TaskSettlement[] = context.documentChangePending?.has(task.taskId)
+        ? []
+        : [
+            ...(taskDecisionRefusal(task, 'ready') === undefined
+              ? [cause === 'draft' ? ('approve' as const) : ('resume' as const)]
+              : []),
+            ...(taskDecisionRefusal(task, 'cancelled') === undefined ? ['cancel' as const] : []),
+            ...(context.producingStep !== undefined &&
+            ownsDraft({ step: context.producingStep }, task)
+              ? ['leave-out' as const]
+              : []),
+          ];
+
+      return [{ taskId: task.taskId, cause, settledBy }];
+    })
+    .sort(byTaskId);
+}
+
+/**
+ * `WORKFLOW_TASKS_UNDECIDED`: a Specification change that would enter a wait step while a Task is a
+ * draft or escalated ({@link undecidedTasks}), refused before anything is written.
+ */
+export class TasksUndecidedError extends WorkflowError {
+  readonly undecidedTasks: readonly UndecidedTask[];
+
+  constructor(step: string, undecided: readonly UndecidedTask[]) {
+    const ids = (cause: UndecidedTaskCause) =>
+      undecided.filter((task) => task.cause === cause).map((task) => task.taskId);
+    const drafts = ids('draft');
+    const escalated = ids('escalated');
+    super(
+      'WORKFLOW_TASKS_UNDECIDED',
+      `Cannot enter the wait step "${step}": ${[
+        ...(drafts.length > 0 ? [`Tasks still draft: ${drafts.join(', ')}`] : []),
+        ...(escalated.length > 0 ? [`Tasks escalated: ${escalated.join(', ')}`] : []),
+      ].join('; ')}. ${[
+        ...(drafts.length > 0 ? ['Approve or cancel each draft.'] : []),
+        ...(escalated.length > 0 ? ['Resume or cancel each escalated Task.'] : []),
+      ].join(
+        ' ',
+      )} The owner decides it on the Task; a finish of a Specification step may carry the same Task decisions (status "ready" or "cancelled"), which wait for the owner's Confirm when an agent proposes them.`,
+    );
+    this.undecidedTasks = undecided;
   }
 }
 

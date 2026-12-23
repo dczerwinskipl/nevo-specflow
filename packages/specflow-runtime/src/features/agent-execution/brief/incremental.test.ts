@@ -153,6 +153,7 @@ describe('incremental brief', () => {
       'delivery',
       'purpose',
       'operations-allowed',
+      'routing',
       'finishing',
     ]);
     expect(again.updated).toEqual([]);
@@ -183,12 +184,62 @@ describe('incremental brief', () => {
       'handoff',
       'previous-attempt',
       'operations-allowed',
+      'routing',
       'finishing',
     ]);
     expect(text(retry, 'header')).toContain('Attempt 2.');
     expect(text(retry, 'handoff')).toContain('Split the resolver');
     expect(retry.omitted).toContain('operations-syntax');
     expect(retry.omitted).toContain('rules');
+  });
+
+  it('leaves the previous attempt out for the conversation that wrote it, and says so', () => {
+    const sections = full(implementContext(2, changesRequested));
+    const first = incrementalBrief(full(implementContext(1)), [], RECOVERY);
+    const retry = incrementalBrief(
+      sections,
+      confirm([], first),
+      RECOVERY,
+      new Set(['previous-attempt']),
+    );
+
+    expect(ids(retry.sections)).not.toContain('previous-attempt');
+    expect(retry.omitted).toContain('previous-attempt');
+    expect(text(retry, 'delivery')).toContain(
+      "Left out because it is your own work in this conversation: This step's previous attempt.",
+    );
+    expect(text(retry, 'delivery')).toContain(RECOVERY);
+
+    // The next Turn of the attempt still leaves it out as the agent's own work: SpecFlow never
+    // delivered it, so it is not among the sections it says it delivered.
+    const held = confirm(confirm([], first), retry);
+    const next = incrementalBrief(sections, held, RECOVERY);
+    expect(next.omitted).toContain('previous-attempt');
+    const notice = text(next, 'delivery')?.split('\n') ?? [];
+    expect(notice.find((line) => line.startsWith('Left out because SpecFlow'))).not.toContain(
+      'previous attempt',
+    );
+    expect(notice).toContain(
+      "Left out because it is your own work in this conversation: This step's previous attempt.",
+    );
+
+    // Another previous attempt was never in the conversation: sent whole, and not as an update.
+    const other = sections.map((section) =>
+      section.id === 'previous-attempt'
+        ? { ...section, lines: [...section.lines, 'Another one.'] }
+        : section,
+    );
+    const later = incrementalBrief(other, confirm(held, next), RECOVERY);
+    expect(ids(later.sections)).toContain('previous-attempt');
+    expect(later.updated).not.toContain('previous-attempt');
+
+    // Once the brief has none, nothing SpecFlow never delivered is withdrawn.
+    const without = sections.filter((section) => section.id !== 'previous-attempt');
+    const gone = incrementalBrief(without, confirm(held, next), RECOVERY);
+    expect(gone.withdrawn).toEqual([]);
+    expect(confirm(confirm(held, next), gone).map((entry) => entry.section)).not.toContain(
+      'own-previous-attempt',
+    );
   });
 
   it('(i) sends a changed section again in full, marked updated', () => {

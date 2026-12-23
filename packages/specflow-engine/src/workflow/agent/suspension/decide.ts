@@ -285,7 +285,7 @@ async function applyConfirm(
         input: proposal.input,
         actor: proposal.actor,
       },
-      { agentProposal: true },
+      { agentProposal: true, taskHolds: proposal.taskHolds },
     );
   } catch (error) {
     // Refused now (a gate, an open rule): nothing was published, the suspension stays held.

@@ -19,13 +19,14 @@ import { dirtySetOf } from './dirty-set';
 /**
  * Where a checkout keeps what the Engine owns, checkout-relative with `/` separators, passed in by
  * the composition (never hardcoded here): the Specification root (the Engine's constant
- * `SPECIFICATION_ROOT`; `<root>/<location>/<slug>/` are Specification directories) and the Engine's
- * namespaces derived from the Project Home (its project folder, and the local state when it lies in
- * this checkout).
+ * `SPECIFICATION_ROOT`; `<root>/<location>/<slug>/` are Specification directories) and, derived from
+ * the Project Home, the project's SpecFlow folder (`projectConfig`: instructions, agent profiles,
+ * definitions and configuration) and the local state when it lies in this checkout (`stateRoot`).
  */
 export interface AttributionLayout {
   readonly specificationRoot: string;
-  readonly namespaces: readonly string[];
+  readonly projectConfig?: string;
+  readonly stateRoot?: string;
 }
 
 /** The Engine's own uncommitted writes of the checkout by path, oldest first; one is `latest`. */
@@ -37,8 +38,8 @@ export interface EngineWrites {
 
 const LOCATIONS: ReadonlySet<string> = new Set(['active', 'archive']);
 
-function under(path: string, directory: string): boolean {
-  return directory !== '' && path.startsWith(directory + '/');
+function under(path: string, directory: string | undefined): boolean {
+  return directory !== undefined && directory !== '' && path.startsWith(directory + '/');
 }
 
 /** The Specification directory a path lies in (`<root>/<location>/<slug>`), if any. */
@@ -185,8 +186,10 @@ export async function attributionFactsOf(
         kind: 'specification',
         registered: await isRegistered(entry.path, directory, registries),
       };
-    } else if (layout.namespaces.some((namespace) => under(entry.path, namespace))) {
+    } else if (under(entry.path, layout.stateRoot)) {
       area = { kind: 'engine' };
+    } else if (under(entry.path, layout.projectConfig)) {
+      area = { kind: 'project-config' };
     } else {
       area = { kind: 'code' };
     }

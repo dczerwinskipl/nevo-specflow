@@ -199,6 +199,8 @@ export const DocumentErrorDetailsSchema = Type.Object(
     reason: Type.Optional(ActionReasonSchema),
     /** The Engine commit port's own reason (`detached`, `index-locked`, ...). */
     blockedBy: Type.Optional(Type.String()),
+    /** `COMMIT_BLOCKED`: what Git itself said, cleaned and bounded, when it refused the commit. */
+    gitMessage: Type.Optional(Type.String()),
     /** What caused the refusal or failure, for example `path-too-long` or a recovery cause. */
     cause: Type.Optional(Type.String()),
     /** `SPEC_BUSY`: when a retry is worth trying, in milliseconds. */

@@ -50,7 +50,8 @@ related:
     and they record the decision in it.
   - The owner's decision about a [finding](workflow-findings.md#the-owners-decision-outside-a-finish)
     outside a finish is one create-only file in the same folder (`F3.decision.yaml`). It is not an
-    entry: it has no sequence and leaves the state file as it is. A damaged one, and one about a finding
+    entry: it has no sequence and leaves the state file as it is, and it is
+    [committed by itself](workflow-findings.md#the-owners-decision-outside-a-finish). A damaged one, and one about a finding
     the run never raised, fail the read with `WORKFLOW_STATE_CORRUPT`.
   - The history must hold exactly the entries 1 to `lastEntry`. A missing, extra, misnamed or damaged
     entry, one of another run, and a history without its state file fail the read with

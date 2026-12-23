@@ -251,7 +251,9 @@ owner's drafts another operation wrote). Any other uncommitted workflow state
 (`ownerWorkflowState`: another Task's take-over or edit, a held or failed commit) refuses the start
 `WORKFLOW_OWNER_STATE_UNCOMMITTED`, naming the files: before action in the start form (Runtime
 reason `owner-state-uncommitted`, "commit them from Repository"), in the start's probe before
-anything is committed, and again after the start's commit for what that commit held. A Take over
+anything is committed, and again after the start's commit for what that commit held. An agent note and
+an owner's [decision about a finding](workflow-findings.md#the-owners-decision-outside-a-finish) never
+refuse it. A Take over
 commits nothing: the owner's attempt it starts is committed by its finish, and no agent can start
 meanwhile. So no agent entry ever shares a ledger entry with another author through SpecFlow's
 actions.

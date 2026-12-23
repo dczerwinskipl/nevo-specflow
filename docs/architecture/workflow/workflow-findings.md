@@ -82,6 +82,18 @@ create-only file next to the history entries
 
 - Repeating the same decision is `replayed`. Any other decision about a closed finding is
   `WORKFLOW_FINDING_STATE_INVALID`.
+- The file is committed by itself, as the owner's commit, also while an agent's attempt is open: it
+  changes no other file, and every earlier history entry is committed when an agent's attempt starts.
+  With automatic document commits the document queue commits it. The commit of the attempt never holds
+  it. While another history entry of the run is uncommitted, the decision goes with that entry's
+  commit, since the entry may be the one that raised the finding.
+- When Git refuses that commit, the decision stays recorded and the post action reports Git's reason.
+  The next owner's commit of the Specification takes it, the commit before an agent's start on any Task
+  included, so it never blocks a start.
+- A decision file SpecFlow did not write is refused like any other file changed past it
+  (`WORKFLOW_ENGINE_FILE_EDITED` for an agent's finish) and no commit of the workflow takes it.
+- `after` is the last history entry when the owner decided; `during: true` says that the attempt after it
+  was in progress.
 - A finding that is only in a result waiting for confirmation cannot be decided yet.
 - While an agent Turn holds the checkout the decision is refused (`WORKFLOW_SPECIFICATION_BUSY`), like
   every other workflow write.
@@ -123,7 +135,8 @@ findingSignals:
 ```
 
 New problems in other places give no signal. A round that raises new findings is not a round without
-progress because of them: nobody could answer them yet. An answer or an owner decision after the latest
+progress because of them: nobody could answer them yet. An owner decision made during a round counts for
+that round, not for the next one. An answer or an owner decision after the latest
 round ends `no-progress`.
 
 The projection carries the signals in `findings.signals`. The run gets one attention item for all of

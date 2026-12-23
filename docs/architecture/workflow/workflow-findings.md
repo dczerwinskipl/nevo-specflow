@@ -1,0 +1,143 @@
+---
+id: architecture.workflow.workflow-findings
+type: architecture
+title: Findings of a workflow run
+status: current
+scope: specflow
+areas: [workflow, runtime, cli]
+read_when:
+  - changing how a finish raises, answers or closes findings
+  - changing which results open findings hold back
+  - changing the signals about findings that repeat
+summary: >-
+  Findings a judging step raises with its finish: entries, states computed from the history, who may
+  change them, the owner's decisions, the refusal of a passing result and the repetition signals.
+related:
+  - adr.0040-findings-of-a-workflow-run
+  - architecture.workflow.workflow-runs-and-handoffs
+  - architecture.workflow.workflow-definitions-and-gates
+  - architecture.workflow.workflow-continuation-and-attention
+  - architecture.workflow.workflow-storage-and-recovery
+  - architecture.runtime.agent-step-execution
+---
+
+# Findings of a workflow run
+
+A step that judges work reports each problem as a finding. The finding stays open over the later
+attempts of the run until somebody entitled to settles it. The decision and its reasons are in
+[ADR 0040](../decisions/0040-findings-of-a-workflow-run.md). The code is `workflow/findings/`; the
+stored decision is `workflow/state/finding-decision.ts` and its operation
+`workflow/operations/decide-finding.ts`.
+
+## Entries of a finish
+
+`finishStep` and an agent's finish proposal take `findings`, at most 100 entries. An entry is either a
+new finding or one change of a finding the run has:
+
+```yaml
+- place: src/export.ts:42 # one line, at most 300 characters
+  severity: blocking # or minor
+  text: The export ignores the filter. Apply it before the page is cut.
+- id: F1
+  verified: Read the change and ran the test.
+```
+
+| Change          | Who                                      | Effect                               |
+| --------------- | ---------------------------------------- | ------------------------------------ |
+| `addressed`     | a step other than the one that raised it | an answer; the finding stays open    |
+| `disputed`      | a step other than the one that raised it | an answer; the finding stays open    |
+| `still-open`    | the step that raised it                  | a remark on what is missing          |
+| `verified`      | the step that raised it                  | closed                               |
+| `rejected`      | the step that raised it, or a person     | closed: it is not a problem          |
+| `risk-accepted` | a person (the owner)                     | closed: the problem stays, knowingly |
+
+- Every change has a text of at most 4 000 characters. One finish says one thing about a finding.
+- An entry that does not hold refuses the whole finish and the message names it. An agent's
+  `risk-accepted` is `WORKFLOW_OWNER_DECISION_REQUIRED`, and the broker refuses it before the Engine
+  (`AGENT_SCOPE_REFUSED`, reason `owner-decision`).
+- A change of a finding that was closed before the attempt started is refused. When the owner decided
+  it while the attempt was active, the entry is accepted without effect: the owner's decision stands.
+- A run has no limit on its findings.
+
+## State
+
+`foldFindings(run, decisions)` computes every finding from the attempts and the owner's decisions; no
+list is stored. The entries of an attempt count when its result is in effect: it ended with a
+transition that did not wait for the owner, or that the owner confirmed. A result that waits is shown
+as `pending`. A rejected result and an attempt that was returned, taken over, interrupted or abandoned
+change nothing.
+
+Ids are assigned in the order findings are raised. A raise in a rejected result uses up its id, so the
+ids of a run may have gaps and are never reused.
+
+An open finding carries its answers and remarks. A finding without an answer is shown as such; the
+author is not forced to answer or to fix it.
+
+## The owner's decision outside a finish
+
+`decideFinding` rejects an open finding or accepts its risk, with a reason, while the run has not
+ended: `workflow findings accept-risk|reject`, or `POST .../workflow/findings/decision`. It writes one
+create-only file next to the history entries
+([storage](workflow-storage-and-recovery.md#storage-layout-and-revisions)).
+
+- Repeating the same decision is `replayed`. Any other decision about a closed finding is
+  `WORKFLOW_FINDING_STATE_INVALID`.
+- A finding that is only in a result waiting for confirmation cannot be decided yet.
+- While an agent Turn holds the checkout the decision is refused (`WORKFLOW_SPECIFICATION_BUSY`), like
+  every other workflow write.
+- On an ended run it is `WORKFLOW_POSITION_INVALID`.
+
+## Results that open findings hold back
+
+A finish that passes the judged work is refused with `WORKFLOW_FINDINGS_OPEN` while a blocking finding
+the step raised is open, one raised in the same finish included. The message names each finding and
+what settles it. The projection shows the result as `unavailable: findings-open` with `openFindings`.
+
+`judgingResults` (`definitions/finish-result.ts`) tells which results pass, for the Engine and the
+agent brief alike: among the results that do not escalate, those that need feedback send the work back
+and those that do not pass it. When all of them need feedback, or none does, the results do not tell
+and nothing is refused.
+
+Nothing else is held back: no start, no result that sends the work back or escalates, no return and no
+other Task. Closing every finding does not pass the work either. No code finishes, preselects or
+recommends a result because no finding is open; the step gives its own verdict on the whole result, and
+may raise new findings and send the work back when every earlier one is closed.
+
+## Signals about findings that repeat
+
+`findingSignals` (`findings/signals.ts`) computes three patterns per step that raised findings. A round
+is an attempt of that step whose result is in effect and does not escalate. An interrupted, failed or
+rejected attempt is not a round.
+
+| Signal                   | When                                                                                                                                    | Field and default          |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| `still-open-after-fixes` | A finding is open after this many rounds that each followed an `addressed` answer.                                                      | `addressedRounds: 2`       |
+| `same-place`             | Blocking findings were raised at one place (without its line) in this many rounds, and one of them is open. Rejected ones are left out. | `samePlaceRounds: 3`       |
+| `no-progress`            | In this many latest rounds nothing was closed and nothing answered, while a blocking finding raised before the round is open.           | `roundsWithoutProgress: 1` |
+
+A workflow may set the thresholds:
+
+```yaml
+findingSignals:
+  samePlaceRounds: 4
+```
+
+New problems in other places give no signal. A round that raises new findings is not a round without
+progress because of them: nobody could answer them yet. An answer or an owner decision after the latest
+round ends `no-progress`.
+
+The projection carries the signals in `findings.signals`. The run gets one attention item for all of
+them, `findings-repeat`
+([attention](workflow-continuation-and-attention.md#continuation-and-attention)). They inform the
+owner and hold nothing back.
+
+## Where findings are shown
+
+- **Projection:** `findings` of a subject whose run has any: `open` (blocking first), the `closed`
+  counts, `pending` and `signals`.
+- **CLI:** `workflow findings list` prints every finding with its answers and how it was closed;
+  `workflow actions` prints a summary.
+- **Agent brief:** the section `findings` of an attempt
+  ([agent step execution](../runtime/agent-step-execution.md)).
+- **UI:** the attention item, and the findings that hold a result back in the finish form. There is no
+  screen that lists or settles findings.

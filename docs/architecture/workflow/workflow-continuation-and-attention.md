@@ -91,6 +91,7 @@ returns its `ContinuationDecision`.
 | `entry-gate-unsatisfied`   | An entry gate of its first step does not hold, and no dependency it waits for can still complete.                                        |
 | `decision-required`        | A decision request of the Specification waits for the owner (ADR 0034); `notes` names them.                                              |
 | `decision-unexecuted`      | A decision is in force, nothing waits for the owner, and no Specification agent step will carry it out (`decisions.executor` is `none`). |
+| `findings-repeat`          | The findings of a run that has not ended repeat (ADR 0040); `findingSignals` says what.                                                  |
 
 Every item carries the required `actor` (`owner`: neither the steps nor the gates the Engine
 derives items from name another actor; `agent` is reserved), the primary `action` it offers and an
@@ -150,7 +151,7 @@ Each of these items offers `resume-task` (`on-hold → ready`) and `cancel-task`
 The surfaces render the item; they never decide from the status whether a hold is attention.
 
 **Decision items (#328 S2).** A Specification has at most one decision item, besides its own
-workflow item (the one exception to one item per subject): `decision-required` while any decision
+workflow item (with `findings-repeat` below, the exceptions to one item per subject): `decision-required` while any decision
 request waits for the owner (action `open-decision`; `return-to-step` as its alternative when the run
 has a legal return), else `decision-unexecuted` when a decision is in force and no step will carry it
 out (action `carry-out-decision`: a Specification Session), also while the step the run is at waits
@@ -158,10 +159,18 @@ for its result's confirmation or a person works on it (`decisions.executor.held`
 waiting-for-the-owner first, oldest first); the workspace item is `specification-decision`, titled by
 the first request. A decision in force that a step will carry out raises nothing. They are excluded
 from the subject's own `attention` in the action projection. Placement: a Needs you row that does not
-hide the Next row (`isDecisionAttentionCode`); a Specifications list row leads with a blocking item
+hide the Next row (`isNonBlockingAttentionCode`); a Specifications list row leads with a blocking item
 before it. Nothing is derived once the run ended. While decision requests are open, a wait that would
 settle to `completed` is not `wait-ready-to-settle` (it stays in place; see
 [workflow-tasks](workflow-tasks.md#decision-requests-and-the-completion-guard)).
+
+**Findings that repeat (ADR 0040).** A run that has not ended has at most one `findings-repeat` item
+beside its workflow item, whatever the run is doing, since the next round may start on its own. It
+carries `findingSignals`, all [signals](workflow-findings.md#signals-about-findings-that-repeat) of the
+run. Its action `review-findings` has no UI flow yet; `return-to-step` is the alternative when the run
+has a legal return. The workspace item is `task-findings.<id>` or `specification-findings`. It is
+excluded from the subject's own `attention` and placed like a decision item. It goes away when the
+findings no longer repeat, not with a start.
 
 **Attention is derived, never stored.** `inspectExecution` computes the attention items
 (`deriveAttention` in `operations/attention.ts`) from the canonical runs, the pinned definitions and
@@ -207,7 +216,7 @@ when readable, the broken reason). `TaskProgress` counts `completed` of `total` 
 and those ended without completing left out; broken and on hold ones counted) and names
 `cancelled`, `ended` (abandoned by its own workflow, not cancelled) and `onHold` apart.
 
-So there is at most one item per subject, and **any start removes it** by construction, whether the
+So there is at most one workflow item per subject, and **any start removes it** by construction, whether the
 start comes from a quick screen, a manual start or an automatic continuation. Whatever changes the
 runs (an operation, a branch switch, a pull), inspection shows the attention of the current
 position, and a model chosen in an archetype afterwards changes it too. `inspectExecution` runs

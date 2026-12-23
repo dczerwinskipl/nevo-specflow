@@ -57,7 +57,7 @@ Specification's history. A journal that does not parse fails closed (`WORKFLOW_S
 
 **Proposal** (`proposal/propose.ts`). The agent's `workflow finish` is not a finish:
 `proposeAgentFinish` validates the input completely with `planFinish` (legal transition, feedback,
-exit gates, open Tasks, draft conflicts) plus the attribution checks, and records it as the
+exit gates, open Tasks, draft conflicts, [findings](workflow-findings.md)) plus the attribution checks, and records it as the
 journal's `proposal` (`pending`), with its changed files (`changes.paths`) and the finish digest.
 The changed files are the agent's explicit list, validated against the dirty set (an empty list
 declares none and is refused while a file changed), or, with no `changes` in the request, the dirty

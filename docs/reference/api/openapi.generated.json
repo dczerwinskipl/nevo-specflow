@@ -16403,6 +16403,433 @@
               }
             ]
           },
+          "findings": {
+            "type": "object",
+            "required": [
+              "open",
+              "closed"
+            ],
+            "properties": {
+              "open": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "place",
+                    "severity",
+                    "text",
+                    "step",
+                    "attempt",
+                    "sequence",
+                    "state",
+                    "answers",
+                    "remarks"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^F[1-9][0-9]{0,8}$"
+                    },
+                    "place": {
+                      "type": "string"
+                    },
+                    "severity": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "blocking"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "minor"
+                          ]
+                        }
+                      ]
+                    },
+                    "text": {
+                      "type": "string"
+                    },
+                    "step": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "attempt": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "sequence": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "state": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "open"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "verified"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "rejected"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "risk-accepted"
+                          ]
+                        }
+                      ]
+                    },
+                    "answers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "step",
+                          "attempt",
+                          "sequence",
+                          "kind",
+                          "text"
+                        ],
+                        "properties": {
+                          "step": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          "attempt": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "sequence": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "kind": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "addressed"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "disputed"
+                                ]
+                              }
+                            ]
+                          },
+                          "text": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "remarks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "step",
+                          "attempt",
+                          "sequence",
+                          "text"
+                        ],
+                        "properties": {
+                          "step": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          "attempt": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "sequence": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "text": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "closed": {
+                      "type": "object",
+                      "required": [
+                        "reason",
+                        "at",
+                        "by"
+                      ],
+                      "properties": {
+                        "reason": {
+                          "type": "string"
+                        },
+                        "at": {
+                          "type": "string"
+                        },
+                        "by": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "kind",
+                                "step",
+                                "attempt",
+                                "sequence"
+                              ],
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "attempt"
+                                  ]
+                                },
+                                "step": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 200
+                                },
+                                "attempt": {
+                                  "type": "integer",
+                                  "minimum": 1
+                                },
+                                "sequence": {
+                                  "type": "integer",
+                                  "minimum": 1
+                                }
+                              }
+                            },
+                            {
+                              "type": "object",
+                              "required": [
+                                "kind",
+                                "after"
+                              ],
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "owner"
+                                  ]
+                                },
+                                "after": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                }
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "closed": {
+                "type": "object",
+                "required": [
+                  "verified",
+                  "rejected",
+                  "risk-accepted"
+                ],
+                "properties": {
+                  "verified": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "rejected": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "risk-accepted": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              },
+              "pending": {
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "change",
+                        "place",
+                        "severity",
+                        "text"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^F[1-9][0-9]{0,8}$"
+                        },
+                        "change": {
+                          "type": "string",
+                          "enum": [
+                            "raised"
+                          ]
+                        },
+                        "place": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "blocking"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "minor"
+                              ]
+                            }
+                          ]
+                        },
+                        "text": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "change",
+                        "text"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^F[1-9][0-9]{0,8}$"
+                        },
+                        "change": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "verified"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "rejected"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "still-open"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "addressed"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "disputed"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "risk-accepted"
+                              ]
+                            }
+                          ]
+                        },
+                        "text": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "signals": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "kind",
+                    "step",
+                    "findings",
+                    "rounds"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "still-open-after-fixes"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "same-place"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "no-progress"
+                          ]
+                        }
+                      ]
+                    },
+                    "step": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "findings": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^F[1-9][0-9]{0,8}$"
+                      }
+                    },
+                    "rounds": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "place": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
           "actions": {
             "type": "object",
             "properties": {
@@ -16667,6 +17094,12 @@
                                   "enum": [
                                     "gate-unsatisfied"
                                   ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "findings-open"
+                                  ]
                                 }
                               ]
                             },
@@ -16879,6 +17312,13 @@
                                 "$ref": "#/components/schemas/TaskId"
                               },
                               "maxItems": 1000
+                            },
+                            "openFindings": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "pattern": "^F[1-9][0-9]{0,8}$"
+                              }
                             },
                             "gates": {
                               "type": "array",
@@ -20635,6 +21075,12 @@
                     "enum": [
                       "decision-unexecuted"
                     ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "findings-repeat"
+                    ]
                   }
                 ]
               },
@@ -20757,6 +21203,12 @@
                     "enum": [
                       "carry-out-decision"
                     ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "review-findings"
+                    ]
                   }
                 ]
               },
@@ -20862,6 +21314,12 @@
                     "type": "string",
                     "enum": [
                       "carry-out-decision"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "review-findings"
                     ]
                   }
                 ]
@@ -20983,6 +21441,61 @@
                     "title": {
                       "type": "string",
                       "maxLength": 200
+                    }
+                  }
+                }
+              },
+              "findingSignals": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "kind",
+                    "step",
+                    "findings",
+                    "rounds"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "still-open-after-fixes"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "same-place"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "no-progress"
+                          ]
+                        }
+                      ]
+                    },
+                    "step": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "findings": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^F[1-9][0-9]{0,8}$"
+                      }
+                    },
+                    "rounds": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "place": {
+                      "type": "string"
                     }
                   }
                 }
@@ -25584,6 +26097,18 @@
               {
                 "type": "string",
                 "enum": [
+                  "WORKFLOW_FINDINGS_OPEN"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "WORKFLOW_FINDING_STATE_INVALID"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
                   "WORKFLOW_OWNER_DECISION_REQUIRED"
                 ]
               },
@@ -25931,6 +26456,18 @@
                 "type": "string",
                 "enum": [
                   "WORKFLOW_DECISIONS_OPEN"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "WORKFLOW_FINDINGS_OPEN"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "WORKFLOW_FINDING_STATE_INVALID"
                 ]
               },
               {
@@ -49008,6 +49545,12 @@
                                           {
                                             "type": "string",
                                             "enum": [
+                                              "review-findings"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
                                               "answer-session"
                                             ]
                                           }
@@ -49115,6 +49658,12 @@
                                             "type": "string",
                                             "enum": [
                                               "carry-out-decision"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "review-findings"
                                             ]
                                           },
                                           {
@@ -49237,6 +49786,61 @@
                                             }
                                           },
                                           "additionalProperties": false
+                                        }
+                                      },
+                                      "findingSignals": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "required": [
+                                            "kind",
+                                            "step",
+                                            "findings",
+                                            "rounds"
+                                          ],
+                                          "properties": {
+                                            "kind": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "still-open-after-fixes"
+                                                  ]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "same-place"
+                                                  ]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "no-progress"
+                                                  ]
+                                                }
+                                              ]
+                                            },
+                                            "step": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 200
+                                            },
+                                            "findings": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string",
+                                                "pattern": "^F[1-9][0-9]{0,8}$"
+                                              }
+                                            },
+                                            "rounds": {
+                                              "type": "integer",
+                                              "minimum": 1
+                                            },
+                                            "place": {
+                                              "type": "string"
+                                            }
+                                          }
                                         }
                                       }
                                     }
@@ -72082,6 +72686,12 @@
                                                   "enum": [
                                                     "decision-unexecuted"
                                                   ]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "findings-repeat"
+                                                  ]
                                                 }
                                               ]
                                             },
@@ -72204,6 +72814,12 @@
                                                   "enum": [
                                                     "carry-out-decision"
                                                   ]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "review-findings"
+                                                  ]
                                                 }
                                               ]
                                             },
@@ -72309,6 +72925,12 @@
                                                   "type": "string",
                                                   "enum": [
                                                     "carry-out-decision"
+                                                  ]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "review-findings"
                                                   ]
                                                 }
                                               ]
@@ -72430,6 +73052,61 @@
                                                   "title": {
                                                     "type": "string",
                                                     "maxLength": 200
+                                                  }
+                                                }
+                                              }
+                                            },
+                                            "findingSignals": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "object",
+                                                "required": [
+                                                  "kind",
+                                                  "step",
+                                                  "findings",
+                                                  "rounds"
+                                                ],
+                                                "properties": {
+                                                  "kind": {
+                                                    "anyOf": [
+                                                      {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "still-open-after-fixes"
+                                                        ]
+                                                      },
+                                                      {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "same-place"
+                                                        ]
+                                                      },
+                                                      {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "no-progress"
+                                                        ]
+                                                      }
+                                                    ]
+                                                  },
+                                                  "step": {
+                                                    "type": "string",
+                                                    "minLength": 1,
+                                                    "maxLength": 200
+                                                  },
+                                                  "findings": {
+                                                    "type": "array",
+                                                    "items": {
+                                                      "type": "string",
+                                                      "pattern": "^F[1-9][0-9]{0,8}$"
+                                                    }
+                                                  },
+                                                  "rounds": {
+                                                    "type": "integer",
+                                                    "minimum": 1
+                                                  },
+                                                  "place": {
+                                                    "type": "string"
                                                   }
                                                 }
                                               }
@@ -74115,6 +74792,12 @@
                                               "enum": [
                                                 "decision-unexecuted"
                                               ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "findings-repeat"
+                                              ]
                                             }
                                           ]
                                         },
@@ -74237,6 +74920,12 @@
                                               "enum": [
                                                 "carry-out-decision"
                                               ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "review-findings"
+                                              ]
                                             }
                                           ]
                                         },
@@ -74342,6 +75031,12 @@
                                               "type": "string",
                                               "enum": [
                                                 "carry-out-decision"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "review-findings"
                                               ]
                                             }
                                           ]
@@ -74463,6 +75158,61 @@
                                               "title": {
                                                 "type": "string",
                                                 "maxLength": 200
+                                              }
+                                            }
+                                          }
+                                        },
+                                        "findingSignals": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "required": [
+                                              "kind",
+                                              "step",
+                                              "findings",
+                                              "rounds"
+                                            ],
+                                            "properties": {
+                                              "kind": {
+                                                "anyOf": [
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "still-open-after-fixes"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "same-place"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "no-progress"
+                                                    ]
+                                                  }
+                                                ]
+                                              },
+                                              "step": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "maxLength": 200
+                                              },
+                                              "findings": {
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "string",
+                                                  "pattern": "^F[1-9][0-9]{0,8}$"
+                                                }
+                                              },
+                                              "rounds": {
+                                                "type": "integer",
+                                                "minimum": 1
+                                              },
+                                              "place": {
+                                                "type": "string"
                                               }
                                             }
                                           }
@@ -74937,6 +75687,12 @@
                                               "enum": [
                                                 "decision-unexecuted"
                                               ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "findings-repeat"
+                                              ]
                                             }
                                           ]
                                         },
@@ -75059,6 +75815,12 @@
                                               "enum": [
                                                 "carry-out-decision"
                                               ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "review-findings"
+                                              ]
                                             }
                                           ]
                                         },
@@ -75164,6 +75926,12 @@
                                               "type": "string",
                                               "enum": [
                                                 "carry-out-decision"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "review-findings"
                                               ]
                                             }
                                           ]
@@ -75285,6 +76053,61 @@
                                               "title": {
                                                 "type": "string",
                                                 "maxLength": 200
+                                              }
+                                            }
+                                          }
+                                        },
+                                        "findingSignals": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "required": [
+                                              "kind",
+                                              "step",
+                                              "findings",
+                                              "rounds"
+                                            ],
+                                            "properties": {
+                                              "kind": {
+                                                "anyOf": [
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "still-open-after-fixes"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "same-place"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "no-progress"
+                                                    ]
+                                                  }
+                                                ]
+                                              },
+                                              "step": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "maxLength": 200
+                                              },
+                                              "findings": {
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "string",
+                                                  "pattern": "^F[1-9][0-9]{0,8}$"
+                                                }
+                                              },
+                                              "rounds": {
+                                                "type": "integer",
+                                                "minimum": 1
+                                              },
+                                              "place": {
+                                                "type": "string"
                                               }
                                             }
                                           }
@@ -75658,6 +76481,12 @@
                                 "enum": [
                                   "decision-unexecuted"
                                 ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "findings-repeat"
+                                ]
                               }
                             ]
                           },
@@ -75780,6 +76609,12 @@
                                 "enum": [
                                   "carry-out-decision"
                                 ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "review-findings"
+                                ]
                               }
                             ]
                           },
@@ -75885,6 +76720,12 @@
                                 "type": "string",
                                 "enum": [
                                   "carry-out-decision"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "review-findings"
                                 ]
                               }
                             ]
@@ -76006,6 +76847,61 @@
                                 "title": {
                                   "type": "string",
                                   "maxLength": 200
+                                }
+                              }
+                            }
+                          },
+                          "findingSignals": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "kind",
+                                "step",
+                                "findings",
+                                "rounds"
+                              ],
+                              "properties": {
+                                "kind": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "still-open-after-fixes"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "same-place"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "no-progress"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "step": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 200
+                                },
+                                "findings": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "pattern": "^F[1-9][0-9]{0,8}$"
+                                  }
+                                },
+                                "rounds": {
+                                  "type": "integer",
+                                  "minimum": 1
+                                },
+                                "place": {
+                                  "type": "string"
                                 }
                               }
                             }
@@ -78422,6 +79318,12 @@
                                       "enum": [
                                         "decision-unexecuted"
                                       ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "findings-repeat"
+                                      ]
                                     }
                                   ]
                                 },
@@ -78544,6 +79446,12 @@
                                       "enum": [
                                         "carry-out-decision"
                                       ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "review-findings"
+                                      ]
                                     }
                                   ]
                                 },
@@ -78649,6 +79557,12 @@
                                       "type": "string",
                                       "enum": [
                                         "carry-out-decision"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "review-findings"
                                       ]
                                     }
                                   ]
@@ -78770,6 +79684,61 @@
                                       "title": {
                                         "type": "string",
                                         "maxLength": 200
+                                      }
+                                    }
+                                  }
+                                },
+                                "findingSignals": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "kind",
+                                      "step",
+                                      "findings",
+                                      "rounds"
+                                    ],
+                                    "properties": {
+                                      "kind": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "still-open-after-fixes"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "same-place"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "no-progress"
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      "step": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 200
+                                      },
+                                      "findings": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "pattern": "^F[1-9][0-9]{0,8}$"
+                                        }
+                                      },
+                                      "rounds": {
+                                        "type": "integer",
+                                        "minimum": 1
+                                      },
+                                      "place": {
+                                        "type": "string"
                                       }
                                     }
                                   }
@@ -92905,6 +93874,722 @@
         }
       }
     },
+    "/api/specs/{specId}/tasks/{taskId}/workflow/findings/decision": {
+      "post": {
+        "operationId": "postSpecsBySpecIdTasksByTaskIdWorkflowFindingsDecision",
+        "summary": "Reject an open finding of a Task workflow or accept its risk",
+        "tags": [
+          "Workflow"
+        ],
+        "description": "The owner's decision about one open finding outside a finish: rejected (it is not a problem) or risk-accepted, with a reason. Requires spec.manage. It closes the finding for good and does not move the workflow. The same decision again answers replayed:true; a finding that is closed already is refused WORKFLOW_FINDING_STATE_INVALID, an ended run WORKFLOW_POSITION_INVALID, and while an agent Turn runs WORKFLOW_SPECIFICATION_BUSY. 64 KiB body limit.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "finding",
+                  "state",
+                  "reason"
+                ],
+                "properties": {
+                  "finding": {
+                    "type": "string",
+                    "pattern": "^F[1-9][0-9]{0,8}$"
+                  },
+                  "state": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "rejected"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "risk-accepted"
+                        ]
+                      }
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4000
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/SpecId"
+            },
+            "in": "path",
+            "name": "specId",
+            "required": true
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/TaskId"
+            },
+            "in": "path",
+            "name": "taskId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "subject",
+                    "finding"
+                  ],
+                  "properties": {
+                    "subject": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "kind",
+                            "specId"
+                          ],
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "specification"
+                              ]
+                            },
+                            "specId": {
+                              "$ref": "#/components/schemas/SpecId"
+                            }
+                          }
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "kind",
+                            "specId",
+                            "taskId"
+                          ],
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "task"
+                              ]
+                            },
+                            "specId": {
+                              "$ref": "#/components/schemas/SpecId"
+                            },
+                            "taskId": {
+                              "$ref": "#/components/schemas/TaskId"
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    "finding": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "place",
+                        "severity",
+                        "text",
+                        "step",
+                        "attempt",
+                        "sequence",
+                        "state",
+                        "answers",
+                        "remarks"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^F[1-9][0-9]{0,8}$"
+                        },
+                        "place": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "blocking"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "minor"
+                              ]
+                            }
+                          ]
+                        },
+                        "text": {
+                          "type": "string"
+                        },
+                        "step": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "attempt": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "sequence": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "state": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "open"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "verified"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "rejected"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "risk-accepted"
+                              ]
+                            }
+                          ]
+                        },
+                        "answers": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "step",
+                              "attempt",
+                              "sequence",
+                              "kind",
+                              "text"
+                            ],
+                            "properties": {
+                              "step": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200
+                              },
+                              "attempt": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "sequence": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "kind": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "addressed"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "disputed"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "text": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        },
+                        "remarks": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "step",
+                              "attempt",
+                              "sequence",
+                              "text"
+                            ],
+                            "properties": {
+                              "step": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200
+                              },
+                              "attempt": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "sequence": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "text": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        },
+                        "closed": {
+                          "type": "object",
+                          "required": [
+                            "reason",
+                            "at",
+                            "by"
+                          ],
+                          "properties": {
+                            "reason": {
+                              "type": "string"
+                            },
+                            "at": {
+                              "type": "string"
+                            },
+                            "by": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "kind",
+                                    "step",
+                                    "attempt",
+                                    "sequence"
+                                  ],
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "attempt"
+                                      ]
+                                    },
+                                    "step": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 200
+                                    },
+                                    "attempt": {
+                                      "type": "integer",
+                                      "minimum": 1
+                                    },
+                                    "sequence": {
+                                      "type": "integer",
+                                      "minimum": 1
+                                    }
+                                  }
+                                },
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "kind",
+                                    "after"
+                                  ],
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "owner"
+                                      ]
+                                    },
+                                    "after": {
+                                      "type": "integer",
+                                      "minimum": 0
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "replayed": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "postActions": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "required": [
+                              "action",
+                              "status"
+                            ],
+                            "properties": {
+                              "action": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "commit-execution-state"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "attempt-commit"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "work-snapshot"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "completed"
+                                ]
+                              },
+                              "commit": {
+                                "type": "object",
+                                "required": [
+                                  "paths"
+                                ],
+                                "properties": {
+                                  "sha": {
+                                    "type": "string"
+                                  },
+                                  "paths": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  }
+                                }
+                              },
+                              "held": {
+                                "type": "object",
+                                "required": [
+                                  "edited",
+                                  "paths"
+                                ],
+                                "properties": {
+                                  "edited": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "paths": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "shared": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "inseparable": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  }
+                                }
+                              },
+                              "snapshot": {
+                                "type": "object",
+                                "required": [
+                                  "sha",
+                                  "base",
+                                  "files"
+                                ],
+                                "properties": {
+                                  "sha": {
+                                    "type": "string"
+                                  },
+                                  "base": {
+                                    "type": "string"
+                                  },
+                                  "files": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "type": "object",
+                            "required": [
+                              "action",
+                              "status",
+                              "reason"
+                            ],
+                            "properties": {
+                              "action": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "commit-execution-state"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "attempt-commit"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "work-snapshot"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "skipped"
+                                ]
+                              },
+                              "reason": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          {
+                            "type": "object",
+                            "required": [
+                              "action",
+                              "status",
+                              "code",
+                              "message"
+                            ],
+                            "properties": {
+                              "action": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "commit-execution-state"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "attempt-commit"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "work-snapshot"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "failed"
+                                ]
+                              },
+                              "code": {
+                                "type": "string"
+                              },
+                              "message": {
+                                "type": "string"
+                              },
+                              "gitMessage": {
+                                "type": "string"
+                              },
+                              "held": {
+                                "type": "object",
+                                "required": [
+                                  "edited",
+                                  "paths"
+                                ],
+                                "properties": {
+                                  "edited": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "paths": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "shared": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "inseparable": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match the route schema: the request error with `code` `FST_ERR_VALIDATION`, or `FST_ERR_CTP_INVALID_JSON_BODY` or `FST_ERR_CTP_EMPTY_JSON_BODY` for a malformed or empty JSON body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state of the resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is well-formed but cannot be processed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/specs/{specId}/tasks/{taskId}/workflow/finish": {
       "post": {
         "operationId": "postSpecsBySpecIdTasksByTaskIdWorkflowFinish",
@@ -92912,7 +94597,7 @@
         "tags": [
           "Workflow"
         ],
-        "description": "Finish an active owner workflow attempt, naming step and attempt so stale clients cannot complete a newer run. Requires spec.manage. A step that produces Tasks accepts the complete owned draft set; omitted owned drafts are cancelled, unrelated drafts untouched. Specification taskDecisions apply before terminal completion; Task finishes reject them. Replaying the same successful finish returns the recorded result with replayed:true; post-actions report separately and do not undo the workflow result. Gate, open-Task or attempt mismatch refusals are typed. Body limit 64 KiB.",
+        "description": "Finish an active owner workflow attempt, naming step and attempt so stale clients cannot complete a newer run. Requires spec.manage. A step that produces Tasks accepts the complete owned draft set; omitted owned drafts are cancelled, unrelated drafts untouched. Specification taskDecisions apply before terminal completion; Task finishes reject them. Replaying the same successful finish returns the recorded result with replayed:true; post-actions report separately and do not undo the workflow result. findings raises findings and changes existing ones, recorded with the result; a result that passes the judged work is refused WORKFLOW_FINDINGS_OPEN while a blocking finding of the step stays open. Gate, open-Task or attempt mismatch refusals are typed. Body limit 64 KiB.",
         "requestBody": {
           "required": true,
           "content": {
@@ -92948,6 +94633,78 @@
                       "maxLength": 1000
                     },
                     "maxItems": 100
+                  },
+                  "findings": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^F[1-9][0-9]{0,8}$"
+                        },
+                        "place": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 300,
+                          "description": "Where the problem is, in one line: architecture.md#section or src/a.ts:12."
+                        },
+                        "severity": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "blocking"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "minor"
+                              ]
+                            }
+                          ]
+                        },
+                        "text": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 4000
+                        },
+                        "verified": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 4000
+                        },
+                        "rejected": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 4000
+                        },
+                        "still-open": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 4000
+                        },
+                        "addressed": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 4000
+                        },
+                        "disputed": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 4000
+                        },
+                        "risk-accepted": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 4000
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "maxItems": 100,
+                    "description": "Findings of this finish: a new one (place, severity, text), or the id of an existing one with exactly one change and its reason."
                   },
                   "tasks": {
                     "type": "array",
@@ -104918,6 +106675,714 @@
         }
       }
     },
+    "/api/specs/{specId}/workflow/findings/decision": {
+      "post": {
+        "operationId": "postSpecsBySpecIdWorkflowFindingsDecision",
+        "summary": "Reject an open finding of a Specification workflow or accept its risk",
+        "tags": [
+          "Workflow"
+        ],
+        "description": "The owner's decision about one open finding outside a finish: rejected (it is not a problem) or risk-accepted, with a reason. Requires spec.manage. It closes the finding for good and does not move the workflow. The same decision again answers replayed:true; a finding that is closed already is refused WORKFLOW_FINDING_STATE_INVALID, an ended run WORKFLOW_POSITION_INVALID, and while an agent Turn runs WORKFLOW_SPECIFICATION_BUSY. 64 KiB body limit.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "finding",
+                  "state",
+                  "reason"
+                ],
+                "properties": {
+                  "finding": {
+                    "type": "string",
+                    "pattern": "^F[1-9][0-9]{0,8}$"
+                  },
+                  "state": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "rejected"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "risk-accepted"
+                        ]
+                      }
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4000
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/SpecId"
+            },
+            "in": "path",
+            "name": "specId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "subject",
+                    "finding"
+                  ],
+                  "properties": {
+                    "subject": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "kind",
+                            "specId"
+                          ],
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "specification"
+                              ]
+                            },
+                            "specId": {
+                              "$ref": "#/components/schemas/SpecId"
+                            }
+                          }
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "kind",
+                            "specId",
+                            "taskId"
+                          ],
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "task"
+                              ]
+                            },
+                            "specId": {
+                              "$ref": "#/components/schemas/SpecId"
+                            },
+                            "taskId": {
+                              "$ref": "#/components/schemas/TaskId"
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    "finding": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "place",
+                        "severity",
+                        "text",
+                        "step",
+                        "attempt",
+                        "sequence",
+                        "state",
+                        "answers",
+                        "remarks"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^F[1-9][0-9]{0,8}$"
+                        },
+                        "place": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "blocking"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "minor"
+                              ]
+                            }
+                          ]
+                        },
+                        "text": {
+                          "type": "string"
+                        },
+                        "step": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "attempt": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "sequence": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "state": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "open"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "verified"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "rejected"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "risk-accepted"
+                              ]
+                            }
+                          ]
+                        },
+                        "answers": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "step",
+                              "attempt",
+                              "sequence",
+                              "kind",
+                              "text"
+                            ],
+                            "properties": {
+                              "step": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200
+                              },
+                              "attempt": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "sequence": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "kind": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "addressed"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "disputed"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "text": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        },
+                        "remarks": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "step",
+                              "attempt",
+                              "sequence",
+                              "text"
+                            ],
+                            "properties": {
+                              "step": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200
+                              },
+                              "attempt": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "sequence": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "text": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        },
+                        "closed": {
+                          "type": "object",
+                          "required": [
+                            "reason",
+                            "at",
+                            "by"
+                          ],
+                          "properties": {
+                            "reason": {
+                              "type": "string"
+                            },
+                            "at": {
+                              "type": "string"
+                            },
+                            "by": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "kind",
+                                    "step",
+                                    "attempt",
+                                    "sequence"
+                                  ],
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "attempt"
+                                      ]
+                                    },
+                                    "step": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 200
+                                    },
+                                    "attempt": {
+                                      "type": "integer",
+                                      "minimum": 1
+                                    },
+                                    "sequence": {
+                                      "type": "integer",
+                                      "minimum": 1
+                                    }
+                                  }
+                                },
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "kind",
+                                    "after"
+                                  ],
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "owner"
+                                      ]
+                                    },
+                                    "after": {
+                                      "type": "integer",
+                                      "minimum": 0
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "replayed": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "postActions": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "required": [
+                              "action",
+                              "status"
+                            ],
+                            "properties": {
+                              "action": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "commit-execution-state"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "attempt-commit"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "work-snapshot"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "completed"
+                                ]
+                              },
+                              "commit": {
+                                "type": "object",
+                                "required": [
+                                  "paths"
+                                ],
+                                "properties": {
+                                  "sha": {
+                                    "type": "string"
+                                  },
+                                  "paths": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  }
+                                }
+                              },
+                              "held": {
+                                "type": "object",
+                                "required": [
+                                  "edited",
+                                  "paths"
+                                ],
+                                "properties": {
+                                  "edited": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "paths": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "shared": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "inseparable": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  }
+                                }
+                              },
+                              "snapshot": {
+                                "type": "object",
+                                "required": [
+                                  "sha",
+                                  "base",
+                                  "files"
+                                ],
+                                "properties": {
+                                  "sha": {
+                                    "type": "string"
+                                  },
+                                  "base": {
+                                    "type": "string"
+                                  },
+                                  "files": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "type": "object",
+                            "required": [
+                              "action",
+                              "status",
+                              "reason"
+                            ],
+                            "properties": {
+                              "action": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "commit-execution-state"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "attempt-commit"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "work-snapshot"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "skipped"
+                                ]
+                              },
+                              "reason": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          {
+                            "type": "object",
+                            "required": [
+                              "action",
+                              "status",
+                              "code",
+                              "message"
+                            ],
+                            "properties": {
+                              "action": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "commit-execution-state"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "attempt-commit"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "work-snapshot"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "failed"
+                                ]
+                              },
+                              "code": {
+                                "type": "string"
+                              },
+                              "message": {
+                                "type": "string"
+                              },
+                              "gitMessage": {
+                                "type": "string"
+                              },
+                              "held": {
+                                "type": "object",
+                                "required": [
+                                  "edited",
+                                  "paths"
+                                ],
+                                "properties": {
+                                  "edited": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "paths": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "shared": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "inseparable": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match the route schema: the request error with `code` `FST_ERR_VALIDATION`, or `FST_ERR_CTP_INVALID_JSON_BODY` or `FST_ERR_CTP_EMPTY_JSON_BODY` for a malformed or empty JSON body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state of the resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is well-formed but cannot be processed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/specs/{specId}/workflow/finish": {
       "post": {
         "operationId": "postSpecsBySpecIdWorkflowFinish",
@@ -104925,7 +107390,7 @@
         "tags": [
           "Workflow"
         ],
-        "description": "Finish an active owner workflow attempt, naming step and attempt so stale clients cannot complete a newer run. Requires spec.manage. A step that produces Tasks accepts the complete owned draft set; omitted owned drafts are cancelled, unrelated drafts untouched. Specification taskDecisions apply before terminal completion; Task finishes reject them. Replaying the same successful finish returns the recorded result with replayed:true; post-actions report separately and do not undo the workflow result. Gate, open-Task or attempt mismatch refusals are typed. Body limit 64 KiB.",
+        "description": "Finish an active owner workflow attempt, naming step and attempt so stale clients cannot complete a newer run. Requires spec.manage. A step that produces Tasks accepts the complete owned draft set; omitted owned drafts are cancelled, unrelated drafts untouched. Specification taskDecisions apply before terminal completion; Task finishes reject them. Replaying the same successful finish returns the recorded result with replayed:true; post-actions report separately and do not undo the workflow result. findings raises findings and changes existing ones, recorded with the result; a result that passes the judged work is refused WORKFLOW_FINDINGS_OPEN while a blocking finding of the step stays open. Gate, open-Task or attempt mismatch refusals are typed. Body limit 64 KiB.",
         "requestBody": {
           "required": true,
           "content": {
@@ -104961,6 +107426,78 @@
                       "maxLength": 1000
                     },
                     "maxItems": 100
+                  },
+                  "findings": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^F[1-9][0-9]{0,8}$"
+                        },
+                        "place": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 300,
+                          "description": "Where the problem is, in one line: architecture.md#section or src/a.ts:12."
+                        },
+                        "severity": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "blocking"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "minor"
+                              ]
+                            }
+                          ]
+                        },
+                        "text": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 4000
+                        },
+                        "verified": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 4000
+                        },
+                        "rejected": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 4000
+                        },
+                        "still-open": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 4000
+                        },
+                        "addressed": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 4000
+                        },
+                        "disputed": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 4000
+                        },
+                        "risk-accepted": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 4000
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "maxItems": 100,
+                    "description": "Findings of this finish: a new one (place, severity, text), or the id of an existing one with exactly one change and its reason."
                   },
                   "tasks": {
                     "type": "array",
@@ -108411,6 +110948,12 @@
                                   {
                                     "type": "string",
                                     "enum": [
+                                      "review-findings"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
                                       "answer-session"
                                     ]
                                   }
@@ -108518,6 +111061,12 @@
                                     "type": "string",
                                     "enum": [
                                       "carry-out-decision"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "review-findings"
                                     ]
                                   },
                                   {
@@ -108640,6 +111189,61 @@
                                     }
                                   },
                                   "additionalProperties": false
+                                }
+                              },
+                              "findingSignals": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "required": [
+                                    "kind",
+                                    "step",
+                                    "findings",
+                                    "rounds"
+                                  ],
+                                  "properties": {
+                                    "kind": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "still-open-after-fixes"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "same-place"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "no-progress"
+                                          ]
+                                        }
+                                      ]
+                                    },
+                                    "step": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 200
+                                    },
+                                    "findings": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "pattern": "^F[1-9][0-9]{0,8}$"
+                                      }
+                                    },
+                                    "rounds": {
+                                      "type": "integer",
+                                      "minimum": 1
+                                    },
+                                    "place": {
+                                      "type": "string"
+                                    }
+                                  }
                                 }
                               }
                             }
@@ -109050,6 +111654,12 @@
                                               {
                                                 "type": "string",
                                                 "enum": [
+                                                  "review-findings"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
                                                   "answer-session"
                                                 ]
                                               }
@@ -109157,6 +111767,12 @@
                                                 "type": "string",
                                                 "enum": [
                                                   "carry-out-decision"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "review-findings"
                                                 ]
                                               },
                                               {
@@ -109279,6 +111895,61 @@
                                                 }
                                               },
                                               "additionalProperties": false
+                                            }
+                                          },
+                                          "findingSignals": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "object",
+                                              "required": [
+                                                "kind",
+                                                "step",
+                                                "findings",
+                                                "rounds"
+                                              ],
+                                              "properties": {
+                                                "kind": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "still-open-after-fixes"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "same-place"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "no-progress"
+                                                      ]
+                                                    }
+                                                  ]
+                                                },
+                                                "step": {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "maxLength": 200
+                                                },
+                                                "findings": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "string",
+                                                    "pattern": "^F[1-9][0-9]{0,8}$"
+                                                  }
+                                                },
+                                                "rounds": {
+                                                  "type": "integer",
+                                                  "minimum": 1
+                                                },
+                                                "place": {
+                                                  "type": "string"
+                                                }
+                                              }
                                             }
                                           }
                                         }
@@ -110600,6 +113271,12 @@
                                                                       "enum": [
                                                                         "decision-unexecuted"
                                                                       ]
+                                                                    },
+                                                                    {
+                                                                      "type": "string",
+                                                                      "enum": [
+                                                                        "findings-repeat"
+                                                                      ]
                                                                     }
                                                                   ]
                                                                 },
@@ -110722,6 +113399,12 @@
                                                                       "enum": [
                                                                         "carry-out-decision"
                                                                       ]
+                                                                    },
+                                                                    {
+                                                                      "type": "string",
+                                                                      "enum": [
+                                                                        "review-findings"
+                                                                      ]
                                                                     }
                                                                   ]
                                                                 },
@@ -110827,6 +113510,12 @@
                                                                       "type": "string",
                                                                       "enum": [
                                                                         "carry-out-decision"
+                                                                      ]
+                                                                    },
+                                                                    {
+                                                                      "type": "string",
+                                                                      "enum": [
+                                                                        "review-findings"
                                                                       ]
                                                                     }
                                                                   ]
@@ -110948,6 +113637,61 @@
                                                                       "title": {
                                                                         "type": "string",
                                                                         "maxLength": 200
+                                                                      }
+                                                                    }
+                                                                  }
+                                                                },
+                                                                "findingSignals": {
+                                                                  "type": "array",
+                                                                  "items": {
+                                                                    "type": "object",
+                                                                    "required": [
+                                                                      "kind",
+                                                                      "step",
+                                                                      "findings",
+                                                                      "rounds"
+                                                                    ],
+                                                                    "properties": {
+                                                                      "kind": {
+                                                                        "anyOf": [
+                                                                          {
+                                                                            "type": "string",
+                                                                            "enum": [
+                                                                              "still-open-after-fixes"
+                                                                            ]
+                                                                          },
+                                                                          {
+                                                                            "type": "string",
+                                                                            "enum": [
+                                                                              "same-place"
+                                                                            ]
+                                                                          },
+                                                                          {
+                                                                            "type": "string",
+                                                                            "enum": [
+                                                                              "no-progress"
+                                                                            ]
+                                                                          }
+                                                                        ]
+                                                                      },
+                                                                      "step": {
+                                                                        "type": "string",
+                                                                        "minLength": 1,
+                                                                        "maxLength": 200
+                                                                      },
+                                                                      "findings": {
+                                                                        "type": "array",
+                                                                        "items": {
+                                                                          "type": "string",
+                                                                          "pattern": "^F[1-9][0-9]{0,8}$"
+                                                                        }
+                                                                      },
+                                                                      "rounds": {
+                                                                        "type": "integer",
+                                                                        "minimum": 1
+                                                                      },
+                                                                      "place": {
+                                                                        "type": "string"
                                                                       }
                                                                     }
                                                                   }
@@ -112633,6 +115377,12 @@
                                                                   "enum": [
                                                                     "decision-unexecuted"
                                                                   ]
+                                                                },
+                                                                {
+                                                                  "type": "string",
+                                                                  "enum": [
+                                                                    "findings-repeat"
+                                                                  ]
                                                                 }
                                                               ]
                                                             },
@@ -112755,6 +115505,12 @@
                                                                   "enum": [
                                                                     "carry-out-decision"
                                                                   ]
+                                                                },
+                                                                {
+                                                                  "type": "string",
+                                                                  "enum": [
+                                                                    "review-findings"
+                                                                  ]
                                                                 }
                                                               ]
                                                             },
@@ -112860,6 +115616,12 @@
                                                                   "type": "string",
                                                                   "enum": [
                                                                     "carry-out-decision"
+                                                                  ]
+                                                                },
+                                                                {
+                                                                  "type": "string",
+                                                                  "enum": [
+                                                                    "review-findings"
                                                                   ]
                                                                 }
                                                               ]
@@ -112981,6 +115743,61 @@
                                                                   "title": {
                                                                     "type": "string",
                                                                     "maxLength": 200
+                                                                  }
+                                                                }
+                                                              }
+                                                            },
+                                                            "findingSignals": {
+                                                              "type": "array",
+                                                              "items": {
+                                                                "type": "object",
+                                                                "required": [
+                                                                  "kind",
+                                                                  "step",
+                                                                  "findings",
+                                                                  "rounds"
+                                                                ],
+                                                                "properties": {
+                                                                  "kind": {
+                                                                    "anyOf": [
+                                                                      {
+                                                                        "type": "string",
+                                                                        "enum": [
+                                                                          "still-open-after-fixes"
+                                                                        ]
+                                                                      },
+                                                                      {
+                                                                        "type": "string",
+                                                                        "enum": [
+                                                                          "same-place"
+                                                                        ]
+                                                                      },
+                                                                      {
+                                                                        "type": "string",
+                                                                        "enum": [
+                                                                          "no-progress"
+                                                                        ]
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  "step": {
+                                                                    "type": "string",
+                                                                    "minLength": 1,
+                                                                    "maxLength": 200
+                                                                  },
+                                                                  "findings": {
+                                                                    "type": "array",
+                                                                    "items": {
+                                                                      "type": "string",
+                                                                      "pattern": "^F[1-9][0-9]{0,8}$"
+                                                                    }
+                                                                  },
+                                                                  "rounds": {
+                                                                    "type": "integer",
+                                                                    "minimum": 1
+                                                                  },
+                                                                  "place": {
+                                                                    "type": "string"
                                                                   }
                                                                 }
                                                               }
@@ -113455,6 +116272,12 @@
                                                                   "enum": [
                                                                     "decision-unexecuted"
                                                                   ]
+                                                                },
+                                                                {
+                                                                  "type": "string",
+                                                                  "enum": [
+                                                                    "findings-repeat"
+                                                                  ]
                                                                 }
                                                               ]
                                                             },
@@ -113577,6 +116400,12 @@
                                                                   "enum": [
                                                                     "carry-out-decision"
                                                                   ]
+                                                                },
+                                                                {
+                                                                  "type": "string",
+                                                                  "enum": [
+                                                                    "review-findings"
+                                                                  ]
                                                                 }
                                                               ]
                                                             },
@@ -113682,6 +116511,12 @@
                                                                   "type": "string",
                                                                   "enum": [
                                                                     "carry-out-decision"
+                                                                  ]
+                                                                },
+                                                                {
+                                                                  "type": "string",
+                                                                  "enum": [
+                                                                    "review-findings"
                                                                   ]
                                                                 }
                                                               ]
@@ -113803,6 +116638,61 @@
                                                                   "title": {
                                                                     "type": "string",
                                                                     "maxLength": 200
+                                                                  }
+                                                                }
+                                                              }
+                                                            },
+                                                            "findingSignals": {
+                                                              "type": "array",
+                                                              "items": {
+                                                                "type": "object",
+                                                                "required": [
+                                                                  "kind",
+                                                                  "step",
+                                                                  "findings",
+                                                                  "rounds"
+                                                                ],
+                                                                "properties": {
+                                                                  "kind": {
+                                                                    "anyOf": [
+                                                                      {
+                                                                        "type": "string",
+                                                                        "enum": [
+                                                                          "still-open-after-fixes"
+                                                                        ]
+                                                                      },
+                                                                      {
+                                                                        "type": "string",
+                                                                        "enum": [
+                                                                          "same-place"
+                                                                        ]
+                                                                      },
+                                                                      {
+                                                                        "type": "string",
+                                                                        "enum": [
+                                                                          "no-progress"
+                                                                        ]
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  "step": {
+                                                                    "type": "string",
+                                                                    "minLength": 1,
+                                                                    "maxLength": 200
+                                                                  },
+                                                                  "findings": {
+                                                                    "type": "array",
+                                                                    "items": {
+                                                                      "type": "string",
+                                                                      "pattern": "^F[1-9][0-9]{0,8}$"
+                                                                    }
+                                                                  },
+                                                                  "rounds": {
+                                                                    "type": "integer",
+                                                                    "minimum": 1
+                                                                  },
+                                                                  "place": {
+                                                                    "type": "string"
                                                                   }
                                                                 }
                                                               }
@@ -115203,6 +118093,12 @@
                                               {
                                                 "type": "string",
                                                 "enum": [
+                                                  "review-findings"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
                                                   "answer-session"
                                                 ]
                                               }
@@ -115310,6 +118206,12 @@
                                                 "type": "string",
                                                 "enum": [
                                                   "carry-out-decision"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "review-findings"
                                                 ]
                                               },
                                               {
@@ -115432,6 +118334,61 @@
                                                 }
                                               },
                                               "additionalProperties": false
+                                            }
+                                          },
+                                          "findingSignals": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "object",
+                                              "required": [
+                                                "kind",
+                                                "step",
+                                                "findings",
+                                                "rounds"
+                                              ],
+                                              "properties": {
+                                                "kind": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "still-open-after-fixes"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "same-place"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "no-progress"
+                                                      ]
+                                                    }
+                                                  ]
+                                                },
+                                                "step": {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "maxLength": 200
+                                                },
+                                                "findings": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "string",
+                                                    "pattern": "^F[1-9][0-9]{0,8}$"
+                                                  }
+                                                },
+                                                "rounds": {
+                                                  "type": "integer",
+                                                  "minimum": 1
+                                                },
+                                                "place": {
+                                                  "type": "string"
+                                                }
+                                              }
                                             }
                                           }
                                         }
@@ -116066,6 +119023,12 @@
                                               {
                                                 "type": "string",
                                                 "enum": [
+                                                  "review-findings"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
                                                   "answer-session"
                                                 ]
                                               }
@@ -116173,6 +119136,12 @@
                                                 "type": "string",
                                                 "enum": [
                                                   "carry-out-decision"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "review-findings"
                                                 ]
                                               },
                                               {
@@ -116295,6 +119264,61 @@
                                                 }
                                               },
                                               "additionalProperties": false
+                                            }
+                                          },
+                                          "findingSignals": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "object",
+                                              "required": [
+                                                "kind",
+                                                "step",
+                                                "findings",
+                                                "rounds"
+                                              ],
+                                              "properties": {
+                                                "kind": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "still-open-after-fixes"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "same-place"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "no-progress"
+                                                      ]
+                                                    }
+                                                  ]
+                                                },
+                                                "step": {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "maxLength": 200
+                                                },
+                                                "findings": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "string",
+                                                    "pattern": "^F[1-9][0-9]{0,8}$"
+                                                  }
+                                                },
+                                                "rounds": {
+                                                  "type": "integer",
+                                                  "minimum": 1
+                                                },
+                                                "place": {
+                                                  "type": "string"
+                                                }
+                                              }
                                             }
                                           }
                                         }

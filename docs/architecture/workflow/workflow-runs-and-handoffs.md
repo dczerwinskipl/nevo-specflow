@@ -87,6 +87,12 @@ After review 1 fails and the owner rejects implement 2 and then implement 3, imp
 last rejection as its handoff, the earlier rejection and review 1 as its trail, and implement 3 as
 its previous attempt.
 
+### Findings beside the handoff
+
+The handoff is one result, so a newer review replaces an older one. What must not be lost with it is a
+[finding](workflow-findings.md): the step context carries every open finding of the run
+(`StepContext.findings`), whichever attempt raised it, until it is settled.
+
 ### Input and history bounds
 
 - **Input limits.** Finish and return input must fit the stored records. Feedback has at most 16 384

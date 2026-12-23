@@ -150,6 +150,16 @@ A completed transition reports `unavailable:tasks-open` while Tasks remain. `ope
 - **Retry commit** (`attempt-commit/retry`, `{step, attempt}`) answers `postActions` (`attempt-commit`: `completed` with `commit {sha?, paths}`, `skipped` with a reason, or `failed` with `ATTEMPT_COMMIT_MIXED_AUTHORS`, `ATTEMPT_COMMIT_UNATTRIBUTABLE`, `MANUAL_COMMIT_CONFLICT` or another commit code, and `gitMessage` when Git gave a reason). It runs an attempt commit that failed, or that a crash left pending (while that commit runs in this process `WORKFLOW_SPECIFICATION_BUSY` `commit-in-progress`; while the last Turn is not finalized yet, `agent-turn`). For a confirmed attempt whose commit ran it runs the confirmation's owner commit again. Not a finished agent attempt: `WORKFLOW_ATTEMPT_MISMATCH`; its commit ran: `WORKFLOW_POSITION_INVALID`.
 - **History** (`GET .../history`) lists `attempt` and `return` items newest first (at most 200, `truncated?`); an agent attempt adds `agent` with its provider, Session, Turns, how it ended, proposal, return request, step `events` (`started`, `turn-started`, `turn-ended`, `proposal-refused`, `return-requested`, `returned`, `finished`, `committed`, `commit-failed`, `taken-over`, `abandoned`, `awaiting-confirmation`, `confirmed`, `rejected`, `interrupted`), `ended: interrupted`, `continues` (the interrupted attempt it continues) and `interruption` (by whom, when, the work) and `work`.
 
+### Findings of the run (ADR 0040)
+
+- `findings` is present when the run has any [finding](workflow-findings.md): `open`, the `closed`
+  counts, `pending` (part of a result that waits for confirmation) and `signals`.
+- A result that passes the judged work reads `unavailable: findings-open` with `openFindings` while
+  blocking findings of the step are open; the finish is refused `WORKFLOW_FINDINGS_OPEN`.
+- `POST .../workflow/findings/decision` (`{finding, state: rejected | risk-accepted, reason}`) is the
+  owner's decision outside a finish. There is no read of the closed findings over HTTP;
+  `workflow findings list` prints them.
+
 ### Decision requests (#328 S2)
 
 - **Facts.** Every subject's projection of a Specification whose run has not ended and whose pinned
@@ -163,7 +173,7 @@ A completed transition reports `unavailable:tasks-open` while Tasks remain. `ope
 - **Completion.** A finish transition to `terminal completed` reads `unavailable: decisions-open`
   with `openDecisions` (`noteId`, `title`, `phase`) while decision requests are open. Precedence:
   `task-document-change`, then `tasks-open`, then `decisions-open`, then `tasks-undecided`, then
-  `gate-unsatisfied`. The
+  `gate-unsatisfied`, then `findings-open`. The
   refusal of the write is `WORKFLOW_DECISIONS_OPEN` with the same list.
 - **Decide** (`POST /api/specs/:specId/notes/:noteId/decide`, `{requestId, instruction, route}`) with
   `route: {kind: return, step}` applies the return in the same change, with the decision as the

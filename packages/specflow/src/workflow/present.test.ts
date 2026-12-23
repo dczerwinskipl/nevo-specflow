@@ -764,6 +764,9 @@ describe('contextLines', () => {
         feedback: 'Did A.',
         artifacts: [],
         confirmation: 'rejected',
+        rejectedFindings: [
+          { id: 'F4', change: 'raised', place: 'a.md', severity: 'minor', text: 'Vague.' },
+        ],
         agentAttemptId: 'att-2',
         commit: { state: 'unknown' },
       },
@@ -800,6 +803,8 @@ describe('contextLines', () => {
       '  Commit: not recorded here; git log --grep "Nevo-Attempt: att-2"',
       '  Feedback:',
       '    Did A.',
+      '  Findings of this rejected result, not in effect:',
+      '    F4 new, minor, a.md: Vague.',
       'Dependencies (1):',
       '  api API: ready, terminal (completed)',
       '    implement attempt 1 by agent claude/opus, transition done',

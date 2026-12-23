@@ -12,6 +12,7 @@ import {
 } from '@nevo/workflow';
 
 import type { ExecutionCatalogue } from '../definitions/catalogue';
+import { recordedFindingsOf, type FindingChange } from '../findings/model';
 import {
   agentAttemptBindingOf,
   taskPosition,
@@ -106,6 +107,12 @@ export interface PriorAttempt {
   readonly artifacts: readonly string[];
   /** The owner's decision on a transition held for a confirmation. */
   readonly confirmation?: 'pending' | 'confirmed' | 'rejected';
+  /**
+   * What a result the owner rejected said about findings (ADR 0040). It is not in effect: a finding it
+   * raised is not a finding of the run and a change it recorded changed nothing, so the step says again
+   * what still holds. Absent when the result was not rejected or said nothing about findings.
+   */
+  readonly rejectedFindings?: readonly FindingChange[];
   /** An agent attempt: the id of its local journal, its commit's `Nevo-Attempt` trailer. */
   readonly agentAttemptId?: string;
   /** An agent attempt, once the agent context read looked up its journal. */
@@ -392,6 +399,8 @@ function priorAttemptOf(
   const actor = actorOf(record);
   const agentAttemptId = agentAttemptBindingOf(record)?.attemptId;
   const interruptedBefore = interruptedChainIn(catalogue, run, history, record);
+  const rejectedFindings =
+    record.confirmation?.state === 'rejected' ? recordedFindingsOf(record) : [];
 
   return {
     step: record.step,
@@ -403,6 +412,7 @@ function priorAttemptOf(
     ...(outcome.feedback !== undefined ? { feedback: outcome.feedback } : {}),
     artifacts: outcome.artifacts,
     ...(record.confirmation ? { confirmation: record.confirmation.state } : {}),
+    ...(rejectedFindings.length > 0 ? { rejectedFindings } : {}),
     ...(agentAttemptId !== undefined ? { agentAttemptId } : {}),
     ...(interruptedBefore ? { interruptedBefore } : {}),
   };

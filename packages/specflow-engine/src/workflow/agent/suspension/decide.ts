@@ -482,8 +482,14 @@ export async function confirmHeldSuspension(
 }
 
 /** The text the owner's Reject queues for the agent's next Turn (the owner's own words follow). */
-function rejectionMessage(transition: string, feedback: string): string {
-  return `I rejected your proposal to suspend this step ("${transition}"). Continue the step.\n\n${feedback}`;
+function rejectionMessage(transition: string, findings: number, feedback: string): string {
+  // A refused proposal records no finding (ADR 0040); the Session that wrote them still holds them.
+  const lost =
+    findings === 0
+      ? ''
+      : ` The ${findings === 1 ? 'finding entry' : `${String(findings)} finding entries`} of that finish ${findings === 1 ? 'is' : 'are'} not in effect: pass again, with your next finish, what still holds.`;
+
+  return `I rejected your proposal to suspend this step ("${transition}"). Continue the step.${lost}\n\n${feedback}`;
 }
 
 /**
@@ -564,12 +570,13 @@ export async function rejectHeldSuspension(
         findStep(loaded.definition, journal.step)?.transitions.find(
           (transition) => transition.id === proposal.transition,
         )?.label ?? proposal.transition;
-      const text = rejectionMessage(label, feedback);
+      const findings = proposal.input.findings?.length ?? 0;
+      const text = rejectionMessage(label, findings, feedback);
       if (text.length > AGENT_OWNER_NOTE_MAX_LENGTH) {
         throw new WorkflowError(
           'WORKFLOW_INPUT_INVALID',
           `The feedback is too long: the agent gets at most ${String(
-            AGENT_OWNER_NOTE_MAX_LENGTH - rejectionMessage(label, '').length,
+            AGENT_OWNER_NOTE_MAX_LENGTH - rejectionMessage(label, findings, '').length,
           )} characters of it.`,
         );
       }

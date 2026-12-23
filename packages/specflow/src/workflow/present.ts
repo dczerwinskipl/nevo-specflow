@@ -705,6 +705,19 @@ function priorAttemptLines(attempt: PriorAttempt, depth: string): string[] {
     ...(attempt.feedback
       ? [`${depth}Feedback:`, ...indented(attempt.feedback, `${depth}  `)]
       : [`${depth}Feedback: none`]),
+    ...(attempt.rejectedFindings
+      ? [
+          `${depth}Findings of this rejected result, not in effect:`,
+          ...attempt.rejectedFindings.flatMap((entry) =>
+            indented(
+              entry.change === 'raised'
+                ? `${entry.id} new, ${entry.severity}, ${entry.place}: ${entry.text}`
+                : `${entry.id} ${entry.change}: ${entry.text}`,
+              `${depth}  `,
+            ),
+          ),
+        ]
+      : []),
   ];
 }
 

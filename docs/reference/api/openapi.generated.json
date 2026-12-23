@@ -94191,6 +94191,12 @@
                                       "after": {
                                         "type": "integer",
                                         "minimum": 0
+                                      },
+                                      "during": {
+                                        "type": "boolean",
+                                        "enum": [
+                                          true
+                                        ]
                                       }
                                     }
                                   }
@@ -107533,6 +107539,12 @@
                                       "after": {
                                         "type": "integer",
                                         "minimum": 0
+                                      },
+                                      "during": {
+                                        "type": "boolean",
+                                        "enum": [
+                                          true
+                                        ]
                                       }
                                     }
                                   }

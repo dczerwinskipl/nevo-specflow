@@ -16,10 +16,18 @@ function FindingSource({ origin, place }: { readonly origin: string; readonly pl
   return (
     <Typography as="p" variant="body-sm" className="relative flex min-w-0 text-content-muted">
       <span className="sr-only">{`${origin} · ${place}`}</span>
-      <span aria-hidden className="max-w-3/5 shrink-0 truncate">
+      <span aria-hidden className="min-w-0 truncate">
         {origin}
       </span>
-      <span aria-hidden className="min-w-0 truncate whitespace-pre" data-finding-place="">
+      <span
+        aria-hidden
+        className={cn(
+          'shrink-[999] truncate whitespace-pre',
+          // A longer name keeps its beginning when the origin is long too.
+          name.length > 10 ? 'min-w-[10ch]' : 'min-w-0',
+        )}
+        data-finding-place=""
+      >
         {` · ${name}`}
       </span>
       <span aria-hidden className="shrink-0">

@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { Fragment, useId, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import {
   Button,
@@ -10,10 +10,10 @@ import {
   DialogTitle,
   Icon,
   InlineNote,
-  RadioGroup,
-  RadioGroupOption,
   SegmentedControl,
   Typography,
+  choiceSurfaceClassName,
+  cn,
 } from '@nevo/ui';
 import type { SessionOptions, SessionReuseOption } from '@nevo/specflow-contracts/workflow';
 import { AgentSession, SessionLink } from '../../features/sessions/start/choice/AgentSession';
@@ -22,6 +22,8 @@ import { managedProviders } from '../../features/sessions/start/catalogue/provid
 import { providerLimitsScenario } from '../../features/sessions/limits/providerLimits.stories-support';
 import { initialSelection } from '../../features/tasks/execution/agent/sessionChoice';
 import { formatRelativeTime, useNow } from '../../shared/operations/panel/relativeTime';
+import { ChoiceTileGroup } from '../../shared/controls/ChoiceTile';
+import { SessionProviderIcon } from '../../features/sessions/shared/SessionProviderIcon';
 import { productIcons } from '../../shared/product-icons';
 
 /** Rows shown before "Show N more"; the selected one is always among them. */
@@ -61,22 +63,18 @@ export function SessionChoiceMock({
       step: entry.origin.stepTitle,
       attempt: entry.origin.attempt,
     });
-  const agentOf = ({ launch, context }: SessionReuseOption) => {
-    const provider = managedProviders.find((item) => item.providerId === launch.provider);
+  const providerOf = ({ launch }: SessionReuseOption) =>
+    managedProviders.find((item) => item.providerId === launch.provider);
+  const factsOf = (entry: SessionReuseOption) => {
+    const { launch, context, origin } = entry;
     const full = context && Math.round((context.occupiedTokens / context.capacityTokens) * 100);
 
     return [
-      provider?.title,
-      provider?.models.find((item) => item.modelId === launch.model)?.title,
+      providerOf(entry)?.models.find((item) => item.modelId === launch.model)?.title,
       launch.effort,
-      full === undefined
-        ? undefined
-        : pl
-          ? `kontekst ${String(full)}%`
-          : `context ${String(full)}%`,
-    ]
-      .filter(Boolean)
-      .join(' · ');
+      formatRelativeTime(origin.at, now, i18n.language),
+      full === undefined ? undefined : `${pl ? 'kontekst' : 'context'} ${String(full)}%`,
+    ].filter((fact): fact is string => Boolean(fact));
   };
 
   const why = (entry: SessionReuseOption) =>
@@ -163,36 +161,25 @@ export function SessionChoiceMock({
             ) : null}
             {selected ? (
               <div className="grid min-w-0 gap-4">
-                <RadioGroup
+                <ChoiceTileGroup
                   aria-label={t('workflowExecution.agent.session.option.existing')}
-                  value={selected.sessionId}
-                  onValueChange={(sessionId) => setSelection({ kind: 'reuse', sessionId })}
+                  className="gap-2"
                 >
                   {shown.map((entry) => (
-                    <RadioGroupOption
+                    <SessionTile
                       key={entry.sessionId}
                       value={entry.sessionId}
+                      checked={entry === selected}
                       disabled={!entry.available}
-                      optionClassName="py-1"
-                      label={
-                        <>
-                          {titleOf(entry)}
-                          <span className="text-content-muted">
-                            {` · ${formatRelativeTime(entry.origin.at, now, i18n.language) ?? ''}`}
-                          </span>
-                        </>
-                      }
-                      description={
-                        <>
-                          <span className="block">{agentOf(entry)}</span>
-                          {entry.available ? null : (
-                            <span className="block text-content-secondary">{why(entry)}</span>
-                          )}
-                        </>
-                      }
+                      onSelect={() => setSelection({ kind: 'reuse', sessionId: entry.sessionId })}
+                      providerId={entry.launch.provider}
+                      providerTitle={providerOf(entry)?.title}
+                      title={titleOf(entry)}
+                      facts={factsOf(entry)}
+                      reason={entry.available ? undefined : why(entry)}
                     />
                   ))}
-                </RadioGroup>
+                </ChoiceTileGroup>
                 {hidden > 0 ? (
                   <div>
                     <Button size="sm" variant="secondary" onClick={() => setAll(true)}>
@@ -252,5 +239,76 @@ export function SessionChoiceMock({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** One Session, on the agent picker's card: its provider's mark, the last work and the facts. */
+function SessionTile({
+  value,
+  checked,
+  disabled,
+  onSelect,
+  providerId,
+  providerTitle,
+  title,
+  facts,
+  reason,
+}: {
+  readonly value: string;
+  readonly checked: boolean;
+  readonly disabled: boolean;
+  readonly onSelect: () => void;
+  readonly providerId: string;
+  readonly providerTitle: string | undefined;
+  readonly title: string;
+  readonly facts: readonly string[];
+  readonly reason: string | undefined;
+}) {
+  const id = useId();
+
+  return (
+    <label
+      className={cn(
+        choiceSurfaceClassName,
+        'grid grid-cols-[1.5rem_minmax(0,1fr)] items-center gap-x-3 px-3.5 py-2.5',
+      )}
+    >
+      <input
+        className="sr-only"
+        type="radio"
+        name="session"
+        value={value}
+        checked={checked}
+        disabled={disabled}
+        aria-labelledby={`${id}-title`}
+        aria-describedby={`${id}-facts`}
+        onChange={onSelect}
+      />
+      <span className={cn('flex', disabled && 'text-content-muted opacity-60 grayscale')}>
+        <SessionProviderIcon providerId={providerId} size="md" />
+      </span>
+      <span className="min-w-0 wrap-anywhere">
+        <span
+          id={`${id}-title`}
+          className={cn(
+            'block text-title-sm',
+            disabled ? 'text-content-secondary' : 'text-content-primary',
+          )}
+        >
+          {title}
+        </span>
+        <span id={`${id}-facts`} className="mt-0.5 block text-body-sm text-content-secondary">
+          {/* The mark says it to the eye. */}
+          <span className="sr-only">{`${providerTitle ?? ''} · `}</span>
+          {facts.map((fact, index) => (
+            <Fragment key={fact}>
+              {index > 0 ? ' · ' : null}
+              <span className="whitespace-nowrap">{fact}</span>
+            </Fragment>
+          ))}
+          {reason ? <span className="mt-0.5 block">{reason}</span> : null}
+        </span>
+      </span>
+    </label>
   );
 }

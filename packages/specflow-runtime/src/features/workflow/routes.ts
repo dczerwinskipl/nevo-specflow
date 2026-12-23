@@ -3,6 +3,7 @@ import {
   AuthenticationRequiredErrorResponseSchema,
   AuthorizationForbiddenErrorResponseSchema,
 } from '@nevo/specflow-contracts/authorization';
+import { FINDINGS_PER_FINISH_MAX_BYTES } from '@nevo/specflow-contracts/documents';
 import { SpecCapabilities } from '@nevo/specflow-contracts/specs';
 import {
   AbandonSpecificationRequestSchema,
@@ -55,6 +56,11 @@ export interface WorkflowRoutesOptions {
 
 /** A command body is a few short fields. */
 const BODY_LIMIT_BYTES = 64 * 1024;
+/**
+ * A finish: its findings (`FINDINGS_PER_FINISH_MAX_BYTES`, 512 KiB) and as much again for the feedback,
+ * the artifacts and the Tasks, so the Engine, not the body limit, refuses findings that are too large.
+ */
+const FINISH_BODY_LIMIT_BYTES = 2 * FINDINGS_PER_FINISH_MAX_BYTES;
 
 const errors = {
   401: contractRef(AuthenticationRequiredErrorResponseSchema),
@@ -241,12 +247,12 @@ export const workflowEndpoint: FastifyPluginCallback<WorkflowRoutesOptions> = (
       `${base}/finish`,
       {
         onRequest: manage,
-        bodyLimit: BODY_LIMIT_BYTES,
+        bodyLimit: FINISH_BODY_LIMIT_BYTES,
         schema: {
           tags,
           summary: `Finish the active workflow step of a ${label}`,
           description:
-            'Finish an active owner workflow attempt, naming step and attempt so stale clients cannot complete a newer run. Requires spec.manage. A step that produces Tasks accepts the complete owned draft set; omitted owned drafts are cancelled, unrelated drafts untouched. Specification taskDecisions apply before terminal completion; Task finishes reject them. Replaying the same successful finish returns the recorded result with replayed:true; post-actions report separately and do not undo the workflow result. findings raises findings and changes existing ones, recorded with the result; a result that passes the judged work is refused WORKFLOW_FINDINGS_OPEN while a blocking finding of the step stays open. Gate, open-Task or attempt mismatch refusals are typed. Body limit 64 KiB.',
+            'Finish an active owner workflow attempt, naming step and attempt so stale clients cannot complete a newer run. Requires spec.manage. A step that produces Tasks accepts the complete owned draft set; omitted owned drafts are cancelled, unrelated drafts untouched. Specification taskDecisions apply before terminal completion; Task finishes reject them. Replaying the same successful finish returns the recorded result with replayed:true; post-actions report separately and do not undo the workflow result. findings raises findings and changes existing ones, recorded with the result; a result that passes the judged work is refused WORKFLOW_FINDINGS_OPEN while a blocking finding of the step stays open. Gate, open-Task or attempt mismatch refusals are typed. Findings are bounded by their total size (512 KiB of JSON), not by their number. Body limit 1 MiB.',
           params,
           body: FinishWorkflowRequestSchema,
           response: { 200: FinishWorkflowResultSchema, ...errors },

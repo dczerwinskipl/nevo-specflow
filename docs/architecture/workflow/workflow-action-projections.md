@@ -32,7 +32,7 @@ The Engine owns workflow definitions, pinned revisions, runs, transitions, gates
 ## Owner actor and read boundary
 
 - **Actor:** HTTP actions are human-owner operations. Runtime derives actor/trust from authenticated or trusted-local `request.authz`; never accept actor, executor or trust from request bodies. Managed agents use a separate authorized path: the agent broker with the Turn's capability ([agent step execution](../runtime/agent-step-execution.md)).
-- **Capabilities:** `spec.view` for projections, history and `agent-execution/check`; `spec.manage` for start/finish/return/reevaluate, `agent-execution` (run, Continue, stop, take-over), confirm/reject and `attempt-commit/retry`; `spec.close-specification` for Abandon. Check trusted Specification scope before reading bodies (max 64 KiB). Responses: `Cache-Control: no-store`.
+- **Capabilities:** `spec.view` for projections, history and `agent-execution/check`; `spec.manage` for start/finish/return/reevaluate, `agent-execution` (run, Continue, stop, take-over), confirm/reject and `attempt-commit/retry`; `spec.close-specification` for Abandon. Check trusted Specification scope before reading bodies (max 64 KiB, a finish 1 MiB). Responses: `Cache-Control: no-store`.
 - **Runtime:** demo uses the same Engine rules in memory (ADR 0025); missing Engine returns `503 WORKFLOW_UNAVAILABLE`.
 - **Authority:** `GET .../workflow/actions` is definitive. Clients render available typed actions and never infer choices from file presence, history, labels or message text. `kind`/`reason`/`code` are stable; explanatory strings are not.
 

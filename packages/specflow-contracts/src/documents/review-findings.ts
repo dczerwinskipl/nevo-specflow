@@ -32,8 +32,12 @@ export const FINDING_ID_PATTERN = '^F[1-9][0-9]{0,8}$';
 export const FINDING_PLACE_MAX_LENGTH = 300;
 /** The text of a finding and of every change of one. */
 export const FINDING_TEXT_MAX_LENGTH = 4000;
-/** Entries of one finish; a run has no limit on its findings. */
-export const FINDINGS_PER_FINISH_MAX = 100;
+/**
+ * The size of the findings of one finish: their JSON, in UTF-8 bytes. It bounds what one request, the
+ * attempt journal and one history entry hold, never how many findings a step may settle: thousands
+ * with a short remark fit, and a run has no limit on its findings.
+ */
+export const FINDINGS_PER_FINISH_MAX_BYTES = 512 * 1024;
 
 const FindingTextSchema = Type.String({ minLength: 1, maxLength: FINDING_TEXT_MAX_LENGTH });
 export const FindingSeveritySchema = Type.Union([Type.Literal('blocking'), Type.Literal('minor')]);
@@ -67,7 +71,6 @@ export const FindingEntrySchema = Type.Object(
 export type FindingEntry = Static<typeof FindingEntrySchema>;
 
 export const FindingEntriesSchema = Type.Array(FindingEntrySchema, {
-  maxItems: FINDINGS_PER_FINISH_MAX,
   description:
-    'Findings of this finish: a new one (place, severity, text), or the id of an existing one with exactly one change and its reason.',
+    'Findings of this finish: a new one (place, severity, text), or the id of an existing one with exactly one change and its reason. Any number of entries, 512 KiB of JSON together.',
 });

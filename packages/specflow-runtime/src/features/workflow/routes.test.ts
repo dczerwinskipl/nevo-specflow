@@ -316,6 +316,26 @@ describe('workflow action routes', () => {
     await app.close();
   });
 
+  it('takes the findings of a finish up to their own bound, beyond the other commands', async () => {
+    const { port, calls } = fakePort();
+    const app = appWith(port);
+    const findings = Array.from({ length: 130 }, (_, index) => ({
+      id: `F${String(index + 1)}`,
+      verified: 'x'.repeat(3900),
+    }));
+    expect(Buffer.byteLength(JSON.stringify(findings))).toBeGreaterThan(490 * 1024);
+
+    const response = await app.inject({
+      method: 'POST',
+      url: `/api/specs/${SPEC}/workflow/finish`,
+      payload: { step: 'review', attempt: 1, result: 'pass', findings },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect((calls.last as { input: { findings: unknown[] } }).input.findings).toHaveLength(130);
+    await app.close();
+  });
+
   it('hands the finish input to the Engine', async () => {
     const { port, calls } = fakePort();
     const app = appWith(port);

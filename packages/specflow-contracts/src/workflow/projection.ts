@@ -10,7 +10,7 @@ import {
   TaskContextEntrySchema,
   type TaskStatus,
 } from '../documents';
-import { FindingIdSchema, FINDINGS_PER_FINISH_MAX } from '../documents/review-findings';
+import { FindingIdSchema } from '../documents/review-findings';
 import { ProviderLimitSchema } from '../sessions/model';
 import { FindingChangeSchema, FindingSignalSchema, RunFindingsSchema } from './findings';
 
@@ -1464,9 +1464,7 @@ export const HeldSuspensionSchema = Type.Object(
      * `findings.pending`: new findings with the id they get, and changes of findings still open. Until
      * then none of it is in effect, and Reject drops it. Absent: Confirm changes no finding.
      */
-    findings: Type.Optional(
-      Type.Array(FindingChangeSchema, { minItems: 1, maxItems: FINDINGS_PER_FINISH_MAX }),
-    ),
+    findings: Type.Optional(Type.Array(FindingChangeSchema, { minItems: 1 })),
   },
   { additionalProperties: false },
 );

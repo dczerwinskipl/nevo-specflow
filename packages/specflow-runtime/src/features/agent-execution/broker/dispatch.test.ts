@@ -843,6 +843,25 @@ describe('agent broker dispatch', () => {
       expect(f.propose).toHaveBeenCalledOnce();
     });
 
+    it('takes a finish that settles several hundred findings', async () => {
+      const f = attemptFixture();
+      const findings = Array.from({ length: 300 }, (_, index) => ({
+        id: `F${String(index + 1)}`,
+        verified: 'Read the change.',
+      }));
+      await f.dispatcher.handle(
+        f.request({
+          name: 'workflow.finish',
+          specId: 'S1',
+          step: 'breakdown',
+          stepAttempt: 2,
+          findings,
+        }),
+      );
+
+      expect(f.propose).toHaveBeenCalledOnce();
+    });
+
     it('refuses notes.decide: only the owner decides, never through the broker (#328 S2)', async () => {
       const f = attemptFixture();
       const decide = {

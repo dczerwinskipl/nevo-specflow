@@ -2,7 +2,7 @@ import {
   FINDING_PLACE_MAX_LENGTH,
   FINDING_SEVERITIES,
   FINDING_TEXT_MAX_LENGTH,
-  FINDINGS_PER_FINISH_MAX,
+  FINDINGS_PER_FINISH_MAX_BYTES,
   FindingEntriesSchema,
   FindingEntrySchema,
   type FindingEntry,
@@ -115,10 +115,6 @@ function assertFindingsShape(findings: unknown): void {
     invalidInput('The findings must be a list of entries.');
   }
 
-  if (findings.length > FINDINGS_PER_FINISH_MAX) {
-    invalidInput(`A finish carries at most ${String(FINDINGS_PER_FINISH_MAX)} findings.`);
-  }
-
   for (const [index, entry] of (findings as readonly unknown[]).entries()) {
     const position = `Finding entry ${String(index + 1)}`;
     if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) {
@@ -147,6 +143,15 @@ function assertFindingsShape(findings: unknown): void {
         Value.Check(FINDING_FIELDS.id, id) && id !== undefined ? ` (${String(id)})` : '';
       invalidInput(`${position}${named} is not valid: ${problems.join('; ')}.`);
     }
+  }
+
+  // Measured once every entry is a flat record of texts: a list from a YAML file may hold anything.
+  const bytes = Buffer.byteLength(JSON.stringify(findings), 'utf8');
+  if (bytes > FINDINGS_PER_FINISH_MAX_BYTES) {
+    const kib = (size: number) => `${String(Math.ceil(size / 1024))} KiB`;
+    invalidInput(
+      `The findings of this finish take ${kib(bytes)}; one finish carries at most ${kib(FINDINGS_PER_FINISH_MAX_BYTES)}. Shorten their texts and keep every entry: one sentence is enough for a finding you settle, and long material belongs in a document the text names.`,
+    );
   }
 }
 

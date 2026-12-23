@@ -12,7 +12,6 @@ import {
   FINDING_TEXT_MAX_LENGTH,
   FindingIdSchema,
   FindingSeveritySchema,
-  FINDINGS_PER_FINISH_MAX,
 } from '@nevo/specflow-contracts/documents';
 
 import { sha256Hex } from '../../hash';
@@ -181,7 +180,7 @@ const AttemptFindingsSchema = closed({
         text: text(FINDING_TEXT_MAX_LENGTH),
       }),
     ]),
-    { minItems: 1, maxItems: FINDINGS_PER_FINISH_MAX },
+    { minItems: 1 },
   ),
 });
 

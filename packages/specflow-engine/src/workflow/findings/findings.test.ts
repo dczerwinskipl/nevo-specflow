@@ -407,6 +407,42 @@ describe('the findings of a run', () => {
     ).rejects.toMatchObject({ message: expect.stringContaining('verified already') as unknown });
   });
 
+  it('can all be settled in one passing finish, however many there are', async () => {
+    const dependencies = await filesystemDependencies();
+    await specificationWithTasks(dependencies);
+    await implement(dependencies);
+    await review(
+      dependencies,
+      'fail',
+      Array.from({ length: 300 }, () => A),
+    );
+    await implement(dependencies);
+    await review(
+      dependencies,
+      'pass',
+      Array.from({ length: 300 }, (_, index) => ({ id: `F${String(index + 1)}`, verified: 'Ok.' })),
+    );
+
+    const { findings } = await listFindings(dependencies, API);
+    expect(findings).toHaveLength(300);
+    expect(new Set(findings.map(({ state }) => state))).toEqual(new Set(['verified']));
+  });
+
+  it('are bounded by their total size, and the refusal says what to shorten', async () => {
+    const dependencies = await reviewed();
+    const entry = { ...A, text: 'x'.repeat(4000) };
+    const refused = implement(
+      dependencies,
+      Array.from({ length: 200 }, () => entry),
+    );
+    await expect(refused).rejects.toMatchObject({
+      code: 'WORKFLOW_INPUT_INVALID',
+      message: expect.stringMatching(
+        /take 79\d KiB; one finish carries at most 512 KiB\. Shorten their texts and keep every entry/u,
+      ) as unknown,
+    });
+  });
+
   it('are unchanged by an attempt that ends without a result', async () => {
     const dependencies = await reviewed();
     await started(dependencies, claude);

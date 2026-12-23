@@ -25004,8 +25004,7 @@
                     }
                   ]
                 },
-                "minItems": 1,
-                "maxItems": 100
+                "minItems": 1
               }
             },
             "additionalProperties": false
@@ -95268,7 +95267,7 @@
         "tags": [
           "Workflow"
         ],
-        "description": "Finish an active owner workflow attempt, naming step and attempt so stale clients cannot complete a newer run. Requires spec.manage. A step that produces Tasks accepts the complete owned draft set; omitted owned drafts are cancelled, unrelated drafts untouched. Specification taskDecisions apply before terminal completion; Task finishes reject them. Replaying the same successful finish returns the recorded result with replayed:true; post-actions report separately and do not undo the workflow result. findings raises findings and changes existing ones, recorded with the result; a result that passes the judged work is refused WORKFLOW_FINDINGS_OPEN while a blocking finding of the step stays open. Gate, open-Task or attempt mismatch refusals are typed. Body limit 64 KiB.",
+        "description": "Finish an active owner workflow attempt, naming step and attempt so stale clients cannot complete a newer run. Requires spec.manage. A step that produces Tasks accepts the complete owned draft set; omitted owned drafts are cancelled, unrelated drafts untouched. Specification taskDecisions apply before terminal completion; Task finishes reject them. Replaying the same successful finish returns the recorded result with replayed:true; post-actions report separately and do not undo the workflow result. findings raises findings and changes existing ones, recorded with the result; a result that passes the judged work is refused WORKFLOW_FINDINGS_OPEN while a blocking finding of the step stays open. Gate, open-Task or attempt mismatch refusals are typed. Findings are bounded by their total size (512 KiB of JSON), not by their number. Body limit 1 MiB.",
         "requestBody": {
           "required": true,
           "content": {
@@ -95374,8 +95373,7 @@
                       },
                       "additionalProperties": false
                     },
-                    "maxItems": 100,
-                    "description": "Findings of this finish: a new one (place, severity, text), or the id of an existing one with exactly one change and its reason."
+                    "description": "Findings of this finish: a new one (place, severity, text), or the id of an existing one with exactly one change and its reason. Any number of entries, 512 KiB of JSON together."
                   },
                   "tasks": {
                     "type": "array",
@@ -108608,7 +108606,7 @@
         "tags": [
           "Workflow"
         ],
-        "description": "Finish an active owner workflow attempt, naming step and attempt so stale clients cannot complete a newer run. Requires spec.manage. A step that produces Tasks accepts the complete owned draft set; omitted owned drafts are cancelled, unrelated drafts untouched. Specification taskDecisions apply before terminal completion; Task finishes reject them. Replaying the same successful finish returns the recorded result with replayed:true; post-actions report separately and do not undo the workflow result. findings raises findings and changes existing ones, recorded with the result; a result that passes the judged work is refused WORKFLOW_FINDINGS_OPEN while a blocking finding of the step stays open. Gate, open-Task or attempt mismatch refusals are typed. Body limit 64 KiB.",
+        "description": "Finish an active owner workflow attempt, naming step and attempt so stale clients cannot complete a newer run. Requires spec.manage. A step that produces Tasks accepts the complete owned draft set; omitted owned drafts are cancelled, unrelated drafts untouched. Specification taskDecisions apply before terminal completion; Task finishes reject them. Replaying the same successful finish returns the recorded result with replayed:true; post-actions report separately and do not undo the workflow result. findings raises findings and changes existing ones, recorded with the result; a result that passes the judged work is refused WORKFLOW_FINDINGS_OPEN while a blocking finding of the step stays open. Gate, open-Task or attempt mismatch refusals are typed. Findings are bounded by their total size (512 KiB of JSON), not by their number. Body limit 1 MiB.",
         "requestBody": {
           "required": true,
           "content": {
@@ -108714,8 +108712,7 @@
                       },
                       "additionalProperties": false
                     },
-                    "maxItems": 100,
-                    "description": "Findings of this finish: a new one (place, severity, text), or the id of an existing one with exactly one change and its reason."
+                    "description": "Findings of this finish: a new one (place, severity, text), or the id of an existing one with exactly one change and its reason. Any number of entries, 512 KiB of JSON together."
                   },
                   "tasks": {
                     "type": "array",

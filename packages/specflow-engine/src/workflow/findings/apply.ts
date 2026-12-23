@@ -2,7 +2,6 @@ import {
   FINDING_CHANGES,
   FINDING_PLACE_MAX_LENGTH,
   FINDING_TEXT_MAX_LENGTH,
-  FINDINGS_PER_FINISH_MAX,
   type FindingChangeKind,
   type FindingEntry,
 } from '@nevo/specflow-contracts/documents';
@@ -13,7 +12,7 @@ import { WorkflowError } from '../errors';
 import type { FindingDecision } from '../state/finding-decision';
 import type { WorkflowRun } from '../state/model';
 import { foldFindings, nextFindingNumber, openFindings, type Finding } from './fold';
-import type { AttemptFindings, FindingChange } from './model';
+import type { AttemptFindings, FindingChange, UnrecordedFinding } from './model';
 
 /** The attempt that finishes, and the findings the run has before it. */
 export interface FindingFinish {
@@ -68,6 +67,17 @@ export function proposedFindingChanges(
   });
 }
 
+/** The entries of a finish that was refused (validated when it was proposed), without ids for new ones. */
+export function unrecordedFindings(entries: readonly FindingEntry[]): UnrecordedFinding[] {
+  return entries.map((entry, index): UnrecordedFinding => {
+    const named = entryName(entry, index);
+
+    return entry.id === undefined
+      ? newFinding(entry, named)
+      : { id: entry.id, ...changeOf(entry, named) };
+  });
+}
+
 const entryName = (entry: FindingEntry, index: number): string =>
   `Finding entry ${String(index + 1)}${entry.id !== undefined ? ` (${entry.id})` : ''}`;
 
@@ -80,10 +90,6 @@ function compileEntries(
   findings: readonly Finding[],
 ): readonly FindingChange[] {
   const entries = finish.entries ?? [];
-  if (entries.length > FINDINGS_PER_FINISH_MAX) {
-    invalid(`A finish carries at most ${String(FINDINGS_PER_FINISH_MAX)} findings.`);
-  }
-
   const known = new Map(findings.map((finding) => [finding.id, finding]));
   const seen = new Set<string>();
   let next = nextFindingNumber(finish.run, finish.decisions);

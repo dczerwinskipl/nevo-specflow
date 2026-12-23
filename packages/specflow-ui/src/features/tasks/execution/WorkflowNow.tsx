@@ -518,7 +518,9 @@ export function WorkflowNow({
           target={executionTarget}
           hasAgentOption={next !== undefined && offersAgent(next.agent)}
           size="md"
-          primaryVariant={heldBy !== undefined || stale ? 'secondary' : 'primary'}
+          primaryVariant={
+            heldBy !== undefined || stale || executionTarget.commitWait ? 'secondary' : 'primary'
+          }
           primaryDescribedBy={heldBy !== undefined ? AGENT_HELD_ID : undefined}
           agentDisabled={busy || heldBy !== undefined}
           manualDisabled={busy}

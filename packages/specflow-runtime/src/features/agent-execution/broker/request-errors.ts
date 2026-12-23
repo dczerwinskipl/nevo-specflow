@@ -5,11 +5,23 @@ import { Value } from 'typebox/value';
 /** Most problems one refusal names, and the longest name or value of the request it repeats. */
 const PROBLEMS_MAX = 5;
 const NAME_MAX = 80;
+/** The longest path of a field a refusal repeats. */
+const PATH_MAX = 200;
 
 type SchemaNode = Readonly<Record<string, unknown>>;
 
-const bounded = (text: string): string =>
-  text.length > NAME_MAX ? `${text.slice(0, NAME_MAX)}…` : text;
+/** Characters that would change how a text reads: the quote around it, controls, invisible formatting. */
+const UNPRINTABLE = /["\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}]/gu;
+
+/**
+ * Text that comes from the request, as a message may repeat it: bounded, with every unprintable
+ * character written as its code. All else in a message comes from the protocol's schema.
+ */
+export function fromRequest(text: string, max = NAME_MAX): string {
+  const cut = text.length > max ? `${text.slice(0, max)}…` : text;
+
+  return cut.replace(UNPRINTABLE, (character) => `\\u{${character.codePointAt(0)!.toString(16)}}`);
+}
 
 /** The part of `schema` a validation error's `schemaPath` (`#/properties/...`) points at. */
 function nodeAt(schema: TSchema, schemaPath: string): SchemaNode | undefined {
@@ -138,14 +150,16 @@ function missing(field: string, node: SchemaNode | undefined): string {
 /**
  * What is wrong with `value` against `schema`, each problem once with the path of the field (`/` is
  * the value itself), what is expected there, and for a fixed set of values or fields the allowed
- * ones; inside a union, against the member the value names ({@link narrowed}). Values of the request are never repeated, only the names of its unknown fields.
+ * ones; inside a union, against the member the value names ({@link narrowed}). Values of the request are
+ * never repeated, only the names of its fields ({@link fromRequest}).
  */
 export function schemaProblems(declared: TSchema, value: unknown): string[] {
   const schema = narrowed(declared, value) as TSchema;
   const allowed = new Map<string, string[]>();
   const problems = new Map<string, string>();
   for (const error of Value.Errors(schema, value)) {
-    const path = error.instancePath || '/';
+    // A path may hold keys of the request: the fields of a value the schema leaves open.
+    const path = fromRequest(error.instancePath || '/', PATH_MAX);
     switch (error.keyword) {
       case 'const':
         allowed.set(path, [
@@ -157,10 +171,12 @@ export function schemaProblems(declared: TSchema, value: unknown): string[] {
         const known = Object.keys(
           (nodeAt(schema, error.schemaPath)?.properties as SchemaNode | undefined) ?? {},
         ).filter((field) => path !== '/' || field !== 'name');
-        const unknown = error.params.additionalProperties.map((field) => `"${bounded(field)}"`);
+        const unknown = error.params.additionalProperties
+          .slice(0, PROBLEMS_MAX)
+          .map((field) => `"${fromRequest(field)}"`);
         problems.set(
           `${path} additional`,
-          `${path}: unknown field ${unknown.slice(0, PROBLEMS_MAX).join(', ')}; allowed: ${known.join(', ')}`,
+          `${path}: unknown field ${unknown.join(', ')}; allowed: ${known.join(', ')}`,
         );
         break;
       }
@@ -174,6 +190,9 @@ export function schemaProblems(declared: TSchema, value: unknown): string[] {
           `${path} required`,
           `${path}: missing ${error.params.requiredProperties.map((field) => missing(field, nodeAt(schema, error.schemaPath))).join(', ')}`,
         );
+        break;
+      case 'propertyNames':
+        problems.set(`${path} propertyNames`, `${path}: a field name is not allowed`);
         break;
       default:
         problems.set(`${path} ${error.keyword}`, `${path}: ${error.message}`);
@@ -205,8 +224,10 @@ export function invalidRequestMessage(prefix: string, problems: readonly string[
 export function invalidOperationMessage(operation: { readonly name: string }): string {
   const schema = operationSchema(operation.name);
 
-  return invalidRequestMessage(
-    `The ${bounded(operation.name)} request is not valid`,
-    schema ? schemaProblems(schema, operation) : ['the operation is not known'],
-  );
+  return schema
+    ? invalidRequestMessage(
+        `The ${operation.name} request is not valid`,
+        schemaProblems(schema, operation),
+      )
+    : `The operation "${fromRequest(operation.name)}" is not known.`;
 }

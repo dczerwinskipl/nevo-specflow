@@ -35,7 +35,12 @@ import type {
 } from '../capability/registry';
 import { brokerOperationId } from './operation-id';
 import type { BrokerPrevious } from './previous';
-import { invalidOperationMessage, invalidRequestMessage, schemaProblems } from './request-errors';
+import {
+  fromRequest,
+  invalidOperationMessage,
+  invalidRequestMessage,
+  schemaProblems,
+} from './request-errors';
 
 /** What a recorded finish proposal answers the agent (`workflow.finish` in the broker results). */
 export type AgentFinishProposalResult = Extract<
@@ -602,12 +607,14 @@ export function createBrokerDispatcher(options: {
     // A write the protocol or the scope does not know is the scope's refusal, never a fallback.
     const name = parsed.operation.name;
     if (name !== 'scope.describe' && !scope.operations.some((op) => op === name)) {
-      const decision = admitAgentOperation(scope, { operation: name, specId: scope.specId });
+      // Any text may stand in a name the protocol does not know.
+      const operation = fromRequest(name);
+      const decision = admitAgentOperation(scope, { operation, specId: scope.specId });
 
       return refusal(
         'AGENT_SCOPE_REFUSED',
         decision.admitted ? 'The operation is not in scope.' : decision.message,
-        { reason: 'operation-not-in-scope', operation: name },
+        { reason: 'operation-not-in-scope', operation },
       );
     }
 

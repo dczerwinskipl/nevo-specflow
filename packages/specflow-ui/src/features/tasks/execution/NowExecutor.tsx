@@ -19,6 +19,7 @@ import { RowCommands, TaskWorkRow, type RowCommand } from './now/TaskWorkRow';
 export function NowExecutor({
   agent,
   state,
+  title,
   at,
   sessionId,
   sessionGone = false,
@@ -34,6 +35,8 @@ export function NowExecutor({
   readonly agent: AgentNameSource & { readonly provider: string };
   /** The attempt's state, as the Specification's `activeWorks` names it. */
   readonly state: ActiveWorkState;
+  /** The row's title when the state's own would not be true (a result that cannot be confirmed). */
+  readonly title?: string | undefined;
   /** When that state began (its time: how long it runs, or when it asked, finished, stopped). */
   readonly at: string;
   /** The agent's Session; without one there is no Session command. */
@@ -111,6 +114,7 @@ export function NowExecutor({
           step: { id: '', title: '' },
           taskTitle: subject ?? '',
         }}
+        ownTitle={title}
         detail={
           detail && gone ? (
             <>

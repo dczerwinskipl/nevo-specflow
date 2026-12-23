@@ -45,6 +45,11 @@ export interface ExecutionTargetSummary {
   readonly unavailableAgent?: UnavailableAgent | undefined;
   /** Optional explicit reason when agent is held (e.g. by another task's pending outcome). */
   readonly fallbackDetail?: string | undefined;
+  /**
+   * The step waits for the commit of an agent's finished work, whatever its own agent could do:
+   * failed, or still running; `step` when that commit is what waits (not a stash or a discard).
+   */
+  readonly commitWait?: { readonly failed: boolean; readonly step?: string };
   /** Step title from the workflow projection for formatting fallback details. */
   readonly stepTitle?: string | undefined;
   /** The resolved session selection when mode === 'agent' and sessionOptions are present. */
@@ -97,8 +102,25 @@ export function resolveExecutionTarget(
     checkoutHold?.kind !== 'agent-outcome-unknown' &&
     startAction?.unavailable === undefined;
 
+  const wait = startAction?.unavailable;
+  const { attemptCommit } = projection;
+  const commitStep =
+    attemptCommit?.action === 'work-set-aside' || attemptCommit?.action === 'work-discard'
+      ? undefined
+      : attemptCommit?.stepTitle;
+  const commitWait =
+    wait && wait.reason !== 'held-suspension'
+      ? {
+          commitWait: {
+            failed: wait.reason === 'attempt-commit-failed',
+            ...(commitStep ? { step: commitStep } : {}),
+          },
+        }
+      : {};
+
   if (!offers) {
     return {
+      ...commitWait,
       primary: 'execute-manually',
       mode: 'manual',
       canExecutePrimary: manualAvailable,
@@ -176,6 +198,7 @@ export function resolveExecutionTarget(
   );
 
   return {
+    ...commitWait,
     primary,
     mode,
     canExecutePrimary,

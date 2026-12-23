@@ -462,6 +462,7 @@ function useAgentAttemptNowParts({
               ...(attempt.actor.class === 'agent' ? agentOfActor(attempt.actor, titles) : {}),
             }}
             state="awaiting-confirmation"
+            title={confirmation.status}
             at={attempt.endedAt ?? attempt.startedAt}
             sessionId={sessionId}
             // Confirm and Reject lead; the Session is the row's `⋯`.

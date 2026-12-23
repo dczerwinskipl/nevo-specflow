@@ -337,36 +337,87 @@ function Failed({
     );
   }
 
+  // What failed, Git's cause and the way on; the files, the branch and the code behind their count.
+  const [cause = '', ...rest] = (commit.gitMessage ?? '').split('\n');
+
   return (
     <div className="grid gap-2" data-now-attempt-commit="failed">
-      <InlineNote tone="attention" role="alert">
-        <Trans
-          i18nKey="workflowExecution.attemptCommit.failed"
-          values={{ step: commit.stepTitle, reason, code: commit.code }}
-          components={{ strong: STRONG, code: CODE }}
-        />{' '}
-        <Trans
-          i18nKey={
-            commit.branch
-              ? 'workflowExecution.attemptCommit.staysOn'
-              : 'workflowExecution.attemptCommit.stays'
-          }
-          count={count}
-          values={{ branch: commit.branch }}
-          components={{ code: CODE }}
-        />{' '}
-        {commit.waits === 'confirm'
-          ? t('workflowExecution.attemptCommit.blocksConfirm')
-          : commit.waits === 'workflow'
-            ? t('workflowExecution.attemptCommit.blocksWorkflowFailed')
-            : commit.nextTitle
-              ? t('workflowExecution.attemptCommit.blocksNext', { next: commit.nextTitle })
-              : t('workflowExecution.attemptCommit.blocksAgent')}
-        {paths}
-        <div className="mt-2">
-          <RetryButton retrying={retrying} onRetry={onRetry} secure={commit.secure} />
+      <div className="grid gap-1" role="alert">
+        <InlineNote tone="attention">
+          <span className="grid gap-1">
+            <span>
+              <Trans
+                i18nKey="workflowExecution.attemptCommit.failed"
+                values={{ step: commit.stepTitle }}
+                components={{ strong: STRONG }}
+              />
+            </span>
+            <span>
+              {cause ? (
+                <Trans
+                  i18nKey="workflowExecution.attemptCommit.causeGit"
+                  values={{ message: cause.replace(/^(?:error|fatal): /u, '') }}
+                  components={{ code: <span className={MONO} /> }}
+                />
+              ) : (
+                t('workflowExecution.attemptCommit.cause', { reason })
+              )}
+            </span>
+            <span>
+              {commit.waits === 'confirm'
+                ? t('workflowExecution.attemptCommit.blocksConfirm')
+                : commit.waits === 'workflow'
+                  ? t('workflowExecution.attemptCommit.blocksWorkflowFailed')
+                  : commit.nextTitle
+                    ? t('workflowExecution.attemptCommit.blocksNext', { next: commit.nextTitle })
+                    : t('workflowExecution.attemptCommit.blocksAgent')}
+            </span>
+          </span>
+        </InlineNote>
+        <div className="grid gap-2 pl-6 text-body-sm text-content-secondary">
+          <Collapsible density="inline">
+            <Collapsible.Trigger>
+              {count > 0
+                ? t('workflowExecution.attemptCommit.filesWait', { count })
+                : t('workflowExecution.attemptCommit.details')}
+            </Collapsible.Trigger>
+            <Collapsible.Content>
+              <div className="grid gap-1">
+                {count > 0 ? (
+                  <p>
+                    <Trans
+                      i18nKey={
+                        commit.branch
+                          ? 'workflowExecution.attemptCommit.staysOn'
+                          : 'workflowExecution.attemptCommit.stays'
+                      }
+                      count={count}
+                      values={{ branch: commit.branch }}
+                      components={{ code: CODE }}
+                    />
+                  </p>
+                ) : null}
+                <p>
+                  <Trans
+                    i18nKey="workflowExecution.attemptCommit.code"
+                    values={{ code: commit.code }}
+                    components={{ code: CODE }}
+                  />
+                </p>
+                {rest.map((line) => (
+                  <p key={line} className={MONO}>
+                    {line}
+                  </p>
+                ))}
+                {count > 0 ? paths : null}
+              </div>
+            </Collapsible.Content>
+          </Collapsible>
+          <div>
+            <RetryButton retrying={retrying} onRetry={onRetry} secure={commit.secure} />
+          </div>
         </div>
-      </InlineNote>
+      </div>
       {error ? <WorkflowRefusalAlert error={error} /> : null}
     </div>
   );

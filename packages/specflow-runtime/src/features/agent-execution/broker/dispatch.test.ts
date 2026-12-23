@@ -1,3 +1,4 @@
+import { Type } from 'typebox';
 import { describe, expect, it, vi } from 'vitest';
 
 import { TASK_CONTEXT_KINDS } from '@nevo/specflow-contracts/documents';
@@ -6,6 +7,7 @@ import { DocumentError, deriveAgentScope, type OwnedExecution } from '@nevo/spec
 import { createCapabilityRegistry, type CapabilityBinding } from '../capability/registry';
 import { createBrokerDispatcher, type BrokerDocuments, type BrokerWorkflow } from './dispatch';
 import { brokerOperationId } from './operation-id';
+import { schemaProblems } from './request-errors';
 
 const commit = { state: 'not-applicable' } as const;
 
@@ -781,6 +783,39 @@ describe('agent broker dispatch', () => {
       expect(message).toMatch(/; and \d+ more\.$/u);
       expect(message.length).toBeLessThan(1_000);
       expect(message).not.toContain(long);
+    });
+
+    it('escapes and bounds every part of a refusal that comes from the request', async () => {
+      const f = attemptFixture();
+      const hidden = 'a\u001b[31m\n\u202e"b';
+      const messageOf = async (operation: object) => {
+        const response = await f.dispatcher.handle(f.request(operation));
+
+        return response.ok ? '' : response.error.message;
+      };
+
+      const unknownName = await messageOf({ name: hidden });
+      expect(unknownName).toContain('may not run a\\u{1b}[31m\\u{a}\\u{202e}\\u{22}b;');
+      const unknownField = await messageOf({
+        name: 'workflow.finish',
+        specId: 'S1',
+        step: 'breakdown',
+        stepAttempt: 2,
+        [hidden]: 1,
+      });
+      expect(unknownField).toContain('unknown field "a\\u{1b}[31m\\u{a}\\u{202e}\\u{22}b"');
+      for (const message of [unknownName, unknownField]) {
+        expect(message).not.toMatch(/[\p{Cc}\p{Cf}]/u);
+        expect(message.length).toBeLessThan(1_000);
+      }
+    });
+
+    it('escapes and bounds the path of a problem', () => {
+      const open = Type.Record(Type.String(), Type.Number());
+      const [problem = ''] = schemaProblems(open, { [`\u202e${'x'.repeat(5_000)}`]: 'no' });
+
+      expect(problem).toMatch(/^\/\\u\{202e\}x+…: must be number$/u);
+      expect(problem.length).toBeLessThan(300);
     });
 
     it('refuses notes.decide: only the owner decides, never through the broker (#328 S2)', async () => {

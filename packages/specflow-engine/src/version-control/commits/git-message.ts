@@ -2,6 +2,8 @@
 export const GIT_MESSAGE_MAX = 500;
 const LINES_MAX = 3;
 const PATH_MAX = 120;
+/** Git's own lock file: a fixed name, so it may be shown although no commit names it. */
+const INDEX_LOCK = '.git/index.lock';
 
 /** Stands for a message of Git no known form covers. */
 export const GIT_MESSAGE_HIDDEN =
@@ -42,7 +44,7 @@ const because = (reason: string | undefined): string => (reason !== undefined ? 
 
 /**
  * What may be repeated of Git's messages about a commit: each form is a whole line, and only a path
- * (cleaned), a filter's name and an operating system reason of it are kept. The first that matches
+ * the commit names and an operating system reason of it are kept. The first that matches
  * holds; the forms that name a program come before the ones that end with a reason.
  */
 const FORMS: readonly Form[] = [
@@ -59,8 +61,8 @@ const FORMS: readonly Form[] = [
   ],
   [form(`unable to index file '(.*)'`), (path, [file]) => `unable to index file ${path(file!)}`],
   [
-    form(`(.*): (clean|smudge) filter '([\\w.-]{1,40})' failed`),
-    (path, [file, kind, name]) => `${path(file!)}: ${kind!} filter '${name!}' failed`,
+    form(`(.*): (clean|smudge) filter '.*' failed`),
+    (path, [file, kind]) => `${path(file!)}: ${kind!} filter failed`,
   ],
   [
     form(`[Uu]nable to create '(.*)'(?:: ${REASON}\\.?)?`),
@@ -108,9 +110,11 @@ function escaped(text: string): string {
 
 /**
  * A path of a message as it may be shown: quoted, relative to the checkout `root`, its end when it is
- * long. A path outside the checkout, or one that reads as an address or an identity, is not shown.
+ * long. Only one of `paths`, the files the command was given, is shown: any other text in its place
+ * may be anything.
  */
-function shownPath(root: string): PathOf {
+function shownPath(root: string, paths: readonly string[]): PathOf {
+  const given = new Set([...paths, INDEX_LOCK]);
   const folder = root.replace(/[\\/]+$/u, '');
   const checkout = new RegExp(
     `^${folder.split(/[\\/]/u).map(escaped).join('[\\\\/]+')}[\\\\/]+`,
@@ -118,8 +122,8 @@ function shownPath(root: string): PathOf {
   );
 
   return (path) => {
-    const inside = folder === '' ? path : path.replace(checkout, '');
-    if (/^[~\\/]|[:\p{Cc}]|[^\\/]@|(?:^|[\\/])\.\.(?:[\\/]|$)/u.test(inside)) {
+    const inside = (folder === '' ? path : path.replace(checkout, '')).replaceAll('\\', '/');
+    if (!given.has(inside)) {
       return '(a path not shown)';
     }
 
@@ -131,11 +135,16 @@ function shownPath(root: string): PathOf {
  * What Git itself said about a failed command, safe to show and to record: the `fatal:` and `error:`
  * lines of a known form ({@link FORMS}), at most three, and at most {@link GIT_MESSAGE_MAX}
  * characters. Git prints configured commands with their arguments, remotes, identities and paths, so
- * a line of any other form is never repeated: {@link GIT_MESSAGE_HIDDEN} when no line is known.
+ * a line of any other form is never repeated: {@link GIT_MESSAGE_HIDDEN} when no line is known. In a
+ * known form only fixed words and the `paths` the command was given (relative to `root`) are kept.
  * `undefined` when Git printed no such line.
  */
-export function gitMessageOf(stderr: string, root: string): string | undefined {
-  const path = shownPath(root);
+export function gitMessageOf(
+  stderr: string,
+  root: string,
+  paths: readonly string[],
+): string | undefined {
+  const path = shownPath(root, paths);
   const lines = stderr
     .slice(0, 64 * 1024)
     .split(/\r?\n/u)

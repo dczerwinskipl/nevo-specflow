@@ -288,10 +288,11 @@ opened by the header's history toggle.
 - **Undecided Tasks.** A result that leads to a step that only waits for Tasks is unavailable while a
   Task is a draft or escalated (`tasks-undecided`). The dialog and the Now block name those Tasks and
   say to approve, resume or cancel each one, or, for drafts of this step, to untick them. A waiting
-  agent result that leads there says the same above Confirm, which is disabled; Reject stays
-  available. Confirm is disabled in the same way when a Task changed so that the result's decision
-  about it no longer applies; the text names each such Task and what it is now,
-  and what Confirm would apply is not shown, because only Reject is left.
+  agent result that leads there says the same above Confirm, which is disabled, and its row reads
+  "Waiting for task decisions"; Reject stays available. When a Task changed so that the result's
+  decision about it no longer applies, the row reads "The result must be rejected", the text names
+  each such Task and what it is now, and Reject is the main action: neither Confirm nor what it
+  would apply is shown.
 - **Return to an earlier step.** Opened from the Workflow inspector (and from a NOW attention row
   that asks for it): the projection's allowed steps and the reason, required when the return
   requires it.
@@ -1281,15 +1282,16 @@ being made; the block reads it again until it settles):
 id>` on `<branch>`: N documents and N files." Without an id (every path already equalled HEAD) it
   says "Its work is committed on `<branch>`". There is no "Show commit" action. Now moves on and the
   hand-off is the agent's (result, feedback, "<provider> · <model>").
-- **Commit failed**: the step is finished, so Now moves on. An attention note (alert) says it in
-  plain words with the code after it ("<step> is finished, but its commit failed: Git cannot do
-  this in the checkout now (`COMMIT_BLOCKED`)"; or "the branch is protected"; or "Git could not
-  complete it") and Git's own message when there is one ("Git reported “…”"), that the files stay uncommitted on `<branch>` and Close lists them until
-  committed, and, before any click, that until it is committed nothing in the specification's
-  workflow can change: Start, Finish step, Return and Run with agent wait for it (fix the cause,
-  then Retry commit). Then the attempt's files (five, then "and N more") and **Retry commit**
-  inside the note (a dedicated owner action; the same button in Close and in the history). A
-  refused retry shows its reason under the note.
+- **Commit failed**: the step is finished, so Now moves on. An attention note (alert) says what
+  failed ("Committing the work of <step> failed."), the cause on its own line (Git's own message
+  when there is one, "Git said: could not open 'src/a.ts': Filename too long"; else "the branch is
+  protected", "Git cannot do this in the checkout now" or "Git could not complete it"), and what
+  waits with the way on ("The workflow waits for this commit. Fix the cause, then Retry commit.").
+  "N files wait for the commit" opens the details: the branch, the code, the rest of Git's message
+  and the files (five, then "and N more"). **Retry commit** is inside the note (a dedicated owner
+  action; the same button in Close and in the history). A refused retry shows its reason under the
+  note. The next step's line says "Step blocked · Waits for the commit of <step>", never that its
+  agent is unavailable.
 - **Commit still being made**: an info note "The agent finished <step>. SpecFlow is committing its
   work…" with the same sentence on what waits for it; when it stays pending past a few reads it adds
   "The commit has not finished. If it does not finish by itself, Retry commit makes it now." and

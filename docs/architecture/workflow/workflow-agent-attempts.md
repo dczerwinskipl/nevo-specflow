@@ -168,7 +168,7 @@ progress), like a suspended one.
   `error:` lines of the forms SpecFlow knows (`version-control/commits/git-message.ts`), at most three
   lines and 500 characters. Git prints configured commands with their arguments, remotes, identities
   and paths, so a line of another form is not repeated: the message then says that it is not shown.
-  A path is shown only inside the checkout. The attempt
+  A path is shown only when it is one of the files of that commit; a filter's name is not shown. The attempt
   journal keeps it, and the history, the hold and the CLI show it. SpecFlow's commits run no hooks,
   so a refusal never comes from one. A common cause on Windows is `Filename too long`: shorten the
   path, or enable long paths in Git (`git config core.longpaths true`), then Retry commit. Git run in

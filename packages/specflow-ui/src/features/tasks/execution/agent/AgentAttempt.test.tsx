@@ -670,12 +670,14 @@ describe('a result that waits for the owner', () => {
 
     expect(
       screen.getByText(
-        /no longer apply: t-06 was cancelled, t-07 was put on hold again after this result/,
+        /out of date: t-06 was cancelled, t-07 was put on hold again after this result/,
       ),
     ).toBeTruthy();
-    // Confirm can never succeed here, so what it would apply is not shown.
+    // Confirm can never succeed here: neither it nor what it would apply is shown.
     expect(document.querySelector('[data-now-confirm-applies]')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Confirm' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Confirm' })).toBeNull();
+    expect(screen.getByText('The result must be rejected')).toBeTruthy();
+    expect(screen.queryByText('Ready for your confirmation')).toBeNull();
     expect(screen.getByRole('button', { name: 'Reject' }).hasAttribute('disabled')).toBe(false);
   });
 
@@ -1041,19 +1043,19 @@ describe('the commit of a finished attempt', () => {
     );
 
     const note = await screen.findByRole('alert');
-    expect(note.textContent).toContain('Implementation is finished, but its commit failed');
-    expect(note.textContent).toContain('COMMIT_BLOCKED');
-    expect(note.textContent).toContain('nothing in this specification’s workflow can change');
+    expect(note.textContent).toContain('Committing the work of Implementation failed.');
+    expect(note.textContent).toContain('The workflow waits for this commit.');
     const row = container.querySelector('[data-slot="workflow-actions"]');
     for (const button of Array.from(row?.querySelectorAll('button') ?? [])) {
       expect(button.disabled).toBe(true);
     }
 
-    expect(await within(note).findByText('src/auth/state.ts')).toBeTruthy();
     // Git's own message, never a guess about a hook (SpecFlow's commits run none).
-    expect(note.textContent).toContain(
-      'Git reported “error: open("src/a.ts"): Filename too long; fatal: updating files failed”',
-    );
+    expect(await within(note).findByText('open("src/a.ts"): Filename too long')).toBeTruthy();
+    fireEvent.click(within(note).getByRole('button', { name: /files wait for the commit/ }));
+    expect(within(note).getByText('src/auth/state.ts')).toBeTruthy();
+    expect(note.textContent).toContain('COMMIT_BLOCKED');
+    expect(note.textContent).toContain('fatal: updating files failed');
     fireEvent.click(within(note).getByRole('button', { name: 'Retry commit' }));
 
     await waitFor(() =>

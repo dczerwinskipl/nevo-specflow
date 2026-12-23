@@ -18,11 +18,13 @@ export interface ResultConfirmation {
    */
   readonly commitWaits: boolean;
   /**
-   * Why only Confirm is disabled: the result enters a wait step while Tasks are undecided, or Tasks
+   * Why Confirm alone is disabled or absent: the result enters a wait step while Tasks are undecided, or Tasks
    * changed and refuse its decisions. Reject stays; the place that offers them shows this text.
    */
   readonly confirmRefused?: string;
-  /** Confirm can never succeed for this result, so what it would apply is not shown. */
+  /** What the result waits for when that is not the owner's Confirm; the row's title. */
+  readonly status?: string;
+  /** Confirm can never succeed for this result: it is not offered, and Reject leads. */
   readonly onlyReject: boolean;
   /** A Confirm or Reject that was refused, for the place's alert (absent while Reject is open). */
   readonly failed: unknown;
@@ -93,15 +95,22 @@ export function useResultConfirmation({
     setRejecting(true);
   };
 
+  const onlyReject = refusedConfirm?.reason === 'task-decisions-conflict';
+  const status = onlyReject
+    ? t('workflowExecution.confirmation.statusReject')
+    : refusedConfirm?.reason === 'tasks-undecided'
+      ? t('workflowExecution.confirmation.statusTasks')
+      : undefined;
   const sizeProps = size ? { size } : {};
 
   return {
     result,
     commitWaits,
     ...(confirmRefused !== undefined ? { confirmRefused } : {}),
-    onlyReject: refusedConfirm?.reason === 'task-decisions-conflict',
+    ...(status !== undefined ? { status } : {}),
+    onlyReject,
     failed: rejecting ? undefined : failed,
-    ...(actions.confirm
+    ...(actions.confirm && !onlyReject
       ? {
           confirm: (
             <Button
@@ -113,7 +122,7 @@ export function useResultConfirmation({
                   confirmsDigest: position.confirmsDigest,
                 })
               }
-              {...(stale ? { variant: 'secondary' as const } : {})}
+              {...(stale || confirmRefused !== undefined ? { variant: 'secondary' as const } : {})}
               disabled={
                 commands.confirm.isPending || commitWaits || confirmRefused !== undefined || stale
               }
@@ -132,7 +141,7 @@ export function useResultConfirmation({
           reject: (
             <Button
               {...sizeProps}
-              variant="secondary"
+              variant={onlyReject && !stale ? 'primary' : 'secondary'}
               onClick={() => openReject()}
               disabled={commands.confirm.isPending || commitWaits || stale}
               {...staleReason}

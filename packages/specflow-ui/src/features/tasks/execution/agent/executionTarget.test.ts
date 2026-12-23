@@ -233,6 +233,21 @@ describe('resolveExecutionTarget & primaryExecutionLabel', () => {
     expect(target?.canExecutePrimary).toBe(true);
   });
 
+  it('says that the step waits for a failed commit, whatever its agent could do', () => {
+    const blocked = (action?: 'work-set-aside', reason = 'attempt-commit-failed') =>
+      resolveExecutionTarget({
+        ...readyProjection(agentOptions.fresh),
+        actions: { start: { unavailable: { reason } } },
+        attemptCommit: { reason, stepTitle: 'Implementation', ...(action ? { action } : {}) },
+      } as unknown as WorkflowActionProjection)?.commitWait;
+
+    expect(blocked()).toEqual({ failed: true, step: 'Implementation' });
+    // A stash that failed is not a commit: the step is blocked, without naming one.
+    expect(blocked('work-set-aside')).toEqual({ failed: true });
+    expect(blocked(undefined, 'held-suspension')).toBeUndefined();
+    expect(resolveExecutionTarget(readyProjection(agentOptions.fresh))?.commitWait).toBeUndefined();
+  });
+
   it('formats compact agent label with catalogue model display name and effort', () => {
     const label = compactAgentLabel(
       { archetype: 'implementer', provider: 'claude', model: 'claude-sonnet', effort: 'high' },

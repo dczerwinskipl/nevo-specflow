@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { GIT_MESSAGE_HIDDEN, GIT_MESSAGE_MAX, gitMessageOf } from './git-message';
+import { GIT_MESSAGE_HIDDEN, GIT_MESSAGE_MAX, gitMessageOf as messageOf } from './git-message';
 
 const ROOT = '/work/repo';
+const LONG = `${'d/'.repeat(5000)}a.ts`;
+/** The files the failed command was given. */
+const PATHS = ['src/a.ts', "src/it's.ts", 'src/a very/long name.ts', 'src/long.ts', LONG];
+
+const gitMessageOf = (stderr: string, root: string) => messageOf(stderr, root, PATHS);
 
 describe('gitMessageOf', () => {
   it("keeps Git's own lines and drops what another program printed beside them", () => {
@@ -32,13 +37,16 @@ describe('gitMessageOf', () => {
   });
 
   it.each([
-    ["fatal: Unable to create '/work/repo/.git/index.lock': File exists.", 'File exists'],
+    [
+      "fatal: Unable to create '/work/repo/.git/index.lock': File exists.",
+      ".git/index.lock': File exists",
+    ],
     ['error: unable to create temporary file: No space left on device', 'No space left on device'],
     [
       'error: insufficient permission for adding an object to repository database .git/objects',
       'insufficient permission',
     ],
-    ["fatal: src/it's.ts: clean filter 'broken' failed", "'src/it's.ts': clean filter 'broken'"],
+    ["fatal: src/it's.ts: clean filter 'broken' failed", "'src/it's.ts': clean filter failed"],
     ['fatal: LF would be replaced by CRLF in src/a.ts', "replaced by CRLF in 'src/a.ts'"],
     ["fatal: cannot lock ref 'HEAD': is at 1 but expected 2", 'cannot lock a ref'],
     ["fatal: some new form about '/home/jane/x': Permission denied", 'Permission denied'],
@@ -66,6 +74,13 @@ describe('gitMessageOf', () => {
     "error: unable to index file 'mail/jane@example.com'",
     'error: cannot write C:\\Users\\jane doe\\s3cret: No space left on device',
     'fatal: src/a.ts: s3cret',
+    // Text in the place of a path or a name, which no commit was given.
+    "error: unable to index file 's3cret-token-123'",
+    "fatal: could not open 'src/s3cret.ts' for reading: Permission denied",
+    "fatal: pathspec 's3cret' did not match any file(s) known to git",
+    "fatal: invalid path 's3cret'",
+    "fatal: src/a.ts: clean filter 's3cret-token' failed",
+    'fatal: LF would be replaced by CRLF in s3cret',
     'fatal: anything else jane --password s3cret',
   ])('repeats no command, remote, identity or outside path: %s', (line) => {
     const cleaned = gitMessageOf(line, ROOT);
@@ -82,15 +97,13 @@ describe('gitMessageOf', () => {
   });
 
   it('is bounded, and keeps the reason of a very long path', () => {
-    const long = gitMessageOf(`error: open("${'d/'.repeat(5000)}a.ts"): Filename too long`, ROOT);
+    const long = gitMessageOf(`error: open("${LONG}"): Filename too long`, ROOT);
     expect(long).toMatch(/a\.ts': Filename too long$/u);
     expect(long!.length).toBeLessThanOrEqual(GIT_MESSAGE_MAX);
 
-    const many = Array.from(
-      { length: 50 },
-      (_, index) => `error: unable to index file '${'d'.repeat(300)}${String(index)}'`,
-    ).join('\n');
-    expect(gitMessageOf(many, ROOT)!.length).toBeLessThanOrEqual(GIT_MESSAGE_MAX);
-    expect(gitMessageOf(many, ROOT)!.split('\n').length).toBeLessThanOrEqual(3);
+    const files = Array.from({ length: 50 }, (_, index) => `${'d'.repeat(300)}${String(index)}`);
+    const many = files.map((file) => `error: unable to index file '${file}'`).join('\n');
+    expect(messageOf(many, ROOT, files)!.length).toBeLessThanOrEqual(GIT_MESSAGE_MAX);
+    expect(messageOf(many, ROOT, files)!.split('\n').length).toBeLessThanOrEqual(3);
   });
 });

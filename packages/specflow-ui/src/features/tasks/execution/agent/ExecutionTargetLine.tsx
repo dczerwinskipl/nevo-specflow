@@ -36,6 +36,33 @@ export function ExecutionTargetLine({
   const workspace = useSpecificationWorkspace(specId, specificationApi).data;
   const titles = useAgentTitles(specId);
 
+  // The commit is the problem, never the agent of this step.
+  if (target.commitWait) {
+    const { failed, step } = target.commitWait;
+
+    return (
+      <span
+        className={cn('grid min-w-0 gap-0.5 text-body-sm [overflow-wrap:anywhere]', className)}
+        data-execution-target=""
+      >
+        <span
+          className={cn(
+            'inline-flex min-w-0 items-center gap-1.5',
+            failed ? 'text-status-attention' : 'text-content-muted',
+          )}
+        >
+          <Icon name="circle-alert" size="sm" aria-hidden="true" className="shrink-0" />
+          <span>{t('workflowExecution.execution.target.stepBlocked')}</span>
+        </span>
+        {step ? (
+          <Typography as="span" variant="body-sm" className="text-content-muted">
+            {t('workflowExecution.execution.target.waitsForCommit', { step })}
+          </Typography>
+        ) : null}
+      </span>
+    );
+  }
+
   if (target.mode === 'manual') {
     if (target.fallbackReason === undefined) {
       return (

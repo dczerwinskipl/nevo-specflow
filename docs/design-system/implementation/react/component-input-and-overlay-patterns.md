@@ -126,6 +126,13 @@ closed. Each switcher passes only the facts of its kind (see
 [Documentation reader](../../../product/specflow/ui/documentation-reader-navigation.md#workspace-picker-and-specification-switcher)).
 The screens differ only in what they add around the list (the switcher's search, states and footer).
 
+## Dialog bodies
+
+`DialogBody` is the only part of a Dialog that scrolls. It reaches both side edges of the panel and
+keeps the 20 px panel padding inside, like `DrawerBody`, so the scrollbar runs along the edge of the
+panel. Keep the default side padding of `DialogContent` when it holds a `DialogBody`, and do not put
+the body into a wrapper with its own side padding.
+
 ## Dialog footers
 
 `DialogContent stabilizeSize` retains the actual measured height of its first usable content.
@@ -156,6 +163,13 @@ popovers, Select content, toasts and floating windows use `material-frosted` (th
 `material-dense`, `Drawer` panels use `material-inspector`, and every modal overlay adds
 `material-scrim` to its `bg-overlay` backdrop. Do not add `bg-*` or `shadow-*` to these panels;
 the recipe owns them. The panel keeps its own border colour, so a semantic border stays visible. See [Themes, appearance and brand](../theming.md#material-recipes).
+
+## Toasts
+
+A Toast is one row: an optional `ToastIcon`, the `ToastTitle` and the `ToastClose`, centred on one
+line. A `ToastDescription` starts under the title. The viewport takes the whole width below `sm` and
+`24rem` from there. `ToastIcon` is decorative; use a `success` tone only where every message shown
+through that Toast is a success.
 
 ## Drawer sides and sheets
 

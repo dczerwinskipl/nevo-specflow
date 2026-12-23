@@ -171,6 +171,17 @@ export const TallBodyScrollsBetweenHeaderAndFooter: Story = {
     const box = dialog.getBoundingClientRect();
     assert(box.bottom <= window.innerHeight, 'The dialog should fit the viewport.');
     assert(body.scrollHeight > body.clientHeight, 'The tall body should scroll inside the dialog.');
+    const area = body.getBoundingClientRect();
+    assert(
+      area.left - box.left <= 2 && box.right - area.right <= 2,
+      'The scrollbar should run along the edge of the dialog.',
+    );
+    assert(body.scrollWidth <= body.clientWidth, 'The body should not scroll sideways.');
+    const footer = dialog.querySelector('[data-design-slot="footer"]')!.getBoundingClientRect();
+    assert(
+      Math.abs(body.firstElementChild!.getBoundingClientRect().left - footer.left) <= 1,
+      'The content should start on the same line as the footer.',
+    );
     // A quiet edge says there is more below; it goes once the end is reached.
     await until(() => body.getAttribute('data-more') === 'true');
     body.scrollTop = body.scrollHeight;

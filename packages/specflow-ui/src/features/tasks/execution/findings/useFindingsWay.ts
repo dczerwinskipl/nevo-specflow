@@ -20,7 +20,8 @@ function goToCommit(): boolean {
   const note = document.querySelector<HTMLElement>(
     '[data-now-attempt-commit="failed"], [data-now-attempt-commit="pending"]',
   );
-  const target = note?.querySelector<HTMLElement>('button:not(:disabled)') ?? note;
+  const target =
+    note?.querySelector<HTMLElement>('[data-attempt-commit-retry]:not(:disabled)') ?? note;
   if (!target) {
     return false;
   }

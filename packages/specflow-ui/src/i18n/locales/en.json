@@ -4064,9 +4064,9 @@
           "agentWaiting": "The agent working on {{step}} waits for your answer.",
           "agentStopped": "The agent stopped before it finished {{step}}. Choose how to continue.",
           "personWorking": "{{actor}} is working on {{step}} now. You do not have to do anything.",
-          "youWorking": "It is your turn: you are working on {{step}}. Fix the findings, or accept a risk or reject a finding from its menu.",
-          "youChecking": "It is your turn: you are working on {{step}}. To approve, say in Finish step what became of each blocking finding.",
-          "youCheckingNone": "It is your turn: you are working on {{step}}. No finding holds back approval.",
+          "youWorking": "Your turn in {{step}}: fix the findings or decide about them.",
+          "youChecking": "Your turn in {{step}}: check the findings, then finish the step.",
+          "youCheckingNone": "Your turn in {{step}}: finish the step. No finding holds it back.",
           "confirm": "The result of {{step}} waits for your confirmation. What it says about findings counts only after you confirm it.",
           "ready": "The next step, {{step}}, has not started. Start it to continue.",
           "blocked": "The next step cannot start yet.",
@@ -4137,9 +4137,13 @@
         "agentStopping": "The agent is being stopped. You can decide about a finding once it has stopped.",
         "otherAgent": "An agent is working in the same checkout. You can decide about a finding once it stops.",
         "unknown": "SpecFlow cannot tell whether an agent still works in this checkout. You can decide about a finding once that is checked.",
-        "ended": "The workflow has ended, so its findings do not change any more.",
         "commitPending": "The agent’s work is not committed yet. You can decide about a finding after its commit.",
-        "commitFailed": "The agent’s work is not committed: the commit failed. You can decide about a finding once it is committed."
+        "commitFailed": "The agent’s work is not committed: the commit failed. You can decide about a finding once it is committed.",
+        "stashPending": "SpecFlow is stashing the agent’s work. You can decide about a finding once it is stashed.",
+        "stashFailed": "Stashing the agent’s work failed. You can decide about a finding once it is stashed.",
+        "discardPending": "SpecFlow is discarding the agent’s work. You can decide about a finding once it is discarded.",
+        "discardFailed": "Discarding the agent’s work failed. You can decide about a finding once it is discarded.",
+        "ended": "The workflow has ended, so its findings do not change any more."
       },
       "decision": {
         "reason": "Reason",
@@ -4173,7 +4177,15 @@
         "decided_one": "{{count}} of {{total}} decided",
         "decided_few": "{{count}} of {{total}} decided",
         "decided_many": "{{count}} of {{total}} decided",
-        "decided_other": "{{count}} of {{total}} decided"
+        "decided_other": "{{count}} of {{total}} decided",
+        "changed": "This finding changed after you answered it. Choose again.",
+        "unread": {
+          "failed": "Some findings could not be read. Read them again to decide about them.",
+          "loading": "Loading the missing findings…",
+          "text": "Its text could not be read.",
+          "textLoading": "Loading its text…",
+          "blocked": "Some findings are not loaded, so this result cannot be sent yet."
+        }
       },
       "way": {
         "step": "Go to the step",
@@ -4189,8 +4201,7 @@
         "raised": "Raised in {{step}}, attempt {{attempt}}",
         "answered": "Last answer in {{step}}, attempt {{attempt}}",
         "checked": "Last checked in {{step}}, attempt {{attempt}}",
-        "closed": "Closed in {{step}}, attempt {{attempt}}",
-        "repeats": "Accept the risk or reject it from its menu, or let the work continue."
+        "closed": "Closed in {{step}}, attempt {{attempt}}"
       },
       "signal": {
         "still-open-after-fixes_one": "Still open after {{count}} reported fix",

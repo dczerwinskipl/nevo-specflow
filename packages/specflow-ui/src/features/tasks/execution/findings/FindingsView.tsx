@@ -143,15 +143,15 @@ const Rows = ({ children }: { readonly children: ReactNode }) => (
 
 /**
  * The findings of one run: whose turn it is and the way to what is expected, then the blocking ones,
- * the others, those a result waiting for confirmation raises, and the closed ones. Opened for named
- * findings (an attention item), it shows them open and focuses the one its sentence leads to.
+ * the others, those a result waiting for confirmation raises, and the closed ones. Opened from an
+ * attention item, it opens and focuses the one finding its sentence leads to.
  */
 export function FindingsView({
   subject,
   projection,
   history,
   closed,
-  named: signals = [],
+  named = [],
 }: {
   readonly subject: WorkflowSubjectRef;
   readonly projection: WorkflowActionProjection;
@@ -161,7 +161,6 @@ export function FindingsView({
   /** The findings the screen was opened for. */
   readonly named?: NamedFindings;
 }) {
-  const named = signals.flat();
   const { t } = useTranslation();
   const viewer = useViewer();
   const wayTo = useFindingsWay(subject);
@@ -178,34 +177,41 @@ export function FindingsView({
   const [touchedGroups, setTouchedGroups] = useState<
     Readonly<Partial<Record<FindingGroupKey, boolean>>>
   >({});
-  const details = useOpenDetails(named);
   const findings = projection.findings;
   const target = leadFindingOf(
-    signals,
+    named,
     findings?.open ?? [],
     closed.kind === 'ready' ? closed.findings.filter(({ state }) => state !== 'open') : [],
   );
+  // The first one found stays the lead: a later projection that closes it leads nowhere else.
+  const [lead, setLead] = useState(target);
+  if (lead === undefined && target !== undefined) {
+    setLead(target);
+  }
+
+  const details = useOpenDetails(lead);
   const focused = useRef(false);
   // The rows exist only after a render, and the Secondary focuses its title in the frame after it
-  // opened: the finding takes the focus after that, once.
+  // opened: the finding takes the focus after that, once. It scrolls only as far as it has to, so the
+  // introduction stays in view where both fit.
   useEffect(() => {
-    if (target === undefined || focused.current) {
+    if (lead === undefined || focused.current) {
       return;
     }
 
     let frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(() => {
-        const row = rootRef.current?.querySelector<HTMLElement>(`[data-finding="${target}"]`);
+        const row = rootRef.current?.querySelector<HTMLElement>(`[data-finding="${lead}"]`);
         if (row) {
           focused.current = true;
-          row.scrollIntoView({ block: 'start' });
+          row.scrollIntoView({ block: 'nearest' });
           row.focus({ preventScroll: true });
         }
       });
     });
 
     return () => cancelAnimationFrame(frame);
-  }, [target]);
+  }, [lead]);
   if (!findings) {
     return null;
   }
@@ -228,18 +234,16 @@ export function FindingsView({
   const introWay = leadTo(introWayOf(projection, turn));
   const wayOut = leadTo(wayOutOf(projection));
   const groups = findingGroupsOf(findings);
-  const isNamed = (list: readonly { readonly id: string }[]) =>
-    list.some(({ id }) => named.includes(id));
-  const openIds = new Set(findings.open.map(({ id }) => id));
+  const hasLead = (list: readonly { readonly id: string }[]) => list.some(({ id }) => id === lead);
   const openGroups = openGroupsOf([
     ...(ended
-      ? ([['open', findings.open.length, isNamed(findings.open)]] as const)
+      ? ([['open', findings.open.length, hasLead(findings.open)]] as const)
       : ([
-          ['blocking', groups.blocking.length, isNamed(groups.blocking)],
-          ['minor', groups.minor.length, isNamed(groups.minor)],
+          ['blocking', groups.blocking.length, hasLead(groups.blocking)],
+          ['minor', groups.minor.length, hasLead(groups.minor)],
         ] as const)),
     ['pending', groups.pending.length, false],
-    ['closed', groups.closed, named.some((id) => !openIds.has(id))],
+    ['closed', groups.closed, Boolean(named[0]?.length) && !hasLead(findings.open)],
   ]);
   const groupProps = (group: FindingGroupKey) => {
     const expanded = touchedGroups[group] ?? openGroups.has(group);
@@ -283,7 +287,6 @@ export function FindingsView({
             stepTitle={stepTitleIn(history, finding.step)}
             state={standing(false)}
             details={standing(true)}
-            advice={holdReason ?? t('workflowExecution.findings.details.repeats')}
             mentions={mentionsOf(finding)}
             // An ended run changes no more: the introduction says so, no row offers anything.
             menu={

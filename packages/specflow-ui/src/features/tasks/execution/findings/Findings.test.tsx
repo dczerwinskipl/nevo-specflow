@@ -29,6 +29,7 @@ import {
   raisedPending,
   repeatingSignals,
   reviewWithFindings,
+  reviewWithoutF5,
   runFindings,
   suspensionChanges,
   unanswered,
@@ -146,7 +147,7 @@ describe('the Review findings screen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Non-blocking' }));
     expect(screen.getByText('Waiting for an answer')).toBeTruthy();
     expect(document.querySelector('[data-findings-intro]')!.textContent).toContain(
-      'It is your turn: you are working on Review.',
+      'Your turn in Review: check the findings, then finish the step.',
     );
   });
 
@@ -192,6 +193,8 @@ describe('the Review findings screen', () => {
     ['an unknown agent', elsewhereHolds.unknownAgent, /cannot tell whether an agent/],
     ['a commit that waits', elsewhereHolds.commitPending, /not committed yet/],
     ['a failed commit', elsewhereHolds.commitFailed, /the commit failed/],
+    ['a failed stash', elsewhereHolds.stashFailed, /^Stashing the agent’s work failed\./],
+    ['a discard that waits', elsewhereHolds.discardPending, /^SpecFlow is discarding/],
   ])('gives the reason of the menu in the introduction: %s', async (_name, held, reason) => {
     show('screen', { ...reviewWithFindings(), ...held });
 
@@ -360,7 +363,7 @@ describe('the details of a finding', () => {
     expect(within(row).getByText(/· src\/session\/refresh\.ts:48$/).className).toBe('sr-only');
 
     fireEvent.click(button);
-    expect(seen()).toContain(' · src/session/refresh.ts:48');
+    expect(seen()).toContain('src/session/refresh.ts:48');
   });
 
   it('opens and hides them in place: the whole text, the last word and the attempts', async () => {
@@ -407,21 +410,21 @@ describe('opened from attention', () => {
     expect(screen.queryByRole('button', { name: 'Details of F10' })).toBeNull();
   });
 
-  it('with several: every named one is open in its group with its own reason', async () => {
+  it('with several: only the one its sentence names is open, each still says its own reason', async () => {
     const minor = { ...repeatingSignals[0]!, findings: ['F11'] };
     show(<Screen named={[['F9'], ['F6', 'F8'], ['F11']]} />, many([...repeatingSignals, minor]));
 
     // The sentence tells the first signal, F9, although F6 is earlier on the screen.
     await waitFor(() => expect(document.activeElement?.getAttribute('data-finding')).toBe('F9'));
-    for (const id of ['F6', 'F8', 'F9', 'F11']) {
-      expect(isOpen(id)).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: /^Hide details of/ })).toHaveLength(1);
+    // F11 is not blocking: its group stays closed.
+    expect(screen.queryByRole('button', { name: /etails of F11$/ })).toBeNull();
+    const place = 'src/session/cookie.ts got blocking findings in 2 rounds';
+    for (const id of ['F6', 'F8']) {
+      const row = screen.getByRole('button', { name: `Details of ${id}` }).closest('li')!;
+      expect(row.textContent).toContain(place);
     }
 
-    // F11 is not blocking: its group is open too.
-    expect(isOpen('F11')!.closest('section')!.getAttribute('data-findings')).toBe('minor');
-    const place = 'src/session/cookie.ts got blocking findings in 2 rounds';
-    expect(isOpen('F6')!.closest('li')!.textContent).toContain(place);
-    expect(isOpen('F8')!.closest('li')!.textContent).toContain(place);
     expect(isOpen('F9')!.closest('li')!.textContent).toContain('Still open after 3 reported fixes');
   });
 
@@ -429,8 +432,9 @@ describe('opened from attention', () => {
     show(<Screen named={[['F1', 'F5']]} />, reviewWithFindings());
 
     await waitFor(() => expect(document.activeElement?.getAttribute('data-finding')).toBe('F5'));
-    expect(await screen.findByRole('button', { name: 'Hide details of F1' })).toBeTruthy();
-    expect(document.activeElement?.getAttribute('data-finding')).toBe('F5');
+    expect(isOpen('F5')).toBeTruthy();
+    // The closed one's group is not opened for it.
+    expect(screen.queryByRole('button', { name: /etails of F1$/ })).toBeNull();
   });
 
   it('leads to a closed one once the closed ones are read', async () => {
@@ -447,9 +451,10 @@ describe('opened from attention', () => {
 
     await waitFor(() => expect(document.activeElement?.getAttribute('data-finding')).toBe('F1'));
     expect(document.activeElement!.textContent).toContain('a.ts got blocking findings in 3 rounds');
+    expect(isOpen('F1')).toBeTruthy();
   });
 
-  it('says in the introduction and at the finding that it repeats and when the owner can decide', async () => {
+  it('says when the owner can decide once, in the introduction, not at the finding', async () => {
     show(<Screen named={[['F9']]} />, {
       ...working,
       findings: runFindings(manyFindings(15, 5), { signals: [repeatingSignals[0]!] }),
@@ -460,23 +465,26 @@ describe('opened from attention', () => {
         'The agent is working on Implementation now. One finding keeps coming back: you can decide about it once the agent stops.',
       ),
     ).toBeTruthy();
-    expect(isOpen('F9')!.closest('li')!.textContent).toContain(
-      'Still open after 3 reported fixesYou can decide about a finding once the agent stops working.',
-    );
+    expect(isOpen('F9')!.closest('li')!.textContent).toContain('Still open after 3 reported fixes');
+    expect(screen.queryByText(/You can decide about a finding once/)).toBeNull();
   });
 
-  it('puts what repeats and what can be done under the problem, before the state', async () => {
+  it('orders the details: the problem, why it needs a look, the state, then where it comes from', async () => {
     show(<Screen named={[['F9']]} />, many([repeatingSignals[0]!]));
 
     const row = (await screen.findByRole('button', { name: 'Hide details of F9' })).closest('li')!;
     const said = [
       'Found while reading',
       'Still open after 3 reported fixes',
-      'Accept the risk or reject it from its menu, or let the work continue.',
       'Not fixed yet',
+      'F9 · Raised in Review, attempt 1',
+      'docs/session.md#refreshHide details',
     ].map((text) => row.textContent.indexOf(text));
     expect(said).not.toContain(-1);
     expect(said).toEqual([...said].sort((a, b) => a - b));
+    // The advice is the introduction's alone, and the attempts already name the step.
+    expect(row.textContent).not.toContain('let the work continue');
+    expect(row.textContent).not.toContain('F9 · Review');
   });
 
   it('gives the reason from Now too, and opens nothing by itself', async () => {
@@ -621,7 +629,10 @@ describe('the ways to what is expected', () => {
       <>
         <h2 id="task-workflow-heading">Review</h2>
         <div data-now-attempt-commit="failed">
-          <button type="button">Retry</button>
+          <button type="button">Details</button>
+          <button type="button" data-attempt-commit-retry="">
+            Retry
+          </button>
         </div>
         <Screen />
       </>,
@@ -884,6 +895,115 @@ describe('finishing with a result that waits for findings', () => {
     expect(dialog.textContent).not.toContain('The first request keeps it');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Details of F2' }));
     expect(dialog.textContent).toContain('The first request keeps it');
+  });
+
+  describe('while the data of one is missing', () => {
+    const open = async (read: () => WorkflowActionProjection) => {
+      const execution = show('now', read);
+      const dialog = await openFinish();
+      fireEvent.click(within(dialog).getByRole('radio', { name: /^Approved/ }));
+
+      return { ...execution, dialog };
+    };
+
+    const outcomeOf = (dialog: HTMLElement, id: string) =>
+      within(dialog).queryByRole('combobox', { name: `Outcome of ${id}` });
+
+    it('offers no outcome for it, sends nothing and leads to the one retry', async () => {
+      const { dialog, finish } = await open(reviewWithoutF5);
+
+      expect(outcomeOf(dialog, 'F2')).toBeTruthy();
+      expect(outcomeOf(dialog, 'F5')).toBeNull();
+      const row = within(dialog).getByText('F5').closest('li')!;
+      expect(row.textContent).toBe('F5Its text could not be read.');
+      expect(within(dialog).getByText(/^Some findings are not loaded/)).toBeTruthy();
+
+      await choose(dialog, 'F2', 'Verified');
+      submit(dialog);
+      expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Retry' }));
+      expect(finish).not.toHaveBeenCalled();
+    });
+
+    it('says so while the retry reads it, and keeps the focus on the retry', async () => {
+      let read: () => WorkflowActionProjection = reviewWithoutF5;
+      const { dialog } = await open(() => read());
+      read = () => never() as never;
+      const retry = within(dialog).getByRole('button', { name: 'Retry' });
+      retry.focus();
+      fireEvent.click(retry);
+
+      expect(await within(dialog).findByText('Loading its text…')).toBeTruthy();
+      expect(within(dialog).queryByText('Its text could not be read.')).toBeNull();
+      expect(outcomeOf(dialog, 'F5')).toBeNull();
+      expect(document.activeElement).toBe(retry);
+    });
+
+    it('still takes another result', async () => {
+      const { dialog, finish } = await open(reviewWithoutF5);
+      fireEvent.click(within(dialog).getByRole('radio', { name: /^Changes requested/ }));
+      fireEvent.change(within(dialog).getByRole('textbox', { name: /^Feedback/ }), {
+        target: { value: 'Fix the refresh.' },
+      });
+      submit(dialog);
+      await waitFor(() => expect(finish).toHaveBeenCalledOnce());
+    });
+
+    it('takes the outcome once the retry brought it, and keeps the earlier answers', async () => {
+      let projection = reviewWithFindings();
+      const { dialog, finish, client } = await open(() => projection);
+      await choose(dialog, 'F5', 'Verified');
+      projection = reviewWithoutF5();
+      await client.invalidateQueries({ queryKey: ['specifications'] });
+      await waitFor(() => expect(outcomeOf(dialog, 'F5')).toBeNull());
+      await choose(dialog, 'F2', 'Verified');
+      expect(within(dialog).getByText('1 of 2 decided')).toBeTruthy();
+
+      projection = reviewWithFindings();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Retry' }));
+      await waitFor(() => expect(outcomeOf(dialog, 'F5')?.textContent).toContain('Verified'));
+      expect(within(dialog).queryByRole('button', { name: 'Retry' })).toBeNull();
+      submit(dialog);
+      await waitFor(() => expect(finish).toHaveBeenCalledOnce());
+      expect(vi.mocked(finish).mock.calls[0]![1].findings?.map(({ id }) => id)).toEqual([
+        'F2',
+        'F5',
+      ]);
+    });
+  });
+
+  it('asks again when a finding changed after its answer, and drops one that was closed', async () => {
+    let projection = reviewWithFindings();
+    const { finish, client } = show('now', () => projection);
+    const dialog = await openFinish();
+    fireEvent.click(within(dialog).getByRole('radio', { name: /^Approved/ }));
+    await choose(dialog, 'F2', 'Verified');
+    await choose(dialog, 'F5', 'Verified');
+
+    projection = reviewWithFindings(runFindings([{ ...notFixed, text: 'Another problem.' }]));
+    await client.invalidateQueries({ queryKey: ['specifications'] });
+    expect(
+      await within(dialog).findByText(/^This finding changed after you answered/),
+    ).toBeTruthy();
+    expect(within(dialog).getByText('0 of 1 decided')).toBeTruthy();
+    submit(dialog);
+    expect(finish).not.toHaveBeenCalled();
+
+    await choose(dialog, 'F2', 'Verified');
+    submit(dialog);
+    await waitFor(() => expect(finish).toHaveBeenCalledOnce());
+    expect(vi.mocked(finish).mock.calls[0]![1].findings).toEqual([
+      { id: 'F2', verified: MARKED_VERIFIED },
+    ]);
+  });
+
+  it('gives the count, Finish step and Cancel in this order while the footer is stacked', async () => {
+    show('now', reviewWithFindings());
+    const dialog = await openFinish();
+    fireEvent.click(within(dialog).getByRole('radio', { name: /^Approved/ }));
+
+    const footer = within(dialog).getByRole('status').closest('[data-finish-decided]')!
+      .parentElement!.parentElement!;
+    expect(footer.textContent).toBe('0 of 2 decidedFinish stepCancel');
   });
 
   it('sends no entry with another result, and keeps what was chosen', async () => {

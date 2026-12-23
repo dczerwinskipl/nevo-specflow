@@ -4064,9 +4064,9 @@
           "agentWaiting": "Agent pracujący nad krokiem {{step}} czeka na Twoją odpowiedź.",
           "agentStopped": "Agent zatrzymał się, zanim skończył krok {{step}}. Wybierz, co dalej.",
           "personWorking": "Nad krokiem {{step}} pracuje teraz {{actor}}. Nie musisz nic robić.",
-          "youWorking": "Twoja kolej: pracujesz nad krokiem {{step}}. Popraw uwagi albo z menu uwagi zaakceptuj ryzyko lub ją odrzuć.",
-          "youChecking": "Twoja kolej: pracujesz nad krokiem {{step}}. Aby zatwierdzić, przy zakończeniu kroku powiedz, co stało się z każdą blokującą uwagą.",
-          "youCheckingNone": "Twoja kolej: pracujesz nad krokiem {{step}}. Żadna uwaga nie wstrzymuje zatwierdzenia.",
+          "youWorking": "Twoja kolej w kroku {{step}}: popraw uwagi albo podejmij o nich decyzję.",
+          "youChecking": "Twoja kolej w kroku {{step}}: sprawdź uwagi, a potem zakończ krok.",
+          "youCheckingNone": "Twoja kolej w kroku {{step}}: zakończ krok. Żadna uwaga go nie wstrzymuje.",
           "confirm": "Wynik kroku {{step}} czeka na Twoje potwierdzenie. To, co mówi o uwagach, liczy się dopiero po potwierdzeniu.",
           "ready": "Następny krok, {{step}}, jeszcze się nie zaczął. Rozpocznij go, aby kontynuować.",
           "blocked": "Następny krok nie może się jeszcze zacząć.",
@@ -4137,9 +4137,13 @@
         "agentStopping": "Agent jest zatrzymywany. O uwadze zdecydujesz, gdy się zatrzyma.",
         "otherAgent": "W tym samym checkoucie pracuje agent. O uwadze zdecydujesz, gdy się zatrzyma.",
         "unknown": "SpecFlow nie wie, czy agent nadal pracuje w tym checkoucie. O uwadze zdecydujesz, gdy to sprawdzisz.",
-        "ended": "Przepływ się zakończył, więc jego uwagi już się nie zmienią.",
         "commitPending": "Praca agenta nie jest jeszcze zacommitowana. O uwadze zdecydujesz po commicie.",
-        "commitFailed": "Praca agenta nie jest zacommitowana: commit się nie udał. O uwadze zdecydujesz, gdy będzie zacommitowana."
+        "commitFailed": "Praca agenta nie jest zacommitowana: commit się nie udał. O uwadze zdecydujesz, gdy będzie zacommitowana.",
+        "stashPending": "SpecFlow robi stash pracy agenta. O uwadze zdecydujesz, gdy praca trafi do stashu.",
+        "stashFailed": "Stash pracy agenta się nie udał. O uwadze zdecydujesz, gdy praca trafi do stashu.",
+        "discardPending": "SpecFlow porzuca pracę agenta. O uwadze zdecydujesz, gdy praca zostanie porzucona.",
+        "discardFailed": "Porzucenie pracy agenta się nie udało. O uwadze zdecydujesz, gdy praca zostanie porzucona.",
+        "ended": "Przepływ się zakończył, więc jego uwagi już się nie zmienią."
       },
       "decision": {
         "reason": "Powód",
@@ -4173,7 +4177,15 @@
         "decided_one": "Rozstrzygnięto {{count}} z {{total}}",
         "decided_few": "Rozstrzygnięto {{count}} z {{total}}",
         "decided_many": "Rozstrzygnięto {{count}} z {{total}}",
-        "decided_other": "Rozstrzygnięto {{count}} z {{total}}"
+        "decided_other": "Rozstrzygnięto {{count}} z {{total}}",
+        "changed": "Ta uwaga zmieniła się po Twojej odpowiedzi. Wybierz ponownie.",
+        "unread": {
+          "failed": "Nie udało się odczytać części uwag. Wczytaj je ponownie, aby o nich zdecydować.",
+          "loading": "Wczytywanie brakujących uwag…",
+          "text": "Nie udało się odczytać jej treści.",
+          "textLoading": "Wczytywanie jej treści…",
+          "blocked": "Części uwag nie wczytano, więc tego wyniku nie można jeszcze wysłać."
+        }
       },
       "way": {
         "step": "Przejdź do kroku",
@@ -4189,8 +4201,7 @@
         "raised": "Zgłoszona: {{step}}, próba {{attempt}}",
         "answered": "Ostatnia odpowiedź: {{step}}, próba {{attempt}}",
         "checked": "Ostatnio sprawdzona: {{step}}, próba {{attempt}}",
-        "closed": "Zamknięta: {{step}}, próba {{attempt}}",
-        "repeats": "Z menu uwagi zaakceptuj ryzyko lub ją odrzuć albo pozwól na dalszą pracę."
+        "closed": "Zamknięta: {{step}}, próba {{attempt}}"
       },
       "signal": {
         "still-open-after-fixes_one": "Nadal otwarta po {{count}} zgłoszonej poprawce",

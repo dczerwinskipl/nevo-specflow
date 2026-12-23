@@ -20,6 +20,8 @@ import {
 import {
   MARKED_VERIFIED,
   decisionHoldOf,
+  findingAnswersOf,
+  findingVersionOf,
   findingStandingOf,
   findingsMarkOf,
   findingsTurnOf,
@@ -124,6 +126,13 @@ describe('whose turn it is, and why a decision has to wait', () => {
     ],
     ['the step has not started', ready, 'ready', undefined],
     ['its commit failed', { ...ready, ...elsewhereHolds.commitFailed }, undefined, 'commitFailed'],
+    ['its stash failed', { ...ready, ...elsewhereHolds.stashFailed }, undefined, 'stashFailed'],
+    [
+      'its discard waits',
+      { ...ready, ...elsewhereHolds.discardPending },
+      undefined,
+      'discardPending',
+    ],
     ['another agent works', { ...ready, ...elsewhereHolds.otherAgent }, undefined, 'otherAgent'],
     [
       'the step cannot start',
@@ -219,13 +228,22 @@ it('reads where a finding stands from what was said last', () => {
 });
 
 it('sends one entry per finding, trimmed, with a record for one marked fixed', () => {
+  const findings = ['F1', 'F2', 'F3'].map((id) => ({ ...notFixed, id }));
+  const about = findingVersionOf(notFixed);
   expect(
-    outcomeEntries(['F1', 'F2', 'F3'], {
-      F1: { outcome: 'verified', reason: 'typed before it was marked fixed' },
-      F2: { outcome: 'rejected', reason: ' not a problem ' },
-      F3: { outcome: 'risk-accepted', reason: 'preview only' },
-      F9: { outcome: 'verified', reason: '' },
-    }),
+    outcomeEntries(
+      findingAnswersOf(
+        ['F1', 'F2', 'F3'],
+        findings,
+        {
+          F1: { outcome: 'verified', reason: 'typed before it was marked fixed', about },
+          F2: { outcome: 'rejected', reason: ' not a problem ', about },
+          F3: { outcome: 'risk-accepted', reason: 'preview only', about },
+          F9: { outcome: 'verified', reason: '', about },
+        },
+        100,
+      ),
+    ),
   ).toEqual([
     { id: 'F1', verified: MARKED_VERIFIED },
     { id: 'F2', rejected: 'not a problem' },

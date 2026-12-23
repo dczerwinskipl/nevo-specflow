@@ -92,7 +92,7 @@ export function pendingChangeOf(findings: RunFindings, id: string): PendingChang
 export const signalsOf = (findings: RunFindings, id: string): readonly FindingSignal[] =>
   (findings.signals ?? []).filter((signal) => signal.findings.includes(id));
 
-/** The findings of each signal the screen is opened for; the first is the one its sentence tells. */
+/** The findings of each signal the screen is opened for; the first signal is the one its sentence tells. */
 export type NamedFindings = readonly (readonly string[])[];
 
 /**
@@ -115,7 +115,7 @@ export type FindingGroupKey = 'open' | 'blocking' | 'minor' | 'pending' | 'close
 /**
  * The groups that are open before the reader touches one: the blocking ones and those a result
  * waiting for confirmation raises, the first group that has any (the screen is never only headers),
- * and every group with a finding the screen was opened for.
+ * and the group of the finding the screen was opened for.
  */
 export function openGroupsOf(
   groups: readonly (readonly [FindingGroupKey, count: number, named: boolean])[],
@@ -176,7 +176,19 @@ export type DecisionHold =
   | 'unknown'
   | 'commitPending'
   | 'commitFailed'
+  | 'stashPending'
+  | 'stashFailed'
+  | 'discardPending'
+  | 'discardFailed'
   | 'ended';
+
+/** What the finished attempt's work waits for (`attemptCommit.action`): its commit, or the owner's
+ * Stash or Discard. */
+const WORK_HOLDS = {
+  'attempt-commit': { pending: 'commitPending', failed: 'commitFailed' },
+  'work-set-aside': { pending: 'stashPending', failed: 'stashFailed' },
+  'work-discard': { pending: 'discardPending', failed: 'discardFailed' },
+} as const;
 
 export function decisionHoldOf(
   projection: Pick<
@@ -205,9 +217,9 @@ export function decisionHoldOf(
   }
 
   return attemptCommit
-    ? attemptCommit.reason === 'attempt-commit-failed'
-      ? 'commitFailed'
-      : 'commitPending'
+    ? WORK_HOLDS[attemptCommit.action ?? 'attempt-commit'][
+        attemptCommit.reason === 'attempt-commit-failed' ? 'failed' : 'pending'
+      ]
     : undefined;
 }
 
@@ -255,6 +267,11 @@ export function wayOutOf(
     case 'commitPending':
     case 'commitFailed':
       return { kind: 'commit' };
+    case 'stashPending':
+    case 'stashFailed':
+    case 'discardPending':
+    case 'discardFailed':
+      return { kind: 'step' };
     default:
       return undefined;
   }
@@ -314,7 +331,12 @@ export function introWayOf(
 
   const hold = decisionHoldOf(projection);
 
-  return hold === 'unknown' || hold === 'commitFailed' ? wayOutOf(projection) : undefined;
+  return hold === 'unknown' ||
+    hold === 'commitFailed' ||
+    hold === 'stashFailed' ||
+    hold === 'discardFailed'
+    ? wayOutOf(projection)
+    : undefined;
 }
 
 /**
@@ -521,6 +543,8 @@ export const FINDING_OUTCOMES = [
 export interface FindingOutcomeDraft {
   readonly outcome?: FindingOutcome;
   readonly reason: string;
+  /** What the finding said when the outcome was chosen ({@link findingVersionOf}). */
+  readonly about?: string;
 }
 
 export const EMPTY_OUTCOME: FindingOutcomeDraft = { reason: '' };
@@ -550,14 +574,67 @@ export function outcomeProblem(
   return length === 0 ? 'reason' : length > maxLength ? 'reason-too-long' : undefined;
 }
 
+/** What a finding says now: its text and what was said about it last. */
+export const findingVersionOf = ({
+  text,
+  place,
+  severity,
+  sequence,
+  answers,
+  remarks,
+}: Finding): string =>
+  JSON.stringify([
+    text,
+    place,
+    severity,
+    sequence,
+    answers.at(-1)?.sequence,
+    remarks.at(-1)?.sequence,
+  ]);
+
+/** One finding a result waits for, with the owner's answer as far as it still counts. */
+export interface FindingAnswer {
+  readonly id: string;
+  /** Left out while the projection names the finding without its data. */
+  readonly finding?: Finding;
+  readonly draft: FindingOutcomeDraft;
+  /**
+   * Why the answer cannot be sent (`undefined`: it can). `unread`: nobody can judge a finding they
+   * cannot see. `changed`: the finding says something else than when its outcome was chosen.
+   */
+  readonly problem: 'unread' | 'changed' | ReturnType<typeof outcomeProblem>;
+}
+
+/**
+ * The owner's answers to the findings a result waits for. An answer to a finding that cannot be read
+ * stays in the draft and counts again once the same finding is back.
+ */
+export function findingAnswersOf(
+  ids: readonly string[],
+  findings: readonly Finding[],
+  drafts: Readonly<Record<string, FindingOutcomeDraft>>,
+  maxLength: number,
+): readonly FindingAnswer[] {
+  return ids.map((id): FindingAnswer => {
+    const finding = findings.find((candidate) => candidate.id === id);
+    if (!finding) {
+      return { id, draft: EMPTY_OUTCOME, problem: 'unread' };
+    }
+
+    const draft = drafts[id] ?? EMPTY_OUTCOME;
+
+    return draft.outcome && draft.about !== findingVersionOf(finding)
+      ? { id, finding, draft: { reason: draft.reason }, problem: 'changed' }
+      : { id, finding, draft, problem: outcomeProblem(draft, maxLength) };
+  });
+}
+
 /** The entries a finish sends for the findings that hold its result back. */
 export function outcomeEntries(
-  ids: readonly string[],
-  drafts: Readonly<Record<string, FindingOutcomeDraft>>,
+  answers: readonly FindingAnswer[],
 ): NonNullable<FinishWorkflowRequest['findings']> {
-  return ids.flatMap((id): NonNullable<FinishWorkflowRequest['findings']> => {
-    const draft = drafts[id];
-    switch (draft?.outcome) {
+  return answers.flatMap(({ id, draft }): NonNullable<FinishWorkflowRequest['findings']> => {
+    switch (draft.outcome) {
       case 'verified':
         return [{ id, verified: MARKED_VERIFIED }];
       case 'rejected':

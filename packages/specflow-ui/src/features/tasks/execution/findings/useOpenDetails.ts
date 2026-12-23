@@ -1,19 +1,12 @@
 import { useState } from 'react';
 
-/** Which findings of a list have their details open; `initial` ones are from the start. */
-export function useOpenDetails(initial: readonly string[] = []) {
-  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(initial));
+/** Which findings of a list have their details open; `lead` does until the reader hides it. */
+export function useOpenDetails(lead?: string) {
+  const [touched, setTouched] = useState<Readonly<Record<string, boolean>>>({});
+  const isOpen = (id: string) => touched[id] ?? id === lead;
 
   return {
-    isOpen: (id: string) => open.has(id),
-    toggle: (id: string) =>
-      setOpen((current) => {
-        const next = new Set(current);
-        if (!next.delete(id)) {
-          next.add(id);
-        }
-
-        return next;
-      }),
+    isOpen,
+    toggle: (id: string) => setTouched((current) => ({ ...current, [id]: !isOpen(id) })),
   };
 }

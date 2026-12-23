@@ -352,7 +352,23 @@ export const elsewhereHolds = {
   commitFailed: {
     attemptCommit: { reason: 'attempt-commit-failed', code: 'GIT_COMMIT_FAILED', ...commitHold },
   },
+  stashFailed: {
+    attemptCommit: {
+      reason: 'attempt-commit-failed',
+      code: 'GIT_COMMIT_FAILED',
+      action: 'work-set-aside',
+      ...commitHold,
+    },
+  },
+  discardPending: {
+    attemptCommit: { reason: 'attempt-commit-pending', action: 'work-discard', ...commitHold },
+  },
 } as const satisfies Record<string, Partial<WorkflowActionProjection>>;
+
+/** A review whose F5 the Engine names as holding Approved back, without its data. */
+export function reviewWithoutF5(): WorkflowActionProjection {
+  return { ...reviewWithFindings(), findings: runFindings([notFixed, unanswered]) };
+}
 
 /** The run after its workflow definition changed: the Engine says nothing about its findings. */
 export function unreadableRun(): WorkflowActionProjection {

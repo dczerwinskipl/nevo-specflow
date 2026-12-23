@@ -1,11 +1,15 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { useIsFetching, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Button, InlineNote, Typography } from '@nevo/ui';
 import { TextAction } from '../../../shared/actions';
 import { productIcons } from '../../../shared/product-icons';
 import { writeOutcomeUnknown } from '../../../shared/http/apiErrorCode';
+import { taskAuthoringKeys } from '../authoring/queries';
+import { specificationActionsKey } from '../read-model';
 import { subscribeTaskAttention } from '../overview/attentionRequests';
 import { NowOperationsMenu } from './NowOperationsMenu';
+import { FINDING_TEXT_MAX_LENGTH } from '@nevo/specflow-contracts/documents';
 import type { GateStatus, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import type { WorkflowSubjectRef } from './api';
 import {
@@ -16,7 +20,7 @@ import {
   type FinishTransition,
 } from './FinishStepDialog';
 import { closableInFinishDialog } from './FinishTasksOpen';
-import { outcomeEntries } from './findings/findingsModel';
+import { findingAnswersOf, outcomeEntries } from './findings/findingsModel';
 import type { GateAction, GateTaskLink } from './GateList';
 import { NowBlock, type NowBlockProps } from './NowBlock';
 import { useNowStale, useStaleReason } from './now/nowStale';
@@ -308,6 +312,17 @@ export function WorkflowNow({
     projection,
     finishOpen && (finish?.transitions ?? []).some(({ openFindings }) => openFindings?.length),
   );
+  // The page's own read of this projection, which the dialog repeats when a finding came without its
+  // data.
+  const queryClient = useQueryClient();
+  const projectionRead = {
+    exact: true,
+    queryKey:
+      subject.taskId === undefined
+        ? specificationActionsKey(subject.specId)
+        : taskAuthoringKeys.taskActions(subject.specId, subject.taskId),
+  };
+  const readingProjection = useIsFetching(projectionRead) > 0;
   const submitFinish = () => {
     const selected = finish?.transitions.find((transition) => transition.id === draft.transitionId);
     if (!finish || !selected || finishFor !== attemptKey) {
@@ -324,7 +339,16 @@ export function WorkflowNow({
         ...(draft.artifacts.length > 0 ? { artifacts: [...draft.artifacts] } : {}),
         // Only a result that waits for findings says what became of them.
         ...(selected.openFindings && selected.openFindings.length > 0
-          ? { findings: outcomeEntries(selected.openFindings, draft.findings) }
+          ? {
+              findings: outcomeEntries(
+                findingAnswersOf(
+                  selected.openFindings,
+                  projection.findings?.open ?? [],
+                  draft.findings,
+                  FINDING_TEXT_MAX_LENGTH,
+                ),
+              ),
+            }
           : {}),
         // A step that produces Tasks keeps the drafts it produced earlier unless the owner unticked
         // them (D06); Tasks created by hand are never part of the list and stay as they are.
@@ -916,6 +940,10 @@ export function WorkflowNow({
           draft={draft}
           onDraftChange={setDraft}
           findings={projection.findings?.open ?? []}
+          findingsRead={{
+            reading: readingProjection,
+            retry: () => void queryClient.refetchQueries(projectionRead),
+          }}
           history={findingsHistory.data}
           rechecked={kept}
           artifactOptions={artifactOptions}

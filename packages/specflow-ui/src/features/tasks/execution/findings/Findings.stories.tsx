@@ -23,6 +23,7 @@ import {
   repeatingSignals,
   reportedFixed,
   reviewWithFindings,
+  reviewWithoutF5,
   runFindings,
   suspensionChanges,
   unanswered,
@@ -54,6 +55,8 @@ type Variant =
   | 'pending-only'
   | 'suspension'
   | 'commit-failed'
+  | 'stash-failed'
+  | 'finish-unread'
   | 'other-agent'
   | 'closed-failed'
   | 'many-working'
@@ -99,6 +102,14 @@ function projectionOf(variant: Variant): WorkflowActionProjection {
         ...elsewhereHolds.commitFailed,
         findings: runFindings(),
       };
+    case 'stash-failed':
+      return {
+        ...taskWorkflowProjection('ready-agent'),
+        ...elsewhereHolds.stashFailed,
+        findings: runFindings(),
+      };
+    case 'finish-unread':
+      return reviewWithoutF5();
     case 'other-agent':
       return { ...reviewWithFindings(), ...elsewhereHolds.otherAgent };
     case 'many-working':
@@ -180,7 +191,9 @@ function FindingsFixture({
   }, [variant]);
   const scenario: WorkflowStoryScenario = onSpecification(variant)
     ? 'attempt-confirmation'
-    : ['your-review', 'long', 'closed-only', 'many-yours', 'many-finish'].includes(variant)
+    : ['your-review', 'long', 'closed-only', 'many-yours', 'many-finish', 'finish-unread'].includes(
+          variant,
+        )
       ? 'review'
       : 'attempt-working';
 
@@ -315,6 +328,22 @@ export const WayToTheStepNarrow: Story = {
   globals: { viewport: { value: 'mobile1', isRotated: false } },
 };
 
+/** The way to the failed commit where the findings cover the screen: its retry takes the focus. */
+export const WayToTheCommitNarrow: Story = {
+  tags: ['contract'],
+  args: { variant: 'commit-failed' },
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  play: async ({ canvasElement }) => {
+    const view = await openFindings(canvasElement);
+    await userEvent.click(within(view).getByRole('button', { name: 'Go to the commit' }));
+    await waitFor(
+      () =>
+        expect(within(document.body).getByRole('button', { name: 'Retry commit' })).toHaveFocus(),
+      wait,
+    );
+  },
+};
+
 /** Fifteen open findings while the agent works on them: whose turn it is and how many block. */
 export const Fifteen: Story = {
   tags: ['visual'],
@@ -430,13 +459,24 @@ export const CommitFailed: Story = {
   },
 };
 
+/** The owner chose Stash and it failed: the screen says that, not that a commit failed. */
+export const StashFailed: Story = {
+  tags: ['visual'],
+  args: { variant: 'stash-failed' },
+  play: async ({ canvasElement }) => {
+    const view = await openFindings(canvasElement);
+    await expect(within(view).getByText(/^Stashing the agent’s work failed/)).toBeInTheDocument();
+    await expect(within(view).getByRole('button', { name: 'Go to the step' })).toBeInTheDocument();
+  },
+};
+
 /** The owner reviews while another agent works in the checkout: nothing is asked of them. */
 export const OtherAgent: Story = {
   tags: ['visual'],
   args: { variant: 'other-agent' },
   play: async ({ canvasElement }) => {
     const view = await openFindings(canvasElement);
-    await expect(within(view).queryByText(/It is your turn/)).toBeNull();
+    await expect(within(view).queryByText(/Your turn/)).toBeNull();
   },
 };
 
@@ -651,6 +691,18 @@ export const PolishFinishTwelve: Story = {
   }),
 };
 
+/** One finding came without its data: no outcome for it, one Retry, and the footer says why. */
+export const FinishUnread: Story = {
+  tags: ['visual'],
+  args: { variant: 'finish-unread' },
+  play: async ({ canvasElement }) => {
+    const dialog = await openFinish(canvasElement);
+    await expect(within(dialog).queryByRole('combobox', { name: 'Outcome of F5' })).toBeNull();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Finish step' }));
+    await expect(within(dialog).getByRole('button', { name: 'Retry' })).toHaveFocus();
+  },
+};
+
 /** Finish submitted too early: what is missing is named at each finding. */
 export const FinishReviewMissing: Story = {
   tags: ['visual'],
@@ -788,8 +840,8 @@ export const RepeatedFindingOpen: Story = {
   },
 };
 
-/** Two signals among fifteen findings: each named one is open with its reason; the one the sentence
- * names has the focus, although another is earlier on the screen. */
+/** Two signals among fifteen findings: each named one says its reason; the one the sentence names is
+ * open and has the focus, although another is earlier on the screen. */
 const repeatedMany = {
   ...repeatedFinding,
   workspace: () => repeatedFindingWorkspace(repeatingSignals),
@@ -814,6 +866,7 @@ export const FromAttention: Story = {
       ),
     ).toBeInTheDocument();
     await waitFor(() => expect(view.querySelector('[data-finding="F9"]')).toHaveFocus());
+    await expect(within(view).getAllByRole('button', { name: /^Hide details/ })).toHaveLength(1);
   },
 };
 export const PolishFromAttention: Story = {
@@ -822,7 +875,7 @@ export const PolishFromAttention: Story = {
   play: PL_OPEN,
 };
 
-/** The same while an agent works: nothing can be decided now, and the finding says when it can. */
+/** The same while an agent works: nothing can be decided now, and the introduction says when it can. */
 const repeatedManyWorking = {
   ...repeatedMany,
   taskActions: () => ({
@@ -836,9 +889,7 @@ export const FromAttentionWorking: Story = {
   play: async ({ canvasElement }) => {
     const view = await openFindings(canvasElement);
     await waitFor(() => expect(view.querySelector('[data-finding="F9"]')).toHaveFocus());
-    await expect(view.querySelector('[data-finding="F9"]')).toHaveTextContent(
-      'You can decide about a finding once the agent stops working.',
-    );
+    await expect(within(view).getByText(/you can decide about them once the agent/)).toBeVisible();
     await expect(within(view).queryByText(/You do not have to do anything/)).toBeNull();
   },
 };

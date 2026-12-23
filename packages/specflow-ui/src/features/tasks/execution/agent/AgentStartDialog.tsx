@@ -949,7 +949,8 @@ export function AgentStartDialog({
           </DialogTitle>
           {launching || !description ? null : <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
-        <DialogBody>
+        {/* The scroll area reaches past the cards, so it does not cut their focus ring. */}
+        <DialogBody className="-mx-1.5 px-1.5">
           <div
             className="grid content-start gap-6"
             data-start-scroll-content=""

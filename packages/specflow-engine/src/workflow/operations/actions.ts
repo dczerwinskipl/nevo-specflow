@@ -23,7 +23,13 @@ import {
 } from '../continuation/sessions';
 import type { SpecificationLifecycleActions } from '../close/blockers';
 import { resolveSpecificationExecution, type ExecutionCatalogue } from '../definitions/catalogue';
-import type { TaskTypes, WorkflowDefinition, WorkflowStep } from '../definitions/model';
+import type {
+  AgentArchetype,
+  TaskTypes,
+  WorkflowDefinition,
+  WorkflowStep,
+  WorkStep,
+} from '../definitions/model';
 import { transitionVerdict } from '../definitions/finish-result';
 import type { TransitionVerdict } from '@nevo/specflow-contracts/documents';
 import { WorkflowError } from '../errors';
@@ -248,8 +254,9 @@ export interface SessionOptions {
   readonly reuse: readonly SessionReuseOption[];
   readonly omitted?: number;
   /**
-   * For the Runtime only, which removes it: every Session of the run, so that it can choose again
-   * (`chooseSessions`) without those it knows are gone, and judge one a start names beyond the list.
+   * Only in the Runtime's own read (`inspectActionsForRead`), never in `inspectActions` or on the
+   * wire: every Session of the run, so that the Runtime can choose again (`chooseSessions`) without
+   * those it knows are gone, and judge one a start names beyond the list.
    */
   readonly candidates?: readonly SessionOptionCandidate[];
 }
@@ -1216,6 +1223,27 @@ export function inspectActions(
   outer: ActionDependencies,
   subject: WorkflowSubject,
 ): Promise<ActionProjection> {
+  return readActions(outer, subject, (projection) => projection);
+}
+
+/**
+ * {@link inspectActions} for the Runtime, which judges the Sessions itself: each agent option also
+ * carries every Session of the run (`SessionOptions.candidates`).
+ */
+export function inspectActionsWithCandidates(
+  outer: ActionDependencies,
+  subject: WorkflowSubject,
+): Promise<ActionProjection> {
+  return readActions(outer, subject, (projection, snapshot) =>
+    withSessionCandidates(projection, snapshot, outer.catalogue),
+  );
+}
+
+function readActions(
+  outer: ActionDependencies,
+  subject: WorkflowSubject,
+  extend: (projection: ActionProjection, snapshot: ExecutionSnapshot) => ActionProjection,
+): Promise<ActionProjection> {
   return outer.serialize(async () => {
     // One read: every reference lookup is asked once (`readScopedReferences`).
     const dependencies = forOneRead(outer);
@@ -1228,15 +1256,18 @@ export function inspectActions(
       await specificationDecisionEntries(dependencies.store, snapshot),
       held.map((hold) => hold.wait),
     );
-    const settled = <P extends ActionProjection>(projection: P): P =>
-      withHeldSuspensions(withAttemptCommitWait(projection, wait), held, (entries) =>
-        entries.length === 0
-          ? []
-          : proposedFindingChanges(
-              loadSubject(dependencies.catalogue, snapshot, subject).run,
-              findingDecisionsOf(snapshot, subject),
-              entries,
-            ),
+    const settled = (projection: ActionProjection): ActionProjection =>
+      extend(
+        withHeldSuspensions(withAttemptCommitWait(projection, wait), held, (entries) =>
+          entries.length === 0
+            ? []
+            : proposedFindingChanges(
+                loadSubject(dependencies.catalogue, snapshot, subject).run,
+                findingDecisionsOf(snapshot, subject),
+                entries,
+              ),
+        ),
+        snapshot,
       );
     if (subject.kind === 'specification') {
       return settled(await specificationProjection(dependencies, snapshot, subject, derived));
@@ -1351,12 +1382,13 @@ interface SessionHistory {
   readonly definition: WorkflowDefinition;
 }
 
-/** The Session options of the candidates: each with its availability and agent. */
-export function sessionOptionsOf(
-  judged: readonly SessionCandidate[],
-  archetype: Parameters<typeof reuseLaunch>[0],
-  definition: WorkflowDefinition,
-): SessionOptions {
+/** The Sessions a new attempt of `step` is judged against, each with what a client would get. */
+function sessionOptionCandidates(
+  history: SessionHistory,
+  step: WorkStep,
+  archetype: AgentArchetype,
+): SessionOptionCandidate[] {
+  const { definition } = history;
   const optionOf = (candidate: SessionCandidate): SessionReuseOption => ({
     sessionId: candidate.sessionId,
     source: candidate.source,
@@ -1370,12 +1402,17 @@ export function sessionOptionsOf(
     ...(candidate.refusal !== undefined ? { reason: candidate.refusal } : {}),
     launch: reuseLaunch(archetype, candidate),
   });
-  const candidates = judged.map((candidate): SessionOptionCandidate => ({
+
+  return stepSessionCandidates(history, step, archetype).map((candidate) => ({
     sessionId: candidate.sessionId,
     ...(candidate.refusal !== undefined ? { refusal: candidate.refusal } : {}),
     ...(candidate.roleOrder !== undefined ? { roleOrder: candidate.roleOrder } : {}),
     option: optionOf(candidate),
   }));
+}
+
+/** The Session options of the candidates, as the definitions and the run's history decide them. */
+function sessionOptionsOf(candidates: readonly SessionOptionCandidate[]): SessionOptions {
   const choices = chooseSessions(candidates);
   const reuse = choices.reuse.map((candidate) => candidate.option);
 
@@ -1385,7 +1422,57 @@ export function sessionOptionsOf(
     canReuseCurrent: reuse.some((entry) => entry.source === 'current' && entry.available),
     reuse,
     ...(choices.omitted !== undefined ? { omitted: choices.omitted } : {}),
-    ...(candidates.length > 0 ? { candidates } : {}),
+  };
+}
+
+/** The projection with every Session of the run on the agent options a new attempt would start from. */
+function withSessionCandidates(
+  projection: ActionProjection,
+  snapshot: ExecutionSnapshot,
+  catalogue: ExecutionCatalogue,
+): ActionProjection {
+  const { subject, position, actions } = projection;
+  const run =
+    subject.kind === 'specification'
+      ? snapshot.specification?.value.run
+      : snapshot.runs.find(({ value }) => value.taskId === subject.taskId)?.value.run;
+  const definition = run && pinnedDefinitionIfUnchanged(catalogue, run);
+  if (!definition) {
+    return projection;
+  }
+
+  const extended = (option: AgentOption, stepId: string): AgentOption => {
+    const step = findStep(definition, stepId);
+    const archetype =
+      step?.kind === 'work' ? catalogue.archetype(step.annotations.archetype ?? '') : undefined;
+    if (!option.session || step?.kind !== 'work' || !archetype) {
+      return option;
+    }
+
+    const candidates = sessionOptionCandidates({ run, definition }, step, archetype);
+
+    return { ...option, session: { ...option.session, candidates } };
+  };
+
+  const hand = actions.handToAgent;
+
+  return {
+    ...projection,
+    position:
+      'next' in position && position.next
+        ? {
+            ...position,
+            next: {
+              ...position.next,
+              agent: extended(position.next.agent, position.next.step.id),
+            },
+          }
+        : position,
+    ...(hand
+      ? {
+          actions: { ...actions, handToAgent: { ...hand, agent: extended(hand.agent, hand.step) } },
+        }
+      : {}),
   };
 }
 
@@ -1417,11 +1504,7 @@ function agentOptionOf(
     return { kind: 'unavailable', reason: 'archetype-missing' };
   }
 
-  const session = sessionOptionsOf(
-    stepSessionCandidates(history, step, archetype),
-    archetype,
-    history.definition,
-  );
+  const session = sessionOptionsOf(sessionOptionCandidates(history, step, archetype));
   if (fresh.kind === 'launch') {
     return { kind: 'available', launch: fresh.launch, session };
   }

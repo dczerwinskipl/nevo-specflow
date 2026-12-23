@@ -7,6 +7,7 @@ import { closeBlockers } from '../close/blockers';
 import { resolveExecutionCatalogue, type ExecutionCatalogue } from '../definitions/catalogue';
 import {
   inspectActions,
+  inspectActionsWithCandidates,
   withAttemptCommitWait,
   type ActionDependencies,
   type ActionProjection,
@@ -227,6 +228,24 @@ describe('Specification positions', () => {
           },
         },
       },
+    });
+  });
+
+  it("gives every Session of the run only to the Runtime's own read", async () => {
+    const dependencies = memoryDependencies(catalogue);
+    await work(dependencies, specification, {}, claude);
+    const sessionOf = ({ position }: ActionProjection) =>
+      position.kind === 'ready' ? position.next.agent.session : undefined;
+
+    // What the CLI prints as it is.
+    const shown = await project(dependencies, specification);
+    expect(sessionOf(shown)).toMatchObject({ reuse: [{ sessionId: 'session-a' }] });
+    expect(JSON.stringify(shown)).not.toContain('"candidates"');
+
+    const read = await inspectActionsWithCandidates(dependencies, specification);
+    expect(sessionOf(read)).toEqual({
+      ...sessionOf(shown),
+      candidates: [{ sessionId: 'session-a', roleOrder: 0, option: sessionOf(shown)?.reuse[0] }],
     });
   });
 

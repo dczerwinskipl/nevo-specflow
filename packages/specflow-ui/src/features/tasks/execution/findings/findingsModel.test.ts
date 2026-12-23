@@ -216,15 +216,21 @@ it('reads where a finding stands from what was said last', () => {
   expect(findingStandingOf(reportedFixed)).toMatchObject({ kind: 'reported-fixed' });
   expect(findingStandingOf(unanswered)).toEqual({ kind: 'waiting' });
   // Answered again after the remark: the answer counts.
+  const again = {
+    ...{ step: 'implement', attempt: 3, sequence: 5, kind: 'addressed' as const },
+    actor: you,
+    at: '2026-12-22T09:00:00.000Z',
+  };
   expect(
     findingStandingOf({
       ...notFixed,
-      answers: [
-        ...notFixed.answers,
-        { step: 'implement', attempt: 3, sequence: 5, kind: 'addressed', text: 'Now both.' },
-      ],
+      answers: [...notFixed.answers, { ...again, text: 'Now both.' }],
     }),
   ).toEqual({ kind: 'reported-fixed', text: 'Now both.' });
+  // The owner may mark it fixed without a note.
+  expect(findingStandingOf({ ...unanswered, answers: [again] })).toEqual({
+    kind: 'reported-fixed',
+  });
 });
 
 it('sends one entry per finding, trimmed, with a record for one marked fixed', () => {

@@ -16,7 +16,8 @@ export type FindingStanding =
       readonly text: string;
       readonly by: { readonly step: string; readonly attempt: number };
     }
-  | { readonly kind: 'reported-fixed'; readonly text: string }
+  /** No text: the owner marked it fixed without a note. */
+  | { readonly kind: 'reported-fixed'; readonly text?: string }
   | { readonly kind: 'waiting' };
 
 export function findingStandingOf(finding: Finding): FindingStanding {
@@ -36,7 +37,7 @@ export function findingStandingOf(finding: Finding): FindingStanding {
         text: answer.text,
         by: { step: answer.step, attempt: answer.attempt },
       }
-    : { kind: 'reported-fixed', text: answer.text };
+    : { kind: 'reported-fixed', ...(answer.text !== undefined ? { text: answer.text } : {}) };
 }
 
 export type RaisedFinding = Extract<FindingChange, { change: 'raised' }>;

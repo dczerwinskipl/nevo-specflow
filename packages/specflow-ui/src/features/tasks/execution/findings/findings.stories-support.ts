@@ -26,6 +26,11 @@ export const you = {
 
 const raised = { step: 'review', attempt: 1, sequence: 2 };
 const implemented = { step: 'implement', attempt: 2, sequence: 3 };
+const answered = {
+  ...implemented,
+  actor: { class: 'agent' as const, details: { provider: 'claude', providerTitle: 'Claude Code' } },
+  at: '2026-12-21T09:40:00.000Z',
+};
 const reviewed = { step: 'review', attempt: 2, sequence: 4 };
 
 export const notFixed: Finding = {
@@ -35,7 +40,7 @@ export const notFixed: Finding = {
   text: 'The refresh path drops the original return URL when the cookie expires during a request.',
   ...raised,
   state: 'open',
-  answers: [{ ...implemented, kind: 'addressed', text: 'Kept in the state parameter.' }],
+  answers: [{ ...answered, kind: 'addressed', text: 'Kept in the state parameter.' }],
   remarks: [{ ...reviewed, text: 'The first request keeps it, a retried one still loses it.' }],
 };
 
@@ -48,7 +53,7 @@ export const disputed: Finding = {
   state: 'open',
   answers: [
     {
-      ...implemented,
+      ...answered,
       kind: 'disputed',
       text: 'Decision D3 allows it while the login page is on another domain.',
     },
@@ -72,7 +77,7 @@ export const reportedFixed: Finding = {
   id: 'F7',
   place: 'src/session/refresh.test.ts:90',
   text: 'No test covers a refresh that fails twice.',
-  answers: [{ ...implemented, kind: 'addressed', text: 'Added a test with two failing requests.' }],
+  answers: [{ ...answered, kind: 'addressed', text: 'Added a test with two failing requests.' }],
 };
 
 /** Markdown as agents write it: a code place, a list, an unbroken path. */
@@ -189,7 +194,7 @@ export function manyFindings(total: number, blocking: number): readonly Finding[
           ? []
           : [
               {
-                ...implemented,
+                ...answered,
                 kind: said === 1 ? 'disputed' : 'addressed',
                 text:
                   said === 1

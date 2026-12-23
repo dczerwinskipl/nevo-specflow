@@ -210,7 +210,8 @@ A frame type or `system` subtype the adapter does not know is ignored, never int
 point of the Turn (before `system/init` too): the Turn shows one warning per kind ("Claude sent
 output SpecFlow does not know (kind)") and the Runtime logs the kind, never the content
 ([ADR 0026](../../architecture/decisions/0026-agent-step-execution.md#trust-model-and-its-limits)).
-`command_lifecycle` is known and ignored silently.
+`command_lifecycle` and `system/ui_invalidate` are known and ignored silently. The installation
+probe and the usage read skip such frames before their answer in the same way.
 
 A call to a tool the Turn does not have (its `--tools` list) opens an action like any other. Claude
 answers it with an error result ("No such tool available"), so the action is shown as failed and the

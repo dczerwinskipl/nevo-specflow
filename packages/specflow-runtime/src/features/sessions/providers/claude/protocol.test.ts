@@ -486,6 +486,7 @@ describe('Claude full-message protocol', () => {
     await accept({ type: 'command_lifecycle', session_id: sessionId });
     await accept({ type: 'system', subtype: 'vcs_state_changed', session_id: sessionId });
     await accept({ type: 'system', subtype: 'code_change_published', session_id: sessionId });
+    await accept({ type: 'system', subtype: 'ui_invalidate', session_id: sessionId });
     expect(ignored).toEqual(['system/future_system_event', 'future_frame']);
     expect(
       facts

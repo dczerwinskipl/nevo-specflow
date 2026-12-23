@@ -164,11 +164,13 @@ const HARMLESS_FRAME_TYPES: ReadonlySet<string> = new Set(['command_lifecycle'])
 /**
  * `system` subtypes known to carry nothing SpecFlow acts on (Claude's own VCS/publishing
  * bookkeeping), ignored without a warning: `vcs_state_changed` and `code_change_published`
- * (seen 2026-12-09 with Claude 2.1.337 during Git operations).
+ * (seen 2026-12-09 with Claude 2.1.337 during Git operations), and `ui_invalidate`, a redraw hint
+ * for Claude's own interface (seen 2026-12-23 with 2.1.355 before the answer to `initialize`).
  */
 const HARMLESS_SYSTEM_SUBTYPES: ReadonlySet<string> = new Set([
   'vcs_state_changed',
   'code_change_published',
+  'ui_invalidate',
 ]);
 
 /**
@@ -205,6 +207,37 @@ export function ignoredClaudeFrame(
   }
 
   return undefined;
+}
+
+/**
+ * Reads the answers to the control requests of a process without a Turn (the probe, the usage
+ * read), one line at a time. Claude may write other frames before an answer: they are skipped, an
+ * unknown one is logged once by its kind. Malformed output and an answer to any request but the
+ * one being waited for are refused.
+ */
+export function claudeAnswers(onIgnored?: (kind: string) => void) {
+  const seen = new Set<string>();
+
+  /** The answer to `requestId` (success or error); undefined when the line is another frame. */
+  return (line: string, requestId: string): ObjectValue | undefined => {
+    const frame = object(JSON.parse(line));
+    if (string(frame.type) !== 'control_response') {
+      const ignored = ignoredClaudeFrame(frame);
+      if (ignored && !ignored.harmless && !seen.has(ignored.kind)) {
+        seen.add(ignored.kind);
+        onIgnored?.(ignored.kind);
+      }
+
+      return undefined;
+    }
+
+    const response = object(frame.response);
+    if (response.request_id !== requestId) {
+      throw new ClaudeProtocolError('It answered a control request SpecFlow did not send.');
+    }
+
+    return response;
+  };
 }
 
 /** A frame type or subtype as it is shown: only a short identifier, never content. */

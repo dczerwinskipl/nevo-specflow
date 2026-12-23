@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { ProviderUnavailableError } from '../unavailable';
 import type { ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
 import { createInvocationScope, launchOwnedProcess, type ProviderEnvironment } from '../process';
-import { object, ClaudeProtocolError } from './protocol';
+import { claudeAnswers, object, ClaudeProtocolError } from './protocol';
 import { claudeArguments, claudeModels, claudeVersion } from './discovery';
 import type { Invocation } from '../driver';
 import { claudeMode } from './modes';
@@ -17,6 +17,8 @@ export async function probeClaude(
     secrets: readonly string[];
     signal: AbortSignal;
     selection?: Invocation['selection'];
+    /** The Runtime log: a frame SpecFlow does not know came before the answer (its kind only). */
+    onIgnored?: (kind: string) => void;
   },
   launch: typeof launchOwnedProcess = launchOwnedProcess,
 ) {
@@ -33,6 +35,7 @@ export async function probeClaude(
   let failure: unknown;
   try {
     const requestId = randomUUID();
+    const answerOf = claudeAnswers(options.onIgnored);
     await owner.write(
       JSON.stringify({
         type: 'control_request',
@@ -41,13 +44,12 @@ export async function probeClaude(
       }) + '\n',
     );
     for await (const line of owner.lines()) {
-      const frame = object(JSON.parse(line));
-      if (frame.type !== 'control_response') {
-        throw new ClaudeProtocolError();
+      const response = answerOf(line, requestId);
+      if (!response) {
+        continue;
       }
 
-      const response = object(frame.response);
-      if (response.subtype !== 'success' || response.request_id !== requestId) {
+      if (response.subtype !== 'success') {
         throw new ClaudeProtocolError();
       }
 

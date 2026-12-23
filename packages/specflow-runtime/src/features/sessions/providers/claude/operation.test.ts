@@ -667,12 +667,15 @@ describe('Claude bidirectional operation', () => {
         }
       },
     });
+    // Claude 2.1.355 with a fresh profile writes this before it answers `initialize`.
+    f.push({ type: 'system', subtype: 'ui_invalidate' });
     await f.ready();
     const session = f.invocation.providerContext!.nativeSessionId;
     // The order seen on 2026-12-01 (Claude 2.1.312): Claude's bookkeeping before system/init.
     f.push({ type: 'command_lifecycle', session_id: session, uuid: randomUUID() });
     f.push({ type: 'feature_preview', session_id: session, detail: 'x'.repeat(5000) });
     f.push({ type: 'system', subtype: 'init', session_id: session });
+    f.push({ type: 'system', subtype: 'ui_invalidate', session_id: session });
     f.push({ type: 'system', subtype: 'brand_new_subtype', session_id: session });
     f.push({ type: 'feature_preview', session_id: session });
     f.result();
@@ -683,7 +686,7 @@ describe('Claude bidirectional operation', () => {
     const warnings = f.facts.flatMap((fact) =>
       fact.kind === 'text' && fact.notice === 'warning' ? [fact.text] : [],
     );
-    // Once per kind; the harmless command_lifecycle is not said; no content is shown.
+    // Once per kind; the harmless command_lifecycle and ui_invalidate are not said; no content is shown.
     expect(warnings).toEqual([
       'Claude sent output SpecFlow does not know (feature_preview). SpecFlow ignored it and the Turn went on.',
       'Claude sent output SpecFlow does not know (system/brand_new_subtype). SpecFlow ignored it and the Turn went on.',

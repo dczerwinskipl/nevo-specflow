@@ -6,7 +6,7 @@ import { nativeDecimal } from '../decimal';
 import { SessionError } from '../../errors';
 import { ProviderObservationUnavailable } from '../driver';
 import { claudeArguments } from './discovery';
-import { claudeLimitWindowId, object } from './protocol';
+import { claudeAnswers, claudeLimitWindowId, object } from './protocol';
 
 /**
  * The installed Claude does not answer the experimental usage read as this adapter expects: the
@@ -126,6 +126,8 @@ export async function readClaudeLimits(
     environment: ProviderEnvironment;
     secrets: readonly string[];
     signal: AbortSignal;
+    /** The Runtime log: a frame SpecFlow does not know came before an answer (its kind only). */
+    onIgnored?: (kind: string) => void;
   },
   launch: typeof launchOwnedProcess = launchOwnedProcess,
 ): Promise<TelemetryLimitWindow[]> {
@@ -140,6 +142,8 @@ export async function readClaudeLimits(
   });
   const initialize = randomUUID();
   const usage = randomUUID();
+  const answerOf = claudeAnswers(options.onIgnored);
+  let waitingFor = initialize;
   let result: TelemetryLimitWindow[] | undefined;
   let failure: Error | undefined;
   try {
@@ -151,17 +155,17 @@ export async function readClaudeLimits(
       }) + '\n',
     );
     for await (const line of owner.lines()) {
-      const frame = object(JSON.parse(line));
-      if (frame.type !== 'control_response') {
+      const response = answerOf(line, waitingFor);
+      if (!response) {
         continue; // Nothing else is read; the process is disposed after the answer.
       }
 
-      const response = object(frame.response);
-      if (response.request_id === initialize) {
+      if (waitingFor === initialize) {
         if (response.subtype !== 'success') {
           throw new SessionError('PROVIDER_UNAVAILABLE', 'Claude did not initialize.');
         }
 
+        waitingFor = usage;
         await owner.write(
           JSON.stringify({
             type: 'control_request',
@@ -169,10 +173,6 @@ export async function readClaudeLimits(
             request: { subtype: 'get_usage', skip_behaviors: true },
           }) + '\n',
         );
-        continue;
-      }
-
-      if (response.request_id !== usage) {
         continue;
       }
 

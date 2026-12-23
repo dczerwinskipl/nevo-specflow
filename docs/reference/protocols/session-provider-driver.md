@@ -165,14 +165,20 @@ in `stop` (on the settlement, the `lost` fact and the outcome's error), and the 
 `error.stop`:
 
 - `by`: `specflow` (it refused the output, a deadline of its own, a shutdown or its own failure),
-  `provider` (the process closed its output or exited by itself before a result), `owner` (a stop
-  request) or `unknown`. Output that stops inside its last line is the provider ending by itself, not
-  a refused message; a message over the frame limit is refused. A failed connection and a tree that is not proven ended are `unknown`.
+  `provider` (the process exited with code 0 before SpecFlow began to stop it, without a result),
+  `owner` (a stop request) or `unknown`. A closed output, a signal and an error code do not prove who
+  ended the process: they are `unknown`, and `detail` says what was observed. The same holds for
+  output that stops inside its last line, which is not a refused message, while a message over the
+  frame limit is refused. A failed connection and a tree that is not proven ended are `unknown`.
 - `detail`: one sentence for the owner that names identifiers only (method, item type, frame, tool),
   never native text. Absent when nothing is known.
 - `lastMethod`, `cliVersion`, `exit {code, signal}`: the last native message by name, the launched
   version and how the process exited, each only when known. After SpecFlow's own stop, `exit`
   describes that stop.
+
+`stop` always fits its schema: `detail` is cut to its limit, and a `lastMethod` or `cliVersion` that
+is not a short plain text is left out. The outcome or loss that carries it is emitted even when a
+notice before it could not be stored.
 
 `stop` is information, never settlement evidence. It is kept when the Turn becomes unknown, over a
 Runtime restart and in the later PROCESS_STOPPED outcome; a Turn whose Runtime crashed has

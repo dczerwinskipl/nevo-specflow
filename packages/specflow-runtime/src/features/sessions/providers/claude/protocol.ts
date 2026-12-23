@@ -1024,15 +1024,19 @@ export function createClaudeProtocol(
         throw new ClaudeProtocolError();
       }
 
-      await flushCommentary();
-      if (reason) {
-        await text('provider-error', 'commentary', reason, 'error');
+      try {
+        await flushCommentary();
+        if (reason) {
+          await text('provider-error', 'commentary', reason, 'error');
+        }
+      } finally {
+        // Why the operation ended is recorded even when a text before it cannot be stored.
+        await emit({
+          kind: 'lost',
+          message: reason ?? 'Claude ended without an authoritative result.',
+        });
       }
 
-      await emit({
-        kind: 'lost',
-        message: reason ?? 'Claude ended without an authoritative result.',
-      });
       tools.clear();
       groups.clear();
       seen.clear();

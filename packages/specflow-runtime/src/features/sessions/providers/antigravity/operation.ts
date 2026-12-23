@@ -9,6 +9,7 @@ import {
   abortedStop,
   isFrameTooLarge,
   nativeName,
+  outputEndedStop,
   stopDetails,
   stoppedOutcome,
   turnStop,
@@ -54,6 +55,14 @@ class AntigravityStopped extends SessionError {
 }
 
 const details = stopDetails('Antigravity');
+
+/** The output ended before a result: how the process exited says who ended it (`outputEndedStop`). */
+class AntigravityOutputEnded extends SessionError {
+  constructor() {
+    super('PROVIDER_UNAVAILABLE', details.outputEnded);
+  }
+}
+
 const settlementMs = 5000;
 const shutdownOutputBytes = 4 * 1024 * 1024;
 
@@ -213,7 +222,7 @@ export function createAntigravityOperation(
           ...(bridgeFailure ? [bridgeFailure] : []),
         ]);
         if (next.done) {
-          throw new AntigravityStopped('provider', 'PROVIDER_UNAVAILABLE', details.exited);
+          throw new AntigravityOutputEnded();
         }
 
         reading = undefined;
@@ -221,10 +230,8 @@ export function createAntigravityOperation(
         try {
           frame = parseAntigravityFrame(next.value);
         } catch (error) {
-          // A last line cut off by the end of the output is no frame: Antigravity ended writing it.
-          throw owner.endedMidLine()
-            ? new AntigravityStopped('provider', 'PROVIDER_UNAVAILABLE', details.exited)
-            : error;
+          // A last line cut off by the end of the output is no frame.
+          throw owner.endedMidLine() ? new AntigravityOutputEnded() : error;
         }
 
         reading = frameName(frame);
@@ -270,8 +277,9 @@ export function createAntigravityOperation(
               exit.code === null ||
               (pendingOutcome?.outcome === 'completed' && exit.code !== 0)
             ) {
+              // Neither a signal nor an error code proves who ended it (`outputEndedStop`).
               throw new AntigravityStopped(
-                'provider',
+                'unknown',
                 'PROVIDER_UNAVAILABLE',
                 'The Antigravity process reported a result but did not exit cleanly.',
               );
@@ -346,7 +354,7 @@ export function createAntigravityOperation(
                   detail:
                     'Antigravity reported a result but left processes running, so SpecFlow stopped them.',
                 }
-              : antigravityStopCause(failure, reading);
+              : antigravityStopCause(failure, reading, disposition);
         stop = turnStop(cause.by, cause.detail, evidence);
         if (refused) {
           result = {
@@ -443,7 +451,12 @@ function frameName(frame: Record<string, unknown>): string | undefined {
 function antigravityStopCause(
   failure: unknown,
   reading: string | undefined,
+  disposition: Parameters<typeof outputEndedStop>[1],
 ): { readonly by: TurnStop['by']; readonly detail: string } {
+  if (failure instanceof AntigravityOutputEnded) {
+    return outputEndedStop('Antigravity', disposition);
+  }
+
   if (failure instanceof AntigravityStopped) {
     return { by: failure.by, detail: failure.message };
   }

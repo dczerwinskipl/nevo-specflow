@@ -4,7 +4,14 @@ import { judgeAgentCliCommand } from '@nevo/specflow-contracts/documents';
 import type { RespondInteraction, TurnStop } from '@nevo/specflow-contracts/sessions';
 import type { DriverFact } from '../../persistence/protocol';
 import { SessionError } from '../../errors';
-import { abortedStop, isFrameTooLarge, stopDetails, stoppedOutcome, turnStop } from '../stop';
+import {
+  abortedStop,
+  isFrameTooLarge,
+  outputEndedStop,
+  stopDetails,
+  stoppedOutcome,
+  turnStop,
+} from '../stop';
 import type { EmitFact, Invocation, ProviderOperation } from '../driver';
 import { ProviderTimeouts } from '../driver';
 import type { launchOwnedProcess } from '../process';
@@ -82,9 +89,10 @@ export function rejection(failure: unknown, reading?: string): string | undefine
 function claudeStopCause(
   failure: unknown,
   reading: string | undefined,
+  disposition: Parameters<typeof outputEndedStop>[1],
 ): { readonly by: TurnStop['by']; readonly detail: string } {
   if (failure === undefined) {
-    return { by: 'provider', detail: claudeLoss.exited };
+    return outputEndedStop('Claude', disposition);
   }
 
   if (failure instanceof ProviderProcessError && !isFrameTooLarge(failure)) {
@@ -273,17 +281,20 @@ export function createClaudeOperation(
   async function outcome(fact: Extract<DriverFact, { kind: 'outcome' }>) {
     // Safe adapter messages must survive reload through the normal bounded conversation,
     // rather than existing only in a transient Turn event or private diagnostics.
-    if (fact.error) {
-      await emit({
-        kind: 'text',
-        key: 'provider-error',
-        channel: 'commentary',
-        text: fact.error.message,
-        notice: 'error',
-      });
+    try {
+      if (fact.error) {
+        await emit({
+          kind: 'text',
+          key: 'provider-error',
+          channel: 'commentary',
+          text: fact.error.message,
+          notice: 'error',
+        });
+      }
+    } finally {
+      // The outcome and its reason are recorded even when the notice cannot be stored.
+      await emit(fact);
     }
-
-    await emit(fact);
   }
 
   async function expire(group: Questions) {
@@ -325,7 +336,7 @@ export function createClaudeOperation(
           parsed = JSON.parse(line);
         } catch (error) {
           if (owner.endedMidLine()) {
-            // A last line cut off by the end of the output is no frame: Claude ended writing it.
+            // A last line cut off by the end of the output is no frame.
             break;
           }
 
@@ -606,7 +617,7 @@ export function createClaudeOperation(
       clearTimeout(deadline);
       clearTimeout(cancellationDeadline);
       signal.removeEventListener('abort', cancel);
-      const disposition = owner
+      const disposition: Awaited<ReturnType<ClaudeProcess['dispose']>> | undefined = owner
         ? await owner.dispose().catch(() => ({
             process: { state: 'unknown' as const, reason: 'unverified-tree' as const },
             cleanup: [],
@@ -626,13 +637,13 @@ export function createClaudeOperation(
         const evidence = {
           lastMethod: lastFrame,
           cliVersion: options.cliVersion?.(),
-          exit: disposition && 'exit' in disposition ? disposition.exit : undefined,
+          exit: disposition?.exit,
         };
         const cause = unverified
           ? { by: 'unknown' as const, detail: undefined }
           : signal.aborted
             ? abortedStop(signal.reason, 'Claude')
-            : claudeStopCause(failure, reading);
+            : claudeStopCause(failure, reading, disposition);
         stop = turnStop(cause.by, cause.detail, evidence);
       }
 
@@ -699,15 +710,17 @@ export function createClaudeOperation(
       if (unverified) {
         await publish({ kind: 'lost', message: 'Claude process-tree settlement is unknown.' });
       } else if (result) {
-        if (refusal !== undefined) {
-          options.onRejected?.(refusal);
-          // What Claude said before SpecFlow stopped it stays, ahead of the reason.
-          if (!protocol.terminal) {
-            await protocol.flush();
+        try {
+          if (refusal !== undefined) {
+            options.onRejected?.(refusal);
+            // What Claude said before SpecFlow stopped it stays, ahead of the reason.
+            if (!protocol.terminal) {
+              await protocol.flush();
+            }
           }
+        } finally {
+          await outcome(result);
         }
-
-        await outcome(result);
       } else if (!lost) {
         const rejected = rejection(failure, reading);
         if (rejected) {
@@ -716,7 +729,7 @@ export function createClaudeOperation(
 
         await protocol.end(
           failure === undefined
-            ? claudeLoss.exited
+            ? (stop?.detail ?? claudeLoss.outputEnded)
             : failure instanceof ProviderProcessError
               ? claudeLoss.connection
               : rejected,

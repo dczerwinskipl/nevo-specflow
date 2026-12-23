@@ -17,6 +17,8 @@ function fixture(
     nativeExitCode?: number;
     forcedSettlement?: boolean;
     discoveryUnverified?: boolean;
+    /** How the process ended, when it did so before SpecFlow stopped it. */
+    exitedItself?: { code: number | null; signal: NodeJS.Signals | null };
   } = {},
 ) {
   const facts: DriverFact[] = [];
@@ -122,6 +124,9 @@ function fixture(
                 : ('tree-killed' as const),
         },
         cleanup: [],
+        ...(options.exitedItself
+          ? { exit: options.exitedItself, exitedItself: true as const }
+          : {}),
       });
     }),
   };
@@ -350,7 +355,7 @@ describe('Antigravity operation lifecycle', () => {
     expect(f.facts.at(-1)).toMatchObject({
       kind: 'lost',
       stop: {
-        by: 'provider',
+        by: 'unknown',
         detail: 'The Antigravity process reported a result but did not exit cleanly.',
       },
     });
@@ -626,7 +631,7 @@ describe('Antigravity operation lifecycle', () => {
   });
 
   it('records that Antigravity ended by itself when its output stops inside a frame', async () => {
-    const f = fixture();
+    const f = fixture({ exitedItself: { code: 0, signal: null } });
     f.init();
     await f.ready();
     f.cutOutput('{"event":"step_up');
@@ -672,8 +677,8 @@ describe('Antigravity operation lifecycle', () => {
     expect(f.facts.at(-1)).toMatchObject({
       kind: 'lost',
       stop: {
-        by: 'provider',
-        detail: 'The Antigravity process ended before it reported a result.',
+        by: 'unknown',
+        detail: 'The output of the Antigravity process ended before it reported a result.',
       },
     });
   });

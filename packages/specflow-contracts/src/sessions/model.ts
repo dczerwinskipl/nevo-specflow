@@ -422,8 +422,8 @@ export const NATIVE_RESUME_REFUSED_REASON = 'native-resume-refused';
 export const RUNTIME_STOPPED = 'RUNTIME_STOPPED';
 /**
  * Who ended a Turn's provider process and why, recorded only from evidence. `by`: `specflow`
- * (SpecFlow stopped it itself), `provider` (it ended, or closed its output, on its own), `owner` (a
- * stop request) or `unknown` (no evidence, e.g. the Runtime crashed).
+ * (SpecFlow stopped it itself), `provider` (it exited normally on its own), `owner` (a stop
+ * request) or `unknown` (no evidence, e.g. its output closed, or the Runtime crashed).
  */
 export const TurnStopSchema = Type.Object(
   {

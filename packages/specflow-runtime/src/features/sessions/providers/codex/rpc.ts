@@ -157,7 +157,7 @@ export function createCodexRpc(
       }
     } catch (error) {
       if (!closed) {
-        // A last line cut off by the end of the output is no message: Codex ended while writing it.
+        // A last line cut off by the end of the output is no message.
         ended ??= error instanceof SyntaxError && process.endedMidLine() ? {} : { error };
       }
 

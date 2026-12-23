@@ -142,7 +142,9 @@ has no such escape (no breakaway). Cases the evidence cannot settle follow the
   **retained** rather than deleted while they may still be in use (`PROCESS_NOT_STOPPED`,
   `CLEANUP_TIMEOUT`).
 
-`dispose` stops the owned tree and closes streams, registrations and files once. The process
+`dispose` stops the owned tree and closes streams, registrations and files once. When the process
+closed its output, `dispose` first gives it up to 500 ms to exit, so that `exitedItself` can say that
+the reported `exit` came before SpecFlow began to stop the process. The process
 disposition and cleanup issues stay separate from the canonical Turn outcome.
 
 ## Test strategy

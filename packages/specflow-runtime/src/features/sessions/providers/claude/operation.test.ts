@@ -16,6 +16,10 @@ function fixture(
   disposition: 'stopped' | 'unknown' = 'stopped',
   options: {
     disposeOnCancel?: boolean;
+    /** How the process ended, when it did so before SpecFlow stopped it. */
+    exit?: { code: number | null; signal: NodeJS.Signals | null };
+    /** The store refuses the agent's and SpecFlow's texts. */
+    textFails?: boolean;
     launchDelay?: number;
     initializeError?: Error;
     /** How long the host's checks after Claude's handshake answer take. */
@@ -101,6 +105,7 @@ function fixture(
             disposition === 'stopped' ? ('tree-killed' as const) : ('unverified-tree' as const),
         },
         cleanup: [],
+        ...(options.exit ? { exit: options.exit, exitedItself: true as const } : {}),
       });
     }),
   };
@@ -114,6 +119,10 @@ function fixture(
     invocation,
     (fact) => {
       validateDriverFact(fact);
+      if (fact.kind === 'text' && options.textFails) {
+        throw new Error('text refused');
+      }
+
       facts.push(fact);
 
       return Promise.resolve();
@@ -250,12 +259,19 @@ describe('Claude bidirectional operation', () => {
     expect(f.facts.at(-1)).toMatchObject({ kind: 'lost' });
   });
   it.each([
-    ['the end of its output', claudeLoss.exited, 'provider'],
-    ['a failed connection', claudeLoss.connection, 'unknown'],
+    ['its own normal exit', claudeLoss.exited, 'provider', { code: 0, signal: null }],
+    ['the end of its output alone', claudeLoss.outputEnded, 'unknown', undefined],
+    [
+      'its exit with an error',
+      claudeLoss.outputEnded + ' The process exited with code 1.',
+      'unknown',
+      { code: 1, signal: null },
+    ],
+    ['a failed connection', claudeLoss.connection, 'unknown', undefined],
   ] as const)(
     'names why a dispatched operation ended without a result after %s',
-    async (_, reason, by) => {
-      const f = fixture();
+    async (_, reason, by, exit) => {
+      const f = fixture('stopped', exit ? { exit } : {});
       await f.ready();
       f.endOutput(
         reason === claudeLoss.connection
@@ -285,8 +301,27 @@ describe('Claude bidirectional operation', () => {
       expect(f.rejected).toEqual([]);
     },
   );
+  it.each([true, false])(
+    'keeps why the operation ended when the texts before it cannot be stored (refused: %s)',
+    async (refused) => {
+      const f = fixture('stopped', { textFails: true });
+      await f.ready();
+      if (refused) {
+        f.push({ type: 'system', subtype: 'task_started' });
+      } else {
+        f.endOutput();
+      }
+
+      await expect(f.operation.done).rejects.toThrow('text refused');
+      expect(f.facts.at(-1)).toMatchObject(
+        refused
+          ? { kind: 'outcome', outcome: 'interrupted', error: { stop: { by: 'specflow' } } }
+          : { kind: 'lost', stop: { by: 'unknown', detail: claudeLoss.outputEnded } },
+      );
+    },
+  );
   it('records that Claude ended by itself when its output stops inside a frame', async () => {
-    const f = fixture();
+    const f = fixture('stopped', { exit: { code: 0, signal: null } });
     await f.ready();
     f.endOutput('{"type":"assis');
     await f.operation.done;

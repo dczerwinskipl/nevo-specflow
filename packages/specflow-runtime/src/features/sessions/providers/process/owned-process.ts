@@ -34,6 +34,9 @@ export interface ProcessExit {
   code: number | null;
   signal: NodeJS.Signals | null;
 }
+/** How long a process that closed its output may take to exit before SpecFlow stops its tree. */
+const exitGraceMs = 500;
+
 export async function launchOwnedProcess(options: {
   invocationId: string;
   scope: InvocationScope;
@@ -178,19 +181,36 @@ export async function launchOwnedProcess(options: {
 
   // Cache tree evidence at root exit instead of re-running termination on a long-retained handle.
   // Preserve stdout for the protocol consumer until its explicit disposal.
-  child.once('exit', () => {
-    void stopTree();
-  });
+  let exitedItself = false;
+  const rootExit = new Promise<void>((resolve) =>
+    child.once('exit', () => {
+      exitedItself = termination === undefined;
+      void stopTree();
+      resolve();
+    }),
+  );
+  let outputEnded = false;
   let endedMidLine = false;
   let disposal:
     | Promise<{
         process: ProcessDisposition;
         exit?: ProcessExit;
+        /** The process exited before SpecFlow began to stop it: `exit` is its own. */
+        exitedItself?: true;
         cleanup: Awaited<ReturnType<InvocationScope['close']>>;
       }>
     | undefined;
   function dispose() {
     disposal ??= (async () => {
+      if (outputEnded && !options.signal.aborted) {
+        // The end of the output usually comes just before the exit. Stopping the tree at once would
+        // hide whether, and how, the process ended by itself.
+        const timer = Promise.withResolvers<void>();
+        const timeout = setTimeout(timer.resolve, exitGraceMs);
+        await Promise.race([rootExit, timer.promise]);
+        clearTimeout(timeout);
+      }
+
       let processDisposition: ProcessDisposition;
       try {
         processDisposition = await stopTree();
@@ -212,7 +232,12 @@ export async function launchOwnedProcess(options: {
 
       const cleanup = await options.scope.close(processDisposition.state === 'stopped');
 
-      return { process: processDisposition, cleanup, ...(exit ? { exit } : {}) };
+      return {
+        process: processDisposition,
+        cleanup,
+        ...(exit ? { exit } : {}),
+        ...(exit && exitedItself ? { exitedItself: true as const } : {}),
+      };
     })();
 
     return disposal;
@@ -357,7 +382,7 @@ export async function launchOwnedProcess(options: {
         writing = false;
       }
     },
-    /** The provider's output ended inside its last line: the process ended while it wrote it. */
+    /** The provider's output ended inside its last line. */
     endedMidLine: () => endedMidLine,
     async *lines(): AsyncGenerator<string> {
       if (consumed) {
@@ -370,6 +395,8 @@ export async function launchOwnedProcess(options: {
           capture.write('stdout', chunk as Buffer);
           yield chunk as Buffer;
         }
+
+        outputEnded = true;
       }
 
       try {

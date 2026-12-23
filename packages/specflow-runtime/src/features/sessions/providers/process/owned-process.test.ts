@@ -321,6 +321,40 @@ describe('owned provider process', () => {
     expect(await collect(running.lines())).toEqual(['{"done":true}', '{"cut":']);
     expect(running.endedMidLine()).toBe(true);
   });
+  it('knows that a process exited by itself just after it closed its output', async () => {
+    const input = await setup();
+    running = await launchOwnedProcess({
+      ...input,
+      args: ['-e', `require('node:fs').closeSync(1); setTimeout(() => process.exit(3), 100)`],
+    });
+    expect(await collect(running.lines())).toEqual([]);
+    expect(await running.dispose()).toMatchObject({
+      exit: { code: 3, signal: null },
+      exitedItself: true,
+    });
+  });
+  // On Windows the job's bootstrap keeps the output open until the provider exits.
+  it.runIf(process.platform !== 'win32')(
+    'stops a process that closed its output and runs on, without calling that its own exit',
+    async () => {
+      const input = await setup();
+      running = await launchOwnedProcess({
+        ...input,
+        args: ['-e', `require('node:fs').closeSync(1); setInterval(() => {}, 1000)`],
+      });
+      expect(await collect(running.lines())).toEqual([]);
+      const ended = await running.dispose();
+      expect(ended.process.state).toBe('stopped');
+      expect(ended.exitedItself).toBeUndefined();
+    },
+  );
+  it('does not call a stop of a running process its own exit', async () => {
+    const input = await setup();
+    running = await launchOwnedProcess({ ...input, args: ['-e', 'setInterval(() => {}, 1000)'] });
+    const ended = await running.dispose();
+    expect(ended.process.state).toBe('stopped');
+    expect(ended.exitedItself).toBeUndefined();
+  });
   it('fails oversized protocol output and cleans up the active process', async () => {
     const input = await setup();
     running = await launchOwnedProcess({

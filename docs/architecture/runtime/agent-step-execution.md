@@ -283,8 +283,7 @@ documents, notes and the finish.
   `documents.accept-initial` naming
   the document `task` of the scope's Task with `AGENT_SCOPE_REFUSED`, reason `task-scope-read-only`,
   before the Engine runs. Both messages say that `task.md` is the Task's scope and read-only in this
-  step, to put results in another Task document (`specs documents add`/`save`) or an agent note
-  (`notes add`), and to ask the owner to change the scope.
+  step, and point to `routing` of the brief for where the text goes instead.
 
 Every other path by which a Task's own agent could change `task.md` was already closed: a create at
 the path `task.md` (path conflict) or of a second `task` document, folders, classify (refused for a
@@ -421,7 +420,8 @@ read).
 the step's own results, gates and subject; it names no step or result the workflow does not declare.
 A blocking finding about the work the step judges goes into the feedback of the failing result. The
 failing results are those that require feedback, in a step that also has a result that does not; an
-escalating result is never one of them. A mistake in the approved scope, design, requirements or
+escalating result is never one of them. Where every one of several results requires feedback, the row
+says "the result that sends the work back" without naming one. A mistake in the approved scope, design, requirements or
 Tasks is a decision request; when the step cannot finish without the decision, the row names the
 step's escalating result, or asks in the Session where there is none. The note row says to continue,
 and that a `notes` gate counts the note where the step declares one. The owner's note handling text
@@ -551,7 +551,9 @@ appended every time, as before. `previous-attempt` is left out
 for the conversation that wrote that attempt: the last brief the conversation answered
 (`BriefDeliveries.lastTurnId`) belongs to one of the attempt's Turns (`previousAttemptTurnIds`). It
 is sent when that is not certain, and when the attempt's work was set aside or discarded after it,
-which its agent does not know. A changed note sends the whole `notes` section again. The
+which its agent does not know. SpecFlow never delivered it, so the registry holds its fingerprint
+apart (`own-previous-attempt`): the attempt's next Turns leave the same text out as the agent's own
+work too, and a different one is sent as new. A changed note sends the whole `notes` section again. The
 withdrawal rule covers every recorded section: switching a reviewer Session to the task planner
 announces its `step-instructions` withdrawn and sends the changed `role`, `archetype` and
 `operations-syntax`; a narrower scope is always visible in `operations-allowed`, its syntax is sent

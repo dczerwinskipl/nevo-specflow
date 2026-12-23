@@ -188,12 +188,15 @@ export interface AgentOperationTarget {
 export type AgentScopeRefusalReason =
   'operation-not-in-scope' | 'other-specification' | 'task-not-in-scope' | 'task-scope-read-only';
 
+/** The heading of the brief's routing table, the one place that says where each message goes. */
+export const AGENT_ROUTING_TITLE = 'Where each message belongs';
+
 /**
- * Why a read-only Task scope refuses a write, in words an agent can act on. The broker's early
- * refusal and the Engine's write say the same.
+ * Why a read-only Task scope refuses a write. The broker's early refusal and the Engine's write say
+ * the same, and both leave where the text goes instead to the routing table of the brief.
  */
 export function taskScopeReadOnlyMessage(taskId: string): string {
-  return `task.md is the scope of Task ${taskId} and is read-only in this step. Put your results in another document of the Task (\`specs documents add\` or \`specs documents save\`) or in an agent note (\`notes add\`); if the scope itself must change, ask the owner to change it.`;
+  return `task.md is the scope of Task ${taskId} and is read-only in this step. "${AGENT_ROUTING_TITLE}" in your brief says where your results, a finding or a needed change of the scope go instead (\`nevo-specflow workflow brief\` prints it).`;
 }
 
 export type AgentScopeDecision =

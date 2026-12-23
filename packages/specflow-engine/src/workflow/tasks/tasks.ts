@@ -426,6 +426,45 @@ export function applyTaskDecisions(
   return [...changed.values()];
 }
 
+/** A decision of a pending result its Task no longer allows. */
+export interface ConflictingDecision {
+  readonly taskId: string;
+  /** The status the result proposes. */
+  readonly status: TaskDecisionStatus;
+  /** The Task's status now; absent for a Task that cannot be read (`missing`). */
+  readonly current?: TaskStatus;
+  readonly cause: TaskDecisionRefusal | 'missing';
+}
+
+/**
+ * The Task decisions of a result that waited for the owner, on the Tasks as they are at its Confirm:
+ * a decision already in effect (the owner took it on the Task meanwhile) is done and left out of
+ * `open`; the others are applied by the ordinary rule (`taskDecisionRefusal`), and `conflicts` names
+ * the ones it refuses. An escalated Task is not on hold by a decision, so a proposed hold of it is
+ * not in effect. Asked by the Confirm, its projection and the attention. Pure.
+ */
+export function pendingTaskDecisions<T extends Pick<TaskDecision, 'taskId' | 'status'>>(
+  tasks: readonly ExecutionTask[],
+  decisions: readonly T[],
+): { readonly open: readonly T[]; readonly conflicts: readonly ConflictingDecision[] } {
+  const byId = new Map(tasks.map((task) => [task.taskId, task] as const));
+  const open = decisions.filter((decision) => {
+    const task = byId.get(decision.taskId);
+
+    return task?.status !== decision.status || isTaskEscalated(task);
+  });
+  const conflicts = open.flatMap(({ taskId, status }): ConflictingDecision[] => {
+    const task = byId.get(taskId);
+    const cause = task === undefined ? 'missing' : taskDecisionRefusal(task, status);
+
+    return cause === undefined
+      ? []
+      : [{ taskId, status, ...(task !== undefined ? { current: task.status } : {}), cause }];
+  });
+
+  return { open, conflicts };
+}
+
 /**
  * Apply Specification effects to the Tasks; returns only the Tasks that changed.
  * `approve-draft-tasks` makes every `draft` Task `ready`.

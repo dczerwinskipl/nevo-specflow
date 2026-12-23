@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { deriveAgentScope, type StepContext } from '@nevo/specflow-engine';
+import {
+  AGENT_ROUTING_TITLE,
+  deriveAgentScope,
+  taskScopeReadOnlyMessage,
+  type StepContext,
+} from '@nevo/specflow-engine';
 
 import { renderOwnerAnswers, renderOwnerMessages } from './owner-messages';
 import {
@@ -495,6 +500,27 @@ describe('agent brief', () => {
         | A Task to resume, put on hold or cancel | \`--task-decisions-file\` in your finish | The owner confirms it |
         | A text the project should keep | \`specs documents add\` or \`specs documents save\` | Name the document in the feedback |"
       `);
+    });
+
+    it('keeps the blocking finding when every result needs feedback, naming no result', () => {
+      const { routing } = step(undefined, {
+        transitions: [{ ...go, feedback: 'required' }, back],
+      });
+
+      expect(routing).toContain(
+        '| A blocking finding about the work this step judges | A numbered entry in the finish feedback: place, severity, expected fix | Finish with the result that sends the work back |',
+      );
+      // One result leaves nothing to choose.
+      expect(step(undefined, { transitions: [back] }).routing).not.toContain('blocking finding');
+    });
+
+    it('is where the refusal of a read-only Task scope sends the agent, with no advice of its own', () => {
+      const { routing } = step('T1', { transitions: [go, stop] });
+      const refusal = taskScopeReadOnlyMessage('T1');
+
+      expect(routing).toContain(`## ${AGENT_ROUTING_TITLE}`);
+      expect(refusal).toContain(`"${AGENT_ROUTING_TITLE}"`);
+      expect(refusal).not.toMatch(/notes add|documents add|ask the owner/u);
     });
 
     it('names the escalating result of a Task step, and never a Task decision', () => {

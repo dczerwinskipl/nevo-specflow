@@ -13,7 +13,6 @@ import type { ExecutionCatalogue } from '../definitions/catalogue';
 import type { WorkflowDefinition } from '../definitions/model';
 import {
   isTaskClosed,
-  isTaskEscalated,
   pendingTaskDecisions,
   taskReadiness,
   tasksOpenAtCompletion,
@@ -21,6 +20,7 @@ import {
   type OpenTask,
 } from '../tasks/tasks';
 import {
+  isTaskEscalated,
   pendingOwnerDecisionsOf,
   type ExecutionTask,
   type WorkflowRun,

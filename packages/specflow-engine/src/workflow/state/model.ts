@@ -163,6 +163,11 @@ export function taskPosition(task: Pick<ExecutionTask, 'run'>): core.RunPosition
   return task.run?.position ?? NOT_STARTED;
 }
 
+/** The Task is on hold because one of its steps escalated to the Specification. */
+export function isTaskEscalated(task: Pick<ExecutionTask, 'status' | 'statusChange'>): boolean {
+  return task.status === 'on-hold' && task.statusChange?.source === 'escalation';
+}
+
 /** The manifest part of a Task, in the field order of `task.yaml`. */
 export function manifestOf(task: ExecutionTask): TaskManifest {
   return {

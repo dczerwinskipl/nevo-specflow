@@ -19,6 +19,7 @@ import { generatedTaskMainDocument, initialTaskDocument } from '../../tasks/reso
 import type { TaskOrigin } from '../../tasks/resource/model';
 import { dependencyCycle } from '../state/dependency-cycle';
 import {
+  isTaskEscalated,
   taskPosition,
   type ExecutionTask,
   type SpecificationExecutionRecord,
@@ -480,11 +481,6 @@ export function applyTaskEffects(
   return tasks
     .filter((task) => task.status === 'draft')
     .map((task): ExecutionTask => ({ ...task, status: 'ready' }));
-}
-
-/** The Task is on hold because one of its steps escalated to the Specification. */
-export function isTaskEscalated(task: Pick<ExecutionTask, 'status' | 'statusChange'>): boolean {
-  return task.status === 'on-hold' && task.statusChange?.source === 'escalation';
 }
 
 /** A closed Task no longer keeps the Specification waiting: its run ended, or it was cancelled. */

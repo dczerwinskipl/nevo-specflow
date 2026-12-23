@@ -16,8 +16,7 @@ import type {
 
 import type { TaskStatus } from '../../tasks/resource/model';
 import { WorkflowError } from '../errors';
-import { isTaskEscalated } from '../tasks/tasks';
-import { agentAttemptBindingOf, taskPosition, type ExecutionTask } from './model';
+import { agentAttemptBindingOf, isTaskEscalated, taskPosition, type ExecutionTask } from './model';
 import type { ExecutionSnapshot } from './store';
 
 /**

@@ -15,14 +15,19 @@ import {
   applyTaskEffects,
   blockingTasks,
   isTaskClosed,
-  isTaskEscalated,
   tasksOpenAtCompletion,
   tasksStuck,
   TasksOpenError,
   TasksUndecidedError,
   undecidedTasks,
 } from '../tasks/tasks';
-import type { ExecutionTask, WorkflowActor, WorkflowRun, WorkflowSubject } from '../state/model';
+import {
+  isTaskEscalated,
+  type ExecutionTask,
+  type WorkflowActor,
+  type WorkflowRun,
+  type WorkflowSubject,
+} from '../state/model';
 import {
   DecisionsOpenError,
   assertDecisionRequestsWhole,

@@ -149,7 +149,7 @@ const HINTS: Readonly<Record<string, string>> = {
   WORKFLOW_TASK_REVISION_CONFLICT:
     'The Task changed. Read it again with "nevo-specflow tasks inspect" and repeat with its current revision.',
   WORKFLOW_DEFINITION_CHANGED:
-    'The workflow definition changed. Read the actions again with "nevo-specflow workflow actions" and repeat.',
+    'A started run is pinned to the definition it started with: restore that definition to continue or finish the run. When nothing was started yet, read the actions again with "nevo-specflow workflow actions" and repeat.',
   WORKFLOW_ATTEMPT_MISMATCH:
     'The attempt is not the one you finished. Read the actions again with "nevo-specflow workflow actions".',
   WORKFLOW_TASK_BUSY:

@@ -11,7 +11,10 @@ import { productIcons } from '../../../../shared/product-icons';
 import type { WorkflowSubjectRef } from '../../execution/api';
 import { isFailResult } from '../../execution/presentation';
 import { WorkflowRefusalAlert } from '../../execution/WorkflowRefusalAlert';
+import { useManualStepStart } from '../../execution/useWorkflowCommands';
 import { useAgentAttemptCommands } from '../../execution/agent/useAgentAttemptCommands';
+import { ExecutionSplitButton } from '../../execution/agent/ExecutionSplitButton';
+import { ExecutionTargetLine } from '../../execution/agent/ExecutionTargetLine';
 import { useResultConfirmation } from '../../execution/agent/useResultConfirmation';
 import { confirmGoesToLine } from '../../execution/agent/ConfirmationParts';
 import { workflowHistoryKey } from '../../execution/agent/useAttemptCommit';
@@ -25,9 +28,8 @@ import {
   HandoffSummaryRow,
   type HandoffMenuRoute,
 } from './handoff/HandoffRows';
-import { nextStepOffer, whoLine, type NextStepStart } from './nextStep';
+import { nextStepOffer, type NextStepStart } from './nextStep';
 import { nextStepPreviewStack, type NextStepPreviewRoot } from './NextStepPreview';
-import { NextStepStartButtons } from './NextStepStartButtons';
 import { resultPreviewStack, type ResultPreviewRoot } from './ResultPreview';
 import { StepNoticeCard } from './StepNoticeCard';
 import {
@@ -185,6 +187,11 @@ export function StepOutcomeNotice({
   const openTask = useShowStep(specId, taskId, collection);
   const subject: WorkflowSubjectRef = taskId === undefined ? { specId } : { specId, taskId };
   // Confirm and Reject of this Session's result: the Now block's own owner of them.
+  const manualStart = useManualStepStart(
+    subject,
+    projection,
+    taskId === undefined ? openSpecification : openTask,
+  );
   const confirmation = useResultConfirmation({
     projection,
     commands: useAgentAttemptCommands(subject),
@@ -303,28 +310,25 @@ export function StepOutcomeNotice({
     // or once it failed (its retry is in the Now block).
     const committing = projection.actions.confirm?.unavailable?.reason === 'attempt-commit-pending';
 
+    const openResultPreview = () =>
+      void (supportsSplit
+        ? navigation.openTab(resultPreviewStack, root)
+        : navigation.open(resultPreviewStack, root));
+
     return (
       <>
         {notice({
           summary: { mark: 'waiting', step: position.step.title, result: agentFinished },
           commitRow: !commitWaits ? committedRow : committing ? savingRow : saveFailedRow,
-          // The result's name opens its preview: its feedback, files, commit, and where Confirm
-          // and Reject lead.
+          // The result's name opens its preview; Confirm and Reject sit inline beside it when wide
+          // and wrap together when narrow.
           next: (
             <HandoffNextRow
               icon={productIcons.review}
               prefix={t('workflowExecution.sessionNotice.next.confirmLabel')}
               label={result}
-              // Beside the Session from the split width (the same tab again on a second click), a
-              // screen over the Session below it, as the next step's preview.
-              onOpen={() =>
-                void (supportsSplit
-                  ? navigation.openTab(resultPreviewStack, root)
-                  : navigation.open(resultPreviewStack, root))
-              }
+              onLabelClick={openResultPreview}
               wrapSecondary
-              // Where Confirm leads, and what else it does only when it does more (the preview has
-              // the drafts and decisions themselves).
               secondary={
                 !commitWaits ? (
                   <>
@@ -337,17 +341,17 @@ export function StepOutcomeNotice({
                   </>
                 ) : undefined
               }
+              actions={
+                !commitWaits && canManage ? (
+                  <>
+                    {confirmation.reject}
+                    {confirmation.confirm}
+                  </>
+                ) : undefined
+              }
             />
           ),
-          // Secondary left, primary right, as every start in this notice.
-          actions: !commitWaits ? (
-            <>
-              {confirmation.reject}
-              {confirmation.confirm}
-            </>
-          ) : committing ? undefined : (
-            subjectButton
-          ),
+          actions: commitWaits && !committing ? subjectButton : undefined,
           subjectAction: commitWaits && !committing,
           alert: confirmation.failed ? <WorkflowRefusalAlert error={confirmation.failed} /> : null,
         })}
@@ -373,9 +377,9 @@ export function StepOutcomeNotice({
     return null;
   }
 
-  const offer = nextStepOffer(projection);
+  const offer = nextStepOffer(projection, sessionId);
   if (offer) {
-    const { next, title, canRun, held } = offer;
+    const { next, title, canRun, hasAgent, held, target } = offer;
     const root: NextStepPreviewRoot = {
       sessionId,
       specId,
@@ -387,6 +391,11 @@ export function StepOutcomeNotice({
       canManage,
     };
 
+    const openStepPreview = () =>
+      void (supportsSplit
+        ? navigation.openTab(nextStepPreviewStack, root)
+        : navigation.open(nextStepPreviewStack, root));
+
     return notice({
       // The step and the result its definition names ("Implementation · Done"), as configured.
       summary: {
@@ -395,19 +404,13 @@ export function StepOutcomeNotice({
         result: handoff.label ?? handoff.transition,
       },
       commitRow: committedRow,
-      // The step's name opens its preview, where its purpose, how it runs and the previous step's
-      // whole result are. One short line: why a start is held (it comes back by itself, or after
-      // a retry), else who does the step.
+      // Next step proposal sits alongside its primary SplitButton (wrapping naturally when narrow),
+      // without a navigation chevron on an unstarted step.
       next: (
         <HandoffNextRow
           icon={productIcons.workflowStep}
           prefix={t('workflowExecution.sessionNotice.next.then')}
           label={title}
-          onOpen={() =>
-            void (supportsSplit
-              ? navigation.openTab(nextStepPreviewStack, root)
-              : navigation.open(nextStepPreviewStack, root))
-          }
           secondary={
             held === 'attempt-commit-pending' ? (
               <span className="inline-flex items-center gap-2">
@@ -419,19 +422,31 @@ export function StepOutcomeNotice({
             ) : held === 'held-suspension' ? (
               t('workflowExecution.sessionNotice.next.heldSuspension')
             ) : (
-              whoLine(t, next)
+              <ExecutionTargetLine specId={specId} target={target} linkSession={false} />
             )
+          }
+          actions={
+            canRun ? (
+              <ExecutionSplitButton
+                specId={specId}
+                target={target}
+                viewedSessionId={sessionId}
+                hasAgentOption={hasAgent}
+                manualDisabled={manualStart.isPending}
+                manualBusy={manualStart.isPending}
+                onSelectAgent={(selection) =>
+                  onRun({ ...offer.start, ...(selection ? { session: selection } : {}) })
+                }
+                onExecuteManual={manualStart.execute}
+                onPreviewStep={openStepPreview}
+              />
+            ) : undefined
           }
         />
       ),
-      // At most two: a new Session and the Session to continue, the preferred one primary. A
-      // start held by a commit that failed leads to the step whose Now has its retry.
-      actions: canRun ? (
-        <NextStepStartButtons offer={offer} sessionId={sessionId} onRun={onRun} />
-      ) : held === 'attempt-commit-failed' ? (
-        subjectButton
-      ) : undefined,
+      actions: !canRun && held === 'attempt-commit-failed' ? subjectButton : undefined,
       subjectAction: !canRun && held === 'attempt-commit-failed',
+      alert: manualStart.isError ? <WorkflowRefusalAlert error={manualStart.error} /> : undefined,
     });
   }
 

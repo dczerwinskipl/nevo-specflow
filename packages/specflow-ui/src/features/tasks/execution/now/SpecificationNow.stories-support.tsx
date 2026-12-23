@@ -797,7 +797,7 @@ function regroup<T extends { readonly id: string }>(
   const moved = groups.flatMap((group) => group.tasks.filter((task) => active.has(task.id)));
   let result: Group<T>[] = groups.map((group) => ({
     ...group,
-    tasks: group.tasks.filter((task) => !active.has(task.id)),
+    tasks: group.tasks.filter((task) => !active.has(task.id)).map(patch),
   }));
   const withGroup = (id: GroupId) =>
     result.some((group) => group.id === id)
@@ -837,9 +837,67 @@ const activeOf = (works: readonly ActiveWork[]) => new Set(works.map((entry) => 
  * A scenario Task as the Tasks list reads it: a Task waits for its dependencies that are not done
  * yet; a started one between steps is a ready continuation.
  */
+function defaultNextExecutionOf(
+  stepId: string,
+  stepTitle: string,
+  reuseImplement: boolean,
+  humanOnly: boolean,
+): NonNullable<Extract<TaskListEntry, { facts: unknown }>['nextExecution']> {
+  return {
+    step: { id: stepId, title: stepTitle, kind: 'work', purpose: 'Story step' },
+    human: true,
+    agent: humanOnly
+      ? { kind: 'unavailable', reason: 'not-an-executor' }
+      : {
+          kind: 'available',
+          launch: {
+            archetype: stepId === 'review' ? 'reviewer' : 'implementer',
+            provider: 'claude',
+            model: 'claude-sonnet',
+            effort: 'high',
+          },
+          session: reuseImplement
+            ? {
+                preferred: { kind: 'reuse', sessionId: sessionIdOf(70) },
+                canStartFresh: true,
+                canReuseCurrent: false,
+                reuse: [
+                  {
+                    sessionId: sessionIdOf(70),
+                    source: 'group',
+                    origin: { step: 'design', stepTitle: 'Design', attempt: 1 },
+                    available: true,
+                    launch: {
+                      archetype: 'implementer',
+                      provider: 'claude',
+                      model: 'claude-sonnet',
+                      effort: 'high',
+                    },
+                  },
+                ],
+              }
+            : {
+                preferred: { kind: 'fresh' },
+                canStartFresh: true,
+                canReuseCurrent: false,
+                reuse: [],
+              },
+        },
+  };
+}
+
 function listEntryOf(task: ScenarioTask, done: ReadonlySet<string>): TaskListEntry {
   const waitingFor = (task.dependsOn ?? []).filter((id) => !done.has(id));
   const waiting = task.group === 'waiting' && waitingFor.length > 0;
+
+  const startable = task.group === 'ready' || (task.group === 'in-progress' && !!task.readyStep);
+  const nextStepId = task.readyStep ?? 'implement';
+  const nextStepTitle =
+    nextStepId === 'review' ? 'Review' : nextStepId === 'design' ? 'Design' : 'Implementation';
+  const reuseImplement = startable && task.readyStep === 'implement' && !task.humanOnly;
+  const nextExecution = startable
+    ? defaultNextExecutionOf(nextStepId, nextStepTitle, reuseImplement, task.humanOnly === true)
+    : undefined;
 
   return {
     id: task.id,
@@ -856,7 +914,7 @@ function listEntryOf(task: ScenarioTask, done: ReadonlySet<string>): TaskListEnt
           : task.readyStep
             ? { state: 'ready', step: task.readyStep }
             : { state: 'not-started' },
-      startable: task.group === 'ready' || (task.group === 'in-progress' && !!task.readyStep),
+      startable,
       startBlockers:
         task.group === 'needs-approval'
           ? [{ kind: 'status', status: 'draft' }]
@@ -879,6 +937,7 @@ function listEntryOf(task: ScenarioTask, done: ReadonlySet<string>): TaskListEnt
           }
         : {}),
     },
+    ...(nextExecution ? { nextExecution } : {}),
   };
 }
 
@@ -987,6 +1046,23 @@ function composedTaskList(scenario: Scenario): TaskListResponse {
   const patch = (task: TaskListEntry): TaskListEntry => {
     const open = byTask.get(task.id);
     if (!open || !('facts' in task)) {
+      if ('facts' in task && task.facts.startable && !task.nextExecution) {
+        const stepId =
+          task.facts.position.state === 'ready' ? task.facts.position.step : 'implement';
+        const stepTitle =
+          stepId === 'review' ? 'Review' : stepId === 'design' ? 'Design' : 'Implementation';
+
+        return {
+          ...task,
+          nextExecution: defaultNextExecutionOf(
+            stepId,
+            stepTitle,
+            task.facts.position.state === 'ready' && stepId === 'implement',
+            task.facts.attention?.reason === 'human-step',
+          ),
+        };
+      }
+
       return task;
     }
 

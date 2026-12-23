@@ -78,6 +78,7 @@ export function HandoffSummaryRow({
   step,
   result,
   secondary,
+  actions,
   wrapResult = false,
   commands = [],
   menu,
@@ -89,6 +90,7 @@ export function HandoffSummaryRow({
   readonly step: string;
   readonly result: string;
   readonly secondary?: ReactNode;
+  readonly actions?: ReactNode;
   /**
    * The result is a sentence (why an agent stopped): it wraps rather than being cut where it alone
    * is wider than the row.
@@ -140,28 +142,44 @@ export function HandoffSummaryRow({
         ) : undefined
       }
     >
-      <Typography
-        as="span"
-        variant="label-md"
-        className="flex min-w-0 flex-wrap items-baseline gap-x-1 text-content-primary"
-        title={title}
+      <div
+        className={
+          actions
+            ? 'flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2.5'
+            : 'grid min-w-0 gap-0.5'
+        }
       >
-        {/* When both do not fit, "· result" goes to a second line; neither is cut unless it
-            alone is wider than the row. */}
-        <span className="min-w-0 max-w-full truncate">{step}</span>{' '}
-        <span
-          className={cn('min-w-0 max-w-full', wrapResult ? '[overflow-wrap:anywhere]' : 'truncate')}
-        >{`· ${result}`}</span>
-      </Typography>
-      {secondary ? (
-        <Typography
-          as="span"
-          variant="body-sm"
-          className="min-w-0 text-content-muted [overflow-wrap:anywhere]"
-        >
-          {secondary}
-        </Typography>
-      ) : null}
+        <div className={actions ? 'grid min-w-0 flex-1 basis-48 gap-0.5' : 'grid min-w-0 gap-0.5'}>
+          <Typography
+            as="span"
+            variant="label-md"
+            className="flex min-w-0 flex-wrap items-baseline gap-x-1 text-content-primary"
+            title={title}
+          >
+            {/* When both do not fit, "· result" goes to a second line; neither is cut unless it
+                alone is wider than the row. */}
+            <span className="min-w-0 max-w-full truncate">{step}</span>{' '}
+            <span
+              className={cn(
+                'min-w-0 max-w-full',
+                wrapResult ? '[overflow-wrap:anywhere]' : 'truncate',
+              )}
+            >{`· ${result}`}</span>
+          </Typography>
+          {secondary ? (
+            <Typography
+              as="span"
+              variant="body-sm"
+              className="min-w-0 text-content-muted [overflow-wrap:anywhere]"
+            >
+              {secondary}
+            </Typography>
+          ) : null}
+        </div>
+        {actions ? (
+          <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>
+        ) : null}
+      </div>
     </NavigationRow>
   );
 }
@@ -277,26 +295,25 @@ export function HandoffNextRow({
   icon,
   prefix,
   label,
+  onLabelClick,
   secondary,
+  actions,
   onOpen,
   wrapSecondary = false,
 }: {
   readonly icon: IconGlyph;
   readonly prefix?: string | undefined;
   readonly label: string;
+  /** Optional click handler on the label itself (when `actions` are inline, avoiding nested buttons). */
+  readonly onLabelClick?: (() => void) | undefined;
   readonly secondary?: ReactNode;
+  readonly actions?: ReactNode;
   readonly onOpen?: (() => void) | undefined;
   /** The secondary line keeps every line (what Confirm does); else two at most (a long name). */
   readonly wrapSecondary?: boolean;
 }) {
-  return (
-    <NavigationRow
-      className={divider}
-      leading={<Icon name={icon} size="md" aria-hidden="true" />}
-      leadingClassName="text-content-muted"
-      leadingAlign={secondary ? 'first-line' : 'center'}
-      {...(onOpen ? { onClick: onOpen, trailing: chevron } : {})}
-    >
+  const textContent = (
+    <div className={cn(actions ? 'grid min-w-0 flex-1 basis-48 gap-0.5' : 'contents')}>
       <Typography
         as="span"
         variant="body-md"
@@ -307,11 +324,21 @@ export function HandoffNextRow({
             <span className="text-content-muted">{prefix}</span>{' '}
           </>
         ) : null}
-        {label}
+        {onLabelClick ? (
+          <button
+            type="button"
+            onClick={onLabelClick}
+            className="cursor-pointer text-left text-action-primary hover:underline focus-visible:rounded-control-inline focus-visible:outline-2 focus-visible:outline-focus-ring"
+          >
+            {label}
+          </button>
+        ) : (
+          label
+        )}
       </Typography>
       {secondary ? (
         <>
-          {' '}
+          {actions ? null : ' '}
           <Typography
             as="span"
             variant="body-sm"
@@ -324,6 +351,26 @@ export function HandoffNextRow({
           </Typography>
         </>
       ) : null}
+    </div>
+  );
+
+  return (
+    <NavigationRow
+      className={divider}
+      leading={<Icon name={icon} size="md" aria-hidden="true" />}
+      leadingClassName="text-content-muted"
+      leadingAlign={secondary || actions ? 'first-line' : 'center'}
+      spanTrailing={Boolean(actions) && !onOpen}
+      {...(onOpen ? { onClick: onOpen, trailing: chevron } : {})}
+    >
+      {actions ? (
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          {textContent}
+          <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>
+        </div>
+      ) : (
+        textContent
+      )}
     </NavigationRow>
   );
 }

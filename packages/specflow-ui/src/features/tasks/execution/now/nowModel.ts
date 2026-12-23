@@ -2,6 +2,7 @@ import type {
   ActiveWork,
   RecentResult,
   TaskListResponse,
+  TaskListRow,
 } from '@nevo/specflow-contracts/specs/workspace';
 import { isFailResult } from '../presentation';
 
@@ -57,6 +58,8 @@ export interface NextRow {
   readonly label: NextLabel;
   /** Only a person may do its next step (the step has no agent executor, `human-step`). */
   readonly humanOnly: boolean;
+  /** Compact recommended execution from the Task list read model when available. */
+  readonly nextExecution?: NonNullable<TaskListRow['nextExecution']>;
 }
 
 export interface NextWork {
@@ -147,13 +150,20 @@ export function nextWorkOf(
       }
 
       const { position } = task.facts;
-      const humanOnly = task.facts.attention?.reason === 'human-step';
+      const nextExecution = task.nextExecution;
+      const humanOnly =
+        nextExecution !== undefined
+          ? !nextExecution.agent ||
+            (nextExecution.agent.kind === 'unavailable' &&
+              nextExecution.agent.reason === 'not-an-executor')
+          : task.facts.attention?.reason === 'human-step';
       if (position.state === 'ready') {
         const label = labelOf(task.id, position.step, recent, task.changesRequested);
         const stepTitle =
-          label.kind === 'changes-requested' && label.result
+          nextExecution?.step.title ??
+          (label.kind === 'changes-requested' && label.result
             ? stepOfResult(label.result)
-            : (stepTitleOf(task.type.id, position.step) ?? position.step);
+            : (stepTitleOf(task.type.id, position.step) ?? position.step));
         continuations.push({
           taskId: task.id,
           title: task.title,
@@ -162,14 +172,17 @@ export function nextWorkOf(
           stepTitle,
           label,
           humanOnly,
+          ...(nextExecution ? { nextExecution } : {}),
         });
       } else if (position.state === 'not-started') {
         fresh.push({
           taskId: task.id,
           title: task.title,
           typeTitle: task.type.title,
+          ...(nextExecution?.step.title ? { stepTitle: nextExecution.step.title } : {}),
           label: { kind: 'fresh' },
           humanOnly,
+          ...(nextExecution ? { nextExecution } : {}),
         });
       }
     }

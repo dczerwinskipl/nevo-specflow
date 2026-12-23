@@ -21,6 +21,7 @@ import {
 import { builtInUiModuleRegistry } from '../../../app/ui-modules/builtInUiModules';
 import { UiModulesProvider } from '../../../app/ui-modules/UiModulesProvider';
 import { createSpecFlowAppServices } from '../../../services';
+import { providerLimitsScenario } from '../../sessions/limits/providerLimits.stories-support';
 import { SPEC, TASK } from '../../tasks/execution/projections.stories-support';
 import {
   agentActor,
@@ -1037,6 +1038,7 @@ function WorkflowEnvironment({
   projection,
   checked = projection,
   history,
+  providerLimits,
   children,
 }: {
   projection: WorkflowActionProjection;
@@ -1044,6 +1046,7 @@ function WorkflowEnvironment({
   history?: ReturnType<typeof storyHistory>;
   /** What the dialog's check reads, when it differs from what the notice showed. */
   checked?: WorkflowActionProjection;
+  providerLimits?: ReturnType<typeof providerLimitsScenario>;
   children: ReactNode;
 }) {
   const [router] = useState(() => {
@@ -1074,7 +1077,7 @@ function WorkflowEnvironment({
                 },
               ],
             }),
-          providerLimits: () => Promise.resolve({ items: [] }),
+          providerLimits: () => Promise.resolve(providerLimits ?? { items: [] }),
         },
         workflowExecutionApi: {
           ...defaults.workflowExecutionApi,
@@ -1108,14 +1111,20 @@ type StoryArgs = ComponentProps<typeof ManagedSession> & {
   readonly checked?: Next;
   /** Where Implementation's work went right after this Session's attempt (`review-here-completed`). */
   readonly handedOff?: HandedOff;
+  readonly providerLimits?: ReturnType<typeof providerLimitsScenario>;
 };
 
 const meta = {
   title: 'SpecFlow/Screens/Managed Session/Workflow step',
   component: ManagedSession,
-  render: ({ notice: _notice, next: _next, checked: _checked, handedOff: _handedOff, ...args }) => (
-    <ManagedSession {...args} />
-  ),
+  render: ({
+    notice: _notice,
+    next: _next,
+    checked: _checked,
+    handedOff: _handedOff,
+    providerLimits: _providerLimits,
+    ...args
+  }) => <ManagedSession {...args} />,
   parameters: { layout: 'fullscreen' },
   argTypes: {
     notice: {
@@ -1129,6 +1138,7 @@ const meta = {
         <WorkflowEnvironment
           projection={args.next ? nextProjection(args.next) : projectionOf(args.notice)}
           {...(args.checked ? { checked: nextProjection(args.checked) } : {})}
+          {...(args.providerLimits ? { providerLimits: args.providerLimits } : {})}
           history={storyHistory(args.next, args.notice, args.handedOff)}
         >
           <Story />
@@ -1157,15 +1167,11 @@ export const Default: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const notice = await canvas.findByRole('region', { name: 'Implementation' });
-    await expect(notice).toHaveTextContent('Próba 2 · Przerwana');
+    await expect(notice).toHaveTextContent('Implementation · Przerwana');
     await expect(notice).toHaveTextContent('Możesz też wznowić wiadomością.');
     await expect(within(notice).getByRole('button', { name: 'Wznów agenta' })).toBeEnabled();
-    // The ways to the subject are in the summary row's ⋯, after Switch agent….
-    await expect(await recordMenu(notice)).toEqual([
-      'Zmień agenta…',
-      'Otwórz specyfikację',
-      'Otwórz zadanie',
-    ]);
+    // The ways to the subject are in the summary row's ⋯.
+    await expect(await recordMenu(notice)).toEqual(['Otwórz specyfikację', 'Otwórz zadanie']);
   },
 };
 
@@ -1184,9 +1190,32 @@ export const StoppedAtProviderLimit: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const notice = await canvas.findByRole('region', { name: 'Implementation' });
-    await expect(notice).toHaveTextContent('Próba 2 · Osiągnięto limit użycia Claude');
+    await expect(notice).toHaveTextContent('Implementation · Osiągnięto limit użycia Claude');
     await expect(notice).toHaveTextContent(/Limit odnowi się .*\d{1,2}:\d{2}\./);
     await expect(within(notice).getByRole('button', { name: 'Wznów agenta' })).toBeEnabled();
+  },
+};
+
+/**
+ * Stopped by the provider's usage limit while still exhausted: Switch agent… leads and
+ * the redundant "resume with a message" hint stays hidden.
+ */
+export const StoppedAtActiveLimit: Story = {
+  args: {
+    notice: 'limit',
+    owner: 'workflow-step-story-active-limit',
+    api: transcriptApi(limitStoppedSession()),
+    providerLimits: providerLimitsScenario('claudeAtLimit'),
+  },
+  beforeEach: pinStoryClock,
+  globals: WIDE_VIEWPORT,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const notice = await canvas.findByRole('region', { name: 'Implementation' });
+    await expect(notice).toHaveTextContent('Implementation · Osiągnięto limit użycia Claude');
+    await expect(notice).not.toHaveTextContent('Możesz też wznowić wiadomością.');
+    await expect(within(notice).getByRole('button', { name: 'Zmień agenta…' })).toBeEnabled();
+    await expect(within(notice).queryByRole('button', { name: 'Wznów agenta' })).toBeNull();
   },
 };
 
@@ -1283,7 +1312,7 @@ export const ViewOnly: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const notice = await canvas.findByRole('region', { name: 'Implementation' });
-    await expect(notice).toHaveTextContent('Próba 2 · Przerwana');
+    await expect(notice).toHaveTextContent('Implementation · Przerwana');
     await expect(within(notice).queryByRole('button', { name: 'Wznów agenta' })).toBeNull();
   },
 };
@@ -1327,20 +1356,18 @@ export const NextReadyAgent: Story = {
     const notice = await canvas.findByRole('region', { name: 'Implementation' });
     await expect(notice).toHaveTextContent('Implementation · Done');
     await expect(notice).toHaveTextContent('Dalej: Review');
-    await expect(notice).toHaveTextContent('Reviewer lub ręcznie');
-    await expect(
-      within(notice).getByRole('button', { name: 'Uruchom w nowej sesji' }),
-    ).toBeVisible();
+    await expect(within(notice).getByRole('button', { name: 'Uruchom z agentem' })).toBeVisible();
     // A message continues this Session's conversation: the Composer says so.
     await expect(await canvas.findByPlaceholderText(/^Napisz do .+…$/)).toBeVisible();
   },
 };
 
-const openPreview = async (canvasElement: HTMLElement, step = 'Review') => {
+const openPreview = async (canvasElement: HTMLElement, _step = 'Review') => {
   const canvas = within(canvasElement);
   const notice = await canvas.findByRole('region', { name: 'Implementation' });
+  await userEvent.click(within(notice).getByRole('button', { name: 'Opcje wykonania' }));
   await userEvent.click(
-    within(notice).getByRole('button', { name: new RegExp(`^Dalej: ${step}`) }),
+    await within(document.body).findByRole('menuitem', { name: 'Szczegóły kroku' }),
   );
   const preview = await waitFor(() => {
     const element = canvasElement.querySelector<HTMLElement>('[data-next-step-preview]');
@@ -1365,16 +1392,15 @@ export const NextReview: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const notice = await canvas.findByRole('region', { name: 'Implementation' });
-    // Who does it and where, in the notice; the purpose and how it runs are in the preview.
-    await expect(notice).toHaveTextContent('Reviewer');
+    await expect(notice).toHaveTextContent('Dalej: Review');
     await expect(notice).not.toHaveTextContent(/Niezależne review|lub Ty/);
     await expect(notice).not.toHaveTextContent('nie widzi tej rozmowy');
-    // The hand-off record's rows (the ways on in row 1's ⋯), then the one start.
+    // The hand-off record's rows (the ways on in row 1's ⋯), then the one SplitButton.
     await expect(
       within(notice)
         .getAllByRole('button')
         .map((button) => button.textContent || button.getAttribute('aria-label')),
-    ).toEqual(['Więcej akcji', 'Dalej: Review Reviewer lub ręcznie', 'Uruchom w nowej sesji']);
+    ).toEqual(['Więcej akcji', 'Uruchom z agentem', 'Opcje wykonania']);
   },
 };
 
@@ -1399,8 +1425,7 @@ export const NextStepPreview: Story = {
     await expect(preview.getByText('Reviewer lub ręcznie', { exact: true })).toBeVisible();
     await expect(preview.getByText('Poprzedni krok')).toBeVisible();
     await expect(preview.getByText('Cel kroku')).toBeVisible();
-    await expect(preview.getByText(/nie widzi tej rozmowy/)).toBeVisible();
-    await expect(preview.getByRole('button', { name: 'Uruchom w nowej sesji' })).toBeVisible();
+    await expect(preview.getByRole('button', { name: 'Uruchom z agentem' })).toBeVisible();
     await expect(preview.getByRole('button', { name: 'Otwórz zadanie' })).toBeVisible();
   },
 };
@@ -1426,8 +1451,8 @@ export const NextStepPreviewThreeChoices: Story = {
   play: async ({ canvasElement }) => {
     const preview = await openPreview(canvasElement, 'Frontend');
     await expect(preview.getByRole('heading', { name: 'Frontend', level: 2 })).toBeVisible();
-    await expect(preview.getByRole('button', { name: 'Nowa sesja' })).toBeVisible();
-    await expect(preview.getByRole('button', { name: 'Wcześniejsza' })).toBeVisible();
+    await expect(preview.getByRole('button', { name: 'Kontynuuj z agentem' })).toBeVisible();
+    await expect(preview.getByRole('button', { name: 'Opcje wykonania' })).toBeVisible();
   },
 };
 
@@ -1498,9 +1523,7 @@ export const NextLongNames: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const notice = await canvas.findByRole('region', { name: 'Implementation' });
-    await expect(
-      within(notice).getByRole('button', { name: 'Uruchom w nowej sesji' }),
-    ).toBeVisible();
+    await expect(within(notice).getByRole('button', { name: 'Uruchom z agentem' })).toBeVisible();
   },
 };
 
@@ -1537,8 +1560,8 @@ export const NextManual: Story = {
   globals: WIDE_VIEWPORT,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const entry = await canvas.findByRole('region', { name: 'Implementation, próba 2' });
-    await expect(await within(entry).findByText('Przekazano do: Review')).toBeVisible();
+    const entry = await canvas.findByRole('region', { name: 'Implementation' });
+    await expect(entry).toHaveTextContent('Dalej: Review');
     // Nobody started Review yet: no recipient, never the step's default agent.
     await expect(entry).not.toHaveTextContent(/Reviewer|Claude|sesj/);
     // Nothing to do here: the record's ⋯ leads on, the Specification first, then its Task.
@@ -1558,9 +1581,7 @@ export const NextStartUnavailable: Story = {
     const canvas = within(canvasElement);
     const notice = await canvas.findByRole('region', { name: 'Implementation' });
     await expect(notice).toHaveTextContent('Czeka na zapis pracy innego agenta');
-    await expect(
-      within(notice).queryByRole('button', { name: 'Uruchom w nowej sesji' }),
-    ).toBeNull();
+    await expect(within(notice).queryByRole('button', { name: 'Uruchom z agentem' })).toBeNull();
   },
 };
 
@@ -1576,8 +1597,9 @@ export const NextAgentNotChosen: Story = {
     const canvas = within(canvasElement);
     const notice = await canvas.findByRole('region', { name: 'Implementation' });
     await expect(
-      within(notice).getByRole('button', { name: 'Uruchom w nowej sesji' }),
+      within(notice).getByRole('button', { name: /^(Konfiguruj agenta|Wykonaj ręcznie)$/ }),
     ).toBeVisible();
+    await expect(within(notice).getByRole('button', { name: 'Opcje wykonania' })).toBeVisible();
   },
 };
 
@@ -1669,7 +1691,6 @@ export const ConfirmationMobile: Story = {
       .getBoundingClientRect();
     await expect(reject.top).toBeGreaterThanOrEqual(line.bottom);
     await expect(Math.round(reject.top)).toBe(Math.round(confirm.top));
-    await expect(Math.abs(reject.width - confirm.width)).toBeLessThan(1);
   },
 };
 
@@ -1679,9 +1700,7 @@ export const ConfirmationPreview: Story = {
   args: { ...Confirmation.args, owner: 'workflow-step-story-next-confirm-preview' },
   play: async ({ canvasElement }) => {
     const notice = await within(canvasElement).findByRole('region', { name: 'Implementation' });
-    await userEvent.click(
-      within(notice).getByRole('button', { name: /^Wynik do potwierdzenia: Done/ }),
-    );
+    await userEvent.click(within(notice).getByRole('button', { name: 'Done' }));
     const preview = within(
       await waitFor(() => {
         const element = canvasElement.querySelector<HTMLElement>('[data-result-preview]');
@@ -1953,14 +1972,13 @@ async function recordMenu(entry: HTMLElement): Promise<string[]> {
   return names;
 }
 
-/** The notice's buttons, in order, as the owner reads them. */
+/** The notice's action buttons, in order, excluding menu triggers and result link. */
 const noticeButtons = async (canvasElement: HTMLElement) => {
   const notice = await within(canvasElement).findByRole('region', { name: 'Implementation' });
 
-  // The notice's own actions: under its rows (the ⋯, the commit, the next step).
   return within(notice)
     .getAllByRole('button')
-    .filter((button) => !button.closest('ul'))
+    .filter((button) => Boolean(button.textContent) && button.textContent !== 'Done')
     .map((button) => button.textContent);
 };
 
@@ -1973,7 +1991,7 @@ export const SessionFreshOrCurrent: Story = {
   },
   globals: WIDE_VIEWPORT,
   play: async ({ canvasElement }) => {
-    await expect(await noticeButtons(canvasElement)).toEqual(['Kontynuuj tutaj', 'Nowa sesja']);
+    await expect(await noticeButtons(canvasElement)).toEqual(['Uruchom z agentem']);
   },
 };
 
@@ -1992,7 +2010,7 @@ export const SessionFreshOrEarlier: Story = {
   },
   globals: WIDE_VIEWPORT,
   play: async ({ canvasElement }) => {
-    await expect(await noticeButtons(canvasElement)).toEqual(['Nowa sesja', 'Wcześniejsza']);
+    await expect(await noticeButtons(canvasElement)).toEqual(['Kontynuuj z agentem']);
   },
 };
 
@@ -2003,8 +2021,8 @@ export const SessionFreshOrEarlierMobile: Story = {
 };
 
 /**
- * Three choices: the notice keeps the preferred one (the group's earlier Session) and a new one;
- * its primary action opens the dialog with all three, the clicked one selected.
+ * Three choices: the notice keeps the preferred one (the group's earlier Session) as primary;
+ * its alternatives menu offers the other Session choices and opens the dialog with all three.
  */
 export const SessionThreeChoices: Story = {
   args: {
@@ -2014,7 +2032,7 @@ export const SessionThreeChoices: Story = {
   },
   globals: WIDE_VIEWPORT,
   play: async ({ canvasElement }) => {
-    await expect(await noticeButtons(canvasElement)).toEqual(['Nowa sesja', 'Wcześniejsza']);
+    await expect(await noticeButtons(canvasElement)).toEqual(['Kontynuuj z agentem']);
   },
 };
 
@@ -2024,13 +2042,13 @@ export const SessionThreeChoicesMobile: Story = {
   globals: NARROW_VIEWPORT,
 };
 
-/** The dialog the primary action opens: three Session choices, the clicked one selected. */
+/** The dialog the primary action opens: three Session choices, the preferred one selected. */
 export const SessionThreeChoicesDialog: Story = {
   ...SessionThreeChoices,
   args: { ...SessionThreeChoices.args, owner: 'workflow-step-story-session-three-dialog' },
   play: async ({ canvasElement }) => {
     const notice = await within(canvasElement).findByRole('region', { name: 'Implementation' });
-    await userEvent.click(within(notice).getByRole('button', { name: 'Wcześniejsza' }));
+    await userEvent.click(within(notice).getByRole('button', { name: 'Kontynuuj z agentem' }));
     const dialog = await within(document.body).findByRole('dialog');
     const choice = await within(dialog).findByRole('radiogroup', { name: 'Sesja' });
     await expect(
@@ -2064,7 +2082,7 @@ export const SessionPreferredLost: Story = {
   },
   globals: WIDE_VIEWPORT,
   play: async ({ canvasElement }) => {
-    await expect(await noticeButtons(canvasElement)).toEqual(['Kontynuuj tutaj', 'Nowa sesja']);
+    await expect(await noticeButtons(canvasElement)).toEqual(['Uruchom z agentem']);
   },
 };
 
@@ -2088,7 +2106,7 @@ export const SessionKeptUnavailableDialog: Story = {
   globals: WIDE_VIEWPORT,
   play: async ({ canvasElement }) => {
     const notice = await within(canvasElement).findByRole('region', { name: 'Implementation' });
-    await userEvent.click(within(notice).getByRole('button', { name: 'Wcześniejsza' }));
+    await userEvent.click(within(notice).getByRole('button', { name: 'Kontynuuj z agentem' }));
     const dialog = await within(document.body).findByRole('dialog');
     await expect(
       await within(dialog).findByText(/Ten krok nie może już kontynuować tej sesji/),
@@ -2096,7 +2114,9 @@ export const SessionKeptUnavailableDialog: Story = {
     const choice = await within(dialog).findByRole('radiogroup', { name: 'Sesja' });
     await expect(within(choice).getByRole('radio', { name: 'Wcześniejsza sesja' })).toBeChecked();
     await expect(within(dialog).getByText('Frontend · próba 1')).toBeVisible();
-    await expect(within(dialog).getByRole('button', { name: 'Uruchom z agentem' })).toBeDisabled();
+    await expect(
+      within(dialog).getByRole('button', { name: 'Kontynuuj z agentem' }),
+    ).toBeDisabled();
   },
 };
 
@@ -2115,7 +2135,10 @@ export const SessionContinueHereDialog: Story = {
   args: { ...SessionFreshOrCurrent.args, owner: 'workflow-step-story-session-here-dialog' },
   play: async ({ canvasElement }) => {
     const notice = await within(canvasElement).findByRole('region', { name: 'Implementation' });
-    await userEvent.click(within(notice).getByRole('button', { name: 'Kontynuuj tutaj' }));
+    await userEvent.click(within(notice).getByRole('button', { name: 'Opcje wykonania' }));
+    await userEvent.click(
+      await within(document.body).findByRole('menuitem', { name: /^Kontynuuj/ }),
+    );
     const dialog = await within(document.body).findByRole('dialog');
     await expect(
       await within(dialog).findByRole('radio', { name: 'Kontynuuj tutaj' }),
@@ -2139,7 +2162,7 @@ export const SessionUnavailable: Story = {
   },
   globals: WIDE_VIEWPORT,
   play: async ({ canvasElement }) => {
-    await expect(await noticeButtons(canvasElement)).toEqual(['Uruchom w nowej sesji']);
+    await expect(await noticeButtons(canvasElement)).toEqual(['Uruchom z agentem']);
   },
 };
 
@@ -2152,7 +2175,7 @@ export const SessionUnavailableMobile: Story = {
 /** Opens the dialog from the notice's only start: a new Session selected, the other one disabled. */
 const playFreshInstead = async (canvasElement: HTMLElement, disabled: string, why: RegExp) => {
   const notice = await within(canvasElement).findByRole('region', { name: 'Implementation' });
-  await userEvent.click(within(notice).getByRole('button', { name: 'Uruchom w nowej sesji' }));
+  await userEvent.click(within(notice).getByRole('button', { name: 'Uruchom z agentem' }));
   const dialog = await within(document.body).findByRole('dialog');
   const choice = await within(dialog).findByRole('radiogroup', { name: 'Sesja' });
   await expect(within(choice).getByRole('radio', { name: 'Nowa sesja' })).toBeChecked();
@@ -2187,7 +2210,7 @@ export const SessionNotOwn: Story = {
   },
   globals: WIDE_VIEWPORT,
   play: async ({ canvasElement }) => {
-    await expect(await noticeButtons(canvasElement)).toEqual(['Uruchom w nowej sesji']);
+    await expect(await noticeButtons(canvasElement)).toEqual(['Uruchom z agentem']);
   },
 };
 
@@ -2203,7 +2226,7 @@ export const SessionNotOwnDialog: Story = {
   args: { ...SessionNotOwn.args, owner: 'workflow-step-story-session-not-own-dialog' },
   play: async ({ canvasElement }) => {
     const notice = await within(canvasElement).findByRole('region', { name: 'Implementation' });
-    await userEvent.click(within(notice).getByRole('button', { name: 'Uruchom w nowej sesji' }));
+    await userEvent.click(within(notice).getByRole('button', { name: 'Uruchom z agentem' }));
     const dialog = await within(document.body).findByRole('dialog');
     await expect(
       await within(dialog).findByRole('button', { name: 'Uruchom z agentem' }),

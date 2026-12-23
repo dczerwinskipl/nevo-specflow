@@ -94,7 +94,6 @@ export function CreateAgentStepSection({
               launch={undefined}
               catalogue={agents}
               choice={choice}
-              preselected={false}
               workMode={chosenCanStart ? workMode : undefined}
               onChoice={onChoice}
               modelTriggerRef={modelTriggerRef}

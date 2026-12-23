@@ -1,0 +1,239 @@
+import { describe, expect, it } from 'vitest';
+import type { AgentOption, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
+import { createSpecFlowI18n } from '../../../../i18n';
+import { EARLIER_SESSION_ID, SESSION_ID, agentOptions } from './agentStart.stories-support';
+import {
+  compactAgentLabel,
+  primaryExecutionLabel,
+  resolveExecutionTarget,
+} from './executionTarget';
+
+const t = createSpecFlowI18n('en').t;
+const plT = createSpecFlowI18n('pl').t;
+
+const readyProjection = (agent: AgentOption, human = true): WorkflowActionProjection =>
+  ({
+    subject: { kind: 'task', specId: 'spec-1', taskId: 'T-1' },
+    position: {
+      kind: 'ready',
+      next: {
+        step: { id: 'review', title: 'Review', kind: 'work', purpose: '' },
+        agent,
+        human,
+      },
+    },
+    actions: { start: {} },
+  }) as unknown as WorkflowActionProjection;
+
+describe('resolveExecutionTarget & primaryExecutionLabel', () => {
+  it('recommends Run with agent in a new session when fresh is preferred', () => {
+    const target = resolveExecutionTarget(readyProjection(agentOptions.fresh));
+    expect(target?.primary).toBe('run-with-agent');
+    expect(target?.sessionKind).toBe('new-session');
+    expect(target?.canExecuteManually).toBe(true);
+    expect(primaryExecutionLabel(t, target!.primary)).toBe('Run with agent');
+    expect(primaryExecutionLabel(plT, target!.primary)).toBe('Uruchom z agentem');
+  });
+
+  it('recommends Continue with agent for the current session and exposes fresh & manual alternatives', () => {
+    const target = resolveExecutionTarget(readyProjection(agentOptions.reuse), {
+      viewedSessionId: SESSION_ID,
+    });
+    expect(target?.primary).toBe('continue-with-agent');
+    expect(target?.sessionKind).toBe('current-session');
+    expect(target?.canStartFreshAlternative).toBe(true);
+    expect(target?.canExecuteManually).toBe(true);
+    expect(primaryExecutionLabel(t, target!.primary)).toBe('Continue with agent');
+    expect(primaryExecutionLabel(plT, target!.primary)).toBe('Kontynuuj z agentem');
+  });
+
+  it('identifies an earlier eligible session when outside that session', () => {
+    const target = resolveExecutionTarget(readyProjection(agentOptions['three-options']), {
+      viewedSessionId: SESSION_ID,
+    });
+    expect(target?.primary).toBe('continue-with-agent');
+    expect(target?.sessionKind).toBe('existing-session');
+    expect(target?.reuseOption?.sessionId).toBe(EARLIER_SESSION_ID);
+    expect(target?.alternativeSessions.map((entry) => entry.sessionId)).toContain(SESSION_ID);
+  });
+
+  it('recommends Execute manually for a human-only step with no agent alternatives', () => {
+    const target = resolveExecutionTarget(
+      readyProjection({ kind: 'unavailable', reason: 'not-an-executor' }, true),
+    );
+    expect(target?.primary).toBe('execute-manually');
+    expect(target?.mode).toBe('manual');
+    expect(target?.canExecuteManually).toBe(false);
+    expect(target?.canStartFreshAlternative).toBe(false);
+    expect(target?.alternativeSessions).toEqual([]);
+    expect(primaryExecutionLabel(t, target!.primary)).toBe('Execute manually');
+    expect(primaryExecutionLabel(plT, target!.primary)).toBe('Wykonaj ręcznie');
+  });
+
+  it('defers session targeting when sessionOptions is absent instead of assuming fresh', () => {
+    const withoutSession = {
+      ...agentOptions.fresh,
+      session: undefined,
+    } as AgentOption;
+    const target = resolveExecutionTarget(readyProjection(withoutSession));
+    expect(target?.primary).toBe('run-with-agent');
+    expect(target?.sessionSelection).toBeUndefined();
+    expect(target?.sessionKind).toBeUndefined();
+  });
+
+  it('recommends Configure agent when provider or model is not chosen yet, keeping manual as alternative', () => {
+    const unconfiguredAgentOnly = resolveExecutionTarget(
+      readyProjection({ kind: 'unavailable', reason: 'provider-not-chosen' }, false),
+    );
+    expect(unconfiguredAgentOnly?.mode).toBe('agent');
+    expect(unconfiguredAgentOnly?.primary).toBe('configure-agent');
+    expect(primaryExecutionLabel(t, unconfiguredAgentOnly!.primary)).toBe('Configure agent');
+    expect(primaryExecutionLabel(plT, unconfiguredAgentOnly!.primary)).toBe('Konfiguruj agenta');
+    expect(unconfiguredAgentOnly?.manualAvailable).toBe(false);
+    expect(unconfiguredAgentOnly?.agentNeedsConfiguration).toBe(true);
+    expect(unconfiguredAgentOnly?.canExecutePrimary).toBe(true);
+    expect(unconfiguredAgentOnly?.canExecuteManually).toBe(false);
+
+    const unconfiguredWithManual = resolveExecutionTarget(
+      readyProjection({ kind: 'unavailable', reason: 'model-missing' }, true),
+    );
+    expect(unconfiguredWithManual?.mode).toBe('agent');
+    expect(unconfiguredWithManual?.primary).toBe('configure-agent');
+    expect(unconfiguredWithManual?.canExecutePrimary).toBe(true);
+    expect(unconfiguredWithManual?.canExecuteManually).toBe(true);
+  });
+
+  it('keeps primary disabled on agent-only steps when agent is hard-blocked rather than unconfigured', () => {
+    const archetypeMissing = resolveExecutionTarget(
+      readyProjection(agentOptions['no-agent'], false),
+    );
+    expect(archetypeMissing?.mode).toBe('agent');
+    expect(archetypeMissing?.agentNeedsConfiguration).toBe(false);
+    expect(archetypeMissing?.canExecutePrimary).toBe(false);
+
+    const dirtyBlocked = resolveExecutionTarget(readyProjection(agentOptions.dirty, false));
+    expect(dirtyBlocked?.mode).toBe('agent');
+    expect(dirtyBlocked?.agentNeedsConfiguration).toBe(false);
+    expect(dirtyBlocked?.canExecutePrimary).toBe(false);
+
+    const providerBlocked = resolveExecutionTarget(
+      readyProjection(agentOptions['provider-not-ready'], false),
+    );
+    expect(providerBlocked?.mode).toBe('agent');
+    expect(providerBlocked?.agentNeedsConfiguration).toBe(false);
+    expect(providerBlocked?.canExecutePrimary).toBe(false);
+
+    const heldBlocked = resolveExecutionTarget(
+      readyProjection({ kind: 'unavailable', reason: 'provider-not-chosen' }, false),
+      {
+        agentHeld: true,
+        agentHeldReason: 'Waiting for another task',
+      },
+    );
+    expect(heldBlocked?.canExecutePrimary).toBe(false);
+  });
+
+  it('distinguishes manual step from agent-unavailable fallback', () => {
+    const manualOnly = resolveExecutionTarget(
+      readyProjection({ kind: 'unavailable', reason: 'not-an-executor' }, true),
+    );
+    expect(manualOnly?.mode).toBe('manual');
+    expect(manualOnly?.fallbackReason).toBeUndefined();
+
+    const archetypeFallback = resolveExecutionTarget(
+      readyProjection(agentOptions['no-agent'], true),
+    );
+    expect(archetypeFallback?.mode).toBe('manual');
+    expect(archetypeFallback?.fallbackReason).toBe('agent-unavailable');
+
+    const heldFallback = resolveExecutionTarget(readyProjection(agentOptions.fresh, true), {
+      agentHeld: true,
+      agentHeldReason: 'Waiting for another task',
+    });
+    expect(heldFallback?.mode).toBe('manual');
+    expect(heldFallback?.fallbackReason).toBe('agent-unavailable');
+    expect(heldFallback?.fallbackDetail).toBe('Waiting for another task');
+
+    const unconfiguredHeldFallback = resolveExecutionTarget(
+      readyProjection({ kind: 'unavailable', reason: 'provider-not-chosen' }, true),
+      {
+        agentHeld: true,
+        agentHeldReason: 'Waiting for another task',
+      },
+    );
+    expect(unconfiguredHeldFallback?.mode).toBe('manual');
+    expect(unconfiguredHeldFallback?.primary).toBe('execute-manually');
+    expect(unconfiguredHeldFallback?.canExecutePrimary).toBe(true);
+    expect(unconfiguredHeldFallback?.fallbackReason).toBe('agent-unconfigured');
+    expect(unconfiguredHeldFallback?.fallbackDetail).toBe('Waiting for another task');
+  });
+
+  it('keeps agent-only steps enabled even when engine omits actions.start (human: false)', () => {
+    const target = resolveExecutionTarget({
+      subject: { kind: 'task', specId: 'sso', taskId: 't-04' },
+      position: {
+        kind: 'ready',
+        next: {
+          step: { id: 'implement', title: 'Implementation', kind: 'work', purpose: 'Implement' },
+          human: false,
+          agent: {
+            kind: 'available',
+            launch: {
+              archetype: 'implementer',
+              provider: 'claude',
+              model: 'claude-sonnet',
+              effort: 'high',
+            },
+            session: {
+              preferred: { kind: 'fresh' },
+              canStartFresh: true,
+              canReuseCurrent: false,
+              reuse: [],
+            },
+          },
+        },
+      },
+      actions: {},
+    });
+    expect(target?.mode).toBe('agent');
+    expect(target?.primary).toBe('run-with-agent');
+    expect(target?.canExecutePrimary).toBe(true);
+    expect(target?.canExecuteManually).toBe(false);
+  });
+
+  it('allows opening configuration for agent-only step when model is not chosen (actions: {})', () => {
+    const target = resolveExecutionTarget({
+      subject: { kind: 'task', specId: 'sso', taskId: 't-04' },
+      position: {
+        kind: 'ready',
+        next: {
+          step: { id: 'implement', title: 'Implementation', kind: 'work', purpose: 'Implement' },
+          human: false,
+          agent: {
+            kind: 'unavailable',
+            reason: 'provider-not-chosen',
+            providerRequired: true,
+          },
+        },
+      },
+      actions: {},
+    });
+    expect(target?.mode).toBe('agent');
+    expect(target?.primary).toBe('configure-agent');
+    expect(target?.agentNeedsConfiguration).toBe(true);
+    expect(target?.canExecutePrimary).toBe(true);
+  });
+
+  it('formats compact agent label with catalogue model display name and effort', () => {
+    const label = compactAgentLabel(
+      { archetype: 'implementer', provider: 'claude', model: 'claude-sonnet', effort: 'high' },
+      {
+        catalogue: {
+          provider: (id) => (id === 'claude' ? 'Claude' : undefined),
+          model: (_pid, mid) => (mid === 'claude-sonnet' ? 'Claude Sonnet' : undefined),
+        },
+      },
+    );
+    expect(label).toBe('Claude Sonnet · high');
+  });
+});

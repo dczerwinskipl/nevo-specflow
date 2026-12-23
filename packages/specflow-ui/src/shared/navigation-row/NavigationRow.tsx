@@ -32,8 +32,10 @@ export interface NavigationRowProps {
   readonly leadingClassName?: string;
   /** The text track: a label and an optional secondary line. */
   readonly children: ReactNode;
-  /** The trailing track (a chevron, a menu); absent: the track stays empty. */
+  /** The trailing track (a chevron, a menu); absent: the track stays empty unless `spanTrailing`. */
   readonly trailing?: ReactNode;
+  /** Span the content across the trailing track when `trailing` is omitted (e.g. inline `SplitButton`). */
+  readonly spanTrailing?: boolean;
   /** When omitted the row is static (no hover); the geometry stays identical. */
   readonly onClick?: () => void;
   readonly ariaLabel?: string;
@@ -48,10 +50,12 @@ export function NavigationRow({
   leadingClassName,
   children,
   trailing,
+  spanTrailing = false,
   onClick,
   ariaLabel,
   className,
 }: NavigationRowProps) {
+  const spansTrailing = spanTrailing && trailing === undefined;
   const body = (
     <>
       <span
@@ -63,8 +67,10 @@ export function NavigationRow({
       >
         {leading}
       </span>
-      <span className="relative grid min-w-0 gap-0.5">{children}</span>
-      {trailing ?? <span aria-hidden="true" />}
+      <span className={cn('relative grid min-w-0 gap-0.5', spansTrailing && 'col-span-2')}>
+        {children}
+      </span>
+      {spansTrailing ? null : (trailing ?? <span aria-hidden="true" />)}
     </>
   );
 

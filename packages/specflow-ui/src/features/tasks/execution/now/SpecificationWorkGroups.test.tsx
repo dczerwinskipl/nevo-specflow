@@ -10,6 +10,7 @@ import { needsYouAttention } from './AttentionWorkRow';
 import type { NextWork } from './nowModel';
 import { NowStaleProvider } from './nowStale';
 import { SpecificationWorkGroups } from './SpecificationWorkGroups';
+import { RowCommands } from './TaskWorkRow';
 
 /** The row commands' operations, observed (each is the existing operation of the Task). */
 const commands = vi.hoisted(() => ({
@@ -18,6 +19,7 @@ const commands = vi.hoisted(() => ({
   openAgent: vi.fn(),
   openSwitch: vi.fn(),
   resume: vi.fn(),
+  startManual: vi.fn(),
   resumeBlocked: new Map<string, string>(),
   starting: new Set<string>(),
   failures: new Map<string, unknown>(),
@@ -30,6 +32,7 @@ vi.mock('./useTaskRowCommands', () => ({
     openAgent: { mutate: commands.openAgent, isPending: false },
     openSwitch: { mutate: commands.openSwitch, isPending: false },
     resume: { mutate: commands.resume, isPending: false, variables: undefined },
+    startManual: { mutate: commands.startManual, isPending: false, variables: undefined },
     resumeBlockedOf: (work: { readonly taskId: string }) => commands.resumeBlocked.get(work.taskId),
     starting: (taskId: string) => commands.starting.has(taskId),
     failureOf: (taskId: string) => commands.failures.get(taskId),
@@ -40,6 +43,18 @@ vi.mock('../agent/useOpenSession', () => ({ useOpenSession: () => vi.fn() }));
 const git = vi.hoisted((): { state: unknown } => ({ state: undefined }));
 vi.mock('../../../git/read-model', () => ({ useCheckoutGitState: () => ({ state: git.state }) }));
 vi.mock('../../../git', () => ({ CommitPanel: () => null }));
+vi.mock('../../../../app/useAppServices', () => ({
+  useAppServices: () => ({ specificationApi: {} }),
+}));
+vi.mock('../../../specs/read-model', () => ({
+  useSpecificationWorkspace: () => ({ data: undefined }),
+}));
+vi.mock('../agent/modelTitles', () => ({
+  useAgentTitles: () => ({ catalogue: {} }),
+}));
+vi.mock('../../../sessions', () => ({
+  SessionLink: ({ title }: { readonly title: string }) => <span>{title}</span>,
+}));
 
 afterEach(() => {
   cleanup();
@@ -173,8 +188,8 @@ describe('SpecificationWorkGroups', () => {
     // Stop agent is the row's ⋯ operation (owner, 2026-12-11).
     expect(names('T-1')).toEqual(['Answer the question', 'More for Task T-1']);
     expect(names('T-2')).toEqual(['Review result']);
-    // A stopped row: one button; Switch agent… and Take over… in its ⋯ (owner, round 4).
-    expect(names('T-3')).toEqual(['Resume agent', 'More for Task T-3']);
+    // A stopped row: SplitButton with Switch agent… and Take over…, and ⋯ with Open session.
+    expect(names('T-3')).toEqual(['Resume agent', 'Execution options', 'More for Task T-3']);
     expect(names('T-4')).toEqual(['Open session', 'More for Task T-4']);
     expect(names('T-5')).toEqual(['Open session']);
     expect(names('T-6')).toEqual(['Finish Implement…']);
@@ -280,17 +295,15 @@ describe('SpecificationWorkGroups', () => {
     expect(filled().map((button) => button.textContent)).toEqual(['Commit changes…']);
   });
 
-  // T3 review M2: a command that did not happen says why on its row (never silently).
-  it("says on the row why a command did not happen, with the Task's link", async () => {
+  // T3 review M2: a command that did not happen says why on its row without duplicating the Task link.
+  it('says on the row why a command did not happen without duplicating the Task link', async () => {
     const { RowMovedOn } = await import('./useTaskRowCommands');
-    const onOpenTask = vi.fn();
     commands.failures.set('T-3', new RowMovedOn());
-    renderGroups({ next: { rows: [fresh('T-3')], count: 1 }, onOpenTask });
+    renderGroups({ next: { rows: [fresh('T-3')], count: 1 } });
     const row = screen.getByRole('link', { name: /Task T-3/ }).closest('li')!;
 
     expect(within(row).getByRole('alert').textContent).toContain('This task moved on');
-    fireEvent.click(within(row).getByRole('link', { name: 'Open task' }));
-    expect(onOpenTask).toHaveBeenCalledWith('T-3', 'now');
+    expect(within(row).queryByRole('link', { name: 'Open task' })).toBeNull();
   });
 
   // Resume continues directly; Take over and Finish still use the Task's NOW.
@@ -304,7 +317,7 @@ describe('SpecificationWorkGroups', () => {
     expect(commands.resume).toHaveBeenCalledWith('T-3');
     expect(onOpenTask).not.toHaveBeenCalled();
 
-    fireEvent.pointerDown(screen.getByRole('button', { name: 'More for Task T-3' }), {
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Execution options' }), {
       button: 0,
       pointerType: 'mouse',
     });
@@ -328,10 +341,10 @@ describe('SpecificationWorkGroups', () => {
         within(row)
           .getAllByRole('button')
           .map((button) => button.textContent),
-      ).toEqual(['Switch agent…', '']);
+      ).toEqual(['Switch agent…', '', '']);
       fireEvent.click(within(row).getByRole('button', { name: 'Switch agent…' }));
       expect(commands.openSwitch).toHaveBeenCalledWith({ taskId: 'T-3', providerBlocked: true });
-      fireEvent.pointerDown(within(row).getByRole('button', { name: 'More for Task T-3' }), {
+      fireEvent.pointerDown(within(row).getByRole('button', { name: 'Execution options' }), {
         button: 0,
         pointerType: 'mouse',
       });
@@ -366,7 +379,7 @@ describe('SpecificationWorkGroups', () => {
     ];
     whenUnavailable();
     expect(onOpenTask).toHaveBeenCalledWith('T-4', 'now');
-    fireEvent.pointerDown(within(row).getByRole('button', { name: 'More for Task T-4' }), {
+    fireEvent.pointerDown(within(row).getByRole('button', { name: 'Execution options' }), {
       button: 0,
       pointerType: 'mouse',
     });
@@ -385,7 +398,7 @@ describe('SpecificationWorkGroups', () => {
     const next = group('Next')!;
 
     expect(within(next).queryByRole('button', { name: 'Run with agent' })).toBeNull();
-    fireEvent.click(within(next).getByRole('button', { name: 'Start on the task…' }));
+    fireEvent.click(within(next).getByRole('button', { name: 'Execute manually' }));
     expect(onOpenTask).toHaveBeenCalledWith('T-3', 'now');
   });
 
@@ -396,12 +409,76 @@ describe('SpecificationWorkGroups', () => {
 
     expect(row.textContent).toContain('Nothing can be saved in this checkout');
     expect(row.textContent).toContain('Check outcome asks');
+    expect(
+      within(row)
+        .getAllByRole('button')
+        .map((button) => button.textContent || button.getAttribute('aria-label')),
+    ).toEqual(['Check outcome', 'More for Task T-1']);
   });
 
   it('says that Next could not be read instead of showing none', () => {
     renderGroups({ next: 'failed' });
 
     expect(screen.getByText('The ready tasks could not be read.')).toBeTruthy();
+  });
+
+  it('uses nextExecution on Next rows to show step title, target agent, and Continue with agent SplitButton', () => {
+    const row = fresh('T-7');
+    renderGroups({
+      next: {
+        rows: [
+          {
+            ...row,
+            stepTitle: 'Implementation',
+            nextExecution: {
+              step: { id: 'implement', title: 'Implementation', kind: 'work', purpose: '' },
+              human: true,
+              agent: {
+                kind: 'available',
+                launch: {
+                  archetype: 'implementer',
+                  provider: 'claude',
+                  model: 'opus-5-5',
+                  effort: 'high',
+                },
+                session: {
+                  preferred: { kind: 'reuse', sessionId: 's-impl' },
+                  canStartFresh: true,
+                  canReuseCurrent: false,
+                  reuse: [
+                    {
+                      sessionId: 's-impl',
+                      source: 'group',
+                      origin: { step: 'implement', stepTitle: 'Implementation', attempt: 1 },
+                      available: true,
+                      launch: {
+                        archetype: 'implementer',
+                        provider: 'claude',
+                        model: 'opus-5-5',
+                        effort: 'high',
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+          },
+        ],
+        count: 1,
+      },
+    });
+
+    const item = screen.getByRole('link', { name: /Task T-7/ }).closest('li')!;
+    expect(item.textContent).toContain('Implementation');
+    expect(item.textContent).toContain('Claude · opus-5-5 · high');
+    expect(within(item).getByRole('button', { name: 'Continue with agent' })).toBeTruthy();
+    expect(within(item).getByRole('button', { name: 'Execution options' })).toBeTruthy();
+
+    fireEvent.click(within(item).getByRole('button', { name: 'Continue with agent' }));
+    expect(commands.openAgent).toHaveBeenCalledWith({
+      taskId: 'T-7',
+      session: { kind: 'reuse', sessionId: 's-impl' },
+    });
   });
 });
 
@@ -424,5 +501,64 @@ describe('needsYouAttention', () => {
         work('T-2', 'waiting-for-owner'),
       ]).map(({ item }) => item.id),
     ).toEqual(['context', 'adhoc', 'new']);
+  });
+});
+
+describe('RowCommands', () => {
+  afterEach(cleanup);
+
+  it('keeps SplitButton menu enabled when all alternatives are disabled so hints remain readable', () => {
+    render(
+      <LocalizationProvider instance={createSpecFlowI18n('en')}>
+        <RowCommands
+          primary
+          stale={false}
+          splitAlternatives
+          commands={[
+            { id: 'switch', label: 'Switch agent…', onPress: vi.fn(), act: true },
+            {
+              id: 'resume',
+              label: 'Resume agent',
+              onPress: vi.fn(),
+              act: true,
+              disabled: true,
+              hint: 'Usage limit · 15:20',
+              inMenu: true,
+            },
+          ]}
+        />
+      </LocalizationProvider>,
+    );
+
+    const trigger = screen.getByRole('button', { name: 'Execution options' });
+    expect(trigger.hasAttribute('disabled')).toBe(false);
+    fireEvent.pointerDown(trigger, { button: 0, pointerType: 'mouse' });
+    const item = screen.getByRole('menuitem', { name: /Resume agent/ });
+    expect(item.getAttribute('aria-disabled')).toBe('true');
+    expect(item.textContent).toContain('Usage limit · 15:20');
+  });
+
+  it('preserves operational inMenu commands in overflow menu when splitAlternatives cannot use SplitButton', () => {
+    render(
+      <LocalizationProvider instance={createSpecFlowI18n('en')}>
+        <RowCommands
+          primary
+          stale={false}
+          splitAlternatives
+          commands={[
+            { id: 'one', label: 'Action one', onPress: vi.fn(), act: true },
+            { id: 'two', label: 'Action two', onPress: vi.fn(), act: true },
+            { id: 'alt', label: 'Take over…', onPress: vi.fn(), act: true, inMenu: true },
+          ]}
+        />
+      </LocalizationProvider>,
+    );
+
+    expect(screen.queryByRole('button', { name: 'Execution options' })).toBeNull();
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Workflow operations' }), {
+      button: 0,
+      pointerType: 'mouse',
+    });
+    expect(screen.getByRole('menuitem', { name: 'Take over…' })).toBeTruthy();
   });
 });

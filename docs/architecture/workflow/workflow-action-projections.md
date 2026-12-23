@@ -157,8 +157,10 @@ A completed transition reports `unavailable:tasks-open` while Tasks remain. `ope
 - A result that passes the judged work reads `unavailable: findings-open` with `openFindings` while
   blocking findings of the step are open; the finish is refused `WORKFLOW_FINDINGS_OPEN`.
 - `POST .../workflow/findings/decision` (`{finding, state: rejected | risk-accepted, reason}`) is the
-  owner's decision outside a finish. There is no read of the closed findings over HTTP;
-  `workflow findings list` prints them.
+  owner's decision outside a finish.
+- `GET .../workflow/findings` lists every finding of the run, the closed ones with why, when and by
+  whom, and `pending`. It is what `workflow findings list` prints; the projection has only the
+  counts of the closed ones.
 
 ### Decision requests (#328 S2)
 

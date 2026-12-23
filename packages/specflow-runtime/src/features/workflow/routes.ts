@@ -11,6 +11,7 @@ import {
   ConfirmWorkflowResultSchema,
   DecideFindingRequestSchema,
   DecideFindingResultSchema,
+  FindingListSchema,
   FinishWorkflowRequestSchema,
   FinishWorkflowResultSchema,
   ReevaluateWaitRequestSchema,
@@ -89,6 +90,7 @@ function unavailablePort(port: WorkflowPort | undefined): WorkflowPort {
     actions: refuse,
     start: refuse,
     finish: refuse,
+    findings: refuse,
     decideFinding: refuse,
     return: refuse,
     history: refuse,
@@ -270,6 +272,24 @@ export const workflowEndpoint: FastifyPluginCallback<WorkflowRoutesOptions> = (
 
         return reply.code(200).send(toWire(finished));
       }),
+    );
+
+    typed.get(
+      `${base}/findings`,
+      {
+        onRequest: view,
+        schema: {
+          tags,
+          summary: `List the findings of a ${label} workflow, the closed ones included`,
+          description:
+            "Every finding of the subject's run in the order it was raised, with its answers, remarks and, when it is closed, why, when and by whom; pending holds what a result waiting for the owner's confirmation says about findings. The action projection carries the open findings and the number of closed ones; read this list only to show the closed ones. Requires spec.view. Cache-Control: no-store.",
+          params,
+          response: { 200: FindingListSchema, ...errors },
+        },
+      },
+      refusing(async (request, reply) =>
+        reply.code(200).send(toWire(await port.findings(subjectOf(request)))),
+      ),
     );
 
     typed.post(

@@ -33,7 +33,7 @@ import {
   FindingEntriesSchema,
   FindingIdSchema,
 } from '../documents/review-findings';
-import { FindingSchema } from './findings';
+import { FindingChangeSchema, FindingSchema } from './findings';
 import { AGENT_OWNER_NOTE_MAX_LENGTH } from '../documents/agent-commands';
 
 /**
@@ -491,6 +491,15 @@ export const DecideFindingResultSchema = Type.Object({
   postActions: Type.Optional(Type.Array(PostActionResultSchema)),
 });
 export type DecideFindingResult = Static<typeof DecideFindingResultSchema>;
+
+/** Every finding of a subject's run, the closed ones included, in the order it was raised. */
+export const FindingListSchema = Type.Object({
+  subject: WorkflowSubjectSchema,
+  findings: Type.Array(FindingSchema),
+  /** What a result waiting for the owner's confirmation says about findings. */
+  pending: Type.Array(FindingChangeSchema),
+});
+export type FindingList = Static<typeof FindingListSchema>;
 
 /**
  * What the owner's Return did (D19): `returned`, the run moved back now; `return-requested`, an

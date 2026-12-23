@@ -135,6 +135,8 @@ owner and hold nothing back.
 
 - **Projection:** `findings` of a subject whose run has any: `open` (blocking first), the `closed`
   counts, `pending` and `signals`.
+- **List:** `GET .../workflow/findings` (`listFindings`) returns every finding, the closed ones
+  included, and `pending`.
 - **CLI:** `workflow findings list` prints every finding with its answers and how it was closed;
   `workflow actions` prints a summary.
 - **Agent brief:** the section `findings` of an attempt

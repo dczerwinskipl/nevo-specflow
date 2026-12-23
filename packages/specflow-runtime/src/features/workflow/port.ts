@@ -6,6 +6,7 @@ import type {
   ConfirmAgentResultResult,
   DecideFindingInput,
   DecideFindingResult,
+  FindingList,
   FinishStepInput,
   RejectAgentResultInput,
   RejectAgentResultResult,
@@ -37,6 +38,8 @@ export interface WorkflowPort {
     readonly expectedWorkflowRevision?: string;
   }): Promise<StartResult>;
   finish(input: FinishStepInput): Promise<FinishStepResult>;
+  /** Every finding of the subject's run, the closed ones included (read-only). */
+  findings(subject: WorkflowSubject): Promise<FindingList>;
   /** The owner's decision about an open finding outside a finish (ADR 0040). */
   decideFinding(input: DecideFindingInput): Promise<DecideFindingResult>;
   /**

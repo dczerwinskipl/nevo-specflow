@@ -108,6 +108,7 @@ function fakePort(overrides: Partial<WorkflowPort> = {}): { port: WorkflowPort; 
       context: { step: { id: 'draft', title: 'Draft', kind: 'work', purpose: 'p' }, attempt: 1 },
     } as never),
     finish: record('finish', finished),
+    findings: record('findings', { subject: subjectSpec, findings: [], pending: [] }),
     decideFinding: record('decideFinding', {
       subject: subjectSpec,
       finding: {
@@ -345,6 +346,53 @@ describe('workflow action routes', () => {
         tasks: [{ id: 'api', title: 'API', type: 'implementation', dependsOn: [] }],
       },
     });
+    await app.close();
+  });
+
+  it('lists every finding of a run, the closed ones included', async () => {
+    const list: Awaited<ReturnType<WorkflowPort['findings']>> = {
+      subject: { kind: 'task', specId: SPEC, taskId: 't1' },
+      findings: [
+        {
+          id: 'F1',
+          place: 'src/a.ts:12',
+          severity: 'blocking',
+          text: 'It loses the last row.',
+          step: 'review',
+          attempt: 1,
+          sequence: 2,
+          state: 'verified',
+          answers: [
+            { step: 'implement', attempt: 2, sequence: 3, kind: 'addressed', text: 'Fixed.' },
+          ],
+          remarks: [{ step: 'review', attempt: 2, sequence: 4, text: 'Still loses it.' }],
+          closed: {
+            reason: 'Read the test.',
+            at: '2026-12-20T10:00:00.000Z',
+            by: { kind: 'attempt', step: 'review', attempt: 3, sequence: 6 },
+          },
+        },
+      ],
+      pending: [{ id: 'F2', change: 'raised', place: 'b.ts', severity: 'minor', text: 'Rename.' }],
+    };
+    const asked: unknown[] = [];
+    const { port } = fakePort({
+      findings: (subject) => {
+        asked.push(subject);
+
+        return Promise.resolve(list);
+      },
+    });
+    const app = appWith(port);
+    const read = (base: string) =>
+      app.inject({ method: 'GET', url: `/api/specs/${SPEC}${base}/workflow/findings` });
+
+    const response = await read('/tasks/t1');
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual(list);
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect((await read('')).statusCode).toBe(200);
+    expect(asked).toEqual([{ kind: 'task', specId: SPEC, taskId: 't1' }, subjectSpec]);
     await app.close();
   });
 

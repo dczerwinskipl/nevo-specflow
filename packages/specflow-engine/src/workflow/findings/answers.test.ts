@@ -150,6 +150,14 @@ describe('an answer saved before the step is finished', () => {
       { kind: 'addressed', actor: owner },
       { ...disputed, actor: colleague },
     ]);
+    // Two named people of different clones are two people, though both are only trusted locally.
+    const otherClone: OwnerActor = {
+      class: 'human',
+      details: { actorId: 'local:bob', trust: 'local' },
+    };
+    await expect(answer('F1', null, { actor: otherClone })).rejects.toMatchObject({
+      code: 'WORKFLOW_EXECUTOR_NOT_ALLOWED',
+    });
     // The command line and the app of one installation are the same person.
     await answer('F1', null, {
       actor: { class: 'human', details: { actorId: 'runtime:trusted-local', trust: 'local' } },

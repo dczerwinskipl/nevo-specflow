@@ -114,8 +114,9 @@ the field that holds the binding in an agent's attempt. The attempt keeps it how
 - A person has one answer per finding and attempt. The same answer again is `replayed`, another one
   replaces it, and `answer: null` removes it. Another person's answer is not removed
   (`WORKFLOW_EXECUTOR_NOT_ALLOWED`); one's own is added after it. Two owners count as one person when
-  they have the same id or both come from local trust, because the CLI and the app of one installation
-  have different ids.
+  they have the same id, or both come from local trust and one is the app without a login
+  (`runtime:trusted-local`), because the CLI and the app of one installation have different ids. Two
+  named local users are two people.
 - When the attempt's finish answers the same finding for the same person, that entry replaces the saved
   answer. One that closes the finding leaves the saved answer in its history.
 - A step answers nothing it raised itself (`WORKFLOW_INPUT_INVALID`), and a closed finding takes no answer

@@ -1,10 +1,10 @@
 import { randomUUID, createHash } from 'node:crypto';
 import { isWritingSessionMode } from '@nevo/specflow-contracts/sessions';
 import { judgeAgentCliCommand } from '@nevo/specflow-contracts/documents';
-import type { RespondInteraction } from '@nevo/specflow-contracts/sessions';
+import type { RespondInteraction, TurnStop } from '@nevo/specflow-contracts/sessions';
 import type { DriverFact } from '../../persistence/protocol';
 import { SessionError } from '../../errors';
-import { stoppedOutcome } from '../stop';
+import { abortedStop, stopDetails, stoppedOutcome, turnStop } from '../stop';
 import type { EmitFact, Invocation, ProviderOperation } from '../driver';
 import { ProviderTimeouts } from '../driver';
 import type { launchOwnedProcess } from '../process';
@@ -38,15 +38,7 @@ type Questions = Extract<ReturnType<typeof prepareClaudeRequest>, { kind: 'quest
  * known (interrupted, `host-stopped`). The others stay an unknown outcome: Claude ended or the
  * connection failed on their own, and the agent may have changed the workspace.
  */
-export const claudeLoss = {
-  /** This adapter refused a Claude frame and stopped the process; Claude itself was available. */
-  rejected:
-    'SpecFlow stopped the Claude process because it sent output that SpecFlow does not support.',
-  /** Claude closed its output stream before its result: its process ended (exited or crashed). */
-  exited: 'The Claude process ended before it reported a result.',
-  /** The stdio connection to the running process failed. */
-  connection: 'SpecFlow lost its connection to the Claude process.',
-} as const;
+export const claudeLoss = stopDetails('Claude');
 
 /** Which step of a launch ran out of time; each names its own budget. */
 export function timeoutMessage(reason: unknown): string {
@@ -80,6 +72,22 @@ export function rejection(failure: unknown, reading?: string): string | undefine
     failure.detail ?? (reading ? `SpecFlow could not accept its ${reading} frame.` : undefined);
 
   return detail ? claudeLoss.rejected + ' ' + detail : claudeLoss.rejected;
+}
+
+/** Who ended a dispatched operation that no stop request ended, from why it failed. */
+function claudeStopCause(
+  failure: unknown,
+  reading: string | undefined,
+): { readonly by: TurnStop['by']; readonly detail: string } {
+  if (failure === undefined) {
+    return { by: 'provider', detail: claudeLoss.exited };
+  }
+
+  if (failure instanceof ProviderProcessError) {
+    return { by: 'unknown', detail: claudeLoss.connection };
+  }
+
+  return { by: 'specflow', detail: rejection(failure, reading) ?? claudeLoss.internal };
 }
 
 /** The request id a control_response SpecFlow writes answers; undefined for any other frame. */
@@ -117,6 +125,8 @@ export function createClaudeOperation(
     productCli?: () => Promise<ProductCliTrust>;
     /** Records why SpecFlow refused Claude's output (the Runtime log); the Turn keeps it too. */
     onRejected?: (reason: string) => void;
+    /** The version of the launched Claude, once known. */
+    cliVersion?(): string | undefined;
     /** The Runtime log: Claude sent a frame SpecFlow does not know, ignored (once per kind and Turn). */
     onIgnored?: (kind: string) => void;
     /** Workstation-local exact passive frame kinds explicitly ignored without warning. */
@@ -147,6 +157,9 @@ export function createClaudeOperation(
   let lost = false;
   /** The frame being read, by its identifiers, so a refusal can name it. */
   let reading: string | undefined;
+  /** The last frame Claude sent, by its identifiers. */
+  let lastFrame: string | undefined;
+  let stop: TurnStop | undefined;
   let writes = Promise.resolve();
   let queued = 0;
   let queuedBytes = 0;
@@ -235,7 +248,7 @@ export function createClaudeOperation(
     if (fact.kind === 'outcome') {
       pendingOutcome = fact;
     } else {
-      await emit(fact);
+      await emit(fact.kind === 'lost' && stop ? { ...fact, stop } : fact);
       if (fact.kind === 'lost') {
         lost = true;
       }
@@ -305,6 +318,7 @@ export function createClaudeOperation(
         reading = undefined;
         const frame = object(JSON.parse(line));
         reading = claudeFrameName(frame);
+        lastFrame = reading;
         if (frame.type === 'control_response') {
           const response = object(frame.response);
           if (
@@ -592,6 +606,20 @@ export function createClaudeOperation(
         !unverified && dispatched && !signal.aborted && !lost && !pendingOutcome
           ? rejection(failure, reading)
           : undefined;
+      if (dispatched && !(pendingOutcome && !lost)) {
+        const evidence = {
+          lastMethod: lastFrame,
+          cliVersion: options.cliVersion?.(),
+          exit: disposition && 'exit' in disposition ? disposition.exit : undefined,
+        };
+        const cause = unverified
+          ? { by: 'unknown' as const, detail: undefined }
+          : signal.aborted
+            ? abortedStop(signal.reason, 'Claude')
+            : claudeStopCause(failure, reading);
+        stop = turnStop(cause.by, cause.detail, evidence);
+      }
+
       let result: Extract<DriverFact, { kind: 'outcome' }> | undefined;
       if (!unverified && pendingOutcome && !lost) {
         result = pendingOutcome;
@@ -599,7 +627,7 @@ export function createClaudeOperation(
         result = {
           kind: 'outcome',
           outcome: 'interrupted',
-          error: { code: 'INTERRUPTED', message: refusal },
+          error: { code: 'INTERRUPTED', message: refusal, ...(stop ? { stop } : {}) },
         };
       } else if (!unverified && signal.aborted) {
         result = { kind: 'outcome', ...stoppedOutcome(signal.reason) };
@@ -642,6 +670,7 @@ export function createClaudeOperation(
         process: unverified ? 'unknown' : 'stopped',
         source,
         ...(result ? { result } : {}),
+        ...(stop ? { stop } : {}),
       });
       await writes;
       for (const group of [...groups.values()]) {

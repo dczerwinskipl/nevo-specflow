@@ -178,6 +178,7 @@ export async function launchOwnedProcess(options: {
   let disposal:
     | Promise<{
         process: ProcessDisposition;
+        exit?: ProcessExit;
         cleanup: Awaited<ReturnType<InvocationScope['close']>>;
       }>
     | undefined;
@@ -200,13 +201,11 @@ export async function launchOwnedProcess(options: {
 
       await stderr;
       capture.finish();
-      if (processDisposition.state === 'stopped') {
-        await done;
-      }
+      const exit = processDisposition.state === 'stopped' ? await done : undefined;
 
       const cleanup = await options.scope.close(processDisposition.state === 'stopped');
 
-      return { process: processDisposition, cleanup };
+      return { process: processDisposition, cleanup, ...(exit ? { exit } : {}) };
     })();
 
     return disposal;

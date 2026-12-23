@@ -3648,6 +3648,10 @@
       "failed": "Tura nie powiodła się.",
       "no-result": "Zakończono bez wyniku.",
       "native-resume-refused": "Dostawca odmówił wznowienia rozmowy.",
+      "stoppedBy": {
+        "specflow": "SpecFlow zatrzymał proces agenta.",
+        "provider": "Proces agenta zakończył się, zanim zgłosił wynik."
+      },
       "named": {
         "provider-auth": "{{provider}} wymagał ponownego zalogowania.",
         "provider-error": "{{provider}} zgłosił błąd.",

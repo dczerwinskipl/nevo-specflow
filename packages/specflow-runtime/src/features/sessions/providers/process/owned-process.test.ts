@@ -59,7 +59,10 @@ describe('owned provider process', () => {
     expect((await reader.next()).value).toBe(JSON.stringify({ result: 'fixture-input' }));
     expect((await reader.next()).done).toBe(true);
     expect((await running.done).code).toBe(0);
-    expect((await running.dispose()).process.state).toBe('stopped');
+    expect(await running.dispose()).toMatchObject({
+      process: { state: 'stopped' },
+      exit: { code: 0, signal: null },
+    });
     await running.endInput();
     await expect(running.write('second-input')).rejects.toThrow();
   });

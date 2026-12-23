@@ -21813,6 +21813,22 @@
                           }
                         },
                         "additionalProperties": false
+                      },
+                      "stoppedBy": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "specflow"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "provider"
+                            ]
+                          }
+                        ]
                       }
                     },
                     "additionalProperties": false
@@ -34268,6 +34284,86 @@
                                   }
                                 },
                                 "additionalProperties": false
+                              },
+                              "stop": {
+                                "type": "object",
+                                "required": [
+                                  "by"
+                                ],
+                                "properties": {
+                                  "by": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "specflow"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "provider"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "owner"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "unknown"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "detail": {
+                                    "type": "string",
+                                    "maxLength": 1024
+                                  },
+                                  "lastMethod": {
+                                    "type": "string",
+                                    "maxLength": 128
+                                  },
+                                  "cliVersion": {
+                                    "type": "string",
+                                    "maxLength": 128
+                                  },
+                                  "exit": {
+                                    "type": "object",
+                                    "required": [
+                                      "code",
+                                      "signal"
+                                    ],
+                                    "properties": {
+                                      "code": {
+                                        "anyOf": [
+                                          {
+                                            "type": "integer"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "signal": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "maxLength": 32
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "additionalProperties": false
                               }
                             },
                             "additionalProperties": false
@@ -36015,6 +36111,86 @@
                                   "resetsAt": {
                                     "type": "string",
                                     "maxLength": 40
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "stop": {
+                                "type": "object",
+                                "required": [
+                                  "by"
+                                ],
+                                "properties": {
+                                  "by": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "specflow"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "provider"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "owner"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "unknown"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "detail": {
+                                    "type": "string",
+                                    "maxLength": 1024
+                                  },
+                                  "lastMethod": {
+                                    "type": "string",
+                                    "maxLength": 128
+                                  },
+                                  "cliVersion": {
+                                    "type": "string",
+                                    "maxLength": 128
+                                  },
+                                  "exit": {
+                                    "type": "object",
+                                    "required": [
+                                      "code",
+                                      "signal"
+                                    ],
+                                    "properties": {
+                                      "code": {
+                                        "anyOf": [
+                                          {
+                                            "type": "integer"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "signal": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "maxLength": 32
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "additionalProperties": false
                                   }
                                 },
                                 "additionalProperties": false
@@ -41369,6 +41545,86 @@
                                     }
                                   },
                                   "additionalProperties": false
+                                },
+                                "stop": {
+                                  "type": "object",
+                                  "required": [
+                                    "by"
+                                  ],
+                                  "properties": {
+                                    "by": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "specflow"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "provider"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "owner"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "unknown"
+                                          ]
+                                        }
+                                      ]
+                                    },
+                                    "detail": {
+                                      "type": "string",
+                                      "maxLength": 1024
+                                    },
+                                    "lastMethod": {
+                                      "type": "string",
+                                      "maxLength": 128
+                                    },
+                                    "cliVersion": {
+                                      "type": "string",
+                                      "maxLength": 128
+                                    },
+                                    "exit": {
+                                      "type": "object",
+                                      "required": [
+                                        "code",
+                                        "signal"
+                                      ],
+                                      "properties": {
+                                        "code": {
+                                          "anyOf": [
+                                            {
+                                              "type": "integer"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "signal": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "maxLength": 32
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "additionalProperties": false
                                 }
                               },
                               "additionalProperties": false
@@ -41735,6 +41991,86 @@
                                     "resetsAt": {
                                       "type": "string",
                                       "maxLength": 40
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "stop": {
+                                  "type": "object",
+                                  "required": [
+                                    "by"
+                                  ],
+                                  "properties": {
+                                    "by": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "specflow"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "provider"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "owner"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "unknown"
+                                          ]
+                                        }
+                                      ]
+                                    },
+                                    "detail": {
+                                      "type": "string",
+                                      "maxLength": 1024
+                                    },
+                                    "lastMethod": {
+                                      "type": "string",
+                                      "maxLength": 128
+                                    },
+                                    "cliVersion": {
+                                      "type": "string",
+                                      "maxLength": 128
+                                    },
+                                    "exit": {
+                                      "type": "object",
+                                      "required": [
+                                        "code",
+                                        "signal"
+                                      ],
+                                      "properties": {
+                                        "code": {
+                                          "anyOf": [
+                                            {
+                                              "type": "integer"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "signal": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "maxLength": 32
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "additionalProperties": false
                                     }
                                   },
                                   "additionalProperties": false
@@ -43007,6 +43343,86 @@
                                   "resetsAt": {
                                     "type": "string",
                                     "maxLength": 40
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "stop": {
+                                "type": "object",
+                                "required": [
+                                  "by"
+                                ],
+                                "properties": {
+                                  "by": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "specflow"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "provider"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "owner"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "unknown"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "detail": {
+                                    "type": "string",
+                                    "maxLength": 1024
+                                  },
+                                  "lastMethod": {
+                                    "type": "string",
+                                    "maxLength": 128
+                                  },
+                                  "cliVersion": {
+                                    "type": "string",
+                                    "maxLength": 128
+                                  },
+                                  "exit": {
+                                    "type": "object",
+                                    "required": [
+                                      "code",
+                                      "signal"
+                                    ],
+                                    "properties": {
+                                      "code": {
+                                        "anyOf": [
+                                          {
+                                            "type": "integer"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "signal": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "maxLength": 32
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "additionalProperties": false
                                   }
                                 },
                                 "additionalProperties": false
@@ -110716,6 +111132,22 @@
                                                   }
                                                 },
                                                 "additionalProperties": false
+                                              },
+                                              "stoppedBy": {
+                                                "anyOf": [
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "specflow"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "provider"
+                                                    ]
+                                                  }
+                                                ]
                                               }
                                             },
                                             "additionalProperties": false

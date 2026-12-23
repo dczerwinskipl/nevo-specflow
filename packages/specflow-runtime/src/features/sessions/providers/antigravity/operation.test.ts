@@ -138,6 +138,7 @@ function fixture(
         }),
       beforeInput,
       beforeDispatch: options.dispatchValidation,
+      cliVersion: () => '1.5.25',
     },
   );
   const init = (id = nativeId) =>
@@ -279,7 +280,10 @@ describe('Antigravity operation lifecycle', () => {
     await f.ready();
     f.result();
     await f.operation.done;
-    expect(await f.operation.settlement).toEqual({ process: 'stopped', source: 'unverified' });
+    expect(await f.operation.settlement).toMatchObject({
+      process: 'stopped',
+      source: 'unverified',
+    });
     expect(f.facts.at(-1)).toMatchObject({ kind: 'lost' });
     expect(f.facts.some((fact) => fact.kind === 'outcome')).toBe(false);
   });
@@ -322,7 +326,13 @@ describe('Antigravity operation lifecycle', () => {
     await f.ready();
     f.result();
     await f.operation.done;
-    expect(f.facts.at(-1)).toMatchObject({ kind: 'lost' });
+    expect(f.facts.at(-1)).toMatchObject({
+      kind: 'lost',
+      stop: {
+        by: 'provider',
+        detail: 'The Antigravity process reported a result but did not exit cleanly.',
+      },
+    });
     expect(f.facts.some((fact) => fact.kind === 'outcome')).toBe(false);
   });
 
@@ -336,7 +346,10 @@ describe('Antigravity operation lifecycle', () => {
     f.controller.abort('user-cancel');
     await f.operation.done;
     idle.resolve();
-    expect(await f.operation.settlement).toEqual({ process: 'stopped', source: 'forced-stop' });
+    expect(await f.operation.settlement).toMatchObject({
+      process: 'stopped',
+      source: 'forced-stop',
+    });
     expect(f.facts.at(-1)).toMatchObject({ kind: 'lost' });
     expect(f.facts.some((fact) => fact.kind === 'outcome')).toBe(false);
   });
@@ -352,8 +365,17 @@ describe('Antigravity operation lifecycle', () => {
       await vi.waitFor(() => expect(f.bridge.awaitNativeIdle).toHaveBeenCalledOnce());
       await vi.advanceTimersByTimeAsync(5000);
       await f.operation.done;
-      expect(await f.operation.settlement).toEqual({ process: 'stopped', source: 'forced-stop' });
-      expect(f.facts.at(-1)).toMatchObject({ kind: 'lost' });
+      expect(await f.operation.settlement).toMatchObject({
+        process: 'stopped',
+        source: 'forced-stop',
+      });
+      expect(f.facts.at(-1)).toMatchObject({
+        kind: 'lost',
+        stop: {
+          by: 'specflow',
+          detail: 'Antigravity did not finish within 5 s after its result, so SpecFlow stopped it.',
+        },
+      });
       expect(f.facts.some((fact) => fact.kind === 'outcome')).toBe(false);
     } finally {
       vi.useRealTimers();
@@ -383,8 +405,18 @@ describe('Antigravity operation lifecycle', () => {
     await f.ready();
     f.result();
     await f.operation.done;
-    expect(await f.operation.settlement).toEqual({ process: 'stopped', source: 'forced-stop' });
-    expect(f.facts.at(-1)).toMatchObject({ kind: 'lost' });
+    expect(await f.operation.settlement).toMatchObject({
+      process: 'stopped',
+      source: 'forced-stop',
+    });
+    expect(f.facts.at(-1)).toMatchObject({
+      kind: 'lost',
+      stop: {
+        by: 'specflow',
+        detail:
+          'Antigravity reported a result but left processes running, so SpecFlow stopped them.',
+      },
+    });
     expect(f.facts.some((fact) => fact.kind === 'outcome')).toBe(false);
   });
 
@@ -509,9 +541,12 @@ describe('Antigravity operation lifecycle', () => {
     await f.ready();
     f.result();
     await f.operation.done;
-    expect(await f.operation.settlement).toEqual({ process: 'unknown', source: 'unverified' });
+    expect(await f.operation.settlement).toMatchObject({
+      process: 'unknown',
+      source: 'unverified',
+    });
     expect(f.bridge.releaseFileAccess).not.toHaveBeenCalled();
-    expect(f.facts.at(-1)).toMatchObject({ kind: 'lost' });
+    expect(f.facts.at(-1)).toMatchObject({ kind: 'lost', stop: { by: 'unknown' } });
     expect(f.facts.some((fact) => fact.kind === 'outcome')).toBe(false);
   });
 
@@ -521,8 +556,11 @@ describe('Antigravity operation lifecycle', () => {
     await f.ready();
     f.controller.abort('user-cancel');
     await f.operation.done;
-    expect(await f.operation.settlement).toEqual({ process: 'stopped', source: 'forced-stop' });
-    expect(f.facts.at(-1)).toMatchObject({ kind: 'lost' });
+    expect(await f.operation.settlement).toMatchObject({
+      process: 'stopped',
+      source: 'forced-stop',
+    });
+    expect(f.facts.at(-1)).toMatchObject({ kind: 'lost', stop: { by: 'owner' } });
     expect(f.facts.some((fact) => fact.kind === 'outcome')).toBe(false);
   });
 
@@ -531,12 +569,15 @@ describe('Antigravity operation lifecycle', () => {
     vi.spyOn(f.owner, 'write').mockRejectedValue(new Error('stdin failed'));
     f.init();
     await f.operation.done;
-    expect(await f.operation.settlement).toEqual({ process: 'stopped', source: 'unverified' });
+    expect(await f.operation.settlement).toMatchObject({
+      process: 'stopped',
+      source: 'unverified',
+    });
     expect(f.facts.at(-1)).toMatchObject({ kind: 'lost' });
     expect(f.facts.some((fact) => fact.kind === 'outcome')).toBe(false);
   });
 
-  it('disables continuation before process cleanup on protocol failure without inventing a result', async () => {
+  it('disables continuation before process cleanup on protocol failure and says SpecFlow stopped it', async () => {
     const f = fixture();
     f.init();
     await f.ready();
@@ -546,8 +587,21 @@ describe('Antigravity operation lifecycle', () => {
     expect(f.bridge.disableContinuation.mock.invocationCallOrder[0]).toBeLessThan(
       vi.mocked(f.owner.dispose).mock.invocationCallOrder[0]!,
     );
-    expect(await f.operation.settlement).toEqual({ process: 'stopped', source: 'unverified' });
-    expect(f.facts.some((fact) => fact.kind === 'outcome')).toBe(false);
+    const detail =
+      'SpecFlow stopped the Antigravity process because it sent output that SpecFlow does not support. SpecFlow could not accept its result frame.';
+    const stop = { by: 'specflow', detail, lastMethod: 'result', cliVersion: '1.5.25' };
+    const interrupted = {
+      kind: 'outcome',
+      outcome: 'interrupted',
+      error: { code: 'INTERRUPTED', message: detail, stop },
+    };
+    expect(await f.operation.settlement).toEqual({
+      process: 'stopped',
+      source: 'host-stopped',
+      result: interrupted,
+      stop,
+    });
+    expect(f.facts.at(-1)).toEqual(interrupted);
   });
 
   it('does not infer a terminal result from EOF or process exit alone', async () => {
@@ -556,8 +610,17 @@ describe('Antigravity operation lifecycle', () => {
     await f.ready();
     await f.owner.dispose();
     await f.operation.done;
-    expect(await f.operation.settlement).toEqual({ process: 'stopped', source: 'unverified' });
-    expect(f.facts.at(-1)).toMatchObject({ kind: 'lost' });
+    expect(await f.operation.settlement).toMatchObject({
+      process: 'stopped',
+      source: 'unverified',
+    });
+    expect(f.facts.at(-1)).toMatchObject({
+      kind: 'lost',
+      stop: {
+        by: 'provider',
+        detail: 'The Antigravity process ended before it reported a result.',
+      },
+    });
   });
 
   it('does not dispatch if cancellation races the durable dispatch barrier', async () => {
@@ -590,7 +653,10 @@ describe('Antigravity operation lifecycle', () => {
       }
 
       await f.operation.done;
-      expect(await f.operation.settlement).toEqual({ process: 'unknown', source: 'unverified' });
+      expect(await f.operation.settlement).toMatchObject({
+        process: 'unknown',
+        source: 'unverified',
+      });
       expect(f.facts.some((fact) => fact.kind === 'outcome')).toBe(false);
       expect(f.facts.at(-1)).toMatchObject({ kind: 'lost' });
     },

@@ -3648,6 +3648,10 @@
       "failed": "The turn failed.",
       "no-result": "Finished without a result.",
       "native-resume-refused": "The provider refused to resume the conversation.",
+      "stoppedBy": {
+        "specflow": "SpecFlow stopped the agent's process.",
+        "provider": "The agent's process ended before it reported a result."
+      },
       "named": {
         "provider-auth": "{{provider}} required signing in again.",
         "provider-error": "{{provider}} reported an error.",

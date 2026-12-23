@@ -21,7 +21,8 @@ const includes = <T extends string>(list: readonly T[], value: string | undefine
 /**
  * Why a Turn that did not complete ended (full-session.md "Outcome reason"), in this order: a
  * stable reason the UI words itself (a provider limit by its kind, naming the provider when known,
- * with when it resets while that is still ahead); else what SpecFlow said about it in the Turn (its error and warning notices, the
+ * with when it resets while that is still ahead); else the recorded reason why the provider process
+ * ended (`TurnError.stop`), then what SpecFlow said about it in the Turn (its error and warning notices, the
  * actual cause, e.g. a process it stopped); else an error code the Runtime records without words of
  * its own; else the Runtime's own message; else the outcome in plain words.
  */
@@ -44,6 +45,11 @@ export function outcomeCause(
 
   if (includes(knownReasons, error?.reason)) {
     return t(`managedSession.outcomeReason.${error.reason}`);
+  }
+
+  const stop = error?.stop?.detail;
+  if (stop) {
+    return [stop, ...notices.filter((notice) => notice !== stop)].join(' ');
   }
 
   if (notices.length > 0) {

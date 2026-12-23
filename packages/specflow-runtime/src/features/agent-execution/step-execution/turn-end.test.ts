@@ -44,6 +44,21 @@ describe('turnEndOf', () => {
     expect(interrupted()).toEqual({ cause: 'interrupted' });
     expect(interrupted('INTERRUPTED')).toEqual({ cause: 'interrupted' });
   });
+  it('says who ended the process only when the Turn recorded SpecFlow or the provider', () => {
+    const interrupted = (code: string, by: 'specflow' | 'provider' | 'owner' | 'unknown') =>
+      turnEndOf({ outcome: 'interrupted', error: { code, message: 'm', stop: { by } } }, false);
+
+    expect(interrupted('INTERRUPTED', 'specflow')).toEqual({
+      cause: 'interrupted',
+      stoppedBy: 'specflow',
+    });
+    expect(interrupted('PROCESS_STOPPED', 'provider')).toEqual({
+      cause: 'process-stopped',
+      stoppedBy: 'provider',
+    });
+    expect(interrupted('PROCESS_STOPPED', 'unknown')).toEqual({ cause: 'process-stopped' });
+    expect(interrupted('PROCESS_STOPPED', 'owner')).toEqual({ cause: 'process-stopped' });
+  });
   it('keeps the provider limit with its reset only as recorded', () => {
     const limit = { kind: 'usage' as const, resetsAt: '2026-12-15T18:00:00.000Z' };
     expect(

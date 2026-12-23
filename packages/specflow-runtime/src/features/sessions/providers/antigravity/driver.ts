@@ -591,6 +591,7 @@ export function createAntigravityDriver(
           ...(options.compatibility?.ignoreUnknownFrames?.length
             ? { ignoredUnknownFrames: new Set(options.compatibility.ignoreUnknownFrames) }
             : {}),
+          cliVersion: () => installation?.version,
           async beforeDispatch(operationSignal) {
             await invocation.beforeDispatch?.();
             operationSignal.throwIfAborted();

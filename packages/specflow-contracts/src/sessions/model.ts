@@ -420,6 +420,38 @@ export const NATIVE_RESUME_REFUSED_REASON = 'native-resume-refused';
  * outcome `interrupted`.
  */
 export const RUNTIME_STOPPED = 'RUNTIME_STOPPED';
+/**
+ * Who ended a Turn's provider process and why, recorded only from evidence. `by`: `specflow`
+ * (SpecFlow stopped it itself), `provider` (it ended, or closed its output, on its own), `owner` (a
+ * stop request) or `unknown` (no evidence, e.g. the Runtime crashed).
+ */
+export const TurnStopSchema = Type.Object(
+  {
+    by: Type.Union([
+      Type.Literal('specflow'),
+      Type.Literal('provider'),
+      Type.Literal('owner'),
+      Type.Literal('unknown'),
+    ]),
+    /** SpecFlow's own sentence; from the provider it names identifiers only, never its text. */
+    detail: Type.Optional(text(1024)),
+    /** The last message SpecFlow received from the provider, by its native method or type name. */
+    lastMethod: Type.Optional(text(128)),
+    cliVersion: Type.Optional(text(128)),
+    /** How the process exited. After SpecFlow stopped it, this describes that stop. */
+    exit: Type.Optional(
+      Type.Object(
+        {
+          code: Type.Union([Type.Integer(), Type.Null()]),
+          signal: Type.Union([text(32), Type.Null()]),
+        },
+        closed,
+      ),
+    ),
+  },
+  closed,
+);
+export type TurnStop = Static<typeof TurnStopSchema>;
 export const TurnErrorSchema = Type.Object(
   {
     code: text(64),
@@ -429,6 +461,8 @@ export const TurnErrorSchema = Type.Object(
     reason: Type.Optional(text(128)),
     /** With reason `provider-limit`: which limit, from the provider's structured report only. */
     limit: Type.Optional(ProviderLimitSchema),
+    /** Who ended the provider process and why, when the Turn has no outcome from the provider. */
+    stop: Type.Optional(TurnStopSchema),
   },
   closed,
 );

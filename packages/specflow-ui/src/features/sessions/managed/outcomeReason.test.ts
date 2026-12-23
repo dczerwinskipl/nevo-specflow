@@ -63,6 +63,24 @@ describe('outcome cause', () => {
     );
   });
 
+  it('says the recorded reason why the process ended, once, before other notices', () => {
+    const t = createSpecFlowI18n('en').t;
+    const detail = 'The Codex process ended before it reported a result.';
+    const error = {
+      code: 'PROCESS_STOPPED',
+      message: 'The agent process stopped.',
+      stop: { by: 'provider' as const, detail },
+    };
+    expect(outcomeCause('interrupted', error, [], t)).toBe(detail);
+    expect(outcomeCause('interrupted', error, [detail, 'Another notice.'], t)).toBe(
+      detail + ' Another notice.',
+    );
+    // A process that ended for an unknown reason keeps the general words.
+    expect(outcomeCause('interrupted', { ...error, stop: { by: 'unknown' } }, [], t)).toBe(
+      t('managedSession.outcomeReason.PROCESS_STOPPED'),
+    );
+  });
+
   it('words a Turn the Runtime stopped itself in the UI language, not with its message', () => {
     const t = createSpecFlowI18n('pl').t;
     const error = { code: 'RUNTIME_STOPPED', message: 'Interrupted by Runtime restart.' };

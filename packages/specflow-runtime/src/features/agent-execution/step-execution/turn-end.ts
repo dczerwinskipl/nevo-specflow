@@ -26,8 +26,8 @@ export interface TurnEndingRecord {
 
 /**
  * Why an agent attempt's ended Turn ended (`AgentAttemptView.turn.end`), from the Session's record
- * of it alone: its outcome, its error's code and stable reason and whether a stop request asked for
- * it, never the error's text. Nothing is guessed: an interruption or a stop SpecFlow cannot
+ * of it alone: its outcome, its error's code, stable reason and recorded stop, and whether a stop
+ * request asked for it, never the error's text. Nothing is guessed: an interruption or a stop SpecFlow cannot
  * attribute is the neutral `interrupted`. A completed Turn in which the agent proposed a result has
  * nothing to explain; one without a proposal is `no-result`, which is not an error. Pure.
  */
@@ -39,7 +39,9 @@ export function turnEndOf(ending: TurnEndingRecord, proposed: boolean): AgentTur
     case 'cancelled':
       // SpecFlow also cancels a Turn itself (it lost its store): only a stop request is the owner's.
       return { cause: ending.stopRequested ? 'owner-stopped' : 'interrupted' };
-    case 'interrupted':
+    case 'interrupted': {
+      const by = error?.stop?.by;
+
       // A provider's own report of an interruption is often SpecFlow's interrupt request: neutral.
       return {
         cause:
@@ -48,7 +50,10 @@ export function turnEndOf(ending: TurnEndingRecord, proposed: boolean): AgentTur
             : error?.code === RUNTIME_STOPPED
               ? 'runtime-interrupted'
               : 'interrupted',
+        ...(by === 'specflow' || by === 'provider' ? { stoppedBy: by } : {}),
       };
+    }
+
     case 'failed':
       break;
   }

@@ -4,6 +4,7 @@ import type {
   ProviderDescriptor,
   RespondInteraction,
   TelemetryGroup,
+  TurnStop,
 } from '@nevo/specflow-contracts/sessions';
 import type { DriverFact, MeasurementFact } from '../persistence/protocol';
 import type { NativeProcessIdentity } from './process/process-identity';
@@ -117,6 +118,8 @@ export interface ProviderOperation {
     process: 'stopped' | 'unknown';
     source: 'native-result' | 'not-started' | 'forced-stop' | 'host-stopped' | 'unverified';
     result?: Extract<DriverFact, { kind: 'outcome' }>;
+    /** Who ended the process and why, when a dispatched operation has no native result. */
+    stop?: TurnStop;
   }>;
   /**
    * Writes an owner message into the running Turn (`SessionDriver.supportsTurnInput`): the agent

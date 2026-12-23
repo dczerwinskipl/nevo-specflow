@@ -873,6 +873,7 @@ export function createClaudeDriver(
           ...(options.compatibility?.ignoreUnknownFrames?.length
             ? { ignoredUnknownFrames: new Set(options.compatibility.ignoreUnknownFrames) }
             : {}),
+          cliVersion: () => expectedVersion,
           productCli: productCliGuard({
             pathValue: Object.entries(environment.values).find(
               ([name]) => name.toUpperCase() === 'PATH',

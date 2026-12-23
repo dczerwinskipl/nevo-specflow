@@ -203,15 +203,21 @@ describe('Claude bidirectional operation', () => {
     f.push({ type: 'system', subtype: 'task_started' });
     await f.operation.done;
     // SpecFlow's own stop, with the tree proven ended: the outcome is known.
+    const stop = {
+      by: 'specflow',
+      detail: unsupported,
+      lastMethod: 'system/task_started',
+    } as const;
     const interrupted = {
       kind: 'outcome',
       outcome: 'interrupted',
-      error: { code: 'INTERRUPTED', message: unsupported },
+      error: { code: 'INTERRUPTED', message: unsupported, stop },
     } as const;
     await expect(f.operation.settlement).resolves.toEqual({
       process: 'stopped',
       source: 'host-stopped',
       result: interrupted,
+      stop,
     });
     expect(f.facts.slice(-2)).toEqual([
       {
@@ -231,18 +237,19 @@ describe('Claude bidirectional operation', () => {
     await f.ready();
     f.push({ type: 'system', subtype: 'task_started' });
     await f.operation.done;
-    await expect(f.operation.settlement).resolves.toEqual({
+    await expect(f.operation.settlement).resolves.toMatchObject({
       process: 'unknown',
       source: 'unverified',
+      stop: { by: 'unknown' },
     });
     expect(f.facts.at(-1)).toMatchObject({ kind: 'lost' });
   });
   it.each([
-    ['the end of its output', claudeLoss.exited],
-    ['a failed connection', claudeLoss.connection],
+    ['the end of its output', claudeLoss.exited, 'provider'],
+    ['a failed connection', claudeLoss.connection, 'unknown'],
   ] as const)(
     'names why a dispatched operation ended without a result after %s',
-    async (_, reason) => {
+    async (_, reason, by) => {
       const f = fixture();
       await f.ready();
       f.endOutput(
@@ -253,9 +260,11 @@ describe('Claude bidirectional operation', () => {
 
       await f.operation.done;
       // Still unknown: the agent may have changed the workspace before it stopped.
+      const stop = expect.objectContaining({ by, detail: reason }) as unknown;
       await expect(f.operation.settlement).resolves.toEqual({
         process: 'stopped',
         source: 'unverified',
+        stop,
       });
       expect(f.facts.slice(-2)).toEqual([
         {
@@ -265,7 +274,7 @@ describe('Claude bidirectional operation', () => {
           text: reason,
           notice: 'error',
         },
-        { kind: 'lost', message: reason },
+        { kind: 'lost', message: reason, stop },
       ]);
       // Nothing was refused: the Runtime log records no refusal.
       expect(f.rejected).toEqual([]);
@@ -276,7 +285,7 @@ describe('Claude bidirectional operation', () => {
     await f.ready();
     f.push({ type: 'rate_limit_event', uuid: 'r1', session_id: 'another-session' });
     await f.operation.done;
-    expect(f.facts.at(-1)).toEqual({
+    expect(f.facts.at(-1)).toMatchObject({
       kind: 'outcome',
       outcome: 'interrupted',
       error: {
@@ -1087,7 +1096,7 @@ describe("Claude's echo of SpecFlow's own control responses (--replay-user-messa
     // The first echo is taken; only the second is refused. SpecFlow's own stop of a process tree
     // proven ended settles as interrupted (D7).
     expect(f.rejected).toEqual([refused]);
-    expect(f.facts.at(-1)).toEqual(interruptedBy(refused));
+    expect(f.facts.at(-1)).toMatchObject(interruptedBy(refused));
   });
 
   it.each([
@@ -1105,6 +1114,6 @@ describe("Claude's echo of SpecFlow's own control responses (--replay-user-messa
     await f.operation.done;
 
     expect(f.rejected).toEqual([refused]);
-    expect(f.facts.at(-1)).toEqual(interruptedBy(refused));
+    expect(f.facts.at(-1)).toMatchObject(interruptedBy(refused));
   });
 });

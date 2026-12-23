@@ -1674,6 +1674,16 @@ describe('agent brief: continuing interrupted work (ADR 0036)', () => {
         '\n',
       ),
     ).toContain('Its last Turn ended: stopped by the owner.');
+    const stoppedBy = (by: 'specflow' | 'provider') =>
+      continuation(undefined, {
+        interruptedTurn: { end: { cause: 'interrupted', stoppedBy: by } },
+      })!.lines.join('\n');
+    expect(stoppedBy('specflow')).toContain(
+      'Its last Turn ended: SpecFlow stopped its process before the Turn finished.',
+    );
+    expect(stoppedBy('provider')).toContain(
+      'Its last Turn ended: its process ended on its own before it reported a result.',
+    );
     expect(continuation()!.lines.join('\n')).toContain('Why its last Turn ended is unknown');
   });
 

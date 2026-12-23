@@ -33,10 +33,9 @@ export function runFindings(
   decisions: readonly FindingDecision[],
 ): RunFindings | undefined {
   const findings = foldFindings(run, decisions);
-  const ended = run.position.state === 'terminal';
-  // An abandoned run keeps a result that waited, and nobody can confirm it any more.
-  const pending = ended ? [] : pendingFindingChanges(run);
-  const signals = ended ? [] : findingSignals(definition, run, findings);
+  const pending = pendingFindingChanges(run);
+  const signals =
+    run.position.state === 'terminal' ? [] : findingSignals(definition, run, findings);
 
   return findings.length === 0 && pending.length === 0
     ? undefined

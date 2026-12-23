@@ -69,20 +69,26 @@ export function findingDecisionsOf(
 
 /**
  * Every finding of a run in the order it was raised, from the results in effect and the owner's
- * decisions. Pure. A decision of the owner stands whatever an attempt said later: a step may finish
- * without knowing it was made.
+ * decisions. Pure. The owner's decision closes the finding for good: what a result says about it that
+ * took effect later changes nothing, neither its state nor its answers and remarks. A step may finish
+ * without knowing the decision was made, and a result may be confirmed after it.
  */
 export function foldFindings(
   run: Pick<WorkflowRun, 'attempts'>,
   decisions: readonly FindingDecision[],
 ): Finding[] {
   const findings = new Map<string, Finding>();
+  const decided = new Map(decisions.map((decision) => [decision.finding, decision] as const));
   for (const record of run.attempts) {
     if (!isResultInEffect(record)) {
       continue;
     }
 
     for (const change of recordedFindingsOf(record)) {
+      if (record.sequence > (decided.get(change.id)?.after ?? Number.POSITIVE_INFINITY)) {
+        continue;
+      }
+
       const next = applied(findings.get(change.id), record, change);
       if (next) {
         findings.set(change.id, next);
@@ -191,11 +197,16 @@ export function nextFindingNumber(
 
 /**
  * What a result waiting for the owner's confirmation says about findings: it takes effect with the
- * confirmation and is dropped with a rejection.
+ * confirmation and is dropped with a rejection. Nothing in an ended run: an abandoned one keeps the
+ * result that waited, and nobody can confirm it any more.
  */
 export function pendingFindingChanges(
-  run: Pick<WorkflowRun, 'attempts'>,
+  run: Pick<WorkflowRun, 'attempts' | 'position'>,
 ): readonly FindingChange[] {
+  if (run.position.state === 'terminal') {
+    return [];
+  }
+
   const waiting = run.attempts.find((record) => record.confirmation?.state === 'pending');
 
   return waiting ? recordedFindingsOf(waiting) : [];

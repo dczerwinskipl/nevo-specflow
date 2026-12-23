@@ -1,6 +1,7 @@
 import type { FindingSignalThresholds, WorkflowDefinition } from '../definitions/model';
 import type { AttemptRecord, WorkflowRun } from '../state/model';
 import { isResultInEffect, type Finding } from './fold';
+import { recordedFindingsOf } from './model';
 
 /** Applied for a threshold the workflow definition does not set (`findingSignals`). */
 export const FINDING_SIGNAL_DEFAULTS: Required<FindingSignalThresholds> = {
@@ -19,7 +20,7 @@ export const FINDING_SIGNAL_DEFAULTS: Required<FindingSignalThresholds> = {
  * - `same-place`: the step raised blocking findings at one place in this many rounds, and one of
  *   them is open;
  * - `no-progress`: the latest rounds of the step closed none of its blocking findings that were open
- *   before, and nobody answered one.
+ *   before, and nobody reported a fix of one.
  */
 export interface FindingSignal {
   readonly kind: 'still-open-after-fixes' | 'same-place' | 'no-progress';
@@ -80,7 +81,7 @@ export function findingSignals(
     return [
       ...stillOpenAfterFixes(step, raised, rounds, thresholds.addressedRounds),
       ...samePlace(step, raised, thresholds.samePlaceRounds),
-      ...withoutProgress(step, raised, rounds, thresholds.roundsWithoutProgress),
+      ...withoutProgress(step, run, raised, rounds, thresholds.roundsWithoutProgress),
     ];
   });
 }
@@ -133,20 +134,39 @@ function samePlace(step: string, raised: readonly Finding[], threshold: number):
 }
 
 /**
- * The latest rounds without progress, when at least `threshold`. A round is one when a blocking
- * finding was open before it, it closed none of the step's findings, and none was answered since the
- * round before. A finding the round raised itself is not judged by it: nobody could answer it yet.
- * An answer after the latest round, or closing the findings, ends the signal.
+ * The latest rounds without progress, when at least `threshold`. Only the step's blocking findings
+ * that were open before the round count: it is one when none of them was closed and none was answered
+ * `addressed` since the round before. A dispute alone, and anything said about a minor finding, is not
+ * progress. A finding the round raised itself is not judged by it: nobody could answer it yet.
+ *
+ * A person's finished attempt of another step that says nothing about findings ends the count: the
+ * app offers no answers there, so what they corrected is unknown, never "nothing". The same events
+ * after the latest round end the signal.
  */
 function withoutProgress(
   step: string,
+  run: Pick<WorkflowRun, 'attempts'>,
   raised: readonly Finding[],
   rounds: readonly AttemptRecord[],
   threshold: number,
 ): FindingSignal[] {
-  /** Something was closed or answered after round `from`, up to `until`. */
+  const workedByHand = (from: number, until: number): boolean =>
+    run.attempts.some(
+      (record) =>
+        record.sequence > from &&
+        record.sequence < until &&
+        record.step !== step &&
+        record.actor?.class === 'human' &&
+        isResultInEffect(record) &&
+        recordedFindingsOf(record).length === 0,
+    );
+  /** A blocking finding open before was closed or reported fixed after round `from`, up to `until`. */
   const progressed = (from: number, until: number): boolean =>
     raised.some((finding) => {
+      if (finding.severity !== 'blocking' || finding.sequence > from) {
+        return false;
+      }
+
       const by = finding.closed?.by;
 
       return (
@@ -154,7 +174,10 @@ function withoutProgress(
         // Decided once the entry `after` had ended: `from` itself is after that round, and a decision
         // made while round `until` was in progress belongs to it.
         (by?.kind === 'owner' && by.after >= from && by.after < until) ||
-        finding.answers.some((answer) => answer.sequence > from && answer.sequence <= until)
+        finding.answers.some(
+          (answer) =>
+            answer.kind === 'addressed' && answer.sequence > from && answer.sequence <= until,
+        )
       );
     });
 
@@ -166,7 +189,7 @@ function withoutProgress(
     const open = raised.filter(
       (finding) => finding.severity === 'blocking' && isOpen(finding) && finding.sequence <= before,
     );
-    if (open.length === 0 || progressed(before, until)) {
+    if (open.length === 0 || progressed(before, until) || workedByHand(before, until)) {
       break;
     }
 
@@ -192,6 +215,6 @@ export function describeFindingSignal(signal: FindingSignal): string {
     case 'same-place':
       return `"${step}" raised blocking findings at ${signal.place ?? ''} in ${String(rounds)} rounds: ${listed(findings)}.`;
     case 'no-progress':
-      return `The latest ${rounds === 1 ? 'round' : `${String(rounds)} rounds`} of "${step}" closed no finding, and nobody answered the open ones: ${listed(findings)}.`;
+      return `The latest ${rounds === 1 ? 'round' : `${String(rounds)} rounds`} of "${step}" closed none of its open blocking findings, and nobody reported a fix of one: ${listed(findings)}.`;
   }
 }

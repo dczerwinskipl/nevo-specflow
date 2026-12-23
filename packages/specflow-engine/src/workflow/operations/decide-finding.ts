@@ -118,7 +118,7 @@ export async function decideFinding(
         reason,
         at: isoNow(dependencies),
         actor: input.actor,
-        ...(run.position.state === 'active'
+        ...(run.position.state === 'active' || run.position.state === 'awaiting-confirmation'
           ? { after: nextSequence(run) - 2, during: true as const }
           : { after: nextSequence(run) - 1 }),
       };

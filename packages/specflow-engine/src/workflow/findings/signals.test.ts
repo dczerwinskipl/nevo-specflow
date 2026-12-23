@@ -51,6 +51,7 @@ const raised = (
   severity: 'blocking' | 'minor' = 'blocking',
 ): FindingChange => ({ id, change: 'raised', place, severity, text: 'x' });
 const addressed = (id: string): FindingChange => ({ id, change: 'addressed', text: 'Done.' });
+const disputed = (id: string): FindingChange => ({ id, change: 'disputed', text: 'Wrong.' });
 const stillOpen = (id: string): FindingChange => ({ id, change: 'still-open', text: 'No.' });
 const verified = (id: string): FindingChange => ({ id, change: 'verified', text: 'Read.' });
 
@@ -209,6 +210,51 @@ describe('a round without progress', () => {
         ),
       ),
     ).toEqual([]);
+  });
+
+  it('is one while only a minor finding is answered or closed', () => {
+    const records = attempts(
+      ['review', raised('F1', 'a.ts'), raised('F2', 'b.ts', 'minor')],
+      ['implement', addressed('F2')],
+      ['review', verified('F2')],
+    );
+    expect(signalsOf(records)).toEqual([
+      { kind: 'no-progress', step: 'review', findings: ['F1'], rounds: 1 },
+    ]);
+  });
+
+  it('is one while a blocking finding is only disputed, however often', () => {
+    const records = attempts(
+      ['review', raised('F1', 'a.ts')],
+      ['implement', disputed('F1')],
+      ['review', stillOpen('F1')],
+      ['implement', disputed('F1')],
+      ['review', stillOpen('F1')],
+    );
+    expect(signalsOf(records)).toEqual([
+      { kind: 'no-progress', step: 'review', findings: ['F1'], rounds: 2 },
+    ]);
+  });
+
+  it('is not one after a person did the work between and could not answer', () => {
+    const byOwner = (index: number, entries: readonly Entry[] = unanswered) => {
+      const records = attempts(...entries);
+      records[index] = { ...records[index]!, actor: owner };
+
+      return records;
+    };
+
+    expect(signalsOf(byOwner(1))).toEqual([]);
+    // The owner's own review is a round like any other.
+    expect(signalsOf(byOwner(2))).toMatchObject([{ kind: 'no-progress' }]);
+    // A person who did say something about findings is judged by it.
+    expect(
+      signalsOf(byOwner(1, [unanswered[0]!, ['implement', disputed('F1')], ['review']])),
+    ).toMatchObject([{ kind: 'no-progress' }]);
+    // An earlier round by hand ends the count, not the signal of the later one.
+    expect(signalsOf(byOwner(1, [...unanswered, ['implement'], ['review']]))).toEqual([
+      { kind: 'no-progress', step: 'review', findings: ['F1'], rounds: 1 },
+    ]);
   });
 
   it('is over with an answer or a decision of the owner after it', () => {

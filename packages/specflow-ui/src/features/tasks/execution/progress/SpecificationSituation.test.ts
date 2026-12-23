@@ -4,6 +4,7 @@ import type { WorkflowActionProjection, WorkflowOutline } from '@nevo/specflow-c
 import { createSpecificationWorkspaceFixture } from '../../../../../test-support/specs/workspace/fixtures';
 import {
   startReviewAttention,
+  waitingForTasks,
   workflowFixtures,
 } from '../../../../../test-support/specs/overview/fixtures';
 import { createSpecFlowI18n } from '../../../../i18n/i18n';
@@ -146,6 +147,16 @@ describe('a Specifications list row and the Overview say the same', () => {
     if (projection.handoff) {
       expect(situation.detail).toBe(handoffView(t, projection.handoff, { locale }).outcome);
     }
+  });
+
+  it('names the Tasks it still waits for, and none once every Task is done or cancelled', () => {
+    const detail = (open: number, total: number) =>
+      situationOf(t, waitingForTasks({ open, total, readyToStart: 0 }), { locale }).detail;
+
+    expect(detail(2, 3)).toBe('Waiting for 2 of 3 tasks');
+    expect(detail(0, 3)).toBeUndefined();
+    // Every Task was cancelled.
+    expect(detail(0, 0)).toBeUndefined();
   });
 
   it('hands the Tasks that can start to the row’s Task progress, not the workflow line', () => {

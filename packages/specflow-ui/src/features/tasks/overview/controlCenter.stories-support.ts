@@ -82,7 +82,7 @@ const GROUPS: Readonly<
   waiting: { name: 'Waiting', summary: 'row', collapsed: false },
   'on-hold': { name: 'On hold', summary: 'row', collapsed: false },
   done: { name: 'Done', summary: 'compact', collapsed: true },
-  cancelled: { name: 'Cancelled', summary: 'compact', collapsed: false },
+  cancelled: { name: 'Cancelled', summary: 'compact', collapsed: true },
 };
 
 const t = (task: FixtureTask) => task;

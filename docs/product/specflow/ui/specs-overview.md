@@ -141,7 +141,7 @@ no trailing arrow and no row actions menu.
   the Runtime's (`workflow.tasks.running`, counted from the same reading of the open attempts as the
   row's attempt attention, with no other read); without it no started Task is said to run. "Ready"
   is the Runtime's Ready to start group (the Now's also counts continuations). Away from the wait
-  step: `TaskProgress` compact, "N of M tasks done" with its cancelled, ended or on hold Tasks on
+  step: `TaskProgress` compact, "N of M tasks done" with its ended or on hold Tasks on
   the right ("1 on hold") and the bar (a stacked bar above 24 Tasks);
   **No tasks yet** (muted) when the Specification has no Tasks, an explicit unknown/invalid text,
   and nothing for an abandoned run.

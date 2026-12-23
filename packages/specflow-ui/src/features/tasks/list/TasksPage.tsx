@@ -120,9 +120,8 @@ export function TasksPage({
     : needle && listed > 0
       ? t('taskOverview.page.shown', { matched: visible, total: listed })
       : undefined;
-  const progressCount = view.progress
-    ? view.progress.total + (view.progress.cancelled ?? 0) + (view.progress.ended ?? 0)
-    : 0;
+  // Cancelled Tasks are no part of the progress: with nothing else there is no progress to show.
+  const progressCount = view.progress ? view.progress.total + (view.progress.ended ?? 0) : 0;
   const showProgress = Boolean(view.progress && progressCount > 0);
   const inProgressCount =
     inProgress ??

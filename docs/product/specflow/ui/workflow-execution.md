@@ -346,7 +346,7 @@ stepper of the declared steps in declared order, never drawn as progress.
   each result → where it leads, "Ready for review → Review"; only when the read names them, a
   Task's steps), the wait step's Task progress as the Specification's NOW reads it
   ("5 of 12 tasks done" with the same small bar and tones: done, running, started, the rest,
-  cancelled and ended apart), from the same workspace read, never a count of its own (the
+  ended apart, cancelled left out), from the same workspace read, never a count of its own (the
   projection's wait counts a cancelled Task as closed over every Task); without that read, the
   Tasks that keep it waiting ("7 tasks still open"), and
   "Continues when all tasks are done or cancelled.", on a second attempt why it came back (the

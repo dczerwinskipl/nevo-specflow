@@ -225,7 +225,7 @@ export type SpecificationStanding =
 /**
  * The Tasks as the Specification's Overview groups them (`DEFAULT_DASHBOARD_GROUPING`): `open`
  * Tasks keep a wait step waiting (neither terminal nor cancelled; a broken Task counts), of `total`
- * (as the waiting position counts them); `inProgress` are approved Tasks with a started run that
+ * (as {@link TaskProgress} counts them, without cancelled and ended Tasks); `inProgress` are approved Tasks with a started run that
  * has not ended; `readyToStart` approved Tasks that have not started and can start now.
  */
 export interface SpecificationListingTasks {
@@ -392,19 +392,21 @@ async function listingOf(
     }
   }
 
+  const counted = progressAndPreparation(tasks, broken.length);
+
   return {
     standing: snapshot.specification
       ? standingOf(dependencies.catalogue, snapshot.specification.value.run)
       : await notStarted(dependencies, snapshot.specId),
     tasks: {
       open: tasks.filter((record) => !isTaskClosed(record)).length + broken.length,
-      total: tasks.length + broken.length,
+      total: counted.progress.total,
       inProgress,
       readyToStart,
     },
     attention,
     taskTitles: new Map(tasks.map((record) => [record.taskId, record.title] as const)),
-    ...progressAndPreparation(tasks, broken.length),
+    ...counted,
   };
 }
 

@@ -110,8 +110,9 @@ function stepDetail(
       }
 
       // Tasks that can start are the row's Task progress ("3 ready to start", as in the Now's Task
-      // progress); with none, the step says what it still waits for (the Now's wait line).
-      return tasks.readyToStart > 0
+      // progress); with none, the step says what it still waits for (the Now's wait line). With no
+      // open Task (all done or cancelled) it waits for none: no "0 of 0 tasks".
+      return tasks.readyToStart > 0 || tasks.open === 0
         ? undefined
         : t('workflowExecution.now.waitingFor', { count: tasks.open, total: tasks.total });
     }

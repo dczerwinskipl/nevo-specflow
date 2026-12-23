@@ -339,6 +339,65 @@ describe('readSpecificationListing', () => {
     expect(listing.tasks).toEqual({ open: 3, total: 3, inProgress: 0, readyToStart: 1 });
   });
 
+  it('counts done and open Tasks in the total, never cancelled or ended ones, as the progress', async () => {
+    const { dependencies, create, decide } = scenario();
+    for (const taskId of ['done', 'ended', 'dropped', 'open', 'held']) {
+      await create(taskId);
+      await decide(taskId, 'ready');
+    }
+
+    await decide('dropped', 'cancelled');
+    await decide('held', 'on-hold');
+    for (const taskId of ['done', 'ended']) {
+      await startTaskExecution(dependencies, { specId: SPEC, taskId, actor: owner });
+    }
+
+    // Only where the two runs ended matters here, not how they got there. Pinned to a
+    // workflow the catalogue no longer has, so the position is not checked against its history.
+    const outcomes = new Map([
+      ['done', 'completed'],
+      ['ended', 'abandoned'],
+    ] as const);
+    const store = {
+      ...dependencies.store,
+      read: async (specId: string) => {
+        const snapshot = await dependencies.store.read(specId);
+
+        return {
+          ...snapshot,
+          runs: snapshot.runs.map((entry) => {
+            const outcome = outcomes.get(entry.value.taskId as 'done' | 'ended');
+
+            return outcome
+              ? {
+                  ...entry,
+                  value: {
+                    ...entry.value,
+                    run: {
+                      ...entry.value.run,
+                      workflow: { ...entry.value.run.workflow, id: 'retired' },
+                      position: { state: 'terminal' as const, outcome },
+                    },
+                  },
+                }
+              : entry;
+          }),
+        };
+      },
+    };
+
+    const listing = await readSpecificationListing({ ...dependencies, store }, SPEC);
+    expect(listing.progress).toEqual({
+      completed: 1,
+      total: 3,
+      cancelled: 1,
+      ended: 1,
+      onHold: 1,
+    });
+    // "Waiting for 2 of 3 tasks" beside "1 of 3 tasks done".
+    expect(listing.tasks).toEqual({ open: 2, total: 3, inProgress: 0, readyToStart: 1 });
+  });
+
   it('counts a started Task as in progress and an unresolved context as attention', async () => {
     const { dependencies, create, decide } = scenario();
     dependencies.references.paths.add('src/gone.ts');

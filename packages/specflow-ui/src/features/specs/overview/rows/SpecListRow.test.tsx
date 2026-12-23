@@ -154,6 +154,17 @@ describe('SpecListRow situation', () => {
     expect(document.querySelector('[data-task-progress-side]')?.textContent).toBe('5 ready');
   });
 
+  it('shows no bar and no zero counts when every Task was cancelled', () => {
+    const line = situation({
+      workflow: waitingForTasks({ open: 0, total: 0, readyToStart: 0 }),
+      progress: { completed: 0, total: 0 },
+      classification: { section: 'in-progress' },
+    });
+    expect(line).toBe('Waiting for Tasks | Step 6 of 7');
+    expect(document.querySelector('[data-task-progress]')).toBeNull();
+    expect(document.body.textContent).not.toContain('0 of 0');
+  });
+
   it('counts only work that runs now as running, as the Now does: a started Task that waits is not', () => {
     // Two Tasks started: one agent works, the other's attempt was interrupted.
     situation({

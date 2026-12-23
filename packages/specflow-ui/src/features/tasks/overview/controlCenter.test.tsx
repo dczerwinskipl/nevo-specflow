@@ -202,6 +202,31 @@ describe('Specification control center', () => {
     ).toBe(false);
   });
 
+  it('shows no Task progress in Now when every Task was cancelled', async () => {
+    await renderAt(`/specs/${SPEC}`, 'waiting', async () => {
+      const response = await controlCenterWorkspace('waiting');
+      const tasks = response.sections.tasks;
+      if (tasks.state !== 'available') {
+        throw new Error('The scenario has Tasks.');
+      }
+
+      return {
+        ...response,
+        sections: {
+          ...response.sections,
+          tasks: {
+            ...tasks,
+            data: { ...tasks.data, completed: 0, total: 0, cancelled: 2, ended: 0, onHold: 0 },
+          },
+        },
+      };
+    });
+    const now = await screen.findByRole('region', { name: NOW_REGION });
+
+    expect(now.querySelector('[data-now-tasks-progress]')).toBeNull();
+    expect(now.textContent).not.toContain('0 of 0');
+  });
+
   it('follows an attempt changed on another device while the Overview stays open', async () => {
     // Dogfood round 5 D2: the Overview re-read only while an attempt worked, so a start, a
     // Continue or a finish made elsewhere never reached an open page. Only the interval is faked.

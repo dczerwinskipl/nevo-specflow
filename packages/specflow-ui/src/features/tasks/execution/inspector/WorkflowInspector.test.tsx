@@ -251,4 +251,18 @@ describe('the Workflow inspector', () => {
     expect(current().textContent).not.toContain('still open');
     expect(within(current()).getByRole('img', { name: '1 of 6 tasks done' })).toBeTruthy();
   });
+
+  it('shows no Task bar on the wait step when every Task was cancelled', () => {
+    renderInspector({
+      projection: specificationWorkflowProjection('waiting'),
+      steps: undefined,
+      history: undefined,
+      historyFailed: false,
+      stale: false,
+      taskWork: { progress: { completed: 0, total: 0, cancelled: 2 }, running: 0, started: 0 },
+    });
+
+    expect(current().textContent).not.toContain('0 of 0');
+    expect(current().querySelector('[data-progress-representation]')).toBeNull();
+  });
 });

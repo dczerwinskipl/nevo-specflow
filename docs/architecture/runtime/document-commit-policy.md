@@ -178,8 +178,8 @@ with it off it is always available once queued work has drained.
 ## Commits of workflow state
 
 the writes of the Specification execution store (`.execution/**` and
-`tasks/**` of a Specification: the Task index and manifests, the initial `task.md`, the run records and
-removals) made by owner, UI or CLI operations are committed like the Specification's documents. Each
+`tasks/**` of a Specification: the Task index and manifests, the initial `task.md`, the run states and history
+entries, and removals) made by owner, UI or CLI operations are committed like the Specification's documents. Each
 published change is ONE document operation of action `workflow` (contract
 `DOCUMENT_OPERATION_STATUS_ACTIONS`) in the document journal store
 (`specs/documents/write/execution-state.ts`):
@@ -253,6 +253,12 @@ published change is ONE document operation of action `workflow` (contract
     operations). So a finish whose drafted Tasks wait with a held index,
     or whose edited file is held, keeps its run record back too: HEAD never shows the run past a step
     without that step's files.
+  - **State and history of a run.** A run is stored in its state file and one file per history entry
+    ([storage layout](../workflow/workflow-storage-and-recovery.md#storage-layout-and-revisions)). The
+    commit is planned with one entry per run (`foldRunRecords`): "run record" above means all of its
+    uncommitted files, and they are committed or held together. So HEAD never has a state file without
+    its history. With automatic commits off, every entry that is not committed yet is one path of the
+    ledger, which counts toward its limit of 200 paths per Specification.
   - **Edited paths.** A path edited since the Engine wrote it (an agent writing `tasks/<id>/task.md`
     directly) would refuse the manual commit. So before the commit the post action prunes the ledger
     once (an edit already committed with Git is no edit), then leaves out the edited paths with every

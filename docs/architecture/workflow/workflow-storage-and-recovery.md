@@ -24,8 +24,10 @@ related:
 
 | What                                      | Where                                                   | Belongs to                  |
 | ----------------------------------------- | ------------------------------------------------------- | --------------------------- |
-| Specification run                         | `<specification>/.execution/specification.yaml`         | Git (committed, see below)  |
-| Task runs (created at the first start)    | `<specification>/.execution/tasks/<taskId>.yaml`        | Git (committed, see below)  |
+| Specification run: state                  | `<specification>/.execution/specification.yaml`         | Git (committed, see below)  |
+| Specification run: history                | `<spec>/.execution/history/specification/<n>.yaml`      | Git (committed, see below)  |
+| Task runs: state (from the first start)   | `<specification>/.execution/tasks/<taskId>.yaml`        | Git (committed, see below)  |
+| Task runs: history                        | `<spec>/.execution/history/tasks/<taskId>/<n>.yaml`     | Git (committed, see below)  |
 | Task resources (index, manifests, docs)   | `<specification>/tasks/`                                | Git (committed, see below)  |
 | Change journal                            | `<stateRoot>/engine/operations/workflow/<specId>.json`  | local                       |
 | Agent attempt journal                     | `<stateRoot>/engine/operations/agent-attempt/<id>.json` | local                       |
@@ -36,6 +38,24 @@ related:
 
 - **Location.** `.execution/` starts with a dot, so the document tree never lists it. It moves with
   the Specification when the Specification is archived.
+- **State and history of a run.** A run record is stored in several files (`state/run-history.ts`).
+  - The state file holds whose run it is, the pinned workflow, the position, the attempt in progress, an
+    abandonment, and `lastEntry`, the sequence of the last history entry. Its size does not depend on
+    the length of the history.
+  - Each ended attempt and each return is one file, named after its sequence padded with zeros to six
+    digits (`000042.yaml`). It names the Specification (and Task) it belongs to and its `kind`
+    (`attempt`, `return`).
+  - An entry is written once, by the change that ends the attempt or returns the run. Only Confirm and
+    Reject rewrite one: the attempt whose finish waited for the owner's confirmation has ended already,
+    and they record the decision in it.
+  - The history must hold exactly the entries 1 to `lastEntry`. A missing, extra, misnamed or damaged
+    entry, one of another run, and a history without its state file fail the read with
+    `WORKFLOW_STATE_CORRUPT`.
+  - Above the store a run is one value with all its attempts and returns, and one revision covers the
+    state and the entries. A change publishes and commits them together.
+- **Format version.** The Engine reads only version 4 of these files. A run of version 3 (one file with
+  the whole history) fails with an error that names the conversion,
+  `node tools/migrations/split-run-history.mjs` ([converting a project](#converting-a-project-to-history-files)).
 - **Revisions.** Every record is validated on read (`state/codec.ts`), and a hand-edited or truncated
   file fails closed. Writes are compare-and-swap on content revisions (`WORKFLOW_STATE_CONFLICT`).
 
@@ -53,7 +73,7 @@ related:
 
 ### Filesystem safety
 
-`.execution/`, Task records and journal directories must resolve to their expected physical locations and be plain directories/regular files. Symlinks, junctions and redirected paths fail as `WORKFLOW_STATE_CORRUPT` before any access.
+`.execution/`, Task records, history folders and journal directories must resolve to their expected physical locations and be plain directories/regular files. Symlinks, junctions and redirected paths fail as `WORKFLOW_STATE_CORRUPT` before any access.
 
 ### Storage budgets
 
@@ -65,19 +85,20 @@ related:
   index, a Task manifest, a new Task document, one note and one change of a note are at most
   `RESOURCE_BYTES_MAX` (256 KiB) each. A change over it is refused with `WORKFLOW_INPUT_INVALID`, and
   nothing is stored; a stored file over it fails the read with `WORKFLOW_STATE_CORRUPT`.
-- **Corruption guards.** A run record over `RUN_RECORD_GUARD_BYTES` (64 MiB) is a damaged or foreign
-  file: it is not loaded and the read fails with `WORKFLOW_STATE_CORRUPT`. The guard is not a budget
-  of the history: at about 3 KB per attempt a run reaches it after some 20 000 attempts. A change that
-  would pass it is refused before anything is stored, because the record could not be read back. The
-  commit queue, the manual commit and Close accept a file of that size too. The change journal is
-  bounded only by the longest text the JavaScript engine can hold (`JOURNAL_GUARD_BYTES`), so it adds
+- **Corruption guards.** A state file or a history entry over `RUN_RECORD_GUARD_BYTES` (64 MiB) is a
+  damaged or foreign file: it is not loaded and the read fails with `WORKFLOW_STATE_CORRUPT`. The guard
+  applies to one file, never to the sum of a history; an entry takes about 3 KB. A change that would
+  pass it is refused before anything is stored, because the file could not be read back. The
+  commit queue, the manual commit and Close accept a file of that size too. The change journal holds
+  the files of one change, not the history. It is bounded only by the longest text the JavaScript engine can hold (`JOURNAL_GUARD_BYTES`), so it adds
   no limit of its own. The size of a file is checked before it is read, and a read allocates the size
   of the file, never the guard.
-- **Reading a long history.** A record is one file that is read and written whole, so the time of a
-  change grows in proportion to the history. The parsed value of an unchanged text is reused within the
-  process (`state/parsed-texts.ts`), so an operation parses a record once and a repeated read of an
-  unchanged history parses nothing. Storing the entries one by one is a later improvement
-  ([F19](../../ideas/specflow-engine/execution-plans/06-workflow-kernel/README.md)).
+- **Reading a long history.** A change writes the state file and the entry it ends. A read still loads
+  every entry, because the position is checked against the whole history, so its time grows with the
+  number of entries. Entries are read several at a time, and the parsed value of an unchanged text is
+  reused within the process (`state/parsed-texts.ts`), so a repeated read parses only what changed. The
+  files themselves are read every time: a decision never uses remembered state. A history over the
+  budget of the reused texts (`REMEMBERED_CHARACTERS_MAX`) is parsed on every read.
 
 ### Replay and publish checks
 
@@ -89,21 +110,44 @@ related:
 ### Foreign files and recovery
 
 - **Other files among the Tasks.** In `.execution/tasks/`, only names that end in `.yaml` and do not
-  start with a dot are Task records. Every other name (`.gitkeep`, `Thumbs.db`, `desktop.ini`, swap and
-  `.orig` files) is ignored. A record whose name is not a valid Task id fails closed with
+  start with a dot are Task records, and in a history folder history entries. Every other name
+  (`.gitkeep`, `Thumbs.db`, `desktop.ini`, swap and `.orig` files) is ignored. A record whose name is
+  not a valid Task id, and an entry whose name is not a padded sequence, fail closed with
   `WORKFLOW_STATE_CORRUPT`.
 
 ### Mutation serialization
 
 - **Serialization.** All mutations, `inspectExecution` and `rememberArchetypeModel` run inside
   `withProjectControlLock`.
-- **Per-Task files.** Each Task has its own file. This reduces Git merge conflicts between Task changes; concurrent worktree merges are not guaranteed.
+- **Per-Task files.** Each Task has its own state file and history folder. This reduces Git merge conflicts between Task changes; concurrent worktree merges are not guaranteed.
+- **Merging two branches that advanced the same run.** Git reports a conflict in the state file, and for entries both branches wrote under the same sequence. Take the state file and the whole history folder of the run from the same branch. An entry left over from the other branch is an extra entry, and the read fails until it is removed.
+
+### Converting a project to history files
+
+`tools/migrations/split-run-history.mjs` in the SpecFlow repository converts a checkout from version 3 once.
+It covers the active and archived Specifications of the checkout it is given, so run it in every
+worktree that has its own branch:
+
+```bash
+pnpm turbo run build --filter=@nevo/specflow-runtime
+node tools/migrations/split-run-history.mjs --check <project>
+node tools/migrations/split-run-history.mjs --write <project>
+```
+
+- `--check` (the default) changes nothing and lists the runs, entries and format of each Specification.
+- `--write` converts the files, reads them back through the execution store and compares them with the
+  previous data. A Specification that differs is put back as it was, and the exit code is not zero.
+- It refuses the whole checkout while affected `.execution/` files are uncommitted, a workflow change
+  journal of an affected Specification is pending, or a Runtime holds the project. A journal of the
+  previous version is finished with the previous version of SpecFlow.
+- An attempt in progress stays in the state file. The script commits nothing. A converted project is
+  left as it is.
 
 ### Commits of the execution state
 
 The execution store commits under the document commit policy: the
-store's writes (`.execution/**` and `tasks/**`: index, manifests, the initial `task.md`, run records,
-removals) made by owner, UI or CLI operations are committed like a change of the Specification's
+store's writes (`.execution/**` and `tasks/**`: index, manifests, the initial `task.md`, run states and history
+entries, removals) made by owner, UI or CLI operations are committed like a change of the Specification's
 documents ([documents layer](../runtime/document-commit-policy.md#commits-of-workflow-state)).
 
 - **Admission and record.** The filesystem store takes an `ExecutionStateCommits` port (`state/store.ts`; production `specs/documents/write/execution-state.ts`, wired in `composition.ts`).

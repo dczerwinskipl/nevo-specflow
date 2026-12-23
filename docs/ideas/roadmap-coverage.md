@@ -45,7 +45,7 @@ Source: [Workflow Plan 06](specflow-engine/execution-plans/06-workflow-kernel/RE
 | F16       | 1.0 on main → P101 / T100     | Idempotent manual finish and HTTP retry have tests on main; failure/recovery acceptance pending.         |
 | F17       | 1.0 → I101                    | Owner Take over of an agent attempt after a verified stop; shipped in #169.                              |
 | F18       | 1.0 on main → P101 / C004     | Definition kind registration/composition boundary is wired on main; integrated verification pending.     |
-| F19       | Untriaged → L125              | Run history has no total limit (settled); storing entries one by one is open.                            |
+| F19       | Done                          | Run history has no total limit; each entry is stored in its own file.                                    |
 | F20       | 1.0 on main → P100            | Task Resource, lifecycle, docs and typed context; cross-layer verification pending.                      |
 
 ## Numbered provider follow-ups
@@ -104,7 +104,6 @@ Each ID represents a distinct possible outcome. **Untriaged means no release dec
 | L122 | Workflow definition tooling/caching               | [Plan 06](specflow-engine/execution-plans/06-workflow-kernel/README.md)     |
 | L123 | Ready Task revisions and abandoned-task policy    | [Plan 06 F06](specflow-engine/execution-plans/06-workflow-kernel/README.md) |
 | L124 | Workflow re-pin and definition snapshots          | [Plan 06 F07](specflow-engine/execution-plans/06-workflow-kernel/README.md) |
-| L125 | Workflow Run history stored entry by entry        | [Plan 06 F19](specflow-engine/execution-plans/06-workflow-kernel/README.md) |
 | L126 | Active-Turn steering                              | [Provider F03](specflow-runtime/provider-migration-plan.md)                 |
 | L127 | ACP agent transport                               | [Provider F06](specflow-runtime/provider-migration-plan.md)                 |
 | L128 | In-flight provider authentication renewal         | [Provider F09](specflow-runtime/provider-migration-plan.md)                 |
@@ -239,7 +238,7 @@ specflow-ui/storybook-rework.md | Mapped. L118 Storybook coverage and governance
 
 **Repository source reconciliation: 80/80 Ideas source files classified; 37/37 numbered follow-ups mapped.** The audit found **17 additional independently schedulable outcomes (L131–L147)**, plus a distinct proposed 1.0 repository Workflow definition/binding requirement (P107). Hubs, execution-plan subtasks, historical proposals and test fixtures are mapped to existing IDs rather than counted as new features. Repeated mappings are intentional overlap, **not duplicate feature IDs**. No proposal was called rejected or fully superseded without an explicit decision.
 
-**Inventory: 92 unique IDs**, comprising 22 proposed 1.0 entries, 5 suggested 1.1, 10 later 1.x, 7 exploratory 2.0 and 48 untriaged L-series entries. These are counts of tracked outcomes and release gates, not equally sized work items or a completion percentage. **All L131–L147 are Untriaged**, not assigned to a release by this audit.
+**Inventory: 91 unique IDs**, comprising 22 proposed 1.0 entries, 5 suggested 1.1, 10 later 1.x, 7 exploratory 2.0 and 47 untriaged L-series entries. These are counts of tracked outcomes and release gates, not equally sized work items or a completion percentage. **All L131–L147 are Untriaged**, not assigned to a release by this audit.
 
 **Still unresolved:** confirm 1.0 acceptance boundaries, owner-approval trust and native OS/provider certification; verify the merged E0–E4 implementation against real user journeys and implement/verify E6. In particular, project-mode Create-with-agent (L131) is **not** equivalent to delegation of one Task step (P102); optional Session artifacts (L134) must not be confused with required Task evidence for 1.0 acceptance. The current repository's Ideas inventory is classified, but this does not certify all conceivable product scope, future external requirements, or passing code.
 

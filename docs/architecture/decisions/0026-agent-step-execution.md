@@ -819,8 +819,8 @@ work (`system/task_started` and its progress) is known and refused. `command_lif
 known and harmless, so it is ignored without a warning.
 
 **Codex, and calls to tools a Turn does not have (owner, 2026-12-23).** The same rule holds for Codex:
-an unknown notification or item type is ignored and logged by name, once per Turn, without a notice
-in the conversation. Server requests, thread and Turn identity, the terminal result and the size
+an unknown notification or item type is ignored and logged by name, once per Turn. The conversation
+shows a warning only for one that may bear on the result, such as an unknown item type. Server requests, thread and Turn identity, the terminal result and the size
 bounds stay strict. A Claude call to a tool outside the Turn's list no longer ends the Turn, because
 Claude refuses it itself; only a result that is not Claude's own refusal does. Antigravity's
 frames stay strict. For all three, SpecFlow's own stop over refused output settles the Turn as

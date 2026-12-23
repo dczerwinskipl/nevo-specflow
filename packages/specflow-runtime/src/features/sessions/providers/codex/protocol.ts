@@ -9,6 +9,7 @@ import type { DriverFact } from '../../persistence/protocol';
 import type { EmitFact } from '../driver';
 import { CodexRpcError, rpcObject, type RpcMessage } from './rpc';
 import { nativeToolOperation, type NativeToolOperations } from '../tool-operations';
+import type { UnknownCodexOutput } from './unknown-output';
 
 /** The Codex ThreadItem types this adapter reads; any other item is ignored and logged by name. */
 export const codexItemTypes = [
@@ -40,6 +41,41 @@ const codexWorkTitles: Readonly<Record<string, string>> = {
   fileChange: 'Codex file changes',
   mcpToolCall: 'Codex MCP tool call',
   webSearch: 'Codex web search',
+};
+
+/**
+ * What an item means that is still open when Codex completes the Turn; the Turn stays completed.
+ * `interrupted` ends its Work and action so. `warning` tells the owner about a result that may be
+ * missing: a file change or an MCP call may have taken effect, and a message was not delivered. A
+ * command may stay open (Codex ends a Turn while one still runs, and SpecFlow then stops it), and a
+ * web search changes nothing. The other types show nothing until they complete.
+ */
+const codexOpenItems: Readonly<
+  Record<
+    (typeof codexItemTypes)[number],
+    { readonly interrupted?: true; readonly warning?: string }
+  >
+> = {
+  commandExecution: { interrupted: true },
+  webSearch: { interrupted: true },
+  fileChange: {
+    interrupted: true,
+    warning:
+      'Codex ended the Turn without reporting the result of a file change. Check the changed files: SpecFlow does not know whether the change was applied.',
+  },
+  mcpToolCall: {
+    interrupted: true,
+    warning:
+      'Codex ended the Turn without reporting the result of an MCP tool call. SpecFlow does not know whether the call took effect.',
+  },
+  agentMessage: {
+    warning: 'Codex ended the Turn before it finished a message, so that message is missing here.',
+  },
+  userMessage: {},
+  reasoning: {},
+  plan: {},
+  contextCompaction: {},
+  sleep: {},
 };
 
 /** The limit a failed Codex Turn's `codexErrorInfo` names, provider-neutral; else none. */
@@ -148,11 +184,11 @@ export function createCodexProtocol(
   workspace?: string,
   writable = false,
   telemetryContext?: { turnId: string; modelId: string },
-  /** Called with the name of each unknown notification or item type that was ignored. */
-  onIgnored?: (name: string) => void,
+  /** Takes the output this adapter does not know. */
+  unknown?: UnknownCodexOutput,
 ) {
   identifier(threadId);
-  const active = new Map<string, string>();
+  const active = new Map<string, (typeof codexItemTypes)[number]>();
   const patches = new Map<string, { targets: string[]; hash: string }>();
   const searches = new Map<string, string>();
   const tools = new Map<string, string>();
@@ -254,7 +290,7 @@ export function createCodexProtocol(
           throw new CodexRpcError('protocol');
         }
 
-        onIgnored?.(method);
+        await unknown?.notification(message);
 
         return;
       }
@@ -300,18 +336,20 @@ export function createCodexProtocol(
       if (method === 'item/started' || method === 'item/completed') {
         const item = rpcObject(params.item);
         const id = identifier(item.id);
-        const kind = typeof item.type === 'string' ? item.type : '';
-        if (!kind) {
+        const type = item.type;
+        if (typeof type !== 'string' || !type) {
           throw new CodexRpcError('protocol');
         }
 
+        const kind = codexItemTypes.find((known) => known === type);
+
         // An unknown item is never tracked, so it cannot stay open or complete a known one.
-        if (!(codexItemTypes as readonly string[]).includes(kind)) {
+        if (kind === undefined) {
           if (active.has(id)) {
             throw new CodexRpcError('protocol');
           }
 
-          onIgnored?.('item type ' + kind);
+          await unknown?.item(type);
 
           return;
         }
@@ -619,10 +657,13 @@ export function createCodexProtocol(
           throw new CodexRpcError('protocol');
         }
 
-        // A late delta of an item that is no longer open changes nothing: the completed item is the
+        // A late delta of a finished item changes nothing: the completed item is the
         // authoritative result. Do not append a delta and then the native completed text a second time. MCP progress
         // is a transient status message, never part of the authoritative result.
         textValue(method === 'item/mcpToolCall/progress' ? params.message : params.delta);
+        if (open === undefined && !seen.has('item/completed:' + id)) {
+          await unknown?.orphan(method);
+        }
 
         return;
       }
@@ -724,12 +765,15 @@ export function createCodexProtocol(
       }
 
       if (turn.status === 'completed') {
-        // Codex may complete a Turn while a command it started still runs: that item never
-        // finished, whatever the Turn's outcome is.
         for (const [id, kind] of active) {
-          if (Object.hasOwn(codexWorkTitles, kind)) {
+          const { interrupted, warning } = codexOpenItems[kind];
+          if (interrupted) {
             await emit({ kind: 'action-update', key: 'action:' + id, state: 'interrupted' });
             await emit({ kind: 'work-update', key: 'item:' + id, state: 'interrupted' });
+          }
+
+          if (warning) {
+            await text('open-item:' + id, 'commentary', warning, 'warning');
           }
         }
 
@@ -782,12 +826,17 @@ export function createCodexProtocol(
         return;
       }
 
-      await commentary();
-      await emit({
-        kind: 'lost',
-        message: 'Codex ended without an authoritative Turn outcome.',
-        ...(stop ? { stop } : {}),
-      });
+      try {
+        await commentary();
+      } finally {
+        // Why the operation ended is recorded even when what Codex said last cannot be stored.
+        await emit({
+          kind: 'lost',
+          message: 'Codex ended without an authoritative Turn outcome.',
+          ...(stop ? { stop } : {}),
+        });
+      }
+
       active.clear();
       patches.clear();
       searches.clear();

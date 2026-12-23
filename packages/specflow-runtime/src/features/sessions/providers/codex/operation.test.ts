@@ -14,6 +14,10 @@ function fixture(
     /** An unknown notification arrives before the thread exists. */
     earlyNotice?: boolean;
     persistFails?: boolean;
+    /** The store refuses the agent's and SpecFlow's texts. */
+    textFails?: boolean;
+    /** How the process ended; by default SpecFlow stopped it. */
+    exit?: { code: number | null; signal: NodeJS.Signals | null; itself?: true };
     beforeInputFails?: boolean;
     replyFails?: boolean;
     homeMismatch?: boolean;
@@ -72,6 +76,10 @@ function fixture(
     (fact) => {
       if (fact.kind === 'outcome' && options.persistFails) {
         throw new Error('store unavailable');
+      }
+
+      if (fact.kind === 'text' && options.textFails) {
+        throw new Error('text refused');
       }
 
       facts.push(fact);
@@ -215,7 +223,11 @@ function fixture(
                 ? { state: 'unknown' as const, reason: 'unverified-tree' as const }
                 : { state: 'stopped' as const, reason: 'tree-killed' as const },
               cleanup: [],
-              exit: { code: 1, signal: null },
+              exit: {
+                code: options.exit ? options.exit.code : 1,
+                signal: options.exit?.signal ?? null,
+              },
+              ...(options.exit?.itself ? { exitedItself: true as const } : {}),
             });
           },
         });
@@ -624,15 +636,15 @@ it('settles as interrupted with its cause when SpecFlow stops Codex for output i
   expect(JSON.stringify(f.facts)).not.toContain('private status');
 });
 
-it('records that Codex ended by itself, without an outcome, when its output closes', async () => {
-  const f = fixture();
+it('records that Codex ended by itself, without an outcome, when it exited normally first', async () => {
+  const f = fixture({ exit: { code: 0, signal: null, itself: true } });
   await f.ready();
   f.endOutput();
   await f.operation.done;
   const stop = {
     by: 'provider',
     detail: 'The Codex process ended before it reported a result.',
-    exit: { code: 1, signal: null },
+    exit: { code: 0, signal: null },
   };
   const settled = (await f.operation.settlement)!;
   expect(settled).toMatchObject({ process: 'stopped', source: 'unverified', stop });
@@ -640,8 +652,69 @@ it('records that Codex ended by itself, without an outcome, when its output clos
   expect(f.facts.at(-1)).toMatchObject({ kind: 'lost', stop });
 });
 
-it('records that Codex ended by itself when its output stops inside a message', async () => {
+const outputEnded = 'The output of the Codex process ended before it reported a result.';
+it.each([
+  ['SpecFlow stopped the process after it', { code: 0, signal: null }, outputEnded],
+  [
+    'the process exited with an error',
+    { code: 101, signal: null, itself: true as const },
+    outputEnded + ' The process exited with code 101.',
+  ],
+  [
+    'a signal ended the process',
+    { code: null, signal: 'SIGKILL' as const, itself: true as const },
+    outputEnded + ' The process was ended by the signal SIGKILL.',
+  ],
+])('does not say who ended Codex when its output closes and %s', async (_, exit, detail) => {
+  const f = fixture({ exit });
+  await f.ready();
+  f.endOutput();
+  await f.operation.done;
+  const settled = (await f.operation.settlement)!;
+  expect(settled).toMatchObject({ source: 'unverified', stop: { by: 'unknown', detail } });
+  expect(settled.result).toBeUndefined();
+  expect(f.facts.at(-1)).toMatchObject({ kind: 'lost', stop: { by: 'unknown', detail } });
+});
+
+it('keeps the reason of a stop when the texts before it cannot be stored', async () => {
+  const f = fixture({ textFails: true });
+  await f.ready();
+  f.pushLine('not json');
+  await expect(f.operation.done).rejects.toThrow('text refused');
+  expect(f.facts.at(-1)).toMatchObject({
+    kind: 'outcome',
+    outcome: 'interrupted',
+    error: { code: 'INTERRUPTED', stop: { by: 'specflow' } },
+  });
+});
+
+it('keeps the native result when a command Codex left running is killed with its process', async () => {
+  // The agent proposed its result with `workflow finish` before Codex completed the Turn: the
+  // proposal is applied on exactly this settlement (`finalizeAgentAttempt`).
   const f = fixture();
+  await f.ready();
+  f.push({
+    method: 'item/started',
+    params: {
+      threadId: 'native-thread',
+      turnId: 'native-turn',
+      item: { id: 'run', type: 'commandExecution', command: 'pnpm dev', status: 'inProgress' },
+    },
+  });
+  f.finish();
+  await f.operation.done;
+  await expect(f.operation.settlement).resolves.toEqual({
+    process: 'stopped',
+    source: 'native-result',
+    result: { kind: 'outcome', outcome: 'completed' },
+  });
+  expect(f.facts).toContainEqual({ kind: 'work-update', key: 'item:run', state: 'interrupted' });
+  expect(f.facts.some((fact) => fact.kind === 'text' && fact.notice)).toBe(false);
+  expect(f.facts.at(-1)).toEqual({ kind: 'outcome', outcome: 'completed' });
+});
+
+it('records that Codex ended by itself when its output stops inside a message', async () => {
+  const f = fixture({ exit: { code: 0, signal: null, itself: true } });
   await f.ready();
   f.endOutput('{"method":"item/comp');
   await f.operation.done;

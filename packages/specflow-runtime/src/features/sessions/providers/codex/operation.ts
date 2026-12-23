@@ -7,10 +7,12 @@ import {
 } from '@nevo/specflow-contracts/sessions';
 import type { DriverFact } from '../../persistence/protocol';
 import { SessionError } from '../../errors';
+import { createUnknownCodexOutput } from './unknown-output';
 import {
   abortedStop,
   isFrameTooLarge,
   nativeName,
+  outputEndedStop,
   stopDetails,
   stoppedOutcome,
   turnStop,
@@ -78,16 +80,7 @@ export function createCodexOperation(
   /** The last message Codex sent, by its method, and the one being handled now. */
   let lastMethod: string | undefined;
   let reading: string | undefined;
-  const ignored = new Set<string>();
-  function ignore(name: string) {
-    const shown =
-      name.length <= 128 && /^[A-Za-z0-9_.:/ -]+$/u.test(name) ? name : 'unreadable name';
-    // Bounded: a provider that keeps inventing names cannot grow the log without limit.
-    if (!ignored.has(shown) && ignored.size < 64) {
-      ignored.add(shown);
-      options.onIgnored?.(shown);
-    }
-  }
+  const unknownOutput = createUnknownCodexOutput(emit, options.onIgnored);
 
   let closed = false;
   let dispatched = false;
@@ -440,7 +433,7 @@ export function createCodexOperation(
 
         if (!protocol) {
           if (!knownCodexNotification(message.method)) {
-            ignore(message.method);
+            await unknownOutput.notification(message);
 
             return;
           }
@@ -525,7 +518,7 @@ export function createCodexOperation(
         options.workspace,
         isWritingSessionMode(mode.mode),
         { turnId: invocation.turnId, modelId: model.modelId },
-        ignore,
+        unknownOutput,
       );
       await options.beforeInput?.(operationSignal);
       signal.throwIfAborted();
@@ -608,7 +601,7 @@ export function createCodexOperation(
         } else {
           const cause = signal.aborted
             ? { ...abortedStop(signal.reason, 'Codex'), refused: false }
-            : codexStopCause(ended, failure, reading);
+            : codexStopCause(ended, failure, reading, disposition);
           refused = cause.refused && !lost;
           stop = turnStop(cause.by, cause.detail, evidence);
         }
@@ -678,22 +671,25 @@ export function createCodexOperation(
           ...(stop ? { stop } : {}),
         });
       } else if (result) {
-        if (refused) {
-          // What Codex said before SpecFlow stopped it stays, ahead of the reason.
-          await protocol?.flush();
-        }
+        try {
+          if (refused) {
+            // What Codex said before SpecFlow stopped it stays, ahead of the reason.
+            await protocol?.flush();
+          }
 
-        if (result.error) {
-          await emit({
-            kind: 'text',
-            key: 'provider-error',
-            channel: 'commentary',
-            text: result.error.message,
-            notice: 'error',
-          });
+          if (result.error) {
+            await emit({
+              kind: 'text',
+              key: 'provider-error',
+              channel: 'commentary',
+              text: result.error.message,
+              notice: 'error',
+            });
+          }
+        } finally {
+          // The outcome and its reason are recorded even when a text before them cannot be stored.
+          await emit(result);
         }
-
-        await emit(result);
       } else if (protocol) {
         await protocol.end(stop);
       } else {
@@ -752,11 +748,12 @@ function codexStopCause(
   ended: { readonly error?: unknown } | undefined,
   failure: unknown,
   reading: string | undefined,
+  disposition: Parameters<typeof outputEndedStop>[1],
 ): { by: TurnStop['by']; detail: string; refused: boolean } {
   const details = stopDetails('Codex');
   const error = ended ? ended.error : failure;
   if (error === undefined) {
-    return { by: 'provider', detail: details.exited, refused: false };
+    return { ...outputEndedStop('Codex', disposition), refused: false };
   }
 
   if (error instanceof SyntaxError) {

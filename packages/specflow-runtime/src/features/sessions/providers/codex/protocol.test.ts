@@ -2,24 +2,27 @@ import { describe, expect, it } from 'vitest';
 import type { DriverFact } from '../../persistence/protocol';
 import { validateDriverFact } from '../facts';
 import { createCodexProtocol } from './protocol';
+import { createUnknownCodexOutput } from './unknown-output';
 import { resolve } from 'node:path';
 
-function fixture() {
+function fixture(workspace?: string) {
   const facts: DriverFact[] = [];
   const ignored: string[] = [];
-  const protocol = createCodexProtocol(
-    (fact) => {
-      validateDriverFact(fact);
-      facts.push(fact);
+  const emit = (fact: DriverFact) => {
+    validateDriverFact(fact);
+    facts.push(fact);
 
-      return Promise.resolve();
-    },
+    return Promise.resolve();
+  };
+
+  const protocol = createCodexProtocol(
+    emit,
     'native-thread',
     true,
-    undefined,
+    workspace,
     false,
     undefined,
-    (name) => ignored.push(name),
+    createUnknownCodexOutput(emit, (name) => ignored.push(name)),
   );
   const send = (method: string, params: Record<string, unknown> = {}) =>
     protocol.accept({
@@ -40,7 +43,15 @@ function fixture() {
   const finish = (status = 'completed', extra: Record<string, unknown> = {}) =>
     send('turn/completed', { turn: { id: 'native-turn', status, items: [], ...extra } });
 
-  return { facts, ignored, protocol, send, start, item, finish };
+  /** What the conversation shows of the output SpecFlow does not know, or of an open item. */
+  const warnings = () =>
+    facts.flatMap((fact) =>
+      fact.kind === 'text' && fact.notice === 'warning' && fact.channel === 'commentary'
+        ? [fact.text]
+        : [],
+    );
+
+  return { facts, ignored, protocol, send, start, item, finish, warnings };
 }
 
 it('maps the latest native context gauge independently of cumulative usage and compaction', async () => {
@@ -594,10 +605,17 @@ describe('Codex MCP tool call and web search items', () => {
     await f.item('one', 'Answer');
     await f.finish();
     expect(f.facts.filter((fact) => fact.kind !== 'usage')).toEqual([
+      {
+        kind: 'text',
+        key: 'ignored-output:item type dynamicToolCall',
+        channel: 'commentary',
+        text: 'Codex sent output SpecFlow does not know (item type dynamicToolCall). SpecFlow ignored it and the Turn went on.',
+        notice: 'warning',
+      },
       { kind: 'text', key: 'answer', channel: 'answer', text: 'Answer' },
       { kind: 'outcome', outcome: 'completed' },
     ]);
-    expect(new Set(f.ignored)).toEqual(new Set(['item type dynamicToolCall']));
+    expect(f.ignored).toEqual(['item type dynamicToolCall']);
   });
   it('refuses an unknown item that takes the identity of an open known item', async () => {
     const f = fixture();
@@ -623,6 +641,39 @@ describe('Codex MCP tool call and web search items', () => {
     await f.finish();
     expect(JSON.stringify(f.facts)).not.toContain('private');
   });
+  it.each([
+    ['item/autoApprovalReview/completed', {}],
+    ['custom/permissionChanged', {}],
+    ['custom/notice', { error: { message: 'private' } }],
+    ['mcpServer/startupStatus/updated', { status: 'failed' }],
+    ['custom/state', { status: { type: 'systemError' } }],
+  ])(
+    'warns by name only of unknown output that may bear on the result: %s',
+    async (method, params) => {
+      const f = fixture();
+      await f.start();
+      await f.send(method, { ...params, text: 'private' });
+      await f.send(method, { ...params, text: 'private' });
+      await f.finish();
+      expect(f.warnings()).toEqual([
+        `Codex sent output SpecFlow does not know (${method}). SpecFlow ignored it and the Turn went on.`,
+      ]);
+      expect(f.ignored).toEqual([method]);
+      expect(f.facts.at(-1)).toEqual({ kind: 'outcome', outcome: 'completed' });
+      expect(JSON.stringify(f.facts)).not.toContain('private');
+    },
+  );
+  it('only logs unknown output that informs, and never repeats an unreadable name', async () => {
+    const f = fixture();
+    await f.start();
+    await f.send('model/rerouted', { status: 'ready', error: null });
+    await f.send('custom/error of /home/someone', {});
+    await f.finish();
+    expect(f.ignored).toEqual(['model/rerouted', 'unreadable name']);
+    expect(f.warnings()).toEqual([
+      'Codex sent output SpecFlow does not know (unreadable name). SpecFlow ignored it and the Turn went on.',
+    ]);
+  });
   it('accepts a sleep item', async () => {
     const f = fixture();
     await f.start();
@@ -638,10 +689,63 @@ describe('Codex MCP tool call and web search items', () => {
     await f.start();
     await f.item('one', 'Answer');
     await f.send('item/agentMessage/delta', { itemId: 'one', delta: 'late' });
-    await f.send('item/commandExecution/outputDelta', { itemId: 'gone', delta: 'late' });
     await f.finish();
     expect(f.facts.filter((fact) => fact.kind === 'text').map((fact) => fact.text)).toEqual([
       'Answer',
+    ]);
+    expect(f.ignored).toEqual([]);
+  });
+  it('warns once of output of an item that never started, and goes on', async () => {
+    const f = fixture();
+    await f.start();
+    for (const itemId of ['gone', 'gone', 'other']) {
+      await f.send('item/commandExecution/outputDelta', { itemId, delta: 'private' });
+    }
+
+    await f.finish();
+    expect(f.warnings()).toEqual([
+      'Codex sent output for an item it never started (item/commandExecution/outputDelta). SpecFlow ignored it and the Turn went on.',
+    ]);
+    expect(f.ignored).toEqual(['item/commandExecution/outputDelta without an item']);
+    expect(f.facts.at(-1)).toEqual({ kind: 'outcome', outcome: 'completed' });
+    expect(JSON.stringify(f.facts)).not.toContain('private');
+  });
+  it.each([
+    [
+      { type: 'fileChange', changes: [{ path: 'a.txt', diff: '+a', kind: { type: 'add' } }] },
+      'Codex ended the Turn without reporting the result of a file change. Check the changed files: SpecFlow does not know whether the change was applied.',
+    ],
+    [
+      { type: 'mcpToolCall', server: 's', tool: 't', status: 'inProgress', arguments: {} },
+      'Codex ended the Turn without reporting the result of an MCP tool call. SpecFlow does not know whether the call took effect.',
+    ],
+  ])(
+    'completes a Turn with an open change of unknown result, and warns: %o',
+    async (item, text) => {
+      const f = fixture(resolve('owned-workspace'));
+      await f.start();
+      await f.send('item/started', { item: { id: 'open', ...item } });
+      await f.finish();
+      expect(f.facts.slice(-4)).toEqual([
+        { kind: 'action-update', key: 'action:open', state: 'interrupted' },
+        { kind: 'work-update', key: 'item:open', state: 'interrupted' },
+        { kind: 'text', key: 'open-item:open', channel: 'commentary', text, notice: 'warning' },
+        { kind: 'outcome', outcome: 'completed' },
+      ]);
+    },
+  );
+  it('says that a message Codex did not finish is missing, and keeps the finished answer', async () => {
+    const f = fixture();
+    await f.start();
+    await f.item('one', 'Answer');
+    await f.send('item/started', { item: { id: 'two', type: 'agentMessage', text: '' } });
+    await f.finish();
+    expect(f.warnings()).toEqual([
+      'Codex ended the Turn before it finished a message, so that message is missing here.',
+    ]);
+    expect(f.facts.slice(-2)).toEqual([
+      { kind: 'text', key: 'answer', channel: 'answer', text: 'Answer' },
+      { kind: 'outcome', outcome: 'completed' },
     ]);
   });
   it('completes a Turn whose command still runs, with the command as not finished', async () => {
@@ -669,6 +773,7 @@ describe('Codex MCP tool call and web search items', () => {
     await f.item('msg_3', 'Done.');
     await f.finish();
     expect(f.ignored).toEqual([]);
+    expect(f.warnings()).toEqual([]);
     expect(f.facts.slice(-4)).toEqual([
       { kind: 'action-update', key: 'action:call_1', state: 'interrupted' },
       { kind: 'work-update', key: 'item:call_1', state: 'interrupted' },

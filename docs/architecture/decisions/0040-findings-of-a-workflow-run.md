@@ -43,14 +43,16 @@ place to answer one point, and the owner had none to accept one risk without pas
 2. **It changes only with a finish or a decision of the owner.** The entries of a finish are recorded
    in its result and take effect exactly with it. A result that waits for the owner's confirmation,
    a rejected one and an attempt that ended without a result change no finding. A refused finish
-   applies none of its entries.
+   applies none of its entries. The entries of a result the owner rejected are not lost: the next
+   attempt of the step gets them, marked as not in effect, and says again what still holds.
 3. **States are computed, never stored.** `open`, `verified`, `rejected` and `risk-accepted` follow
    from the recorded results and the owner's decisions, so there is no second copy that could
    disagree with the history.
 4. **Who may say what.** Another step answers a finding (`addressed`, `disputed`) and never closes it.
    The step that raised it verifies it, rejects it or says what is still missing. The owner rejects it
    or accepts its risk while the run has not ended and no agent Turn holds the checkout. Only the
-   owner accepts a risk.
+   owner accepts a risk. Once the owner decided, a result that takes effect later changes nothing about
+   that finding, its answers and remarks included.
 5. **A passing result is refused while a blocking finding the step raised is open.** Which results pass
    is read from the step's results (the ordinary ones that need no feedback, beside ordinary ones that
    do), never from a name. Where the results do not tell, nothing is refused. A finding never blocks a
@@ -67,7 +69,9 @@ place to answer one point, and the owner had none to accept one risk without pas
 8. **Not every finding has to be fixed.** It may be rejected or its risk accepted, and minor ones may
    stay open.
 9. **Repetition is signalled to the owner**, not acted on: the same finding still open after reported
-   fixes, blocking findings at one place in several rounds, and rounds without progress. The signals
+   fixes, blocking findings at one place in several rounds, and rounds without progress. Progress is a
+   blocking finding closed or reported fixed; a dispute alone is not. After work a person finished
+   without a word about findings nothing is known, so it is not counted as a lack of progress. The signals
    are computed. They accept nothing, lower no standard and refuse no start.
 10. **The owner's decision outside a finish is a create-only file** beside the history entries of the
     run. The run record is not rewritten and no sequence number is used, so the decision can be made
@@ -85,6 +89,15 @@ place to answer one point, and the owner had none to accept one risk without pas
   ([ADR 0031](0031-agent-notes.md)); a finding is part of a judgement and holds back its result.
 - **Restrict a repeated review to the corrections.** It would hide real problems the first review
   missed.
+
+## Known limitations
+
+- **The meaning of a result is read from whether it needs feedback.** A positive result that requires
+  feedback cannot be told from a negative one, so a step whose results all need it refuses nothing. The
+  results also cannot tell a step that reviews from one that does the work and may send it back; the
+  agent brief therefore only says what to do if the step changes the work or judges it. An explicit
+  verdict of each result in the workflow definition would separate these cases.
+- **One finish carries at most 100 entries**, while a run has no limit on its findings.
 
 ## Consequences
 

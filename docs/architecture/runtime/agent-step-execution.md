@@ -388,7 +388,7 @@ for a `content: non-baseline` gate, that a Task only the `--tasks-file` creates 
 
 **Sections.** The brief is an ordered list of sections with stable ids (`BRIEF_SECTION_IDS`:
 `header`, `purpose`, `step-instructions`, `archetype`, `role`, `task`, `dependencies`, `handoff`,
-`previous-attempt`, `findings`, `continuation`, `task-context`,
+`previous-attempt`, `findings`, `findings-handling`, `continuation`, `task-context`,
 `documents`, `document-registration`, `task-types`, `tasks`, `notes`, `notes-handling`,
 `decision-requests`,
 `repository-instructions`,
@@ -428,19 +428,24 @@ step's escalating result, or asks in the Session where there is none. The note r
 and that a `notes` gate counts the note where the step declares one. The owner's note handling text
 (`notes-handling`) stands beside the table unchanged.
 
-**Findings.** `findings` (`brief/findings.ts`, ADR 0040) is sent every Turn of an attempt whose step
-judges work or whose run has open findings. It lists the open
+**Findings.** Two sections (`brief/findings.ts`, ADR 0040). `findings` lists the open
 [findings](../workflow/workflow-findings.md), blocking first, each with its last answer and latest
 remarks, and counts the closed ones. A text over its budget is cut and says so, and findings that do not
-fit are counted; `workflow findings list` prints everything. The guidance depends on the step's results and
-on who raised the findings, never on a name:
+fit are counted; `workflow findings list` prints everything. The list is left out of a Turn whose
+conversation holds it unchanged ([incremental brief](#incremental-brief)). `findings-handling` says what
+the attempt does about findings and how it writes its entries. It is sent every Turn of an attempt
+whose step judges work, whose run has open findings, or whose previous result the owner rejected with
+findings in it, and names at most 20 findings by id. The guidance depends on the step's results and on
+who raised the findings, never on a name. The results cannot tell a step that reviews from an author
+step that may send work back, so the text states the condition where the two differ:
 
-- **Another step raised them, and this step does not judge:** fix each one or dispute it with a reason;
-  this step cannot close it.
-- **Another step raised them, and this step judges:** they belong to that step and are shown for
-  information. This step does not fix them and owes no answer; it may dispute one with a reason.
-- **First attempt of a judging step:** review everything, report all findings in one finish and say what
-  was not covered.
+- **Another step raised them:** a step whose results do not judge fixes each one or disputes it with a
+  reason. A step that may send work back fixes them and answers `addressed` if it changes that work;
+  otherwise it leaves them or disputes one with a reason. Neither can close them.
+- **The owner rejected the step's previous result:** its entries are in `previous-attempt`, fenced, at
+  most 4 000 characters, as not in effect. The step passes again what still holds.
+- **No finding of this step yet:** if the step judges work another step did, review all of it, report all
+  findings in one finish and say what was not covered.
 - **The step raised findings before:** by default concentrate on the open ones and on what the corrections
   could have broken. Report every real problem as a new finding, inside or outside the corrected area and
   of either severity. Review everything again when that is justified, for example for security, public
@@ -547,16 +552,16 @@ A Turn's request carries only what the native conversation it resumes does not h
 Session's brief delivery registry (`briefDeliveries`: the last delivered sha256 of each section of
 `sha256(id + text)`, see [session storage](../ai/session-storage-and-lifecycle.md#durable-model-and-indexed-access)) and compares section by section:
 
-| Section state                                                                                                              | In the request                                                   |
-| -------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| always sent: `header`, `purpose`, `step-instructions`, `handoff`, `findings`, `operations-allowed`, `routing`, `finishing` | sent every Turn, whatever was delivered                          |
-| `previous-attempt`, when this conversation wrote that attempt                                                              | left out, named in the `delivery` notice as the agent's own work |
-| new (not in the registry)                                                                                                  | sent                                                             |
-| unchanged                                                                                                                  | left out, named by its title in the `delivery` notice            |
-| changed (A, then B, then A again is a change)                                                                              | sent whole, marked updated under its heading                     |
-| delivered earlier, not in this Turn's brief                                                                                | withdrawn by name in the `delivery` notice ("No longer applies") |
-| uncertain (sent by a Turn the model never answered), in this Turn's brief                                                  | sent whole, marked updated under its heading                     |
-| uncertain, not in this Turn's brief                                                                                        | withdrawn again by name in the `delivery` notice                 |
+| Section state                                                                                                                       | In the request                                                   |
+| ----------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| always sent: `header`, `purpose`, `step-instructions`, `handoff`, `findings-handling`, `operations-allowed`, `routing`, `finishing` | sent every Turn, whatever was delivered                          |
+| `previous-attempt`, when this conversation wrote that attempt                                                                       | left out, named in the `delivery` notice as the agent's own work |
+| new (not in the registry)                                                                                                           | sent                                                             |
+| unchanged                                                                                                                           | left out, named by its title in the `delivery` notice            |
+| changed (A, then B, then A again is a change)                                                                                       | sent whole, marked updated under its heading                     |
+| delivered earlier, not in this Turn's brief                                                                                         | withdrawn by name in the `delivery` notice ("No longer applies") |
+| uncertain (sent by a Turn the model never answered), in this Turn's brief                                                           | sent whole, marked updated under its heading                     |
+| uncertain, not in this Turn's brief                                                                                                 | withdrawn again by name in the `delivery` notice                 |
 
 A change of `task.md` (a new revision) changes `task` (its revision), `task-context` (the file's
 digest, and with it the context digest) and `documents`, so the next Turn sends the three again

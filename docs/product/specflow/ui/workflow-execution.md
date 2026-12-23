@@ -293,6 +293,9 @@ opened by the header's history toggle.
   to untick those drafts instead of naming them as open. A refused finish (the Tasks changed after
   the projection was read) shows the same explanation. Abandon remains the way to end a
   Specification with open Tasks.
+- **Findings of another step.** The dialog has no field to answer them. An owner who finishes the step
+  that corrected them says what was done in the feedback; the findings show "no answer" until the step
+  that raised them checks them. The CLI takes answers with `--findings-file`.
 - **Open findings.** A result that waits for blocking findings of this step (`openFindings`) can be
   chosen, and Finish step stays the main action. The dialog then lists those findings between the
   gates and the feedback, each with its problem, where it stands and an outcome: Fixed, Unfounded or

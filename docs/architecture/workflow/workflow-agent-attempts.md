@@ -262,9 +262,10 @@ A decision only the owner takes (see [effect authority](workflow-definitions-and
 does not apply from an agent's proposal. The finalize publishes the proposal as the core `finish`
 with `confirmation`: the attempt ends with its transition and `outcome`, the record carries
 `confirmation: {state: pending, hostData?}` (the host data holds the Task decisions,
-`owner-decisions`, each with the hold of its Task at the proposal), and the run is `awaiting-confirmation`. The Task drafts the attempt produced are
-written; nothing else applies. The attempt commit runs now, as for a finished attempt (owner decision
-2026-11-21), so the owner decides on committed work.
+`owner-decisions`, each with the hold of its Task at the proposal), and the run is
+`awaiting-confirmation`. The Task drafts the attempt produced are written; nothing else applies. The
+attempt commit runs now, as for a finished attempt (owner decision 2026-11-21), so the owner decides
+on committed work.
 
 - **Confirm** (`confirmAgentResult`, core `confirm`): takes the held transition with the owner as
   actor, with the Task decisions and the effects (for example `approve-draft-tasks`), judged again by

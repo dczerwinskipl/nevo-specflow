@@ -17586,6 +17586,12 @@
                                     {
                                       "type": "string",
                                       "enum": [
+                                        "held-again"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
                                         "missing"
                                       ]
                                     }

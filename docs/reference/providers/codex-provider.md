@@ -88,8 +88,7 @@ Discovery never submits inference or edits user files.
 - User config, hooks and installed skills are not copied; the native materialized `.system` skill
   cache is permitted only as a physical cache.
 - Initialization must report the expected private home. Effective thread and Turn settings must
-  preserve the selected workspace, sandbox, approval reviewer, native mode and model. Unknown
-  lifecycle or tool protocols are refused.
+  preserve the selected workspace, sandbox, approval reviewer, native mode and model.
 - Separate Specification Git worktrees (`supportsSessionWorkspaces: true`) are supported: each
   invocation inspects and validates the target Specification worktree (`outsideProject`,
   per-workspace `preflight` and installation fingerprint), launches `codex app-server` with that
@@ -162,6 +161,39 @@ Completed native items supply authoritative text, patches and command results; d
 appended again. Provider-exposed reasoning summary/content is reasoning; numeric reasoning usage is
 a separate cumulative metric.
 
+Codex can complete a Turn while an item is still open. The Turn keeps Codex's outcome, and each item
+type has its rule:
+
+| Open item                                                | Shown as                                                                       |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| command, web search                                      | interrupted                                                                    |
+| file change, MCP tool call                               | interrupted, with a warning that SpecFlow does not know whether it took effect |
+| agent message                                            | a warning that the message is missing                                          |
+| user message, reasoning, plan, context compaction, sleep | nothing                                                                        |
+
+A command may stay open because the agent's last call only polled it
+(`item/commandExecution/terminalInteraction`; observed with 0.167.0-alpha.3.2). SpecFlow stops it with
+the process. A completed Turn alone never finishes an agent attempt; only a proposal the agent
+submitted does ([ADR 0026](../../architecture/decisions/0026-agent-step-execution.md), D12). With Git
+on, that proposal is checked against the changed files again after the process has stopped, so a file
+an open change left behind and the proposal does not list refuses it.
+
+Output for a finished item is ignored. Output for an item that never started is handled as unknown
+output. Output of another type than the open item ends the Turn.
+
+### Unknown output
+
+A notification or an item type the adapter does not know is ignored and never tracked as an open
+item. The Runtime logs each name once per Turn, never the content. The conversation also shows a
+warning with the name, once per Turn, when the message may bear on the result: an unknown item type
+(except `imageView` and `functionCallOutput`, which are only logged),
+a method name about an error, approval, permission, request or tool, an `error` in the message, or a
+failed status. At most 64 names are logged and 16 warnings are shown; one more log line and one more
+warning say that there was more. This needs no configuration;
+`ignoreUnknownFrames` has no effect for Codex. These stay strict and end the Turn: a server request
+the adapter cannot answer, a message of another thread or Turn, a malformed message of a known kind,
+a malformed terminal result, and the size and capacity bounds.
+
 ## Approvals and questions
 
 - Shell escalation approvals are always denied: the native approval can lift the sandbox and does
@@ -177,7 +209,10 @@ a separate cumulative metric.
 Cancellation first requests native interruption with a bounded forced-stop fallback. Only a native
 terminal result plus an independently stopped process tree produce a native-result settlement
 receipt. A forced stop or ambiguous dispatch stays unknown for a managed writer; requests are never
-silently replayed. The Job Object owns processes; it is not a filesystem sandbox.
+silently replayed. When SpecFlow refuses Codex's output it stops the process itself; once the tree is
+proven stopped the Turn settles `interrupted` (`host-stopped`) with the refused message named. When
+Codex's output ends before a result, the outcome stays unknown and the Turn records
+[who ended the process](../protocols/session-provider-driver.md#who-ended-the-process). The Job Object owns processes; it is not a filesystem sandbox.
 
 ## Telemetry
 

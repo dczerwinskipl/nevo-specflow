@@ -1,6 +1,7 @@
 import type { RespondInteraction } from '@nevo/specflow-contracts/sessions';
 import type { DriverFact } from '../../persistence/protocol';
 import { SessionError } from '../../errors';
+import { providerMessageBytes } from '../driver';
 import { validateDriverFact } from '../facts';
 import { ClaudeProtocolError, identifier, object } from './protocol';
 
@@ -13,7 +14,7 @@ export function claudeUserMessage(message: string, sessionId: string, uuid?: str
     identifier(uuid);
   }
 
-  if (!message.trim() || Buffer.byteLength(message) > 128 * 1024) {
+  if (!message.trim() || Buffer.byteLength(message) > providerMessageBytes) {
     throw new ClaudeProtocolError();
   }
 

@@ -2,19 +2,27 @@ import { describe, expect, it } from 'vitest';
 import type { DriverFact } from '../../persistence/protocol';
 import { validateDriverFact } from '../facts';
 import { createCodexProtocol } from './protocol';
+import { createUnknownCodexOutput } from './unknown-output';
 import { resolve } from 'node:path';
 
-function fixture() {
+function fixture(workspace?: string) {
   const facts: DriverFact[] = [];
-  const protocol = createCodexProtocol(
-    (fact) => {
-      validateDriverFact(fact);
-      facts.push(fact);
+  const ignored: string[] = [];
+  const emit = (fact: DriverFact) => {
+    validateDriverFact(fact);
+    facts.push(fact);
 
-      return Promise.resolve();
-    },
+    return Promise.resolve();
+  };
+
+  const protocol = createCodexProtocol(
+    emit,
     'native-thread',
     true,
+    workspace,
+    false,
+    undefined,
+    createUnknownCodexOutput(emit, (name) => ignored.push(name)),
   );
   const send = (method: string, params: Record<string, unknown> = {}) =>
     protocol.accept({
@@ -35,7 +43,15 @@ function fixture() {
   const finish = (status = 'completed', extra: Record<string, unknown> = {}) =>
     send('turn/completed', { turn: { id: 'native-turn', status, items: [], ...extra } });
 
-  return { facts, protocol, send, start, item, finish };
+  /** What the conversation shows of the output SpecFlow does not know, or of an open item. */
+  const warnings = () =>
+    facts.flatMap((fact) =>
+      fact.kind === 'text' && fact.notice === 'warning' && fact.channel === 'commentary'
+        ? [fact.text]
+        : [],
+    );
+
+  return { facts, ignored, protocol, send, start, item, finish, warnings };
 }
 
 it('maps the latest native context gauge independently of cumulative usage and compaction', async () => {
@@ -362,7 +378,7 @@ describe('Codex authoritative native item normalization', () => {
     await expect(run(false)).rejects.toThrow();
     await expect(run(true, true)).rejects.toThrow();
   });
-  it('bounds multibyte text chunks and treats missing outcome or premature completion as unknown', async () => {
+  it('bounds multibyte text chunks and treats a missing outcome as unknown', async () => {
     const f = fixture();
     await f.start();
     const answer = '💬'.repeat(18000);
@@ -377,10 +393,6 @@ describe('Codex authoritative native item normalization', () => {
     await lost.start();
     await lost.protocol.end();
     expect(lost.facts.at(-1)).toMatchObject({ kind: 'lost' });
-    const premature = fixture();
-    await premature.start();
-    await premature.send('item/started', { item: { id: 'open', type: 'agentMessage', text: '' } });
-    await expect(premature.finish()).rejects.toThrow();
   });
 });
 
@@ -581,61 +593,227 @@ describe('Codex MCP tool call and web search items', () => {
       g.send('item/agentMessage/delta', { itemId: 'mcp', delta: 'text' }),
     ).rejects.toThrow();
   });
-  it('still refuses ThreadItem types outside the accepted inventory', async () => {
+  it('ignores an unknown item type without tracking it and names it', async () => {
     const f = fixture();
     await f.start();
+    const item = { id: 'dyn', type: 'dynamicToolCall', tool: 'private-tool', arguments: {} };
+    await f.send('item/started', { item });
+    await f.send('item/completed', { item });
+    // A completion whose start SpecFlow never saw, and a start that never completes.
+    await f.send('item/completed', { item: { id: 'late', type: 'dynamicToolCall' } });
+    await f.send('item/started', { item: { id: 'open', type: 'dynamicToolCall' } });
+    await f.item('one', 'Answer');
+    await f.finish();
+    expect(f.facts.filter((fact) => fact.kind !== 'usage')).toEqual([
+      {
+        kind: 'text',
+        key: 'ignored-output:item type dynamicToolCall',
+        channel: 'commentary',
+        text: 'Codex sent output SpecFlow does not know (item type dynamicToolCall). SpecFlow ignored it and the Turn went on.',
+        notice: 'warning',
+      },
+      { kind: 'text', key: 'answer', channel: 'answer', text: 'Answer' },
+      { kind: 'outcome', outcome: 'completed' },
+    ]);
+    expect(f.ignored).toEqual(['item type dynamicToolCall']);
+  });
+  it('refuses an unknown item that takes the identity of an open known item', async () => {
+    const f = fixture();
+    await f.start();
+    await f.send('item/started', { item: { id: 'one', type: 'agentMessage', text: '' } });
     await expect(
-      f.send('item/started', {
-        item: { id: 'dyn', type: 'dynamicToolCall', tool: 'x', arguments: {} },
-      }),
+      f.send('item/completed', { item: { id: 'one', type: 'dynamicToolCall' } }),
     ).rejects.toThrow();
   });
-
-  it('ignores only passive unknown notifications named in ignoredUnknownFrames and preserves diagnostics', async () => {
-    const facts: DriverFact[] = [];
-    const protocol = createCodexProtocol(
-      (fact) => {
-        facts.push(fact);
-
-        return Promise.resolve();
-      },
-      'thread-1',
-      false,
-      undefined,
-      false,
-      undefined,
-      new Set([
-        'thread/realtime/started',
-        'turn/unknown',
-        'item/unknown',
-        'custom/error',
-        'custom/approval',
-        'passive/with_error_payload',
-      ]),
-    );
-    await protocol.accept({
-      method: 'turn/started',
-      params: { threadId: 'thread-1', turn: { id: 't1', status: 'inProgress' } },
-    });
-    await protocol.accept({ method: 'thread/realtime/started', params: { threadId: 'thread-1' } });
-    await protocol.accept({ method: 'thread/realtime/started', params: { threadId: 'thread-1' } });
-    expect(facts.filter((f) => f.kind === 'text' && f.notice === 'warning')).toHaveLength(1);
-    expect(facts.find((f) => f.kind === 'text' && f.notice === 'warning')).toMatchObject({
-      text: 'Codex sent notification SpecFlow does not know (thread/realtime/started). Ignored by local compatibility override.',
-    });
-
-    for (const dangerous of [
-      { method: 'turn/unknown', params: { threadId: 'thread-1' } },
-      { method: 'item/unknown', params: { threadId: 'thread-1' } },
-      { method: 'custom/error', params: { threadId: 'thread-1' } },
-      { method: 'custom/approval', params: { threadId: 'thread-1' } },
-      {
-        method: 'passive/with_error_payload',
-        params: { threadId: 'thread-1', error: { message: 'boom' } },
-      },
-      { method: 'passive/with_error_payload', params: { threadId: 'thread-1', status: 'failed' } },
+  it('ignores unknown notifications, but never one of another thread or Turn', async () => {
+    const f = fixture();
+    await f.start();
+    await f.send('item/unknown', { status: 'failed', error: { message: 'private' } });
+    // A notification may concern no thread at all.
+    await f.protocol.accept({ method: 'custom/notice', params: {} });
+    expect(f.ignored).toEqual(['item/unknown', 'custom/notice']);
+    await expect(f.send('custom/notice', { threadId: 'another' })).rejects.toThrow();
+    await expect(f.send('custom/notice', { turnId: 'another' })).rejects.toThrow();
+    // Known notifications stay bound to the thread.
+    await expect(
+      f.protocol.accept({ method: 'item/started', params: { item: { id: 'x', type: 'plan' } } }),
+    ).rejects.toThrow();
+    await f.finish();
+    expect(JSON.stringify(f.facts)).not.toContain('private');
+  });
+  it.each([
+    ['item/autoApprovalReview/completed', {}],
+    ['custom/permissionChanged', {}],
+    ['custom/notice', { error: { message: 'private' } }],
+    ['mcpServer/startupStatus/updated', { status: 'failed' }],
+    ['custom/state', { status: { type: 'systemError' } }],
+  ])(
+    'warns by name only of unknown output that may bear on the result: %s',
+    async (method, params) => {
+      const f = fixture();
+      await f.start();
+      await f.send(method, { ...params, text: 'private' });
+      await f.send(method, { ...params, text: 'private' });
+      await f.finish();
+      expect(f.warnings()).toEqual([
+        `Codex sent output SpecFlow does not know (${method}). SpecFlow ignored it and the Turn went on.`,
+      ]);
+      expect(f.ignored).toEqual([method]);
+      expect(f.facts.at(-1)).toEqual({ kind: 'outcome', outcome: 'completed' });
+      expect(JSON.stringify(f.facts)).not.toContain('private');
+    },
+  );
+  it('only logs unknown output that informs, and never repeats an unreadable name', async () => {
+    const f = fixture();
+    await f.start();
+    await f.send('model/rerouted', { status: 'ready', error: null });
+    await f.send('custom/error of /home/someone', {});
+    await f.finish();
+    expect(f.ignored).toEqual(['model/rerouted', 'unreadable name']);
+    expect(f.warnings()).toEqual([
+      'Codex sent output SpecFlow does not know (unreadable name). SpecFlow ignored it and the Turn went on.',
+    ]);
+  });
+  it('only logs an image the agent opened and the output of a function call', async () => {
+    const f = fixture();
+    await f.start();
+    // Shapes of the schema codex 0.167.0-alpha.3.2 generates.
+    for (const item of [
+      { type: 'imageView', id: 'image', path: 'C:/private/screenshot.png' },
+      { type: 'functionCallOutput', id: 'call', name: 'f', namespace: null, output: 'private' },
     ]) {
-      await expect(protocol.accept(dangerous)).rejects.toThrow();
+      await f.send('item/started', { item });
+      await f.send('item/completed', { item });
     }
+
+    await f.finish();
+    expect(f.ignored).toEqual(['item type imageView', 'item type functionCallOutput']);
+    expect(f.warnings()).toEqual([]);
+    expect(f.facts.at(-1)).toEqual({ kind: 'outcome', outcome: 'completed' });
+  });
+  it('says once that further unknown output is not shown, and once that it is not logged', async () => {
+    const f = fixture();
+    await f.start();
+    for (let at = 0; at < 70; at++) {
+      await f.send('custom/error' + String(at), {});
+    }
+
+    await f.finish();
+    expect(f.warnings()).toHaveLength(17);
+    expect(f.warnings()[15]).toContain('(custom/error15)');
+    expect(f.warnings()[16]).toBe(
+      'Codex sent more output SpecFlow does not know. SpecFlow ignored it and shows no more of it in this Turn; the names are in the Runtime log.',
+    );
+    expect(f.ignored).toHaveLength(65);
+    expect(f.ignored[63]).toBe('custom/error63');
+    expect(f.ignored[64]).toBe('more than 64 unknown names; the rest of this Turn is not logged');
+    expect(f.facts.at(-1)).toEqual({ kind: 'outcome', outcome: 'completed' });
+  });
+  it('accepts a sleep item', async () => {
+    const f = fixture();
+    await f.start();
+    const item = { id: 'nap', type: 'sleep', durationMs: 1000 };
+    await f.send('item/started', { item });
+    await f.send('item/completed', { item });
+    await f.finish();
+    expect(f.ignored).toEqual([]);
+    expect(f.facts.at(-1)).toEqual({ kind: 'outcome', outcome: 'completed' });
+  });
+  it('tolerates output of an item that is no longer open', async () => {
+    const f = fixture();
+    await f.start();
+    await f.item('one', 'Answer');
+    await f.send('item/agentMessage/delta', { itemId: 'one', delta: 'late' });
+    await f.finish();
+    expect(f.facts.filter((fact) => fact.kind === 'text').map((fact) => fact.text)).toEqual([
+      'Answer',
+    ]);
+    expect(f.ignored).toEqual([]);
+  });
+  it('warns once of output of an item that never started, and goes on', async () => {
+    const f = fixture();
+    await f.start();
+    for (const itemId of ['gone', 'gone', 'other']) {
+      await f.send('item/commandExecution/outputDelta', { itemId, delta: 'private' });
+    }
+
+    await f.finish();
+    expect(f.warnings()).toEqual([
+      'Codex sent output for an item it never started (item/commandExecution/outputDelta). SpecFlow ignored it and the Turn went on.',
+    ]);
+    expect(f.ignored).toEqual(['item/commandExecution/outputDelta without an item']);
+    expect(f.facts.at(-1)).toEqual({ kind: 'outcome', outcome: 'completed' });
+    expect(JSON.stringify(f.facts)).not.toContain('private');
+  });
+  it.each([
+    [
+      { type: 'fileChange', changes: [{ path: 'a.txt', diff: '+a', kind: { type: 'add' } }] },
+      'Codex ended the Turn without reporting the result of a file change. Check the changed files: SpecFlow does not know whether the change was applied.',
+    ],
+    [
+      { type: 'mcpToolCall', server: 's', tool: 't', status: 'inProgress', arguments: {} },
+      'Codex ended the Turn without reporting the result of an MCP tool call. SpecFlow does not know whether the call took effect.',
+    ],
+  ])(
+    'completes a Turn with an open change of unknown result, and warns: %o',
+    async (item, text) => {
+      const f = fixture(resolve('owned-workspace'));
+      await f.start();
+      await f.send('item/started', { item: { id: 'open', ...item } });
+      await f.finish();
+      expect(f.facts.slice(-4)).toEqual([
+        { kind: 'action-update', key: 'action:open', state: 'interrupted' },
+        { kind: 'work-update', key: 'item:open', state: 'interrupted' },
+        { kind: 'text', key: 'open-item:open', channel: 'commentary', text, notice: 'warning' },
+        { kind: 'outcome', outcome: 'completed' },
+      ]);
+    },
+  );
+  it('says that a message Codex did not finish is missing, and keeps the finished answer', async () => {
+    const f = fixture();
+    await f.start();
+    await f.item('one', 'Answer');
+    await f.send('item/started', { item: { id: 'two', type: 'agentMessage', text: '' } });
+    await f.finish();
+    expect(f.warnings()).toEqual([
+      'Codex ended the Turn before it finished a message, so that message is missing here.',
+    ]);
+    expect(f.facts.slice(-2)).toEqual([
+      { kind: 'text', key: 'answer', channel: 'answer', text: 'Answer' },
+      { kind: 'outcome', outcome: 'completed' },
+    ]);
+  });
+  it('completes a Turn whose command still runs, with the command as not finished', async () => {
+    const f = fixture();
+    await f.start();
+    // Recorded with codex 0.167.0-alpha.3.2 (trimmed): the agent polls a running command and ends
+    // its Turn before the command ends.
+    await f.send('item/started', {
+      item: {
+        type: 'commandExecution',
+        id: 'call_1',
+        command: 'node -e "setTimeout(()=>{},30000)"',
+        processId: '54283',
+        source: 'unifiedExecStartup',
+        status: 'inProgress',
+        aggregatedOutput: null,
+        exitCode: null,
+      },
+    });
+    await f.send('item/commandExecution/terminalInteraction', {
+      itemId: 'call_1',
+      processId: '54283',
+      stdin: '',
+    });
+    await f.item('msg_3', 'Done.');
+    await f.finish();
+    expect(f.ignored).toEqual([]);
+    expect(f.warnings()).toEqual([]);
+    expect(f.facts.slice(-4)).toEqual([
+      { kind: 'action-update', key: 'action:call_1', state: 'interrupted' },
+      { kind: 'work-update', key: 'item:call_1', state: 'interrupted' },
+      { kind: 'text', key: 'answer', channel: 'answer', text: 'Done.' },
+      { kind: 'outcome', outcome: 'completed' },
+    ]);
   });
 });

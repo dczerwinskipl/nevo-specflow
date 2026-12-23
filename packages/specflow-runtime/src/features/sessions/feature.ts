@@ -160,6 +160,12 @@ export function createSessionsFeature(
             ...(codex.compatibility ? { compatibility: codex.compatibility } : {}),
             ...(codex.defaultModeId ? { defaultModeId: codex.defaultModeId } : {}),
             managedWrites: effects !== undefined,
+            logStop: (reason) => app.log.warn({ provider: 'codex' }, reason),
+            logIgnored: (name) =>
+              app.log.warn(
+                { provider: 'codex', frame: name },
+                'Codex sent a notification or item SpecFlow does not know; it was ignored.',
+              ),
           }),
         );
       }

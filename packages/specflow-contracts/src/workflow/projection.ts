@@ -548,6 +548,9 @@ export type AgentAttemptWork = Static<typeof AgentAttemptWorkSchema>;
  * `native-resume-refused` (the provider refused to resume the attempt's native conversation in this
  * Turn, by the phase of its answer: the conversation may be missing or only not resumable now,
  * ADR 0036). A Turn whose outcome is not known has no cause: its state is `unknown`.
+ * `stoppedBy` on `process-stopped` and `interrupted`: who ended the process, when the Session
+ * recorded that (`specflow`: SpecFlow stopped it itself, `provider`: it ended on its own); the
+ * Session says why.
  */
 export const AGENT_TURN_END_CAUSES = [
   'owner-stopped',
@@ -566,6 +569,7 @@ export const AgentTurnEndSchema = Type.Object(
   {
     cause: literals(AGENT_TURN_END_CAUSES),
     limit: Type.Optional(ProviderLimitSchema),
+    stoppedBy: Type.Optional(literals(['specflow', 'provider'] as const)),
   },
   { additionalProperties: false },
 );

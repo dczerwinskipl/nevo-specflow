@@ -177,6 +177,18 @@ it('retains an unknown claim after a forced stop without an authoritative native
   expect(f.phase()).toBe('unknown');
   expect(f.persist).toHaveBeenCalledWith(expect.objectContaining({ kind: 'lost' }));
 });
+it('stores who ended a lost process with the lost Turn', async () => {
+  const f = fixture();
+  const stop = { by: 'provider' as const, detail: 'The process ended.' };
+  f.start.mockImplementation((invocation) => ({
+    done: launched(invocation),
+    settlement: Promise.resolve({ process: 'stopped', source: 'unverified', stop }),
+    respond: () => Promise.resolve({ deliveredKeys: [] }),
+  }));
+  await createManagedInvocation(f.options).done;
+  expect(f.phase()).toBe('unknown');
+  expect(f.persist).toHaveBeenCalledWith(expect.objectContaining({ kind: 'lost', stop }));
+});
 it('settles the claim as interrupted when SpecFlow itself stopped the process and proved it ended', async () => {
   const f = fixture('host-stopped');
   await createManagedInvocation(f.options).done;

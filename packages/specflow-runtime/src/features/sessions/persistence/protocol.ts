@@ -8,6 +8,7 @@ import type {
   TurnSummary,
   TurnError,
   TurnOutcome,
+  TurnStop,
   SessionChange,
   RefreshTelemetry,
   TelemetryGroup,
@@ -131,7 +132,8 @@ export type DriverFact =
       outcome: TurnOutcome;
       error?: TurnError;
     }
-  | { kind: 'lost'; message: string }
+  /** `stop`: who ended the provider process and why, as far as the driver has evidence. */
+  | { kind: 'lost'; message: string; stop?: TurnStop }
   /**
    * The agent read an owner message written into its running Turn (`ProviderOperation.input`), at
    * this point of the Turn: the conversation records it as the owner's own `request`. `key` is the
@@ -197,6 +199,8 @@ export type StoreCommand =
        */
       effectiveMode?: SessionInfo['mode'];
       effectiveProviderModeId?: string;
+      /** The Turn is read-only only because another writer holds the checkout; the agent is told. */
+      readOnlyFallback?: true;
       nativeWorkspace?: string;
       nativeScope?: string;
       nativeContextMode?: 'reserved' | 'provider-assigned';
@@ -383,6 +387,8 @@ export interface StartAdmission {
   invocationId: string;
   fresh: boolean;
   providerContext?: { nativeSessionId: string; resume: boolean; scope: string };
+  /** This writing Turn resumes a conversation whose agent was last told that it cannot write. */
+  writingRestored?: true;
 }
 /** Current stored Session projection after a management command, before HTTP authorization. */
 export interface SessionView {
@@ -419,6 +425,11 @@ export interface WorkerReply {
 }
 export interface StoredSession {
   nativeWorkspaceIdentity?: string;
+  /**
+   * The native conversation whose agent was told that its Turn is read-only (a fallback) and has
+   * completed no writing Turn since. A new native conversation of the Session never held that note.
+   */
+  toldReadOnly?: string;
   snapshot: SessionSnapshot;
   ordinal: number;
 }
@@ -432,6 +443,8 @@ export interface StoredTurn {
   summary: TurnSummary;
   invocationId: string;
   cancelRequested: boolean;
+  /** Read-only only because another writer held the checkout (`StoredSession.toldReadOnly`). */
+  readOnlyFallback?: true;
   /** Absent for Turns created before Runtime maintained it (never backfilled). */
   work?: WorkAggregate;
   /** The Turn's latest `work-summary` entry, which carries the current Work digest. */

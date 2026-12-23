@@ -1,5 +1,9 @@
-/** Characters of record text kept with their parsed value, over all records of the process. */
-export const REMEMBERED_CHARACTERS_MAX = 32 * 1024 * 1024;
+/**
+ * Characters of record text kept with their parsed value, over all records of the process. Text and
+ * value take about 12 bytes of heap per character (measured on a real run record), so this is about
+ * 100 MiB at most; a record of 1600 attempts has about 5.5 million characters.
+ */
+export const REMEMBERED_CHARACTERS_MAX = 8 * 1024 * 1024;
 
 const remembered = new Map<string, { readonly kind: string; readonly value: object }>();
 let characters = 0;

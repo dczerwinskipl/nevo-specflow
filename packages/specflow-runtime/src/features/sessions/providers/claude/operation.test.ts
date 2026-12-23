@@ -16,6 +16,10 @@ function fixture(
   disposition: 'stopped' | 'unknown' = 'stopped',
   options: {
     disposeOnCancel?: boolean;
+    /** How the process ended, when it did so before SpecFlow stopped it. */
+    exit?: { code: number | null; signal: NodeJS.Signals | null };
+    /** The store refuses the agent's and SpecFlow's texts. */
+    textFails?: boolean;
     launchDelay?: number;
     initializeError?: Error;
     /** How long the host's checks after Claude's handshake answer take. */
@@ -34,6 +38,7 @@ function fixture(
   const frames: string[] = [];
   let wake: (() => void) | undefined;
   let ended = false;
+  let endedMidLine = false;
   let broken: Error | undefined;
   const push = (frame: unknown) => {
     frames.push(JSON.stringify(frame));
@@ -53,6 +58,7 @@ function fixture(
     ...options.invocation,
   };
   const owner: ClaudeProcess = {
+    endedMidLine: () => endedMidLine,
     write(line) {
       const frame = JSON.parse(line) as Record<string, unknown>;
       sent.push(frame);
@@ -99,6 +105,7 @@ function fixture(
             disposition === 'stopped' ? ('tree-killed' as const) : ('unverified-tree' as const),
         },
         cleanup: [],
+        ...(options.exit ? { exit: options.exit, exitedItself: true as const } : {}),
       });
     }),
   };
@@ -112,6 +119,10 @@ function fixture(
     invocation,
     (fact) => {
       validateDriverFact(fact);
+      if (fact.kind === 'text' && options.textFails) {
+        throw new Error('text refused');
+      }
+
       facts.push(fact);
 
       return Promise.resolve();
@@ -166,9 +177,12 @@ function fixture(
   });
 
   /** Claude closes its output (its process ended), or the stdio connection fails. */
-  const endOutput = (error?: Error) => {
-    if (error) {
-      broken = error;
+  const endOutput = (end?: Error | string) => {
+    if (typeof end === 'string') {
+      endedMidLine = true;
+      frames.push(end);
+    } else if (end) {
+      broken = end;
     } else {
       ended = true;
     }
@@ -203,15 +217,21 @@ describe('Claude bidirectional operation', () => {
     f.push({ type: 'system', subtype: 'task_started' });
     await f.operation.done;
     // SpecFlow's own stop, with the tree proven ended: the outcome is known.
+    const stop = {
+      by: 'specflow',
+      detail: unsupported,
+      lastMethod: 'system/task_started',
+    } as const;
     const interrupted = {
       kind: 'outcome',
       outcome: 'interrupted',
-      error: { code: 'INTERRUPTED', message: unsupported },
+      error: { code: 'INTERRUPTED', message: unsupported, stop },
     } as const;
     await expect(f.operation.settlement).resolves.toEqual({
       process: 'stopped',
       source: 'host-stopped',
       result: interrupted,
+      stop,
     });
     expect(f.facts.slice(-2)).toEqual([
       {
@@ -231,19 +251,27 @@ describe('Claude bidirectional operation', () => {
     await f.ready();
     f.push({ type: 'system', subtype: 'task_started' });
     await f.operation.done;
-    await expect(f.operation.settlement).resolves.toEqual({
+    await expect(f.operation.settlement).resolves.toMatchObject({
       process: 'unknown',
       source: 'unverified',
+      stop: { by: 'unknown' },
     });
     expect(f.facts.at(-1)).toMatchObject({ kind: 'lost' });
   });
   it.each([
-    ['the end of its output', claudeLoss.exited],
-    ['a failed connection', claudeLoss.connection],
+    ['its own normal exit', claudeLoss.exited, 'provider', { code: 0, signal: null }],
+    ['the end of its output alone', claudeLoss.outputEnded, 'unknown', undefined],
+    [
+      'its exit with an error',
+      claudeLoss.outputEnded + ' The process exited with code 1.',
+      'unknown',
+      { code: 1, signal: null },
+    ],
+    ['a failed connection', claudeLoss.connection, 'unknown', undefined],
   ] as const)(
     'names why a dispatched operation ended without a result after %s',
-    async (_, reason) => {
-      const f = fixture();
+    async (_, reason, by, exit) => {
+      const f = fixture('stopped', exit ? { exit } : {});
       await f.ready();
       f.endOutput(
         reason === claudeLoss.connection
@@ -253,9 +281,11 @@ describe('Claude bidirectional operation', () => {
 
       await f.operation.done;
       // Still unknown: the agent may have changed the workspace before it stopped.
+      const stop = expect.objectContaining({ by, detail: reason }) as unknown;
       await expect(f.operation.settlement).resolves.toEqual({
         process: 'stopped',
         source: 'unverified',
+        stop,
       });
       expect(f.facts.slice(-2)).toEqual([
         {
@@ -265,18 +295,61 @@ describe('Claude bidirectional operation', () => {
           text: reason,
           notice: 'error',
         },
-        { kind: 'lost', message: reason },
+        { kind: 'lost', message: reason, stop },
       ]);
       // Nothing was refused: the Runtime log records no refusal.
       expect(f.rejected).toEqual([]);
     },
   );
+  it.each([true, false])(
+    'keeps why the operation ended when the texts before it cannot be stored (refused: %s)',
+    async (refused) => {
+      const f = fixture('stopped', { textFails: true });
+      await f.ready();
+      if (refused) {
+        f.push({ type: 'system', subtype: 'task_started' });
+      } else {
+        f.endOutput();
+      }
+
+      await expect(f.operation.done).rejects.toThrow('text refused');
+      expect(f.facts.at(-1)).toMatchObject(
+        refused
+          ? { kind: 'outcome', outcome: 'interrupted', error: { stop: { by: 'specflow' } } }
+          : { kind: 'lost', stop: { by: 'unknown', detail: claudeLoss.outputEnded } },
+      );
+    },
+  );
+  it('records that Claude ended by itself when its output stops inside a frame', async () => {
+    const f = fixture('stopped', { exit: { code: 0, signal: null } });
+    await f.ready();
+    f.endOutput('{"type":"assis');
+    await f.operation.done;
+    const settled = await f.operation.settlement;
+    expect(settled).toMatchObject({
+      process: 'stopped',
+      source: 'unverified',
+      stop: { by: 'provider', detail: claudeLoss.exited },
+    });
+    expect(settled?.result).toBeUndefined();
+    expect(f.rejected).toEqual([]);
+  });
+  it('names a frame over the limit as refused output, not as a lost connection', async () => {
+    const f = fixture();
+    await f.ready();
+    f.endOutput(new ProviderProcessError('FRAME_TOO_LARGE', 'Too large.'));
+    await f.operation.done;
+    expect(await f.operation.settlement).toMatchObject({
+      source: 'host-stopped',
+      stop: { by: 'specflow', detail: claudeLoss.tooLarge },
+    });
+  });
   it('names the frame it was reading when a refusal has no own reason', async () => {
     const f = fixture();
     await f.ready();
     f.push({ type: 'rate_limit_event', uuid: 'r1', session_id: 'another-session' });
     await f.operation.done;
-    expect(f.facts.at(-1)).toEqual({
+    expect(f.facts.at(-1)).toMatchObject({
       kind: 'outcome',
       outcome: 'interrupted',
       error: {
@@ -594,12 +667,15 @@ describe('Claude bidirectional operation', () => {
         }
       },
     });
+    // Claude 2.1.355 with a fresh profile writes this before it answers `initialize`.
+    f.push({ type: 'system', subtype: 'ui_invalidate' });
     await f.ready();
     const session = f.invocation.providerContext!.nativeSessionId;
     // The order seen on 2026-12-01 (Claude 2.1.312): Claude's bookkeeping before system/init.
     f.push({ type: 'command_lifecycle', session_id: session, uuid: randomUUID() });
     f.push({ type: 'feature_preview', session_id: session, detail: 'x'.repeat(5000) });
     f.push({ type: 'system', subtype: 'init', session_id: session });
+    f.push({ type: 'system', subtype: 'ui_invalidate', session_id: session });
     f.push({ type: 'system', subtype: 'brand_new_subtype', session_id: session });
     f.push({ type: 'feature_preview', session_id: session });
     f.result();
@@ -610,7 +686,7 @@ describe('Claude bidirectional operation', () => {
     const warnings = f.facts.flatMap((fact) =>
       fact.kind === 'text' && fact.notice === 'warning' ? [fact.text] : [],
     );
-    // Once per kind; the harmless command_lifecycle is not said; no content is shown.
+    // Once per kind; the harmless command_lifecycle and ui_invalidate are not said; no content is shown.
     expect(warnings).toEqual([
       'Claude sent output SpecFlow does not know (feature_preview). SpecFlow ignored it and the Turn went on.',
       'Claude sent output SpecFlow does not know (system/brand_new_subtype). SpecFlow ignored it and the Turn went on.',
@@ -1087,7 +1163,7 @@ describe("Claude's echo of SpecFlow's own control responses (--replay-user-messa
     // The first echo is taken; only the second is refused. SpecFlow's own stop of a process tree
     // proven ended settles as interrupted (D7).
     expect(f.rejected).toEqual([refused]);
-    expect(f.facts.at(-1)).toEqual(interruptedBy(refused));
+    expect(f.facts.at(-1)).toMatchObject(interruptedBy(refused));
   });
 
   it.each([
@@ -1105,6 +1181,6 @@ describe("Claude's echo of SpecFlow's own control responses (--replay-user-messa
     await f.operation.done;
 
     expect(f.rejected).toEqual([refused]);
-    expect(f.facts.at(-1)).toEqual(interruptedBy(refused));
+    expect(f.facts.at(-1)).toMatchObject(interruptedBy(refused));
   });
 });

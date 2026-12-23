@@ -42,6 +42,11 @@ import { createManagedInvocation } from './managed-invocation';
 import { redactFact, type InvocationCapabilities } from './invocation-capabilities';
 import { redactAgentCapabilityShapes } from '@nevo/specflow-contracts/runtime';
 import { createSessionTelemetryService } from './telemetry';
+import {
+  publishWriteAccessNote,
+  withWriteAccessNote,
+  type WriteAccessNote,
+} from './read-only-fallback';
 
 /** In-process options of a Turn start (agent step execution); never taken from a request. */
 export interface TurnStartOptions {
@@ -750,6 +755,7 @@ export function createSessionCoordinator(
       await validate(driver, selection);
       let effectiveSelection: Invocation['selection'] = selection;
       let writing = isWritingSessionMode(effectiveSelection.mode);
+      let readOnlyFallback = false;
       if (options.branchUpdate && (!writing || options.agentAttempt)) {
         throw new SessionError(
           'SESSION_INPUT_INVALID',
@@ -790,6 +796,7 @@ export function createSessionCoordinator(
           };
           await validate(driver, effectiveSelection);
           writing = false;
+          readOnlyFallback = true;
         }
       }
 
@@ -818,6 +825,7 @@ export function createSessionCoordinator(
           ...(effectiveSelection.providerModeId
             ? { effectiveProviderModeId: effectiveSelection.providerModeId }
             : {}),
+          ...(readOnlyFallback ? { readOnlyFallback: true as const } : {}),
           ...(native
             ? {
                 nativeWorkspace: context.workspace,
@@ -914,11 +922,23 @@ export function createSessionCoordinator(
         handedOver = true;
         live.done = (async () => {
           try {
+            const note: WriteAccessNote | undefined = readOnlyFallback
+              ? 'read-only'
+              : admitted.writingRestored
+                ? 'writing-restored'
+                : undefined;
+            if (note) {
+              await publishWriteAccessNote(note, emit);
+            }
+
             const invocation: Invocation = {
               sessionId,
               turnId: admitted.turnId,
               invocationId: admitted.invocationId,
-              request: input,
+              // The stored request stays the owner's own words; only the provider gets the note.
+              request: note
+                ? { ...input, message: withWriteAccessNote(note, input.message) }
+                : input,
               selection: effectiveSelection,
               executionContext:
                 effectiveSelection.providerId === 'mock' ? { kind: 'no-effects' } : context,

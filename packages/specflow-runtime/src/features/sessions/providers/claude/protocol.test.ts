@@ -362,6 +362,22 @@ describe('Claude full-message protocol', () => {
     decision_reason: '--restricted: path outside the working directory',
     message: 'C:\\Temp\\t1.md is outside C:\\work; --restricted confines the file tools.',
   };
+  it('goes on after Claude denied a call to a tool the Turn does not have', async () => {
+    const f = fixture(['Read']);
+    await f.assistant('write', [{ type: 'tool_use', id: 'tool-1', name: 'Write', input: {} }]);
+    await f.accept(denied);
+    await f.accept({
+      type: 'user',
+      session_id: sessionId,
+      message: {
+        content: [
+          { type: 'tool_result', tool_use_id: 'tool-1', content: denied.message, is_error: true },
+        ],
+      },
+    });
+    await f.result({ result: 'Done' });
+    expect(f.facts.at(-1)).toEqual({ kind: 'outcome', outcome: 'completed' });
+  });
   it('accepts Claude refusing an open call itself and keeps the error tool result', async () => {
     const f = fixture(['Write']);
     await f.assistant('write', [
@@ -470,6 +486,7 @@ describe('Claude full-message protocol', () => {
     await accept({ type: 'command_lifecycle', session_id: sessionId });
     await accept({ type: 'system', subtype: 'vcs_state_changed', session_id: sessionId });
     await accept({ type: 'system', subtype: 'code_change_published', session_id: sessionId });
+    await accept({ type: 'system', subtype: 'ui_invalidate', session_id: sessionId });
     expect(ignored).toEqual(['system/future_system_event', 'future_frame']);
     expect(
       facts
@@ -611,7 +628,7 @@ describe('Claude full-message protocol', () => {
   it.each(['run_in_background', 'dangerouslyDisableSandbox'])(
     'refuses %s even when native permissions did not call the host',
     async (field) => {
-      const f = fixture();
+      const f = fixture(['Bash']);
       await expect(
         f.assistant('msg-background', [
           {
@@ -627,6 +644,67 @@ describe('Claude full-message protocol', () => {
       expect(f.facts.at(-1)).toMatchObject({ kind: 'lost' });
     },
   );
+  it('shows a call to a tool the Turn does not have as failed and goes on', async () => {
+    const f = fixture(['Read']);
+    // Recorded with a mock model (trimmed): Claude answers such calls itself, with an error.
+    const refusals = [
+      ['toolu_w1', 'Write', { file_path: 'a.txt', content: 'x' }],
+      ['toolu_b1', 'Bash', { command: 'echo a', run_in_background: true }],
+      ['toolu_b2', 'bash', { command: 'echo a' }],
+    ] as const;
+    for (const [id, name, input] of refusals) {
+      await f.assistant('msg_' + id, [{ type: 'tool_use', id, name, input }]);
+      await f.accept({
+        type: 'user',
+        session_id: sessionId,
+        message: {
+          role: 'user',
+          content: [
+            {
+              type: 'tool_result',
+              tool_use_id: id,
+              is_error: true,
+              content: `<tool_use_error>Error: No such tool available: ${name}.</tool_use_error>`,
+            },
+          ],
+        },
+      });
+    }
+
+    await f.assistant('msg_done', [{ type: 'text', text: 'Done after the refusals.' }]);
+    await f.result({ result: 'Done after the refusals.' });
+    expect(
+      f.facts.filter((fact) => fact.kind === 'action-update').map((fact) => [fact.key, fact.state]),
+    ).toEqual(refusals.map(([id]) => ['tool:' + id, 'failed']));
+    expect(f.facts.at(-1)).toEqual({ kind: 'outcome', outcome: 'completed' });
+  });
+  it.each([
+    ['ran and succeeded', { content: 'written' }],
+    ['ran and failed', { content: 'Exit code 1', is_error: true }],
+    [
+      'was refused as another tool',
+      {
+        content: '<tool_use_error>Error: No such tool available: WriteAll.</tool_use_error>',
+        is_error: true,
+      },
+    ],
+  ])('stops at a tool the Turn does not have whose call %s', async (_, answer) => {
+    const f = fixture(['Read']);
+    await f.assistant('msg', [{ type: 'tool_use', id: 'toolu_w1', name: 'Write', input: {} }]);
+    await expect(
+      f.accept({
+        type: 'user',
+        session_id: sessionId,
+        message: {
+          role: 'user',
+          content: [{ type: 'tool_result', tool_use_id: 'toolu_w1', ...answer }],
+        },
+      }),
+    ).rejects.toMatchObject({
+      detail:
+        "The tool Write, which this Turn does not allow, returned a result that is not Claude's refusal of the call.",
+    });
+  });
   it('classifies the installed CLI quota result without publishing native diagnostic prose', async () => {
     const f = fixture();
     await f.accept({

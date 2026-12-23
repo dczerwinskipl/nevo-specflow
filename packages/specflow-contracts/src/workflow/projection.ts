@@ -10,7 +10,9 @@ import {
   TaskContextEntrySchema,
   type TaskStatus,
 } from '../documents';
+import { FindingIdSchema } from '../documents/review-findings';
 import { ProviderLimitSchema } from '../sessions/model';
+import { RunFindingsSchema } from './findings';
 
 /**
  * The workflow action projection (`GET .../workflow/actions`): where a Specification or a Task
@@ -1523,7 +1525,9 @@ export const WorkflowActionsSchema = Type.Object({
              * Refused now: a Task document change is pending, Tasks are open (`tasks-open`: a
              * Specification transition to `terminal completed`, `openTasks` names them), Tasks are
              * undecided (`tasks-undecided`: a Specification transition into a wait step,
-             * `undecidedTasks` names them), or an exit gate does not hold.
+             * `undecidedTasks` names them), an exit gate does not hold, or the transition passes the
+             * judged work while blocking findings the step raised are open (`findings-open`,
+             * `openFindings` names them).
              */
             unavailable: Type.Optional(
               Type.Union([
@@ -1532,6 +1536,7 @@ export const WorkflowActionsSchema = Type.Object({
                 Type.Literal('decisions-open'),
                 Type.Literal('tasks-undecided'),
                 Type.Literal('gate-unsatisfied'),
+                Type.Literal('findings-open'),
               ]),
             ),
             /** For `tasks-open`: every open Task and why it is open, in id order. */
@@ -1557,6 +1562,11 @@ export const WorkflowActionsSchema = Type.Object({
              * id order. No finish closes or decides them until the change is saved (`WORKFLOW_TASK_BUSY`).
              */
             documentChangePending: Type.Optional(array(TaskIdSchema)),
+            /**
+             * A transition that passes the judged work: the open blocking findings the step raised,
+             * by id. The finish's own `findings` may settle them (ADR 0040).
+             */
+            openFindings: Type.Optional(Type.Array(FindingIdSchema)),
             /** The exit gates that apply to the transition; absent when none do. */
             gates: Type.Optional(array(GateStatusSchema)),
           }),
@@ -1865,6 +1875,8 @@ export const WorkflowActionProjectionSchema = Type.Object(
     workflow: Type.Optional(WorkflowSummarySchema),
     position: WorkflowPositionSchema,
     handoff: Type.Optional(HandoffSchema),
+    /** The findings of the subject's run ({@link RunFindingsSchema}); absent while it has none. */
+    findings: Type.Optional(RunFindingsSchema),
     actions: WorkflowActionsSchema,
     /** For a Task subject. */
     task: Type.Optional(TaskLifecycleActionsSchema),

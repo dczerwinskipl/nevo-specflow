@@ -207,6 +207,29 @@ describe('the findings of a run', () => {
     });
   });
 
+  it('never decide the result once all are closed: the step still sends the work back', async () => {
+    const dependencies = await reviewed();
+    await implement(dependencies);
+    await review(dependencies, 'fail', [
+      { id: 'F1', verified: 'Read.' },
+      { id: 'F2', verified: 'Ran the test.' },
+      { id: 'F3', verified: 'Renamed.' },
+    ]);
+    // No finding is open, and nothing chose or preferred the passing result.
+    expect((await inspectActions(dependencies, API)).position).toMatchObject({
+      kind: 'ready',
+      next: { step: { id: 'implement' } },
+    });
+
+    await implement(dependencies);
+    // A new problem outside the corrections, of either severity, whatever is open.
+    await review(dependencies, 'fail', [
+      { place: 'src/other.ts:1', severity: 'minor', text: 'A stale comment.' },
+      { place: 'src/api.ts:7', severity: 'blocking', text: 'The contract changed.' },
+    ]);
+    expect(await stateOf(dependencies)).toMatchObject({ F4: 'open', F5: 'open' });
+  });
+
   it('show the owner which results the open findings hold back', async () => {
     const dependencies = await reviewed();
     await implement(dependencies);

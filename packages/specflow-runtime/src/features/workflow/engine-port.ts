@@ -1,6 +1,7 @@
 import {
   abandonSpecification,
   confirmAgentResult,
+  decideFinding,
   finishStep,
   rejectAgentResult,
   inspectActionsForRead,
@@ -55,6 +56,10 @@ export function createEngineWorkflowPort(
 
     async finish(input) {
       return finishStep(await open(), input);
+    },
+
+    async decideFinding(input) {
+      return decideFinding(await open(), input);
     },
 
     async return(input) {

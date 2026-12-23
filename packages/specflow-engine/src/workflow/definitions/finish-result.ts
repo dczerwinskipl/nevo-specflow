@@ -31,7 +31,7 @@ export function finishResultOf(step: WorkflowStep, given: string | undefined): s
 /** What a rule about results needs of a transition: whether it needs feedback and escalates. */
 interface ResultTransition {
   readonly feedback: 'optional' | 'required';
-  readonly escalates: boolean;
+  readonly escalates?: boolean;
 }
 
 /**

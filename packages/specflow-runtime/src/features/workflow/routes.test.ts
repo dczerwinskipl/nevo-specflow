@@ -108,6 +108,26 @@ function fakePort(overrides: Partial<WorkflowPort> = {}): { port: WorkflowPort; 
       context: { step: { id: 'draft', title: 'Draft', kind: 'work', purpose: 'p' }, attempt: 1 },
     } as never),
     finish: record('finish', finished),
+    decideFinding: record('decideFinding', {
+      subject: subjectSpec,
+      finding: {
+        id: 'F1',
+        place: 'src/a.ts:12',
+        severity: 'blocking' as const,
+        text: 'It loses the last row.',
+        step: 'review',
+        attempt: 1,
+        sequence: 2,
+        state: 'risk-accepted' as const,
+        answers: [],
+        remarks: [],
+        closed: {
+          reason: 'Rare.',
+          at: '2026-12-20T10:00:00.000Z',
+          by: { kind: 'owner' as const, after: 2 },
+        },
+      },
+    }),
     return: record('return', {
       kind: 'returned' as const,
       subject: subjectSpec,
@@ -308,6 +328,7 @@ describe('workflow action routes', () => {
         result: 'done',
         feedback: 'ok',
         artifacts: ['a.md'],
+        findings: [{ id: 'F1', addressed: 'Fixed.' }],
         tasks: [{ id: 'api', title: 'API', type: 'implementation', dependsOn: [] }],
       },
     });
@@ -320,9 +341,36 @@ describe('workflow action routes', () => {
         result: 'done',
         feedback: 'ok',
         artifacts: ['a.md'],
+        findings: [{ id: 'F1', addressed: 'Fixed.' }],
         tasks: [{ id: 'api', title: 'API', type: 'implementation', dependsOn: [] }],
       },
     });
+    await app.close();
+  });
+
+  it("hands the owner's decision about a finding to the Engine, and refuses any other state", async () => {
+    const { port, calls } = fakePort();
+    const app = appWith(port);
+    const decide = (state: string) =>
+      app.inject({
+        method: 'POST',
+        url: `/api/specs/${SPEC}/tasks/t1/workflow/findings/decision`,
+        payload: { finding: 'F1', state, reason: 'Rare.' },
+      });
+
+    const decided = await decide('risk-accepted');
+    expect(decided.statusCode).toBe(200);
+    expect(decided.json()).toMatchObject({ finding: { id: 'F1', state: 'risk-accepted' } });
+    expect(calls.last).toMatchObject({
+      subject: { kind: 'task', specId: SPEC, taskId: 't1' },
+      finding: 'F1',
+      state: 'risk-accepted',
+      reason: 'Rare.',
+      actor: { class: 'human' },
+    });
+
+    expect((await decide('verified')).statusCode).toBe(400);
+    expect(calls.names).toEqual(['decideFinding']);
     await app.close();
   });
 

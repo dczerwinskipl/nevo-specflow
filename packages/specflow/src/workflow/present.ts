@@ -32,6 +32,7 @@ import type {
 import { draftGateLines } from '@nevo/specflow-engine';
 import type { AgentBrokerResult, AgentBrokerScope } from '@nevo/specflow-contracts/runtime';
 
+import { runFindingsLines } from './findings-summary';
 import { TASK_DECISIONS_IN_FINISH, mayProposeTaskDecisions } from '../agent-broker/turn-scope';
 
 /** A step as a person reads it: `Title (id)`, or the id alone when there is no title. */
@@ -318,6 +319,7 @@ export function actionLines(projection: ActionProjection, reader?: AgentReader):
   }
 
   lines.push(...positionLines(projection.position));
+  lines.push(...runFindingsLines(projection.findings));
   if (projection.attention) {
     lines.push(attentionLine(projection.attention));
     const wait = projection.attention.waitAttempt;
@@ -414,6 +416,12 @@ export function actionLines(projection: ActionProjection, reader?: AgentReader):
       }
 
       lines.push(...(transition.gates ?? []).map((gate) => `  ${gateLine(gate)}`));
+      if (transition.openFindings) {
+        lines.push(
+          `  open blocking findings: ${transition.openFindings.join(', ')}`,
+          '  hint: settle each one with --findings-file in the finish (verified, rejected or risk-accepted), or before it with "workflow findings accept-risk" or "reject"',
+        );
+      }
     }
   }
 
@@ -758,6 +766,7 @@ export function contextLines(context: StepContext): string[] {
   const lines = [
     `Context: ${subjectLabel(context.subject)}, step ${named(context.step)} (attempt ${context.attempt})`,
     ...handoffLines(context),
+    ...runFindingsLines(context.findings),
     ...priorWorkLines(context),
   ];
   const agent = context.agent;

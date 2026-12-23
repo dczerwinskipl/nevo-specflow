@@ -1,5 +1,6 @@
 import type {
   AbandonSpecificationResult as AbandonContract,
+  DecideFindingResult as DecideFindingContract,
   FinishWorkflowResult,
   ReturnWorkflowResult,
   TaskDecision as TaskDecisionContract,
@@ -16,6 +17,7 @@ import type {
   ActionProjection,
   AttentionItem,
   AwaitedContextEntry,
+  DecideFindingResult,
   DraftConflict,
   FinishStepResult,
   GateUnsatisfiedError,
@@ -59,6 +61,7 @@ describe('workflow contract types', () => {
   it('match the Engine both ways', () => {
     same<ActionProjection, WorkflowActionProjection>(true);
     same<FinishStepResult, FinishWorkflowResult>(true);
+    same<DecideFindingResult, DecideFindingContract>(true);
     same<OwnerReturnResult, ReturnWorkflowResult>(true);
     same<WorkflowHistory, WorkflowHistoryContract>(true);
     same<AbandonSpecificationResult, AbandonContract>(true);

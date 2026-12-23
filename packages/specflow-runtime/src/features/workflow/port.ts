@@ -4,6 +4,8 @@ import type {
   ActionProjection,
   ConfirmAgentResultInput,
   ConfirmAgentResultResult,
+  DecideFindingInput,
+  DecideFindingResult,
   FinishStepInput,
   RejectAgentResultInput,
   RejectAgentResultResult,
@@ -35,6 +37,8 @@ export interface WorkflowPort {
     readonly expectedWorkflowRevision?: string;
   }): Promise<StartResult>;
   finish(input: FinishStepInput): Promise<FinishStepResult>;
+  /** The owner's decision about an open finding outside a finish (ADR 0040). */
+  decideFinding(input: DecideFindingInput): Promise<DecideFindingResult>;
   /**
    * The owner's Return: applied now, or (D19) recorded on the agent attempt whose Turn may still
    * run. `principal` is the caller as the Session routes name it (the Turn is stopped as theirs).

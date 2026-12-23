@@ -470,12 +470,13 @@ describe('agent broker dispatch', () => {
       const changeNote = vi.fn((_binding: unknown, eventId: string, noteId: string) =>
         Promise.resolve({ noteId, eventId, kind: 'recorded' as const, state: noteState }),
       );
+      const propose = vi.fn(() => Promise.reject(new Error('unused')));
       const workflow: BrokerWorkflow = {
         createTask: vi.fn(() => Promise.reject(new Error('unused'))),
         editTask: vi.fn(() => Promise.reject(new Error('unused'))),
         removeTask,
         assertDraftTask,
-        propose: vi.fn(() => Promise.reject(new Error('unused'))),
+        propose,
         addNote,
         changeNote,
       };
@@ -524,6 +525,7 @@ describe('agent broker dispatch', () => {
         removeTask,
         addNote,
         changeNote,
+        propose,
         dispatcher,
         request,
       };
@@ -816,6 +818,29 @@ describe('agent broker dispatch', () => {
 
       expect(problem).toMatch(/^\/\\u\{202e\}x+…: must be number$/u);
       expect(problem.length).toBeLessThan(300);
+    });
+
+    it('refuses a finish that accepts the risk of a finding: only the owner does', async () => {
+      const f = attemptFixture();
+      const finish = (entry: object) =>
+        f.dispatcher.handle(
+          f.request({
+            name: 'workflow.finish',
+            specId: 'S1',
+            step: 'breakdown',
+            stepAttempt: 2,
+            findings: [{ id: 'F1', addressed: 'Fixed.' }, entry],
+          }),
+        );
+
+      expect(await finish({ id: 'F2', 'risk-accepted': 'It is fine.' })).toMatchObject({
+        ok: false,
+        error: { code: 'AGENT_SCOPE_REFUSED', details: { reason: 'owner-decision' } },
+      });
+      expect(f.propose).not.toHaveBeenCalled();
+
+      await finish({ id: 'F2', disputed: 'The caller checks it.' });
+      expect(f.propose).toHaveBeenCalledOnce();
     });
 
     it('refuses notes.decide: only the owner decides, never through the broker (#328 S2)', async () => {

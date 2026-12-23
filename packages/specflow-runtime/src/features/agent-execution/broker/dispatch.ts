@@ -304,6 +304,18 @@ export function createBrokerDispatcher(options: {
       );
     }
 
+    // The Engine refuses it too: whoever holds the capability of a Turn is never the owner.
+    if (
+      operation.name === 'workflow.finish' &&
+      operation.findings?.some((entry) => entry['risk-accepted'] !== undefined)
+    ) {
+      return refusal(
+        'AGENT_SCOPE_REFUSED',
+        'Only the owner accepts the risk of a finding. Fix it or answer it, or ask the owner.',
+        { reason: 'owner-decision', operation: operation.name },
+      );
+    }
+
     // A read of the conversation this attempt continues: the chain is derived from the binding's
     // attempt, never from the request, and the reader refuses anything outside it.
     if (operation.name === 'workflow.previous') {

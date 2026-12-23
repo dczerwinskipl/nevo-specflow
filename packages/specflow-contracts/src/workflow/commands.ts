@@ -28,7 +28,12 @@ import {
   WorkflowSubjectSchema,
   TERMINAL_OUTCOMES,
 } from './projection';
-import { FindingEntriesSchema } from '../documents/review-findings';
+import {
+  FINDING_TEXT_MAX_LENGTH,
+  FindingEntriesSchema,
+  FindingIdSchema,
+} from '../documents/review-findings';
+import { FindingSchema } from './findings';
 import { AGENT_OWNER_NOTE_MAX_LENGTH } from '../documents/agent-commands';
 
 /**
@@ -462,6 +467,30 @@ export const RejectWorkflowResultSchema = Type.Object({
   postActions: Type.Array(PostActionResultSchema),
 });
 export type RejectWorkflowResult = Static<typeof RejectWorkflowResultSchema>;
+
+/**
+ * The owner decides an open finding of the subject's run outside a finish (ADR 0040): it is not a
+ * problem (`rejected`), or its risk is accepted. Either closes the finding for good.
+ */
+export const DecideFindingRequestSchema = Type.Object(
+  {
+    finding: FindingIdSchema,
+    state: Type.Union([Type.Literal('rejected'), Type.Literal('risk-accepted')]),
+    reason: Type.String({ minLength: 1, maxLength: FINDING_TEXT_MAX_LENGTH }),
+  },
+  { additionalProperties: false },
+);
+export type DecideFindingRequest = Static<typeof DecideFindingRequestSchema>;
+
+export const DecideFindingResultSchema = Type.Object({
+  subject: WorkflowSubjectSchema,
+  finding: FindingSchema,
+  /** The same decision was recorded already; nothing changed. */
+  replayed: Type.Optional(Type.Literal(true)),
+  /** The owner's commit of the decision (`commit-execution-state`); absent where none runs. */
+  postActions: Type.Optional(Type.Array(PostActionResultSchema)),
+});
+export type DecideFindingResult = Static<typeof DecideFindingResultSchema>;
 
 /**
  * What the owner's Return did (D19): `returned`, the run moved back now; `return-requested`, an

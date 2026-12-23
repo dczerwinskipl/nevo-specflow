@@ -9,6 +9,8 @@ import {
   AbandonSpecificationResultSchema,
   ConfirmWorkflowRequestSchema,
   ConfirmWorkflowResultSchema,
+  DecideFindingRequestSchema,
+  DecideFindingResultSchema,
   FinishWorkflowRequestSchema,
   FinishWorkflowResultSchema,
   ReevaluateWaitRequestSchema,
@@ -87,6 +89,7 @@ function unavailablePort(port: WorkflowPort | undefined): WorkflowPort {
     actions: refuse,
     start: refuse,
     finish: refuse,
+    decideFinding: refuse,
     return: refuse,
     history: refuse,
     reevaluateWait: refuse,
@@ -241,14 +244,15 @@ export const workflowEndpoint: FastifyPluginCallback<WorkflowRoutesOptions> = (
           tags,
           summary: `Finish the active workflow step of a ${label}`,
           description:
-            'Finish an active owner workflow attempt, naming step and attempt so stale clients cannot complete a newer run. Requires spec.manage. A step that produces Tasks accepts the complete owned draft set; omitted owned drafts are cancelled, unrelated drafts untouched. Specification taskDecisions apply before terminal completion; Task finishes reject them. Replaying the same successful finish returns the recorded result with replayed:true; post-actions report separately and do not undo the workflow result. Gate, open-Task or attempt mismatch refusals are typed. Body limit 64 KiB.',
+            'Finish an active owner workflow attempt, naming step and attempt so stale clients cannot complete a newer run. Requires spec.manage. A step that produces Tasks accepts the complete owned draft set; omitted owned drafts are cancelled, unrelated drafts untouched. Specification taskDecisions apply before terminal completion; Task finishes reject them. Replaying the same successful finish returns the recorded result with replayed:true; post-actions report separately and do not undo the workflow result. findings raises findings and changes existing ones, recorded with the result; a result that passes the judged work is refused WORKFLOW_FINDINGS_OPEN while a blocking finding of the step stays open. Gate, open-Task or attempt mismatch refusals are typed. Body limit 64 KiB.',
           params,
           body: FinishWorkflowRequestSchema,
           response: { 200: FinishWorkflowResultSchema, ...errors },
         },
       },
       refusing(async (request, reply) => {
-        const { step, attempt, result, feedback, artifacts, tasks, taskDecisions } = request.body;
+        const { step, attempt, result, feedback, artifacts, findings, tasks, taskDecisions } =
+          request.body;
         const finished = await port.finish({
           subject: subjectOf(request),
           step,
@@ -257,6 +261,7 @@ export const workflowEndpoint: FastifyPluginCallback<WorkflowRoutesOptions> = (
             ...(result !== undefined ? { result } : {}),
             ...(feedback !== undefined ? { feedback } : {}),
             ...(artifacts !== undefined ? { artifacts } : {}),
+            ...(findings !== undefined ? { findings } : {}),
             ...(tasks !== undefined ? { tasks } : {}),
             ...(taskDecisions !== undefined ? { taskDecisions } : {}),
           },
@@ -264,6 +269,34 @@ export const workflowEndpoint: FastifyPluginCallback<WorkflowRoutesOptions> = (
         });
 
         return reply.code(200).send(toWire(finished));
+      }),
+    );
+
+    typed.post(
+      `${base}/findings/decision`,
+      {
+        onRequest: manage,
+        bodyLimit: BODY_LIMIT_BYTES,
+        schema: {
+          tags,
+          summary: `Reject an open finding of a ${label} workflow or accept its risk`,
+          description:
+            "The owner's decision about one open finding outside a finish: rejected (it is not a problem) or risk-accepted, with a reason. Requires spec.manage. It closes the finding for good and does not move the workflow. The same decision again answers replayed:true; a finding that is closed already is refused WORKFLOW_FINDING_STATE_INVALID, an ended run WORKFLOW_POSITION_INVALID, and while an agent Turn runs WORKFLOW_SPECIFICATION_BUSY. 64 KiB body limit.",
+          params,
+          body: DecideFindingRequestSchema,
+          response: { 200: DecideFindingResultSchema, ...errors },
+        },
+      },
+      refusing(async (request, reply) => {
+        const decided = await port.decideFinding({
+          subject: subjectOf(request),
+          finding: request.body.finding,
+          state: request.body.state,
+          reason: request.body.reason,
+          actor: actorOf(request),
+        });
+
+        return reply.code(200).send(toWire(decided));
       }),
     );
 

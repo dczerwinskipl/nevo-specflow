@@ -13,6 +13,7 @@ import { interruptedTurnEnding, renderCurrentAgentBrief } from './engine-port';
 const engine = vi.hoisted(() => ({
   active: undefined as { attemptId: string } | undefined,
   contextChanged: false,
+  previousAttempt: undefined as object | undefined,
 }));
 const scope = deriveAgentScope({
   kind: 'attempt',
@@ -37,12 +38,20 @@ vi.mock('@nevo/specflow-engine', async (original) => ({
   activeAgentAttempt: () => Promise.resolve(engine.active),
   agentAttemptScope: () => Promise.resolve({ scope }),
   readCurrentAgentTurnContext: () =>
-    Promise.resolve({ context, contextChanged: engine.contextChanged }),
+    Promise.resolve({
+      context: {
+        ...context,
+        ...(engine.previousAttempt ? { previousAttempt: engine.previousAttempt } : {}),
+      },
+      contextChanged: engine.contextChanged,
+    }),
 }));
 
 const attempts = {
   workflow: {},
-  journal: { read: () => Promise.resolve({ turns: [{ invocationId: 'turn-1' }] }) },
+  journal: {
+    read: () => Promise.resolve({ turns: [{ invocationId: 'turn-1', turnId: 'turn-1' }] }),
+  },
 } as unknown as AgentAttemptDependencies;
 const subject = { kind: 'specification', specId: 'spec-1' } as const;
 
@@ -65,6 +74,39 @@ describe('workflow brief (renderCurrentAgentBrief)', () => {
     await expect(renderCurrentAgentBrief(attempts, subject)).resolves.toMatchObject({
       contextChanged: true,
     });
+  });
+
+  it('names the Turns that wrote the previous attempt, unless its work was secured since', async () => {
+    engine.active = { attemptId: 'attempt-1' };
+    const turnsFor = async (commit: object) => {
+      engine.previousAttempt = {
+        step: 'draft',
+        attempt: 1,
+        actor: { class: 'agent', details: {} },
+        startedAt: '2026-12-01T10:00:00.000Z',
+        agentAttemptId: 'attempt-0',
+        transition: 'done',
+        artifacts: [],
+        commit,
+      };
+      const { brief } = await renderCurrentAgentBrief(attempts, subject);
+      engine.previousAttempt = undefined;
+
+      return brief.previousAttemptTurnIds;
+    };
+
+    const committed = {
+      state: 'committed',
+      sha: 'a'.repeat(40),
+      changes: { files: 0, shown: [] },
+    };
+
+    expect(await turnsFor({ state: 'none' })).toEqual(['turn-1']);
+    // Its agent does not know what happened to the work after its finish.
+    expect(await turnsFor({ ...committed, secured: { disposition: 'discard' } })).toBeUndefined();
+    expect((await renderCurrentAgentBrief(attempts, subject)).brief).not.toHaveProperty(
+      'previousAttemptTurnIds',
+    );
   });
 
   it('refuses without an active agent attempt', async () => {

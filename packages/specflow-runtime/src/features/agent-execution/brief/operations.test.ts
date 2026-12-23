@@ -43,7 +43,7 @@ describe('brief operations', () => {
   it('explains each option a form names with the meaning the CLI program declares', () => {
     const finish = writeOperations(
       { ...scope, operations: ['workflow.finish'] as const },
-      { specId: 'S1', attempt: { step: 'breakdown', attempt: 1 }, results: [] },
+      { specId: 'S1', attempt: { step: 'breakdown', attempt: 1 }, results: [], draftTasks: true },
     )[0]!;
     const meaning = (flag: string) =>
       AGENT_COMMAND_USAGE['workflow finish']!.options.find((option) => option.long === flag)!
@@ -55,6 +55,24 @@ describe('brief operations', () => {
     });
     expect(finish.options.map((option) => option.flags)).not.toContain('--project-root <path>');
     expect(meaning('--tasks-file')).not.toBe('');
+  });
+
+  it('names the Task files of a finish only where the step takes them', () => {
+    const form = (context: object) =>
+      writeOperations(
+        { ...scope, operations: ['workflow.finish'] as const },
+        { specId: 'S1', ...context },
+      )[0]!;
+
+    expect(form({ taskId: 'T1' }).form).not.toMatch(/--tasks-file|--task-decisions-file/);
+    expect(form({ draftTasks: true }).form).toContain(' --tasks-file <file>');
+    const deciding = form({ taskDecisions: true });
+    expect(deciding.form).toContain('[--task-decisions-file <file>]');
+    // The keys and an example come with the option's meaning.
+    expect(
+      deciding.options.find((option) => option.flags.startsWith('--task-decisions-file'))
+        ?.description,
+    ).toContain('[{"taskId": "create-adapter", "status": "ready", "reason": ');
   });
 
   it('lets a Task-drafting step set the context of its Tasks, sections included', () => {

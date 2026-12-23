@@ -190,7 +190,7 @@ the sha256 of each section's id and text, without any model call: a new section 
 unchanged one is left out (named by its title), a changed one is sent again marked updated,
 and one delivered earlier that no longer applies is withdrawn by name. The header (attempt and
 finish identity), the step's purpose and instructions, the handoff, the operations allowed in this
-Turn, the finishing rules and the owner's answers and messages are sent every Turn, so the current context and permissions are never
+Turn, the routing table, the finishing rules and the owner's answers and messages are sent every Turn, so the current context and permissions are never
 only "earlier in this conversation"; the full operation syntax is sent only when new or changed.
 The Session store keeps the last delivered version per section and native conversation, recorded
 only once the provider's model answered the Turn (a Turn dispatched and ended unanswered marks
@@ -201,7 +201,12 @@ no compaction, nothing detects one: the omission line names `nevo-specflow workf
 that prints the full brief of the current Turn. Security is unchanged: a narrower scope is always
 visible in the allowed operations, and the syntax and registration sections it changes are sent
 again or withdrawn. The generated brief stays separate from the archetype's and profile's own
-instructions.
+instructions. The step's previous attempt is not sent to the conversation that wrote it.
+
+**One routing table** (2026-12-23). Where a finding, a defect elsewhere, a mistake in the approved
+design or a question goes is said once, in a table generated from the step's own results, gates and
+subject, not in several sections with competing rules. Finish options are shown only where the step
+takes them.
 
 The brief points to the repository's own rules for agents (dogfood 4b): the Claude provider runs
 with no setting sources, so it reads no `CLAUDE.md`, and Claude Code does not read `AGENTS.md`. A

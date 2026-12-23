@@ -338,7 +338,8 @@ The seeds `task-standard` and `task-ui` declare the result `needs-spec-change` o
 escalation, back to `implement`. The seed `specification-standard` declares `task-escalated` on its
 wait step `implementation`, to `breakdown` with `continuation: owner-action`, so the owner sees the
 move before the planner runs; that step's context lists every Task with its status and last status
-change. Resuming the Task (`on-hold → ready`) continues at `implement` with the escalation feedback in
+change; its brief names each Task on hold with the reason and the Task decision that resumes it, which
+the agent proposes in its finish and the owner confirms. Resuming the Task (`on-hold → ready`) continues at `implement` with the escalation feedback in
 the handoff.
 
 ### Completion requires closed Tasks

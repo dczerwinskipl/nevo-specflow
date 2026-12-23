@@ -153,6 +153,7 @@ describe('incremental brief', () => {
       'delivery',
       'purpose',
       'operations-allowed',
+      'routing',
       'finishing',
     ]);
     expect(again.updated).toEqual([]);
@@ -183,12 +184,35 @@ describe('incremental brief', () => {
       'handoff',
       'previous-attempt',
       'operations-allowed',
+      'routing',
       'finishing',
     ]);
     expect(text(retry, 'header')).toContain('Attempt 2.');
     expect(text(retry, 'handoff')).toContain('Split the resolver');
     expect(retry.omitted).toContain('operations-syntax');
     expect(retry.omitted).toContain('rules');
+  });
+
+  it('leaves the previous attempt out for the conversation that wrote it, and says so', () => {
+    const sections = full(implementContext(2, changesRequested));
+    const first = incrementalBrief(full(implementContext(1)), [], RECOVERY);
+    const retry = incrementalBrief(
+      sections,
+      confirm([], first),
+      RECOVERY,
+      new Set(['previous-attempt']),
+    );
+
+    expect(ids(retry.sections)).not.toContain('previous-attempt');
+    expect(retry.omitted).toContain('previous-attempt');
+    expect(text(retry, 'delivery')).toContain(
+      "Left out because it is your own work in this conversation: This step's previous attempt.",
+    );
+    expect(text(retry, 'delivery')).toContain(RECOVERY);
+    // The conversation holds it now, so the same section is left out as unchanged afterwards.
+    expect(
+      ids(incrementalBrief(sections, confirm(confirm([], first), retry), RECOVERY).sections),
+    ).not.toContain('previous-attempt');
   });
 
   it('(i) sends a changed section again in full, marked updated', () => {

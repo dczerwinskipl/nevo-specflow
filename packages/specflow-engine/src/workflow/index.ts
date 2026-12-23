@@ -15,6 +15,7 @@ export {
   type ProjectDocumentHit,
   type SpecificationCheckout,
 } from './composition';
+export { startable as startableNextStep } from './operations/actions';
 export { readArchetypeCatalogue, readArchetypeFirstStep } from './archetype-catalogue';
 export {
   archetypeFirstStep,

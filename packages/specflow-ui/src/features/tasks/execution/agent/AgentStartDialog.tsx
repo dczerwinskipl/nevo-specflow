@@ -14,6 +14,7 @@ import {
   DialogTitle,
   InlineNote,
   SegmentedControl,
+  Spinner,
   Typography,
 } from '@nevo/ui';
 import type {
@@ -60,6 +61,8 @@ import { initialSelection, reuseName, sameSelection, shownReuse } from './sessio
 import { NO_AGENT_REASONS, archetypeTitle, optionOfRefusal } from './agentOption';
 import { useAgentStart, type AgentStartOutcome } from './useAgentStart';
 import type { StartedSessionIntent } from './startedSessionIntent';
+import { agentDisplayName } from '../../../../shared/agents/agentDisplayName';
+import { reuseSessionDisplayTitle } from './executionTarget';
 import { agentStartProgressLabel, agentStartProgressSteps } from './agentStartProgress';
 import { OperationProgress } from '../../../../shared/operations/progress/OperationProgress';
 import { useOperationProgress } from '../../../../shared/operations/progress/useOperationProgress';
@@ -295,7 +298,6 @@ export function AgentStartDialog({
     streamUrl: progressUrl,
     enabled: start.isPending,
   });
-  const startStages = start.isPending ? agentStartProgressSteps(startProgress.steps) : [];
   const workspace = useSpecificationWorkspace(subject.specId, specificationApi).data;
   // A Task is named by its title, as everywhere else (dogfood 4b: the dialog named its key).
   const task =
@@ -304,31 +306,6 @@ export function AgentStartDialog({
       : (workspace?.taskGroups
           .flatMap((group) => group.tasks)
           .find((candidate) => candidate.id === subject.taskId)?.title ?? subject.taskId);
-  // Literal keys (not a prefix) so the catalogue check sees every key the dialog uses.
-  const copy = handOver
-    ? {
-        title: t('workflowExecution.agent.hand.title', { step: step.title || step.id }),
-        description:
-          subject.taskId === undefined
-            ? t('workflowExecution.agent.hand.descriptionSpecification', {
-                attempt: handOver.attempt,
-              })
-            : t('workflowExecution.agent.hand.descriptionTask', {
-                task,
-                attempt: handOver.attempt,
-              }),
-        submit: t('workflowExecution.agent.hand.submit'),
-        submitting: t('workflowExecution.agent.hand.submitting'),
-      }
-    : {
-        title: t('workflowExecution.agent.title', { step: step.title || step.id }),
-        description:
-          subject.taskId === undefined
-            ? t('workflowExecution.agent.descriptionSpecification')
-            : t('workflowExecution.agent.descriptionTask', { task }),
-        submit: t('workflowExecution.agent.submit'),
-        submitting: t('workflowExecution.agent.submitting'),
-      };
   const [chosen, setChosen] = useState<FreshChoice | undefined>(initialChoice);
   // Only a switch names the notes attempt A resolved (its details).
   const notes = useAgentNotes(subject.specId, switching);
@@ -386,6 +363,44 @@ export function AgentStartDialog({
   // Session's layout or start in its place.
   const keptUnseen = selection?.kind === 'reuse' && continued === undefined;
   const fresh = mode === 'fresh' && continued === undefined && !keptUnseen;
+  const reusingSession = !switching && selection?.kind === 'reuse';
+  const startStages = start.isPending
+    ? agentStartProgressSteps(startProgress.steps, { reusing: reusingSession })
+    : [];
+  const copy = handOver
+    ? {
+        title: t('workflowExecution.agent.hand.title', { step: step.title || step.id }),
+        description:
+          subject.taskId === undefined
+            ? t('workflowExecution.agent.hand.descriptionSpecification', {
+                attempt: handOver.attempt,
+              })
+            : t('workflowExecution.agent.hand.descriptionTask', {
+                task,
+                attempt: handOver.attempt,
+              }),
+        submit: t('workflowExecution.agent.hand.submit'),
+        submitting: t('workflowExecution.agent.hand.submitting'),
+      }
+    : reusingSession
+      ? {
+          title: t('workflowExecution.agent.continueTitle', { step: step.title || step.id }),
+          description:
+            subject.taskId === undefined
+              ? t('workflowExecution.agent.descriptionSpecification')
+              : t('workflowExecution.agent.descriptionTask', { task }),
+          submit: t('workflowExecution.agent.submitContinue'),
+          submitting: t('workflowExecution.agent.submittingContinue'),
+        }
+      : {
+          title: t('workflowExecution.agent.title', { step: step.title || step.id }),
+          description:
+            subject.taskId === undefined
+              ? t('workflowExecution.agent.descriptionSpecification')
+              : t('workflowExecution.agent.descriptionTask', { task }),
+          submit: t('workflowExecution.agent.submit'),
+          submitting: t('workflowExecution.agent.submitting'),
+        };
 
   const providers = useQuery({
     queryKey: ['workflow', 'agent-providers', subject.specId],
@@ -773,6 +788,7 @@ export function AgentStartDialog({
       }
     : undefined;
   const busy = interrupt.isPending || start.isPending;
+  const launching = start.isPending || (switching && interrupt.isPending);
 
   return (
     <Dialog open={open} onOpenChange={close}>
@@ -788,8 +804,14 @@ export function AgentStartDialog({
         sizeRevision={`${selection?.kind}:${selection?.kind === 'reuse' ? selection.sessionId : ''}:${choice.providerId}`}
       >
         <DialogHeader>
-          <DialogTitle>{switchCopy?.title ?? copy.title}</DialogTitle>
-          <DialogDescription>{switchCopy?.description ?? copy.description}</DialogDescription>
+          <DialogTitle>
+            {launching
+              ? t('workflowExecution.agent.startingTitle', { step: step.title || step.id })
+              : (switchCopy?.title ?? copy.title)}
+          </DialogTitle>
+          {launching ? null : (
+            <DialogDescription>{switchCopy?.description ?? copy.description}</DialogDescription>
+          )}
         </DialogHeader>
         <DialogBody>
           <div
@@ -862,6 +884,59 @@ export function AgentStartDialog({
               </div>
             ) : null}
             {otherRefusal ? <WorkflowRefusalAlert error={start.error} /> : null}
+            {launching ? (
+              <div
+                className="grid gap-0.5 text-body-sm text-content-secondary [overflow-wrap:anywhere]"
+                data-launch-target-summary=""
+              >
+                <span className="text-content-primary">
+                  {continued
+                    ? reuseSessionDisplayTitle(t, continued, sessionTitleOf(continued.sessionId))
+                    : reusingSession
+                      ? t('workflowExecution.agent.session.earlier')
+                      : t('workflowExecution.agent.session.option.fresh')}
+                </span>
+                {continued ? (
+                  <span>
+                    {agentDisplayName({
+                      provider: continued.launch.provider,
+                      model: continued.launch.model,
+                      ...(continued.launch.effort ? { effort: continued.launch.effort } : {}),
+                      catalogue:
+                        catalogue.status === 'ready'
+                          ? {
+                              provider: (id) =>
+                                catalogue.providers.find((p) => p.providerId === id)?.title,
+                              model: (pid, mid) =>
+                                catalogue.providers
+                                  .find((p) => p.providerId === pid)
+                                  ?.models.find((m) => m.modelId === mid)?.title,
+                            }
+                          : undefined,
+                    })}
+                  </span>
+                ) : choice.providerId ? (
+                  <span>
+                    {agentDisplayName({
+                      provider: choice.providerId,
+                      model: choice.modelId,
+                      ...(choice.effort ? { effort: choice.effort } : {}),
+                      catalogue:
+                        catalogue.status === 'ready'
+                          ? {
+                              provider: (id) =>
+                                catalogue.providers.find((p) => p.providerId === id)?.title,
+                              model: (pid, mid) =>
+                                catalogue.providers
+                                  .find((p) => p.providerId === pid)
+                                  ?.models.find((m) => m.modelId === mid)?.title,
+                            }
+                          : undefined,
+                    })}
+                  </span>
+                ) : null}
+              </div>
+            ) : null}
             {switchStages.length > 0 ? (
               <OperationProgress
                 steps={switchStages}
@@ -869,6 +944,19 @@ export function AgentStartDialog({
               />
             ) : startStages.length > 0 ? (
               <OperationProgress steps={startStages} label={agentStartProgressLabel} />
+            ) : launching ? (
+              <div
+                role="status"
+                className="flex items-center gap-2 text-body-sm text-content-secondary"
+                data-launch-progress-fallback=""
+              >
+                <Spinner size="sm" />
+                <span>
+                  {reusingSession
+                    ? t('workflowExecution.agent.progress.preparing-session')
+                    : t('workflowExecution.agent.progress.opening-session')}
+                </span>
+              </div>
             ) : null}
             {switchFrom && securing !== undefined && secureRefusal && !interrupted ? (
               <SwitchSecureRefusal
@@ -904,7 +992,7 @@ export function AgentStartDialog({
                 </Typography>
               </div>
             ) : null}
-            {option && (!switching || switchReady) ? (
+            {!launching && option && (!switching || switchReady) ? (
               <>
                 {switching ? null : (
                   <InlineNote tone="info" icon={productIcons.commit}>
@@ -1018,7 +1106,6 @@ export function AgentStartDialog({
                       choice={pickerChoice}
                       modelUnassigned={modelUnassigned}
                       agentUnassigned={agentUnassigned}
-                      preselected={!switching && option.providerRequired !== true}
                       workMode={sameAsLaunch ? workModeTitle : undefined}
                       onChoice={choose}
                     />
@@ -1041,7 +1128,7 @@ export function AgentStartDialog({
             // The interrupt runs to its end: its work is committed whatever the dialog does.
             disabled={interrupt.isPending}
           >
-            {interrupted ? t('switchAgent.dialog.close') : t('common.cancel')}
+            {interrupted || launching ? t('common.close') : t('common.cancel')}
           </Button>
           {switchFrom && !interrupted && interruptOption?.kind === 'available' ? (
             <Button
@@ -1059,15 +1146,17 @@ export function AgentStartDialog({
                     : t('switchAgent.dialog.endWithoutStarting')}
             </Button>
           ) : null}
-          <Button
-            // Play: the agent starts (every agent start and resume has it).
-            leadingIcon="circle-play"
-            onClick={() => void submit()}
-            disabled={!canStart || !switchReady || busy || successorGates.length > 0 || unsecured}
-            aria-busy={busy}
-          >
-            {start.isPending ? copy.submitting : (switchCopy?.submit ?? copy.submit)}
-          </Button>
+          {launching ? null : (
+            <Button
+              // Play: the agent starts (every agent start and resume has it).
+              leadingIcon="circle-play"
+              onClick={() => void submit()}
+              disabled={!canStart || !switchReady || busy || successorGates.length > 0 || unsecured}
+              aria-busy={busy}
+            >
+              {start.isPending ? copy.submitting : (switchCopy?.submit ?? copy.submit)}
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

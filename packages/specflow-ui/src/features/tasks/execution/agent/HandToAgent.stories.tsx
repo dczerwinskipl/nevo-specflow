@@ -54,7 +54,7 @@ export const Dialog: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await openDialog(canvasElement);
     await expect(within(dialog).getByText('Hand to agent: Implementation')).toBeVisible();
-    await expect(within(dialog).getByText(/Your attempt 2 of this step/)).toBeVisible();
+    await expect(within(dialog).getByText(/Ends your attempt 2 of/)).toBeVisible();
     const footer = within(dialog).getByRole('button', { name: 'Cancel' }).parentElement!;
     const buttons = within(footer).getAllByRole('button');
     await expect(buttons.map((button) => button.textContent)).toEqual(['Cancel', 'Hand to agent']);

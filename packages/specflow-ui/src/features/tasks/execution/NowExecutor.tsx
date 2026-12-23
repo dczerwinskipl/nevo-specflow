@@ -128,6 +128,7 @@ export function NowExecutor({
                 commands={commands}
                 primary={primary && !actions}
                 stale={stale}
+                splitAlternatives={state === 'stopped'}
                 {...(subject ? { subject } : {})}
               />
             </>

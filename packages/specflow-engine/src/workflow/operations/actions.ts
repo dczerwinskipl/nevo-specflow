@@ -1335,7 +1335,7 @@ function agentOptionOf(
   return { kind: 'unavailable', reason: fresh.reason, session };
 }
 
-function startable(
+export function startable(
   step: WorkflowStep,
   catalogue: Pick<ExecutionCatalogue, 'archetype'>,
   history: SessionHistory,

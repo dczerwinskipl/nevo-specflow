@@ -60,6 +60,19 @@ export function agentNameParts(agent: AgentNameSource): {
 export function agentDisplayName(agent: AgentNameSource): string {
   const { provider, model } = agentNameParts(agent);
 
+  if (provider && model) {
+    const modelBase =
+      agent.modelTitle ??
+      agent.catalogue?.model?.(agent.provider, agent.model) ??
+      agent.model ??
+      '';
+    const escaped = provider.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const providerSegment = new RegExp(`(?:^|[\\s·/_-])${escaped}(?:$|[\\s·/_-])`, 'i');
+    if (providerSegment.test(modelBase)) {
+      return model;
+    }
+  }
+
   return [provider, model].filter(Boolean).join(' · ');
 }
 

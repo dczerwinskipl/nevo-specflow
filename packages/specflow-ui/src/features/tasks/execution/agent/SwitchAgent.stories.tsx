@@ -91,7 +91,13 @@ export const MenuOpen: Story = {
       () => expect(within(menu).getByRole('menuitem', { name: 'Take over…' })).toBeVisible(),
       wait,
     );
-    await expect(within(menu).getByRole('menuitem', { name: 'Open session' })).toBeVisible();
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(within(now).getByRole('button', { name: /More/ }));
+    await waitFor(
+      () =>
+        expect(within(document.body).getByRole('menuitem', { name: 'Open session' })).toBeVisible(),
+      wait,
+    );
   },
 };
 

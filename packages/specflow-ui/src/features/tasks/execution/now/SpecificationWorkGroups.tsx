@@ -511,8 +511,10 @@ function NextWorkRow({
       title={row.title}
       open={{ href, onOpen: onOpenTask }}
       facts={
-        <div className="grid gap-0.5">
-          <NowFacts parts={[row.stepTitle ?? row.typeTitle, state]} />
+        <div className="grid min-w-0 gap-0.5">
+          <span className="min-w-0">
+            <NowFacts parts={[row.stepTitle ?? row.typeTitle, state]} />
+          </span>
           {target && !starting ? (
             <ExecutionTargetLine specId={specId} target={target} linkSession={false} />
           ) : null}

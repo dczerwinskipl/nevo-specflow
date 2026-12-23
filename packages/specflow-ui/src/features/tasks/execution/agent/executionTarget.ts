@@ -92,6 +92,10 @@ export function resolveExecutionTarget(
     startAction.unavailable === undefined &&
     checkoutHold?.kind !== 'agent-outcome-unknown';
   const manualAvailable = next.human !== false && startAllowed;
+  const agentAllowed =
+    options?.agentHeld !== true &&
+    checkoutHold?.kind !== 'agent-outcome-unknown' &&
+    startAction?.unavailable === undefined;
 
   if (!offers) {
     return {
@@ -108,9 +112,8 @@ export function resolveExecutionTarget(
   }
 
   const agentNeedsConfiguration = needsAgentConfiguration(next.agent);
-  const agentAvailable =
-    next.agent.kind === 'available' && options?.agentHeld !== true && startAllowed;
-  const canOpenAgentDialog = options?.agentHeld !== true && startAllowed && agentNeedsConfiguration;
+  const agentAvailable = next.agent.kind === 'available' && agentAllowed;
+  const canOpenAgentDialog = agentAllowed && agentNeedsConfiguration;
 
   const sessionOptions = next.agent.session;
   const sessionSelection: SessionSelection | undefined = sessionOptions

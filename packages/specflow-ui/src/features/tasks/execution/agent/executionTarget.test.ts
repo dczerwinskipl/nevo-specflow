@@ -168,6 +168,62 @@ describe('resolveExecutionTarget & primaryExecutionLabel', () => {
     expect(unconfiguredHeldFallback?.fallbackDetail).toBe('Waiting for another task');
   });
 
+  it('keeps agent-only steps enabled even when engine omits actions.start (human: false)', () => {
+    const target = resolveExecutionTarget({
+      subject: { kind: 'task', specId: 'sso', taskId: 't-04' },
+      position: {
+        kind: 'ready',
+        next: {
+          step: { id: 'implement', title: 'Implementation', kind: 'work', purpose: 'Implement' },
+          human: false,
+          agent: {
+            kind: 'available',
+            launch: {
+              archetype: 'implementer',
+              provider: 'claude',
+              model: 'claude-sonnet',
+              effort: 'high',
+            },
+            session: {
+              preferred: { kind: 'fresh' },
+              canStartFresh: true,
+              canReuseCurrent: false,
+              reuse: [],
+            },
+          },
+        },
+      },
+      actions: {},
+    });
+    expect(target?.mode).toBe('agent');
+    expect(target?.primary).toBe('run-with-agent');
+    expect(target?.canExecutePrimary).toBe(true);
+    expect(target?.canExecuteManually).toBe(false);
+  });
+
+  it('allows opening configuration for agent-only step when model is not chosen (actions: {})', () => {
+    const target = resolveExecutionTarget({
+      subject: { kind: 'task', specId: 'sso', taskId: 't-04' },
+      position: {
+        kind: 'ready',
+        next: {
+          step: { id: 'implement', title: 'Implementation', kind: 'work', purpose: 'Implement' },
+          human: false,
+          agent: {
+            kind: 'unavailable',
+            reason: 'provider-not-chosen',
+            providerRequired: true,
+          },
+        },
+      },
+      actions: {},
+    });
+    expect(target?.mode).toBe('agent');
+    expect(target?.primary).toBe('configure-agent');
+    expect(target?.agentNeedsConfiguration).toBe(true);
+    expect(target?.canExecutePrimary).toBe(true);
+  });
+
   it('formats compact agent label with catalogue model display name and effort', () => {
     const label = compactAgentLabel(
       { archetype: 'implementer', provider: 'claude', model: 'claude-sonnet', effort: 'high' },

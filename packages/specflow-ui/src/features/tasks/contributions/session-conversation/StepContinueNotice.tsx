@@ -198,13 +198,13 @@ export function StepContinueNotice({
                 : undefined
             }
             {...(parts.menu ? { commands: parts.menu } : {})}
+            {...(parts.actions ? { actions: parts.actions } : {})}
             menu={routes}
             taskId={taskId}
             onOpenSpecification={showSpecification}
             onOpenTask={showStep}
           />
         }
-        actions={parts.actions}
         alert={parts.alert}
         {...(parts.details ? { details: parts.details } : {})}
       />

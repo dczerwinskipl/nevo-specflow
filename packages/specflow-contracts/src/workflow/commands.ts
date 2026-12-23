@@ -323,6 +323,8 @@ export const PostActionResultSchema = Type.Union([
     status: Type.Literal('failed'),
     code: Type.String(),
     message: Type.String(),
+    /** What Git itself said, cleaned and bounded, when it refused the commit. */
+    gitMessage: Type.Optional(Type.String()),
     /**
      * `commit-execution-state`: the workflow state it left uncommitted (`WORKFLOW_ATTEMPT_COMMIT_REQUIRED`:
      * tied to an agent attempt whose commit waits; `WORKFLOW_STATE_CORRUPT`: an agent attempt's

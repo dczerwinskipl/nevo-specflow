@@ -981,14 +981,21 @@ describe('discarded work', () => {
 });
 
 describe('the commit of a finished attempt', () => {
-  const history = (commit: { state: 'committed' | 'failed' | 'pending'; code?: string }) =>
+  const history = (commit: Parameters<typeof finishedAttemptHistory>[0]) =>
     vi.fn(() => Promise.resolve(finishedAttemptHistory(commit) as never));
 
   it('keeps Retry commit inside the one notice, and disables every workflow action until it ran', async () => {
     const retry = vi.fn(never);
     const { container } = renderNow(
       'working',
-      { retryAttemptCommit: retry, history: history({ state: 'failed', code: 'COMMIT_BLOCKED' }) },
+      {
+        retryAttemptCommit: retry,
+        history: history({
+          state: 'failed',
+          code: 'COMMIT_BLOCKED',
+          gitMessage: 'error: open("src/a.ts"): Filename too long\nfatal: updating files failed',
+        }),
+      },
       {
         projection: finishedAttemptProjection({
           reason: 'attempt-commit-failed',
@@ -1007,6 +1014,10 @@ describe('the commit of a finished attempt', () => {
     }
 
     expect(await within(note).findByText('src/auth/state.ts')).toBeTruthy();
+    // Git's own message, never a guess about a hook (SpecFlow's commits run none).
+    expect(note.textContent).toContain(
+      'Git reported “error: open("src/a.ts"): Filename too long; fatal: updating files failed”',
+    );
     fireEvent.click(within(note).getByRole('button', { name: 'Retry commit' }));
 
     await waitFor(() =>

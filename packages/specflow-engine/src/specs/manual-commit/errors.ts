@@ -88,6 +88,8 @@ export interface ManualCommitErrorExtras {
   /** `details.cause` when it adds to the mapped one (for example the problem of a message). */
   readonly cause?: string;
   readonly blockedBy?: string;
+  /** What Git itself said (cleaned and bounded): the message ends with it. */
+  readonly gitMessage?: string;
   readonly retryAfterMs?: number;
   /** The manual commit that holds the checkout (SPEC_BUSY): the id `recover` takes. */
   readonly operationId?: string;
@@ -109,6 +111,7 @@ export function manualCommitError(
     ...(mapping.reason !== undefined ? { reason: mapping.reason } : {}),
     ...(detail !== undefined ? { cause: detail } : {}),
     ...(extras.blockedBy !== undefined ? { blockedBy: extras.blockedBy } : {}),
+    ...(extras.gitMessage !== undefined ? { gitMessage: extras.gitMessage } : {}),
     ...(extras.retryAfterMs !== undefined ? { retryAfterMs: extras.retryAfterMs } : {}),
     ...(extras.operationId !== undefined ? { operationId: extras.operationId } : {}),
     ...(extras.paths !== undefined

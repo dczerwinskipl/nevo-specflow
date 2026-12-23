@@ -506,6 +506,8 @@ export const AgentAttemptWorkSchema = Type.Object({
   commit: Type.Object({
     state: literals(['none', 'pending', 'committed', 'failed'] as const),
     code: Type.Optional(Type.String()),
+    /** What Git itself said, cleaned and bounded, when it refused the commit. */
+    gitMessage: Type.Optional(Type.String()),
     runs: Type.Optional(Type.Integer({ minimum: 1 })),
     sha: Type.Optional(Type.String({ pattern: '^[0-9a-f]{40}(?:[0-9a-f]{24})?$' })),
     documents: Type.Optional(Type.Integer({ minimum: 0 })),
@@ -1371,6 +1373,8 @@ export const AttemptCommitHoldSchema = Type.Object(
   {
     reason: ATTEMPT_COMMIT_WAIT_REASON,
     code: Type.Optional(Type.String()),
+    /** What Git itself said, cleaned and bounded, when it refused the commit. */
+    gitMessage: Type.Optional(Type.String()),
     attemptId: Type.String(),
     /** The attempt's subject: Retry commit is its `.../workflow/attempt-commit/retry`. */
     subject: Type.Object(
@@ -1809,6 +1813,8 @@ export const InterruptedAttemptSchema = Type.Object(
       sha: Type.Optional(Type.String({ pattern: '^[0-9a-f]{40}(?:[0-9a-f]{24})?$' })),
       files: Type.Optional(Type.Integer({ minimum: 0 })),
       code: Type.Optional(Type.String()),
+      /** What Git itself said, cleaned and bounded, when it refused the commit. */
+      gitMessage: Type.Optional(Type.String()),
       by: Type.Optional(Type.Literal('owner')),
       /**
        * `pending` or `failed`: the post action that waits: a discard's `work-snapshot` (its retry

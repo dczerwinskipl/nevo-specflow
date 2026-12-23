@@ -3852,7 +3852,8 @@
       "failed": "<strong>Krok {{step}} jest skończony, ale jego commit się nie udał: {{reason}} (<code>{{code}}</code>).</strong>",
       "reason": {
         "branchProtected": "gałąź jest chroniona",
-        "blocked": "hak Git lub reguła tego repozytorium go odrzuciły",
+        "blocked": "Git nie może teraz tego zrobić w checkoucie",
+        "git": "Git zgłosił „{{message}}”",
         "other": "Git nie mógł go dokończyć"
       },
       "staysOn_one": "Ten plik pozostaje niezatwierdzony na <code>{{branch}}</code>, a Zamknięcie wymienia go, dopóki nie zostanie zatwierdzony.",

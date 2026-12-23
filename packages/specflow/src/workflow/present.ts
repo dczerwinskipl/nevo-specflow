@@ -194,6 +194,9 @@ export function attentionLine(item: AttentionItem): string {
   return `Attention (${item.reason}; ${item.actor}: ${actions}): ${item.message}`;
 }
 
+/** Git's message is at most three lines; a sentence takes them as one. */
+const oneLine = (text: string): string => text.replaceAll('\n', '; ');
+
 const SETTLEMENT_WORDS: Readonly<Record<UndecidedTask['settledBy'][number], string>> = {
   approve: 'approve it',
   resume: 'resume it',
@@ -450,7 +453,7 @@ export function actionLines(projection: ActionProjection, reader?: AgentReader):
         `${step}#${String(attempt)}${subject.taskId !== undefined ? ` of Task ${subject.taskId}` : ''} ` +
         `ran (${waiting.reason}${waiting.code !== undefined ? `, ${waiting.code}` : ''}): ` +
         (waiting.reason === 'attempt-commit-failed'
-          ? 'it failed; fix the cause, then retry it. '
+          ? `it failed${waiting.gitMessage !== undefined ? `, Git reported "${oneLine(waiting.gitMessage)}"` : ''}; fix the cause, then retry it. `
           : 'it has not run (an interruption); retry it if it does not end by itself. ') +
         `Action: retry-${operation} ${subject.specId}${subject.taskId !== undefined ? ` --task ${subject.taskId}` : ''} ` +
         `--step ${step} --attempt ${String(attempt)}`,
@@ -944,7 +947,7 @@ export function interruptFactLines(subject: WorkflowSubject, facts: AgentInterru
       commit.state === 'committed'
         ? `its work in progress is committed as ${commit.sha ?? '?'}${commit.by === 'owner' ? ' (by you, after its own commit failed)' : ''}`
         : commit.state === 'failed'
-          ? `the commit of its work failed (${commit.code ?? 'FAILED'}): retry-commit ${subject.specId}${task} --step ${interrupted.step} --attempt ${String(interrupted.attempt)}`
+          ? `the commit of its work failed (${commit.code ?? 'FAILED'}${commit.gitMessage !== undefined ? `, Git reported "${oneLine(commit.gitMessage)}"` : ''}): retry-commit ${subject.specId}${task} --step ${interrupted.step} --attempt ${String(interrupted.attempt)}`
           : commit.state === 'pending'
             ? 'the commit of its work has not run yet'
             : interrupted.work === 'none'

@@ -322,6 +322,8 @@ export interface AgentAttemptWork {
   readonly commit: {
     readonly state: 'none' | 'pending' | 'committed' | 'failed';
     readonly code?: string;
+    /** `failed`: what Git itself said (cleaned and bounded) when it refused the commit. */
+    readonly gitMessage?: string;
     /** How many times it ran (a retry is a run). */
     readonly runs?: number;
     /**
@@ -523,6 +525,7 @@ export interface InterruptedAttempt {
     readonly sha?: string;
     readonly files?: number;
     readonly code?: string;
+    readonly gitMessage?: string;
     readonly by?: 'owner';
   };
 }

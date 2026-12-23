@@ -10,10 +10,15 @@ export function blocked(reason: string): GitCapabilityError {
 }
 
 /** A Git step that provably left no commit. */
-export function failed(reason: string): GitCapabilityError {
-  return new GitCapabilityError('COMMIT_FAILED', 'The Engine commit failed.', reason);
+export function failed(reason: string, gitMessage?: string): GitCapabilityError {
+  return new GitCapabilityError('COMMIT_FAILED', 'The Engine commit failed.', reason, gitMessage);
 }
 
-export function inspectionFailed(reason: string): GitCapabilityError {
-  return new GitCapabilityError('GIT_OPERATION_FAILED', 'Unable to inspect Git history.', reason);
+export function inspectionFailed(reason: string, gitMessage?: string): GitCapabilityError {
+  return new GitCapabilityError(
+    'GIT_OPERATION_FAILED',
+    'Unable to inspect Git history.',
+    reason,
+    gitMessage,
+  );
 }

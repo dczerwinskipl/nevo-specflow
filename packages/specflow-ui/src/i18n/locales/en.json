@@ -3852,7 +3852,8 @@
       "failed": "<strong>{{step}} is finished, but its commit failed: {{reason}} (<code>{{code}}</code>).</strong>",
       "reason": {
         "branchProtected": "the branch is protected",
-        "blocked": "a Git hook or rule in this repository refused it",
+        "blocked": "Git cannot do this in the checkout now",
+        "git": "Git reported “{{message}}”",
         "other": "Git could not complete it"
       },
       "staysOn_one": "This file stays uncommitted on <code>{{branch}}</code>, and Close lists it until it is committed.",

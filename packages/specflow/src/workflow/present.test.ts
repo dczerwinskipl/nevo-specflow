@@ -861,6 +861,18 @@ describe('an agent result that waits for the owner (D17)', () => {
     expect(failed.at(-1)).toBe(
       `Nothing of this Specification's workflow changes until the commit of the agent's work in implement#2 of Task api ran (attempt-commit-failed, MANUAL_COMMIT_CONFLICT): it failed; fix the cause, then retry it. Action: retry-commit ${spec.specId} --task api --step implement --attempt 2`,
     );
+    const git = waiting('attempt-commit-failed', 'COMMIT_BLOCKED');
+    expect(
+      actionLines({
+        ...git,
+        attemptCommit: {
+          ...git.attemptCommit!,
+          gitMessage: 'error: open("src/a.ts"): Filename too long\nfatal: updating files failed',
+        },
+      }).at(-1),
+    ).toContain(
+      'it failed, Git reported "error: open("src/a.ts"): Filename too long; fatal: updating files failed"; fix the cause',
+    );
     expect(actionLines(waiting('attempt-commit-pending')).at(-1)).toBe(
       `Nothing of this Specification's workflow changes until the commit of the agent's work in implement#2 of Task api ran (attempt-commit-pending): it has not run (an interruption); retry it if it does not end by itself. Action: retry-commit ${spec.specId} --task api --step implement --attempt 2`,
     );

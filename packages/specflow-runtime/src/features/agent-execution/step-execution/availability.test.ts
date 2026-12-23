@@ -247,7 +247,12 @@ describe('a Session a new attempt could continue, as the Runtime judges it (ADR 
   const option: SessionReuseOption = {
     sessionId: 's1',
     source: 'current',
-    origin: { step: 'implement', stepTitle: 'Implement', attempt: 1 },
+    origin: {
+      step: 'implement',
+      stepTitle: 'Implement',
+      attempt: 1,
+      at: '2026-12-23T10:00:00.000Z',
+    },
     available: true,
     launch: { ...launch, effort: 'high' },
   };
@@ -269,7 +274,9 @@ describe('a Session a new attempt could continue, as the Runtime judges it (ADR 
 
   it.each<[string, Parameters<typeof withReuseFacts>[1], SessionReuseOption['reason']]>([
     ['a Session that no longer exists', { exists: false }, 'session-missing'],
+    ['an archived Session', { exists: true, archived: true }, 'session-archived'],
     ['a Session a Turn runs in', { exists: true, busy: true }, 'session-busy'],
+    ['a Session whose Turn may still run', { exists: true, busy: 'unknown' }, 'session-busy'],
     [
       'a Session whose provider cannot run',
       { exists: true, provider: { ready: false, detail: 'Not signed in.' } },
@@ -279,13 +286,22 @@ describe('a Session a new attempt could continue, as the Runtime judges it (ADR 
     expect(withReuseFacts(option, facts)).toMatchObject({ available: false, reason });
   });
 
+  it('says how full the context is, also of a Session that cannot be continued now', () => {
+    const context = { occupiedTokens: 120_000, capacityTokens: 200_000 };
+    expect(withReuseFacts(option, { exists: true, context })).toEqual({ ...option, context });
+    expect(withReuseFacts(option, { exists: true, busy: true, context })).toMatchObject({
+      available: false,
+      context,
+    });
+  });
+
   it("keeps the definitions' reason first", () => {
     const refused = { ...option, available: false, reason: 'session-policy' as const };
     expect(withReuseFacts(refused, { exists: false })).toEqual(refused);
   });
 
   it('offers Continue here only while the current Session can be continued', () => {
-    const group: SessionReuseOption = { ...option, sessionId: 's2', source: 'group' };
+    const group: SessionReuseOption = { ...option, sessionId: 's2', source: 'earlier' };
     const busy = withReuseFacts(option, { exists: true, busy: true });
     expect(withReuseOptions({ ...sessionOptions, canReuseCurrent: true }, [busy, group])).toEqual({
       ...sessionOptions,

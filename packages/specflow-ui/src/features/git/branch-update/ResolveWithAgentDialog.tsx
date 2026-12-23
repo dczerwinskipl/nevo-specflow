@@ -52,7 +52,7 @@ function reuseOption(session: ResolverSessionOption): SessionReuseOption | undef
   return {
     sessionId: session.id,
     source: 'current',
-    origin: { step: '', stepTitle: '', attempt: 1 },
+    origin: { step: '', stepTitle: '', attempt: 1, at: session.lastActivityAt ?? '' },
     available: reason === undefined,
     ...(reason ? { reason } : {}),
     launch: {

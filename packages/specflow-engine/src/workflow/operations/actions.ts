@@ -203,24 +203,31 @@ export type SessionUnavailableReason =
   | 'session-policy'
   | 'provider-not-allowed'
   | 'session-missing'
+  | 'session-archived'
   | 'session-busy'
   | 'provider-not-ready';
 
 /**
  * An existing Session of the run a new attempt could continue (`current`: the run's latest agent
- * attempt's; `group`: the step's group's, when another one), whether it can be now, and the agent
- * it runs. The Engine judges the definitions (`session-policy`, `provider-not-allowed`); the Runtime
- * adds what only it knows (missing, busy, provider not ready).
+ * attempt's; `earlier`: any other), whether it can be now, and the agent it runs. The Engine judges
+ * the definitions (`session-policy`, `provider-not-allowed`); the Runtime adds what only it knows
+ * (missing, archived, busy, provider not ready, how full its context is).
  */
 export interface SessionReuseOption {
   readonly sessionId: string;
-  readonly source: 'current' | 'group';
-  readonly origin: { readonly step: string; readonly stepTitle: string; readonly attempt: number };
+  readonly source: 'current' | 'earlier';
+  readonly origin: {
+    readonly step: string;
+    readonly stepTitle: string;
+    readonly attempt: number;
+    readonly at: string;
+  };
   readonly available: boolean;
   readonly reason?: SessionUnavailableReason;
   readonly detail?: string;
   readonly launch: AgentLaunch;
   readonly workMode?: { readonly providerModeId: string; readonly title: string };
+  readonly context?: { readonly occupiedTokens: number; readonly capacityTokens: number };
 }
 
 /** The Sessions a new agent attempt may work in (ADR 0030), resolved for clients. */
@@ -229,6 +236,7 @@ export interface SessionOptions {
   readonly canStartFresh: boolean;
   readonly canReuseCurrent: boolean;
   readonly reuse: readonly SessionReuseOption[];
+  readonly omitted?: number;
 }
 
 /**
@@ -1341,6 +1349,7 @@ export function sessionOptionsOf(
       step: candidate.origin.step,
       stepTitle: findStep(definition, candidate.origin.step)?.title ?? candidate.origin.step,
       attempt: candidate.origin.attempt,
+      at: candidate.origin.at,
     },
     available: candidate.refusal === undefined,
     ...(candidate.refusal !== undefined ? { reason: candidate.refusal } : {}),
@@ -1352,6 +1361,7 @@ export function sessionOptionsOf(
     canStartFresh: true,
     canReuseCurrent: reuse.some((entry) => entry.source === 'current' && entry.available),
     reuse,
+    ...(choices.omitted !== undefined ? { omitted: choices.omitted } : {}),
   };
 }
 

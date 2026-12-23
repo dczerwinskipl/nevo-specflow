@@ -458,8 +458,13 @@ describe('SpecificationWorkGroups', () => {
                   reuse: [
                     {
                       sessionId: 's-impl',
-                      source: 'group',
-                      origin: { step: 'implement', stepTitle: 'Implementation', attempt: 1 },
+                      source: 'earlier',
+                      origin: {
+                        step: 'implement',
+                        stepTitle: 'Implementation',
+                        attempt: 1,
+                        at: '2026-12-23T10:00:00.000Z',
+                      },
                       available: true,
                       launch: {
                         archetype: 'implementer',

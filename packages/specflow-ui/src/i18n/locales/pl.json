@@ -2925,6 +2925,7 @@
         "unavailable": {
           "sessionPolicy": "Ustawienia roli „{{role}}” nie pozwalają temu krokowi kontynuować tej sesji: pracował w niej agent innej roli.",
           "providerNotAllowed": "Ustawienia roli „{{role}}” nie obejmują agenta tej sesji.",
+          "sessionArchived": "Ta sesja jest zarchiwizowana. Przywróć ją, aby ją kontynuować.",
           "sessionBusy": "W tej sesji trwa teraz tura. Można ją kontynuować, gdy tura się zakończy.",
           "providerNotReady": "Agent tej sesji nie może teraz działać.",
           "notOffered": "Ten krok nie może już kontynuować tej sesji.",

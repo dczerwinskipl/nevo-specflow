@@ -13,13 +13,13 @@ import type { AgentActor, AttemptRecord, WorkflowRun } from '../state/model';
  * Three separate things decide it:
  * - the archetype's `sessionPolicy` (a constraint): `any`, `own` (only Sessions in which, in this run,
  *   only agents of this archetype worked) or `fresh` (always a new Session);
- * - the step's `sessionGroup` (a preference): once an agent attempt of a step of the group started
- *   in this run, the group prefers the Session of the latest one;
- * - the selection of the start itself: a new Session or one of at most two existing ones, the
- *   `current` Session (the run's latest agent attempt) and the group's.
+ * - the step's role (a preference): the Session of the latest attempt, in this run, of the same
+ *   archetype or of a step in the same `sessionGroup`, whichever step it was;
+ * - the selection of the start itself: a new Session or any Session of the run the policy and the
+ *   archetype's providers allow.
  *
  * Only this run's attempts are read, so a Session never crosses subjects or workflow instances, and
- * no registry of groups is kept: the history is the record.
+ * no registry is kept: the history is the record.
  */
 
 /** Where a new agent attempt works. */
@@ -32,10 +32,10 @@ export type SessionRefusal = 'session-policy' | 'provider-not-allowed';
 /** An existing Session of the run a new attempt could continue. */
 export interface SessionCandidate {
   readonly sessionId: string;
-  /** `current`: the run's latest agent attempt's; `group`: the step's group's, when another one. */
-  readonly source: 'current' | 'group';
-  /** The latest agent attempt that worked in the Session. */
-  readonly origin: { readonly step: string; readonly attempt: number };
+  /** `current`: the run's latest agent attempt's; `earlier`: any other Session of the run. */
+  readonly source: 'current' | 'earlier';
+  /** The latest agent attempt that worked in the Session; `at`: when it ended, or started. */
+  readonly origin: { readonly step: string; readonly attempt: number; readonly at: string };
   /** The agent the Session runs, as that attempt recorded it. */
   readonly provider: string;
   readonly model?: string;
@@ -45,14 +45,22 @@ export interface SessionCandidate {
 
 export interface SessionChoices {
   /**
-   * The group's Session once the group has one, even when it cannot be continued (nothing falls
-   * back to a new Session on its own); otherwise a new Session: a step without a group, or the first
-   * attempt in its group.
+   * The newest Session of the step's role that the definitions allow; when the role has Sessions but
+   * may continue none, the newest of them (nothing falls back to a new Session on its own);
+   * otherwise a new Session: the role's first attempt in the run.
    */
   readonly preferred: SessionSelection;
-  /** `current` first, then the group's when it is another Session. */
+  /**
+   * The Sessions the definitions allow, newest first, at most `SESSION_CHOICE_LIMIT`, the preferred
+   * one always among them. One they refuse is listed only when it is the preferred one.
+   */
   readonly reuse: readonly SessionCandidate[];
+  /** How many older allowed Sessions the limit left out; absent when none. */
+  readonly omitted?: number;
 }
+
+/** Most Sessions listed for a start: each is judged by the Runtime on every read. */
+export const SESSION_CHOICE_LIMIT = 20;
 
 const FRESH: SessionSelection = { kind: 'fresh' };
 
@@ -119,30 +127,31 @@ export function continuesInterrupted(run: WorkflowRun | undefined, step: string)
   return last?.step === step && last.outcome?.kind === 'interrupted';
 }
 
-export function sessionChoices(input: {
+interface SessionChoiceInput {
   /** Absent before the run exists (a first start): a new Session. */
   readonly run?: WorkflowRun;
   readonly definition: WorkflowDefinition;
   readonly step: WorkStep;
   readonly archetype: AgentArchetype;
-}): SessionChoices {
-  const { definition, step, archetype } = input;
-  // A continuation of an interrupted attempt has its own Session: none is offered to reuse.
-  if (continuesInterrupted(input.run, step.id)) {
-    return { preferred: FRESH, reuse: [] };
+}
+
+/** Every Session an agent worked in in the run, newest first, judged from the definitions. */
+function judgedSessions(
+  archetype: AgentArchetype,
+  attempts: readonly AgentAttempt[],
+): SessionCandidate[] {
+  const current = attempts.at(-1)?.actor.details.sessionId;
+  // The latest attempt in each Session, whichever step it was: what continuing it continues.
+  const latest = new Map<string, AgentAttempt>();
+  for (const record of attempts.toReversed()) {
+    const { sessionId } = record.actor.details;
+    if (!latest.has(sessionId)) {
+      latest.set(sessionId, record);
+    }
   }
 
-  const attempts = input.run ? agentAttempts(input.run) : [];
-  const current = attempts.at(-1);
-  const steps = groupSteps(definition, step);
-  const grouped = attempts.filter((record) => steps.has(record.step)).at(-1);
-
-  const candidate = (source: SessionCandidate['source'], sessionId: string): SessionCandidate => {
-    // The latest attempt in the Session, whichever step it was: what continuing it continues.
-    const latest = attempts
-      .filter((record) => record.actor.details.sessionId === sessionId)
-      .at(-1)!;
-    const { provider, model } = latest.actor.details;
+  return [...latest].map(([sessionId, record]): SessionCandidate => {
+    const { provider, model } = record.actor.details;
     const refusal: SessionRefusal | undefined = policyRefuses(archetype, attempts, sessionId)
       ? 'session-policy'
       : providerOf(archetype, provider) === undefined
@@ -151,35 +160,74 @@ export function sessionChoices(input: {
 
     return {
       sessionId,
-      source,
-      origin: { step: latest.step, attempt: latest.attempt },
+      source: sessionId === current ? 'current' : 'earlier',
+      origin: {
+        step: record.step,
+        attempt: record.attempt,
+        at: record.endedAt ?? record.startedAt,
+      },
       provider,
       ...(model !== undefined ? { model } : {}),
       ...(refusal !== undefined ? { refusal } : {}),
     };
-  };
+  });
+}
 
-  const reuse: SessionCandidate[] = [];
-  if (current) {
-    reuse.push(candidate('current', current.actor.details.sessionId));
+export function sessionChoices(input: SessionChoiceInput): SessionChoices {
+  const { definition, step, archetype } = input;
+  // A continuation of an interrupted attempt has its own Session, and a `fresh` archetype always a
+  // new one: none is offered to reuse.
+  if (
+    !input.run ||
+    continuesInterrupted(input.run, step.id) ||
+    sessionPolicyOf(archetype) === 'fresh'
+  ) {
+    return { preferred: FRESH, reuse: [] };
   }
 
-  if (grouped && grouped.actor.details.sessionId !== current?.actor.details.sessionId) {
-    reuse.push(candidate('group', grouped.actor.details.sessionId));
+  const attempts = agentAttempts(input.run);
+  const judged = judgedSessions(archetype, attempts);
+  const steps = groupSteps(definition, step);
+  // The Sessions the step's role worked in, by its latest attempt in each, newest first.
+  const ofRole = attempts
+    .filter((record) => record.actor.details.archetype === archetype.id || steps.has(record.step))
+    .toReversed()
+    .map((record) => judged.find((entry) => entry.sessionId === record.actor.details.sessionId)!);
+  const preferred = ofRole.find((entry) => entry.refusal === undefined) ?? ofRole[0];
+
+  const allowed = judged.filter((entry) => entry.refusal === undefined);
+  const listed = allowed.slice(0, SESSION_CHOICE_LIMIT);
+  if (preferred && !listed.includes(preferred)) {
+    // An older preferred Session takes the last place; a refused one is listed to say why.
+    if (listed.length === SESSION_CHOICE_LIMIT) {
+      listed.pop();
+    }
+
+    listed.push(preferred);
+    listed.sort((a, b) => judged.indexOf(a) - judged.indexOf(b));
   }
+
+  const omitted = allowed.filter((entry) => !listed.includes(entry)).length;
 
   return {
-    preferred: grouped ? { kind: 'reuse', sessionId: grouped.actor.details.sessionId } : FRESH,
-    reuse,
+    preferred: preferred ? { kind: 'reuse', sessionId: preferred.sessionId } : FRESH,
+    reuse: listed,
+    ...(omitted > 0 ? { omitted } : {}),
   };
 }
 
-/** The candidate a selection names, when it names one. */
+/**
+ * The run's Session a selection names, judged for `archetype` (listed or not), when an agent of the
+ * run worked in it.
+ */
 export function chosenCandidate(
-  choices: SessionChoices,
+  run: WorkflowRun,
+  archetype: AgentArchetype,
   selection: SessionSelection,
 ): SessionCandidate | undefined {
   return selection.kind === 'reuse'
-    ? choices.reuse.find((candidate) => candidate.sessionId === selection.sessionId)
+    ? judgedSessions(archetype, agentAttempts(run)).find(
+        (candidate) => candidate.sessionId === selection.sessionId,
+      )
     : undefined;
 }

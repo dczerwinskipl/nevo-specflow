@@ -178,7 +178,7 @@ describe('Specification positions', () => {
   it("the Specification step prefers the requirements' Session once an agent worked there", async () => {
     const byHand = memoryDependencies(catalogue);
     await work(byHand, specification, {}, owner);
-    // A person did the requirements: the group has no Session yet, a new one is preferred.
+    // A person did the requirements: the role has no Session yet, a new one is preferred.
     expect(await project(byHand, specification)).toMatchObject({
       position: {
         kind: 'ready',
@@ -214,7 +214,12 @@ describe('Specification positions', () => {
               {
                 sessionId: 'session-a',
                 source: 'current',
-                origin: { step: 'requirements', stepTitle: 'Gather requirements', attempt: 1 },
+                origin: {
+                  step: 'requirements',
+                  stepTitle: 'Gather requirements',
+                  attempt: 1,
+                  at: expect.any(String) as string,
+                },
                 available: true,
                 launch: { archetype: 'spec-writer', provider: 'claude', model: 'claude-opus-5-5' },
               },
@@ -336,12 +341,12 @@ describe('Specification positions', () => {
             provider: 'codex',
             model: '',
           },
-          // The author's Session is not the reviewer's own.
+          // The author's Session is not the reviewer's own: never offered.
           session: {
             preferred: { kind: 'fresh' },
             canStartFresh: true,
             canReuseCurrent: false,
-            reuse: [{ source: 'current', available: false, reason: 'session-policy' }],
+            reuse: [],
           },
         },
       },

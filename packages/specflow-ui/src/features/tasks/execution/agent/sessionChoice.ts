@@ -30,6 +30,18 @@ export function reuseOf(
 const TRANSIENT_REASONS: readonly string[] = ['session-busy', 'provider-not-ready'];
 
 /**
+ * The Sessions this UI can name ("Latest session", "Earlier session"): the run's latest one and the
+ * preferred one. The Runtime lists every Session the step may continue; choosing among all of them
+ * needs the list the start dialog does not have yet.
+ */
+function nameable(options: SessionOptions): readonly SessionReuseOption[] {
+  return options.reuse.filter(
+    (entry) =>
+      entry.source === 'current' || sameSelection(options.preferred, reuseSelection(entry)),
+  );
+}
+
+/**
  * The Sessions offered to continue: those that can be continued now, and the preferred one while it
  * cannot only for now (busy, its provider not ready: its reason is said, and nothing falls back to a
  * new Session on its own). A Session that can never be continued (not the role's own, its provider
@@ -37,7 +49,7 @@ const TRANSIENT_REASONS: readonly string[] = ['session-busy', 'provider-not-read
  * continued now. An explicit choice the owner made is kept by the start dialog itself.
  */
 export function shownReuse(options: SessionOptions): readonly SessionReuseOption[] {
-  return options.reuse.filter(
+  return nameable(options).filter(
     (entry) =>
       entry.available ||
       (sameSelection(options.preferred, reuseSelection(entry)) &&
@@ -73,9 +85,9 @@ export function reuseName(
     : 'earlier';
 }
 
-/** The Sessions that can be continued now. */
+/** The offered Sessions that can be continued now. */
 export function availableReuse(options: SessionOptions): readonly SessionReuseOption[] {
-  return options.reuse.filter((entry) => entry.available);
+  return nameable(options).filter((entry) => entry.available);
 }
 
 /**

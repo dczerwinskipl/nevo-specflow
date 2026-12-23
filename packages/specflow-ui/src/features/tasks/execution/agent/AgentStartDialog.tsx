@@ -594,6 +594,7 @@ export function AgentStartDialog({
             },
           ),
           'session-missing': t('workflowExecution.agent.session.gone'),
+          'session-archived': t('workflowExecution.agent.session.unavailable.sessionArchived'),
           'session-busy': t('workflowExecution.agent.session.unavailable.sessionBusy'),
           'provider-not-ready': t('workflowExecution.agent.session.unavailable.providerNotReady'),
         }[entry.reason ?? 'session-missing'];

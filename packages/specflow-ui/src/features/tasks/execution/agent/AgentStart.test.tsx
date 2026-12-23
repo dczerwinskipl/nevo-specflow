@@ -656,6 +656,32 @@ describe('Run with agent dialog', () => {
     await waitFor(() => expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(false));
   });
 
+  it('names the latest and the preferred Session only, of all the run lists', async () => {
+    const three = agentOptions['three-options'];
+    const [latest, preferred] = three.session!.reuse;
+    const long: AgentOption = {
+      ...three,
+      session: {
+        ...three.session!,
+        reuse: [
+          latest!,
+          { ...preferred!, sessionId: 's-other-1' },
+          preferred!,
+          { ...preferred!, sessionId: 's-other-2' },
+        ],
+      },
+    };
+    renderNow(long, {
+      checkAgentExecution: () => Promise.resolve(checkOf(long)),
+      startAgentExecution: never,
+    });
+
+    const choice = within(await openDialog()).getByRole('radiogroup', {
+      name: 'Session',
+    });
+    expect(within(choice).getAllByRole('radio')).toHaveLength(3);
+  });
+
   const preferredRefused = (reason: NonNullable<SessionReuseOption['reason']>): AgentOption => {
     const session = agentOptions.reuse.session!;
 
@@ -689,6 +715,7 @@ describe('Run with agent dialog', () => {
     ['it is no longer the role’s own', 'session-policy'],
     ['its provider is not allowed', 'provider-not-allowed'],
     ['it is gone', 'session-missing'],
+    ['it is archived', 'session-archived'],
   ] as const)(
     'offers no Session switch when the preferred Session can never be continued: %s',
     async (_, reason) => {

@@ -125,6 +125,10 @@ function fakes(
     providerUnchecked?: boolean;
     /** Sessions a Turn runs in now (the owner's own chat in them, for one). */
     busy?: Set<string>;
+    /** Archived Sessions. */
+    archived?: Set<string>;
+    /** How full each Session's context is, when known. */
+    context?: Record<string, { occupiedTokens: number; capacityTokens: number }>;
     /** Providers that are not ready (signed out, not installed). */
     notReady?: readonly string[];
     /** The full brief's sections the Engine renders now (each start and retry). */
@@ -474,11 +478,17 @@ function fakes(
           providerId: 'controlled',
           mode: selectedSessionMode,
           ...(options.sessionModel ?? { modelId: 'm' }),
+          ...(options.archived?.has(sessionId) ? { archivedAt: 't0' } : {}),
         },
       } as never);
     },
     associateTasks: () => Promise.resolve(),
     hasSession: (sessionId) => Promise.resolve(created.has(sessionId)),
+    contextFill: (sessionId) => {
+      calls.push(`session.context ${sessionId}`);
+
+      return Promise.resolve(options.context?.[sessionId]);
+    },
     hasTurn: (_sessionId, turnId) => Promise.resolve(turns.has(turnId)),
     undeliveredAnswers: (_sessionId, turnId) =>
       Promise.resolve(options.undelivered?.[turnId] ?? []),
@@ -613,8 +623,8 @@ const continuable = (...sessionIds: readonly string[]): ActionProjection =>
             canReuseCurrent: true,
             reuse: sessionIds.map((sessionId, index) => ({
               sessionId,
-              source: index === 0 ? 'current' : 'group',
-              origin: { step: 'plan', stepTitle: 'Plan', attempt: 1 },
+              source: index === 0 ? 'current' : 'earlier',
+              origin: { step: 'plan', stepTitle: 'Plan', attempt: 1, at: 't1' },
               available: true,
               launch: { ...launch, model: 'configured' },
             })),
@@ -2169,6 +2179,7 @@ describe('the Session a new agent attempt works in (ADR 0030)', () => {
       { existing: ['current'], busy: new Set(['current']) },
       'session-busy',
     ],
+    ['is archived', { existing: ['current'], archived: new Set(['current']) }, 'session-archived'],
   ])(
     'refuses a Session that %s, and never starts another one instead',
     async (_name, given, reason) => {
@@ -2192,6 +2203,23 @@ describe('the Session a new agent attempt works in (ADR 0030)', () => {
       ).toEqual([]);
     },
   );
+
+  it('says how full a Session is only in the explicit check, and only when it is known', async () => {
+    const context = { occupiedTokens: 50_000, capacityTokens: 200_000 };
+    const { calls, execution } = fakes({
+      before: continuable('current', 'group'),
+      existing: ['current', 'group'],
+      context: { group: context },
+    });
+
+    await execution.decorate(subject, continuable('current', 'group'));
+    expect(calls.filter((call) => call.startsWith('session.context'))).toEqual([]);
+
+    const { agent } = await execution.check(subject);
+    const reuse = agent.session?.reuse;
+    expect(reuse?.[0]).not.toHaveProperty('context');
+    expect(reuse?.[1]).toMatchObject({ sessionId: 'group', context });
+  });
 
   it('judges the Session again at the start: one that became busy after the dialog opened is refused', async () => {
     const busy = new Set<string>();

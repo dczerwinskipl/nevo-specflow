@@ -2925,6 +2925,7 @@
         "unavailable": {
           "sessionPolicy": "The {{role}} settings do not let this step continue this session: an agent of another role worked in it.",
           "providerNotAllowed": "The {{role}} settings do not include the agent of this session.",
+          "sessionArchived": "This session is archived. Restore it to continue it.",
           "sessionBusy": "A turn is running in this session now. It can be continued once the turn ends.",
           "providerNotReady": "The agent of this session cannot run now.",
           "notOffered": "This step can no longer continue this session.",

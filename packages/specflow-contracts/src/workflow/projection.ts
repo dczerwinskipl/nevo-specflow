@@ -253,6 +253,7 @@ export type SessionSelection = Static<typeof SessionSelectionSchema>;
  *   another role's agent worked in that Session in this run);
  * - `provider-not-allowed`: the agent role does not list the Session's provider;
  * - `session-missing`: the Session no longer exists;
+ * - `session-archived`: the Session is archived, so it takes no Turn until it is unarchived;
  * - `session-busy`: a Turn runs in the Session now;
  * - `provider-not-ready`: the Session's provider cannot run now (`detail` says why).
  */
@@ -260,6 +261,7 @@ export const SESSION_UNAVAILABLE_REASONS = [
   'session-policy',
   'provider-not-allowed',
   'session-missing',
+  'session-archived',
   'session-busy',
   'provider-not-ready',
 ] as const;
@@ -267,19 +269,20 @@ export type SessionUnavailableReason = (typeof SESSION_UNAVAILABLE_REASONS)[numb
 
 /**
  * An existing Session a new attempt could continue: `current`, the Session of the run's latest
- * agent attempt, or `group`, the Session of the latest agent attempt of the step's session group
- * (only when it is another Session than `current`). Only Sessions of the same run are offered.
+ * agent attempt, or `earlier`, any other Session of the run. Only Sessions of the same run are
+ * offered.
  * `available` is resolved by the Engine (the role's policy and providers) and the Runtime (exists,
  * idle, provider ready); a client never derives it.
  */
 export const SessionReuseOptionSchema = Type.Object({
   sessionId: Type.String(),
-  source: Type.Union([Type.Literal('current'), Type.Literal('group')]),
-  /** The latest agent attempt that worked in the Session. */
+  source: Type.Union([Type.Literal('current'), Type.Literal('earlier')]),
+  /** The latest agent attempt that worked in the Session, and when it ended (or started). */
   origin: Type.Object({
     step: StepIdSchema,
     stepTitle: Type.String(),
     attempt: Type.Integer({ minimum: 1 }),
+    at: Type.String(),
   }),
   available: Type.Boolean(),
   reason: Type.Optional(literals(SESSION_UNAVAILABLE_REASONS)),
@@ -289,14 +292,25 @@ export const SessionReuseOptionSchema = Type.Object({
   launch: AgentLaunchSchema,
   /** The provider work mode the continued Session runs in, with its title, when known. */
   workMode: Type.Optional(Type.Object({ providerModeId: Type.String(), title: Type.String() })),
+  /**
+   * How full the Session's context was at its last observation. Only the explicit check carries it,
+   * and only when the provider reported both numbers; no provider is asked for it.
+   */
+  context: Type.Optional(
+    Type.Object({
+      occupiedTokens: Type.Integer({ minimum: 0 }),
+      capacityTokens: Type.Integer({ minimum: 1 }),
+    }),
+  ),
 });
 export type SessionReuseOption = Static<typeof SessionReuseOptionSchema>;
 
 /**
  * The Sessions a new agent attempt may work in, resolved for the step (ADR 0030): a new Session
- * (`canStartFresh`), and up to two existing ones (`reuse`). `preferred` is what the workflow prefers:
- * the step's session group's Session once the group has one (even when it cannot be continued now:
- * nothing falls back to a new Session on its own), otherwise a new Session. `canStartFresh`: the
+ * (`canStartFresh`), and the run's Sessions the role may continue, newest first (`reuse`; bounded,
+ * `omitted` counts the older ones left out). `preferred` is the newest Session of the same role (the
+ * step's archetype, or a step of its session group), even when it cannot be continued now: nothing
+ * falls back to a new Session on its own; a new Session while the role has none. `canStartFresh`: the
  * definitions let this start work in a new Session; it does not say whether the preselected agent is
  * ready (the owner may start a new Session with another ready agent the role allows, and the start
  * judges the agent chosen). `canReuseCurrent`: the `current` reuse option is available.
@@ -306,6 +320,7 @@ export const SessionOptionsSchema = Type.Object({
   canStartFresh: Type.Boolean(),
   canReuseCurrent: Type.Boolean(),
   reuse: array(SessionReuseOptionSchema),
+  omitted: Type.Optional(Type.Integer({ minimum: 1 })),
 });
 export type SessionOptions = Static<typeof SessionOptionsSchema>;
 

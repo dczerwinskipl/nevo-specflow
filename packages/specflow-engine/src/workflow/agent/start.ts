@@ -23,7 +23,6 @@ import {
 import {
   chosenCandidate,
   continuesInterrupted,
-  sessionChoices,
   type SessionSelection,
 } from '../continuation/sessions';
 import type { WorkflowDefinition, WorkStep } from '../definitions/model';
@@ -185,12 +184,7 @@ function assertSessionAllowed(
   }
 
   const archetype = catalogue.archetype(step.annotations.archetype ?? '');
-  const candidate = archetype
-    ? chosenCandidate(
-        sessionChoices({ run: before.run, definition: before.definition, step, archetype }),
-        selection,
-      )
-    : undefined;
+  const candidate = archetype ? chosenCandidate(before.run, archetype, selection) : undefined;
   if (!candidate) {
     return refuse(`The Session ${selection.sessionId} is not one this step may continue.`);
   }

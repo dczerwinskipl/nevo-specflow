@@ -216,8 +216,18 @@ function reuseOf(
   };
 }
 
-const THIS_IMPLEMENTATION = { step: 'implement', stepTitle: 'Implementation', attempt: 2 };
-const FIRST_REVIEW = { step: 'review', stepTitle: 'Review', attempt: 1 };
+const THIS_IMPLEMENTATION = {
+  step: 'implement',
+  stepTitle: 'Implementation',
+  attempt: 2,
+  at: '2026-12-23T10:00:00.000Z',
+};
+const FIRST_REVIEW = {
+  step: 'review',
+  stepTitle: 'Review',
+  attempt: 1,
+  at: '2026-12-23T10:00:00.000Z',
+};
 
 /** This Session is the implementer's: the reviewer (`own`) may never continue it. */
 const authorsSession = reuseOf('reviewer', SESSION_ID, 'current', THIS_IMPLEMENTATION, {
@@ -261,7 +271,7 @@ const reReviewNext = (group: Partial<SessionReuseOption> = {}) =>
     preferred: { kind: 'reuse', sessionId: REVIEW_SESSION_ID },
     canStartFresh: true,
     canReuseCurrent: false,
-    reuse: [authorsSession, reuseOf('reviewer', REVIEW_SESSION_ID, 'group', FIRST_REVIEW, group)],
+    reuse: [authorsSession, reuseOf('reviewer', REVIEW_SESSION_ID, 'earlier', FIRST_REVIEW, group)],
   });
 
 /**
@@ -281,8 +291,13 @@ const frontendNext = (archetype: string, group: Partial<SessionReuseOption> | 'g
             reuseOf(
               archetype,
               FRONTEND_SESSION_ID,
-              'group',
-              { step: 'frontend', stepTitle: 'Frontend', attempt: 1 },
+              'earlier',
+              {
+                step: 'frontend',
+                stepTitle: 'Frontend',
+                attempt: 1,
+                at: '2026-12-23T10:00:00.000Z',
+              },
               group,
             ),
           ]),

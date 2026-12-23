@@ -73,6 +73,7 @@ export type AgentStepSessions = Pick<
   | 'snapshot'
   | 'associateTasks'
   | 'hasSession'
+  | 'contextFill'
   | 'hasTurn'
   | 'undeliveredAnswers'
   | 'briefDeliveries'
@@ -439,7 +440,11 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
    * model, effort and work mode, not the agent settings': the launch names them, so the dialog and
    * the attempt's actor (its commit, its hand-off) say what really runs.
    */
-  async function reuseFacts(sessionId: string, provider: string): Promise<ReuseFacts> {
+  async function reuseFacts(
+    sessionId: string,
+    provider: string,
+    withContext = false,
+  ): Promise<ReuseFacts> {
     const sessions = dependencies.sessions();
     if (!sessions || !(await sessions.hasSession(sessionId))) {
       return { exists: false };
@@ -448,10 +453,15 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     const snapshot = await sessions.snapshot(sessionId, RUNTIME_ACTOR);
     const own = snapshot.session;
     const workMode = sessionWorkMode(sessions.provider(own.providerId), own.providerModeId);
+    const context = withContext ? await sessions.contextFill(sessionId) : undefined;
 
     return {
       exists: true,
-      ...(snapshot.activeTurn ? { busy: true } : {}),
+      ...(own.archivedAt !== undefined ? { archived: true } : {}),
+      ...(snapshot.activeTurn
+        ? { busy: snapshot.activeTurn.state === 'unknown' ? ('unknown' as const) : true }
+        : {}),
+      ...(context ? { context } : {}),
       provider: providerFacts(provider),
       own: {
         ...(own.modelId !== undefined ? { model: own.modelId } : {}),
@@ -488,9 +498,10 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
 
   /**
    * A new attempt's option as the Runtime judges it: the fresh launch's model as the provider
-   * offers it, its work mode, and every Session it could continue with what the Runtime knows of it.
+   * offers it, its work mode, and every Session it could continue with what the Runtime knows of it
+   * (`withContext`: how full its context is too, for the explicit check).
    */
-  async function asNew(option: AvailableOption): Promise<AvailableOption> {
+  async function asNew(option: AvailableOption, withContext: boolean): Promise<AvailableOption> {
     const described = dependencies.sessions()?.provider(option.launch.provider);
     const offered = withOfferedModel(option, described?.models);
     const mode = offered.launch.model ? workModeFor(described, offered.launch.model) : undefined;
@@ -503,7 +514,10 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
 
     const reuse = await Promise.all(
       fresh.session.reuse.map(async (entry) =>
-        withReuseFacts(entry, await reuseFacts(entry.sessionId, entry.launch.provider)),
+        withReuseFacts(
+          entry,
+          await reuseFacts(entry.sessionId, entry.launch.provider, withContext),
+        ),
       ),
     );
 
@@ -542,9 +556,12 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
 
     // A configured model the provider does not offer is no model: the owner chooses one, and the
     // unknown id is never shown.
-    const judgedOption =
-      'continue' in start ? await asContinued(given, start.continue) : await asNew(given);
     const selection = 'session' in start ? start.session : undefined;
+    // The context is what the owner chooses by: read for the check, not for a start that chose.
+    const judgedOption =
+      'continue' in start
+        ? await asContinued(given, start.continue)
+        : await asNew(given, checkout && selection === undefined);
     // The launch's provider is the one that runs unless the start continues another Session.
     const launchProvider =
       judgedOption.launch.provider !== '' && selection?.kind !== 'reuse'

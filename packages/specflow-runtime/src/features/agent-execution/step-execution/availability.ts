@@ -271,26 +271,31 @@ export function chosenLaunch(
  */
 export interface ReuseFacts {
   readonly exists: boolean;
-  readonly busy?: boolean;
+  /** Archived Sessions are read-only: they take no Turn. */
+  readonly archived?: boolean;
+  /** `unknown`: SpecFlow cannot tell whether the Session's last Turn still runs. */
+  readonly busy?: boolean | 'unknown';
   readonly provider?: AgentRuntimeFacts['provider'];
   readonly own?: {
     readonly model?: string;
     readonly effort?: string;
     readonly workMode?: { readonly providerModeId: string; readonly title: string };
   };
+  readonly context?: NonNullable<SessionReuseOption['context']>;
 }
 
 /**
  * A reuse option with what the Runtime knows applied (ADR 0030): the agent the Session really runs,
- * and why it cannot be continued now when the definitions allow it (missing, busy, its provider not
- * ready). A reason the definitions gave stays first.
+ * how full its context is, and why it cannot be continued now when the definitions allow it (missing,
+ * archived, busy, its provider not ready). A reason the definitions gave stays first.
  */
 export function withReuseFacts(option: SessionReuseOption, facts: ReuseFacts): SessionReuseOption {
   const { effort: _configured, ...launch } = option.launch;
   const own = facts.own;
+  const known: SessionReuseOption = facts.context ? { ...option, context: facts.context } : option;
   const described: SessionReuseOption = own
     ? {
-        ...option,
+        ...known,
         launch:
           own.model === undefined
             ? option.launch
@@ -301,7 +306,7 @@ export function withReuseFacts(option: SessionReuseOption, facts: ReuseFacts): S
               },
         ...(own.workMode ? { workMode: own.workMode } : {}),
       }
-    : option;
+    : known;
   if (!option.available) {
     return described;
   }
@@ -316,10 +321,16 @@ export function withReuseFacts(option: SessionReuseOption, facts: ReuseFacts): S
     return refused('session-missing', 'This Session no longer exists.');
   }
 
+  if (facts.archived) {
+    return refused('session-archived', 'This Session is archived; unarchive it to continue it.');
+  }
+
   if (facts.busy) {
     return refused(
       'session-busy',
-      'A Turn is running in this Session now; it can be continued once it ends.',
+      facts.busy === 'unknown'
+        ? 'SpecFlow cannot tell whether the last Turn of this Session still runs; check its outcome first.'
+        : 'A Turn is running in this Session now; it can be continued once it ends.',
     );
   }
 

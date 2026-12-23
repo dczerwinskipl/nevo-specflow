@@ -18,7 +18,7 @@ import {
 /**
  * What happens after a step finished: the Runtime continues on its own, the owner must act, or there
  * is nothing to run. Pure. The Engine only decides; starting a Session is the Runtime's job, and a
- * decision it cannot carry out (no model for the provider, a Session the step's group prefers that
+ * decision it cannot carry out (no model for the provider, a Session the step's role prefers that
  * cannot be continued) always becomes an attention item for the owner instead of a question to the
  * agent, never a new Session in its place.
  */
@@ -48,9 +48,9 @@ export const ATTENTION_REASONS = [
   /** The provider to use has no model chosen in the archetype. */
   'model-missing',
   /**
-   * The step's session group prefers a Session its archetype may not continue (its `sessionPolicy`
-   * refuses it, or it does not list the Session's provider): the Engine never starts a new Session
-   * in its place on its own; the owner chooses.
+   * The step's role has Sessions in the run but may continue none of them (its `sessionPolicy`
+   * refuses them, or it does not list their provider): the Engine never starts a new Session in
+   * their place on its own; the owner chooses.
    */
   'session-unavailable',
   /**
@@ -246,7 +246,7 @@ export function resolveContinuation(input: ContinuationInput): ContinuationDecis
   // step waits for that person, and the blocker only explains the agent option.
   const configuration = automatic && input.agentFinished === true;
 
-  // The group's Session, once it has one: continued, or the owner decides; never a new Session in
+  // The role's Session, once it has one: continued, or the owner decides; never a new Session in
   // its place. The owner may still choose a new one: the agent option offers it.
   const choices = archetype ? stepSessionChoices(input, next, archetype) : undefined;
   const preferred = choices?.preferred;

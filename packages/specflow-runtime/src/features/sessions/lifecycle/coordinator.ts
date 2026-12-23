@@ -1154,6 +1154,27 @@ export function createSessionCoordinator(
     /** Whether a Session with this id exists. */
     hasSession: (sessionId: string) => call<boolean>({ op: 'has-session', sessionId }),
     /**
+     * How full the Session's context was at its last recorded observation, when its provider
+     * reported it. Reads the store only; a telemetry read that fails is no answer, never an error.
+     */
+    async contextFill(
+      sessionId: string,
+    ): Promise<{ readonly occupiedTokens: number; readonly capacityTokens: number } | undefined> {
+      const reading = await telemetry.snapshot(sessionId).then(
+        (snap) => snap.context,
+        () => undefined,
+      );
+      if (reading === undefined || reading.status === 'unavailable') {
+        return undefined;
+      }
+
+      const { occupiedTokens, capacityTokens } = reading.value;
+
+      return occupiedTokens !== undefined && capacityTokens
+        ? { occupiedTokens, capacityTokens }
+        : undefined;
+    },
+    /**
      * One store read for an agent attempt's Turn: whether its Session exists and, once the Turn
      * ended, how the Session recorded it (outcome, error, and `stopRequested` when a stop request
      * asked for it). No `ending` while it has not ended, its outcome is unknown, or it is not there.

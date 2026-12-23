@@ -1,3 +1,4 @@
+import { findingDecisionsOf } from '../../findings/fold';
 import { ANY_TASK_TYPE } from '@nevo/specflow-contracts/documents';
 import { findStep } from '@nevo/workflow';
 
@@ -125,6 +126,7 @@ export async function stepContextInSection(
     definition: loaded.definition,
     step,
     attempt: position.attempt,
+    findingDecisions: findingDecisionsOf(snapshot, subject),
     catalogue: dependencies.catalogue,
     ...(loaded.task ? { task: loaded.task } : {}),
     agent: await gatherAgentContext(

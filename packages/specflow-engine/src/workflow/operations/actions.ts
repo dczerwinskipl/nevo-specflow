@@ -20,7 +20,11 @@ import type { SessionChoices, SessionSelection } from '../continuation/sessions'
 import type { SpecificationLifecycleActions } from '../close/blockers';
 import { resolveSpecificationExecution, type ExecutionCatalogue } from '../definitions/catalogue';
 import type { TaskTypes, WorkflowDefinition, WorkflowStep } from '../definitions/model';
+import { transitionVerdict } from '../definitions/finish-result';
 import { WorkflowError } from '../errors';
+import { blockingOf } from '../findings/apply';
+import { findingDecisionsOf, foldFindings } from '../findings/fold';
+import { runFindings, type RunFindings } from '../findings/read';
 import type { TaskProposal } from '../tasks/tasks';
 import type { TaskResourceIssue } from '../../tasks/resource/validate';
 import type {
@@ -696,15 +700,22 @@ export interface WorkflowActions {
        * transition to `terminal completed` while Tasks are open (`tasks-open`, `WORKFLOW_TASKS_OPEN`)
        * or decision requests are (`decisions-open`, `WORKFLOW_DECISIONS_OPEN`, #328 S2), a
        * Specification transition into a wait step while a Task is a draft or escalated
-       * (`tasks-undecided`, `WORKFLOW_TASKS_UNDECIDED`), or one of its exit gates does not hold
-       * (`WORKFLOW_GATE_UNSATISFIED`). In that order of precedence.
+       * (`tasks-undecided`, `WORKFLOW_TASKS_UNDECIDED`), one of its exit gates does not hold
+       * (`WORKFLOW_GATE_UNSATISFIED`), or it passes the judged work while blocking findings of the
+       * step are open (`findings-open`, `WORKFLOW_FINDINGS_OPEN`). In that order of precedence.
        */
       readonly unavailable?:
         | 'task-document-change'
         | 'tasks-open'
         | 'decisions-open'
         | 'tasks-undecided'
-        | 'gate-unsatisfied';
+        | 'gate-unsatisfied'
+        | 'findings-open';
+      /**
+       * A transition that passes the judged work: the ids of the open blocking findings of the step,
+       * which the finish's own `findings` may settle. Absent when there are none.
+       */
+      readonly openFindings?: readonly string[];
       /**
        * For `tasks-undecided`: the Tasks that stay undecided after the transition's own effects,
        * with what decides each, in id order. With `resolvableByFinish` the finish's own Task list
@@ -897,6 +908,12 @@ export interface ActionProjection {
    * ended. A read of several Tasks never computes it.
    */
   readonly documentRelations?: readonly DocumentRelation[];
+  /**
+   * The findings of the subject's run (ADR 0040): the open ones, the closed ones counted, and what a
+   * result waiting for confirmation says about them. Absent while the run has none, and while its
+   * pinned workflow changed.
+   */
+  readonly findings?: RunFindings;
   /** The agent attempt of the active step; only the Runtime adds it (agent step execution). */
   readonly agentAttempt?: AgentAttemptView;
   /**
@@ -1627,8 +1644,14 @@ async function finishTransitions(
     ? openDecisionsOf(await input.gates.notes.entries())
     : [];
 
+  const blocking = blockingOf(
+    foldFindings(input.run, findingDecisionsOf(input.snapshot, input.gates.subject)),
+    step.id,
+  ).map((finding) => finding.id);
+
   return exits.map((transition, index) => {
     const declared = step.transitions[index];
+    const openFindings = transitionVerdict(step, transition) === 'passes' ? blocking : [];
     const gates = transition.gates ?? [];
     const openDecisions = completing(transition.target) ? decisions : [];
     // The finish asks the same rule (`advance`) on the state after its own input, so a finish
@@ -1675,13 +1698,16 @@ async function finishTransitions(
               ? ('tasks-undecided' as const)
               : gates.some((gate) => gate.status === 'unsatisfied')
                 ? ('gate-unsatisfied' as const)
-                : undefined;
+                : openFindings.length > 0
+                  ? ('findings-open' as const)
+                  : undefined;
 
     return {
       ...transition,
       ...(unavailable ? { unavailable } : {}),
       ...(open.length > 0 ? { openTasks: open } : {}),
       ...(openDecisions.length > 0 ? { openDecisions } : {}),
+      ...(openFindings.length > 0 ? { openFindings } : {}),
       ...(undecided.length > 0 ? { undecidedTasks: undecided } : {}),
       ...(resolvable ? { resolvableByFinish: true as const } : {}),
       ...(closable ? { closableTasks: closable } : {}),
@@ -1737,10 +1763,15 @@ async function undecidedAtConfirm(
 /** The position and the workflow actions of a run whose pinned definition is loaded. */
 async function runProjection(
   input: RunInput,
-): Promise<Pick<ActionProjection, 'workflow' | 'position' | 'actions' | 'handoff'>> {
+): Promise<Pick<ActionProjection, 'workflow' | 'position' | 'actions' | 'handoff' | 'findings'>> {
   const { definition, run } = input;
+  const findings = runFindings(run, findingDecisionsOf(input.snapshot, input.gates.subject));
   const handoff = presentHandoff(definition, run, handoffOf(run));
-  const common = { workflow: summaryOf(definition), ...(handoff ? { handoff } : {}) };
+  const common = {
+    workflow: summaryOf(definition),
+    ...(handoff ? { handoff } : {}),
+    ...(findings ? { findings } : {}),
+  };
   const position = run.position;
   if (position.state === 'terminal') {
     const abandonment = run.abandonment;

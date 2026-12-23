@@ -43,10 +43,14 @@ import {
   RUN_RECORD_GUARD_BYTES,
   TASKS_PER_SPECIFICATION_MAX,
 } from '../limits';
+import { byRunAndFinding } from '../findings/fold';
+import type { FindingDecision } from '../findings/model';
 import {
+  parseFindingDecision,
   parseRunEntry,
   parseSpecificationState,
   parseTaskRunState,
+  serializeFindingDecision,
   serializeRunRecord,
   type EntryOwner,
   type Parsed,
@@ -79,7 +83,14 @@ import {
   type RecordFolder,
 } from './record-files';
 import type { SpecificationExecutionRecord, TaskRunRecord } from './model';
-import { joinRun, requireEntries, runEntryFileName, sequenceOfEntryFile } from './run-history';
+import {
+  findingDecisionFileName,
+  findingOfDecisionFile,
+  joinRun,
+  requireEntries,
+  runEntryFileName,
+  sequenceOfEntryFile,
+} from './run-history';
 import {
   NO_EXECUTION_STATE_COMMITS,
   TASK_FOLDER_FILES_LISTED,
@@ -96,6 +107,7 @@ import {
 } from './store';
 import {
   assertChangeIdentity,
+  decidedAlready,
   assertNoNewIssues,
   nextExecutionState,
   stateOfSnapshot,
@@ -115,6 +127,9 @@ import {
  *     confirmation is decided. The state names the last entry, and a history that does not hold
  *     exactly the entries up to it fails the read. State and entries are one record: they are read,
  *     revisioned, published and committed together;
+ *   - `<finding>.decision.yaml` beside those entries: what the owner decided about a finding of the
+ *     run outside a finish (ADR 0040), created only. It is no entry: it changes neither the state
+ *     nor its revision, so it never stands in the way of the attempt in progress;
  *   - `tasks/index.yaml` (which Tasks exist, in order) and `tasks/<taskId>/task.yaml` (the Task
  *     manifests), with the initial `tasks/<taskId>/task.md`. `tasks/` is reserved: the Specification
  *     documents never list it (`specs/document-rules/document-paths.ts`).
@@ -193,6 +208,14 @@ interface LoadedState {
   readonly snapshot: ExecutionSnapshot;
 }
 
+/** The texts of one run's history folder: its entries by sequence, its decisions by finding. */
+interface RunFiles {
+  readonly entries: ReadonlyMap<number, string>;
+  readonly decisions: ReadonlyMap<string, string>;
+}
+
+const NO_RUN_FILES: RunFiles = { entries: new Map(), decisions: new Map() };
+
 interface Folders {
   readonly root: string;
   readonly execution: RecordFolder;
@@ -221,7 +244,14 @@ const entryTarget = (taskId: string | undefined, sequence: number): JournalTarge
   ...(taskId !== undefined ? { taskId } : {}),
   sequence,
 });
+const decisionTarget = (decision: Pick<FindingDecision, 'taskId' | 'finding'>): JournalTarget => ({
+  target: 'finding-decision',
+  ...(decision.taskId !== undefined ? { taskId: decision.taskId } : {}),
+  finding: decision.finding,
+});
 const isEntryFileName = (name: string) => sequenceOfEntryFile(name) !== undefined;
+const isHistoryFileName = (name: string) =>
+  isEntryFileName(name) || findingOfDecisionFile(name) !== undefined;
 /** The folder of a run's entries, below the Specification directory. */
 const historySegments = (taskId: string | undefined): readonly string[] => [
   EXECUTION_DIRECTORY,
@@ -270,6 +300,8 @@ function pathOfTarget(target: JournalTarget): string {
       return `${EXECUTION_DIRECTORY}/${RUNS_DIRECTORY}/${runFileName(target.taskId)}`;
     case 'run-entry':
       return [...historySegments(target.taskId), runEntryFileName(target.sequence)].join('/');
+    case 'finding-decision':
+      return [...historySegments(target.taskId), findingDecisionFileName(target.finding)].join('/');
     case 'task-index':
       return `${TASKS_FOLDER}/${TASK_INDEX_FILE}`;
     case 'task-manifest':
@@ -381,6 +413,12 @@ function createStore(
           name: runEntryFileName(target.sequence),
           maxBytes: RUN_RECORD_GUARD_BYTES,
         };
+      case 'finding-decision':
+        return {
+          folder: historyFolder(folders, target.taskId),
+          name: findingDecisionFileName(target.finding),
+          maxBytes: RESOURCE_BYTES_MAX,
+        };
       case 'task-index':
         return { folder: folders.tasks, name: TASK_INDEX_FILE, maxBytes: RESOURCE_BYTES_MAX };
       case 'task-manifest':
@@ -424,12 +462,19 @@ function createStore(
     return readRecordFile(folder, name, maxBytes);
   }
 
-  /** The names of the history entries in a folder, in history order; any other record name is corrupt. */
-  async function listEntries(folder: RecordFolder): Promise<string[]> {
+  /**
+   * The names of the history entries in a folder, in history order, and of the finding decisions
+   * beside them; any other record name is corrupt.
+   */
+  async function listHistory(
+    folder: RecordFolder,
+  ): Promise<{ readonly entries: string[]; readonly decisions: string[] }> {
     const names = (await listFolder(folder))
       .filter((name) => !name.startsWith('.') && name.endsWith(RUN_FILE_SUFFIX))
       .sort();
-    const foreign = names.find((name) => !isEntryFileName(name));
+    const entries = names.filter(isEntryFileName);
+    const decisions = names.filter((name) => findingOfDecisionFile(name) !== undefined);
+    const foreign = names.find((name) => !entries.includes(name) && !decisions.includes(name));
     if (foreign !== undefined) {
       throw new WorkflowError(
         'WORKFLOW_STATE_CORRUPT',
@@ -437,30 +482,32 @@ function createStore(
       );
     }
 
-    return names;
+    return { entries, decisions };
   }
 
-  /** The texts of a run's history files as they are, by sequence. */
-  async function readEntries(
-    folders: Folders,
-    taskId: string | undefined,
-  ): Promise<Map<number, string>> {
+  /** The texts of a run's history files as they are. */
+  async function readHistory(folders: Folders, taskId: string | undefined): Promise<RunFiles> {
     const folder = historyFolder(folders, taskId);
-    const files = await readRecordFiles(folder, await listEntries(folder), RUN_RECORD_GUARD_BYTES);
+    const names = await listHistory(folder);
+    const entries = await readRecordFiles(folder, names.entries, RUN_RECORD_GUARD_BYTES);
+    const decisions = await readRecordFiles(folder, names.decisions, RESOURCE_BYTES_MAX);
 
-    return new Map([...files].map(([name, text]) => [sequenceOfEntryFile(name) ?? 0, text]));
+    return {
+      entries: new Map([...entries].map(([name, text]) => [sequenceOfEntryFile(name) ?? 0, text])),
+      decisions: new Map(
+        [...decisions].map(([name, text]) => [findingOfDecisionFile(name) ?? '', text]),
+      ),
+    };
   }
 
   /** The texts of every Task history that has a folder, by Task id. */
-  async function readTaskHistories(
-    folders: Folders,
-  ): Promise<Map<string, ReadonlyMap<number, string>>> {
+  async function readTaskHistories(folders: Folders): Promise<Map<string, RunFiles>> {
     const taskIds = await listSubfolders(folders.taskHistories, () => true);
     const histories = await mapBounded(taskIds, HISTORY_READ_CONCURRENCY, (taskId) =>
-      readEntries(folders, taskId),
+      readHistory(folders, taskId),
     );
 
-    return new Map(taskIds.map((taskId, index) => [taskId, histories[index] ?? new Map()]));
+    return new Map(taskIds.map((taskId, index) => [taskId, histories[index] ?? NO_RUN_FILES]));
   }
 
   /** The states of the Task runs as they are, by Task id. */
@@ -564,7 +611,32 @@ function createStore(
       };
     };
 
-    const NO_ENTRIES: ReadonlyMap<number, string> = new Map();
+    /** The finding decisions of every run, the journal's laid over the files. */
+    const decisionsOf = (
+      runs: readonly (readonly [string | undefined, ReadonlyMap<string, string>])[],
+    ): FindingDecision[] => {
+      const found = new Map<string, FindingDecision>();
+      const add = (taskId: string | undefined, finding: string, text: string) => {
+        const owner: EntryOwner = { specId, ...(taskId !== undefined ? { taskId } : {}) };
+        const decision = parseFindingDecision(text, owner, finding);
+        found.set(targetKey(decisionTarget(decision)), decision);
+      };
+
+      for (const [taskId, decisions] of runs) {
+        for (const [finding, text] of decisions) {
+          add(taskId, finding, text);
+        }
+      }
+
+      for (const write of writes) {
+        if (write.target === 'finding-decision' && write.text !== null) {
+          add(write.taskId, write.finding, write.text);
+        }
+      }
+
+      return [...found.values()].sort(byRunAndFinding);
+    };
+
     const files = await readRuns(folders);
     const histories = await readTaskHistories(folders);
     for (const write of writes) {
@@ -588,11 +660,18 @@ function createStore(
         );
       }
 
-      runs.push(recordOf<TaskRunRecord>(state, taskId, histories.get(taskId) ?? NO_ENTRIES));
+      runs.push(
+        recordOf<TaskRunRecord>(
+          state,
+          taskId,
+          histories.get(taskId)?.entries ?? NO_RUN_FILES.entries,
+        ),
+      );
     }
 
     const orphan = [...histories].find(
-      ([taskId, entries]) => entries.size > 0 && !files.has(taskId),
+      ([taskId, history]) =>
+        history.entries.size + history.decisions.size > 0 && !files.has(taskId),
     );
     if (orphan !== undefined) {
       throw new WorkflowError(
@@ -602,8 +681,11 @@ function createStore(
     }
 
     const specificationText = current(SPECIFICATION, await readTarget(folders, SPECIFICATION));
-    const specificationHistory = await readEntries(folders, undefined);
-    if (specificationText === undefined && specificationHistory.size > 0) {
+    const specificationHistory = await readHistory(folders, undefined);
+    if (
+      specificationText === undefined &&
+      specificationHistory.entries.size + specificationHistory.decisions.size > 0
+    ) {
       throw new WorkflowError(
         'WORKFLOW_STATE_CORRUPT',
         `The run history "${historySegments(undefined).join('/')}" belongs to no Specification run; restore the state file and its history from Git together.`,
@@ -616,8 +698,12 @@ function createStore(
         : recordOf<SpecificationExecutionRecord>(
             parseSpecificationState(specificationText),
             undefined,
-            specificationHistory,
+            specificationHistory.entries,
           );
+    const findingDecisions = decisionsOf([
+      [undefined, specificationHistory.decisions],
+      ...[...histories].map(([taskId, history]) => [taskId, history.decisions] as const),
+    ]);
     const indexText = current(INDEX, await readTarget(folders, INDEX));
     const index = indexText === undefined ? undefined : versioned(indexText, parseTaskIndex);
 
@@ -650,6 +736,7 @@ function createStore(
       ...(index ? { index } : {}),
       manifests,
       runs,
+      ...(findingDecisions.length > 0 ? { findingDecisions } : {}),
       folders: [...folderNames].sort(),
       issues: [],
     };
@@ -736,12 +823,12 @@ function createStore(
   async function removeStaleStageFiles(folders: Folders, change: ExecutionChange): Promise<void> {
     await removeStageFiles(folders.execution, (name) => name === SPECIFICATION_FILE);
     await removeStageFiles(folders.runs, isRunFileName);
-    if (change.specification) {
-      await removeStageFiles(historyFolder(folders, undefined), isEntryFileName);
-    }
-
-    for (const { taskId } of change.runs ?? []) {
-      await removeStageFiles(historyFolder(folders, taskId), isEntryFileName);
+    const histories = new Set([
+      ...(change.specification ? [undefined] : []),
+      ...[...(change.runs ?? []), ...(change.findingDecisions ?? [])].map(({ taskId }) => taskId),
+    ]);
+    for (const taskId of histories) {
+      await removeStageFiles(historyFolder(folders, taskId), isHistoryFileName);
     }
 
     await removeStageFiles(folders.tasks, (name) => name === TASK_INDEX_FILE);
@@ -884,6 +971,20 @@ function createStore(
         current.snapshot.runs.find((entry) => entry.value.taskId === write.taskId),
         write,
       );
+    }
+
+    for (const decision of change.findingDecisions ?? []) {
+      const target = decisionTarget(decision);
+      if ((await readTarget(folders, target)) !== undefined) {
+        throw decidedAlready(decision);
+      }
+
+      writes.push({
+        ...target,
+        text: serializeFindingDecision(specId, decision),
+        expected: null,
+        pre: null,
+      });
     }
 
     for (const note of change.notes ?? []) {

@@ -150,6 +150,8 @@ export {
   type AbandonSpecificationResult,
 } from './operations/abandon';
 export { readSpecificationExitState } from './operations/specification-exit';
+export * from './findings';
+export { judgingResults } from './definitions/finish-result';
 export { finishStep, type FinishStepInput, type FinishStepResult } from './operations/finish';
 export {
   NO_POST_ACTIONS,

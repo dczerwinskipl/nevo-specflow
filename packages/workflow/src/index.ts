@@ -35,6 +35,7 @@ export {
 export {
   abandonRun,
   activeAttempt,
+  nextSequence,
   historyOf,
   isReturnRecord,
   awaitingAttempt,

@@ -2,6 +2,7 @@ import type { AgentNote, AgentNoteEvent } from '@nevo/specflow-contracts/documen
 
 import type { TaskIndex, TaskManifest } from '../../tasks/resource/model';
 import type { TaskResourceIssue } from '../../tasks/resource/validate';
+import type { FindingDecision } from '../findings/model';
 import type { SpecificationExecutionRecord, TaskRunRecord } from './model';
 
 /**
@@ -28,6 +29,11 @@ export interface ExecutionSnapshot {
   readonly manifests: readonly Versioned<TaskManifest>[];
   /** The Task run records that exist, in Task id order. */
   readonly runs: readonly Versioned<TaskRunRecord>[];
+  /**
+   * The owner's decisions about findings outside a finish (ADR 0040), of every run, by Task id
+   * (the Specification's first) and finding; absent when there are none.
+   */
+  readonly findingDecisions?: readonly FindingDecision[];
   /** The Task folders below `tasks/`, in name order (registered or not). */
   readonly folders: readonly string[];
   /** The consistency issues of the Task resources (`validateTaskResources`), never a failed read. */
@@ -62,6 +68,11 @@ export interface ExecutionChange {
   readonly manifests?: readonly (RecordWrite<TaskManifest | null> & { readonly taskId: string })[];
   readonly runs?: readonly (RecordWrite<TaskRunRecord> & { readonly taskId: string })[];
   readonly documents?: readonly TaskDocumentWrite[];
+  /**
+   * The owner's decisions about findings to create (`<finding>.decision.yaml` in the history folder
+   * of the run). Create-only: a second decision of a finding is refused (`WORKFLOW_STATE_CONFLICT`).
+   */
+  readonly findingDecisions?: readonly FindingDecision[];
   /**
    * Agent notes to create (`.execution/notes/<id>.yaml`, ADR 0031). Create-only: a note is never
    * rewritten or removed, so a note whose file exists already is refused (`WORKFLOW_STATE_CONFLICT`).

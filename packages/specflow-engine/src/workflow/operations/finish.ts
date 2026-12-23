@@ -2,6 +2,9 @@ import type { ContinuationDecision } from '../continuation/resolve';
 import { activeAttempt, decide, findStep, type RunPosition } from '@nevo/workflow';
 import { WorkflowError } from '../errors';
 import { exitGatesFor } from '../gates/evaluate';
+import { planFindings } from '../findings/apply';
+import { findingDecisionsOf } from '../findings/fold';
+import type { AttemptFindings } from '../findings/model';
 import { gateDraftsOf } from '../gates/drafts';
 import { gateNotesOf } from '../gates/notes';
 import { assertGatesSatisfied, type DraftsAdvice } from '../gates/read';
@@ -118,6 +121,10 @@ export interface FinishStepResult {
  * one that would end the run `terminal completed` while a Task is open (`WORKFLOW_TASKS_OPEN`, owner
  * decision A: a draft, one not started, a running, waiting or held one, or a broken one). A Task
  * that is not `ready` after its finish gets no continuation (`none {on-hold}`) and no attention.
+ *
+ * The findings of the input (`../findings`, ADR 0040) are recorded with the result. A result that
+ * passes the judged work is refused while a blocking finding the step raised stays open
+ * (`WORKFLOW_FINDINGS_OPEN`).
  *
  * The exit gates of the step that apply to the taken transition (`when`) must hold
  * (`WORKFLOW_GATE_UNSATISFIED` otherwise), checked inside the lock before anything is written.
@@ -280,20 +287,17 @@ export async function planFinish(
     at: isoNow(dependencies),
     ...(decisions !== undefined ? { decisions } : {}),
   };
-  const decision = decide(
-    loaded.definition,
-    loaded.run,
-    finishCommand(loaded.definition, request, context.at),
-  );
-  if (decision.replayed) {
+  const command = finishCommand(loaded.definition, request, context.at);
+  const taking = decide(loaded.definition, loaded.run, command);
+  if (taking.replayed) {
     return {
       kind: 'replayed',
-      result: replayedFinish(context, loaded, decision),
+      result: replayedFinish(context, loaded, taking),
       stepTitle: findStep(loaded.definition, request.step)?.title ?? request.step,
     };
   }
 
-  const [taken] = decision.declaredEffects;
+  const [taken] = taking.declaredEffects;
   const step = findStep(loaded.definition, request.step);
   if (taken?.source !== 'transition' || step?.kind !== 'work') {
     throw new WorkflowError('WORKFLOW_STATE_CORRUPT', 'A finish took no transition.');
@@ -316,6 +320,19 @@ export async function planFinish(
       'Only a Specification step decides the status of Tasks.',
     );
   }
+
+  // The findings are recorded with the result, so they take effect exactly when it does.
+  const findings = planFindings({
+    run: loaded.run,
+    decisions: findingDecisionsOf(snapshot, subject),
+    step,
+    actorClass: request.actor.class,
+    entries: request.input.findings,
+    transition,
+  });
+  const decision = findings
+    ? decide(loaded.definition, loaded.run, { ...command, hostData: findings })
+    : taking;
 
   // No agent takes a decision only the owner takes (D17). An agent attempt's proposal taking one is
   // held for the owner's confirmation; any other agent finish is refused, judged before anything is
@@ -345,6 +362,7 @@ export async function planFinish(
     return planHeldFinish(dependencies, snapshot, request, {
       loaded,
       taskDecisions,
+      findings,
       taskHolds: options.taskHolds,
       summary,
       stepTitle: step.title,
@@ -391,6 +409,7 @@ function planHeldFinish(
   held: {
     readonly loaded: LoadedSubject;
     readonly taskDecisions: readonly TaskDecision[];
+    readonly findings: AttemptFindings | undefined;
     readonly taskHolds: FinishPlanOptions['taskHolds'];
     readonly summary: string;
     readonly stepTitle: string;
@@ -418,6 +437,7 @@ function planHeldFinish(
       : undefined;
   const decision = decide(held.loaded.definition, held.loaded.run, {
     ...finishCommand(held.loaded.definition, request, context.at),
+    ...(held.findings ? { hostData: held.findings } : {}),
     confirmation: decisions ? { hostData: decisions } : {},
   });
   const outcome = decision.finished?.outcome;

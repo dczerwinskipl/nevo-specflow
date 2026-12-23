@@ -27,3 +27,48 @@ export function transitionWithoutResult(step: WorkflowStep): WorkflowTransition 
 export function finishResultOf(step: WorkflowStep, given: string | undefined): string | undefined {
   return given ?? transitionWithoutResult(step)?.result;
 }
+
+/** What a rule about results needs of a transition: whether it needs feedback and escalates. */
+interface ResultTransition {
+  readonly feedback: 'optional' | 'required';
+  readonly escalates: boolean;
+}
+
+/**
+ * The ordinary (not escalating) results of a step by what they say about the work it judged: the
+ * ones that need feedback, beside one that does not, send it back (`failing`), the others pass it.
+ * The results say nothing (`undefined`) when all of them need feedback or none does: a step with one
+ * result, or two equal ones, judges no work this rule can read. Read from the transition model, never
+ * from a step's or result's name.
+ */
+export function judgingResults<T extends ResultTransition>(
+  transitions: readonly T[],
+): { readonly passing: readonly T[]; readonly failing: readonly T[] } | undefined {
+  const ordinary = transitions.filter((transition) => !transition.escalates);
+  const failing = ordinary.filter((transition) => transition.feedback === 'required');
+  const passing = ordinary.filter((transition) => transition.feedback !== 'required');
+
+  return failing.length > 0 && passing.length > 0 ? { passing, failing } : undefined;
+}
+
+/** What taking `transition` says about the work the step judged; `undefined` when nothing. */
+export function transitionVerdict(
+  step: WorkflowStep,
+  transition: Pick<WorkflowTransition, 'id'>,
+): 'passes' | 'fails' | undefined {
+  if (step.kind !== 'work') {
+    return undefined;
+  }
+
+  const judged = judgingResults(
+    step.transitions.map((candidate) => ({
+      id: candidate.id,
+      feedback: candidate.feedback,
+      escalates: candidate.annotations.escalate,
+    })),
+  );
+  const has = (transitions: readonly { readonly id: string }[] | undefined) =>
+    transitions?.some((candidate) => candidate.id === transition.id) === true;
+
+  return has(judged?.passing) ? 'passes' : has(judged?.failing) ? 'fails' : undefined;
+}

@@ -3,6 +3,7 @@ import { ANY_TASK_TYPE } from '@nevo/specflow-contracts/documents';
 import { activeAttempt, decide, findStep, newRun } from '@nevo/workflow';
 import { resolveSpecificationExecution } from '../definitions/catalogue';
 import type { WorkflowDefinition, WorkStep } from '../definitions/model';
+import { findingDecisionsOf } from '../findings/fold';
 import { WorkflowError } from '../errors';
 import { entryGatesOf } from '../gates/evaluate';
 import { gateNotesOf } from '../gates/notes';
@@ -212,6 +213,7 @@ async function startSubject(
       definition: loaded.definition,
       step,
       attempt: intent.attempt,
+      findingDecisions: findingDecisionsOf(snapshot, subject),
       catalogue: dependencies.catalogue,
       ...(loaded.task ? { task: loaded.task } : {}),
       allowedTaskTypes: snapshot.specification?.value.taskTypes ?? [ANY_TASK_TYPE],
@@ -286,6 +288,7 @@ async function handOverSubject(
       definition: loaded.definition,
       step,
       attempt,
+      findingDecisions: findingDecisionsOf(snapshot, subject),
       catalogue: dependencies.catalogue,
       ...(loaded.task ? { task: loaded.task } : {}),
       allowedTaskTypes: snapshot.specification?.value.taskTypes ?? [ANY_TASK_TYPE],

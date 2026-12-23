@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { parse, stringify } from 'yaml';
 
+import type { FindingDecision } from '../findings/model';
 import { serializeRunRecord } from './codec';
 import {
   createFilesystemWorkflowStore,
@@ -315,5 +316,28 @@ describe('the files of a run history', () => {
       '000003.yaml',
     ]);
     expect(stateOfSnapshot(await store().read(SPEC)).runs).toEqual([next]);
+  });
+
+  it('finishes a finding decision a crash left in the journal, and fails closed on a damaged one', async () => {
+    await writeRunFiles(directory, specificationRun());
+    const decision: FindingDecision = {
+      finding: 'F2',
+      state: 'rejected',
+      reason: 'Out of scope.',
+      at: at(5),
+      actor: { class: 'human', details: { actorId: 'owner', trust: 'local' } },
+      after: 3,
+    };
+    const crashing = createFilesystemWorkflowStoreForTest(options(), () =>
+      Promise.reject(new Error('Crash')),
+    );
+    await expect(crashing.apply(SPEC, { findingDecisions: [decision] })).rejects.toThrow('Crash');
+    expect((await store().read(SPEC)).findingDecisions).toEqual([decision]);
+    await store().apply(SPEC, {});
+    const file = join(directory, '.execution/history/specification/F2.decision.yaml');
+    expect((await store().read(SPEC)).findingDecisions).toEqual([decision]);
+
+    await writeFile(file, (await readFile(file, 'utf8')).replace('F2', 'F3'));
+    await expect(store().read(SPEC)).rejects.toMatchObject(corrupt);
   });
 });

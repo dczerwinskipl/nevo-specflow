@@ -2,6 +2,7 @@ import type { AgentNote, AgentNoteEvent } from '@nevo/specflow-contracts/documen
 import { describe, expect, it } from 'vitest';
 
 import { TASK_MAIN_DOCUMENT, type TaskManifest } from '../../tasks/resource/model';
+import type { FindingDecision } from '../findings/model';
 import { FEEDBACK_MAX } from '../limits';
 import { decisionEntriesOf } from './decision-requests';
 import type { AttemptRecord, SpecificationExecutionRecord, TaskRunRecord } from './model';
@@ -395,6 +396,63 @@ export function describeWorkflowStoreContract(name: string, create: () => Workfl
         }),
       ).rejects.toMatchObject({ code: 'WORKFLOW_STATE_CORRUPT' });
       expect((await store.read(SPEC)).specification?.value).toEqual(next);
+    });
+
+    it('keeps the findings of a result, and creates the owner’s decisions beside the history (ADR 0040)', async () => {
+      const store = create();
+      const ended = endedAttempt(1);
+      const next: SpecificationExecutionRecord = {
+        ...record('solution'),
+        run: {
+          ...record('solution').run,
+          attempts: [
+            {
+              ...ended,
+              outcome: {
+                kind: 'transition',
+                transition: 'agreed',
+                artifacts: [],
+                hostData: {
+                  kind: 'findings',
+                  findings: [
+                    {
+                      id: 'F1',
+                      change: 'raised',
+                      place: 'overview.md#scope',
+                      severity: 'minor',
+                      text: 'Two readings.',
+                    },
+                    { id: 'F2', change: 'verified', text: 'Read it.' },
+                  ],
+                },
+              },
+            },
+          ],
+        },
+      };
+      await store.apply(SPEC, { specification: { expected: null, next } });
+      const before = await store.read(SPEC);
+      expect(before.specification?.value).toEqual(next);
+      expect(before).not.toHaveProperty('findingDecisions');
+
+      const decision: FindingDecision = {
+        finding: 'F1',
+        state: 'risk-accepted',
+        reason: 'One reading is enough.',
+        at: '2026-11-05T11:00:00.000Z',
+        actor: { class: 'human', details: { actorId: 'owner', trust: 'local' } },
+        after: 1,
+      };
+      const applied = await store.apply(SPEC, { findingDecisions: [decision] });
+      expect(applied.operationId).toEqual(expect.any(String));
+      expect(await store.read(SPEC)).toEqual({ ...before, findingDecisions: [decision] });
+      await expect(
+        store.apply(SPEC, { findingDecisions: [{ ...decision, state: 'rejected' }] }),
+      ).rejects.toMatchObject({ code: 'WORKFLOW_STATE_CONFLICT' });
+      await expect(
+        store.apply(SPEC, { findingDecisions: [{ ...decision, finding: '../F2' }] }),
+      ).rejects.toMatchObject({ code: 'WORKFLOW_STATE_CORRUPT' });
+      expect((await store.read(SPEC)).findingDecisions).toEqual([decision]);
     });
 
     it('keeps a Task status with its last change, its origin and its context', async () => {

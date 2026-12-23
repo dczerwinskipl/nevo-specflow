@@ -37,6 +37,7 @@ import { memoryAgentDependencies } from '../memory.test-support';
 import { proposeAgentFinish } from '../proposal/propose';
 import { startAgentAttempt } from '../start';
 import { readWorkflowHistory } from '../history/workflow';
+import { decideFinding } from '../../findings/decide';
 import { addAgentNote } from '../../notes/add';
 import { changeAgentNote } from '../../notes/change';
 import { confirmAgentResult, rejectAgentResult } from './confirmation';
@@ -804,6 +805,42 @@ describe('an agent result that waits for the owner (D17)', () => {
     ]);
     expect(fixture.state.ownerPostActions).toEqual([]);
   });
+
+  it.each(['confirm', 'reject'] as const)(
+    'applies its findings with the owner’s decision only: %s (ADR 0040)',
+    async (decision) => {
+      const fixture = await reviewAwaitingOwner({
+        result: 'pass',
+        findings: [{ place: 'overview.md', severity: 'minor', text: 'The title is vague.' }],
+      });
+      const findings = async () => (await inspectActions(fixture.workflow, specification)).findings;
+      expect(await findings()).toMatchObject({ open: [], pending: [{ id: 'F1' }] });
+      await expect(
+        decideFinding(fixture.workflow, {
+          subject: specification,
+          finding: 'F1',
+          state: 'rejected',
+          reason: 'Fine.',
+          actor: owner,
+        }),
+      ).rejects.toMatchObject({ code: 'WORKFLOW_FINDING_STATE_INVALID' });
+
+      if (decision === 'confirm') {
+        await confirmAgentResult(fixture.dependencies, await confirmShown(fixture));
+        const after = await findings();
+        expect(after).toMatchObject({ open: [{ id: 'F1', state: 'open' }] });
+        expect(after).not.toHaveProperty('pending');
+      } else {
+        await rejectAgentResult(fixture.dependencies, {
+          ...REVIEW,
+          actor: owner,
+          requestId: REQUEST_1,
+          feedback: 'Look again.',
+        });
+        expect(await findings()).toBeUndefined();
+      }
+    },
+  );
 
   it('goes back to the step on the owner’s Reject; the next agent attempt starts clean', async () => {
     const fixture = await reviewAwaitingOwner();

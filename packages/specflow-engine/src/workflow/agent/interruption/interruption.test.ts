@@ -1,11 +1,15 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import type { WorkspaceExecutionIntent } from '../../../execution/model';
+import type { FindingEntry } from '@nevo/specflow-contracts/documents';
 import type { ExecutionCatalogue } from '../../definitions/catalogue';
 import { sessionChoices } from '../../continuation/sessions';
 import { SpecificationBusyError, WorkflowError } from '../../errors';
+import { listFindings } from '../../findings/decide';
 import { finishStep } from '../../operations/finish';
+import { inspectExecution } from '../../operations/inspect';
 import {
+  SPEC,
   claude,
   owner,
   positionOf,
@@ -24,6 +28,7 @@ import { readWorkflowHistory, WORKFLOW_HISTORY_LIMIT } from '../history/workflow
 import { parseAgentAttemptJournal, type AgentAttemptJournal } from '../journal/model';
 import { memoryAgentDependencies } from '../memory.test-support';
 import { retryAgentAttemptCommit } from '../finalize/post-actions';
+import { proposeAgentFinish } from '../proposal/propose';
 import { recordAgentOwnerMessage } from '../owner/messages';
 import { returnDuringAgentAttempt } from '../owner/return';
 import { assertAgentTurnAdmissible } from '../owner/settle';
@@ -72,7 +77,9 @@ type Fixture = ReturnType<typeof memoryAgentDependencies>;
  * The agent's attempt of the Task `api` at `implement` whose Turn ended without a result; `work`:
  * it changed `src/a.ts` (Git on).
  */
-async function stoppedAttempt(options: { work?: boolean } = {}): Promise<Fixture> {
+async function stoppedAttempt(
+  options: { work?: boolean; findings?: readonly FindingEntry[] } = {},
+): Promise<Fixture> {
   const fixture = memoryAgentDependencies(catalogue, ATTEMPT_ID);
   const { dependencies, claims, state } = fixture;
   await runToBreakdown(dependencies.workflow);
@@ -99,11 +106,36 @@ async function stoppedAttempt(options: { work?: boolean } = {}): Promise<Fixture
     state.attribution = { paths: [], incomplete: false };
   }
 
-  await finalizeAgentAttempt(dependencies, {
+  if (options.findings) {
+    // Another file changes after the proposal, so it is not applied when the Turn ends.
+    await proposeAgentFinish(dependencies, {
+      turn: {
+        attemptId: ATTEMPT_ID,
+        invocationId: INVOCATION_1,
+        actor: implementer,
+        subject: API,
+        step: 'implement',
+        attempt: 1,
+      },
+      input: { result: 'done', findings: options.findings },
+      changes: { paths: ['src/a.ts'] },
+    });
+    state.attribution = {
+      paths: [code('b'), { ...code('d'), path: 'src/b.ts' }],
+      incomplete: false,
+    };
+  }
+
+  const finalized = await finalizeAgentAttempt(dependencies, {
     attemptId: ATTEMPT_ID,
     intent: intentOf(INVOCATION_1),
     receipt: { invocationId: INVOCATION_1, process: 'stopped', outcome: 'completed' },
   });
+  if (options.findings) {
+    expect(finalized.kind).toBe('refused');
+    state.attribution = { paths: [code('b')], incomplete: false };
+  }
+
   state.claimDispatched = false;
   // The Specification lies in the checkout (what the interrupt reads its records against).
   (fixture.dependencies as { specification: unknown }).specification = () =>
@@ -194,6 +226,16 @@ describe('the owner interrupts an agent attempt (ADR 0036)', () => {
       attemptId: ATTEMPT_ID,
       work: 'commit',
     });
+  });
+
+  it('leaves the findings of a proposal that was never applied out of the run (ADR 0040)', async () => {
+    const fixture = await stoppedAttempt({
+      findings: [{ place: 'src/a.ts', severity: 'blocking', text: 'Broken.' }],
+    });
+    await interrupt(fixture);
+    const { run } = (await inspectExecution(fixture.workflow, SPEC)).tasks[0]!.record;
+    expect(run?.attempts[0]?.outcome?.kind).toBe('interrupted');
+    expect((await listFindings(fixture.workflow, API)).findings).toEqual([]);
   });
 
   it('replays the same request and refuses another one', async () => {

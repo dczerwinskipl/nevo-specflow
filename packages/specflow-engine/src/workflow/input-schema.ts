@@ -1,3 +1,4 @@
+import { FindingEntriesSchema, type FindingEntry } from '@nevo/specflow-contracts/documents';
 import { Type, type TSchema } from 'typebox';
 import { Value } from 'typebox/value';
 
@@ -23,6 +24,8 @@ export interface FinishInput {
   readonly result?: string;
   readonly feedback?: string;
   readonly artifacts?: readonly string[];
+  /** The findings it raises, and what it says about the run's findings (ADR 0040, `./findings`). */
+  readonly findings?: readonly FindingEntry[];
 }
 
 const TaskDecisionSchema = Type.Object({
@@ -35,6 +38,7 @@ const FinishInputSchema = Type.Object({
   result: Type.Optional(Type.String()),
   feedback: Type.Optional(Type.String()),
   artifacts: Type.Optional(Type.Array(Type.String(), { maxItems: ARTIFACTS_MAX })),
+  findings: Type.Optional(FindingEntriesSchema),
   tasks: Type.Optional(
     Type.Array(
       Type.Object({

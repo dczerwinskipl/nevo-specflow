@@ -28,6 +28,7 @@ import {
   WorkflowSubjectSchema,
   TERMINAL_OUTCOMES,
 } from './projection';
+import { FindingEntriesSchema } from '../documents/review-findings';
 import { AGENT_OWNER_NOTE_MAX_LENGTH } from '../documents/agent-commands';
 
 /**
@@ -122,6 +123,11 @@ export const FinishWorkflowRequestSchema = Type.Object(
     result: Type.Optional(Type.String({ maxLength: 200 })),
     feedback: Type.Optional(Type.String({ maxLength: 20_000 })),
     artifacts: Type.Optional(Type.Array(Type.String({ maxLength: 1000 }), { maxItems: 100 })),
+    /**
+     * The findings this finish raises, and what it says about the run's findings. They are recorded
+     * with the result and take effect with it. An entry that does not hold refuses the finish.
+     */
+    findings: Type.Optional(FindingEntriesSchema),
     /**
      * Required by, and only allowed for, a step that produces Tasks (`produces: tasks` in the
      * projection): the complete list of the Specification's draft Tasks after the finish, possibly
@@ -548,6 +554,8 @@ export const WORKFLOW_ERROR_CODES = [
   'WORKFLOW_TASKS_UNDECIDED',
   /** A Specification cannot complete while decision requests are open (#328 S2): `openDecisions`. */
   'WORKFLOW_DECISIONS_OPEN',
+  'WORKFLOW_FINDINGS_OPEN',
+  'WORKFLOW_FINDING_STATE_INVALID',
   'WORKFLOW_OWNER_DECISION_REQUIRED',
   /**
    * What the owner's Confirm of an agent's result would apply (the drafts it approves, their content,

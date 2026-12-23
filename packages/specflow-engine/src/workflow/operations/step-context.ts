@@ -7,6 +7,8 @@ import {
   type WorkflowStep,
 } from '../definitions/model';
 import { delegatedWorkOf, type SuspensionWork } from '../definitions/delegated-work';
+import type { FindingDecision } from '../findings/model';
+import { stepFindings, type StepFindings } from '../findings/read';
 import { transitionWithoutResult } from '../definitions/finish-result';
 import {
   handoffOf,
@@ -337,6 +339,11 @@ export interface StepContext extends PriorWork {
    */
   readonly notes?: StepNotes;
   /**
+   * The findings of the run (ADR 0040): every open one with how it was answered, the closed ones
+   * counted. Absent while the run has none.
+   */
+  readonly findings?: StepFindings;
+  /**
    * An agent attempt whose start restored set-aside or discarded work (ADR 0037): the work it starts
    * with. Set by the agent start, never by the compile.
    */
@@ -372,6 +379,8 @@ export interface StepContextInput {
   readonly definition: WorkflowDefinition;
   readonly step: WorkflowStep;
   readonly attempt: number;
+  /** The owner's finding decisions of the subject's run (`findingDecisionsOf`). */
+  readonly findingDecisions: readonly FindingDecision[];
   readonly catalogue: ExecutionCatalogue;
   readonly task?: ExecutionTask;
   readonly allowedTaskTypes: TaskTypes;
@@ -393,6 +402,7 @@ export function compileStepContext(input: StepContextInput): StepContext {
       (record) => !(record.step === step.id && record.attempt === input.attempt),
     ),
   });
+  const findings = stepFindings(input.run, input.findingDecisions, step.id);
   const task = input.task;
   const type = task ? catalogue.taskType(task.type) : undefined;
   const handoffStep =
@@ -433,6 +443,7 @@ export function compileStepContext(input: StepContextInput): StepContext {
           },
         }
       : {}),
+    ...(findings ? { findings } : {}),
     ...(archetype
       ? {
           archetype: {

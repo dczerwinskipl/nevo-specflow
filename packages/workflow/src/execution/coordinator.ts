@@ -65,6 +65,8 @@ export type WorkflowCommand<TActor extends ActorRecord = ActorRecord> =
       readonly result?: string;
       readonly feedback?: string;
       readonly artifacts?: readonly string[];
+      /** Recorded with the attempt's outcome (`AttemptOutcome.hostData`). */
+      readonly hostData?: unknown;
       /**
        * The host's digest of this finish request. When the command names the run's last finished
        * work attempt with the same digest and actor, it is a retry: the recorded result is returned
@@ -368,6 +370,7 @@ interface Completion<TActor extends ActorRecord> {
   readonly result?: string;
   readonly feedback?: string;
   readonly artifacts?: readonly string[];
+  readonly hostData?: unknown;
   readonly finishedBy?: TActor;
   readonly requestDigest?: string;
   /** Hold the transition for a confirmation instead of taking it. */
@@ -406,6 +409,7 @@ function complete<A extends HostAnnotations, TActor extends ActorRecord>(
       ...(completion.result !== undefined ? { result: completion.result } : {}),
       ...(feedback ? { feedback } : {}),
       artifacts: [...(completion.artifacts ?? [])],
+      ...(completion.hostData !== undefined ? { hostData: completion.hostData } : {}),
     },
   };
   const hold = completion.confirmation;
@@ -617,6 +621,7 @@ function decideFinish<A extends HostAnnotations, TActor extends ActorRecord>(
     ...(command.result !== undefined ? { result: command.result } : {}),
     ...(command.feedback !== undefined ? { feedback: command.feedback } : {}),
     ...(command.artifacts !== undefined ? { artifacts: command.artifacts } : {}),
+    ...(command.hostData !== undefined ? { hostData: command.hostData } : {}),
     ...(command.requestDigest !== undefined ? { requestDigest: command.requestDigest } : {}),
     ...(command.confirmation ? { confirmation: command.confirmation } : {}),
   });

@@ -20,11 +20,15 @@ import { AgentSession, SessionLink } from '../../features/sessions/start/choice/
 import { startCatalogueFromProviders } from '../../features/sessions/start/catalogue/fromProviderDescriptors';
 import { managedProviders } from '../../features/sessions/start/catalogue/providerDescriptors.stories-support';
 import { providerLimitsScenario } from '../../features/sessions/limits/providerLimits.stories-support';
-import { initialSelection } from '../../features/tasks/execution/agent/sessionChoice';
 import { formatRelativeTime, useNow } from '../../shared/operations/panel/relativeTime';
 import { ChoiceTileGroup } from '../../shared/controls/ChoiceTile';
 import { SessionProviderIcon } from '../../features/sessions/shared/SessionProviderIcon';
 import { productIcons } from '../../shared/product-icons';
+
+/** Reasons that pass by themselves: the Session stays a choice, and its context is not given up. */
+const passes = (entry: SessionReuseOption) =>
+  entry.reason === 'session-busy' || entry.reason === 'provider-not-ready';
+const choosable = (entry: SessionReuseOption) => entry.available || passes(entry);
 
 /** Rows shown before "Show N more"; the selected one is always among them. */
 const SHOWN = 5;
@@ -45,7 +49,7 @@ export function SessionChoiceMock({
   const now = useNow();
   const labelId = useId();
   const pl = i18n.resolvedLanguage === 'pl';
-  const [selection, setSelection] = useState(() => initialSelection(options));
+  const [selection, setSelection] = useState(options.preferred);
   const [all, setAll] = useState(false);
   const [choice, setChoice] = useState<{ providerId: string; modelId: string; effort?: string }>({
     providerId: 'claude',
@@ -53,7 +57,7 @@ export function SessionChoiceMock({
     effort: 'high',
   });
 
-  const available = options.reuse.filter((entry) => entry.available);
+  const choices = options.reuse.filter(choosable);
   const selected =
     selection.kind === 'reuse'
       ? options.reuse.find((entry) => entry.sessionId === selection.sessionId)
@@ -79,7 +83,16 @@ export function SessionChoiceMock({
 
   const why = (entry: SessionReuseOption) =>
     entry.reason === 'session-busy'
-      ? t('workflowExecution.agent.session.unavailable.sessionBusy')
+      ? [
+          pl ? 'Trwa w niej teraz tura.' : 'A turn is running in it now.',
+          entry === selected
+            ? pl
+              ? 'Poczekaj na jej koniec albo wybierz inną sesję.'
+              : 'Wait until it ends, or choose another session.'
+            : undefined,
+        ]
+          .filter(Boolean)
+          .join(' ')
       : entry.reason === 'session-archived'
         ? t('workflowExecution.agent.session.unavailable.sessionArchived')
         : t('workflowExecution.agent.session.unavailable.providerNotReady');
@@ -89,11 +102,7 @@ export function SessionChoiceMock({
     : options.reuse.filter((entry, index) => index < SHOWN || entry === selected);
   const hidden = options.reuse.length - shown.length;
   const preferred = options.preferred;
-  // The default cannot be continued now: a new Session is selected, and this says why.
-  const blockedDefault =
-    selection.kind === 'fresh' && preferred.kind === 'reuse'
-      ? options.reuse.find((entry) => entry.sessionId === preferred.sessionId && !entry.available)
-      : undefined;
+  const waits = selected !== undefined && !selected.available;
 
   return (
     <Dialog open>
@@ -131,10 +140,10 @@ export function SessionChoiceMock({
                   value={selection.kind === 'fresh' ? 'fresh' : 'existing'}
                   onValueChange={(value) => {
                     const next =
-                      available.find(
+                      choices.find(
                         (entry) =>
                           preferred.kind === 'reuse' && entry.sessionId === preferred.sessionId,
-                      ) ?? available[0];
+                      ) ?? choices[0];
                     setSelection(
                       value === 'existing' && next
                         ? { kind: 'reuse', sessionId: next.sessionId }
@@ -145,18 +154,10 @@ export function SessionChoiceMock({
                   <SegmentedControl.Item value="fresh">
                     {t('workflowExecution.agent.session.option.fresh')}
                   </SegmentedControl.Item>
-                  <SegmentedControl.Item value="existing" disabled={available.length === 0}>
+                  <SegmentedControl.Item value="existing" disabled={choices.length === 0}>
                     {t('workflowExecution.agent.session.option.existing')}
                   </SegmentedControl.Item>
                 </SegmentedControl>
-                {blockedDefault ? (
-                  <Typography as="p" variant="body-sm" className="text-content-secondary">
-                    {t('workflowExecution.agent.session.unavailable.segment', {
-                      session: titleOf(blockedDefault),
-                      why: why(blockedDefault),
-                    })}
-                  </Typography>
-                ) : null}
               </div>
             ) : null}
             {selected ? (
@@ -170,7 +171,7 @@ export function SessionChoiceMock({
                       key={entry.sessionId}
                       value={entry.sessionId}
                       checked={entry === selected}
-                      disabled={!entry.available}
+                      disabled={!choosable(entry)}
                       onSelect={() => setSelection({ kind: 'reuse', sessionId: entry.sessionId })}
                       providerId={entry.launch.provider}
                       providerTitle={providerOf(entry)?.title}
@@ -231,7 +232,11 @@ export function SessionChoiceMock({
         </DialogBody>
         <DialogFooter>
           <Button variant="secondary">{t('common.cancel')}</Button>
-          <Button leadingIcon="circle-play">
+          <Button
+            leadingIcon="circle-play"
+            disabled={waits}
+            variant={waits ? 'secondary' : 'primary'}
+          >
             {selected
               ? t('workflowExecution.agent.submitContinue')
               : t('workflowExecution.agent.submit')}

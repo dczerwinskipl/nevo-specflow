@@ -82,7 +82,7 @@ export const NewSessionChosen: Story = {
   args: { options: { ...several, preferred: { kind: 'fresh' } } },
 };
 
-/** One Session cannot be continued now: it stays in the list with why. */
+/** One Session is busy and may be chosen to wait for; an archived one may not. */
 export const OneCannotContinue: Story = {
   decorators: [withLocale('en')],
   args: {
@@ -97,8 +97,8 @@ export const OneCannotContinue: Story = {
   },
 };
 
-/** The default itself cannot be continued now: a new Session is selected, with why. */
-export const DefaultCannotContinue: Story = {
+/** The default is busy: it stays selected with its context, and the owner may wait or choose another. */
+export const DefaultBusy: Story = {
   decorators: [withLocale('en')],
   args: {
     options: {
@@ -107,6 +107,8 @@ export const DefaultCannotContinue: Story = {
     },
   },
 };
+
+export const DefaultBusyPolish: Story = { ...DefaultBusy, decorators: [withLocale('pl')] };
 
 /** The role has no Session in the run yet: no choice is shown, as today. */
 export const OnlyNewSession: Story = {

@@ -19,6 +19,7 @@ import {
   SessionSelectionSchema,
   GateStatusSchema,
   OpenTaskSchema,
+  UndecidedTaskSchema,
   OpenDecisionSchema,
   WorkflowActorSchema,
   WorkflowAttemptRefSchema,
@@ -541,6 +542,8 @@ export const WORKFLOW_ERROR_CODES = [
   'WORKFLOW_EXIT_BLOCKED',
   'WORKFLOW_GATE_UNSATISFIED',
   'WORKFLOW_TASKS_OPEN',
+  /** A Specification cannot enter a wait step while Tasks are drafts or escalated: `undecidedTasks`. */
+  'WORKFLOW_TASKS_UNDECIDED',
   /** A Specification cannot complete while decision requests are open (#328 S2): `openDecisions`. */
   'WORKFLOW_DECISIONS_OPEN',
   'WORKFLOW_OWNER_DECISION_REQUIRED',
@@ -719,7 +722,8 @@ export type WorkflowAttribution = Static<typeof WorkflowAttributionSchema>;
  * A refused workflow command. `code` is the stable value clients branch on (`error` repeats it);
  * `message` is display-only text and may change. `details.blockers` lists what holds a Specification
  * (`WORKFLOW_EXIT_BLOCKED`), `details.openTasks` the Tasks a completion waits for
- * (`WORKFLOW_TASKS_OPEN`), `details.openDecisions` the decision requests it waits for
+ * (`WORKFLOW_TASKS_OPEN`), `details.undecidedTasks` the Tasks a wait step waits to be decided
+ * (`WORKFLOW_TASKS_UNDECIDED`), `details.openDecisions` the decision requests it waits for
  * (`WORKFLOW_DECISIONS_OPEN`), `details.cause` (and `sessionId`) what holds a busy Specification
  * (`WORKFLOW_SPECIFICATION_BUSY`).
  */
@@ -796,6 +800,11 @@ export const WorkflowErrorSchema = Type.Object(
          * Tasks are open; every open Task and why it is open, in id order.
          */
         openTasks: Type.Optional(Type.Array(OpenTaskSchema)),
+        /**
+         * `WORKFLOW_TASKS_UNDECIDED`: a Specification change into a wait step refused while Tasks
+         * are drafts or escalated; every one of them and what decides it, in id order.
+         */
+        undecidedTasks: Type.Optional(Type.Array(UndecidedTaskSchema)),
         /**
          * `WORKFLOW_DECISIONS_OPEN`: a Specification transition to `terminal completed` refused
          * while decision requests are open; every one of them (waiting for the owner first).

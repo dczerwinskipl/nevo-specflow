@@ -17,7 +17,7 @@ import {
 } from '../agent/executionTarget';
 import { resumeRefused } from '../agent/switchAgent';
 import { openTasksText } from '../presentation';
-import { workflowRefusalKey, workflowRefusalOf } from '../refusal';
+import { refusedTasks, workflowRefusalKey, workflowRefusalOf } from '../refusal';
 import {
   AttentionWorkRow,
   needsYouAttention,
@@ -542,7 +542,7 @@ function RowFailureNote({ error }: { readonly error: unknown }) {
   const baseText =
     error instanceof RowMovedOn
       ? t('workflowExecution.nowGrammar.movedOn')
-      : t(workflowRefusalKey(refusal), { tasks: openTasksText(t, refusal.openTasks) });
+      : t(workflowRefusalKey(refusal), { tasks: openTasksText(t, refusedTasks(refusal)) });
   const text =
     !(error instanceof RowMovedOn) &&
     !refusal.outcomeUnknown &&

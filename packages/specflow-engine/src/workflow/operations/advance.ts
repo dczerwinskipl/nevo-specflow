@@ -19,6 +19,8 @@ import {
   tasksOpenAtCompletion,
   tasksStuck,
   TasksOpenError,
+  TasksUndecidedError,
+  undecidedTasks,
 } from '../tasks/tasks';
 import type { ExecutionTask, WorkflowActor, WorkflowRun, WorkflowSubject } from '../state/model';
 import {
@@ -218,7 +220,7 @@ export function continuationOf(
  * does that, a wait step has no work); it completes as soon as every Task is closed, which can be
  * immediately. A wait step is never entered while a Task is still `draft` or on hold by its own
  * escalation: every Task must be approved or cancelled, and every escalation resolved, before
- * implementation is handed over, so that change is refused. A Specification never ends
+ * implementation is handed over, so that change is refused (`WORKFLOW_TASKS_UNDECIDED`). A Specification never ends
  * `terminal completed` while a Task is open (`tasksOpenAtCompletion`, `WORKFLOW_TASKS_OPEN`), in any
  * workflow, with or without a wait step. Both rules judge the state the change would produce (after
  * the finish's `tasks`, `taskDecisions` and the transition's effects), before anything is written.
@@ -287,22 +289,43 @@ export function waitCompletionTransition(definition: WorkflowDefinition, stepId:
     : undefined;
 }
 
-/** Checked on the state the change would produce, before anything is written. */
+/**
+ * Refuse a change that enters the wait step `step` while a Task is undecided (`undecidedTasks`,
+ * `WORKFLOW_TASKS_UNDECIDED`), on the state the change would produce, before anything is written.
+ */
 function assertTasksDecided(context: AdvanceContext, step: string): void {
-  const tasks = [...context.set.tasks()].sort((left, right) =>
-    left.taskId < right.taskId ? -1 : 1,
-  );
-  const drafts = tasks.filter((task) => task.status === 'draft').map((task) => task.taskId);
-  const escalated = tasks.filter(isTaskEscalated).map((task) => task.taskId);
-  const problems = [
-    ...(drafts.length > 0 ? [`Tasks still draft: ${drafts.join(', ')}`] : []),
-    ...(escalated.length > 0 ? [`Tasks escalated: ${escalated.join(', ')}`] : []),
-  ];
-  if (problems.length > 0) {
-    throw new WorkflowError(
-      'WORKFLOW_INPUT_INVALID',
-      `Cannot enter the wait step "${step}": ${problems.join('; ')}.`,
-    );
+  const undecided = undecidedTasks(context.set.tasks());
+  if (undecided.length > 0) {
+    throw new TasksUndecidedError(step, undecided);
+  }
+}
+
+/** The wait step a transition of `subject` enters; `undefined` when it enters none. */
+export function enteredWaitStep(
+  definition: WorkflowDefinition,
+  subject: { readonly kind: WorkflowSubject['kind'] },
+  target: { readonly kind: 'step'; readonly step: string } | { readonly kind: 'terminal' },
+): string | undefined {
+  return subject.kind === 'specification' &&
+    target.kind === 'step' &&
+    findStep(definition, target.step)?.kind === 'wait'
+    ? target.step
+    : undefined;
+}
+
+/**
+ * The wait-entry rule of a finish, asked with the open Tasks of a completion before the exit gates
+ * (no gate would help). `advance` asks it for every decision, also a return's.
+ */
+export function assertTasksDecidedAtWaitEntry(
+  context: AdvanceContext,
+  subject: WorkflowSubject,
+  definition: WorkflowDefinition,
+  target: Parameters<typeof enteredWaitStep>[2],
+): void {
+  const step = enteredWaitStep(definition, subject, target);
+  if (step !== undefined) {
+    assertTasksDecided(context, step);
   }
 }
 

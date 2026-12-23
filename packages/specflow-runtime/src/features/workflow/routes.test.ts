@@ -9,6 +9,7 @@ import {
   GateUnsatisfiedError,
   SpecificationExitBlockedError,
   TasksOpenError,
+  TasksUndecidedError,
   SPECIFICATION_BUSY_CAUSES as ENGINE_BUSY_CAUSES,
   WORKFLOW_ERROR_CODES as ENGINE_ERROR_CODES,
   WorkflowError,
@@ -673,6 +674,29 @@ describe('workflow action routes', () => {
     expect(response.json()).toMatchObject({
       code: 'WORKFLOW_TASKS_OPEN',
       details: { openTasks },
+    });
+    await app.close();
+  });
+
+  it('answers a wait step entered with undecided Tasks with 409, the Tasks and what decides them', async () => {
+    const undecidedTasks = [
+      { taskId: 'api', cause: 'escalated' as const, settledBy: ['resume', 'cancel'] as const },
+    ];
+    const { port } = fakePort({
+      finish: () => Promise.reject(new TasksUndecidedError('implementation', undecidedTasks)),
+    });
+    const app = appWith(port);
+
+    const response = await app.inject({
+      method: 'POST',
+      url: `/api/specs/${SPEC}/workflow/finish`,
+      payload: { step: 'breakdown-review', attempt: 1, result: 'pass' },
+    });
+
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({
+      code: 'WORKFLOW_TASKS_UNDECIDED',
+      details: { undecidedTasks },
     });
     await app.close();
   });

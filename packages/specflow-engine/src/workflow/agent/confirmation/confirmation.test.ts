@@ -22,8 +22,10 @@ import {
   specificationWithTasks,
   startSpecification,
   task,
+  work,
 } from '../../operations/operations.test-support';
 import { startTaskExecution } from '../../operations/start';
+import { setTaskStatus } from '../../operations/task-status';
 import { editTask } from '../../operations/task-resource';
 import type { AgentActor } from '../../state/model';
 import type { ExecutionSnapshot } from '../../state/store';
@@ -668,6 +670,52 @@ describe('an agent result that waits for the owner (D17)', () => {
     expect(await positionOf(fixture.workflow, specification)).toEqual({
       state: 'ready',
       step: 'breakdown',
+    });
+  });
+
+  it('offers no Confirm while a Task would stay undecided at the wait step, and refuses it', async () => {
+    const fixture = await reviewAwaitingOwner({ result: 'pass' });
+    const actions = async () => (await inspectActions(fixture.workflow, specification)).actions;
+    expect((await actions()).confirm).not.toHaveProperty('unavailable');
+
+    // Approved by the owner meanwhile, then escalated by its own step.
+    await setTaskStatus(fixture.workflow, {
+      specId: SPEC,
+      taskId: 'api',
+      status: 'ready',
+      actor: owner,
+    });
+    await work(fixture.workflow, task('api'));
+    await work(fixture.workflow, task('api'), {
+      result: 'needs-spec-change',
+      feedback: 'Split it.',
+    });
+    expect(await actions()).toMatchObject({
+      confirm: {
+        unavailable: {
+          reason: 'tasks-undecided',
+          undecidedTasks: [{ taskId: 'api', cause: 'escalated', settledBy: ['resume', 'cancel'] }],
+        },
+      },
+    });
+    expect((await actions()).reject).not.toHaveProperty('unavailable');
+    const confirm = await confirmShown(fixture);
+    await expect(confirmAgentResult(fixture.dependencies, confirm)).rejects.toMatchObject({
+      code: 'WORKFLOW_TASKS_UNDECIDED',
+    });
+    expect(await positionOf(fixture.workflow, specification)).toEqual(AWAITING);
+
+    await setTaskStatus(fixture.workflow, {
+      specId: SPEC,
+      taskId: 'api',
+      status: 'ready',
+      actor: owner,
+    });
+    expect((await actions()).confirm).not.toHaveProperty('unavailable');
+    await confirmAgentResult(fixture.dependencies, await confirmShown(fixture));
+    expect(await positionOf(fixture.workflow, specification)).toMatchObject({
+      state: 'active',
+      step: 'implementation',
     });
   });
 

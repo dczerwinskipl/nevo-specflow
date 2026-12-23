@@ -1,7 +1,7 @@
 import { Alert } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import { openTasksText } from './presentation';
-import { workflowRefusalKey, workflowRefusalOf } from './refusal';
+import { refusedTasks, workflowRefusalKey, workflowRefusalOf } from './refusal';
 
 /**
  * A refused workflow command, explained by its code (`role="alert"`). With `retrySafe` a lost answer
@@ -21,7 +21,7 @@ export function WorkflowRefusalAlert({
   const summary =
     refusal.outcomeUnknown && retrySafe
       ? t('workflowExecution.refusal.outcomeUnknownRetrySafe')
-      : t(workflowRefusalKey(refusal), { tasks: openTasksText(t, refusal.openTasks) });
+      : t(workflowRefusalKey(refusal), { tasks: openTasksText(t, refusedTasks(refusal)) });
   const detail =
     !refusal.outcomeUnknown &&
     refusal.draftConflicts.length === 0 &&

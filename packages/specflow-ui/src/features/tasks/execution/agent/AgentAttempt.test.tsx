@@ -616,6 +616,33 @@ describe('a result that waits for the owner', () => {
     );
   });
 
+  it('says why Confirm cannot enter a wait step while Tasks are undecided, and keeps Reject', () => {
+    const base = confirmationWithCommit('committed');
+    renderNow(
+      'confirmation',
+      {},
+      {
+        projection: {
+          ...base,
+          actions: {
+            ...base.actions,
+            confirm: {
+              ...base.actions.confirm!,
+              unavailable: {
+                reason: 'tasks-undecided',
+                undecidedTasks: [{ taskId: 't-06', cause: 'draft', settledBy: ['approve'] }],
+              },
+            },
+          },
+        },
+      },
+    );
+
+    expect(screen.getByText(/these are undecided: t-06 is a draft/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Confirm' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Reject' }).hasAttribute('disabled')).toBe(false);
+  });
+
   it('answers a Confirm refused for the commit by reading again, not with an alert', async () => {
     const confirmResult = vi.fn(() => Promise.reject(refusal('WORKFLOW_ATTEMPT_COMMIT_REQUIRED')));
     const history = vi.fn(() => Promise.resolve(confirmationAttemptHistory('committed')));

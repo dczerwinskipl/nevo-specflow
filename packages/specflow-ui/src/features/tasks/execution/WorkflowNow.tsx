@@ -387,7 +387,7 @@ export function WorkflowNow({
   // waits in the menu, unavailable, with why; the main action is the action of an unmet gate, and
   // only of a gate whose result meeting it would make available (`gate-unsatisfied`; open Tasks
   // win over gates in the projection, so meeting the gate of a `tasks-open` result would not help).
-  // A `tasks-open` result the dialog closes itself (its own drafts, unticked) can be taken there.
+  // A `tasks-open` or `tasks-undecided` result the dialog settles itself (its own drafts, unticked) can be taken there.
   const finishBlocked =
     finish !== undefined &&
     finish.transitions.length > 0 &&
@@ -399,6 +399,7 @@ export function WorkflowNow({
     (finish?.transitions ?? []).some((transition) => transition.unavailable === reason);
   const gateBlocksFinish = blockedBy('gate-unsatisfied');
   const tasksBlockFinish = blockedBy('tasks-open');
+  const undecidedBlockFinish = blockedBy('tasks-undecided');
   // Judged per result, as `tasks-open`: only results that would complete the Specification.
   const decisionsBlockFinish = finishBlocked
     ? (finish?.transitions ?? []).filter(
@@ -587,6 +588,7 @@ export function WorkflowNow({
           ? [t('workflowExecution.now.finishAfterGate')]
           : []),
         ...(tasksBlockFinish ? [t('workflowExecution.now.finishAfterTasks')] : []),
+        ...(undecidedBlockFinish ? [t('workflowExecution.now.finishAfterTaskDecisions')] : []),
         ...decisionsBlockFinish.map((transition) =>
           t('agentNotes.decision.now.finishAfterDecisions', {
             result: transitionLabel(transition),

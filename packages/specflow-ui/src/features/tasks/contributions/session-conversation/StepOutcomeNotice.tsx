@@ -2,7 +2,13 @@ import type { ReactNode } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
-import { Button, Spinner, useSecondaryNavigation, useWorkspaceCapabilities } from '@nevo/ui';
+import {
+  Button,
+  InlineNote,
+  Spinner,
+  useSecondaryNavigation,
+  useWorkspaceCapabilities,
+} from '@nevo/ui';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import type { SessionWorkflowNoticeContext } from '../../../sessions';
 import { changesStack, useChangesViewerOffered } from '../../../git';
@@ -353,7 +359,11 @@ export function StepOutcomeNotice({
           ),
           actions: commitWaits && !committing ? subjectButton : undefined,
           subjectAction: commitWaits && !committing,
-          alert: confirmation.failed ? <WorkflowRefusalAlert error={confirmation.failed} /> : null,
+          alert: confirmation.failed ? (
+            <WorkflowRefusalAlert error={confirmation.failed} />
+          ) : confirmation.undecided ? (
+            <InlineNote tone="attention">{confirmation.undecided}</InlineNote>
+          ) : null,
         })}
         {confirmation.dialog}
       </>

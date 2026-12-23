@@ -25,6 +25,7 @@ import type { GateStatus, WorkflowActionProjection } from '@nevo/specflow-contra
 import {
   closableInFinishDialog,
   FinishTasksOpenNote,
+  FinishTasksUndecidedNote,
   stillOpenAfterFinish,
 } from './FinishTasksOpen';
 import { GateList, type GateAction, type GateTaskLink } from './GateList';
@@ -314,6 +315,9 @@ export function FinishStepDialog({
             ) : null}
             {unavailable === 'tasks-open' && selected ? (
               <FinishTasksOpenNote transition={selected} droppedDrafts={draft.droppedDrafts} />
+            ) : null}
+            {unavailable === 'tasks-undecided' && selected ? (
+              <FinishTasksUndecidedNote transition={selected} droppedDrafts={draft.droppedDrafts} />
             ) : null}
             {unavailable === 'task-document-change' ? (
               <Typography as="p" variant="body-sm" className="text-content-secondary">

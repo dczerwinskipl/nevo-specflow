@@ -449,12 +449,18 @@ export type { TaskDecision, TaskDecisionStatus, TaskProposal, TaskReadiness } fr
 export {
   DraftConflictError,
   OPEN_TASK_CAUSES,
+  TASK_SETTLEMENTS,
   TasksOpenError,
+  TasksUndecidedError,
+  UNDECIDED_TASK_CAUSES,
   type ClosableTask,
   type DraftConflict,
   type FinishClosure,
   type OpenTask,
   type OpenTaskCause,
+  type TaskSettlement,
+  type UndecidedTask,
+  type UndecidedTaskCause,
 } from './tasks/tasks';
 // The neutral core's run model, as SpecFlow stores and returns it.
 export type {

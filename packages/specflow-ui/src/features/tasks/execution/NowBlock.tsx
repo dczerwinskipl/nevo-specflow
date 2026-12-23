@@ -4,14 +4,14 @@ import { AccentBlock, Icon, InlineNote, Typography, cn } from '@nevo/ui';
 import type { GateStatus, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import { GateList, type GateAction, type GateTaskLink } from './GateList';
 import { TextAction } from '../../../shared/actions';
-import { closableInFinishDialog } from './FinishTasksOpen';
+import { tasksWaitText } from './FinishTasksOpen';
 import {
   actorLabel,
   agentOfActor,
   attemptLine,
   doneWhen,
   formatWhen,
-  openTasksText,
+  waitsForTasks,
   personLabel,
   stepTrack,
   transitionLabel,
@@ -566,12 +566,11 @@ export function NowBlock({
     );
   }
 
-  // The results that would complete the Specification while Tasks are open, naming them.
+  // The results that would complete the Specification while Tasks are open, or enter a wait step
+  // while Tasks are undecided, naming them.
   const tasksOpen =
     position.kind === 'active'
-      ? (projection.actions.finish?.transitions ?? []).filter(
-          (transition) => transition.unavailable === 'tasks-open',
-        )
+      ? (projection.actions.finish?.transitions ?? []).filter(waitsForTasks)
       : [];
   // The results that would complete it while decision requests are open (#328 S2), naming them.
   const decisionsOpen =
@@ -689,15 +688,7 @@ export function NowBlock({
         {quietAfterWaiting ? quietLine : null}
         {tasksOpen.map((transition) => (
           <InlineNote key={transition.id} tone="attention" data-now-tasks-open="">
-            {closableInFinishDialog(transition)
-              ? t('workflowExecution.now.tasksOpenDrafts', {
-                  result: transitionLabel(transition),
-                  tasks: (transition.openTasks ?? []).map((task) => task.taskId).join(', '),
-                })
-              : t('workflowExecution.now.tasksOpen', {
-                  result: transitionLabel(transition),
-                  tasks: openTasksText(t, transition.openTasks ?? []),
-                })}
+            {tasksWaitText(t, transition)}
             {links.tasks ? (
               <>
                 {' '}

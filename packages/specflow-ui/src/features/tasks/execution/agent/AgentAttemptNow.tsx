@@ -194,6 +194,7 @@ function RefusalReasons({
     {
       WORKFLOW_GATE_UNSATISFIED: 'gate',
       WORKFLOW_TASKS_OPEN: 'tasksOpen',
+      WORKFLOW_TASKS_UNDECIDED: 'tasksUndecided',
     } as const
   )[refusal.code as 'WORKFLOW_GATE_UNSATISFIED'];
 
@@ -523,6 +524,9 @@ function useAgentAttemptNowParts({
                 commands.retryCommit.mutate({ step: position.step.id, attempt: attempt.number })
               }
             />
+          ) : null}
+          {confirmation.undecided ? (
+            <InlineNote tone="attention">{confirmation.undecided}</InlineNote>
           ) : null}
           {failed ? <WorkflowRefusalAlert error={failed} /> : null}
         </div>

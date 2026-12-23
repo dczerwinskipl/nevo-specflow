@@ -39,6 +39,7 @@ import {
   applyEffects,
   assertNoOpenDecisionsAtCompletion,
   assertNoOpenTasksAtCompletion,
+  assertTasksDecidedAtWaitEntry,
   completionDecisions,
   continuationOf,
   settleWait,
@@ -504,6 +505,8 @@ export async function completeFinish(
   // carried out as that Task).
   assertNoOpenTasksAtCompletion(context, subject, transition.target);
   assertNoOpenDecisionsAtCompletion(context, subject, transition.target);
+  // The same for a wait step entered while a Task is undecided: no gate would help either.
+  assertTasksDecidedAtWaitEntry(context, subject, loaded.definition, transition.target);
 
   // The authoritative check of the exit gates, after every input rule, on nothing written yet (the
   // change above is only planned). A repeated finish never evaluates them again.

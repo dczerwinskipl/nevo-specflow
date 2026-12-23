@@ -1577,6 +1577,62 @@ describe('manual workflow execution', () => {
     );
   });
 
+  it('says which Tasks are undecided before a wait step, and lets the dialog leave out its own drafts', () => {
+    const base = specificationWorkflowProjection('tasks-open');
+    const accepted = base.actions.finish!.transitions[0]!;
+    const { openTasks: _openTasks, ...result } = accepted;
+    const show = (undecidedTasks: NonNullable<typeof accepted.undecidedTasks>) =>
+      renderWith(
+        <WorkflowNow
+          subject={{ specId: SPEC }}
+          projection={withExits({
+            ...base,
+            position: {
+              kind: 'active',
+              step: { id: 'acceptance', title: 'A', kind: 'work', purpose: '', produces: 'tasks' },
+              attempt: { number: 1, startedAt: '2026-11-14T09:30:00Z', actor: dominik },
+            },
+            actions: {
+              ...base.actions,
+              finish: {
+                ...base.actions.finish!,
+                transitions: [
+                  {
+                    ...result,
+                    target: { kind: 'step', step: 'implementation' },
+                    targetTitle: 'Implementation',
+                    unavailable: 'tasks-undecided',
+                    undecidedTasks,
+                    resolvableByFinish: true,
+                  },
+                ],
+                drafts: [{ id: 't-08', title: 'Audit log', type: 'backend' }],
+              },
+            },
+          })}
+          headingId="now"
+          links={{ tasks: vi.fn() }}
+          artifactOptions={[]}
+        />,
+      );
+
+    const escalated = show([{ taskId: 't-02', cause: 'escalated', settledBy: ['resume'] }]);
+    expect(document.querySelector('[data-now-tasks-open]')?.textContent).toContain(
+      'Undecided: t-02 was escalated and waits for a decision.',
+    );
+    escalated.unmount();
+
+    show([{ taskId: 't-08', cause: 'draft', settledBy: ['approve', 'leave-out'] }]);
+    fireEvent.click(screen.getByRole('button', { name: 'Finish step' }));
+    fireEvent.click(screen.getByRole('radio', { name: /^Accepted/ }));
+    expect(document.querySelector('[data-finish-tasks-undecided]')?.textContent).toContain(
+      'Undecided: t-08 is a draft.',
+    );
+    expect(finishButton().disabled).toBe(true);
+    fireEvent.click(screen.getByRole('checkbox', { name: 't-08 · Audit log' }));
+    expect(finishButton().disabled).toBe(false);
+  });
+
   it('names the Tasks a finish can only close by a decision, and keeps Finish off until they are cancelled', () => {
     const base = specificationWorkflowProjection('tasks-open');
     const accepted = base.actions.finish!.transitions[0]!;

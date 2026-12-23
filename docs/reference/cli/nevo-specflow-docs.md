@@ -80,7 +80,8 @@ document id '<id>' in <path>: <error>` for every skipped file, then unknown and 
   current. `--write` regenerates both when the corpus is valid; broken links are reported but do
   not block regeneration. The index is deterministic, so writing it twice changes nothing, and its
   content does not depend on how the command was invoked: it always names
-  `nevo-specflow docs check --write`.
+  `nevo-specflow docs check --write`. Inside an agent Turn `--write` runs only in an agent attempt of a
+  step, whose finish commits the index; any other Turn may run `check` without it.
 
 With `--json`, stdout holds one JSON document and nothing else. For `list`, `find`, `get`
 (also with `--content`) and `context` it is an object `{ "documents": [...], "skipped": [...] }`,

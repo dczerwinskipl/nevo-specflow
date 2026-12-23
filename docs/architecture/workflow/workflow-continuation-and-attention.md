@@ -83,7 +83,7 @@ returns its `ContinuationDecision`.
 | `task-broken`              | A broken Task (see "The Task set").                                                                                                      |
 | `definition-changed`       | A run that has not ended (a Task's only while `ready`) is pinned to a missing or changed workflow.                                       |
 | `on-hold-blocking`         | A Task on hold (not escalated) that an open Task waits on, or that keeps the step from finishing.                                        |
-| `task-escalated` (Task)    | An escalated Task that no Specification item names nor work step decides (see "Held Tasks").                                             |
+| `task-escalated` (Task)    | An escalated Task the owner has to resume or cancel themselves (see "Held Tasks").                                                       |
 | `context-unresolved`       | An approved Task that has not started has a required entry that is stale.                                                                |
 | `dependency-unsatisfiable` | It depends on a Task that was cancelled, ended otherwise or is broken.                                                                   |
 | `type-not-allowed`         | Its task type is not allowed by the effective policy any more.                                                                           |
@@ -119,8 +119,14 @@ order:
    (`existingTasks`) and its finish takes `taskDecisions`, as after the seed's `task-escalated`
    transition back to `breakdown` (the Specification's own item then asks the owner to start it).
    Someone else acts there, and a Task item would invite a race between a Resume and the step's
-   decision. Otherwise (the Specification has not started, or its pinned workflow changed)
-   `task-escalated` on the Task; the escalation feedback is its hold reason.
+   decision. **Exception:** once the owner has answered the Task's decision request, given after this
+   escalation, the Task gets `task-escalated` at a work step too, because the answer does not resume
+   the Task; not while an agent's attempt of that step is active, whose finish may still propose the
+   Task decision. The requests of a Task are those its attempts raised or that were first notes about
+   it (the note's `decision.heldTasks`); an answer is a decision, a rejection or a resolution by the
+   owner, and none counts while another request of the Task still waits for the owner. In every other
+   case (the Specification has not started, or its pinned workflow changed) the escalated Task gets
+   `task-escalated`; the escalation feedback is its hold reason.
 3. Otherwise `on-hold-blocking` with `blocks` (never empty: `taskIds` with at least one id, or
    `finish`, or both): `taskIds`, the open Tasks that wait
    on it directly (their readiness names it in `waitingFor`, the `dependencyWait` fact), in id

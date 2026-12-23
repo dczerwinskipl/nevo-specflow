@@ -230,7 +230,7 @@ conversation of an interrupted attempt the Turn's attempt continues:
 
 | Code                       | Meaning                                                                                                                                                                                                                                                                      |
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `AGENT_REQUEST_INVALID`    | Not a request of this protocol: frame, UTF-8, JSON, shape or size.                                                                                                                                                                                                           |
+| `AGENT_REQUEST_INVALID`    | Not a request of this protocol: frame, UTF-8, JSON, shape or size. A request of a known operation is checked against that operation's own schema, and the message names the failing field, the allowed fields or the allowed values, never a value of the request.           |
 | `AGENT_REQUEST_REFUSED`    | The request names a field only the broker decides (`details.field`).                                                                                                                                                                                                         |
 | `AGENT_CAPABILITY_INVALID` | No capability, not this Runtime's, or its Turn is not running (`details.reason`: `unknown`, `not-dispatched`, `ended`).                                                                                                                                                      |
 | `AGENT_SCOPE_REFUSED`      | Outside the Turn's scope (`details.reason`: `operation-not-in-scope`, `other-specification`, `task-not-in-scope`, `task-scope-read-only`, `workspace-changed`, `other-attempt`; for `workflow.previous` also `independent`, `no-predecessor`, `not-in-chain`, `page-limit`). |
@@ -348,8 +348,13 @@ set, every command is placed before its action runs:
   `workflow actions|context`, `project inspect`, `definitions list|show|validate`, `commit status`,
   `docs list|get|find|context|search`; `docs search` starts no index catch-up);
 - `READ_ONLY_FORMS`: a command that is a local read only in its read-only form, with the options it
-  may be given: `docs check` with none. Any other option given (`docs check --write` regenerates the
-  index) refuses it with `AGENT_SCOPE_REFUSED`, naming the option and the read-only form;
+  may be given: `docs check` with none. Any other option given refuses it with `AGENT_SCOPE_REFUSED`,
+  naming the option and the read-only form, unless `ATTEMPT_OPTIONS` lists it;
+- `ATTEMPT_OPTIONS`: options of such a command that write ordinary checkout files (`docs check
+--write` regenerates the documentation index). They run only in an agent attempt whose scope has
+  `workflow.finish`, because that finish attributes and commits the files; the CLI asks the broker
+  (`scope.describe`), never a step or a role name. An ad-hoc Turn, or a broker that does not answer,
+  is refused;
 - `BROKERED` (from `AGENT_BROKERED_COMMANDS`): `specs documents add|save|classify|accept-initial|authoring`,
   `tasks create|edit|remove`, `workflow finish` (optionally `--changed <path>` or `--no-changes`;
   without either SpecFlow takes the changed files it detects), sent to the broker;
@@ -358,7 +363,9 @@ set, every command is placed before its action runs:
   itself with `AGENT_TURN_REQUIRED`: the Session view shows that conversation);
 - everything else is refused with `AGENT_SCOPE_REFUSED` before an Engine opens, including the owner
   commands `workflow confirm|reject|retry-commit|take-over|interrupt|return|start`, `tasks status`,
-  `specs close|abandon` and `commit`. A table test requires every registered command to be in
+  `specs close|abandon` and `commit`. The refusal of `tasks status` says that the owner decides the
+  status of a Task and, in an attempt of a Specification step, how its finish proposes one
+  (`--task-decisions-file`). A table test requires every registered command to be in
   exactly one of `READS`, `BROKERED`, `BROKERED_READS`, `READ_ONLY_FORMS` and `REFUSED`, so a new command is closed to
   agents until it is placed.
 

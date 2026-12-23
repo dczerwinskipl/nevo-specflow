@@ -637,6 +637,28 @@
                     "type": "string",
                     "title": "AgentNoteEventId",
                     "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                  },
+                  "heldTasks": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "taskId",
+                        "taskTitle"
+                      ],
+                      "properties": {
+                        "taskId": {
+                          "$ref": "#/components/schemas/TaskId"
+                        },
+                        "taskTitle": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "minItems": 1
                   }
                 },
                 "additionalProperties": false
@@ -919,6 +941,9 @@
                       "type": "string"
                     },
                     "message": {
+                      "type": "string"
+                    },
+                    "gitMessage": {
                       "type": "string"
                     },
                     "held": {
@@ -4474,6 +4499,9 @@
               "blockedBy": {
                 "type": "string"
               },
+              "gitMessage": {
+                "type": "string"
+              },
               "cause": {
                 "type": "string"
               },
@@ -6308,6 +6336,9 @@
               "blockedBy": {
                 "type": "string"
               },
+              "gitMessage": {
+                "type": "string"
+              },
               "cause": {
                 "type": "string"
               },
@@ -7210,6 +7241,9 @@
                 ]
               },
               "blockedBy": {
+                "type": "string"
+              },
+              "gitMessage": {
                 "type": "string"
               },
               "cause": {
@@ -16625,6 +16659,12 @@
                                 {
                                   "type": "string",
                                   "enum": [
+                                    "tasks-undecided"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
                                     "gate-unsatisfied"
                                   ]
                                 }
@@ -16729,6 +16769,71 @@
                                   }
                                 }
                               }
+                            },
+                            "undecidedTasks": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "taskId",
+                                  "cause",
+                                  "settledBy"
+                                ],
+                                "properties": {
+                                  "taskId": {
+                                    "$ref": "#/components/schemas/TaskId"
+                                  },
+                                  "cause": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "draft"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "escalated"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "settledBy": {
+                                    "type": "array",
+                                    "items": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "approve"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "resume"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "cancel"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "leave-out"
+                                          ]
+                                        }
+                                      ]
+                                    },
+                                    "maxItems": 1000
+                                  }
+                                }
+                              },
+                              "maxItems": 1000
                             },
                             "resolvableByFinish": {
                               "type": "boolean",
@@ -17266,38 +17371,123 @@
                     "minimum": 1
                   },
                   "unavailable": {
-                    "type": "object",
-                    "required": [
-                      "reason"
-                    ],
-                    "properties": {
-                      "reason": {
-                        "anyOf": [
-                          {
-                            "type": "string",
-                            "enum": [
-                              "attempt-commit-pending"
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "required": [
+                          "reason"
+                        ],
+                        "properties": {
+                          "reason": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "attempt-commit-pending"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "attempt-commit-failed"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "held-suspension"
+                                ]
+                              }
                             ]
                           },
-                          {
-                            "type": "string",
-                            "enum": [
-                              "attempt-commit-failed"
-                            ]
-                          },
-                          {
-                            "type": "string",
-                            "enum": [
-                              "held-suspension"
-                            ]
+                          "code": {
+                            "type": "string"
                           }
-                        ]
+                        },
+                        "additionalProperties": false
                       },
-                      "code": {
-                        "type": "string"
+                      {
+                        "type": "object",
+                        "required": [
+                          "reason",
+                          "undecidedTasks"
+                        ],
+                        "properties": {
+                          "reason": {
+                            "type": "string",
+                            "enum": [
+                              "tasks-undecided"
+                            ]
+                          },
+                          "undecidedTasks": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "taskId",
+                                "cause",
+                                "settledBy"
+                              ],
+                              "properties": {
+                                "taskId": {
+                                  "$ref": "#/components/schemas/TaskId"
+                                },
+                                "cause": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "draft"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "escalated"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "settledBy": {
+                                  "type": "array",
+                                  "items": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "approve"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "resume"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "cancel"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "leave-out"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "maxItems": 1000
+                                }
+                              }
+                            },
+                            "maxItems": 1000
+                          }
+                        },
+                        "additionalProperties": false
                       }
-                    },
-                    "additionalProperties": false
+                    ]
                   }
                 },
                 "additionalProperties": false
@@ -23095,6 +23285,9 @@
                       "code": {
                         "type": "string"
                       },
+                      "gitMessage": {
+                        "type": "string"
+                      },
                       "runs": {
                         "type": "integer",
                         "minimum": 1
@@ -23375,6 +23568,9 @@
                 ]
               },
               "code": {
+                "type": "string"
+              },
+              "gitMessage": {
                 "type": "string"
               },
               "attemptId": {
@@ -24172,6 +24368,9 @@
                     "minimum": 0
                   },
                   "code": {
+                    "type": "string"
+                  },
+                  "gitMessage": {
                     "type": "string"
                   },
                   "by": {
@@ -25256,6 +25455,12 @@
               {
                 "type": "string",
                 "enum": [
+                  "WORKFLOW_TASKS_UNDECIDED"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
                   "WORKFLOW_DECISIONS_OPEN"
                 ]
               },
@@ -25341,6 +25546,12 @@
                 "type": "string",
                 "enum": [
                   "WORKFLOW_ENGINE_FILE_EDITED"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "WORKFLOW_PROJECT_CONFIG_EDITED"
                 ]
               },
               {
@@ -25596,6 +25807,12 @@
               {
                 "type": "string",
                 "enum": [
+                  "WORKFLOW_TASKS_UNDECIDED"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
                   "WORKFLOW_DECISIONS_OPEN"
                 ]
               },
@@ -25681,6 +25898,12 @@
                 "type": "string",
                 "enum": [
                   "WORKFLOW_ENGINE_FILE_EDITED"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "WORKFLOW_PROJECT_CONFIG_EDITED"
                 ]
               },
               {
@@ -26451,6 +26674,70 @@
                           ]
                         }
                       ]
+                    }
+                  }
+                }
+              },
+              "undecidedTasks": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "taskId",
+                    "cause",
+                    "settledBy"
+                  ],
+                  "properties": {
+                    "taskId": {
+                      "$ref": "#/components/schemas/TaskId"
+                    },
+                    "cause": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "draft"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "escalated"
+                          ]
+                        }
+                      ]
+                    },
+                    "settledBy": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "approve"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "resume"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "cancel"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "leave-out"
+                            ]
+                          }
+                        ]
+                      },
+                      "maxItems": 1000
                     }
                   }
                 }
@@ -28550,6 +28837,9 @@
                                   ]
                                 },
                                 "code": {
+                                  "type": "string"
+                                },
+                                "gitMessage": {
                                   "type": "string"
                                 },
                                 "runs": {
@@ -65114,6 +65404,28 @@
                                     "type": "string",
                                     "title": "AgentNoteEventId",
                                     "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                  },
+                                  "heldTasks": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "required": [
+                                        "taskId",
+                                        "taskTitle"
+                                      ],
+                                      "properties": {
+                                        "taskId": {
+                                          "$ref": "#/components/schemas/TaskId"
+                                        },
+                                        "taskTitle": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 200
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    "minItems": 1
                                   }
                                 },
                                 "additionalProperties": false
@@ -66516,6 +66828,28 @@
                                   "type": "string",
                                   "title": "AgentNoteEventId",
                                   "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "heldTasks": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "taskId",
+                                      "taskTitle"
+                                    ],
+                                    "properties": {
+                                      "taskId": {
+                                        "$ref": "#/components/schemas/TaskId"
+                                      },
+                                      "taskTitle": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 200
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  "minItems": 1
                                 }
                               },
                               "additionalProperties": false
@@ -67294,6 +67628,9 @@
                                 "type": "string"
                               },
                               "message": {
+                                "type": "string"
+                              },
+                              "gitMessage": {
                                 "type": "string"
                               },
                               "held": {
@@ -68097,6 +68434,28 @@
                                   "type": "string",
                                   "title": "AgentNoteEventId",
                                   "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                },
+                                "heldTasks": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "taskId",
+                                      "taskTitle"
+                                    ],
+                                    "properties": {
+                                      "taskId": {
+                                        "$ref": "#/components/schemas/TaskId"
+                                      },
+                                      "taskTitle": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 200
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  "minItems": 1
                                 }
                               },
                               "additionalProperties": false
@@ -85972,6 +86331,9 @@
                               "message": {
                                 "type": "string"
                               },
+                              "gitMessage": {
+                                "type": "string"
+                              },
                               "held": {
                                 "type": "object",
                                 "required": [
@@ -89951,6 +90313,9 @@
                               "message": {
                                 "type": "string"
                               },
+                              "gitMessage": {
+                                "type": "string"
+                              },
                               "held": {
                                 "type": "object",
                                 "required": [
@@ -91291,6 +91656,9 @@
                               "message": {
                                 "type": "string"
                               },
+                              "gitMessage": {
+                                "type": "string"
+                              },
                               "held": {
                                 "type": "object",
                                 "required": [
@@ -92263,6 +92631,9 @@
                                 "type": "string"
                               },
                               "message": {
+                                "type": "string"
+                              },
+                              "gitMessage": {
                                 "type": "string"
                               },
                               "held": {
@@ -93675,6 +94046,9 @@
                               "message": {
                                 "type": "string"
                               },
+                              "gitMessage": {
+                                "type": "string"
+                              },
                               "held": {
                                 "type": "object",
                                 "required": [
@@ -94768,6 +95142,9 @@
                                     "type": "string"
                                   },
                                   "message": {
+                                    "type": "string"
+                                  },
+                                  "gitMessage": {
                                     "type": "string"
                                   },
                                   "held": {
@@ -98045,6 +98422,9 @@
                                 "type": "string"
                               },
                               "message": {
+                                "type": "string"
+                              },
+                              "gitMessage": {
                                 "type": "string"
                               },
                               "held": {
@@ -101962,6 +102342,9 @@
                               "message": {
                                 "type": "string"
                               },
+                              "gitMessage": {
+                                "type": "string"
+                              },
                               "held": {
                                 "type": "object",
                                 "required": [
@@ -103294,6 +103677,9 @@
                               "message": {
                                 "type": "string"
                               },
+                              "gitMessage": {
+                                "type": "string"
+                              },
                               "held": {
                                 "type": "object",
                                 "required": [
@@ -104258,6 +104644,9 @@
                                 "type": "string"
                               },
                               "message": {
+                                "type": "string"
+                              },
+                              "gitMessage": {
                                 "type": "string"
                               },
                               "held": {
@@ -105662,6 +106051,9 @@
                               "message": {
                                 "type": "string"
                               },
+                              "gitMessage": {
+                                "type": "string"
+                              },
                               "held": {
                                 "type": "object",
                                 "required": [
@@ -106940,6 +107332,9 @@
                                     "type": "string"
                                   },
                                   "message": {
+                                    "type": "string"
+                                  },
+                                  "gitMessage": {
                                     "type": "string"
                                   },
                                   "held": {

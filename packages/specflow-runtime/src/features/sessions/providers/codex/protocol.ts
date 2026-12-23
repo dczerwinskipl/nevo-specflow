@@ -1,12 +1,16 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { isAbsolute, relative, resolve } from 'node:path';
-import { PROVIDER_LIMIT_REASON, type ProviderLimitKind } from '@nevo/specflow-contracts/sessions';
+import {
+  PROVIDER_LIMIT_REASON,
+  type ProviderLimitKind,
+  type TurnStop,
+} from '@nevo/specflow-contracts/sessions';
 import type { DriverFact } from '../../persistence/protocol';
 import type { EmitFact } from '../driver';
 import { CodexRpcError, rpcObject, type RpcMessage } from './rpc';
 import { nativeToolOperation, type NativeToolOperations } from '../tool-operations';
 
-/** The only Codex ThreadItem types this adapter accepts; any other item fails the protocol. */
+/** The Codex ThreadItem types this adapter reads; any other item is ignored and logged by name. */
 export const codexItemTypes = [
   'userMessage',
   'agentMessage',
@@ -17,6 +21,8 @@ export const codexItemTypes = [
   'fileChange',
   'mcpToolCall',
   'webSearch',
+  // The agent waits for a while: tracked while it is open, nothing to show.
+  'sleep',
 ] as const;
 
 /** Codex app-server ThreadItem types that open a ToolAction. A fileChange is a patch, so `edit`.
@@ -103,6 +109,34 @@ const codexItemNotifications: Readonly<Record<string, string>> = {
   'item/mcpToolCall/progress': 'mcpToolCall',
 };
 
+/** Notifications known to carry nothing the conversation shows. `terminalInteraction` is a poll of,
+ * or input to, a command that still runs (`write_stdin`); the command's own item has the result. */
+const codexMetadataNotifications: ReadonlySet<string> = new Set([
+  'thread/status/changed',
+  'turn/plan/updated',
+  'turn/diff/updated',
+  'turn/moderationMetadata',
+  'item/reasoning/summaryPartAdded',
+  'item/plan/delta',
+  'item/commandExecution/terminalInteraction',
+]);
+
+/** Whether this adapter reads the notification; any other is ignored, never interpreted. */
+export function knownCodexNotification(method: string): boolean {
+  return (
+    codexMetadataNotifications.has(method) ||
+    Object.hasOwn(codexItemNotifications, method) ||
+    [
+      'turn/started',
+      'turn/completed',
+      'item/started',
+      'item/completed',
+      'thread/tokenUsage/updated',
+      'error',
+    ].includes(method)
+  );
+}
+
 /** Completed native items are authoritative, not reconstructed delta concatenations.
  * A single bounded pending answer preserves final/commentary separation for older
  * items without phase metadata. Native item identities, never text equality, dedupe.
@@ -114,7 +148,8 @@ export function createCodexProtocol(
   workspace?: string,
   writable = false,
   telemetryContext?: { turnId: string; modelId: string },
-  ignoredUnknownFrames?: ReadonlySet<string>,
+  /** Called with the name of each unknown notification or item type that was ignored. */
+  onIgnored?: (name: string) => void,
 ) {
   identifier(threadId);
   const active = new Map<string, string>();
@@ -122,7 +157,6 @@ export function createCodexProtocol(
   const searches = new Map<string, string>();
   const tools = new Map<string, string>();
   const seen = new Map<string, string>();
-  const ignoredFrames = new Set<string>();
   let turnId: string | undefined;
   let terminal = false;
   let pending: { id: string; text: string; final: boolean } | undefined;
@@ -185,15 +219,6 @@ export function createCodexProtocol(
     return false;
   }
 
-  const metadata = new Set([
-    'thread/status/changed',
-    'turn/plan/updated',
-    'turn/diff/updated',
-    'turn/moderationMetadata',
-    'item/reasoning/summaryPartAdded',
-    'item/plan/delta',
-  ]);
-
   return {
     get turnId() {
       return turnId;
@@ -218,8 +243,20 @@ export function createCodexProtocol(
       }
 
       const { method, params } = message;
-      if (params.threadId !== threadId) {
+      const known = knownCodexNotification(method);
+      // An unknown notification may name no thread or Turn, but never another one.
+      if (params.threadId !== threadId && (known || params.threadId != null)) {
         throw new CodexRpcError('protocol');
+      }
+
+      if (!known) {
+        if (params.turnId != null && params.turnId !== turnId) {
+          throw new CodexRpcError('protocol');
+        }
+
+        onIgnored?.(method);
+
+        return;
       }
 
       if (method === 'turn/started') {
@@ -252,7 +289,7 @@ export function createCodexProtocol(
         throw new CodexRpcError('protocol');
       }
 
-      if (metadata.has(method)) {
+      if (codexMetadataNotifications.has(method)) {
         return;
       }
 
@@ -264,12 +301,23 @@ export function createCodexProtocol(
         const item = rpcObject(params.item);
         const id = identifier(item.id);
         const kind = typeof item.type === 'string' ? item.type : '';
-        if (duplicate(method + ':' + id, item)) {
+        if (!kind) {
+          throw new CodexRpcError('protocol');
+        }
+
+        // An unknown item is never tracked, so it cannot stay open or complete a known one.
+        if (!(codexItemTypes as readonly string[]).includes(kind)) {
+          if (active.has(id)) {
+            throw new CodexRpcError('protocol');
+          }
+
+          onIgnored?.('item type ' + kind);
+
           return;
         }
 
-        if (!(codexItemTypes as readonly string[]).includes(kind)) {
-          throw new CodexRpcError('protocol');
+        if (duplicate(method + ':' + id, item)) {
+          return;
         }
 
         if (method === 'item/started') {
@@ -566,11 +614,13 @@ export function createCodexProtocol(
 
       if (Object.hasOwn(codexItemNotifications, method)) {
         const id = identifier(params.itemId);
-        if (active.get(id) !== codexItemNotifications[method]) {
+        const open = active.get(id);
+        if (open !== undefined && open !== codexItemNotifications[method]) {
           throw new CodexRpcError('protocol');
         }
 
-        // Do not append a delta and then the native completed text a second time. MCP progress
+        // A late delta of an item that is no longer open changes nothing: the completed item is the
+        // authoritative result. Do not append a delta and then the native completed text a second time. MCP progress
         // is a transient status message, never part of the authoritative result.
         textValue(method === 'item/mcpToolCall/progress' ? params.message : params.delta);
 
@@ -665,24 +715,6 @@ export function createCodexProtocol(
         return;
       }
 
-      if (method !== 'turn/completed') {
-        if (isPassiveCodexNotification(method, params) && ignoredUnknownFrames?.has(method)) {
-          if (!ignoredFrames.has(method)) {
-            ignoredFrames.add(method);
-            await text(
-              `ignored-frame:${method}`,
-              'commentary',
-              `Codex sent notification SpecFlow does not know (${method}). Ignored by local compatibility override.`,
-              'warning',
-            );
-          }
-
-          return;
-        }
-
-        throw new CodexRpcError('protocol');
-      }
-
       const turn = rpcObject(params.turn);
       if (
         turn.id !== turnId ||
@@ -692,8 +724,13 @@ export function createCodexProtocol(
       }
 
       if (turn.status === 'completed') {
-        if (active.size) {
-          throw new CodexRpcError('protocol');
+        // Codex may complete a Turn while a command it started still runs: that item never
+        // finished, whatever the Turn's outcome is.
+        for (const [id, kind] of active) {
+          if (Object.hasOwn(codexWorkTitles, kind)) {
+            await emit({ kind: 'action-update', key: 'action:' + id, state: 'interrupted' });
+            await emit({ kind: 'work-update', key: 'item:' + id, state: 'interrupted' });
+          }
         }
 
         if (pending) {
@@ -738,13 +775,19 @@ export function createCodexProtocol(
       seen.clear();
       terminal = true;
     },
-    async end() {
+    /** Publishes the agent's last held message as commentary, before a stop without an outcome. */
+    flush: commentary,
+    async end(stop?: TurnStop) {
       if (terminal) {
         return;
       }
 
       await commentary();
-      await emit({ kind: 'lost', message: 'Codex ended without an authoritative Turn outcome.' });
+      await emit({
+        kind: 'lost',
+        message: 'Codex ended without an authoritative Turn outcome.',
+        ...(stop ? { stop } : {}),
+      });
       active.clear();
       patches.clear();
       searches.clear();
@@ -753,17 +796,4 @@ export function createCodexProtocol(
       terminal = true;
     },
   };
-}
-
-function isPassiveCodexNotification(method: string, params: Record<string, unknown>): boolean {
-  if (
-    method.startsWith('turn/') ||
-    method.startsWith('item/') ||
-    method.startsWith('error') ||
-    /approval|permission|request|error|tool/iu.test(method)
-  ) {
-    return false;
-  }
-
-  return params.error === undefined && params.status !== 'failed' && params.status !== 'error';
 }

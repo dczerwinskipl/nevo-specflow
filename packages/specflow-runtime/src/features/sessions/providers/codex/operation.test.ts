@@ -10,6 +10,8 @@ import { CodexRpcError } from './rpc';
 function fixture(
   options: {
     unknown?: boolean;
+    /** An unknown notification arrives before the thread exists. */
+    earlyNotice?: boolean;
     persistFails?: boolean;
     beforeInputFails?: boolean;
     replyFails?: boolean;
@@ -24,6 +26,8 @@ function fixture(
 ) {
   const workspace = resolve('codex-owned-workspace');
   const facts: DriverFact[] = [];
+  const stopped: string[] = [];
+  const ignored: string[] = [];
   const sent: { id?: number | string; method?: string; params?: Record<string, unknown> }[] = [];
   const incoming: string[] = [];
   let ended = false;
@@ -73,6 +77,9 @@ function fixture(
     {
       workspace,
       home: () => resolve('private-home'),
+      cliVersion: () => '0.167.0',
+      onStopped: (reason) => stopped.push(reason),
+      onIgnored: (name) => ignored.push(name),
       ...(options.commandShell ? { commandShell: options.commandShell } : {}),
       ...(options.productCli ? { productCli: options.productCli } : {}),
       beforeInput() {
@@ -131,6 +138,10 @@ function fixture(
               'turn/start': { turn: { id: 'native-turn', status: 'inProgress' } },
               'turn/interrupt': {},
             };
+            if (options.earlyNotice && frame.method === 'thread/start') {
+              push({ method: 'custom/early', params: {} });
+            }
+
             if (frame.id !== undefined && frame.method) {
               if (frame.method === 'thread/resume' && options.resumeError) {
                 push({ error: options.resumeError, id: frame.id });
@@ -194,6 +205,7 @@ function fixture(
                 ? { state: 'unknown' as const, reason: 'unverified-tree' as const }
                 : { state: 'stopped' as const, reason: 'tree-killed' as const },
               cleanup: [],
+              exit: { code: 1, signal: null },
             });
           },
         });
@@ -214,7 +226,25 @@ function fixture(
   const ready = () =>
     vi.waitFor(() => expect(sent.some((frame) => frame.method === 'turn/start')).toBe(true));
 
-  return { operation, facts, sent, beforeDispatch, abort, ready, finish, push };
+  /** Codex closes its output: its process ended. */
+  const endOutput = () => {
+    ended = true;
+    wake?.();
+  };
+
+  return {
+    operation,
+    facts,
+    stopped,
+    ignored,
+    sent,
+    beforeDispatch,
+    abort,
+    ready,
+    finish,
+    push,
+    endOutput,
+  };
 }
 
 it('durably correlates the assigned context before dispatch and passes native writer mode', async () => {
@@ -509,7 +539,7 @@ it('rejects a native process using a different credential home before account or
     result: { outcome: 'failed' },
   });
 });
-it('treats an effective native policy escalation as unknown rather than successful completion', async () => {
+it('stops an effective native policy escalation instead of completing it', async () => {
   const f = fixture();
   await f.ready();
   f.push({
@@ -525,8 +555,105 @@ it('treats an effective native policy escalation as unknown rather than successf
     },
   });
   await f.operation.done;
-  expect(await f.operation.settlement).toMatchObject({ source: 'unverified', process: 'stopped' });
-  expect(f.facts.at(-1)).toMatchObject({ kind: 'lost' });
+  expect(await f.operation.settlement).toMatchObject({
+    source: 'host-stopped',
+    process: 'stopped',
+    result: { outcome: 'interrupted' },
+  });
+  expect(f.facts.at(-1)).toMatchObject({ kind: 'outcome', outcome: 'interrupted' });
+});
+
+it('settles as interrupted with its cause when SpecFlow stops Codex for output it refuses', async () => {
+  const f = fixture();
+  await f.ready();
+  f.push({
+    method: 'item/completed',
+    params: {
+      threadId: 'native-thread',
+      turnId: 'native-turn',
+      item: { id: 'x', type: 'commandExecution', status: 'private status' },
+    },
+  });
+  await f.operation.done;
+  const detail =
+    'SpecFlow stopped the Codex process because it sent output that SpecFlow does not support. SpecFlow could not accept its item/completed (commandExecution) message.';
+  const stop = {
+    by: 'specflow',
+    detail,
+    lastMethod: 'item/completed',
+    cliVersion: '0.167.0',
+    exit: { code: 1, signal: null },
+  };
+  const interrupted = {
+    kind: 'outcome',
+    outcome: 'interrupted',
+    error: { code: 'INTERRUPTED', message: detail, stop },
+  };
+  await expect(f.operation.settlement).resolves.toEqual({
+    process: 'stopped',
+    source: 'host-stopped',
+    result: interrupted,
+    stop,
+  });
+  expect(f.facts.at(-1)).toEqual(interrupted);
+  expect(f.stopped).toEqual([detail]);
+  expect(JSON.stringify(f.facts)).not.toContain('private status');
+});
+
+it('records that Codex ended by itself, without an outcome, when its output closes', async () => {
+  const f = fixture();
+  await f.ready();
+  f.endOutput();
+  await f.operation.done;
+  const stop = {
+    by: 'provider',
+    detail: 'The Codex process ended before it reported a result.',
+    exit: { code: 1, signal: null },
+  };
+  const settled = (await f.operation.settlement)!;
+  expect(settled).toMatchObject({ process: 'stopped', source: 'unverified', stop });
+  expect(settled.result).toBeUndefined();
+  expect(f.facts.at(-1)).toMatchObject({ kind: 'lost', stop });
+});
+
+it('claims no cause while the process tree is not proven ended', async () => {
+  const f = fixture({ unknown: true });
+  await f.ready();
+  f.push({ method: 'turn/completed', params: { threadId: 'native-thread', turn: {} } });
+  await f.operation.done;
+  const settled = (await f.operation.settlement)!;
+  expect(settled).toMatchObject({ source: 'unverified', stop: { by: 'unknown' } });
+  expect(settled.stop?.detail).toBeUndefined();
+  expect(f.facts.at(-1)).toMatchObject({ kind: 'lost', stop: { by: 'unknown' } });
+});
+
+it('ignores unknown notifications and reports each name once per Turn, also before the thread', async () => {
+  const f = fixture({ earlyNotice: true });
+  await f.ready();
+  for (let at = 0; at < 3; at++) {
+    f.push({
+      method: 'item/custom/progress',
+      params: { threadId: 'native-thread', turnId: 'native-turn', text: 'private ' + String(at) },
+    });
+  }
+
+  f.finish();
+  await f.operation.done;
+  expect(f.ignored).toEqual(['custom/early', 'item/custom/progress']);
+  expect(f.facts.at(-1)).toEqual({ kind: 'outcome', outcome: 'completed' });
+  expect(f.stopped).toEqual([]);
+});
+
+it('still refuses an unknown server request', async () => {
+  const f = fixture();
+  await f.ready();
+  f.push({
+    id: 7,
+    method: 'item/custom/requestApproval',
+    params: { threadId: 'native-thread', turnId: 'native-turn' },
+  });
+  await f.operation.done;
+  expect(f.facts.at(-1)).toMatchObject({ outcome: 'interrupted', error: { code: 'INTERRUPTED' } });
 });
 
 it('auto-approves allowlisted product CLI commandExecution requests when productCli is trusted and declines otherwise', async () => {

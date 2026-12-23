@@ -6,6 +6,7 @@ import { resolve } from 'node:path';
 
 function fixture() {
   const facts: DriverFact[] = [];
+  const ignored: string[] = [];
   const protocol = createCodexProtocol(
     (fact) => {
       validateDriverFact(fact);
@@ -15,6 +16,10 @@ function fixture() {
     },
     'native-thread',
     true,
+    undefined,
+    false,
+    undefined,
+    (name) => ignored.push(name),
   );
   const send = (method: string, params: Record<string, unknown> = {}) =>
     protocol.accept({
@@ -35,7 +40,7 @@ function fixture() {
   const finish = (status = 'completed', extra: Record<string, unknown> = {}) =>
     send('turn/completed', { turn: { id: 'native-turn', status, items: [], ...extra } });
 
-  return { facts, protocol, send, start, item, finish };
+  return { facts, ignored, protocol, send, start, item, finish };
 }
 
 it('maps the latest native context gauge independently of cumulative usage and compaction', async () => {
@@ -362,7 +367,7 @@ describe('Codex authoritative native item normalization', () => {
     await expect(run(false)).rejects.toThrow();
     await expect(run(true, true)).rejects.toThrow();
   });
-  it('bounds multibyte text chunks and treats missing outcome or premature completion as unknown', async () => {
+  it('bounds multibyte text chunks and treats a missing outcome as unknown', async () => {
     const f = fixture();
     await f.start();
     const answer = '💬'.repeat(18000);
@@ -377,10 +382,6 @@ describe('Codex authoritative native item normalization', () => {
     await lost.start();
     await lost.protocol.end();
     expect(lost.facts.at(-1)).toMatchObject({ kind: 'lost' });
-    const premature = fixture();
-    await premature.start();
-    await premature.send('item/started', { item: { id: 'open', type: 'agentMessage', text: '' } });
-    await expect(premature.finish()).rejects.toThrow();
   });
 });
 
@@ -581,61 +582,98 @@ describe('Codex MCP tool call and web search items', () => {
       g.send('item/agentMessage/delta', { itemId: 'mcp', delta: 'text' }),
     ).rejects.toThrow();
   });
-  it('still refuses ThreadItem types outside the accepted inventory', async () => {
+  it('ignores an unknown item type without tracking it and names it', async () => {
     const f = fixture();
     await f.start();
+    const item = { id: 'dyn', type: 'dynamicToolCall', tool: 'private-tool', arguments: {} };
+    await f.send('item/started', { item });
+    await f.send('item/completed', { item });
+    // A completion whose start SpecFlow never saw, and a start that never completes.
+    await f.send('item/completed', { item: { id: 'late', type: 'dynamicToolCall' } });
+    await f.send('item/started', { item: { id: 'open', type: 'dynamicToolCall' } });
+    await f.item('one', 'Answer');
+    await f.finish();
+    expect(f.facts.filter((fact) => fact.kind !== 'usage')).toEqual([
+      { kind: 'text', key: 'answer', channel: 'answer', text: 'Answer' },
+      { kind: 'outcome', outcome: 'completed' },
+    ]);
+    expect(new Set(f.ignored)).toEqual(new Set(['item type dynamicToolCall']));
+  });
+  it('refuses an unknown item that takes the identity of an open known item', async () => {
+    const f = fixture();
+    await f.start();
+    await f.send('item/started', { item: { id: 'one', type: 'agentMessage', text: '' } });
     await expect(
-      f.send('item/started', {
-        item: { id: 'dyn', type: 'dynamicToolCall', tool: 'x', arguments: {} },
-      }),
+      f.send('item/completed', { item: { id: 'one', type: 'dynamicToolCall' } }),
     ).rejects.toThrow();
   });
-
-  it('ignores only passive unknown notifications named in ignoredUnknownFrames and preserves diagnostics', async () => {
-    const facts: DriverFact[] = [];
-    const protocol = createCodexProtocol(
-      (fact) => {
-        facts.push(fact);
-
-        return Promise.resolve();
+  it('ignores unknown notifications, but never one of another thread or Turn', async () => {
+    const f = fixture();
+    await f.start();
+    await f.send('item/unknown', { status: 'failed', error: { message: 'private' } });
+    // A notification may concern no thread at all.
+    await f.protocol.accept({ method: 'custom/notice', params: {} });
+    expect(f.ignored).toEqual(['item/unknown', 'custom/notice']);
+    await expect(f.send('custom/notice', { threadId: 'another' })).rejects.toThrow();
+    await expect(f.send('custom/notice', { turnId: 'another' })).rejects.toThrow();
+    // Known notifications stay bound to the thread.
+    await expect(
+      f.protocol.accept({ method: 'item/started', params: { item: { id: 'x', type: 'plan' } } }),
+    ).rejects.toThrow();
+    await f.finish();
+    expect(JSON.stringify(f.facts)).not.toContain('private');
+  });
+  it('accepts a sleep item', async () => {
+    const f = fixture();
+    await f.start();
+    const item = { id: 'nap', type: 'sleep', durationMs: 1000 };
+    await f.send('item/started', { item });
+    await f.send('item/completed', { item });
+    await f.finish();
+    expect(f.ignored).toEqual([]);
+    expect(f.facts.at(-1)).toEqual({ kind: 'outcome', outcome: 'completed' });
+  });
+  it('tolerates output of an item that is no longer open', async () => {
+    const f = fixture();
+    await f.start();
+    await f.item('one', 'Answer');
+    await f.send('item/agentMessage/delta', { itemId: 'one', delta: 'late' });
+    await f.send('item/commandExecution/outputDelta', { itemId: 'gone', delta: 'late' });
+    await f.finish();
+    expect(f.facts.filter((fact) => fact.kind === 'text').map((fact) => fact.text)).toEqual([
+      'Answer',
+    ]);
+  });
+  it('completes a Turn whose command still runs, with the command as not finished', async () => {
+    const f = fixture();
+    await f.start();
+    // Recorded with codex 0.167.0-alpha.3.2 (trimmed): the agent polls a running command and ends
+    // its Turn before the command ends.
+    await f.send('item/started', {
+      item: {
+        type: 'commandExecution',
+        id: 'call_1',
+        command: 'node -e "setTimeout(()=>{},30000)"',
+        processId: '54283',
+        source: 'unifiedExecStartup',
+        status: 'inProgress',
+        aggregatedOutput: null,
+        exitCode: null,
       },
-      'thread-1',
-      false,
-      undefined,
-      false,
-      undefined,
-      new Set([
-        'thread/realtime/started',
-        'turn/unknown',
-        'item/unknown',
-        'custom/error',
-        'custom/approval',
-        'passive/with_error_payload',
-      ]),
-    );
-    await protocol.accept({
-      method: 'turn/started',
-      params: { threadId: 'thread-1', turn: { id: 't1', status: 'inProgress' } },
     });
-    await protocol.accept({ method: 'thread/realtime/started', params: { threadId: 'thread-1' } });
-    await protocol.accept({ method: 'thread/realtime/started', params: { threadId: 'thread-1' } });
-    expect(facts.filter((f) => f.kind === 'text' && f.notice === 'warning')).toHaveLength(1);
-    expect(facts.find((f) => f.kind === 'text' && f.notice === 'warning')).toMatchObject({
-      text: 'Codex sent notification SpecFlow does not know (thread/realtime/started). Ignored by local compatibility override.',
+    await f.send('item/commandExecution/terminalInteraction', {
+      itemId: 'call_1',
+      processId: '54283',
+      stdin: '',
     });
-
-    for (const dangerous of [
-      { method: 'turn/unknown', params: { threadId: 'thread-1' } },
-      { method: 'item/unknown', params: { threadId: 'thread-1' } },
-      { method: 'custom/error', params: { threadId: 'thread-1' } },
-      { method: 'custom/approval', params: { threadId: 'thread-1' } },
-      {
-        method: 'passive/with_error_payload',
-        params: { threadId: 'thread-1', error: { message: 'boom' } },
-      },
-      { method: 'passive/with_error_payload', params: { threadId: 'thread-1', status: 'failed' } },
-    ]) {
-      await expect(protocol.accept(dangerous)).rejects.toThrow();
-    }
+    await f.item('msg_3', 'Done.');
+    await f.finish();
+    expect(f.ignored).toEqual([]);
+    expect(f.facts.slice(-4)).toEqual([
+      { kind: 'action-update', key: 'action:call_1', state: 'interrupted' },
+      { kind: 'work-update', key: 'item:call_1', state: 'interrupted' },
+      { kind: 'text', key: 'answer', channel: 'answer', text: 'Done.' },
+      { kind: 'outcome', outcome: 'completed' },
+    ]);
   });
 });

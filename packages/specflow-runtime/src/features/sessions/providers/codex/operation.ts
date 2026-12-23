@@ -3,10 +3,11 @@ import { judgeAgentCliCommand, type AgentShellFlavour } from '@nevo/specflow-con
 import {
   NATIVE_RESUME_REFUSED_REASON,
   type RespondInteraction,
+  type TurnStop,
 } from '@nevo/specflow-contracts/sessions';
 import type { DriverFact } from '../../persistence/protocol';
 import { SessionError } from '../../errors';
-import { stoppedOutcome } from '../stop';
+import { abortedStop, nativeName, stopDetails, stoppedOutcome, turnStop } from '../stop';
 import {
   ProviderTimeouts,
   type EmitFact,
@@ -17,7 +18,7 @@ import type { ProductCliTrust } from '../claude/cli-path';
 import { commandPathsInsideWorkspace } from '../claude/command-paths';
 import type { launchOwnedProcess } from '../process';
 import { ProviderProcessError } from '../process';
-import { createCodexRpc, CodexRpcError, rpcObject, type RpcId } from './rpc';
+import { createCodexRpc, CodexRpcError, rpcObject, type RpcId, type RpcMessage } from './rpc';
 import {
   initializeCodex,
   codexMetadata,
@@ -26,7 +27,7 @@ import {
   codexModels,
 } from './connection';
 import { codexMode, codexSandbox } from './modes';
-import { createCodexProtocol } from './protocol';
+import { createCodexProtocol, knownCodexNotification } from './protocol';
 import { codexLimitUpdate } from './telemetry';
 import { prepareCodexQuestions } from './questions';
 import { prepareCodexPermission } from './permissions';
@@ -46,7 +47,12 @@ export function createCodexOperation(
     beforeInput?(signal: AbortSignal): Promise<void>;
     commandShell?: AgentShellFlavour;
     productCli?: () => Promise<ProductCliTrust>;
-    ignoredUnknownFrames?: ReadonlySet<string>;
+    /** The version of the launched Codex, once known. */
+    cliVersion?(): string | undefined;
+    /** The Runtime log: why a dispatched Turn ended without an outcome from Codex. */
+    onStopped?: (reason: string) => void;
+    /** The Runtime log: a notification or item type SpecFlow does not know, once per name. */
+    onIgnored?: (name: string) => void;
   },
 ): ProviderOperation {
   const context = invocation.providerContext;
@@ -59,6 +65,20 @@ export function createCodexOperation(
   let protocol: ReturnType<typeof createCodexProtocol> | undefined;
   let nativeThreadId: string | undefined;
   let expectedModelId: string | undefined;
+  /** The last message Codex sent, by its method, and the one being handled now. */
+  let lastMethod: string | undefined;
+  let reading: string | undefined;
+  const ignored = new Set<string>();
+  function ignore(name: string) {
+    const shown =
+      name.length <= 128 && /^[A-Za-z0-9_.:/ -]+$/u.test(name) ? name : 'unreadable name';
+    // Bounded: a provider that keeps inventing names cannot grow the log without limit.
+    if (!ignored.has(shown) && ignored.size < 64) {
+      ignored.add(shown);
+      options.onIgnored?.(shown);
+    }
+  }
+
   let closed = false;
   let dispatched = false;
   let sequence = 0;
@@ -151,7 +171,7 @@ export function createCodexOperation(
         ProviderTimeouts.initializeMs,
       );
       deadline.unref();
-      peer = createCodexRpc(owner, async (message) => {
+      const handle = async (message: RpcMessage) => {
         if (message.id !== undefined) {
           if (
             !protocol?.turnId ||
@@ -391,6 +411,11 @@ export function createCodexOperation(
           return;
         }
 
+        if (message.method === 'remoteControl/status/changed') {
+          // Remote control of this app-server is never enabled by SpecFlow.
+          throw new CodexRpcError('protocol');
+        }
+
         // thread/resume can publish the previous native Turn's usage before its
         // reply. It is a historical snapshot, not a fact for this new invocation.
         // Current-turn cumulative samples are normalized after dispatch below.
@@ -404,6 +429,12 @@ export function createCodexOperation(
         }
 
         if (!protocol) {
+          if (!knownCodexNotification(message.method)) {
+            ignore(message.method);
+
+            return;
+          }
+
           throw new CodexRpcError('protocol');
         }
 
@@ -415,6 +446,13 @@ export function createCodexOperation(
         if (signal.aborted) {
           cancel();
         }
+      };
+
+      peer = createCodexRpc(owner, async (message) => {
+        lastMethod = message.method;
+        reading = messageName(message);
+        await handle(message);
+        reading = undefined;
       });
       await initializeCodex(peer, operationSignal, options.home());
       const account = rpcObject(
@@ -477,7 +515,7 @@ export function createCodexOperation(
         options.workspace,
         isWritingSessionMode(mode.mode),
         { turnId: invocation.turnId, modelId: model.modelId },
-        options.ignoredUnknownFrames,
+        ignore,
       );
       await options.beforeInput?.(operationSignal);
       signal.throwIfAborted();
@@ -534,6 +572,8 @@ export function createCodexOperation(
       closed = true;
       clearTimeout(cancellationDeadline);
       signal.removeEventListener('abort', cancel);
+      // Read before closing: afterwards the connection ends because SpecFlow closed it.
+      const ended = peer?.ended;
       const disposition = peer
         ? await peer.close().catch(() => undefined)
         : owner
@@ -543,9 +583,40 @@ export function createCodexOperation(
         (owner !== undefined && disposition?.process.state !== 'stopped') ||
         (failure instanceof ProviderProcessError &&
           failure.cleanup.some((issue) => issue.code === 'PROCESS_NOT_STOPPED'));
+      const evidence = {
+        lastMethod,
+        cliVersion: options.cliVersion?.(),
+        exit: disposition?.exit,
+      };
+      // SpecFlow refused Codex's output and stopped the process itself, and the tree is proven
+      // ended: the outcome is known (interrupted, by SpecFlow), not an uncertain one (ADR 0027).
+      let refused = false;
+      let stop: TurnStop | undefined;
+      if (dispatched && !(pendingOutcome && !lost)) {
+        if (unknown) {
+          stop = turnStop('unknown', undefined, evidence);
+        } else {
+          const cause = signal.aborted
+            ? { ...abortedStop(signal.reason, 'Codex'), refused: false }
+            : codexStopCause(ended, failure, reading);
+          refused = cause.refused && !lost;
+          stop = turnStop(cause.by, cause.detail, evidence);
+        }
+
+        if (stop.by !== 'owner') {
+          options.onStopped?.(stop.detail ?? 'Codex process-tree settlement is unknown.');
+        }
+      }
+
       let result: Extract<DriverFact, { kind: 'outcome' }> | undefined;
       if (!unknown && pendingOutcome && !lost) {
         result = pendingOutcome;
+      } else if (refused && stop?.detail) {
+        result = {
+          kind: 'outcome',
+          outcome: 'interrupted',
+          error: { code: 'INTERRUPTED', message: stop.detail, stop },
+        };
       } else if (!unknown && signal.aborted) {
         result = { kind: 'outcome', ...stoppedOutcome(signal.reason) };
       } else if (!unknown && !dispatched) {
@@ -574,12 +645,15 @@ export function createCodexOperation(
           ? 'unverified'
           : pendingOutcome && !lost
             ? 'native-result'
-            : !dispatched
-              ? 'not-started'
-              : signal.aborted
-                ? 'forced-stop'
-                : 'unverified',
+            : refused
+              ? 'host-stopped'
+              : !dispatched
+                ? 'not-started'
+                : signal.aborted
+                  ? 'forced-stop'
+                  : 'unverified',
         ...(result ? { result } : {}),
+        ...(stop ? { stop } : {}),
       });
       for (const requestId of [...groups.keys()]) {
         await expire(requestId);
@@ -588,8 +662,17 @@ export function createCodexOperation(
       pending.clear();
       seen.clear();
       if (unknown) {
-        await emit({ kind: 'lost', message: 'Codex process-tree settlement is unknown.' });
+        await emit({
+          kind: 'lost',
+          message: 'Codex process-tree settlement is unknown.',
+          ...(stop ? { stop } : {}),
+        });
       } else if (result) {
+        if (refused) {
+          // What Codex said before SpecFlow stopped it stays, ahead of the reason.
+          await protocol?.flush();
+        }
+
         if (result.error) {
           await emit({
             kind: 'text',
@@ -602,7 +685,7 @@ export function createCodexOperation(
 
         await emit(result);
       } else if (protocol) {
-        await protocol.end();
+        await protocol.end(stop);
       } else {
         await emit({ kind: 'lost', message: 'Codex operation outcome is unknown.' });
       }
@@ -637,6 +720,81 @@ export function createCodexOperation(
       return { deliveredKeys: [] };
     },
   };
+}
+
+/** A message by its identifiers only, for the reason of a refusal: its method and item type. */
+function messageName({ method, params }: RpcMessage): string {
+  const item = params.item;
+  const type =
+    typeof item === 'object' && item !== null
+      ? nativeName((item as Record<string, unknown>).type)
+      : undefined;
+
+  return (nativeName(method) ?? 'last') + (type ? ` (${type})` : '');
+}
+
+/**
+ * Who ended a dispatched operation that no stop request ended, from why reading Codex's output
+ * ended (`ended`) or, while it was still read, why the operation failed (`failure`). `refused`:
+ * SpecFlow rejected Codex's output (while handling the message `reading`) and stopped the process.
+ */
+function codexStopCause(
+  ended: { readonly error?: unknown } | undefined,
+  failure: unknown,
+  reading: string | undefined,
+): { by: TurnStop['by']; detail: string; refused: boolean } {
+  const details = stopDetails('Codex');
+  const error = ended ? ended.error : failure;
+  if (error === undefined) {
+    return { by: 'provider', detail: details.exited, refused: false };
+  }
+
+  if (error instanceof SyntaxError) {
+    return {
+      by: 'specflow',
+      detail: details.rejected + ' It sent a line that is not JSON.',
+      refused: true,
+    };
+  }
+
+  if (error instanceof ProviderProcessError) {
+    return { by: 'unknown', detail: details.connection, refused: false };
+  }
+
+  if (error instanceof CodexRpcError) {
+    switch (error.kind) {
+      case 'protocol':
+      case 'capacity': {
+        const what =
+          error.detail ??
+          (reading ? `SpecFlow could not accept its ${reading} message.` : undefined);
+
+        return {
+          by: 'specflow',
+          detail: what ? details.rejected + ' ' + what : details.rejected,
+          refused: true,
+        };
+      }
+
+      case 'timeout':
+      case 'cancelled':
+        return {
+          by: 'specflow',
+          detail: 'Codex did not confirm the start of the Turn in time, so SpecFlow stopped it.',
+          refused: false,
+        };
+      case 'remote':
+        return {
+          by: 'specflow',
+          detail: `Codex refused to start the Turn${error.remoteCode === undefined ? '' : ` (error code ${String(error.remoteCode)})`}, so SpecFlow stopped its process.`,
+          refused: false,
+        };
+      case 'transport':
+        return { by: 'unknown', detail: details.connection, refused: false };
+    }
+  }
+
+  return { by: 'specflow', detail: details.internal, refused: false };
 }
 
 /** JSON-RPC's invalid request: what Codex answers a `thread/resume` it does not honour. */

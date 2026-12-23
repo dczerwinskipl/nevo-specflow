@@ -335,7 +335,8 @@ describe('readSpecificationListing', () => {
       'dependency-unsatisfiable',
       'context-unresolved',
     ]);
-    expect(listing.tasks.readyToStart).toBe(1);
+    // The cancelled Task is no part of the count.
+    expect(listing.tasks).toEqual({ open: 3, total: 3, inProgress: 0, readyToStart: 1 });
   });
 
   it('counts a started Task as in progress and an unresolved context as attention', async () => {

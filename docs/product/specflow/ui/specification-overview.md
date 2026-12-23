@@ -94,14 +94,15 @@ dashboard configuration). The Overview renders what the reads deliver.
   the count reads "7 steps", with "First step · Gather requirements" in words under it (as in the
   list, never only in the tooltip); a completed workflow fills every segment ("All 7 steps done"); an
   abandoned one has no track (the outline no longer says where it stopped). For a `wait` step the
-  Task progress follows, once: "1 of 6 tasks done" with "5 ready to start · 1 cancelled · 1 on hold"
-  on the same line (zero parts omitted; the ready count is the Runtime's Ready to start group) and
+  Task progress follows, once: "1 of 6 tasks done" with "5 ready to start · 1 on hold"
+  on the same line (zero parts omitted; cancelled Tasks are in neither the counts nor the bar, owner,
+  2026-12-23; the ready count is the Runtime's Ready to start group) and
   the Task bar under it (owner, 2026-11-30): one segment per Task in the step track's style
   (`ProgressDistribution`), ordered by state so it reads as progress, not Task order: done (green,
   success), in progress (blue, info; the Runtime's In progress group), ready to start (the lighter
-  neutral), waiting or blocked (the track), then cancelled and ended (muted); above 24 Tasks one
+  neutral), waiting or blocked (the track), then ended without completing (muted); above 24 Tasks one
   continuous stacked bar of the same colours; one image named by its summary ("1 of 11 tasks done:
-  1 in progress, 2 ready to start, 7 waiting, 1 cancelled"). With phase facts (the projection's
+  1 in progress, 2 ready to start, 7 waiting"). With phase facts (the projection's
   `outline.current` and exactly one `wait` step among `outline.steps`) the step's title is
   Now's heading and a **phase bar** replaces the step track: one short segment per step declared
   before the wait step (Preparation), one wide segment for the wait step (Execution), one short
@@ -112,8 +113,8 @@ dashboard configuration). The Overview renders what the reads deliver.
   progress follows under a divider (owner, 2026-12-11): "5 of 12 tasks done" left and "1 running ·
   4 ready" right, then one bar over the full width of Now, the same grid as the phase bar: done
   (green), running now (blue: an agent's or a person's attempt that runs), started but not running
-  (the lighter blue: waiting for the owner, ready to continue), the rest the track, then cancelled
-  and ended (muted). "Ready" counts every Task Next may start, continuations included; no
+  (the lighter blue: waiting for the owner, ready to continue), the rest the track, then ended
+  (muted). "Ready" counts every Task Next may start, continuations included; no
   "continues by itself" line follows it. Without phase facts (no current step,
   or not exactly one wait step) Now keeps the "Now" heading, the step track and the Task progress as
   above; a terminal run has no phase bar.
@@ -322,7 +323,7 @@ dashboard configuration). The Overview renders what the reads deliver.
   band with the disclosure chevron, the group's tone, name and count, as on the Specifications
   list; owner, 2026-12-11) with all its Tasks as
   the Tasks page's own **Task row** ([Tasks page](specification-tasks.md#tasks-page)). A group
-  starts collapsed when the grouping says so (the default grouping collapses only Done); the user's
+  starts collapsed when the grouping says so (the default grouping collapses Done and Cancelled); the user's
   toggle of a group is remembered for the visit, so coming back to the Overview keeps it. A row shows
   its state mark, its title, "‹type› · ‹step›" ("UI · Design"; an In progress Task's started work instead,
   "Implementation · Agent working" or "Review · Ready to continue", with its mark) and a chevron,

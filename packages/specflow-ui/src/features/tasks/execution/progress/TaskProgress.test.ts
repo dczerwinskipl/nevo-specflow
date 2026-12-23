@@ -3,10 +3,10 @@ import type { ActiveWork } from '@nevo/specflow-contracts/specs/workspace';
 import { taskProgressParts, taskWorkParts, taskWorkStatesOf } from './TaskProgress';
 
 describe('the Task bar by state', () => {
-  it('orders the Tasks done, in progress, ready, waiting, then cancelled and ended', () => {
+  it('orders the Tasks done, in progress, ready, waiting, then ended, without the cancelled', () => {
     expect(
       taskProgressParts(
-        { completed: 1, total: 11, cancelled: 1, ended: 1, onHold: 0 },
+        { completed: 1, total: 11, cancelled: 3, ended: 1, onHold: 0 },
         { inProgress: 1, ready: 2 },
       ),
     ).toEqual([
@@ -14,7 +14,7 @@ describe('the Task bar by state', () => {
       { tone: 'info', count: 1 },
       { tone: 'neutral', count: 2 },
       { tone: 'track', count: 7 },
-      { tone: 'muted', count: 2 },
+      { tone: 'muted', count: 1 },
     ]);
   });
 
@@ -57,7 +57,10 @@ describe('NOW task work states and bar segments', () => {
 
   it('keeps owner-working out of the active agent info segment', () => {
     expect(
-      taskWorkParts({ completed: 1, total: 10 }, { running: 1, ownerWorking: 2, started: 1 }),
+      taskWorkParts(
+        { completed: 1, total: 10, cancelled: 2 },
+        { running: 1, ownerWorking: 2, started: 1 },
+      ),
     ).toEqual([
       { tone: 'success', count: 1 },
       { tone: 'info', count: 1 },

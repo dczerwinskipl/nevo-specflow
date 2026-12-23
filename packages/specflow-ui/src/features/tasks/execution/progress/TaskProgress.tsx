@@ -8,8 +8,9 @@ import { progressBlockMeasure } from './measure';
 /**
  * The Tasks by state, done first so the bar reads as progress, never as Task order (owner,
  * 2026-11-30): done (success), in progress (info), ready to start (the lighter neutral), the rest
- * waiting or blocked (the track), then cancelled and ended (muted). Counts the Runtime does not give
- * on a surface (in progress, ready) fall into the waiting part; nothing is recounted.
+ * waiting or blocked (the track), then ended without completing (muted). Cancelled Tasks are left
+ * out: they are no part of what is left (owner, 2026-12-23). Counts the Runtime does not give on a
+ * surface (in progress, ready) fall into the waiting part; nothing is recounted.
  */
 export function taskProgressParts(
   progress: TaskProgressData,
@@ -24,7 +25,7 @@ export function taskProgressParts(
     { tone: 'info', count: inProgress },
     { tone: 'neutral', count: ready },
     { tone: 'track', count: open - inProgress - ready },
-    { tone: 'muted', count: (progress.cancelled ?? 0) + (progress.ended ?? 0) },
+    { tone: 'muted', count: progress.ended ?? 0 },
   ];
 }
 
@@ -40,7 +41,7 @@ function taskProgressSummary(
     ...(of('info') ? [t('taskOverview.progress.inProgress', { count: of('info') })] : []),
     ...(of('neutral') ? [t('taskOverview.progress.readyToStart', { count: of('neutral') })] : []),
     ...(of('track') ? [t('taskOverview.progress.waiting', { count: of('track') })] : []),
-    ...(of('muted') ? [t('taskOverview.progress.cancelled', { count: of('muted') })] : []),
+    ...(of('muted') ? [t('taskOverview.progress.ended', { count: of('muted') })] : []),
   ];
 
   return words.length
@@ -70,7 +71,7 @@ export function taskWorkStatesOf(
 /**
  * The Task bar of NOW at the wait step: done (success), agent work running now (info), owner work
  * and started but not running (the lighter blue: owner-working, waiting for the owner, ready to
- * continue), the rest one track, then cancelled and ended (muted).
+ * continue), the rest one track, then ended (muted); cancelled Tasks are left out.
  */
 export function taskWorkParts(
   progress: TaskProgressData,
@@ -85,7 +86,7 @@ export function taskWorkParts(
     { tone: 'info', count: running },
     { tone: 'info-subtle', count: started },
     { tone: 'track', count: open - running - started },
-    { tone: 'muted', count: (progress.cancelled ?? 0) + (progress.ended ?? 0) },
+    { tone: 'muted', count: progress.ended ?? 0 },
   ];
 }
 
@@ -211,9 +212,6 @@ export function TaskProgress({
   const side = [
     ...(inProgress ? [t('taskOverview.progress.inProgress', { count: inProgress })] : []),
     ...(ready ? [t('taskOverview.progress.readyToStart', { count: ready })] : []),
-    ...(progress.cancelled
-      ? [t('taskOverview.progress.cancelled', { count: progress.cancelled })]
-      : []),
     ...(progress.ended ? [t('taskOverview.progress.ended', { count: progress.ended })] : []),
     ...(progress.onHold ? [t('taskOverview.progress.onHold', { count: progress.onHold })] : []),
   ].join(' · ');

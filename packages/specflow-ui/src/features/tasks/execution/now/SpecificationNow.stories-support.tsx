@@ -343,7 +343,7 @@ const GROUPS: Readonly<
   cancelled: {
     name: 'Cancelled',
     summary: 'compact',
-    collapsed: false,
+    collapsed: true,
     status: { id: 'cancelled', label: 'Cancelled', lifecycle: 'blocked' },
   },
 };

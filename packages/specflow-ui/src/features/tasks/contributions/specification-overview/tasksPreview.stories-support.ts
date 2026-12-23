@@ -175,8 +175,8 @@ export type TasksPreviewFixture = keyof typeof tasksPreviewFixtures;
 
 /**
  * The Tasks page read (`GET /api/specs/:specId/tasks`) of a worked example: every Task of every
- * group, the example's rows first and placeholders for the rest; only Done starts collapsed (the
- * default grouping). The Overview's Tasks list it in full.
+ * group, the example's rows first and placeholders for the rest; Done and Cancelled start collapsed
+ * (the default grouping). The Overview's Tasks list it in full.
  */
 export function taskListOf(overview: TaskOverview): TaskListResponse {
   const filler = (groupId: string, from: number, count: number, status: StatusId) =>
@@ -199,7 +199,7 @@ export function taskListOf(overview: TaskOverview): TaskListResponse {
     id: group.groupId,
     name: group.name,
     summary: 'compact' as const,
-    collapsed: group.groupId === 'done',
+    collapsed: true,
     tasks: filler(group.groupId, 0, group.count, 'ready'),
   }));
   const groups = [...rowGroups, ...compactGroups];

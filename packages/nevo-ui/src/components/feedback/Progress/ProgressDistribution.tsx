@@ -5,7 +5,7 @@ import { cn } from '../../../lib';
  * The state tones of a distribution, from the Visual conventions: done is success, active is
  * info (blue), `info-subtle` the lighter blue of something started that is not running now,
  * `neutral` the lighter neutral of something that can start, `track` the empty track of what
- * waits, `muted` what was dropped (cancelled).
+ * waits, `muted` what was dropped (ended without completing).
  */
 export type ProgressDistributionTone =
   'success' | 'info' | 'info-subtle' | 'neutral' | 'track' | 'muted';

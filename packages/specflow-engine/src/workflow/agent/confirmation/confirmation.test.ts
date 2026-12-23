@@ -37,7 +37,7 @@ import { memoryAgentDependencies } from '../memory.test-support';
 import { proposeAgentFinish } from '../proposal/propose';
 import { startAgentAttempt } from '../start';
 import { readWorkflowHistory } from '../history/workflow';
-import { decideFinding } from '../../findings/decide';
+import { decideFinding } from '../../operations/decide-finding';
 import { addAgentNote } from '../../notes/add';
 import { changeAgentNote } from '../../notes/change';
 import { confirmAgentResult, rejectAgentResult } from './confirmation';

@@ -16,8 +16,7 @@ import {
   serializeAgentNote,
   serializeAgentNoteEvent,
 } from './note-codec';
-import { byRunAndFinding } from '../findings/fold';
-import type { FindingDecision } from '../findings/model';
+import { byRunAndFinding, type FindingDecision } from './finding-decision';
 import { serializeFindingDecision, serializeRunRecord } from './codec';
 import type { SpecificationExecutionRecord, TaskRunRecord } from './model';
 import type {

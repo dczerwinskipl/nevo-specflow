@@ -5,7 +5,7 @@ import type { FindingEntry } from '@nevo/specflow-contracts/documents';
 import type { ExecutionCatalogue } from '../../definitions/catalogue';
 import { sessionChoices } from '../../continuation/sessions';
 import { SpecificationBusyError, WorkflowError } from '../../errors';
-import { listFindings } from '../../findings/decide';
+import { listFindings } from '../../operations/decide-finding';
 import { finishStep } from '../../operations/finish';
 import { inspectExecution } from '../../operations/inspect';
 import {

@@ -1,7 +1,7 @@
 import { isReturnRecord, type ReturnRecord } from '@nevo/workflow';
 
 import { WorkflowError } from '../errors';
-import { isFindingId } from '../findings/model';
+import { isFindingId } from './finding-decision';
 import type { AttemptRecord, WorkflowRun } from './model';
 
 /**

@@ -27,7 +27,7 @@ import {
   TASK_ID_PATTERN_SOURCE,
   TASKS_PER_SPECIFICATION_MAX,
 } from '../limits';
-import type { FindingDecision } from '../findings/model';
+import type { FindingDecision } from './finding-decision';
 import type { SpecificationExecutionRecord, TaskRunRecord, WorkflowRun } from './model';
 import { parsedOnce } from './parsed-texts';
 import { openPersistedSchema } from './persisted-schema';

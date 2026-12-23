@@ -10,9 +10,10 @@ import {
 import { transitionVerdict } from '../definitions/finish-result';
 import type { WorkStep, WorkflowTransition } from '../definitions/model';
 import { WorkflowError } from '../errors';
+import type { FindingDecision } from '../state/finding-decision';
 import type { WorkflowRun } from '../state/model';
 import { foldFindings, nextFindingNumber, openFindings, type Finding } from './fold';
-import type { AttemptFindings, FindingChange, FindingDecision } from './model';
+import type { AttemptFindings, FindingChange } from './model';
 
 /** The attempt that finishes, and the findings the run has before it. */
 export interface FindingFinish {

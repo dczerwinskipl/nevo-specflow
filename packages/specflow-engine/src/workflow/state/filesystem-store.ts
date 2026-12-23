@@ -43,8 +43,7 @@ import {
   RUN_RECORD_GUARD_BYTES,
   TASKS_PER_SPECIFICATION_MAX,
 } from '../limits';
-import { byRunAndFinding } from '../findings/fold';
-import type { FindingDecision } from '../findings/model';
+import { byRunAndFinding, type FindingDecision } from './finding-decision';
 import {
   parseFindingDecision,
   parseRunEntry,

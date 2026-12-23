@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { parse, stringify } from 'yaml';
 
-import type { FindingDecision } from '../findings/model';
+import type { FindingDecision } from './finding-decision';
 import { serializeRunRecord } from './codec';
 import {
   createFilesystemWorkflowStore,

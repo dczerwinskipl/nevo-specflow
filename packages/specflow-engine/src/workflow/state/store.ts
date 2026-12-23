@@ -2,7 +2,7 @@ import type { AgentNote, AgentNoteEvent } from '@nevo/specflow-contracts/documen
 
 import type { TaskIndex, TaskManifest } from '../../tasks/resource/model';
 import type { TaskResourceIssue } from '../../tasks/resource/validate';
-import type { FindingDecision } from '../findings/model';
+import type { FindingDecision } from './finding-decision';
 import type { SpecificationExecutionRecord, TaskRunRecord } from './model';
 
 /**

@@ -7,7 +7,7 @@ import {
   type WorkflowStep,
 } from '../definitions/model';
 import { delegatedWorkOf, type SuspensionWork } from '../definitions/delegated-work';
-import type { FindingDecision } from '../findings/model';
+import type { FindingDecision } from '../state/finding-decision';
 import { stepFindings, type StepFindings } from '../findings/read';
 import { transitionWithoutResult } from '../definitions/finish-result';
 import {

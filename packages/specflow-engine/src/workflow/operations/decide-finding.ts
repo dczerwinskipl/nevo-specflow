@@ -2,18 +2,19 @@ import { FINDING_TEXT_MAX_LENGTH } from '@nevo/specflow-contracts/documents';
 import { nextSequence } from '@nevo/workflow';
 
 import { WorkflowError } from '../errors';
-import { assertOwner } from '../operations/actors';
 import {
-  isoNow,
-  loadSubject,
-  ofSubject,
-  type WorkflowDependencies,
-} from '../operations/loaded-execution';
-import type { PostActionResult } from '../operations/post-actions';
+  findingDecisionsOf,
+  foldFindings,
+  pendingFindingChanges,
+  type Finding,
+} from '../findings/fold';
+import type { FindingChange } from '../findings/model';
+import { assertOwner } from './actors';
+import { isoNow, loadSubject, ofSubject, type WorkflowDependencies } from './loaded-execution';
+import type { PostActionResult } from './post-actions';
+import type { FindingDecision, FindingDecisionState } from '../state/finding-decision';
 import type { OwnerActor, WorkflowSubject } from '../state/model';
 import { ownOperationIds, recoveredOperationIds } from '../state/store';
-import { findingDecisionsOf, foldFindings, pendingFindingChanges, type Finding } from './fold';
-import type { FindingChange, FindingDecision, FindingDecisionState } from './model';
 
 export interface DecideFindingInput {
   readonly subject: WorkflowSubject;

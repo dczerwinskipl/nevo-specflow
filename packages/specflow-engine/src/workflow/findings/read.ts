@@ -1,3 +1,4 @@
+import type { FindingDecision } from '../state/finding-decision';
 import type { WorkflowRun } from '../state/model';
 import {
   closedFindingCounts,
@@ -7,7 +8,7 @@ import {
   type ClosedFindingCounts,
   type Finding,
 } from './fold';
-import type { FindingChange, FindingDecision } from './model';
+import type { FindingChange } from './model';
 
 /** The findings of a run as its projection shows them. */
 export interface RunFindings {

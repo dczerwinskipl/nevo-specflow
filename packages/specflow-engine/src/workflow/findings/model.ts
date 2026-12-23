@@ -1,15 +1,11 @@
-import type {
-  FindingChangeKind,
-  FindingSeverity,
-  FindingState,
-} from '@nevo/specflow-contracts/documents';
+import type { FindingChangeKind, FindingSeverity } from '@nevo/specflow-contracts/documents';
 
-import type { AttemptRecord, OwnerActor } from '../state/model';
+import type { AttemptRecord } from '../state/model';
 
 /**
  * The findings of a workflow run (ADR 0040). A run stores only what its attempts and the owner said:
  * a finish records its changes with its result ({@link AttemptFindings}), a decision of the owner
- * outside a finish is a file of the run's history ({@link FindingDecision}). What is open is
+ * outside a finish is a file of the run's history (`../state/finding-decision.ts`). What is open is
  * computed from them (`./fold.ts`), never stored.
  */
 
@@ -42,27 +38,3 @@ export function recordedFindingsOf(record: AttemptRecord): readonly FindingChang
 
   return data?.kind === 'findings' ? data.findings : [];
 }
-
-/** The states the owner decides outside a finish; each closes the finding for good. */
-export type FindingDecisionState = Extract<FindingState, 'rejected' | 'risk-accepted'>;
-
-/**
- * The owner's decision about an open finding outside a finish: one create-only file in the history
- * folder of the run, so a finding is decided at most once.
- */
-export interface FindingDecision {
-  /** The Task whose run has the finding; absent for the Specification run. */
-  readonly taskId?: string;
-  readonly finding: string;
-  readonly state: FindingDecisionState;
-  readonly reason: string;
-  readonly at: string;
-  readonly actor: OwnerActor;
-  /** The sequence of the run's latest record when the owner decided (its active attempt included). */
-  readonly after: number;
-}
-
-export const findingNumber = (id: string): number => Number.parseInt(id.slice(1), 10);
-
-const FINDING_ID = /^F[1-9]\d{0,8}$/u;
-export const isFindingId = (id: string): boolean => FINDING_ID.test(id);

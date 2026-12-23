@@ -1,13 +1,9 @@
 import type { FindingSeverity, FindingState } from '@nevo/specflow-contracts/documents';
 
+import { findingNumber, type FindingDecision } from '../state/finding-decision';
 import type { AttemptRecord, WorkflowRun, WorkflowSubject } from '../state/model';
 import type { ExecutionSnapshot } from '../state/store';
-import {
-  findingNumber,
-  recordedFindingsOf,
-  type FindingChange,
-  type FindingDecision,
-} from './model';
+import { recordedFindingsOf, type FindingChange } from './model';
 
 /** The attempt that said something about a finding. */
 export interface FindingAttempt {
@@ -59,13 +55,6 @@ export function isResultInEffect(record: AttemptRecord): boolean {
     record.outcome?.kind === 'transition' &&
     (record.confirmation === undefined || record.confirmation.state === 'confirmed')
   );
-}
-
-/** The order decisions are listed in: the Specification's first, then by Task id and finding. */
-export function byRunAndFinding(left: FindingDecision, right: FindingDecision): number {
-  const [a, b] = [left.taskId ?? '', right.taskId ?? ''];
-
-  return a === b ? findingNumber(left.finding) - findingNumber(right.finding) : a < b ? -1 : 1;
 }
 
 /** The owner's finding decisions of the subject's run, from the snapshot. */

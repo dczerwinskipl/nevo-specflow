@@ -24,7 +24,7 @@ import { returnToStep } from '../operations/return';
 import { startTaskExecution } from '../operations/start';
 import type { AttemptRecord, WorkflowActor } from '../state/model';
 import { createFilesystemWorkflowStore } from '../state/filesystem-store';
-import { decideFinding, listFindings } from './decide';
+import { decideFinding, listFindings } from '../operations/decide-finding';
 import { foldFindings, nextFindingNumber } from './fold';
 import type { FindingChange } from './model';
 

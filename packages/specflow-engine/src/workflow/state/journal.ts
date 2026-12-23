@@ -2,7 +2,7 @@ import { sha256Hex } from '../../hash';
 import { foldPathKey, validateDocumentPath } from '../../specs/document-rules/document-paths';
 import { TASK_MANIFEST_FILE } from '../../tasks/resource/model';
 import { WorkflowError } from '../errors';
-import { isFindingId } from '../findings/model';
+import { isFindingId } from './finding-decision';
 import { isValidTaskId, JOURNAL_GUARD_BYTES } from '../limits';
 
 /**

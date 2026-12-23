@@ -2,7 +2,7 @@ import type { AgentNote, AgentNoteEvent } from '@nevo/specflow-contracts/documen
 import { describe, expect, it } from 'vitest';
 
 import { TASK_MAIN_DOCUMENT, type TaskManifest } from '../../tasks/resource/model';
-import type { FindingDecision } from '../findings/model';
+import type { FindingDecision } from './finding-decision';
 import { FEEDBACK_MAX } from '../limits';
 import { decisionEntriesOf } from './decision-requests';
 import type { AttemptRecord, SpecificationExecutionRecord, TaskRunRecord } from './model';

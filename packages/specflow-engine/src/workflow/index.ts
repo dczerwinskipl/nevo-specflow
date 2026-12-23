@@ -151,6 +151,14 @@ export {
 } from './operations/abandon';
 export { readSpecificationExitState } from './operations/specification-exit';
 export * from './findings';
+export {
+  decideFinding,
+  listFindings,
+  type DecideFindingInput,
+  type DecideFindingResult,
+  type FindingList,
+} from './operations/decide-finding';
+export type { FindingDecision, FindingDecisionState } from './state/finding-decision';
 export { judgingResults } from './definitions/finish-result';
 export { finishStep, type FinishStepInput, type FinishStepResult } from './operations/finish';
 export {

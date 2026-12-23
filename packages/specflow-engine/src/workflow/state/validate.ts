@@ -6,7 +6,7 @@ import {
 } from '../../tasks/resource/validate';
 import { foldPathKey } from '../../specs/document-rules/document-paths';
 import { WorkflowError } from '../errors';
-import { isFindingId, type FindingDecision } from '../findings/model';
+import { isFindingId, type FindingDecision } from './finding-decision';
 import { isValidTaskId, RESOURCE_BYTES_MAX, TASKS_PER_SPECIFICATION_MAX } from '../limits';
 import { isTaskDocumentPath } from './journal';
 import type {

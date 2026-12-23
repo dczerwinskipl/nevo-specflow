@@ -15,6 +15,7 @@ import {
   endedWithFindings,
   findingList,
   findingsHistory,
+  heldWithFindings,
   longFinding,
   manyFindings,
   notFixed,
@@ -23,6 +24,7 @@ import {
   reportedFixed,
   reviewWithFindings,
   runFindings,
+  suspensionChanges,
   unanswered,
 } from './findings.stories-support';
 import { RoutedSpecificationApp } from '../../overview/ControlCenterApp.stories-support';
@@ -50,6 +52,7 @@ type Variant =
   | 'closed-only'
   | 'ended-closed'
   | 'pending-only'
+  | 'suspension'
   | 'commit-failed'
   | 'other-agent'
   | 'closed-failed'
@@ -87,6 +90,8 @@ function projectionOf(variant: Variant): WorkflowActionProjection {
       return endedWithFindings(runFindings([disputed, unanswered]));
     case 'pending-only':
       return { ...agentAttemptProjection('confirmation'), findings: onlyPendingFindings };
+    case 'suspension':
+      return heldWithFindings(suspensionChanges, runFindings());
     case 'commit-failed':
       return {
         ...taskWorkflowProjection('ready-agent'),
@@ -387,6 +392,22 @@ export const OnlyPendingOpen: Story = {
   args: { variant: 'pending-only' },
   play: async ({ canvasElement }) => {
     await openFindings(canvasElement);
+  },
+};
+
+/** The agent's suspension waits for the owner: what its Confirm also changes in the findings. */
+export const SuspensionWaits: Story = {
+  tags: ['visual'],
+  args: { variant: 'suspension' },
+  play: async ({ canvasElement }) => {
+    await expect(
+      await within(canvasElement).findByText(/1 new, not confirmed yet/, undefined, wait),
+    ).toBeInTheDocument();
+    const view = await openFindings(canvasElement);
+    await expect(
+      within(view).getByText('If you confirm the result, it is to be verified'),
+    ).toBeInTheDocument();
+    await expect(within(view).getByText('New, not confirmed yet')).toBeInTheDocument();
   },
 };
 

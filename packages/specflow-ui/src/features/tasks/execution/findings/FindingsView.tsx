@@ -405,7 +405,7 @@ export function FindingsView({
                 stepTitle={
                   projection.position.kind === 'awaiting-confirmation'
                     ? projection.position.step.title
-                    : undefined
+                    : projection.heldSuspension?.stepTitle
                 }
                 state={state}
                 details={state}

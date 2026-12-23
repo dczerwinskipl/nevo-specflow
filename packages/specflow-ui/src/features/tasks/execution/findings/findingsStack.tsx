@@ -19,7 +19,7 @@ import { needsPolling } from '../agent/agentAttempt';
 import { usePolling } from '../agent/usePolling';
 import type { WorkflowSubjectRef } from '../api';
 import { FindingsView, type ClosedFindings } from './FindingsView';
-import { findingGroupsOf, findingsUnreadable } from './findingsModel';
+import { findingGroupsOf, findingsToConfirmIn, findingsUnreadable } from './findingsModel';
 import { useFindingsWay } from './useFindingsWay';
 import { useFindingsHistory } from './useFindingsHistory';
 import { useRunFindings } from './useRunFindings';
@@ -66,7 +66,7 @@ function useFindingsData({
   const task = useTaskActions(specId, taskId ?? '', taskId !== undefined, 'always');
   const specification = useSpecificationActions(specId, taskId === undefined, 'always');
   const read = taskId === undefined ? specification : task;
-  const projection = read.data;
+  const projection = read.data && findingsToConfirmIn(read.data);
   usePolling(
     taskId !== undefined && projection !== undefined && needsPolling(projection),
     () => task.refetch(),

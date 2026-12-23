@@ -46,7 +46,7 @@ describe('whose turn it is, and why a decision has to wait', () => {
     ['an agent’s outcome is unknown', agent('unknown'), undefined, 'unknown'],
     ['an agent stopped', agent('stopped'), 'agentStopped', undefined],
     ['an agent’s session is gone', agent('session-missing'), undefined, undefined],
-    ['an agent’s suspension waits', agent('suspension-held'), undefined, undefined],
+    ['an agent’s suspension waits', agent('suspension-held'), 'confirm', undefined],
     ['an agent’s result was refused', agent('refused'), undefined, undefined],
     [
       'an agent’s result is being applied',

@@ -1,12 +1,17 @@
 import type {
   Finding,
+  FindingChange,
   FindingList,
   FindingSignal,
   RunFindings,
   WorkflowActionProjection,
   WorkflowHistory,
 } from '@nevo/specflow-contracts/workflow';
-import { ATTEMPT_ID, agentActor } from '../agent/agentAttempt.stories-support';
+import {
+  ATTEMPT_ID,
+  agentActor,
+  agentAttemptProjection,
+} from '../agent/agentAttempt.stories-support';
 import { SPEC, TASK, taskWorkflowProjection } from '../projections.stories-support';
 
 /*
@@ -308,6 +313,26 @@ export const onlyPendingFindings: RunFindings = {
   closed: { verified: 0, rejected: 0, 'risk-accepted': 0 },
   pending: raisedPending,
 };
+
+/** The agent's suspension waits for the owner, with what its Confirm also changes in the findings. */
+export const heldWithFindings = (
+  changes: readonly FindingChange[],
+  findings?: RunFindings,
+): WorkflowActionProjection => {
+  const held = agentAttemptProjection('suspension-held');
+
+  return {
+    ...held,
+    ...(findings ? { findings } : {}),
+    heldSuspension: { ...held.heldSuspension!, findings: [...changes] },
+  };
+};
+
+/** It answers F2 and raises F9. */
+export const suspensionChanges: readonly FindingChange[] = [
+  { id: 'F2', change: 'addressed', text: 'Both requests now wait for the same refresh.' },
+  { ...raisedPending[0]!, id: 'F9' },
+];
 
 const commitHold = {
   attemptId: ATTEMPT_ID,

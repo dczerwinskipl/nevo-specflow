@@ -22,6 +22,7 @@ import {
   endedWithFindings,
   findingList,
   findingsHistory,
+  heldWithFindings,
   manyFindings,
   notFixed,
   onlyPendingFindings,
@@ -29,6 +30,7 @@ import {
   repeatingSignals,
   reviewWithFindings,
   runFindings,
+  suspensionChanges,
   unanswered,
   unreadableRun,
   you,
@@ -285,6 +287,28 @@ describe('the Review findings screen', () => {
       within(blocking).getByText('If you confirm the result, it is closed as verified'),
     ).toBeTruthy();
     expect(within(blocking).getAllByRole('listitem')).toHaveLength(2);
+  });
+
+  it('tells what Confirm of a held suspension changes in the same way', async () => {
+    show('screen', heldWithFindings(suspensionChanges, runFindings()));
+
+    expect(
+      await screen.findByText(/^The result of Implementation waits for your confirmation/),
+    ).toBeTruthy();
+    const raised = screen.getByText('New, not confirmed yet').closest('section')!;
+    expect(within(raised).getByText(/^F9 · Implementation · /)).toBeTruthy();
+    const blocking = screen.getByText('Blocking').closest('section')!;
+    expect(
+      within(blocking).getByText('If you confirm the result, it is to be verified'),
+    ).toBeTruthy();
+    expect((await toggle('F2')).textContent).toContain('wait for the same refresh');
+  });
+
+  it('shows the first findings of a run, all in a held suspension', async () => {
+    show('screen', heldWithFindings(raisedPending));
+
+    expect(await screen.findByText('New, not confirmed yet')).toBeTruthy();
+    expect(document.querySelectorAll('[data-finding]')).toHaveLength(2);
   });
 });
 
@@ -682,6 +706,22 @@ describe('Now', () => {
       expect(row.textContent).toBe(`${title}${facts}View findings`);
     },
   );
+
+  it.each([
+    [
+      'beside open ones',
+      heldWithFindings(suspensionChanges, runFindings()),
+      '3 open review findings',
+      '2 blocking · 1 new, not confirmed yet',
+    ],
+    ['the first ones', heldWithFindings(raisedPending), '2 new findings, not confirmed yet', ''],
+  ])('names what a held suspension raises: %s', async (_name, projection, title, facts) => {
+    show('now', projection);
+
+    const row = (await screen.findByText(title)).closest('li')!;
+    expect(row.textContent).toBe(`${title}${facts}View findings`);
+    expect(screen.getByRole('button', { name: 'Confirm and suspend' })).toBeTruthy();
+  });
 
   it('says when none of them is blocking', async () => {
     show('now', {

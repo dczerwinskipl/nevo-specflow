@@ -3,27 +3,28 @@ import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow
 import { TextAction } from '../../../../shared/actions';
 import { productIcons } from '../../../../shared/product-icons';
 import { NowFacts, NowRow, nowToneText } from '../now/NowRows';
-import { findingGroupsOf } from './findingsModel';
+import { findingGroupsOf, findingsToConfirmIn } from './findingsModel';
 
 /**
  * Now's one row about the findings of the run, under what was completed last: how many are open, how
- * many of them are blocking, and the way to their list. New ones in a result that waits for the
- * owner's confirmation are named before they confirm it. With neither it counts the closed ones, so
+ * many of them are blocking, and the way to their list. New ones in a result or a held suspension that
+ * waits for the owner's confirmation are named before they confirm it. With neither it counts the closed ones, so
  * what was accepted or rejected stays reachable. A run without a finding has no row.
  */
 export function FindingsRow({
   projection,
   onOpen,
 }: {
-  readonly projection: Pick<WorkflowActionProjection, 'findings' | 'position'>;
+  readonly projection: Pick<WorkflowActionProjection, 'findings' | 'position' | 'heldSuspension'>;
   readonly onOpen?: (() => void) | undefined;
 }) {
   const { t } = useTranslation();
-  if (!projection.findings) {
+  const { findings } = findingsToConfirmIn(projection);
+  if (!findings) {
     return null;
   }
 
-  const { closed, ...groups } = findingGroupsOf(projection.findings);
+  const { closed, ...groups } = findingGroupsOf(findings);
   const blocking = groups.blocking.length;
   const open = blocking + groups.minor.length;
   const pending = groups.pending.length;

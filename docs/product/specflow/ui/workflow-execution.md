@@ -194,7 +194,7 @@ In reading order:
    findings", "2 blocking" (else "Non-blocking"; "Left open when the workflow ended" once it did) and **View findings ›**, which opens the
    [Review findings](#review-findings) screen. With no finding open the same row says
    "3 closed review findings" without a second line, also after the workflow ended, so an accepted
-   risk stays reachable. Findings that only a result waiting for confirmation raises are named
+   risk stays reachable. Findings that only a result or a held suspension waiting for confirmation raises are named
    before the owner confirms it: "2 new findings, not confirmed yet", or, beside open ones, "2 new, not
    confirmed yet" at the end of the second line. A run that never had a finding has no row.
 8. **The main action**, with at most one button-styled secondary, for the Specification and the Task
@@ -1484,7 +1484,9 @@ It opens from Now's **View findings ›** and from the Needs you row about findi
   findings with their groups and details open and focuses the first one.
 - **A result that waits for confirmation** changes nothing yet: a finding it raises is in "New, not
   confirmed yet", and a finding it changes stays in its group with "If you confirm the result, it is
-  closed as verified" (or what else the result says about it).
+  closed as verified" (or what else the result says about it). A held suspension shows what its
+  Confirm changes (`heldSuspension.findings`) in the same way, here and in Now's row, also when the
+  run has no other finding.
 - **The row's menu**: Accept the risk and Reject as unfounded, each in a dialog with a required
   reason. While the Engine would refuse the decision (an agent works in the checkout, its outcome is
   unknown, its work is not committed) both are unavailable, the menu says why and offers the way

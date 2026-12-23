@@ -50,6 +50,26 @@ export interface FindingGroups {
   readonly closed: number;
 }
 
+const NO_FINDINGS: RunFindings = {
+  open: [],
+  closed: { verified: 0, rejected: 0, 'risk-accepted': 0 },
+};
+
+/**
+ * The run's findings with what waits for the owner's Confirm: a result's (`findings.pending`) or, the
+ * same, a held suspension's. The first findings of a run may be only in the latter, so a run without
+ * `findings` has them then.
+ */
+export function findingsToConfirmIn<
+  T extends Pick<WorkflowActionProjection, 'findings' | 'heldSuspension'>,
+>(projection: T): T {
+  const held = projection.heldSuspension?.findings;
+
+  return held
+    ? { ...projection, findings: { ...(projection.findings ?? NO_FINDINGS), pending: held } }
+    : projection;
+}
+
 export function findingGroupsOf(findings: RunFindings): FindingGroups {
   return {
     blocking: findings.open.filter((finding) => finding.severity === 'blocking'),
@@ -323,12 +343,16 @@ function personTurnOf(
   );
 }
 
-/** A proposal or a held suspension is a result on its way, not an agent that works or stopped. */
+/** A proposal is a result on its way, and a held suspension is one that waits for the owner. */
 function agentTurnOf(
   { agentAttempt, heldSuspension }: WorkflowActionProjection,
   { step }: ActivePosition,
 ): FindingsTurn | undefined {
-  if (!agentAttempt || agentAttempt.proposal || heldSuspension) {
+  if (heldSuspension) {
+    return named('confirm', { title: heldSuspension.stepTitle });
+  }
+
+  if (!agentAttempt || agentAttempt.proposal) {
     return undefined;
   }
 

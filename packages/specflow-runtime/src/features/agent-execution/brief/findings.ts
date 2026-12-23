@@ -23,8 +23,8 @@ type Transitions = StepContext['finish']['transitions'];
 
 /**
  * Whether the step judges work another step did, and the results that send it back, read from the
- * step's results (`judgingResults`), never from its name. When all of several results need feedback,
- * the step judges but its results do not say which one sends the work back (`failing` is empty).
+ * step's results (`judgingResults`), never from its name. The step may judge while its results do not
+ * say which one sends the work back (`failing` is empty).
  */
 export function judgementOf(context: StepContext): {
   readonly judges: boolean;
@@ -33,12 +33,9 @@ export function judgementOf(context: StepContext): {
 } {
   const { transitions } = context.finish;
   const judged = judgingResults(transitions);
-  const ordinary = transitions.filter((transition) => !transition.escalates);
-  const undetermined =
-    ordinary.length > 1 && ordinary.every((transition) => transition.feedback === 'required');
 
   return {
-    judges: judged !== undefined || undetermined,
+    judges: judged !== undefined,
     passing: judged?.passing ?? [],
     failing: (judged?.failing ?? []).filter((transition) => transition.result !== undefined),
   };

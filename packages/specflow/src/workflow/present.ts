@@ -395,6 +395,7 @@ export function actionLines(projection: ActionProjection, reader?: AgentReader):
             : '') +
           ` (${transition.id}${transition.escalates ? ', escalates to the Specification' : transition.targetTitle !== undefined ? `, to ${transition.targetTitle}` : ''}` +
           `${transition.withoutResult && transition.result !== undefined ? `, or --result ${transition.result}` : ''}` +
+          `${transition.verdict ? `, ${transition.verdict} the work` : ''}` +
           `${transition.feedback === 'required' ? ', feedback required' : ''}` +
           `${transition.unavailable ? `, unavailable: ${transition.unavailable}` : ''})`,
       );
@@ -630,6 +631,7 @@ export function startLines(result: StartResult): string[] {
     lines.push(
       `Finish with: ${transition.result === undefined ? '(no result)' : transition.withoutResult ? `(no result) or --result ${transition.result}` : `--result ${transition.result}`}` +
         ` -> ${transition.id}${transition.escalates ? ' (escalates to the Specification)' : transition.targetTitle !== undefined ? ` (to ${transition.targetTitle})` : ''}` +
+        `${transition.verdict ? ` (${transition.verdict} the work)` : ''}` +
         `${transition.feedback === 'required' ? ' (feedback required)' : ''}`,
     );
   }

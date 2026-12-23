@@ -65,6 +65,7 @@ const WINDOWS_DEVICE_NAME = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/u;
 const WARNING_CODES: ReadonlySet<DefinitionProblemCode> = new Set([
   'unexpected-entry',
   'unknown-kind-directory',
+  'verdict-unclear',
 ]);
 
 const utf8 = new TextDecoder('utf-8', { fatal: true });
@@ -241,12 +242,13 @@ export async function loadDefinitions(
         ...referencedFiles(kind, item.entity),
       );
       const issues: readonly DefinitionIssue[] = kind.check(item.entity, context);
-      if (issues.length > 0) {
-        invalid.get(kind.kind)?.add(item.id);
-        for (const issue of issues) {
-          report(item.source, kind.kind, issue.code, issue.message, issue.location);
-        }
+      for (const issue of issues) {
+        report(item.source, kind.kind, issue.code, issue.message, issue.location);
+      }
 
+      // A warning leaves the definition loaded.
+      if (issues.some((issue) => !WARNING_CODES.has(issue.code))) {
+        invalid.get(kind.kind)?.add(item.id);
         continue;
       }
 

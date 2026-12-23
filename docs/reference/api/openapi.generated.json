@@ -12389,6 +12389,22 @@
                                 true
                               ]
                             },
+                            "verdict": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "passes"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "returns"
+                                  ]
+                                }
+                              ]
+                            },
                             "escalates": {
                               "type": "boolean",
                               "enum": [
@@ -13168,6 +13184,22 @@
                                 "type": "boolean",
                                 "enum": [
                                   true
+                                ]
+                              },
+                              "verdict": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "passes"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "returns"
+                                    ]
+                                  }
                                 ]
                               },
                               "escalates": {
@@ -16366,6 +16398,22 @@
                   "result": {
                     "type": "string"
                   },
+                  "verdict": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "passes"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "returns"
+                        ]
+                      }
+                    ]
+                  },
                   "feedback": {
                     "type": "string",
                     "maxLength": 20000
@@ -17009,6 +17057,22 @@
                               "type": "boolean",
                               "enum": [
                                 true
+                              ]
+                            },
+                            "verdict": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "passes"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "returns"
+                                  ]
+                                }
                               ]
                             },
                             "escalates": {
@@ -24392,6 +24456,22 @@
                           true
                         ]
                       },
+                      "verdict": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "passes"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "returns"
+                            ]
+                          }
+                        ]
+                      },
                       "escalates": {
                         "type": "boolean",
                         "enum": [
@@ -28865,6 +28945,22 @@
                     },
                     "transitionLabel": {
                       "type": "string"
+                    },
+                    "transitionVerdict": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "passes"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "returns"
+                          ]
+                        }
+                      ]
                     },
                     "transitionTarget": {
                       "anyOf": [
@@ -46164,6 +46260,12 @@
                                 "enum": [
                                   "unsupported-schema-version"
                                 ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "verdict-unclear"
+                                ]
                               }
                             ]
                           },
@@ -49206,6 +49308,22 @@
                                                   },
                                                   "result": {
                                                     "type": "string"
+                                                  },
+                                                  "verdict": {
+                                                    "anyOf": [
+                                                      {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "passes"
+                                                        ]
+                                                      },
+                                                      {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "returns"
+                                                        ]
+                                                      }
+                                                    ]
                                                   },
                                                   "feedback": {
                                                     "type": "string",
@@ -80373,6 +80491,22 @@
                                                         "label": {
                                                           "type": "string"
                                                         },
+                                                        "verdict": {
+                                                          "anyOf": [
+                                                            {
+                                                              "type": "string",
+                                                              "enum": [
+                                                                "passes"
+                                                              ]
+                                                            },
+                                                            {
+                                                              "type": "string",
+                                                              "enum": [
+                                                                "returns"
+                                                              ]
+                                                            }
+                                                          ]
+                                                        },
                                                         "feedbackRequired": {
                                                           "type": "boolean"
                                                         },
@@ -81097,6 +81231,22 @@
                                               },
                                               "label": {
                                                 "type": "string"
+                                              },
+                                              "verdict": {
+                                                "anyOf": [
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "passes"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "returns"
+                                                    ]
+                                                  }
+                                                ]
                                               },
                                               "feedbackRequired": {
                                                 "type": "boolean"
@@ -118491,6 +118641,22 @@
                                                     "type": "string",
                                                     "minLength": 1,
                                                     "maxLength": 64
+                                                  },
+                                                  "verdict": {
+                                                    "anyOf": [
+                                                      {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "passes"
+                                                        ]
+                                                      },
+                                                      {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "returns"
+                                                        ]
+                                                      }
+                                                    ]
                                                   }
                                                 },
                                                 "additionalProperties": false

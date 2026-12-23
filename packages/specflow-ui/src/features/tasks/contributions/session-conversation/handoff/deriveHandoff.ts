@@ -4,7 +4,7 @@ import type { WorkflowHistory } from '@nevo/specflow-contracts/workflow';
 import type { HandoffMark } from '../../../execution/progress/handoffMarks';
 import {
   actorLabel,
-  isFailResult,
+  returnsWork,
   personLabel,
   type AgentTitles,
   type Viewer,
@@ -265,7 +265,7 @@ export function deriveHandoff(t: TFunction, input: HandoffInput): HandoffModel {
     };
   }
 
-  const mark: HandoffMark = isFailResult(outcome.result) ? 'blocking' : 'done';
+  const mark: HandoffMark = returnsWork(item.transitionVerdict) ? 'blocking' : 'done';
 
   // 11, 12: the workflow completed or was abandoned; the Specification is the way on (row 3).
   if (target.kind === 'terminal') {

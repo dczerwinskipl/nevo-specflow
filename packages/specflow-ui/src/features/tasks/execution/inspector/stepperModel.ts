@@ -1,10 +1,11 @@
+import type { TransitionVerdict } from '@nevo/specflow-contracts/documents';
 import type {
   WorkflowActionProjection,
   WorkflowActor,
   WorkflowHistory,
 } from '@nevo/specflow-contracts/workflow';
 import type { FeedbackRef } from '../feedback/feedbackRef';
-import { isFailResult, transitionLabel } from '../presentation';
+import { returnsWork, transitionLabel } from '../presentation';
 import { whereNow, type InspectorStep, type InspectorTarget } from './inspectorModel';
 
 /**
@@ -24,7 +25,7 @@ export interface StepperResult {
   /** Absent when the record does not say where it went. */
   readonly to?: InspectorTarget;
   readonly direction: Direction;
-  /** The definition's `fail` result (Changes requested): the attention tone. */
+  /** The result returns the work (Changes requested): the attention tone. */
   readonly attention: boolean;
 }
 
@@ -121,13 +122,13 @@ function resultOf(
   from: string,
   label: string,
   to: InspectorTarget | undefined,
-  result: string | undefined,
+  verdict: TransitionVerdict | undefined,
 ): StepperResult {
   return {
     label,
     ...(to ? { to } : {}),
     direction: directionOf(order, from, to),
-    attention: isFailResult(result),
+    attention: returnsWork(verdict),
   };
 }
 
@@ -190,7 +191,10 @@ function endOf(
       const label =
         item.transitionLabel ?? transitionLabel({ id: outcome.transition, result: outcome.result });
 
-      return { kind: 'result', result: resultOf(order, item.step, label, to, outcome.result) };
+      return {
+        kind: 'result',
+        result: resultOf(order, item.step, label, to, item.transitionVerdict),
+      };
     }
 
     case 'returned':
@@ -258,7 +262,7 @@ function arrivalFromHandoff(projection: WorkflowActionProjection): CurrentStep['
 
   return {
     reason: handoff.label ?? transitionLabel({ id: handoff.transition, result: handoff.result }),
-    attention: isFailResult(handoff.result),
+    attention: returnsWork(handoff.verdict),
     ...(text(handoff.feedback)
       ? { feedback: { step: handoff.from.step, attempt: handoff.from.attempt } }
       : {}),
@@ -295,7 +299,7 @@ function currentOf(projection: WorkflowActionProjection, order: readonly string[
                 title: exit.targetTitle ?? exit.target.step,
               }
             : { kind: 'end' },
-          exit.result,
+          exit.verdict,
         ),
       };
     }
@@ -359,7 +363,7 @@ export function stepperOf(
         ...(step.transitions
           ? {
               results: step.transitions.map((transition) =>
-                resultOf(order, step.id, transition.label, transition.to, transition.result),
+                resultOf(order, step.id, transition.label, transition.to, transition.verdict),
               ),
             }
           : {}),

@@ -15,7 +15,7 @@ import type {
   WorkflowStep,
   WorkflowTransition,
 } from './model';
-import { checkWorkflow, sessionGroupIssues } from './workflow-rules';
+import { checkWorkflow, sessionGroupIssues, verdictWarnings } from './workflow-rules';
 
 /** The revision of a compiled definition: sha256 of its canonical JSON (`@nevo/workflow`). */
 const revisionOf = (definition: unknown) =>
@@ -764,5 +764,126 @@ describe('step gates', () => {
     expect(Value.Check(WorkflowDefinitionFileSchema, gated(gates))).toBe(false);
     // The same file without the gates is valid, so the gates are what the schema refuses.
     expect(Value.Check(WorkflowDefinitionFileSchema, gated({}))).toBe(true);
+  });
+});
+
+describe('the verdict of a result', () => {
+  type Transition = WorkflowDefinitionFile['steps'][number]['transitions'][number];
+  type Step = WorkflowDefinitionFile['steps'][number];
+  const done = (id: string, step: string): Transition => ({ id, to: { step } });
+  /** `implement -> review`, with the review's results given, and more steps after it. */
+  const reviewing = (transitions: Transition[], ...more: Step[]) => {
+    const file = workflowFile();
+    file.steps[1] = { ...file.steps[1]!, transitions };
+    file.steps.push(...more);
+
+    return file;
+  };
+
+  const extra = (id: string, ...transitions: Transition[]): Step => ({
+    ...workflowFile().steps[0]!,
+    id,
+    transitions,
+  });
+  const ok: Transition = { id: 'ok', result: 'ok', to: { terminal: 'completed' } };
+  const no: Transition = { id: 'no', result: 'no', to: { step: 'implement' } };
+  const warnings = (file: WorkflowDefinitionFile) => {
+    const definition = parseWorkflowFile(file);
+    expect(checkWorkflow(definition)).toEqual([]);
+
+    return verdictWarnings(definition);
+  };
+
+  it('is refused where nothing is chosen or the result escalates', () => {
+    const at = (file: WorkflowDefinitionFile) =>
+      checkWorkflow(parseWorkflowFile(file)).map(({ location }) => location);
+    const single = workflowFile();
+    single.steps[0]!.transitions[0]!.verdict = 'passes';
+
+    expect(at(single)).toEqual(['/steps/0/transitions/0/verdict']);
+    expect(
+      at(reviewing([ok, { ...no, feedback: 'required', escalate: true, verdict: 'returns' }])),
+    ).toEqual(['/steps/1/transitions/1/verdict']);
+  });
+
+  it('keeps the revision of a workflow that declares none, and changes it once declared', () => {
+    const declared = workflowFile();
+    declared.steps[1]!.transitions[0]!.verdict = 'passes';
+
+    expect(canonicalJson(base())).not.toContain('verdict');
+    expect(revisionOf(parseWorkflowFile(declared))).not.toBe(revisionOf(base()));
+  });
+
+  it.each<[string, WorkflowDefinitionFile]>([
+    ['the feedback tells the results apart', reviewing([ok, { ...no, feedback: 'required' }])],
+    [
+      'both sides are declared, with a neutral result beside them',
+      reviewing([
+        { ...ok, feedback: 'required', verdict: 'passes' },
+        { ...no, feedback: 'required', verdict: 'returns' },
+        { id: 'later', result: 'later', to: { step: 'review' }, feedback: 'required' },
+      ]),
+    ],
+    [
+      'a choice between two ways forward',
+      reviewing(
+        [ok, { id: 'more', result: 'more', to: { step: 'polish' } }],
+        extra('polish', { id: 'end', to: { terminal: 'completed' } }),
+      ),
+    ],
+    [
+      'a result that only repeats the step',
+      reviewing([ok, { id: 'again', result: 'again', to: { step: 'review' } }]),
+    ],
+  ])('gives no warning when %s', (_name, file) => {
+    expect(warnings(file)).toEqual([]);
+  });
+
+  it.each<[string, WorkflowDefinitionFile, RegExp]>([
+    [
+      'every result needs feedback',
+      reviewing([
+        { ...ok, feedback: 'required' },
+        { ...no, feedback: 'required' },
+      ]),
+      /its results \(ok, no\) do not tell/u,
+    ],
+    ['no result needs feedback', reviewing([ok, no]), /its results \(ok, no\) do not tell/u],
+    [
+      'the work goes back through a step only the review leads to',
+      reviewing([ok, { ...no, to: { step: 'fix' } }], extra('fix', done('fixed', 'review'))),
+      /do not tell/u,
+    ],
+    [
+      'a later step may return too',
+      reviewing(
+        [{ ...ok, to: { step: 'accept' } }, no],
+        extra(
+          'accept',
+          { id: 'yes', result: 'yes', to: { terminal: 'completed' } },
+          { id: 'back', result: 'back', to: { step: 'implement' }, feedback: 'required' },
+        ),
+      ),
+      /its results \(ok, no\) do not tell/u,
+    ],
+    [
+      'only `returns` is declared',
+      reviewing([ok, { ...no, feedback: 'required', verdict: 'returns' }]),
+      /only `verdict: returns` is declared \(no\).*Undeclared: ok\./u,
+    ],
+    [
+      'only `passes` is declared',
+      reviewing([{ ...ok, verdict: 'passes' }, no]),
+      /only `verdict: passes` is declared \(ok\).*Undeclared: no\./u,
+    ],
+  ])('warns, naming the step and its results, when %s', (_name, file, message) => {
+    expect(warnings(file)).toEqual([
+      {
+        code: 'verdict-unclear',
+        location: '/steps/1/transitions',
+        message: expect.stringMatching(message) as string,
+      },
+    ]);
+    expect(warnings(file)[0]!.message).toContain('Step "review"');
   });
 });

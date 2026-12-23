@@ -31,15 +31,20 @@ const step = (...transitions: [id: string, result: string | undefined, escalate:
   }) as unknown as WorkflowStep;
 
 describe('what a result says about the judged work', () => {
-  type Declared = [id: string, feedback: 'optional' | 'required', escalate: boolean];
+  type Declared = [
+    id: string,
+    feedback: 'optional' | 'required',
+    escalate: boolean,
+    verdict?: 'passes' | 'returns',
+  ];
   const verdicts = (...transitions: Declared[]) => {
     const declared = {
       id: 'check',
       kind: 'work',
-      transitions: transitions.map(([id, feedback, escalate]) => ({
+      transitions: transitions.map(([id, feedback, escalate, verdict]) => ({
         id,
         feedback,
-        annotations: { escalate },
+        annotations: { escalate, ...(verdict ? { verdict } : {}) },
       })),
     } as unknown as WorkflowStep;
 
@@ -54,7 +59,7 @@ describe('what a result says about the judged work', () => {
         ['no', 'required', false],
         ['up', 'required', true],
       ],
-      ['passes', 'fails', undefined],
+      ['passes', 'returns', undefined],
     ],
     [
       'a single ordinary result judges nothing',
@@ -79,6 +84,63 @@ describe('what a result says about the judged work', () => {
         ['b', 'optional', false],
       ],
       [undefined, undefined],
+    ],
+    [
+      'declared verdicts, when every result needs feedback',
+      [
+        ['ok', 'required', false, 'passes'],
+        ['no', 'required', false, 'returns'],
+      ],
+      ['passes', 'returns'],
+    ],
+    [
+      'declared verdicts, when no result needs feedback',
+      [
+        ['ok', 'optional', false, 'passes'],
+        ['no', 'optional', false, 'returns'],
+      ],
+      ['passes', 'returns'],
+    ],
+    [
+      'declared verdicts against what the feedback would say',
+      [
+        ['ok', 'required', false, 'passes'],
+        ['no', 'optional', false, 'returns'],
+      ],
+      ['passes', 'returns'],
+    ],
+    [
+      'a neutral result beside both declared ones',
+      [
+        ['ok', 'optional', false, 'passes'],
+        ['no', 'required', false, 'returns'],
+        ['later', 'required', false],
+      ],
+      ['passes', 'returns', undefined],
+    ],
+    [
+      'only `returns` declared: the other result is not filled in',
+      [
+        ['ok', 'optional', false],
+        ['no', 'required', false, 'returns'],
+      ],
+      [undefined, 'returns'],
+    ],
+    [
+      'only `passes` declared: the other result is not filled in',
+      [
+        ['ok', 'optional', false, 'passes'],
+        ['no', 'required', false],
+      ],
+      ['passes', undefined],
+    ],
+    [
+      'a single declared result',
+      [
+        ['ok', 'optional', false, 'passes'],
+        ['up', 'required', true],
+      ],
+      ['passes', undefined],
     ],
   ])('%s', (_name, declared, expected) => {
     expect(verdicts(...declared)).toEqual(expected);

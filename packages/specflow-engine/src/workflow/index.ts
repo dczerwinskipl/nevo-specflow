@@ -160,7 +160,7 @@ export {
   type FindingList,
 } from './operations/decide-finding';
 export type { FindingDecision, FindingDecisionState } from './state/finding-decision';
-export { judgingResults } from './definitions/finish-result';
+export { judgingResults, transitionVerdict } from './definitions/finish-result';
 export { finishStep, type FinishStepInput, type FinishStepResult } from './operations/finish';
 export {
   NO_POST_ACTIONS,

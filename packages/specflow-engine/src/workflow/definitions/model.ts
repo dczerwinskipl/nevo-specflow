@@ -4,6 +4,7 @@ import type {
   WorkflowGateContent,
   WorkflowGateScope,
   WorkflowNotesGateScope,
+  TransitionVerdict,
 } from '@nevo/specflow-contracts/documents';
 
 import type * as core from '@nevo/workflow';
@@ -123,6 +124,12 @@ export interface SpecFlowAnnotations extends core.HostAnnotations {
     readonly effects: readonly WorkflowEffect[];
     /** Task workflows only: the finish puts the Task on hold and escalates to the Specification. */
     readonly escalate: boolean;
+    /**
+     * What the result says about the work the step judged, as the file declares it. Read only through
+     * `judgingResults` and `transitionVerdict`. Absent when the file declares none, so a workflow
+     * without it keeps its revision.
+     */
+    readonly verdict?: TransitionVerdict;
     /**
      * `owner`: an agent's proposal for this transition waits for the owner's confirmation. Absent
      * when the file declares none, so a workflow without it keeps its revision.

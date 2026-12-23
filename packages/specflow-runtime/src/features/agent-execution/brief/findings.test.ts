@@ -169,6 +169,22 @@ describe('the findings of the brief', () => {
     expect(undetermined).toEqual({ judges: true, passing: [], failing: [] });
   });
 
+  it('follows declared verdicts, whatever feedback the results need', () => {
+    const passes = { ...pass, feedback: 'required' as const, verdict: 'passes' as const };
+    const returns = { ...back, feedback: 'optional' as const, verdict: 'returns' as const };
+
+    expect(judgementOf(context('build', [passes, returns]))).toEqual({
+      judges: true,
+      passing: [passes],
+      failing: [returns],
+    });
+    expect(text(context('build', [passes, returns]))).toContain(
+      'A finish with `--result good` is refused while a blocking finding this step raised is open.',
+    );
+    // A result without a verdict beside a declared one judges nothing.
+    expect(judgementOf(context('build', [pass, returns]))).toMatchObject({ passing: [] });
+  });
+
   it('cuts long texts and counts the findings that do not fit, naming the read of all', () => {
     const long = finding('F1', { text: 'x'.repeat(BRIEF_FINDING_TEXT_BUDGET * 2) });
     expect(text(context('build', [pass], [long]))).toContain(

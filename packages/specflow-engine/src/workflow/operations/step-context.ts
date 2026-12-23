@@ -9,7 +9,8 @@ import {
 import { delegatedWorkOf, type SuspensionWork } from '../definitions/delegated-work';
 import type { FindingDecision } from '../state/finding-decision';
 import { stepFindings, type StepFindings } from '../findings/read';
-import { transitionWithoutResult } from '../definitions/finish-result';
+import { transitionVerdict, transitionWithoutResult } from '../definitions/finish-result';
+import type { TransitionVerdict } from '@nevo/specflow-contracts/documents';
 import {
   handoffOf,
   type ExecutorClass,
@@ -57,6 +58,8 @@ export interface TransitionDescription {
   readonly feedback: 'required' | 'optional';
   /** The finish takes this transition when it names no result (`transitionWithoutResult`). */
   readonly withoutResult?: true;
+  /** What the result says about the work the step judged (`transitionVerdict`); absent: nothing. */
+  readonly verdict?: TransitionVerdict;
   /**
    * An escalating Task transition: the finish suspends the Task and escalates to its
    * Specification instead of moving on; it is taken only when its result is named.
@@ -100,6 +103,7 @@ export function describeTransitions(
   return step.transitions.map((transition) => {
     const goal = transition.target.kind === 'step' ? transition.target.step : undefined;
     const target = definition.steps.find((candidate) => candidate.id === goal);
+    const verdict = transitionVerdict(step, transition);
 
     return {
       id: transition.id,
@@ -109,6 +113,7 @@ export function describeTransitions(
       ...(target ? { targetTitle: target.title } : {}),
       feedback: transition.feedback,
       ...(transition === implicit ? { withoutResult: true as const } : {}),
+      ...(verdict !== undefined ? { verdict } : {}),
       ...(transition.annotations.escalate ? { escalates: true as const } : {}),
       ...(transition.annotations.escalate && transition.annotations.work !== undefined
         ? delegationOf(transition.annotations.work.delegated)

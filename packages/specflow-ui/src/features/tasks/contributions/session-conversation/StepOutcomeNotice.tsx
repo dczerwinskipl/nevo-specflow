@@ -15,7 +15,7 @@ import { changesStack, useChangesViewerOffered } from '../../../git';
 import { useAppServices } from '../../../../app/useAppServices';
 import { productIcons } from '../../../../shared/product-icons';
 import type { WorkflowSubjectRef } from '../../execution/api';
-import { isFailResult } from '../../execution/presentation';
+import { returnsWork } from '../../execution/presentation';
 import { WorkflowRefusalAlert } from '../../execution/WorkflowRefusalAlert';
 import { useManualStepStart } from '../../execution/useWorkflowCommands';
 import { useAgentAttemptCommands } from '../../execution/agent/useAgentAttemptCommands';
@@ -409,7 +409,7 @@ export function StepOutcomeNotice({
     return notice({
       // The step and the result its definition names ("Implementation · Done"), as configured.
       summary: {
-        mark: isFailResult(handoff.result) ? 'blocking' : 'done',
+        mark: returnsWork(handoff.verdict) ? 'blocking' : 'done',
         step: handoff.from.title,
         result: handoff.label ?? handoff.transition,
       },

@@ -60,6 +60,7 @@ export const RECORD_RULE_HISTORY: WorkflowHistory = {
       endedAt: '2026-12-01T13:30:00.000Z',
       actor: agent,
       outcome: transition('changes', 'fail', 'Split the API change.'),
+      transitionVerdict: 'returns',
       transitionTarget: { kind: 'step', step: 'implement', stepTitle: 'Implement' },
       confirmation: { state: 'confirmed', at: '2026-12-01T14:00:00.000Z', actor: person },
     },

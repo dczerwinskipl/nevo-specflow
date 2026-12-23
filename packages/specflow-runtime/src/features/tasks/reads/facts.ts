@@ -1,3 +1,4 @@
+import type { TransitionVerdict } from '@nevo/specflow-contracts/documents';
 import type { TaskResourceFacts } from '@nevo/specflow-contracts/tasks';
 
 /** Runtime adapter facts. These are not an Engine API or an authorized HTTP snapshot. */
@@ -31,6 +32,7 @@ export interface TransitionFacts {
   id: string;
   result?: string;
   label?: string;
+  verdict?: TransitionVerdict;
   feedbackRequired: boolean;
   target: TransitionDestination;
 }

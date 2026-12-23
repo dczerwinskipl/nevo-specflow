@@ -6,6 +6,8 @@ import {
   type RunPosition,
 } from '@nevo/workflow';
 
+import type { TransitionVerdict } from '@nevo/specflow-contracts/documents';
+import { transitionVerdict } from '../../definitions/finish-result';
 import type { WorkflowDefinition } from '../../definitions/model';
 import {
   agentAttemptBindingOf,
@@ -56,6 +58,11 @@ export interface RecentResult {
   readonly at: string;
   readonly transition: string;
   readonly transitionLabel?: string;
+  /**
+   * What the transition says about the work the step judged; absent when nothing, or when the
+   * definition the run is pinned to changed.
+   */
+  readonly transitionVerdict?: TransitionVerdict;
   /** The definition's `result` of the transition, as the outcome recorded it (`pass`, `fail`). */
   readonly result?: string;
   readonly target: WorkflowHistoryTransitionTarget;
@@ -121,6 +128,8 @@ function resultsOfRun({ subject, run, definition }: RecentResultRun): RecentResu
     }
 
     const taken = definition ? takenTransitionOf(definition, record) : undefined;
+    const step = definition ? findStep(definition, record.step) : undefined;
+    const verdict = step && taken ? transitionVerdict(step, taken) : undefined;
     const title = (step: string) =>
       (definition ? findStep(definition, step)?.title : undefined) ?? step;
     const target: WorkflowHistoryTransitionTarget =
@@ -143,6 +152,7 @@ function resultsOfRun({ subject, run, definition }: RecentResultRun): RecentResu
         at: confirmation ? confirmation.at : record.endedAt,
         transition: outcome.transition,
         ...(taken?.label !== undefined ? { transitionLabel: taken.label } : {}),
+        ...(verdict !== undefined ? { transitionVerdict: verdict } : {}),
         ...(outcome.result !== undefined ? { result: outcome.result } : {}),
         target,
         ...(confirmation

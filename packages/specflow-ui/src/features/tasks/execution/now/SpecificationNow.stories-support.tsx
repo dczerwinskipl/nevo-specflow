@@ -207,7 +207,7 @@ const SHARED_RESULTS = (): RecentResult[] => [
     minutes: 60 * 3,
     sequence: 4,
     step: STEP.review,
-    transition: { id: 'changes', label: 'Changes requested', result: 'fail' },
+    transition: { id: 'changes', label: 'Changes requested', result: 'fail', verdict: 'returns' },
     target: { kind: 'step', step: STEP.implement },
     hasFeedback: true,
   }),

@@ -144,6 +144,7 @@ describe('the Specification Now block', () => {
       transition: 'changes-requested',
       label: 'Changes requested',
       result: 'fail',
+      verdict: 'returns',
       feedback,
       artifacts: [],
     },

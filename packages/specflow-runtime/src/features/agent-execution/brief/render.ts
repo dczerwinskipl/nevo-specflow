@@ -314,7 +314,7 @@ function renderFinish(context: StepContext, finish: string): string[] {
         : `ends the workflow (${transition.target.outcome})`;
     const implicit = transition.withoutResult && transition.result !== undefined;
 
-    return `- ${value}${label} (transition ${oneLine(transition.id)}): ${target}; feedback ${transition.feedback}${
+    return `- ${value}${label} (transition ${oneLine(transition.id)}): ${target}${verdictText(transition.verdict)}; feedback ${transition.feedback}${
       implicit ? '; also taken when you finish without `--result`' : ''
     }.`;
   });
@@ -363,11 +363,20 @@ function renderFinish(context: StepContext, finish: string): string[] {
   ];
 }
 
+/** What a result says about the work the step judges, after where it leads. */
+function verdictText(verdict: StepContext['finish']['transitions'][number]['verdict']): string {
+  return verdict === undefined
+    ? ''
+    : verdict === 'passes'
+      ? '; passes the work'
+      : '; returns the work for correction';
+}
+
 /**
  * The one table that says where each thing the agent has to say goes (`routing`): generated from
  * the step's own results and gates, the subject and the operations the scope admits, never from a
  * step's name. Which results send the judged work back is the Engine's reading (`judgingResults`);
- * when all of several results need feedback, the results do not say it, and neither does the table.
+ * when the results do not say it, neither does the table.
  */
 function renderRouting(context: StepContext, scope: AgentWriteScope): string[] {
   const { transitions } = context.finish;

@@ -722,6 +722,7 @@ function controlCenterFixture(scenario: ControlCenterScenario): FixtureProjectio
           transition: 'changes-requested',
           label: 'Changes requested',
           result: 'fail',
+          verdict: 'returns',
           feedback: changesRequestedFeedback,
           artifacts: [],
         },
@@ -953,6 +954,7 @@ export function controlCenterHistory(scenario: ControlCenterScenario) {
                     ...(handoff.feedback ? { feedback: handoff.feedback } : {}),
                   },
                   ...(handoff.label ? { transitionLabel: handoff.label } : {}),
+                  ...(handoff.verdict ? { transitionVerdict: handoff.verdict } : {}),
                 }
               : {}),
             agent: {

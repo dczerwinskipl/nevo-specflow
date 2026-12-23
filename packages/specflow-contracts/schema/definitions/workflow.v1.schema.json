@@ -185,6 +185,18 @@
                         }
                       ]
                     },
+                    "verdict": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "const": "passes"
+                        },
+                        {
+                          "type": "string",
+                          "const": "returns"
+                        }
+                      ]
+                    },
                     "effects": {
                       "type": "array",
                       "items": {
@@ -655,6 +667,18 @@
                         {
                           "type": "string",
                           "const": "optional"
+                        }
+                      ]
+                    },
+                    "verdict": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "const": "passes"
+                        },
+                        {
+                          "type": "string",
+                          "const": "returns"
                         }
                       ]
                     },

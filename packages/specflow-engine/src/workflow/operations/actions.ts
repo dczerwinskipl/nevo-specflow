@@ -21,6 +21,7 @@ import type { SpecificationLifecycleActions } from '../close/blockers';
 import { resolveSpecificationExecution, type ExecutionCatalogue } from '../definitions/catalogue';
 import type { TaskTypes, WorkflowDefinition, WorkflowStep } from '../definitions/model';
 import { transitionVerdict } from '../definitions/finish-result';
+import type { TransitionVerdict } from '@nevo/specflow-contracts/documents';
 import { WorkflowError } from '../errors';
 import { blockingOf, proposedFindingChanges } from '../findings/apply';
 import type { FindingChange } from '../findings/model';
@@ -650,6 +651,8 @@ export type PresentedHandoff =
   | (Extract<Handoff, { kind: 'transition' }> & {
       /** The display label of the transition taken, when the definition gives one. */
       readonly label?: string;
+      /** What the result said about the work the step judged; absent when it said nothing. */
+      readonly verdict?: TransitionVerdict;
       readonly from: {
         readonly step: string;
         readonly attempt: number;
@@ -1295,10 +1298,12 @@ export function presentHandoff(
     step?.kind === 'work'
       ? step.transitions.find((transition) => transition.id === handoff.transition)?.label
       : undefined;
+  const verdict = step ? transitionVerdict(step, { id: handoff.transition }) : undefined;
 
   return {
     ...handoff,
     ...(label !== undefined ? { label } : {}),
+    ...(verdict !== undefined ? { verdict } : {}),
     from: {
       ...handoff.from,
       title: step?.title ?? handoff.from.step,

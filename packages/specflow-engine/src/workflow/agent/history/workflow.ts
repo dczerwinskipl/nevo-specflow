@@ -6,6 +6,8 @@ import {
   type TerminalOutcome,
 } from '@nevo/workflow';
 
+import type { TransitionVerdict } from '@nevo/specflow-contracts/documents';
+import { transitionVerdict } from '../../definitions/finish-result';
 import { runReadRequest } from '../../../project/request-verification-memo';
 import {
   loadSubject,
@@ -36,6 +38,8 @@ export type WorkflowHistoryItem =
       readonly outcome?: AttemptOutcome;
       /** The label the workflow gives the transition the attempt took ("Breakdown approved"). */
       readonly transitionLabel?: string;
+      /** What that transition says about the work the step judged; absent when nothing. */
+      readonly transitionVerdict?: TransitionVerdict;
       /**
        * Where the transition the attempt took handed the work: the step it went to, or the end of the
        * workflow. Only for a performed transition (one held for confirmation counts once confirmed),
@@ -180,6 +184,7 @@ async function historyOfSubject(
           : undefined;
     const taken = takenTransitionOf(definition, record);
     const label = taken?.label;
+    const verdict = step && taken ? transitionVerdict(step, taken) : undefined;
     // Performed: the run moved by it (a result held for confirmation only once confirmed). The
     // definition is the one the run is pinned to (`loadSubject` refuses a changed one).
     const performed =
@@ -197,6 +202,7 @@ async function historyOfSubject(
       ...(record.actor !== undefined ? { actor: record.actor } : {}),
       ...(record.outcome !== undefined ? { outcome: record.outcome } : {}),
       ...(label !== undefined ? { transitionLabel: label } : {}),
+      ...(verdict !== undefined ? { transitionVerdict: verdict } : {}),
       ...(target ? { transitionTarget: target } : {}),
       ...(confirmation ? { confirmation } : {}),
       ...(detail ? { agent: detail } : {}),

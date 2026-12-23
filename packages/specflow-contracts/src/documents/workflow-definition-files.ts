@@ -60,6 +60,16 @@ export const WorkflowTransitionTargetFileSchema = Type.Union([
   ),
 ]);
 
+/**
+ * What a result says about the work its step judged: `passes` it on, or `returns` it to be corrected.
+ * A result that judges nothing has no verdict.
+ */
+export type TransitionVerdict = 'passes' | 'returns';
+/** An optional `TransitionVerdict`, in a definition file and in every projection of a result. */
+export const TransitionVerdictSchema = Type.Optional(
+  Type.Union([Type.Literal('passes'), Type.Literal('returns')]),
+);
+
 export const WorkflowTransitionFileSchema = Type.Object(
   {
     id: localId(),
@@ -74,6 +84,13 @@ export const WorkflowTransitionFileSchema = Type.Object(
     continuation: Type.Optional(Type.Union([Type.Literal('auto'), Type.Literal('owner-action')])),
     /** Default `optional`. */
     feedback: Type.Optional(Type.Union([Type.Literal('required'), Type.Literal('optional')])),
+    /**
+     * What this result says about the work the step judged; independent of `feedback`. Once one
+     * result of a step declares it, only declared verdicts count there: a result without one judges
+     * nothing. In a step that declares none, the verdicts are read from which results need feedback.
+     * Work-step results that do not escalate only (checked by the Engine).
+     */
+    verdict: TransitionVerdictSchema,
     effects: effects(),
     /**
      * `owner`: an agent's proposal for this transition is not applied by the agent; the owner

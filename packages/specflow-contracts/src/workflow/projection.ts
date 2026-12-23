@@ -11,6 +11,7 @@ import {
   type TaskStatus,
 } from '../documents';
 import { FindingIdSchema } from '../documents/review-findings';
+import { TransitionVerdictSchema } from '../documents/workflow-definition-files';
 import { ProviderLimitSchema } from '../sessions/model';
 import { FindingChangeSchema, FindingSignalSchema, RunFindingsSchema } from './findings';
 
@@ -115,6 +116,11 @@ export const WorkflowTransitionSchema = Type.Object({
    * more ordinary results, or only escalating ones: then a finish names its result.
    */
   withoutResult: Type.Optional(Type.Literal(true)),
+  /**
+   * What this result says about the work the step judged, as the Engine reads the definition: it
+   * passes it, or returns it to be corrected. Absent when it says nothing about it.
+   */
+  verdict: TransitionVerdictSchema,
   /**
    * An escalating Task result: the finish suspends the Task and escalates to its Specification
    * instead of moving on. It is taken only when its result is named.
@@ -1376,6 +1382,8 @@ export const HandoffSchema = Type.Union([
     /** The display label of the transition taken, when the definition gives one. */
     label: Type.Optional(Type.String()),
     result: Type.Optional(Type.String()),
+    /** What the result said about the work the step judged; absent when it said nothing. */
+    verdict: TransitionVerdictSchema,
     feedback: Type.Optional(text()),
     artifacts: array(Type.String()),
   }),

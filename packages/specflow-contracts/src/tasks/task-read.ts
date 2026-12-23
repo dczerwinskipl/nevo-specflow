@@ -1,5 +1,6 @@
 import { Type, type Static, type TSchema } from 'typebox';
 
+import { TransitionVerdictSchema } from '../documents/workflow-definition-files';
 import { SpecIdSchema, TaskIdSchema } from '../identifiers';
 
 const Id = Type.String({ minLength: 1, maxLength: 200, pattern: '^[a-zA-Z0-9][a-zA-Z0-9._-]*$' });
@@ -90,6 +91,8 @@ const Transition = Type.Object({
   id: Id,
   result: Type.Optional(Text),
   label: Type.Optional(Text),
+  /** What the result says about the work the step judged; absent when nothing. */
+  verdict: TransitionVerdictSchema,
   feedbackRequired: Type.Boolean(),
   target: TransitionTarget,
 });

@@ -28,6 +28,7 @@ import {
   WorkflowSubjectSchema,
   TERMINAL_OUTCOMES,
 } from './projection';
+import { TransitionVerdictSchema } from '../documents/workflow-definition-files';
 import {
   FINDING_TEXT_MAX_LENGTH,
   FindingEntriesSchema,
@@ -1455,6 +1456,8 @@ export const WorkflowHistorySchema = Type.Object(
           outcome: Type.Optional(AttemptOutcomeSchema),
           /** The workflow's label of the transition the attempt took ("Breakdown approved"). */
           transitionLabel: Type.Optional(Type.String()),
+          /** What the result taken said about the work the step judged; absent when nothing. */
+          transitionVerdict: TransitionVerdictSchema,
           /**
            * Where the transition the attempt took handed the work, from the definition the run is
            * pinned to: the step it went to, or the end of the workflow. Only for a performed

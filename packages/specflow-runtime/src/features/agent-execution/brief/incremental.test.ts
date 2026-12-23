@@ -209,10 +209,37 @@ describe('incremental brief', () => {
       "Left out because it is your own work in this conversation: This step's previous attempt.",
     );
     expect(text(retry, 'delivery')).toContain(RECOVERY);
-    // The conversation holds it now, so the same section is left out as unchanged afterwards.
-    expect(
-      ids(incrementalBrief(sections, confirm(confirm([], first), retry), RECOVERY).sections),
-    ).not.toContain('previous-attempt');
+
+    // The next Turn of the attempt still leaves it out as the agent's own work: SpecFlow never
+    // delivered it, so it is not among the sections it says it delivered.
+    const held = confirm(confirm([], first), retry);
+    const next = incrementalBrief(sections, held, RECOVERY);
+    expect(next.omitted).toContain('previous-attempt');
+    const notice = text(next, 'delivery')?.split('\n') ?? [];
+    expect(notice.find((line) => line.startsWith('Left out because SpecFlow'))).not.toContain(
+      'previous attempt',
+    );
+    expect(notice).toContain(
+      "Left out because it is your own work in this conversation: This step's previous attempt.",
+    );
+
+    // Another previous attempt was never in the conversation: sent whole, and not as an update.
+    const other = sections.map((section) =>
+      section.id === 'previous-attempt'
+        ? { ...section, lines: [...section.lines, 'Another one.'] }
+        : section,
+    );
+    const later = incrementalBrief(other, confirm(held, next), RECOVERY);
+    expect(ids(later.sections)).toContain('previous-attempt');
+    expect(later.updated).not.toContain('previous-attempt');
+
+    // Once the brief has none, nothing SpecFlow never delivered is withdrawn.
+    const without = sections.filter((section) => section.id !== 'previous-attempt');
+    const gone = incrementalBrief(without, confirm(held, next), RECOVERY);
+    expect(gone.withdrawn).toEqual([]);
+    expect(confirm(confirm(held, next), gone).map((entry) => entry.section)).not.toContain(
+      'own-previous-attempt',
+    );
   });
 
   it('(i) sends a changed section again in full, marked updated', () => {

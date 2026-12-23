@@ -78,7 +78,9 @@ describe('workflow brief (renderCurrentAgentBrief)', () => {
 
   it('names the Turns that wrote the previous attempt, unless its work was secured since', async () => {
     engine.active = { attemptId: 'attempt-1' };
-    const turnsFor = async (commit: object) => {
+    const turnsFor = async (
+      commit: NonNullable<NonNullable<StepContext['previousAttempt']>['commit']>,
+    ) => {
       engine.previousAttempt = {
         step: 'draft',
         attempt: 1,
@@ -95,15 +97,11 @@ describe('workflow brief (renderCurrentAgentBrief)', () => {
       return brief.previousAttemptTurnIds;
     };
 
-    const committed = {
-      state: 'committed',
-      sha: 'a'.repeat(40),
-      changes: { files: 0, shown: [] },
-    };
+    const committed = { state: 'committed', sha: 'a'.repeat(40) } as const;
 
     expect(await turnsFor({ state: 'none' })).toEqual(['turn-1']);
     // Its agent does not know what happened to the work after its finish.
-    expect(await turnsFor({ ...committed, secured: { disposition: 'discard' } })).toBeUndefined();
+    expect(await turnsFor({ ...committed, secured: 'discard' })).toBeUndefined();
     expect((await renderCurrentAgentBrief(attempts, subject)).brief).not.toHaveProperty(
       'previousAttemptTurnIds',
     );

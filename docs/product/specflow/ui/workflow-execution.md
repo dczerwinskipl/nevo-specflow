@@ -663,15 +663,19 @@ when the catalogue cannot be read.
 
 ### Start step and Run with agent
 
-- On a ready step whose executors include an agent, the action row holds **Start step** (main) and
-  **Run with agent** (the one button-styled secondary, `bot` icon). A step the agent does not do
-  shows **Start step** alone, with no disabled Run with agent. Run with agent only starts an
-  attempt: it is never offered during a person's active attempt.
+- One split button: the recommended way to run the step, with the other ways in its menu. An agent's
+  step leads with **Run with agent…** or **Continue with agent…**; when the agent cannot start now
+  and a person may do the step, **Execute manually** leads and the agent moves to the menu. A step
+  the agent does not do shows **Execute manually** alone. Run with agent only starts an attempt: it
+  is never offered during a person's active attempt.
 - Run with agent stays enabled when the agent is unavailable (no agent chosen, not ready, a dirty
   checkout): its dialog explains the precondition before anything is sent. It is omitted only when
   the step is not an agent's step.
-- Two buttons, not a split button: the agent is one visible click away, and the design system has no
-  split button.
+- An ellipsis says that a dialog opens first: **Run with agent…**, **Continue with agent…**, **Start in
+  a new session…**. The button in that dialog has none and starts the agent.
+- The button keeps its name when an agent or model is still to be chosen; the line beside it says so.
+  A preferred earlier Session names its own agent and model, so the button stays **Continue with
+  agent…** even when a new Session would still need a choice.
 
 **Action placement rule.** In every Run with agent dialog and Now block state, an action that
 resolves a blocker lives inside that blocker's alert or note (**Check again**, **Retry commit**). A
@@ -680,9 +684,8 @@ holds the main action and at most one secondary. Never three buttons in one row.
 
 ### Run with agent dialog
 
-Title "Run with agent: <step title>". The description says what happens: the agent does this step of
-<the Task, or this specification> on its own (it reads the step, its documents and context, writes
-what the step needs and proposes a result); decisions that need you stay with you. The dialog checks
+Title "Run with agent: <step title>", with the Task's title under it; a Specification step has no
+second line. The dialog checks
 the start when it opens ("Checking whether an agent can run this step…"); a check that did not
 finish says so ("SpecFlow could not check the agent. The check did not finish, so nothing was
 started.") with **Check again** inside the alert.
@@ -760,11 +763,10 @@ action order. Then, in order:
      agent role's settings ("Your choice applies to this attempt only"). While the agents load it
      says so; when they cannot be listed it says the attempt starts with the preselected agent.
    - **A session to continue**: read-only, the selected session itself: its agent (the provider's
-     icon and name) with "model · effort" under it, then the session icon and its title as a link
-     (its own title, else "Implementation · attempt 2"), then "The agent keeps the history of this
-     conversation." (or why it cannot be continued now), and the session's own work mode ("The
-     agent works in the Auto mode.", the provider's title) when the provider still lists it. The
-     summary always describes the selected segment. A new session names its
+     icon and name) with "model · effort · work mode" under it (the mode by the provider's title, when
+     the provider still lists it), then the session icon and its title as a link (its own title, else
+     "Implementation · attempt 2") and, when it cannot be continued now, why. The summary always
+     describes the selected segment. A new session names its
      mode on the selected agent's card ("Work mode: Auto"), for the agent and model chosen there.
 3. **Commit disclosure**, always once the check is read: an info note with the commit icon, "When
    the agent finishes, SpecFlow commits its work on `<branch>` as one commit; changes of others are

@@ -1056,7 +1056,7 @@ export const AgentPathNotStarted: Story = {
     await expect(last).toHaveTextContent('nie wykonano');
     // An agent works in this checkout (an execution claims its checkout, not the project).
     await expect(canvas.getByText('W tym checkoucie pracuje już inny agent')).toBeVisible();
-    await expect(canvas.getByRole('button', { name: 'Uruchom z agentem…' })).toBeInTheDocument();
+    await expect(canvas.getByRole('button', { name: 'Uruchom agenta…' })).toBeInTheDocument();
     // The finished page says so in the top bar, and the alert's Check again opens Run with agent.
     await expect(canvas.getAllByText('Specyfikacja utworzona').length).toBeGreaterThan(0);
     await expect(canvas.getByRole('button', { name: 'Sprawdź ponownie' })).toBeInTheDocument();

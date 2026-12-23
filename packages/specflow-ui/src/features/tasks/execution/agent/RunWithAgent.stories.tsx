@@ -28,16 +28,16 @@ const wait = { timeout: 10000 };
 async function openDialog(canvasElement: HTMLElement) {
   const now = await findNowBlock(canvasElement);
   const direct = within(now).queryByRole('button', {
-    name: /^(Run with agent|Continue with agent|Configure agent)$/,
+    name: /^(Run|Continue) with agent…$/,
   });
   if (direct) {
     await userEvent.click(direct);
   } else {
     await userEvent.click(
-      await within(now).findByRole('button', { name: 'Execution options' }, wait),
+      await within(now).findByRole('button', { name: 'Other ways to run this step' }, wait),
     );
     await userEvent.click(
-      await within(document.body).findByRole('menuitem', { name: /Configure execution/ }, wait),
+      await within(document.body).findByRole('menuitem', { name: /^Run with agent/ }, wait),
     );
   }
 
@@ -70,7 +70,7 @@ export const Entry: Story = {
       { name: /Start Implementation|Run with agent/ },
       wait,
     );
-    await expect(actions.map((button) => button.textContent)).toEqual(['Run with agent']);
+    await expect(actions.map((button) => button.textContent)).toEqual(['Run with agent…']);
   },
 };
 
@@ -101,12 +101,9 @@ export const ContinuesSession: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await openDialog(canvasElement);
     await expect(within(dialog).getByText('Session')).toBeVisible();
-    // The Session it continues: its agent, model and effort, its title, and that it keeps history.
+    // The Session it continues: its agent, model and effort, and its title.
     await expect(within(dialog).getByText('Implement token exchange')).toBeVisible();
     await expect(within(dialog).getByText(/Sonnet 5\.6 · high/)).toBeVisible();
-    await expect(
-      within(dialog).getByText('The agent keeps the history of this conversation.'),
-    ).toBeVisible();
     // The choice of a new Session or this one; the preferred one is selected, no agent picker.
     await expect(within(dialog).getByRole('radio', { name: 'Earlier session' })).toBeChecked();
     await expect(within(dialog).queryByRole('radio', { name: /Claude/ })).toBeNull();

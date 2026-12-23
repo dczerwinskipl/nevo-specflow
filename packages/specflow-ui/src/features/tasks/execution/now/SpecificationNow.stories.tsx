@@ -229,7 +229,7 @@ export const OrdinaryDayStartHeld: Story = {
   args: { scenario: 'ordinaryDayHeld' },
   play: async ({ canvasElement }) => {
     const next = await findGroup(canvasElement, 'Next');
-    const starts = await within(next).findAllByRole('button', { name: 'Run with agent' });
+    const starts = await within(next).findAllByRole('button', { name: 'Run with agent…' });
     await expect(starts.every((button) => (button as HTMLButtonElement).disabled)).toBe(true);
     await expect(
       within(next).getAllByText('Start available after the current execution finishes.'),
@@ -271,7 +271,7 @@ export const NoneActive: Story = {
 
       return row;
     }, wait);
-    await expect(within(human).queryByRole('button', { name: 'Run with agent' })).toBeNull();
+    await expect(within(human).queryByRole('button', { name: 'Run with agent…' })).toBeNull();
     await expect(within(human).getByRole('button', { name: 'Start on the task…' })).toBeVisible();
   },
 };
@@ -335,7 +335,7 @@ export const NoTasks: Story = {
     await waitFor(
       () =>
         expect(filled(canvasElement).map((button) => button.textContent)).toEqual([
-          'Run with agent',
+          'Run with agent…',
         ]),
       wait,
     );
@@ -363,7 +363,7 @@ export const RunWithAgentFromNext: Story = {
     await waitFor(() => expect(rowsOf(next).length).toBeGreaterThan(0), wait);
     await userEvent.click(
       within(rowsOf(next)[0]!).getByRole('button', {
-        name: /^(Run with agent|Continue with agent)$/,
+        name: /^(Run|Continue) with agent…$/,
       }),
     );
     const dialog = await within(document.body).findByRole('dialog', {}, wait);

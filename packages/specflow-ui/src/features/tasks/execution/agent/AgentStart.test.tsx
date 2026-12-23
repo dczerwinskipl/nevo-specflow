@@ -171,7 +171,18 @@ async function sendStart(startAgent: ReturnType<typeof vi.fn>) {
 }
 
 async function openDialog() {
-  fireEvent.click(screen.getByRole('button', { name: 'Run with agent' }));
+  const trigger = screen.queryByRole('button', {
+    name: /^(Run with agent|Continue with agent|Configure agent)$/,
+  });
+  if (trigger) {
+    fireEvent.click(trigger);
+  } else {
+    const menuTrigger = screen.getByRole('button', { name: 'Execution options' });
+    fireEvent.pointerDown(menuTrigger, { button: 0, ctrlKey: false });
+    fireEvent.click(menuTrigger);
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Configure execution…' }));
+  }
+
   const dialog = await screen.findByRole('dialog');
   await waitFor(() => expect(within(dialog).queryByText(/Checking whether/)).toBeNull());
 
@@ -235,43 +246,40 @@ function renderNoticeDialog(
 }
 
 describe('Run with agent entry', () => {
-  it('offers Run with agent as the main action and the manual start beside it', () => {
+  it('offers Run with agent as the main action and Execute manually in the options menu', async () => {
     renderNow(agentOptions.fresh, { checkAgentExecution: never, startAgentExecution: never });
 
-    const actions = screen
-      .getAllByRole('button')
-      .filter(
-        (button) =>
-          button.textContent === 'Start Implementation' || button.textContent === 'Run with agent',
-      );
-    expect(actions.map((button) => button.textContent)).toEqual([
-      'Run with agent',
-      'Start Implementation',
-    ]);
-    // One primary: the manual start is the secondary, never a second filled button.
-    expect(actions[1]!.className).not.toContain('bg-action-primary');
+    const runButton = screen.getByRole('button', { name: 'Run with agent' });
+    expect(runButton.className).toContain('bg-action-primary');
+    expect(screen.queryByRole('button', { name: 'Start Implementation' })).toBeNull();
+    const menuTrigger = screen.getByRole('button', { name: 'Execution options' });
+    fireEvent.pointerDown(menuTrigger, { button: 0, ctrlKey: false });
+    fireEvent.click(menuTrigger);
+    expect(await screen.findByRole('menuitem', { name: 'Execute manually' })).toBeTruthy();
+    expect(screen.queryByRole('menuitem', { name: 'Configure execution…' })).toBeNull();
   });
 
-  it('keeps the manual start as the main action while the agent cannot run now', () => {
+  it('keeps Execute manually as the main action while the agent cannot run now', () => {
     renderNow(agentOptions['no-agent'], {
       checkAgentExecution: never,
       startAgentExecution: never,
     });
 
-    const actions = screen
-      .getAllByRole('button')
-      .map((button) => button.textContent)
-      .filter((label) => label === 'Start Implementation' || label === 'Run with agent');
-    expect(actions).toEqual(['Start Implementation', 'Run with agent']);
+    const manualButton = screen.getByRole('button', { name: 'Execute manually' });
+    expect(manualButton.className).toContain('bg-action-primary');
+    expect(screen.queryByRole('button', { name: 'Run with agent' })).toBeNull();
   });
 
-  it('stays offered when the agent is unavailable, so its dialog can explain why', () => {
+  it('stays offered in the options menu when the agent is unavailable, so its dialog can explain why', async () => {
     renderNow(agentOptions['no-agent'], {
       checkAgentExecution: never,
       startAgentExecution: never,
     });
 
-    expect(screen.getByRole('button', { name: 'Run with agent' })).toBeTruthy();
+    const menuTrigger = screen.getByRole('button', { name: 'Execution options' });
+    fireEvent.pointerDown(menuTrigger, { button: 0, ctrlKey: false });
+    fireEvent.click(menuTrigger);
+    expect(await screen.findByRole('menuitem', { name: 'Configure execution…' })).toBeTruthy();
   });
 
   it('is omitted when the step is not an agent step', () => {
@@ -281,7 +289,8 @@ describe('Run with agent entry', () => {
     );
 
     expect(screen.queryByRole('button', { name: 'Run with agent' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Start Implementation' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Execution options' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Execute manually' })).toBeTruthy();
   });
 });
 
@@ -354,7 +363,7 @@ describe('Run with agent dialog', () => {
     expect(check).toHaveBeenCalledTimes(1);
     expect(within(dialog).getByText('Run with agent: Implementation')).toBeTruthy();
     expect(within(dialog).getByText('New session')).toBeTruthy();
-    expect(within(dialog).getByText(/commits its work on/)).toBeTruthy();
+    expect(within(dialog).getByText(/Commits agent work on/)).toBeTruthy();
     const radio = await within(dialog).findByRole('radio', { name: /Claude/ });
     expect((radio as HTMLInputElement).checked).toBe(true);
     expect(footerOf(dialog).map((button) => button.textContent)).toEqual([
@@ -421,7 +430,7 @@ describe('Run with agent dialog', () => {
     });
 
     const dialog = await sendStart(startAgent);
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(within(dialog).getAllByRole('button', { name: 'Close' })[0]!);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     answer();
 
@@ -482,7 +491,7 @@ describe('Run with agent dialog', () => {
     });
 
     const dialog = await openDialog();
-    expect(await within(dialog).findByText(/Reviewer agent settings/)).toBeTruthy();
+    await within(dialog).findByRole('radio', { name: /Claude/ });
     expect(within(dialog).queryByRole('radiogroup', { name: 'Session' })).toBeNull();
     await waitFor(() => expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(footerOf(dialog)[1]!);
@@ -1068,7 +1077,7 @@ describe('Hand to agent', () => {
     const dialog = await screen.findByRole('dialog');
     await waitFor(() => expect(within(dialog).queryByText(/Checking whether/)).toBeNull());
     expect(within(dialog).getByText('Hand to agent: Implementation')).toBeTruthy();
-    expect(within(dialog).getByText(/Your attempt 2 of this step/)).toBeTruthy();
+    expect(within(dialog).getByText(/Ends your attempt 2/)).toBeTruthy();
     expect(footerOf(dialog).map((button) => button.textContent)).toEqual([
       'Cancel',
       'Hand to agent',
@@ -1611,5 +1620,104 @@ describe('Commit as owner…', () => {
       'src/auth/refresh.ts',
       'src/auth/state.ts',
     ]);
+  });
+});
+
+describe('Run with agent launch progress', () => {
+  it('replaces the configuration form with reuse-aware progress feedback while launching', async () => {
+    const startAgent = vi.fn(never);
+    renderNow(agentOptions.reuse, {
+      checkAgentExecution: () => Promise.resolve(checkOf(agentOptions.reuse)),
+      startAgentExecution: startAgent,
+    });
+
+    const dialog = await openDialog();
+    expect(within(dialog).getByRole('radiogroup', { name: 'Session' })).toBeTruthy();
+    expect(within(dialog).getByText(/Commits agent work/)).toBeTruthy();
+    expect(within(dialog).getByText('Continue with agent: Implementation')).toBeTruthy();
+
+    fireEvent.click(footerOf(dialog)[1]!);
+
+    await waitFor(() =>
+      expect(within(dialog).queryByRole('radiogroup', { name: 'Session' })).toBeNull(),
+    );
+    expect(within(dialog).queryByText(/Commits agent work/)).toBeNull();
+    expect(within(dialog).getByRole('status').textContent).toContain(
+      'Preparing the existing session',
+    );
+    expect(dialog.querySelector('[data-launch-target-summary]')?.textContent).toContain('Claude');
+  });
+
+  it('keeps Run with agent disabled when agentHeldBy is set even if manual execution is unavailable', () => {
+    const base = taskWorkflowProjection('ready-agent', { agent: agentOptions.fresh });
+    const heldProjection: WorkflowActionProjection = {
+      ...base,
+      actions: {
+        ...base.actions,
+        start: { ...base.actions.start!, unavailable: { reason: 'attempt-commit-pending' } },
+      },
+    };
+    const defaults = createSpecFlowAppServices();
+    const services = createSpecFlowAppServices({
+      ...defaults,
+      workflowExecutionApi: {
+        ...defaults.workflowExecutionApi,
+        checkAgentExecution: never,
+        startAgentExecution: never,
+      },
+    });
+    const { history } = pushedLocations();
+    render(
+      <QueryClientProvider client={createSpecFlowQueryClient()}>
+        <TestServicesRouterContext services={services} history={history}>
+          <LocalizationProvider instance={createSpecFlowI18n('en')}>
+            <WorkflowNow
+              subject={{ specId: SPEC }}
+              projection={heldProjection}
+              headingId="now"
+              links={{}}
+              artifactOptions={[]}
+              specification={{ specId: SPEC, agentHeldBy: 'Task T-9' }}
+            />
+          </LocalizationProvider>
+        </TestServicesRouterContext>
+      </QueryClientProvider>,
+    );
+
+    const runButton = screen.getByRole<HTMLButtonElement>('button', { name: 'Run with agent' });
+    expect(runButton.disabled).toBe(true);
+    expect(runButton.getAttribute('aria-describedby')).toBe('now-agent-held');
+  });
+
+  it('uses reuse-aware title and launch progress when an unseen reused session is selected', async () => {
+    const defaults = createSpecFlowAppServices();
+    const services = createSpecFlowAppServices({
+      ...defaults,
+      workflowExecutionApi: {
+        ...defaults.workflowExecutionApi,
+        checkAgentExecution: () => Promise.resolve(checkOf(agentOptions.fresh)),
+        startAgentExecution: never,
+      },
+    });
+    const { history } = pushedLocations();
+    render(
+      <QueryClientProvider client={createSpecFlowQueryClient()}>
+        <TestServicesRouterContext services={services} history={history}>
+          <LocalizationProvider instance={createSpecFlowI18n('en')}>
+            <AgentStartDialog
+              subject={{ specId: SPEC, taskId: TASK }}
+              step={{ id: 'implement', title: 'Implementation' }}
+              initialSession={{ kind: 'reuse', sessionId: 'unlisted-session' }}
+              open
+              onOpenChange={vi.fn()}
+            />
+          </LocalizationProvider>
+        </TestServicesRouterContext>
+      </QueryClientProvider>,
+    );
+
+    const dialog = await screen.findByRole('dialog');
+    await waitFor(() => expect(within(dialog).queryByText(/Checking whether/)).toBeNull());
+    expect(within(dialog).getByText('Continue with agent: Implementation')).toBeTruthy();
   });
 });

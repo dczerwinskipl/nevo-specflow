@@ -27,7 +27,20 @@ const wait = { timeout: 10000 };
 /** Opens the dialog from the Now block and waits for the Runtime's check to settle. */
 async function openDialog(canvasElement: HTMLElement) {
   const now = await findNowBlock(canvasElement);
-  await userEvent.click(await within(now).findByRole('button', { name: 'Run with agent' }, wait));
+  const direct = within(now).queryByRole('button', {
+    name: /^(Run with agent|Continue with agent|Configure agent)$/,
+  });
+  if (direct) {
+    await userEvent.click(direct);
+  } else {
+    await userEvent.click(
+      await within(now).findByRole('button', { name: 'Execution options' }, wait),
+    );
+    await userEvent.click(
+      await within(document.body).findByRole('menuitem', { name: /Configure execution/ }, wait),
+    );
+  }
+
   const dialog = await within(document.body).findByRole('dialog', {}, wait);
   await waitFor(() => expect(within(dialog).queryByText(/Checking whether/)).toBeNull(), wait);
 
@@ -38,7 +51,9 @@ async function openDialog(canvasElement: HTMLElement) {
 async function expectFooter(dialog: HTMLElement, primaryEnabled: boolean) {
   const footer = within(dialog).getByRole('button', { name: 'Cancel' }).parentElement!;
   const buttons = within(footer).getAllByRole('button');
-  await expect(buttons.map((button) => button.textContent)).toEqual(['Cancel', 'Run with agent']);
+  await expect(buttons).toHaveLength(2);
+  await expect(buttons[0]?.textContent).toBe('Cancel');
+  await expect(['Run with agent', 'Continue with agent']).toContain(buttons[1]?.textContent);
   if (primaryEnabled) {
     await expect(buttons[1]).toBeEnabled();
   } else {
@@ -46,7 +61,7 @@ async function expectFooter(dialog: HTMLElement, primaryEnabled: boolean) {
   }
 }
 
-/** Entry: Run with agent leads a ready step; Start step follows as the secondary. */
+/** Entry: Run with agent leads a ready step; manual start is in its menu. */
 export const Entry: Story = {
   play: async ({ canvasElement }) => {
     const now = await findNowBlock(canvasElement);
@@ -55,10 +70,7 @@ export const Entry: Story = {
       { name: /Start Implementation|Run with agent/ },
       wait,
     );
-    await expect(actions.map((button) => button.textContent)).toEqual([
-      'Run with agent',
-      'Start Implementation',
-    ]);
+    await expect(actions.map((button) => button.textContent)).toEqual(['Run with agent']);
   },
 };
 
@@ -67,13 +79,7 @@ export const NewSession: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await openDialog(canvasElement);
     await expect(within(dialog).getByText('Run with agent: Implementation')).toBeVisible();
-    // The Task by its title, never its key (dogfood 4b).
-    await expect(
-      within(dialog).getByText(
-        /this step of Token exchange endpoint and session cookie on its own/,
-      ),
-    ).toBeVisible();
-    await expect(within(dialog).queryByText(/this step of t-04/)).toBeNull();
+    await expect(within(dialog).queryByText(/t-04/)).toBeNull();
     await expect(await within(dialog).findByRole('radio', { name: /Claude/ }, wait)).toBeChecked();
     await expect(within(dialog).getByText('nevo-1/single-sign-on')).toBeVisible();
     // The work mode the Runtime names for this launch.

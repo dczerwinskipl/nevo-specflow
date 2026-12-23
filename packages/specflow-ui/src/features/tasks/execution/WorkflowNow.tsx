@@ -22,9 +22,13 @@ import { useNowStale, useStaleReason } from './now/nowStale';
 import { AgentStartDialog } from './agent/AgentStartDialog';
 import { agentUnavailableWhy, blockerKeyOf } from './agent/agentBlockerKey';
 import { useAgentAttemptNow } from './agent/AgentAttemptNow';
+import { ExecutionSplitButton } from './agent/ExecutionSplitButton';
+import { ExecutionTargetLine } from './agent/ExecutionTargetLine';
+import { resolveExecutionTarget } from './agent/executionTarget';
 import { SecuredWorkNote } from './secured-work/SecuredWorkNote';
 import { CheckoutHoldNote } from './agent/CheckoutHoldNote';
 import { offersAgent } from './agent/agentOption';
+import type { SessionSelection } from '@nevo/specflow-contracts/workflow';
 import type { AgentStartOutcome } from './agent/useAgentStart';
 import { useOpenSession } from './agent/useOpenSession';
 import { useStartedSessionIntent } from './agent/startedSessionIntent';
@@ -194,6 +198,14 @@ export function WorkflowNow({
   const finish = actions.finish;
   const attemptKey = finish ? attemptKeyOf(finish) : '';
   const [dialog, setDialog] = useState<'start' | 'finish' | 'return' | 'agent' | 'hand'>();
+  const [agentSessionSelection, setAgentSessionSelection] = useState<
+    SessionSelection | undefined
+  >();
+  const openAgentDialog = (selection?: SessionSelection) => {
+    setAgentSessionSelection(selection);
+    setDialog('agent');
+  };
+
   const git = useCheckoutGitState(subject.specId);
   // The attempt the Finish dialog was opened for. When the projection moves on (the finish was
   // recorded although its answer was lost, or someone else finished it), the dialog closes and
@@ -404,9 +416,20 @@ export function WorkflowNow({
       : undefined;
   const starting = commands.start.isPending;
   const showStart = actions.start !== undefined && startLabel !== undefined;
-  // An agent that can do the step now leads; the manual start stays beside it (spec §5.4).
+  // An agent that can do the step now leads; the manual start stays in the alternatives menu.
   const heldBy = specification?.agentHeldBy;
-  const agentLeads = next?.agent?.kind === 'available' && heldBy === undefined;
+  const executionTarget = showStart
+    ? resolveExecutionTarget(projection, {
+        agentHeld: heldBy !== undefined,
+        ...(heldBy !== undefined
+          ? {
+              agentHeldReason: t('workflowExecution.nowGrammar.waitsForOutcome', {
+                subject: heldBy,
+              }),
+            }
+          : {}),
+      })
+    : undefined;
   const showFinish = finish !== undefined && !finishBlocked;
   // The actions around the main one, from projection facts (never a step id).
   const plan = nowActionPlan(
@@ -485,45 +508,23 @@ export function WorkflowNow({
     // Distinct keys: the button that opened Finish must never become Start. When a finish whose
     // answer was lost closes its dialog, the dialog returns focus to its opener; a reused element
     // would then be the next step's Start, and one Enter or Space would start a step nobody chose.
-    (showStart ? (
-      // The busy pattern: the pending label until the new position is read, never a stale one.
+    (showStart && executionTarget ? (
+      // One recommended primary action as SplitButton; execution alternatives live in its menu.
       <>
-        {/* An available agent makes Run with agent the main action and the manual start its
-            secondary (T3); an agent that cannot run now stays offered as the secondary. */}
-        {next && agentLeads ? (
-          <Button
-            key="run-with-agent"
-            {...demote}
-            leadingIcon="circle-play"
-            onClick={() => setDialog('agent')}
-            disabled={busy}
-          >
-            {t('workflowExecution.now.runWithAgent')}
-          </Button>
-        ) : null}
-        <Button
-          key="start"
-          // No primary while an agent's outcome is unknown (the page's one-primary rule).
-          {...(agentLeads || heldBy !== undefined ? { variant: 'secondary' as const } : demote)}
-          onClick={startNow}
-          disabled={busy}
-          aria-busy={starting}
-        >
-          {starting ? t('workflowExecution.now.starting') : startLabel}
-        </Button>
-        {/* The one secondary: only when the step's executors include an agent. */}
-        {next && !agentLeads && offersAgent(next.agent) ? (
-          <Button
-            key="run-with-agent"
-            variant="secondary"
-            leadingIcon="circle-play"
-            onClick={() => setDialog('agent')}
-            disabled={busy || heldBy !== undefined}
-            {...(heldBy !== undefined ? { 'aria-describedby': AGENT_HELD_ID } : {})}
-          >
-            {t('workflowExecution.now.runWithAgent')}
-          </Button>
-        ) : null}
+        <ExecutionSplitButton
+          key={executionTarget.mode === 'agent' ? 'run-with-agent' : 'start'}
+          specId={subject.specId}
+          target={executionTarget}
+          hasAgentOption={next !== undefined && offersAgent(next.agent)}
+          size="md"
+          primaryVariant={heldBy !== undefined || stale ? 'secondary' : 'primary'}
+          primaryDescribedBy={heldBy !== undefined ? AGENT_HELD_ID : undefined}
+          agentDisabled={busy || heldBy !== undefined}
+          manualDisabled={busy}
+          manualBusy={starting}
+          onSelectAgent={(selection) => openAgentDialog(selection)}
+          onExecuteManual={startNow}
+        />
         {next && heldBy !== undefined && offersAgent(next.agent) ? (
           <Typography
             as="span"
@@ -714,8 +715,15 @@ export function WorkflowNow({
       : /[.!?]$/u.test(agentWhy)
         ? agentWhy
         : t('workflowExecution.now.firstStepNotStartedWhy', { why: agentWhy });
+  const compactTarget =
+    stepHeading && executionTarget && !agentNow?.executor ? (
+      <ExecutionTargetLine specId={subject.specId} target={executionTarget} layout="stacked" />
+    ) : undefined;
   const note = (
     <>
+      {!stepHeading && executionTarget ? (
+        <ExecutionTargetLine specId={subject.specId} target={executionTarget} />
+      ) : null}
       {refusedFirstStep ? (
         <InlineNote tone="attention" data-now-first-step-not-started="">
           {t('workflowExecution.now.firstStepNotStarted', {
@@ -797,7 +805,11 @@ export function WorkflowNow({
         // inspector stays reachable and says why Return waits).
         menu={headerActions}
         summary={summary}
-        {...(agentNow?.executor ? { executor: agentNow.executor } : {})}
+        {...(agentNow?.executor
+          ? { executor: agentNow.executor }
+          : compactTarget
+            ? { executor: compactTarget }
+            : {})}
         {...(agentNow?.activity ? { activity: agentNow.activity } : {})}
         // The last hand-off is always said (its feedback collapsed unless it must be acted on); an
         // agent's attempt that names its own state leaves it out.
@@ -850,6 +862,8 @@ export function WorkflowNow({
           subject={subject}
           step={{ id: next.step.id, title: next.step.title }}
           archetype={next.agent.launch?.archetype}
+          {...(agentSessionSelection ? { initialSession: agentSessionSelection } : {})}
+          {...(next.agent.session ? { knownReuse: next.agent.session.reuse } : {})}
           open
           intent={startIntent}
           onOpenChange={(open) => !open && setDialog(undefined)}

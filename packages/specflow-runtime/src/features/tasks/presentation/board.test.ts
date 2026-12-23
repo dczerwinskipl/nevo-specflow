@@ -1,10 +1,11 @@
-import type {
-  AttentionItem,
-  BrokenTaskFacts,
-  ExecutionCatalogue,
-  ExecutionInspection,
-  ExecutionReading,
-  TaskFacts,
+import {
+  startableNextStep,
+  type AttentionItem,
+  type BrokenTaskFacts,
+  type ExecutionCatalogue,
+  type ExecutionInspection,
+  type ExecutionReading,
+  type TaskFacts,
 } from '@nevo/specflow-engine';
 import { describe, expect, it } from 'vitest';
 
@@ -842,5 +843,71 @@ describe('changesRequested projection', () => {
 
     const row = taskListOf(basis, {}).groups.flatMap((group) => group.tasks)[0];
     expect(row && 'changesRequested' in row ? row.changesRequested : undefined).toBeUndefined();
+  });
+
+  it('projects agent-only steps from the real engine startableNextStep with human: false', () => {
+    const step = {
+      kind: 'work' as const,
+      id: 'implement',
+      title: 'Implementation',
+      purpose: 'Implement the task',
+      executors: ['agent'] as const,
+      annotations: { interaction: 'autonomous' as const },
+      archetype: 'implementer',
+      transitions: [
+        { id: 'done', label: 'Done', result: 'pass' as const, target: { kind: 'end' as const } },
+      ],
+    };
+    const definition = {
+      id: 'task-wf',
+      title: 'Task workflow',
+      version: 1,
+      revision: 'rev-1',
+      entryStep: 'implement',
+      steps: [step],
+    };
+    const realCatalogue = {
+      taskType: (id: string) =>
+        id === 'implementation' ? { id, title: 'Implementation', workflow: 'task-wf' } : undefined,
+      workflow: (id: string) => (id === 'task-wf' || id === 'flow' ? definition : undefined),
+      archetype: (id: string) =>
+        id === 'implementer'
+          ? {
+              id,
+              title: 'Implementer',
+              defaultProvider: 'claude',
+              defaultModel: 'claude-sonnet',
+              defaultEffort: 'high',
+            }
+          : undefined,
+      provider: (id: string) =>
+        id === 'claude' ? { id, title: 'Claude', readiness: 'ready' } : undefined,
+    } as unknown as ExecutionCatalogue;
+
+    const engineNext = startableNextStep(step as never, realCatalogue, {
+      definition: definition as never,
+    });
+    expect(engineNext.human).toBe(false);
+
+    const base = basisWithRuns([
+      {
+        taskId: 't-agent-only',
+        facts: facts(),
+        attempts: [],
+      },
+    ]);
+    const entry = base.reading.inspection.tasks[0] as unknown as { definition: unknown };
+    entry.definition = definition;
+    const basis = {
+      ...base,
+      catalogue: realCatalogue,
+    } as unknown as Parameters<typeof taskListOf>[0];
+
+    const row = taskListOf(basis, {}).groups.flatMap((group) => group.tasks)[0];
+    expect(row && 'nextExecution' in row ? row.nextExecution : undefined).toMatchObject({
+      human: false,
+      step: { id: 'implement', title: 'Implementation' },
+      agent: engineNext.agent,
+    });
   });
 });

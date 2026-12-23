@@ -198,13 +198,13 @@ export function StepContinueNotice({
                 : undefined
             }
             {...(parts.menu ? { commands: parts.menu } : {})}
+            {...(parts.actions ? { actions: parts.actions } : {})}
             menu={routes}
             taskId={taskId}
             onOpenSpecification={showSpecification}
             onOpenTask={showStep}
           />
         }
-        actions={parts.actions}
         alert={parts.alert}
         {...(parts.details ? { details: parts.details } : {})}
       />
@@ -426,19 +426,24 @@ export function StepContinueNotice({
     lines: [
       ...(stopped?.reset ? [stopped.reset] : []),
       ...(composerWaiting ? [composerWaiting] : []),
-      ...(canManage && !missing && messageContinuesAttempt && !composerWaiting
+      ...(canManage &&
+      !missing &&
+      messageContinuesAttempt &&
+      !composerWaiting &&
+      !limitBlocks &&
+      !switchFirst
         ? [t('workflowExecution.sessionNotice.withMessage')]
         : []),
     ],
-    menu: commandList.filter((command) => command.inMenu === true),
     actions:
       lead.length > 0 ? (
         <RowCommands
-          commands={lead}
+          commands={commandList}
           // Waiting for the Composer's own send it is not the action to take: no strong fill.
           primary={!(composerBusy && !continuing)}
           stale={false}
           subject={stepTitle}
+          splitAlternatives
         />
       ) : undefined,
     alert: failed ? <WorkflowRefusalAlert error={failed} /> : undefined,

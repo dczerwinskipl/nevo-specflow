@@ -30,4 +30,20 @@ describe('the stages of an agent start', () => {
       },
     ]);
   });
+
+  it('uses session-reuse wording when reusing an existing session', () => {
+    const steps = agentStartProgressSteps(
+      [
+        { id: 'checking', status: 'done' },
+        { id: 'opening-session', status: 'running' },
+        { id: 'starting-agent', status: 'pending' },
+      ],
+      { reusing: true },
+    );
+    expect(steps.map((step) => step.label.key)).toEqual([
+      'workflowExecution.agent.progress.checking',
+      'workflowExecution.agent.progress.preparing-session',
+      'workflowExecution.agent.progress.starting-agent',
+    ]);
+  });
 });

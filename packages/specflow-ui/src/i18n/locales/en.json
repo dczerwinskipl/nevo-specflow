@@ -2797,20 +2797,25 @@
     },
     "agent": {
       "title": "Run with agent: {{step}}",
-      "descriptionTask": "The agent does this step of {{task}} on its own: it reads the step, its documents and context, writes what the step needs and proposes a result. Decisions that need you stay with you.",
-      "descriptionSpecification": "The agent does this step of this specification on its own: it reads the step, its documents and context, writes what the step needs and proposes a result. Decisions that need you stay with you.",
+      "continueTitle": "Continue with agent: {{step}}",
+      "descriptionTask": "Configure the agent and session for {{task}}.",
+      "descriptionSpecification": "Configure the agent and session for this specification.",
       "checking": "Checking whether an agent can run this step…",
       "checkFailedTitle": "SpecFlow could not check the agent",
       "checkFailedBody": "The check did not finish, so nothing was started.",
       "checkAgain": "Check again",
       "checkingAgain": "Checking…",
       "submit": "Run with agent",
+      "submitContinue": "Continue with agent",
       "submitting": "Starting…",
+      "submittingContinue": "Continuing session…",
+      "startingTitle": "Starting {{step}}",
       "progress": {
         "label": "What the start is doing",
         "checking": "Checking the agent and the checkout",
         "recording": "Saving the workflow state and recording the attempt",
         "opening-session": "Opening a new session",
+        "preparing-session": "Preparing the existing session",
         "starting-agent": "Starting the agent"
       },
       "role": "{{name}} agent",
@@ -2908,7 +2913,6 @@
         "earlier": "Earlier session",
         "gone": "This session no longer exists.",
         "notChosen": "Agent and model not chosen",
-        "preselected": "Preselected from the {{role}} settings. Your choice applies to this attempt only.",
         "catalogueFailed": "The agents could not be listed, so the attempt starts with {{agent}} from the {{role}} settings.",
         "catalogueFailedUnassigned": "The agents and their models could not be listed, and the {{role}} settings leave the choice to you, so this start cannot be prepared. Close the dialog and try again.",
         "loadingAgents": "Loading the agents…",
@@ -2933,14 +2937,33 @@
           "segment": "{{session}}: {{why}}"
         }
       },
-      "commit": "When the agent finishes, SpecFlow commits its work on <code>{{branch}}</code> as one commit; changes of others are never included.",
-      "commitNoBranch": "When the agent finishes, SpecFlow commits its work on the specification’s branch as one commit; changes of others are never included.",
+      "commit": "Commits agent work on <code>{{branch}}</code>.",
+      "commitNoBranch": "Commits agent work on the specification’s branch.",
       "hand": {
         "title": "Hand to agent: {{step}}",
-        "descriptionTask": "Your attempt {{attempt}} of this step of {{task}} ends here, and the agent goes on with the step in a new attempt: it reads the step, its documents and context, writes what the step needs and proposes a result. Decisions that need you stay with you.",
-        "descriptionSpecification": "Your attempt {{attempt}} of this step ends here, and the agent goes on with the step in a new attempt: it reads the step, its documents and context, writes what the step needs and proposes a result. Decisions that need you stay with you.",
+        "descriptionTask": "Ends your attempt {{attempt}} of {{task}} and hands the step to the agent.",
+        "descriptionSpecification": "Ends your attempt {{attempt}} and hands the step to the agent.",
         "submit": "Hand to agent",
         "submitting": "Handing over…"
+      }
+    },
+    "execution": {
+      "continueWithAgent": "Continue with agent",
+      "configureAgent": "Configure agent",
+      "executeManually": "Execute manually",
+      "target": {
+        "currentSession": "This session",
+        "manual": "Manual step",
+        "agentConfigurationRequired": "Agent configuration required",
+        "agentUnavailable": "Agent unavailable"
+      },
+      "alternatives": {
+        "trigger": "Execution options",
+        "startFresh": "Start in a new session",
+        "continueHere": "Continue in this session",
+        "continueIn": "Continue in {{session}}",
+        "configure": "Configure execution…",
+        "viewStep": "View step details"
       }
     },
     "now": {
@@ -3664,10 +3687,10 @@
     },
     "sessionNotice": {
       "state": {
-        "stopped": "Attempt {{attempt}} · Interrupted",
-        "refused": "Attempt {{attempt}} · Result not accepted",
-        "missing": "Attempt {{attempt}} · Did not start",
-        "cause": "Attempt {{attempt}} · {{cause}}"
+        "stopped": "Interrupted",
+        "refused": "Result not accepted",
+        "missing": "Did not start",
+        "cause": "{{cause}}"
       },
       "withMessage": "You can also resume with a message.",
       "blocked": {
@@ -3737,12 +3760,7 @@
         "previousResult": "{{step}} – result: {{result}}",
         "notNext": "{{step}} is no longer the workflow’s next step.",
         "execution": {
-          "title": "How it runs",
-          "fresh": "By default, {{role}} starts in a new session and does not see this conversation. It receives the step’s brief: its purpose, the Task, the previous step’s hand-off (its result and files) and the Task’s context.",
-          "freshSpecification": "By default, {{role}} starts in a new session and does not see this conversation. It receives the step’s brief: its purpose, the previous step’s hand-off (its result and files) and the Specification’s documents.",
-          "here": "By default, {{role}} continues this conversation and receives the step’s brief.",
-          "reuse": "By default, {{role}} continues its earlier session, sees that conversation and receives the step’s brief.",
-          "orYou": "You can also do it yourself from the step."
+          "title": "How it runs"
         }
       },
       "history": {
@@ -4028,8 +4046,6 @@
       "nextUnreadable": "The ready tasks could not be read.",
       "allSettled": "All tasks settled",
       "movedOn": "This task moved on since this page was read, so that cannot be done from here any more.",
-      "openTask": "Open task",
-      "startOnTask": "Start on the task…",
       "unknownDetail": "Nothing can be saved in this checkout until its outcome is known. Check outcome asks the machine running SpecFlow again.",
       "viewAll": "View all",
       "viewResult": "View result",
@@ -5393,7 +5409,6 @@
       "attemptChangedBody": "Nothing was committed. Check again to read it once more.",
       "startFailedCommitted": "Attempt {{attempt}} ended and its work is committed, but the next agent did not start. The step waits, ready to continue: Run with agent tries again.",
       "startFailedNone": "Attempt {{attempt}} ended, but the next agent did not start. The step waits, ready to continue: Run with agent tries again.",
-      "close": "Close",
       "successorGatesLead": "The new agent will not start:",
       "commitFailedAfterInterrupt": "Attempt {{attempt}} ended, but committing its work in progress failed ({{code}}): its work is not secured, so no agent starts. Close this and use Retry commit, or Commit as owner…, on the step.",
       "commitPendingAfterInterrupt": "Attempt {{attempt}} ended; SpecFlow is still committing its work in progress. No agent starts until that commit is done: the step shows when it is.",

@@ -4,6 +4,7 @@ import { SpecIdSchema, TaskIdSchema } from '../identifiers';
 import {
   BlockingTaskSchema,
   BROKEN_REASONS,
+  StartableStepSchema,
   WorkflowAttentionItemSchema,
 } from '../workflow/projection';
 import { TASK_STATUS_REASON_MAX_LENGTH } from '../documents/task-resource-files';
@@ -124,6 +125,11 @@ export const TaskListRowSchema = Type.Object({
    * workspace `recentResults` window.
    */
   changesRequested: Type.Optional(Type.Boolean()),
+  /**
+   * Compact recommended execution for startable Tasks (same step/human/agent/session resolution
+   * as Task NOW), so Specification Next rows match Task NOW without per-task requests.
+   */
+  nextExecution: Type.Optional(StartableStepSchema),
   attention: RowAttention,
 });
 export type TaskListRow = Static<typeof TaskListRowSchema>;

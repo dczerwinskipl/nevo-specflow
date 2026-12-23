@@ -4,6 +4,7 @@ import type {
   ReevaluateWaitRequest,
   ReturnWorkflowRequest,
   StartWorkflowRequest,
+  WorkflowActionProjection,
 } from '@nevo/specflow-contracts/workflow';
 import { useAppServices } from '../../../app/useAppServices';
 import { invalidateAfterTaskChange } from '../authoring/queries';
@@ -76,5 +77,38 @@ export function useWorkflowCommands(subject: WorkflowSubjectRef) {
     finish,
     returnTo,
     reevaluateWait,
+  };
+}
+
+/**
+ * Shared manual step start handler for Session handoff surfaces: reuses `useWorkflowCommands.start`
+ * directly, or routes to the subject when a `firstStart` confirmation is required.
+ */
+export function useManualStepStart(
+  subject: WorkflowSubjectRef,
+  projection: WorkflowActionProjection,
+  onFirstStart: () => void,
+) {
+  const { start } = useWorkflowCommands(subject);
+  const execute = () => {
+    if (start.isPending) {
+      return;
+    }
+
+    if (projection.actions.start?.firstStart) {
+      onFirstStart();
+
+      return;
+    }
+
+    start.reset();
+    start.mutate({});
+  };
+
+  return {
+    execute,
+    isPending: start.isPending,
+    isError: start.isError,
+    error: start.error,
   };
 }

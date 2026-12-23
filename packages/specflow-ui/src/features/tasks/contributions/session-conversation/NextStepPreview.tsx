@@ -4,8 +4,11 @@ import { AppContent, ScrollArea, Spinner, Typography, defineSecondaryStack } fro
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import { TextAction } from '../../../../shared/actions';
 import { translateNow } from '../../../../i18n/message';
-import { executionLine, movedOnLine, nextStepOffer, whoLine } from './nextStep';
-import { NextStepStartButtons } from './NextStepStartButtons';
+import { useManualStepStart } from '../../execution/useWorkflowCommands';
+import { WorkflowRefusalAlert } from '../../execution/WorkflowRefusalAlert';
+import { ExecutionSplitButton } from '../../execution/agent/ExecutionSplitButton';
+import { ExecutionTargetLine } from '../../execution/agent/ExecutionTargetLine';
+import { movedOnLine, nextStepOffer, whoLine } from './nextStep';
 import {
   openSubjectLabel,
   sessionAttemptEnd,
@@ -76,7 +79,9 @@ function NextStepScreen({ data }: { readonly data: NextStepPreviewData }) {
   };
   // Still the step the Session's attempt handed over to: the same check as the notice's.
   const offer =
-    sessionAttemptEnd(projection, attempt) === 'handoff' ? nextStepOffer(projection) : undefined;
+    sessionAttemptEnd(projection, attempt) === 'handoff'
+      ? nextStepOffer(projection, sessionId)
+      : undefined;
   const current = offer?.next.step.id === root.nextStepId ? offer : undefined;
   // No reading of its own: the Session's notice under it reads this same projection again (the
   // preview opens only from it, within the Session), and the cache it shares brings the changes.
@@ -89,9 +94,12 @@ function NextStepScreen({ data }: { readonly data: NextStepPreviewData }) {
     refetch,
   });
   const showStep = useShowStep(specId, taskId, collection);
-  const execution = current
-    ? executionLine(t, current.next, sessionId, taskId !== undefined)
-    : undefined;
+  const manualStart = useManualStepStart(
+    taskId === undefined ? { specId } : { specId, taskId },
+    projection,
+    showStep,
+  );
+
   const quiet = 'text-content-secondary';
 
   return (
@@ -130,13 +138,9 @@ function NextStepScreen({ data }: { readonly data: NextStepPreviewData }) {
                 </Typography>
               </PreviewSection>
             ) : null}
-            {execution ? (
-              <PreviewSection title={t('workflowExecution.sessionNotice.preview.execution.title')}>
-                <Typography as="p" variant="body-md" className="text-content-primary">
-                  {execution}
-                </Typography>
-              </PreviewSection>
-            ) : null}
+            <PreviewSection title={t('workflowExecution.sessionNotice.preview.execution.title')}>
+              <ExecutionTargetLine specId={specId} target={current.target} showWorkMode />
+            </PreviewSection>
           </>
         ) : (
           <Typography as="p" variant="body-md" className="text-content-primary">
@@ -168,15 +172,25 @@ function NextStepScreen({ data }: { readonly data: NextStepPreviewData }) {
                 : t('workflowExecution.sessionNotice.next.heldFailed')}
           </Typography>
         ) : null}
+        {manualStart.isError ? <WorkflowRefusalAlert error={manualStart.error} /> : null}
         <div className="flex flex-wrap items-center justify-between gap-3">
           {/* The notice's own way to the subject, named the same and without a chevron. */}
           <TextAction className="w-fit text-body-sm" onClick={showStep}>
             {openSubjectLabel(t, taskId)}
           </TextAction>
           {current?.canRun && canManage ? (
-            <div className="flex flex-wrap gap-2">
-              <NextStepStartButtons offer={current} sessionId={sessionId} onRun={start.run} />
-            </div>
+            <ExecutionSplitButton
+              specId={specId}
+              target={current.target}
+              viewedSessionId={sessionId}
+              hasAgentOption={current.hasAgent}
+              manualDisabled={manualStart.isPending}
+              manualBusy={manualStart.isPending}
+              onSelectAgent={(selection) =>
+                start.run({ ...current.start, ...(selection ? { session: selection } : {}) })
+              }
+              onExecuteManual={manualStart.execute}
+            />
           ) : null}
         </div>
       </ScrollArea>

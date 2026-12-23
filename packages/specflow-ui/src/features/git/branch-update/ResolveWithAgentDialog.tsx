@@ -232,7 +232,6 @@ export function ResolveWithAgentDialog({
           catalogue={catalogue}
           choice={choice}
           agentUnassigned={choice.providerId === ''}
-          preselected={false}
           onChoice={setChoice}
         />
       )}

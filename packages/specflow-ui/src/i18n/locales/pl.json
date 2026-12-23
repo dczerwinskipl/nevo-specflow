@@ -2797,20 +2797,25 @@
     },
     "agent": {
       "title": "Uruchom z agentem: {{step}}",
-      "descriptionTask": "Agent wykonuje ten krok zadania {{task}} samodzielnie: czyta krok, jego dokumenty i kontekst, pisze to, czego krok wymaga, i proponuje wynik. Decyzje, które należą do Ciebie, zostają u Ciebie.",
-      "descriptionSpecification": "Agent wykonuje ten krok specyfikacji samodzielnie: czyta krok, jego dokumenty i kontekst, pisze to, czego krok wymaga, i proponuje wynik. Decyzje, które należą do Ciebie, zostają u Ciebie.",
+      "continueTitle": "Kontynuuj z agentem: {{step}}",
+      "descriptionTask": "Skonfiguruj agenta i sesję dla {{task}}.",
+      "descriptionSpecification": "Skonfiguruj agenta i sesję dla tej specyfikacji.",
       "checking": "Sprawdzamy, czy agent może wykonać ten krok…",
       "checkFailedTitle": "SpecFlow nie mógł sprawdzić agenta",
       "checkFailedBody": "Sprawdzanie się nie zakończyło, więc nic nie zostało uruchomione.",
       "checkAgain": "Sprawdź ponownie",
       "checkingAgain": "Sprawdzanie…",
       "submit": "Uruchom z agentem",
+      "submitContinue": "Kontynuuj z agentem",
       "submitting": "Uruchamianie…",
+      "submittingContinue": "Kontynuowanie sesji…",
+      "startingTitle": "Uruchamianie: {{step}}",
       "progress": {
         "label": "Co robi uruchamianie",
         "checking": "Sprawdzanie agenta i kopii roboczej",
         "recording": "Zapisywanie stanu przepływu i rejestrowanie próby",
         "opening-session": "Otwieranie nowej sesji",
+        "preparing-session": "Przygotowywanie istniejącej sesji",
         "starting-agent": "Uruchamianie agenta"
       },
       "role": "Agent: {{name}}",
@@ -2908,7 +2913,6 @@
         "earlier": "Wcześniejsza sesja",
         "gone": "Ta sesja już nie istnieje.",
         "notChosen": "Nie wybrano agenta ani modelu",
-        "preselected": "Wstępnie wybrane z ustawień roli „{{role}}”. Twój wybór dotyczy tylko tej próby.",
         "catalogueFailed": "Nie udało się wyświetlić listy agentów, więc próba wystartuje z agentem {{agent}} z ustawień roli „{{role}}”.",
         "catalogueFailedUnassigned": "Nie udało się wyświetlić listy agentów i ich modeli, a ustawienia roli „{{role}}” zostawiają wybór Tobie, więc nie można przygotować tego startu. Zamknij okno i spróbuj ponownie.",
         "loadingAgents": "Wczytywanie agentów…",
@@ -2933,14 +2937,33 @@
           "segment": "{{session}}: {{why}}"
         }
       },
-      "commit": "Gdy agent skończy, SpecFlow zacommituje jego pracę na <code>{{branch}}</code> jako jeden commit; zmiany innych osób nigdy nie są dołączane.",
-      "commitNoBranch": "Gdy agent skończy, SpecFlow zacommituje jego pracę na gałęzi specyfikacji jako jeden commit; zmiany innych osób nigdy nie są dołączane.",
+      "commit": "Zapisuje pracę agenta jako commit na gałęzi <code>{{branch}}</code>.",
+      "commitNoBranch": "Zapisuje pracę agenta jako commit na gałęzi specyfikacji.",
       "hand": {
         "title": "Przekaż agentowi: {{step}}",
-        "descriptionTask": "Twoja próba {{attempt}} tego kroku zadania {{task}} kończy się tutaj, a agent prowadzi krok dalej w nowej próbie: czyta krok, jego dokumenty i kontekst, pisze to, czego krok wymaga, i proponuje wynik. Decyzje, które należą do Ciebie, zostają u Ciebie.",
-        "descriptionSpecification": "Twoja próba {{attempt}} tego kroku kończy się tutaj, a agent prowadzi krok dalej w nowej próbie: czyta krok, jego dokumenty i kontekst, pisze to, czego krok wymaga, i proponuje wynik. Decyzje, które należą do Ciebie, zostają u Ciebie.",
+        "descriptionTask": "Kończy Twoją próbę {{attempt}} w {{task}} i przekazuje krok agentowi.",
+        "descriptionSpecification": "Kończy Twoją próbę {{attempt}} i przekazuje krok agentowi.",
         "submit": "Przekaż agentowi",
         "submitting": "Przekazywanie…"
+      }
+    },
+    "execution": {
+      "continueWithAgent": "Kontynuuj z agentem",
+      "configureAgent": "Konfiguruj agenta",
+      "executeManually": "Wykonaj ręcznie",
+      "target": {
+        "currentSession": "Ta sesja",
+        "manual": "Krok ręczny",
+        "agentConfigurationRequired": "Wymagana konfiguracja agenta",
+        "agentUnavailable": "Agent niedostępny"
+      },
+      "alternatives": {
+        "trigger": "Opcje wykonania",
+        "startFresh": "Uruchom w nowej sesji",
+        "continueHere": "Kontynuuj w tej sesji",
+        "continueIn": "Kontynuuj w: {{session}}",
+        "configure": "Konfiguruj wykonanie…",
+        "viewStep": "Szczegóły kroku"
       }
     },
     "now": {
@@ -3664,10 +3687,10 @@
     },
     "sessionNotice": {
       "state": {
-        "stopped": "Próba {{attempt}} · Przerwana",
-        "refused": "Próba {{attempt}} · Wynik nieprzyjęty",
-        "missing": "Próba {{attempt}} · Nie uruchomiła się",
-        "cause": "Próba {{attempt}} · {{cause}}"
+        "stopped": "Przerwana",
+        "refused": "Wynik nieprzyjęty",
+        "missing": "Nie uruchomiła się",
+        "cause": "{{cause}}"
       },
       "withMessage": "Możesz też wznowić wiadomością.",
       "blocked": {
@@ -3737,12 +3760,7 @@
         "previousResult": "{{step}} – wynik: {{result}}",
         "notNext": "{{step}} nie jest już następnym krokiem workflow.",
         "execution": {
-          "title": "Wykonanie",
-          "fresh": "Domyślnie {{role}} zaczyna w nowej sesji i nie widzi tej rozmowy. Dostaje brief kroku: jego cel, zadanie, przekazanie z poprzedniego kroku (wynik i pliki) oraz kontekst zadania.",
-          "freshSpecification": "Domyślnie {{role}} zaczyna w nowej sesji i nie widzi tej rozmowy. Dostaje brief kroku: jego cel, przekazanie z poprzedniego kroku (wynik i pliki) oraz listę dokumentów specyfikacji.",
-          "here": "Domyślnie {{role}} kontynuuje tę rozmowę i dostaje brief kroku.",
-          "reuse": "Domyślnie {{role}} kontynuuje swoją wcześniejszą sesję: widzi tamtą rozmowę i dostaje brief kroku.",
-          "orYou": "Możesz też wykonać go samodzielnie w widoku kroku."
+          "title": "Wykonanie"
         }
       },
       "history": {
@@ -4028,8 +4046,6 @@
       "nextUnreadable": "Nie udało się odczytać gotowych zadań.",
       "allSettled": "Wszystkie zadania zakończone",
       "movedOn": "To zadanie zmieniło się od odczytu tej strony, więc nie da się już tego zrobić stąd.",
-      "openTask": "Otwórz zadanie",
-      "startOnTask": "Rozpocznij w zadaniu…",
       "unknownDetail": "Dopóki wynik nie jest znany, w tym checkoucie nic nie może zostać zapisane. „Sprawdź wynik” ponownie pyta komputer, na którym działa SpecFlow.",
       "viewAll": "Zobacz wszystkie",
       "viewResult": "Zobacz wynik",
@@ -5393,7 +5409,6 @@
       "attemptChangedBody": "Nic nie zostało zacommitowane. Sprawdź ponownie, aby odczytać ją jeszcze raz.",
       "startFailedCommitted": "Próba {{attempt}} zakończyła się, a jej praca jest zacommitowana, ale następny agent nie wystartował. Krok czeka gotowy do kontynuacji: „Uruchom agenta” spróbuje ponownie.",
       "startFailedNone": "Próba {{attempt}} zakończyła się, ale następny agent nie wystartował. Krok czeka gotowy do kontynuacji: „Uruchom agenta” spróbuje ponownie.",
-      "close": "Zamknij",
       "successorGatesLead": "Nowy agent nie wystartuje:",
       "commitFailedAfterInterrupt": "Próba {{attempt}} zakończyła się, ale commit jej pracy w toku się nie udał ({{code}}): praca nie jest zabezpieczona, więc żaden agent nie wystartuje. Zamknij to okno i użyj „Ponów commit” albo „Commit jako właściciel…” w kroku.",
       "commitPendingAfterInterrupt": "Próba {{attempt}} zakończyła się; SpecFlow wciąż robi commit jej pracy w toku. Żaden agent nie wystartuje, dopóki commit się nie skończy: krok pokaże, kiedy to nastąpi.",

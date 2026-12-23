@@ -305,6 +305,17 @@ it('durably correlates the assigned context before dispatch and passes native wr
   });
 });
 
+it('tells a resumed Codex thread that commands of earlier Turns are no longer running', async () => {
+  const f = fixture({ resume: true });
+  await f.ready();
+  const params = f.sent.find((frame) => frame.method === 'turn/start')?.params;
+  expect(JSON.stringify(params)).toContain(
+    'Process IDs from earlier Turns are no longer available.',
+  );
+  f.finish();
+  await f.operation.done;
+});
+
 it('publishes native rolling rate-limit updates as window updates of the account limits', async () => {
   const f = fixture();
   await f.ready();

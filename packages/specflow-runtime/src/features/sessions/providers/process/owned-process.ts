@@ -46,6 +46,8 @@ export async function launchOwnedProcess(options: {
   environment: ProviderEnvironment;
   signal: AbortSignal;
   diagnostics?: DiagnosticStore;
+  /** Keep protocol stdout out of diagnostics when only process stderr is useful. */
+  diagnosticStreams?: readonly ('stdout' | 'stderr')[];
   secrets?: readonly string[];
   maxFrameBytes?: number;
   /**
@@ -147,13 +149,18 @@ export async function launchOwnedProcess(options: {
   child.stdin!.on('error', ignoreStreamError);
   child.stdout!.on('error', ignoreStreamError);
   child.stderr!.on('error', ignoreStreamError);
+  let disposing = false;
   const stderr = (async () => {
     try {
       for await (const chunk of child.stderr!) {
-        capture.write('stderr', chunk as Buffer);
+        if (!options.diagnosticStreams || options.diagnosticStreams.includes('stderr')) {
+          capture.write('stderr', chunk as Buffer);
+        }
       }
     } catch {
-      capture.write('stderr', Buffer.from('[diagnostic stream unavailable]\n'));
+      if (!disposing) {
+        capture.write('stderr', Buffer.from('[diagnostic stream unavailable]\n'));
+      }
     }
   })();
   const done = exited.then(async (result) => {
@@ -201,6 +208,7 @@ export async function launchOwnedProcess(options: {
       }>
     | undefined;
   function dispose() {
+    disposing = true;
     disposal ??= (async () => {
       if (outputEnded) {
         // The end of the output usually comes just before the exit. Stopping the tree at once would
@@ -389,7 +397,10 @@ export async function launchOwnedProcess(options: {
       consumed = true;
       async function* source() {
         for await (const chunk of child.stdout!) {
-          capture.write('stdout', chunk as Buffer);
+          if (!options.diagnosticStreams || options.diagnosticStreams.includes('stdout')) {
+            capture.write('stdout', chunk as Buffer);
+          }
+
           yield chunk as Buffer;
         }
 

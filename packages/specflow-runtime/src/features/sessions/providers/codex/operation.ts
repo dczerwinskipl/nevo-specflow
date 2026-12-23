@@ -48,6 +48,12 @@ type Process = Pick<
 >;
 type Questions =
   ReturnType<typeof prepareCodexQuestions> | ReturnType<typeof prepareCodexPermission>;
+/** For a resumed conversation: Codex runs in a new process, so its earlier commands are gone. */
+const earlierProcessesEnded =
+  'This SpecFlow Turn runs in a newly started Codex process. Process IDs from earlier Turns are no ' +
+  'longer available. Do not poll, interrupt, or write to those process IDs; treat their commands as ' +
+  'interrupted and rerun any needed work in a new command session.';
+
 export function createCodexOperation(
   invocation: Invocation,
   emit: EmitFact,
@@ -542,7 +548,7 @@ export function createCodexOperation(
               settings: {
                 model: model.modelId,
                 reasoning_effort: invocation.selection.effort ?? null,
-                developer_instructions: null,
+                developer_instructions: context.resume ? earlierProcessesEnded : null,
               },
             },
             ...(invocation.selection.modelId ? { model: invocation.selection.modelId } : {}),

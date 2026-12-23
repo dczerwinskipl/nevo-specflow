@@ -54,7 +54,7 @@ export function commitKind(commit: BranchCommit): CommitKind {
 }
 
 /**
- * One agent as every screen names it: its mark and "Agent: Claude Code · Opus 4.7". A record that
+ * One agent as every screen names it: its mark and "Agent: Claude · Opus 4.7". A record that
  * names only the model (an attempt commit) takes the provider the catalogue lists it under, else
  * shows the model alone with the generic agent mark.
  */

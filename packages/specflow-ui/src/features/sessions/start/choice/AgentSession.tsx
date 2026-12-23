@@ -234,7 +234,7 @@ export function AgentSession({
   });
 
   return (
-    <div className="grid gap-3">
+    <div className="grid gap-2">
       {labelledBy ? null : (
         <Typography as="p" variant="label-sm" id={labelId}>
           {heading ?? t('workflowExecution.agent.session.newSession')}
@@ -246,7 +246,7 @@ export function AgentSession({
           {t('workflowExecution.agent.session.notChosen')}
         </p>
       ) : (
-        <>
+        <div className="grid min-w-0 gap-3">
           {ready ? (
             <>
               <AgentConfiguration
@@ -325,7 +325,7 @@ export function AgentSession({
               })}
             </Typography>
           ) : null}
-        </>
+        </div>
       )}
     </div>
   );

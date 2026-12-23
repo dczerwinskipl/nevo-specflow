@@ -169,7 +169,8 @@ function DecisionRow({
       </span>
       <div
         className={cn(
-          'col-start-2 row-start-1 justify-self-end @md/git:col-start-3',
+          // The line, not the button's box, sets the distance between the rows.
+          'col-start-2 row-start-1 -my-1.5 justify-self-end @md/git:col-start-3',
           quietActionAtEnd,
         )}
       >
@@ -208,14 +209,14 @@ export function NewWorkspaceSummary({
     createOverrides(choice, options, title).branch ??
     branchPreview(options, effectiveSlug(choice, title));
   const line = (label: string, value: ReactNode) => (
-    <p className="m-0 flex min-w-0 flex-wrap items-baseline gap-x-2">
+    <p className="col-span-2 m-0 grid min-w-0 grid-cols-subgrid items-baseline">
       <span className="text-content-secondary">{label}</span>
       <span className="min-w-0 text-content-primary">{value}</span>
     </p>
   );
 
   return (
-    <div className="grid min-w-0 gap-1 text-body-sm">
+    <div className="grid min-w-0 grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-body-sm">
       {line(
         t('create.workspace.fact.base'),
         choice.base.on ? (
@@ -228,7 +229,9 @@ export function NewWorkspaceSummary({
         t('create.workspace.fact.target'),
         choice.target.on && target ? <WorkspaceRef workspace={target} /> : merge.value,
       )}
-      {!choice.target.on && merge.note ? rowNote(merge.note) : null}
+      {!choice.target.on && merge.note ? (
+        <div className="col-start-2 -mt-1.5">{rowNote(merge.note)}</div>
+      ) : null}
       {line(t('create.workspace.fact.branch'), <BranchRef name={branch} />)}
     </div>
   );
@@ -238,8 +241,8 @@ export function NewWorkspaceSummary({
  * The settings of a new workspace as three decision rows: Start from, Merge into and Branch name.
  * Each row shows the value Create will use and one action: "Change" replaces the value with its
  * field, "Restore default" goes back. The actions use the transitions of `workspaceOverrides`, so an
- * untouched or default-equal value is never sent. Under the rows, quietly: where the files are
- * committed (Git enabled) and the worktree folder.
+ * untouched or default-equal value is never sent. The worktree folder is a last row without an
+ * action. Under the rows, quietly: where the files are committed (Git enabled).
  */
 export function NewWorkspaceSettings({
   options,
@@ -312,7 +315,7 @@ export function NewWorkspaceSettings({
 
   return (
     <div className={cn('@container/git grid min-w-0 gap-3', createControlWidth)}>
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-3 @md/git:grid-cols-[max-content_minmax(0,1fr)_auto]">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-3 pointer-coarse:gap-y-5 @md/git:grid-cols-[max-content_minmax(0,1fr)_auto]">
         <DecisionRow
           label={t('create.workspace.fact.base')}
           value={
@@ -444,24 +447,30 @@ export function NewWorkspaceSettings({
             ) : undefined
           }
         />
+        <DecisionRow
+          label={t('create.workspace.rows.folder')}
+          value={
+            <>
+              <Typography
+                as="span"
+                variant="code-md"
+                className="block min-w-0 truncate text-content-secondary"
+                title={options.worktreesRoot.path}
+              >
+                {options.worktreesRoot.path}
+              </Typography>
+              {options.worktreesRoot.exists
+                ? null
+                : rowNote(t('create.workspace.folderWillBeCreated'))}
+            </>
+          }
+        />
       </div>
-      <div className="grid min-w-0 gap-1 text-body-sm text-content-secondary">
-        {options.commits ? <p className="m-0">{t('create.workspace.rows.commit')}</p> : null}
-        <p className="m-0 flex min-w-0 items-baseline gap-1">
-          <span className="shrink-0">{t('create.workspace.rows.folder')}</span>
-          <Typography
-            as="span"
-            variant="code-md"
-            className="min-w-0 truncate"
-            title={options.worktreesRoot.path}
-          >
-            {options.worktreesRoot.path}
-          </Typography>
+      {options.commits ? (
+        <p className="m-0 text-body-sm text-content-secondary">
+          {t('create.workspace.rows.commit')}
         </p>
-        {options.worktreesRoot.exists ? null : (
-          <p className="m-0">{t('create.workspace.folderWillBeCreated')}</p>
-        )}
-      </div>
+      ) : null}
     </div>
   );
 }

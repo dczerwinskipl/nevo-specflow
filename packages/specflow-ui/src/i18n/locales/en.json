@@ -913,7 +913,7 @@
         "useDefault": "Restore default",
         "actionLabel": "{{action}}: {{row}}",
         "commit": "The specification files will be committed to this branch.",
-        "folder": "Worktree folder:",
+        "folder": "Worktree folder",
         "pending": {
           "key": "key",
           "id": "id",

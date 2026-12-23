@@ -1559,7 +1559,11 @@ export const IndependentSectionsWithLocalSplits: Story = {
         ),
       ).toBeLessThan(1.5);
       await expect(form.scrollWidth).toBeLessThanOrEqual(form.clientWidth + 1);
-      await expect(name.getBoundingClientRect().width).toBeLessThanOrEqual(960.5);
+      // A readable measure in a clearly wider form; otherwise the field ends on the form's edge.
+      const field = name.getBoundingClientRect();
+      const short = surface.getBoundingClientRect().right - field.right;
+      await expect(field.width <= 960.5 || short <= 1.5).toBe(true);
+      await expect(short <= 1.5 || short >= 64).toBe(true);
     }
 
     await settleViewport();

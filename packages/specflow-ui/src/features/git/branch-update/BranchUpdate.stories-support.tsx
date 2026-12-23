@@ -28,6 +28,7 @@ import {
   claudeDescriptor,
   managedProviders,
 } from '../../sessions/start/catalogue/providerDescriptors.stories-support';
+import { providerLimitsScenario } from '../../sessions/limits/providerLimits.stories-support';
 import type { ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
 import type { RepoContext } from '../../specs/read-model';
 import { RepositoryView } from '../views/RepositoryView';
@@ -744,7 +745,6 @@ export function fakeBranchUpdateApi(
 /** The agent the fixture commits and the resolver ran with, as the catalogue names it. */
 const CLAUDE_CODE: ProviderDescriptor = {
   ...claudeDescriptor,
-  title: 'Claude Code',
   models: [
     ...claudeDescriptor.models,
     {
@@ -754,7 +754,7 @@ const CLAUDE_CODE: ProviderDescriptor = {
     },
   ],
 };
-/** The provider catalogue the stories' agents are named from ("Claude Code · Opus 4.7"). */
+/** The provider catalogue the stories' agents are named from ("Claude · Opus 4.7"). */
 export const PROVIDERS = [
   CLAUDE_CODE,
   ...managedProviders.filter((provider) => provider.providerId !== 'claude'),
@@ -821,7 +821,7 @@ export function branchUpdateServices(
     managedSessionsApi: {
       ...defaults.managedSessionsApi,
       providers: () => Promise.resolve({ items: PROVIDERS }),
-      providerLimits: () => Promise.resolve({ items: [] }),
+      providerLimits: () => Promise.resolve(providerLimitsScenario('typical')),
       snapshot: () =>
         resolverSession === 'pending'
           ? new Promise<never>(() => undefined)

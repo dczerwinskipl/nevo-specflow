@@ -913,7 +913,7 @@
         "useDefault": "Przywróć domyślne",
         "actionLabel": "{{action}}: {{row}}",
         "commit": "Pliki specyfikacji trafią w commicie na tę gałąź.",
-        "folder": "Katalog worktree:",
+        "folder": "Katalog worktree",
         "pending": {
           "key": "klucz",
           "id": "id",

@@ -48,6 +48,14 @@ instructions:
     required: true
     applies: always
     delivery: inline
+  - id: visual-layout-check
+    title: Visual layout check
+    description: Measured check of blocks, spacing rhythm, edges and wrapping on rendered images before they are accepted or shown.
+    source: ../instructions/visual-layout-check.md
+    required: true
+    applies:
+      when: rendering, verifying or presenting a changed component, screen or screenshot
+    delivery: auto
   - id: repository-knowledge
     title: Repository knowledge
     description: How to discover and load project-specific rules before and during implementation.

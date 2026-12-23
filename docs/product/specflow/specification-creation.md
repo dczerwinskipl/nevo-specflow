@@ -171,9 +171,10 @@ uses one shared presentational piece (`BranchRef`: one icon size, the `code-md` 
 parenthesised or colon variants). A caveat about the default merge target (for example uncommitted
 changes in the primary workspace) is a quiet inline note on the Merge row; it never blocks Create.
 A row with nothing to choose from (no local branch to start from, no workspace that can be a merge
-target) has no action and says why on the row. Under the rows, quietly: where the files are
-committed (Git enabled, see [commit presentation](specification-create-admission-and-errors.md)) and the worktree folder as one truncated line with the full path
-as its tooltip.
+target) has no action and says why on the row. The worktree folder is a last row in the same
+columns, without an action: one truncated line with the full path as its tooltip. Under the rows,
+quietly: where the files are committed (Git enabled, see
+[commit presentation](specification-create-admission-and-errors.md)).
 
 **Uncommitted changes in a merge target.** Creating the specification is not affected. What it
 affects is closing/integrating the specification into that workspace later: the Engine refuses to

@@ -1,5 +1,6 @@
-import { useId, type Ref } from 'react';
+import { useId, type CSSProperties, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
+import { cn } from '@nevo/ui';
 import { AgentSettingFact, AgentSettingMenu } from '../../shared/agent-settings/AgentSettingMenu';
 import {
   modelSettingOptions,
@@ -7,6 +8,7 @@ import {
   modeSettingOptions,
   type ModeSettingSource,
 } from '../../shared/agent-settings/settingOptions';
+import { useSettingsLines } from '../../shared/agent-settings/useSettingsLines';
 import type { StartModel } from '../catalogue/startCatalogue';
 
 /** The work mode of the Session: the owner's choice (New Session), or what the Runtime will use. */
@@ -75,15 +77,26 @@ export function AgentSettings({
     mode.kind === 'fixed'
       ? (mode.title ?? (!selected && models.length > 0 ? defaultLabel : undefined))
       : undefined;
+  const { root, lines } = useSettingsLines(
+    [modelLabel, hasEfforts && effortLabel, fixedMode, mode.kind, modeValue].join('|'),
+  );
 
   return (
     <>
       <div
+        ref={root}
         role="group"
+        data-stacked={lines.stacked}
+        style={{ '--agent-setting-label-width': `${lines.labelWidth}px` } as CSSProperties}
         aria-label={t('sessionStart.fields.settings')}
-        // The embedded row shares the card content edge. Let padded ghost controls bleed into the
-        // host inset (padding and border), as in SessionTelemetrySection, instead of padding their labels a second time.
-        className="-mx-[calc(var(--spacing-control-padding-compact)+1px)] flex min-w-0 flex-wrap items-center gap-x-1 gap-y-1"
+        // The words start on the card's content edge: the padding and border of the menus hang
+        // outside it. All settings on one line, or one per line (`useSettingsLines`).
+        className={cn(
+          'group/settings -mx-[calc(0.375rem+1px)] min-w-0',
+          lines.stacked
+            ? 'grid justify-items-start pt-1.5 pb-0.5'
+            : 'flex flex-wrap items-center gap-x-1.5',
+        )}
       >
         {models.length > 0 ? (
           <AgentSettingMenu

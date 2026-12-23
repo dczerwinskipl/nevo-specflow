@@ -194,71 +194,78 @@ export function ResolveWithAgentDialog({
         </>
       }
     >
-      {offered.length > 0 ? (
-        <div className="grid min-w-0 gap-2" data-branch-update-session-choice="">
-          <Typography as="p" variant="label-sm" id={sessionLabel}>
-            {t('workflowExecution.agent.session.label')}
-          </Typography>
-          <SegmentedControl
-            className="w-full max-w-full"
-            aria-labelledby={sessionLabel}
-            value={fresh ? 'fresh' : session}
-            onValueChange={setSession}
-          >
-            <SegmentedControl.Item value="fresh">
-              {t('workflowExecution.agent.session.option.fresh')}
-            </SegmentedControl.Item>
-            {offered.map(({ option, reuse }) => (
-              // One that cannot be continued now stays in view with why, but is not a choice.
-              <SegmentedControl.Item key={option.id} value={option.id} disabled={!reuse.available}>
-                {option.title}
+      {/* The blocks of the dialog, as in Run with agent. */}
+      <div className="grid min-w-0 gap-6">
+        {offered.length > 0 ? (
+          <div className="grid min-w-0 gap-2" data-branch-update-session-choice="">
+            <Typography as="p" variant="label-sm" id={sessionLabel}>
+              {t('workflowExecution.agent.session.label')}
+            </Typography>
+            <SegmentedControl
+              className="w-full max-w-full"
+              aria-labelledby={sessionLabel}
+              value={fresh ? 'fresh' : session}
+              onValueChange={setSession}
+            >
+              <SegmentedControl.Item value="fresh">
+                {t('workflowExecution.agent.session.option.fresh')}
               </SegmentedControl.Item>
-            ))}
-          </SegmentedControl>
-          {offered
-            .filter(({ reuse }) => !reuse.available)
-            .map(({ option, reuse }) => (
-              <Typography
-                key={option.id}
-                as="p"
-                variant="body-sm"
-                className="text-content-secondary"
-              >
-                {t('workflowExecution.agent.session.unavailable.segment', {
-                  session: option.title,
-                  why: unavailableWhy(reuse),
-                })}
-              </Typography>
-            ))}
-        </div>
-      ) : null}
-      {!fresh ? (
-        <ContinuedSession
-          option={continued.reuse}
-          sessionTitle={continued.option.title}
-          catalogue={catalogue}
-          unavailable={continued.reuse.available ? undefined : unavailableWhy(continued.reuse)}
-          labelled={false}
-        />
-      ) : (
-        <AgentSession
-          mode="fresh"
-          {...(offered.length > 0
-            ? { heading: t('workflowExecution.agent.session.agentAndModel') }
-            : {})}
-          role={t('git.branchUpdate.agentLegend')}
-          launch={undefined}
-          catalogue={catalogue}
-          choice={choice}
-          agentUnassigned={choice.providerId === ''}
-          onChoice={(next) => setChoice(providerDrafts.select(choice, next))}
-        />
-      )}
-      {refusal ? (
-        <p className="text-status-danger" role="alert">
-          {refusal}
-        </p>
-      ) : null}
+              {offered.map(({ option, reuse }) => (
+                // One that cannot be continued now stays in view with why, but is not a choice.
+                <SegmentedControl.Item
+                  key={option.id}
+                  value={option.id}
+                  disabled={!reuse.available}
+                >
+                  {option.title}
+                </SegmentedControl.Item>
+              ))}
+            </SegmentedControl>
+            {offered
+              .filter(({ reuse }) => !reuse.available)
+              .map(({ option, reuse }) => (
+                <Typography
+                  key={option.id}
+                  as="p"
+                  variant="body-sm"
+                  className="text-content-secondary"
+                >
+                  {t('workflowExecution.agent.session.unavailable.segment', {
+                    session: option.title,
+                    why: unavailableWhy(reuse),
+                  })}
+                </Typography>
+              ))}
+          </div>
+        ) : null}
+        {!fresh ? (
+          <ContinuedSession
+            option={continued.reuse}
+            sessionTitle={continued.option.title}
+            catalogue={catalogue}
+            unavailable={continued.reuse.available ? undefined : unavailableWhy(continued.reuse)}
+            labelled={false}
+          />
+        ) : (
+          <AgentSession
+            mode="fresh"
+            {...(offered.length > 0
+              ? { heading: t('workflowExecution.agent.session.agentAndModel') }
+              : {})}
+            role={t('git.branchUpdate.agentLegend')}
+            launch={undefined}
+            catalogue={catalogue}
+            choice={choice}
+            agentUnassigned={choice.providerId === ''}
+            onChoice={(next) => setChoice(providerDrafts.select(choice, next))}
+          />
+        )}
+        {refusal ? (
+          <p className="text-status-danger" role="alert">
+            {refusal}
+          </p>
+        ) : null}
+      </div>
     </LongDialog>
   );
 }

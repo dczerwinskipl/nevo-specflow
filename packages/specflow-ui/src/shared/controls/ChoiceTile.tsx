@@ -207,13 +207,9 @@ export function ChoiceTile({
             aria-labelledby={titleId}
             className={cn(
               'min-w-0 px-3.5',
-              // On the first line: the facts' edge. Under it: the status's edge, so a long model name,
-              // an effort and a mode still share one line.
-              compactRow &&
-                (beside
-                  ? 'ml-[calc(var(--choice-identity-width)+2.375rem)] pl-0'
-                  : 'ml-[calc(var(--choice-identity-width)-var(--choice-status-width)+0.875rem)] pl-0'),
-              beside ? 'col-start-1 row-start-1 self-center py-1' : 'pb-1',
+              // The facts' edge, on the first line or under them: a row has one start edge per part.
+              compactRow && 'ml-[calc(var(--choice-identity-width)+2.375rem)] pl-0',
+              beside ? 'col-start-1 row-start-1 py-3.5' : 'pb-2',
             )}
           >
             {configuration}

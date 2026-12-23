@@ -290,6 +290,20 @@ export const ResponsiveRowsAndLocalQuota: Story = {
         };
 
         await expect(Math.abs(textBottom(short) - textBottom(value))).toBeLessThanOrEqual(1);
+        // One line for all settings, or one line each: never a wrapped last one.
+        const settings = [
+          ...cards[0]!.querySelectorAll<HTMLElement>('[data-agent-setting-text]'),
+        ].map((text) => text.getBoundingClientRect());
+        await expect(settings).toHaveLength(3);
+        const lines = new Set(settings.map((rect) => Math.round(rect.top))).size;
+        await expect([1, 3]).toContain(lines);
+        if (lines === 3) {
+          const values = [
+            ...cards[0]!.querySelectorAll<HTMLElement>('[data-agent-setting-value]'),
+          ].map((text) => Math.round(text.getBoundingClientRect().left));
+          await expect(new Set(values).size).toBe(1);
+        }
+
         const model = canvas.getByRole('button', { name: 'Wybrany model: Sonnet 5.6' });
         await userEvent.click(model);
         await waitFor(() => expect(within(document.body).getByRole('menu')).toBeVisible());

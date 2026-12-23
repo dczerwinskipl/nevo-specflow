@@ -129,6 +129,8 @@ export function ArchetypeSection({
           <div className="grid min-w-0 gap-3">
             {/* Catalogue default or sole option is selected; otherwise the first radio is the Tab stop. */}
             <RadioGroup
+              // The same rhythm as the documents beside it.
+              className="[&>div]:gap-3"
               value={archetype?.id ?? ''}
               onValueChange={(id) => onChange(chooseArchetype(choice, id))}
               aria-labelledby={headingId}
@@ -173,7 +175,7 @@ export function ArchetypeSection({
           ) : (
             <div className="grid min-w-0 gap-6">
               <fieldset className="m-0 grid min-w-0 gap-3 border-0 p-0" disabled={locked}>
-                <legend className="mb-2 p-0 text-title-sm text-content-primary">
+                <legend className="mb-2 p-0 text-title-sm @min-[56rem]:relative @min-[56rem]:-top-0.5 text-content-primary">
                   {t('create.archetype.documents')}
                 </legend>
                 {alwaysTemplates(archetype).map((template) => (

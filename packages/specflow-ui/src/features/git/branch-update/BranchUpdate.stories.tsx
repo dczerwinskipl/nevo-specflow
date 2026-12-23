@@ -381,7 +381,7 @@ export const CommitHistoryNarrow: Story = {
     // The agent attempt (its trailers name the model alone) and the update merge's resolver, each
     // named by the catalogue.
     const agents = await within(canvasElement).findAllByText(
-      'Agent: Claude Code · Opus 4.7',
+      'Agent: Claude · Opus 4.7',
       undefined,
       { timeout: 3000 },
     );

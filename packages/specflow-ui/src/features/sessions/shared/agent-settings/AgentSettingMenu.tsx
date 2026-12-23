@@ -8,8 +8,17 @@ import {
   MenuRadioGroup,
   MenuRadioItem,
   MenuTrigger,
+  cn,
   type IconGlyph,
 } from '@nevo/ui';
+
+/**
+ * A setting's line on a card: the menus and the facts beside them share one height and start edge.
+ * Stacked, they are closer to each other than to the facts above, so they read as one block; the
+ * button's own hit area reaches the touch target.
+ */
+const cardLineClassName =
+  'min-h-7 px-1.5 py-0 group-data-[stacked=true]/settings:min-h-6 pointer-coarse:group-data-[stacked=true]/settings:min-h-8';
 
 /** One value of an agent setting: a model, an effort or a work mode. */
 export interface AgentSettingOption {
@@ -87,10 +96,10 @@ export function AgentSettingMenu({
           leadingIcon={leadingIcon}
           trailingIcon={ChevronDown}
           labelOverflow={toolbar ? 'truncate' : 'wrap'}
-          className={toolbar ? undefined : 'max-w-full pointer-coarse:min-h-11'}
+          className={toolbar ? undefined : cn('max-w-full', cardLineClassName)}
           // Inline, not a `max-w-*` class: `truncate` brings its own `max-w-full`, and `cn` does not
           // decide which of the two wins.
-          style={{ maxWidth, paddingInline: dense ? '0.25rem' : undefined }}
+          style={{ maxWidth, paddingInline: dense ? '0.25rem' : toolbar ? undefined : '0.375rem' }}
           aria-label={name}
           aria-describedby={describedBy}
           title={value}
@@ -134,7 +143,10 @@ export function AgentSettingFact({
     <span
       data-agent-setting-fact=""
       // The menus beside it are bordered buttons: the same border keeps one start edge.
-      className="inline-flex min-h-control-height-compact max-w-full border border-transparent items-center px-control-padding-compact text-label-sm wrap-anywhere"
+      className={cn(
+        'inline-flex max-w-full items-center border border-transparent text-label-sm wrap-anywhere',
+        cardLineClassName,
+      )}
     >
       <SettingText label={label} value={value} />
     </span>
@@ -151,9 +163,22 @@ function SettingText({
   quiet?: boolean;
 }) {
   return (
-    <span>
-      <span className="font-normal text-content-secondary">{label}:</span>{' '}
-      <span className={quiet ? 'text-content-secondary' : 'text-content-primary'}>{value}</span>
+    <span
+      data-agent-setting-text=""
+      className="text-left group-data-[stacked=true]/settings:flex group-data-[stacked=true]/settings:gap-3"
+    >
+      <span
+        data-agent-setting-label=""
+        className="font-normal text-content-secondary group-data-[stacked=true]/settings:w-[var(--agent-setting-label-width)] group-data-[stacked=true]/settings:shrink-0"
+      >
+        {label}:
+      </span>{' '}
+      <span
+        data-agent-setting-value=""
+        className={cn('min-w-0', quiet ? 'text-content-secondary' : 'text-content-primary')}
+      >
+        {value}
+      </span>
     </span>
   );
 }

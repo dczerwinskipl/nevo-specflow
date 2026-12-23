@@ -34,6 +34,16 @@ if (!/font-display:\s*swap/.test(fontCss)) {
   throw new Error('Shipped Inter @font-face rules must use font-display: swap.');
 }
 
+await access(resolve(packageDirectory, 'dist/fonts/LICENSE'));
+
+const theme = await readFile(resolve(packageDirectory, 'dist/theme.css'), 'utf8');
+const themeImports = [...theme.matchAll(/@import '([^']+)'/g)].map((match) => match[1]);
+if (themeImports.join() !== 'tailwindcss/theme.css' || !theme.includes('--spacing-control-')) {
+  throw new Error(
+    'dist/theme.css must inline the Nevo UI tokens after the Tailwind default theme.',
+  );
+}
+
 if (manifest.dependencies?.react || manifest.dependencies?.['react-dom']) {
   throw new Error('React runtimes must remain peer dependencies of @nevo/ui.');
 }

@@ -9,7 +9,7 @@
     "dist"
   ],
   "sideEffects": [
-    "./dist/styles.css"
+    "**/*.css"
   ],
   "exports": {
     ".": {
@@ -17,6 +17,7 @@
       "import": "./dist/index.js"
     },
     "./styles.css": "./dist/styles.css",
+    "./theme.css": "./dist/theme.css",
     "./figma": {
       "types": "./dist/figma/index.d.ts",
       "import": "./dist/figma/index.js"
@@ -51,7 +52,7 @@
     }
   },
   "scripts": {
-    "build": "pnpm generate:tokens && vite build && tsc -p tsconfig.build.json && node scripts/ship-fonts.mjs && node scripts/verify-package.mjs",
+    "build": "pnpm generate:tokens && vite build && tsc -p tsconfig.build.json && node scripts/ship-fonts.mjs && node scripts/ship-theme.mjs && node scripts/verify-package.mjs",
     "generate:tokens": "tsx scripts/generate-design-tokens.mts",
     "check:token-classes": "tsx scripts/token-classes.ts",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json && tsc -p tsconfig.tools.json",

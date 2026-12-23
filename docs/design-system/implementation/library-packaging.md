@@ -39,11 +39,30 @@ base. Consumers import it once. Splitting the global base/reset from component a
 future compatibility project because it changes application rendering responsibility; do not create
 an undocumented second CSS path in an unrelated component change.
 
+`@nevo/ui/theme.css` holds tokens only and emits no component or base CSS. An application with its own
+Tailwind build references it (`@reference '@nevo/ui/theme.css'`); without it, a token utility that no
+Nevo UI component uses is silently missing. The tokens come from `src/design-system/foundations.css`
+(geometry and typography) and `tokens.generated.css` (colours, materials and depth), and
+`scripts/ship-theme.mjs` inlines both.
+
+Such an application also lists the package as a Tailwind source
+(`@source '<node_modules>/@nevo/ui/dist'`). Otherwise a plain utility it generates for itself, such as
+`flex-col`, lands after the responsive variants compiled into `styles.css` and overrides them inside
+Nevo UI components.
+
+## Tarballs for applications outside this repository
+
+`pnpm ui:pack [--to <directory>]` builds `@nevo/ui` and `@nevo/http-client` and packs them for a
+`file:` dependency. The internal Figma packages travel inside the `@nevo/ui` tarball, because no
+registry has them. The version ends with the commit and a hash of the content
+(`0.0.0-g<commit>.h<hash>`): npm and pnpm keep the installed package when a tarball changes under the
+same version.
+
 ## Typography and shipped fonts
 
 The design system ships its sans-serif face. Inter (variable, weights 100-900, SIL OFL 1.1) is
 bundled with `@nevo/ui`; consumers do not install, link or fetch it separately, and no CDN or
-runtime network request is involved. `--font-sans` in `design-system.css` names `Inter` first, so
+runtime network request is involved. `--font-sans` in `design-system/foundations.css` names `Inter` first, so
 text measures the same on every machine instead of falling back to Segoe UI, DejaVu Sans or
 another system font. Geometry-sensitive stories and tests may rely on this.
 
@@ -51,7 +70,7 @@ another system font. Geometry-sensitive stories and tests may rely on this.
   Latin and Latin Extended subsets (Latin Extended carries the Polish diacritics), use
   `font-display: swap`, and rely on `unicode-range` so a subset is fetched only when a glyph needs it.
 - The woff2 files come from the exact-pinned `@fontsource-variable/inter` dev dependency.
-  `scripts/ship-fonts.mjs` copies them to `dist/fonts/` after `vite build` and makes
+  `scripts/ship-fonts.mjs` copies them and their licence to `dist/fonts/` after `vite build` and makes
   `dist/styles.css` start with `@import './fonts/inter.css';`. Vite library mode would otherwise
   inline the fonts as base64 into `styles.css`; `verify-package.mjs` fails the build if it does.
 - Consumers import `@nevo/ui/styles.css` as before; their Tailwind/Vite pipeline resolves the import

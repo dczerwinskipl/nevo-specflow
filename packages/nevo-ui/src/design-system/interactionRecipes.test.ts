@@ -2,7 +2,9 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { hitAreaBlockClassName, hitAreaClassName } from './interactionRecipes';
 
-const css = readFileSync(new URL('../design-system.css', import.meta.url), 'utf8');
+const css = ['../design-system.css', './foundations.css']
+  .map((file) => readFileSync(new URL(file, import.meta.url), 'utf8'))
+  .join('\n');
 
 describe('hit area recipes', () => {
   it('expands both axes to the runtime target size without moving layout', () => {

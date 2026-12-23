@@ -29,6 +29,12 @@ for (const specifier of fontFiles) {
   await copyFile(require.resolve(specifier), resolve(fontsDirectory, basename(specifier)));
 }
 
+// The SIL OFL requires the licence to travel with the font files.
+await copyFile(
+  resolve(dirname(require.resolve('@fontsource-variable/inter/package.json')), 'LICENSE'),
+  resolve(fontsDirectory, 'LICENSE'),
+);
+
 await writeFile(
   resolve(fontsDirectory, 'inter.css'),
   source.replaceAll(`url('${fontPackagePrefix}`, "url('./"),

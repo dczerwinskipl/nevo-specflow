@@ -1,0 +1,9 @@
+/*
+ * Token-only entry for a consumer's own Tailwind build: `@reference '@nevo/ui/theme.css'`.
+ *
+ * It holds Tailwind's default scale and every Nevo UI token, and emits no component or base CSS.
+ * Without it, a token utility that no Nevo UI component uses is silently missing from the consumer.
+ */
+@import 'tailwindcss/theme.css';
+@import './design-system/tokens.generated.css';
+@import './design-system/foundations.css';

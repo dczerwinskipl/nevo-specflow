@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { admitAgentOperation, deriveAgentScope, taskScopeReadOnlyMessage } from './scope';
+import {
+  AGENT_ROUTING_TITLE,
+  admitAgentOperation,
+  deriveAgentScope,
+  taskScopeReadOnlyMessage,
+} from './scope';
 
 const scope = deriveAgentScope({ kind: 'ad-hoc', specId: 'S1' });
 
@@ -232,8 +237,7 @@ describe('agent write scope', () => {
     expect(decision).toMatchObject({ admitted: false, reason: 'task-scope-read-only' });
     expect(decision.admitted === false && decision.message).toBe(taskScopeReadOnlyMessage('T1'));
     expect(taskScopeReadOnlyMessage('T1')).toMatch(/read-only in this step/);
-    expect(taskScopeReadOnlyMessage('T1')).toMatch(/notes add/);
-    expect(taskScopeReadOnlyMessage('T1')).toMatch(/ask the owner/);
+    expect(taskScopeReadOnlyMessage('T1')).toContain(`"${AGENT_ROUTING_TITLE}" in your brief`);
 
     // Other documents of the Task, new documents, notes and the finish stay admitted.
     for (const target of [

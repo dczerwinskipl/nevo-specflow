@@ -85,6 +85,13 @@ The Engine owns workflow definitions, pinned revisions, runs, transitions, gates
 
 A completed transition reports `unavailable:tasks-open` while Tasks remain. `openTasks` lists stable causes. `resolvableByFinish:true` / `closableTasks` appear only if this finish's `tasks`/`taskDecisions` close **all** blockers. `documentChangePending` identifies Tasks held by queued writes; an active/broken Task cannot be silently cancelled.
 
+### Tasks undecided at a wait step
+
+- A transition into a wait step reports `unavailable: tasks-undecided` while a Task is a draft or escalated after the transition's own effects. `undecidedTasks` names each with its `cause` and `settledBy`; the finish itself is refused `WORKFLOW_TASKS_UNDECIDED` with the same list.
+- `resolvableByFinish: true` appears when the finish's Task list and `taskDecisions` can decide all of them; `documentChangePending` names the Tasks no decision reaches until their queued write is saved.
+- `actions.confirm.unavailable` reports the same (`reason: tasks-undecided`) for an agent's result that enters a wait step, judged after the result's own Task decisions and effects. Reject stays available.
+- A Task decision of the result that is already in effect (the owner resumed or cancelled the Task meanwhile) is done: Confirm stays available and leaves the Task as it is. A decision applies only to the hold it was proposed against: once the Task was put on hold again (a second escalation or the owner's own hold), it is a conflict (`cause: held-again`). A conflict, or a decision the Task no longer allows, makes Confirm `unavailable` with `reason: task-decisions-conflict`, before `tasks-undecided`; `conflictingDecisions` names each with the proposed `status`, the `current` one and the `cause`. Confirm is refused then too, and Reject stays available.
+
 ## Task context and dependency authoring
 
 - **Scope:** `taskAuthoring` appears only for one non-broken Task. Engine `context` entries are `resolved`, `unresolved` or `awaited`; `artifact:true` marks an expected process artifact.
@@ -140,7 +147,7 @@ A completed transition reports `unavailable:tasks-open` while Tasks remain. `ope
   - `confirm` (`{requestId, step, attempt, confirmsDigest}`) applies the transition, the Task decisions and the effects with the owner as actor, judged again by every finish rule, as an ordinary owner write (`postActions`: `commit-execution-state`). A digest that no longer matches (a draft added, removed or edited, its `task.md` included) is `WORKFLOW_CONFIRMATION_CHANGED`; with Git on, while the attempt's own commit has not run or failed, `WORKFLOW_ATTEMPT_COMMIT_REQUIRED` (`actions.confirm.unavailable` says which, with the failed commit's `code`): retry the attempt commit first.
   - `reject` (`{requestId, step, attempt, feedback}`, feedback required) makes the step ready again with the feedback as its handoff (`kind: return`); the agent's work stays committed. With Git on it is refused `WORKFLOW_ATTEMPT_COMMIT_REQUIRED` exactly like `confirm` while the attempt's own commit has not run or failed (`actions.reject.unavailable`, the same as `actions.confirm`'s).
   - The same `requestId` again is replayed; a confirm or reject of an attempt another request decided is `WORKFLOW_ATTEMPT_MISMATCH`, one with nothing waiting `WORKFLOW_POSITION_INVALID`. While a result waits, start, finish and return are `WORKFLOW_POSITION_INVALID`. An agent finish outside an agent attempt that takes such a decision is `WORKFLOW_OWNER_DECISION_REQUIRED`.
-- **Retry commit** (`attempt-commit/retry`, `{step, attempt}`) answers `postActions` (`attempt-commit`: `completed` with `commit {sha?, paths}`, `skipped` with a reason, or `failed` with `ATTEMPT_COMMIT_MIXED_AUTHORS`, `ATTEMPT_COMMIT_UNATTRIBUTABLE`, `MANUAL_COMMIT_CONFLICT` or another commit code). It runs an attempt commit that failed, or that a crash left pending (while that commit runs in this process `WORKFLOW_SPECIFICATION_BUSY` `commit-in-progress`; while the last Turn is not finalized yet, `agent-turn`). For a confirmed attempt whose commit ran it runs the confirmation's owner commit again. Not a finished agent attempt: `WORKFLOW_ATTEMPT_MISMATCH`; its commit ran: `WORKFLOW_POSITION_INVALID`.
+- **Retry commit** (`attempt-commit/retry`, `{step, attempt}`) answers `postActions` (`attempt-commit`: `completed` with `commit {sha?, paths}`, `skipped` with a reason, or `failed` with `ATTEMPT_COMMIT_MIXED_AUTHORS`, `ATTEMPT_COMMIT_UNATTRIBUTABLE`, `MANUAL_COMMIT_CONFLICT` or another commit code, and `gitMessage` when Git gave a reason). It runs an attempt commit that failed, or that a crash left pending (while that commit runs in this process `WORKFLOW_SPECIFICATION_BUSY` `commit-in-progress`; while the last Turn is not finalized yet, `agent-turn`). For a confirmed attempt whose commit ran it runs the confirmation's owner commit again. Not a finished agent attempt: `WORKFLOW_ATTEMPT_MISMATCH`; its commit ran: `WORKFLOW_POSITION_INVALID`.
 - **History** (`GET .../history`) lists `attempt` and `return` items newest first (at most 200, `truncated?`); an agent attempt adds `agent` with its provider, Session, Turns, how it ended, proposal, return request, step `events` (`started`, `turn-started`, `turn-ended`, `proposal-refused`, `return-requested`, `returned`, `finished`, `committed`, `commit-failed`, `taken-over`, `abandoned`, `awaiting-confirmation`, `confirmed`, `rejected`, `interrupted`), `ended: interrupted`, `continues` (the interrupted attempt it continues) and `interruption` (by whom, when, the work) and `work`.
 
 ### Decision requests (#328 S2)
@@ -155,7 +162,8 @@ A completed transition reports `unavailable:tasks-open` while Tasks remain. `ope
   checkpoints", "Decisions carried out by").
 - **Completion.** A finish transition to `terminal completed` reads `unavailable: decisions-open`
   with `openDecisions` (`noteId`, `title`, `phase`) while decision requests are open. Precedence:
-  `task-document-change`, then `tasks-open`, then `decisions-open`, then `gate-unsatisfied`. The
+  `task-document-change`, then `tasks-open`, then `decisions-open`, then `tasks-undecided`, then
+  `gate-unsatisfied`. The
   refusal of the write is `WORKFLOW_DECISIONS_OPEN` with the same list.
 - **Decide** (`POST /api/specs/:specId/notes/:noteId/decide`, `{requestId, instruction, route}`) with
   `route: {kind: return, step}` applies the return in the same change, with the decision as the
@@ -183,11 +191,13 @@ A completed transition reports `unavailable:tasks-open` while Tasks remain. `ope
   `WORKFLOW_EXIT_BLOCKED` includes blocker groups. `WORKFLOW_TASK_CONTEXT_UNRESOLVED`
   distinguishes unresolved entries and awaited process artifacts.
   `WORKFLOW_GATE_UNSATISFIED` includes entry/exit phase and all failed gates;
-  `WORKFLOW_TASKS_OPEN` lists each still-open Task after finish decisions.
+  `WORKFLOW_TASKS_OPEN` lists each still-open Task after finish decisions, and
+  `WORKFLOW_TASKS_UNDECIDED` each draft or escalated Task that keeps a wait step from being entered.
   `WORKFLOW_SPECIFICATION_BUSY` carries `details.cause` (`agent-turn` and `agent-turn-unknown` with
   `details.sessionId`: an agent Turn holds the write claim of the Specification's checkout, or ended without a verified
   outcome; `claim-not-held`; `close`; `write-in-progress`; the commit admission's causes). The
-  attribution codes (`WORKFLOW_DIRTY_BASELINE` ... `WORKFLOW_NESTED_REPOSITORY`) carry
+  attribution codes (`WORKFLOW_DIRTY_BASELINE` ... `WORKFLOW_NESTED_REPOSITORY`,
+  `WORKFLOW_PROJECT_CONFIG_EDITED` among them) carry
   `details.attribution` `{paths, count, undeclared?, unchanged?, remedies?, incomplete?}`: the first
   paths of `count`; for `WORKFLOW_UNDECLARED_CHANGES` the undeclared and the declared-but-unchanged
   files; for `WORKFLOW_UNREGISTERED_DOCUMENTS` the remedies (`classify`, `delete`, `restore`);

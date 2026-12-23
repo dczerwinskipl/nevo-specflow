@@ -43,6 +43,8 @@ export interface TaskManifest {
   readonly type: string;
   readonly status: TaskStatus;
   readonly statusChange?: TaskStatusChange;
+  /** How often the Task was put on hold; while it is on hold, the number of that hold. */
+  readonly holds?: number;
   readonly dependsOn: readonly string[];
   readonly origin: TaskOrigin;
   /** The registry; the `task` document (`task.md`) is required and cannot be removed. */

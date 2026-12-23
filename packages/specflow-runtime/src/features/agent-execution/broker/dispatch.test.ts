@@ -1,10 +1,13 @@
+import { Type } from 'typebox';
 import { describe, expect, it, vi } from 'vitest';
 
+import { TASK_CONTEXT_KINDS } from '@nevo/specflow-contracts/documents';
 import { DocumentError, deriveAgentScope, type OwnedExecution } from '@nevo/specflow-engine';
 
 import { createCapabilityRegistry, type CapabilityBinding } from '../capability/registry';
 import { createBrokerDispatcher, type BrokerDocuments, type BrokerWorkflow } from './dispatch';
 import { brokerOperationId } from './operation-id';
+import { schemaProblems } from './request-errors';
 
 const commit = { state: 'not-applicable' } as const;
 
@@ -679,6 +682,140 @@ describe('agent broker dispatch', () => {
         error: { code: 'AGENT_REQUEST_INVALID' },
       });
       expect(f.changeNote).not.toHaveBeenCalled();
+    });
+
+    // #468: `task` instead of `taskId` in a Task decision was answered with an innocent field.
+    it.each<[string, object, string]>([
+      [
+        'an unknown key of a Task decision',
+        {
+          feedback: 'Not needed.',
+          tasks: [],
+          taskDecisions: [{ task: 'api', status: 'cancelled' }],
+        },
+        '/taskDecisions/0: missing "taskId"; /taskDecisions/0: unknown field "task"; allowed: taskId, status, reason',
+      ],
+      [
+        'a wrong status',
+        { taskDecisions: [{ taskId: 'api', status: 'done' }] },
+        '/taskDecisions/0/status: must be one of "ready", "on-hold", "cancelled"',
+      ],
+      ['a wrapped list', { taskDecisions: { decisions: [] } }, '/taskDecisions: must be array'],
+      ['a wrong type', { feedback: 42 }, '/feedback: must be string'],
+    ])('names the real field of an invalid finish: %s', async (_case, input, problems) => {
+      const f = attemptFixture();
+      const response = await f.dispatcher.handle(
+        f.request({
+          name: 'workflow.finish',
+          specId: 'S1',
+          step: 'breakdown',
+          stepAttempt: 2,
+          ...input,
+        }),
+      );
+      expect(response).toEqual({
+        ok: false,
+        error: {
+          code: 'AGENT_REQUEST_INVALID',
+          message: `The workflow.finish request is not valid: ${problems}.`,
+        },
+      });
+    });
+
+    // A union is judged by the member the request names, never by the others.
+    it.each<[string, unknown, string]>([
+      [
+        'a misspelled field of a valid kind',
+        [{ kind: 'specification-document', id: 'design', requird: true }],
+        '/context/0: missing "required"; /context/0: unknown field "requird"; allowed: kind, id, required, note, artifact, section',
+      ],
+      [
+        'a kind per entry',
+        [
+          { kind: 'path', path: 5, required: true },
+          { kind: 'instructions', required: true },
+        ],
+        '/context/0/path: must be string; /context/1: missing "text"',
+      ],
+      [
+        'an unknown kind',
+        [{ kind: 's3cret', id: 'design', required: true }],
+        '/context/0/kind: must be one of KINDS',
+      ],
+      ['no kind', [{ id: 's3cret', required: true }], '/context/0: missing "kind" (one of KINDS)'],
+      ['no object', ['s3cret'], '/context/0: must be object'],
+    ])('blames only the union member a request names: %s', async (_case, context, problems) => {
+      const f = attemptFixture();
+      const response = await f.dispatcher.handle(
+        f.request({
+          name: 'tasks.create',
+          specId: 'S1',
+          taskId: 'export',
+          title: 'Export',
+          type: 'implementation',
+          context,
+        }),
+      );
+      const kinds = TASK_CONTEXT_KINDS.map((kind) => JSON.stringify(kind)).join(', ');
+      expect(response).toEqual({
+        ok: false,
+        error: {
+          code: 'AGENT_REQUEST_INVALID',
+          message: `The tasks.create request is not valid: ${problems.replace('KINDS', kinds)}.`,
+        },
+      });
+    });
+
+    it('bounds the problems and the field names it repeats, and names unknown fields of the operation', async () => {
+      const f = attemptFixture();
+      const long = 'x'.repeat(5_000);
+      const response = await f.dispatcher.handle(
+        f.request({
+          name: 'workflow.finish',
+          specId: 'S1',
+          step: 'breakdown',
+          stepAttempt: 2,
+          [long]: 1,
+          taskDecisions: Array.from({ length: 50 }, () => ({ taskId: 'api' })),
+        }),
+      );
+      const message = response.ok ? '' : response.error.message;
+      expect(message).toMatch(/; and \d+ more\.$/u);
+      expect(message.length).toBeLessThan(1_000);
+      expect(message).not.toContain(long);
+    });
+
+    it('escapes and bounds every part of a refusal that comes from the request', async () => {
+      const f = attemptFixture();
+      const hidden = 'a\u001b[31m\n\u202e"b';
+      const messageOf = async (operation: object) => {
+        const response = await f.dispatcher.handle(f.request(operation));
+
+        return response.ok ? '' : response.error.message;
+      };
+
+      const unknownName = await messageOf({ name: hidden });
+      expect(unknownName).toContain('may not run a\\u{1b}[31m\\u{a}\\u{202e}\\u{22}b;');
+      const unknownField = await messageOf({
+        name: 'workflow.finish',
+        specId: 'S1',
+        step: 'breakdown',
+        stepAttempt: 2,
+        [hidden]: 1,
+      });
+      expect(unknownField).toContain('unknown field "a\\u{1b}[31m\\u{a}\\u{202e}\\u{22}b"');
+      for (const message of [unknownName, unknownField]) {
+        expect(message).not.toMatch(/[\p{Cc}\p{Cf}]/u);
+        expect(message.length).toBeLessThan(1_000);
+      }
+    });
+
+    it('escapes and bounds the path of a problem', () => {
+      const open = Type.Record(Type.String(), Type.Number());
+      const [problem = ''] = schemaProblems(open, { [`\u202e${'x'.repeat(5_000)}`]: 'no' });
+
+      expect(problem).toMatch(/^\/\\u\{202e\}x+…: must be number$/u);
+      expect(problem.length).toBeLessThan(300);
     });
 
     it('refuses notes.decide: only the owner decides, never through the broker (#328 S2)', async () => {

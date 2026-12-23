@@ -88,12 +88,19 @@ uncommitted write. Facts that cannot be read in full attribute nothing (fail clo
 | Nothing changed since the previous Turn's dirty set    | Continue (start and dispatch)                         | `WORKFLOW_BASELINE_CHANGED`       |
 | No uncommitted file without a type in a Spec directory | proposal and finalize                                 | `WORKFLOW_UNREGISTERED_DOCUMENTS` |
 | No SpecFlow file differs from its Engine post-image    | proposal and finalize                                 | `WORKFLOW_ENGINE_FILE_EDITED`     |
+| No project file that controls agents changed           | proposal and finalize                                 | `WORKFLOW_PROJECT_CONFIG_EDITED`  |
 | Changed files equal the dirty set outside SpecFlow's   | proposal and finalize                                 | `WORKFLOW_UNDECLARED_CHANGES`     |
 | No untracked Git repository inside the checkout        | proposal and finalize                                 | `WORKFLOW_NESTED_REPOSITORY`      |
 
 "Outside SpecFlow's" means outside the Specification directories (from the configured
 Specification root) and the Engine's namespace (from the Project Home), never hardcoded paths.
 `details.attribution` names the paths (at most `ERROR_DETAIL_PATHS_MAX`, with the count).
+
+The project files that control agents are the files of the Project Home outside the Engine's local
+state: the agent instructions, agent profiles, definitions and configuration. SpecFlow did not write
+them, so they have their own refusal: an attempt never commits a change of one. The agent restores
+the file, or the owner commits the change and the agent finishes again. SpecFlow's own files are
+checked first.
 
 **Finalize** (`finalize/finalize.ts`). Once a Turn ended and its process is proven stopped, the
 Runtime calls `finalizeAgentAttempt(attemptId, intent, receipt)`. It takes the control lock once
@@ -157,6 +164,15 @@ progress), like a suspended one.
   suggests no Git remedy; the step stays published, the
   result reports `postActions: [{action: attempt-commit, status: failed, code}]`, and the owner
   retries it (`.../workflow/attempt-commit/retry`, `workflow retry-commit`).
+- When Git itself refuses, the failure carries `gitMessage` next to its code: Git's own `fatal:` and
+  `error:` lines of the forms SpecFlow knows (`version-control/commits/git-message.ts`), at most three
+  lines and 500 characters. Git prints configured commands with their arguments, remotes, identities
+  and paths, so a line of another form is not repeated: the message then says that it is not shown.
+  A path is shown only when it is one of the files of that commit; a filter's name is not shown. The attempt
+  journal keeps it, and the history, the hold and the CLI show it. SpecFlow's commits run no hooks,
+  so a refusal never comes from one. A common cause on Windows is `Filename too long`: shorten the
+  path, or enable long paths in Git (`git config core.longpaths true`), then Retry commit. Git run in
+  another language gives no message, only the code.
 - It runs also for a result that then waits for the owner's confirmation; the owner's later Confirm
   is committed by `commit-execution-state`. A Take over commits nothing. Push stays out of scope
   (ADR 0018).
@@ -246,9 +262,10 @@ A decision only the owner takes (see [effect authority](workflow-definitions-and
 does not apply from an agent's proposal. The finalize publishes the proposal as the core `finish`
 with `confirmation`: the attempt ends with its transition and `outcome`, the record carries
 `confirmation: {state: pending, hostData?}` (the host data holds the Task decisions,
-`owner-decisions`), and the run is `awaiting-confirmation`. The Task drafts the attempt produced are
-written; nothing else applies. The attempt commit runs now, as for a finished attempt (owner decision
-2026-11-21), so the owner decides on committed work.
+`owner-decisions`, each with the hold of its Task at the proposal), and the run is
+`awaiting-confirmation`. The Task drafts the attempt produced are written; nothing else applies. The
+attempt commit runs now, as for a finished attempt (owner decision 2026-11-21), so the owner decides
+on committed work.
 
 - **Confirm** (`confirmAgentResult`, core `confirm`): takes the held transition with the owner as
   actor, with the Task decisions and the effects (for example `approve-draft-tasks`), judged again by

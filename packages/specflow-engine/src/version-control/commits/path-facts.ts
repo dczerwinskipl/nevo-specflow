@@ -36,11 +36,16 @@ export interface PathFactsDeps {
 /** The error raised when a Git read gives an answer the reader cannot interpret. */
 export class PathFactsError extends Error {
   readonly reason: string;
+  /** What Git printed (raw), when it refused the read. */
+  readonly stderr?: string;
 
-  constructor(reason: string) {
+  constructor(reason: string, stderr?: string) {
     super('Unable to read the state of document paths.');
     this.name = 'PathFactsError';
     this.reason = reason;
+    if (stderr !== undefined) {
+      this.stderr = stderr;
+    }
   }
 }
 
@@ -204,7 +209,7 @@ export async function readWorkingBlobIds(
     const hashed = await deps.run(root, [...deps.exactBytes, 'hash-object', '--', ...chunk]);
     const lines = hashed.stdout.split('\n').filter(Boolean);
     if (hashed.exitCode !== 0 || lines.length !== chunk.length) {
-      throw new PathFactsError('hash-object');
+      throw new PathFactsError('hash-object', hashed.stderr);
     }
 
     chunk.forEach((path, index) => {
@@ -227,7 +232,7 @@ export async function readWorkingBlobIds(
     ]);
     const lines = hashed.stdout.split('\n').filter(Boolean);
     if (hashed.exitCode !== 0 || lines.length !== chunk.length) {
-      throw new PathFactsError('hash-object');
+      throw new PathFactsError('hash-object', hashed.stderr);
     }
 
     chunk.forEach((path, index) => {

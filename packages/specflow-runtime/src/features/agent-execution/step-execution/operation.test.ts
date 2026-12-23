@@ -129,6 +129,8 @@ function fakes(
     notReady?: readonly string[];
     /** The full brief's sections the Engine renders now (each start and retry). */
     briefSections?: () => BriefSection[];
+    /** The Turns of the step's previous attempt (`AgentBrief.previousAttemptTurnIds`). */
+    previousAttemptTurnIds?: string[];
     /** How every ended Turn ended, as its Session recorded it (default: no record). */
     turnEnding?: Awaited<ReturnType<AgentStepSessions['turnEnding']>>['ending'];
   } = {},
@@ -161,7 +163,11 @@ function fakes(
    * The Session's brief delivery registry; `confirm`: each started Turn's provider answers it (else
    * its delivery is never confirmed, as after a process stopped before the model answered).
    */
-  const delivery = { confirm: true, registry: new Map<string, string>() };
+  const delivery = {
+    confirm: true,
+    registry: new Map<string, string>(),
+    lastTurnId: undefined as string | undefined,
+  };
   /** The provider mode of every Session created, in order. */
   const createdModes: (string | undefined)[] = [];
   const createdTitles: (string | undefined)[] = [];
@@ -259,6 +265,9 @@ function fakes(
           ...(options.briefSections
             ? briefOf(options.briefSections())
             : briefOf([{ id: 'header', lines: ['started'] }])),
+          ...(options.previousAttemptTurnIds
+            ? { previousAttemptTurnIds: options.previousAttemptTurnIds }
+            : {}),
         },
       });
     },
@@ -428,6 +437,7 @@ function fakes(
 
       if (delivery.confirm) {
         // The provider answered the Turn: what it delivered is recorded (the store's rule).
+        delivery.lastTurnId = turnOptions!.ids!.turnId;
         for (const entry of turnOptions?.briefDelivery?.sections ?? []) {
           if (entry.sha256 === null) {
             delivery.registry.delete(entry.section);
@@ -476,6 +486,7 @@ function fakes(
       Promise.resolve({
         basis: 'b'.repeat(64),
         sections: [...delivery.registry].map(([section, sha256]) => ({ section, sha256 })),
+        ...(delivery.lastTurnId !== undefined ? { lastTurnId: delivery.lastTurnId } : {}),
       }),
     acceptsTurnInput: () => options.noLiveInput !== true,
     hasEntry: (_sessionId, entryId) => Promise.resolve(entries.has(entryId)),
@@ -820,6 +831,24 @@ describe('agent step execution', () => {
     expect(
       f.origins.map((origin) => (origin as { omittedSections?: string[] }).omittedSections),
     ).toEqual([undefined, undefined, undefined, ['rules']]);
+  });
+
+  it.each([
+    ['the conversation that wrote it gets no copy', '00000000-0000-4000-8000-0000000000f1', false],
+    ['another conversation gets it', '00000000-0000-4000-8000-0000000000ff', true],
+  ])('sends the previous attempt of the step: %s', async (_label, writer, sent) => {
+    let previous: BriefSection[] = [];
+    const f = fakes({
+      briefSections: () => [{ id: 'header', lines: ['# Brief'] }, ...previous],
+      previousAttemptTurnIds: [derivedId(writer, 'turn')],
+    });
+    await f.execution.startAgentStepExecution(request('00000000-0000-4000-8000-0000000000f1'));
+    previous = [{ id: 'previous-attempt', lines: ['## Your previous attempt', 'Feedback.'] }];
+    await f.execution.startAgentStepExecution(
+      request('00000000-0000-4000-8000-0000000000f2', { attempt: 1 }),
+    );
+
+    expect(f.messages[1]!.includes('Feedback.')).toBe(sent);
   });
 
   it('carries the answers the owner gave that never reached the agent, and only those, into a Continue', async () => {

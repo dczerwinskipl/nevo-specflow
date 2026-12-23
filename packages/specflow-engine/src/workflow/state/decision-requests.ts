@@ -75,6 +75,20 @@ export function openDecisionsOf(entries: readonly AgentNoteEntry[]): OpenDecisio
   ];
 }
 
+/**
+ * The escalated Tasks whose own decision requests (`heldTasks`: raised by the attempt that escalated)
+ * the owner has all answered: decided, declined or settled. A Task with none is not in it.
+ */
+export function heldTasksAnswered(entries: readonly AgentNoteEntry[]): ReadonlySet<string> {
+  const idsOf = (waiting: boolean) =>
+    entries
+      .filter(({ state }) => (state.decision?.phase === 'awaiting-owner') === waiting)
+      .flatMap(({ state }) => (state.decision?.heldTasks ?? []).map((task) => task.taskId));
+  const waiting = new Set(idsOf(true));
+
+  return new Set(idsOf(false).filter((taskId) => !waiting.has(taskId)));
+}
+
 /** At most this many open decision requests are named in a refusal's message (all are in `openDecisions`). */
 const NAMED_IN_MESSAGE = 5;
 

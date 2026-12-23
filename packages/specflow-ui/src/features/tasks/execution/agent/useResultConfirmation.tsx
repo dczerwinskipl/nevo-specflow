@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@nevo/ui';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
-import { transitionLabel } from '../presentation';
+import { conflictingDecisionsText, openTasksText, transitionLabel } from '../presentation';
 import { workflowRefusalOf } from '../refusal';
 import { RejectResultDialog } from './ConfirmationParts';
 import { useNowStale, useStaleReason } from '../now/nowStale';
@@ -17,6 +17,15 @@ export interface ResultConfirmation {
    * disabled, and the place that offers them says why.
    */
   readonly commitWaits: boolean;
+  /**
+   * Why Confirm alone is disabled or absent: the result enters a wait step while Tasks are undecided, or Tasks
+   * changed and refuse its decisions. Reject stays; the place that offers them shows this text.
+   */
+  readonly confirmRefused?: string;
+  /** What the result waits for when that is not the owner's Confirm; the row's title. */
+  readonly status?: string;
+  /** Confirm can never succeed for this result: it is not offered, and Reject leads. */
+  readonly onlyReject: boolean;
   /** A Confirm or Reject that was refused, for the place's alert (absent while Reject is open). */
   readonly failed: unknown;
   /** Absent when the projection does not offer it. */
@@ -59,8 +68,20 @@ export function useResultConfirmation({
 
   const { attempt, proposal } = position;
   const result = transitionLabel(proposal.transition);
+  const refusedConfirm = actions.confirm?.unavailable;
+  const confirmRefused =
+    refusedConfirm?.reason === 'tasks-undecided'
+      ? t('workflowExecution.confirmation.tasksUndecided', {
+          tasks: openTasksText(t, refusedConfirm.undecidedTasks),
+        })
+      : refusedConfirm?.reason === 'task-decisions-conflict'
+        ? t('workflowExecution.confirmation.decisionsConflict', {
+            tasks: conflictingDecisionsText(t, refusedConfirm.conflictingDecisions),
+          })
+        : undefined;
   const commitWaits =
-    actions.confirm?.unavailable !== undefined || actions.reject?.unavailable !== undefined;
+    (refusedConfirm !== undefined && confirmRefused === undefined) ||
+    actions.reject?.unavailable !== undefined;
   // A Confirm refused because the commit is not made yet is answered by the re-read, not an alert.
   const confirmError =
     commands.confirm.isError &&
@@ -74,13 +95,22 @@ export function useResultConfirmation({
     setRejecting(true);
   };
 
+  const onlyReject = refusedConfirm?.reason === 'task-decisions-conflict';
+  const status = onlyReject
+    ? t('workflowExecution.confirmation.statusReject')
+    : refusedConfirm?.reason === 'tasks-undecided'
+      ? t('workflowExecution.confirmation.statusTasks')
+      : undefined;
   const sizeProps = size ? { size } : {};
 
   return {
     result,
     commitWaits,
+    ...(confirmRefused !== undefined ? { confirmRefused } : {}),
+    ...(status !== undefined ? { status } : {}),
+    onlyReject,
     failed: rejecting ? undefined : failed,
-    ...(actions.confirm
+    ...(actions.confirm && !onlyReject
       ? {
           confirm: (
             <Button
@@ -92,8 +122,10 @@ export function useResultConfirmation({
                   confirmsDigest: position.confirmsDigest,
                 })
               }
-              {...(stale ? { variant: 'secondary' as const } : {})}
-              disabled={commands.confirm.isPending || commitWaits || stale}
+              {...(stale || confirmRefused !== undefined ? { variant: 'secondary' as const } : {})}
+              disabled={
+                commands.confirm.isPending || commitWaits || confirmRefused !== undefined || stale
+              }
               {...staleReason}
               aria-busy={commands.confirm.isPending}
             >
@@ -109,7 +141,7 @@ export function useResultConfirmation({
           reject: (
             <Button
               {...sizeProps}
-              variant="secondary"
+              variant={onlyReject && !stale ? 'primary' : 'secondary'}
               onClick={() => openReject()}
               disabled={commands.confirm.isPending || commitWaits || stale}
               {...staleReason}

@@ -519,6 +519,7 @@ export function takenOverAttemptHistory() {
 export function finishedAttemptHistory(commit: {
   state: 'committed' | 'failed' | 'pending';
   code?: string;
+  gitMessage?: string;
   sha?: string;
   documents?: number;
   files?: number;

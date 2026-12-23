@@ -143,6 +143,7 @@ function commitViewOf(
     ...(of.nextTitle ? { nextTitle: of.nextTitle } : {}),
     ...(of.waits ? { waits: of.waits } : {}),
     code: commit?.code ?? of.code ?? 'COMMIT_FAILED',
+    ...(commit?.gitMessage !== undefined ? { gitMessage: commit.gitMessage } : {}),
     ...(branch ? { branch } : {}),
     paths,
   };

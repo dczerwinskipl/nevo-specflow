@@ -68,9 +68,9 @@ export function createProgram(io: ProgramIO): Command {
   // Inside an agent Turn (a capability in the environment) every command is placed before it runs:
   // a read stays local, a document write goes to the Runtime's broker, anything else is refused.
   const agentRoute = agentRouteOf(io.environment ?? process.env, io.agentBroker);
-  program.hook('preAction', (_program, action) => {
-    guardAgentCommand(agentRoute, action, { stdout: io.stdout, stderr: io.stderr });
-  });
+  program.hook('preAction', (_program, action) =>
+    guardAgentCommand(agentRoute, action, { stdout: io.stdout, stderr: io.stderr }),
+  );
 
   program.addCommand(
     createProjectInitCommand({

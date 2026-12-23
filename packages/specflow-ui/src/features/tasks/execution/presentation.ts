@@ -8,6 +8,8 @@ import type {
   DocumentGateStatus,
   GateStatus,
   OpenTask,
+  UndecidedTask,
+  ConflictingDecision,
   WorkflowActionProjection,
   WorkflowActor,
   WorkflowOutline,
@@ -222,13 +224,36 @@ export function workflowChanges(
 }
 
 /**
- * The open Tasks a completion waits for, in running text (`api is in progress, screen waits for
- * other tasks`), with the cause words of the stuck explanation.
+ * The Tasks a result waits for, open (a completion) or undecided (the entry of a wait step), in
+ * running text (`api is in progress, screen waits for other tasks`), with the cause words of the
+ * stuck explanation.
  */
-export function openTasksText(t: TFunction, tasks: readonly OpenTask[]): string {
+export function openTasksText(
+  t: TFunction,
+  tasks: readonly (OpenTask | Pick<UndecidedTask, 'taskId' | 'cause'>)[],
+): string {
   return tasks
     .map((task) => `${task.taskId} ${t(`taskOverview.stuck.cause.${task.cause}`)}`)
     .join(', ');
+}
+
+/** The Task decisions of a waiting result their Tasks no longer allow, in running text (`api was cancelled`). */
+export function conflictingDecisionsText(
+  t: TFunction,
+  conflicts: readonly ConflictingDecision[],
+): string {
+  return conflicts
+    .map(({ taskId, cause, current }) => {
+      const now = cause === 'status' ? (current ?? 'missing') : cause;
+
+      return `${taskId} ${t(`workflowExecution.confirmation.conflict.${now}`)}`;
+    })
+    .join(', ');
+}
+
+/** The result waits for Tasks, not for its gates: they must be closed, or decided, first. */
+export function waitsForTasks(transition: { readonly unavailable?: string }): boolean {
+  return transition.unavailable === 'tasks-open' || transition.unavailable === 'tasks-undecided';
 }
 
 /** One "Done when" list: the gates a result needs, named by the result when results differ. */
@@ -254,7 +279,7 @@ const gateKey = (gates: readonly GateStatus[]) =>
 /**
  * What finishes the active step, from the step's results (`position.exits`, read whoever runs the
  * attempt; never a step id): every exit gate, met or not, once when all results need the same
- * gates, else per result that needs any. A result the finish says waits for open Tasks is left out
+ * gates, else per result that needs any. A result the finish says waits for open or undecided Tasks is left out
  * (Now names those Tasks; meeting its gates would not help). `withThen` adds the step all results
  * lead to (a Task's Now; the Specification's track says it).
  */
@@ -269,7 +294,7 @@ export function doneWhen(
 
   const waiting = new Set(
     (projection.actions.finish?.transitions ?? [])
-      .filter((transition) => transition.unavailable === 'tasks-open')
+      .filter(waitsForTasks)
       .map((transition) => transition.id),
   );
   const transitions = position.exits.filter((exit) => !waiting.has(exit.id));
@@ -605,7 +630,7 @@ export function nowActionPlan(
       }
 
       const gate = (actions.finish?.transitions ?? [])
-        .filter((transition) => transition.unavailable !== 'tasks-open')
+        .filter((transition) => !waitsForTasks(transition))
         .flatMap((transition) => transition.gates ?? [])
         .find((candidate) => candidate.status === 'unsatisfied' && hasGateAction(candidate));
 

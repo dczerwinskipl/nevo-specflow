@@ -1,5 +1,6 @@
 import { findStep } from '@nevo/workflow';
 
+import { GIT_MESSAGE_MAX } from '../../../version-control/commits/git-message';
 import { SpecificationBusyError, WorkflowError } from '../../errors';
 import { isoNow, loadSubject } from '../../operations/loaded-execution';
 import { NO_POST_ACTIONS, type PostActionResult } from '../../operations/post-actions';
@@ -66,6 +67,9 @@ function outcomesOf(
       action: result.action,
       status: result.status,
       ...(result.status === 'failed' ? { code: result.code.slice(0, 100) } : {}),
+      ...(result.status === 'failed' && result.gitMessage !== undefined
+        ? { gitMessage: result.gitMessage.slice(0, GIT_MESSAGE_MAX) }
+        : {}),
       ...(result.status === 'completed' && result.snapshot !== undefined
         ? { snapshot: result.snapshot }
         : {}),

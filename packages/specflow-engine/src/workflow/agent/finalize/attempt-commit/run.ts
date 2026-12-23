@@ -5,6 +5,7 @@ import {
   type ManualCommitCommandOptions,
   type ManualCommitCommandResult,
 } from '../../../../specs/documents/manual-commit';
+import { DocumentError } from '../../../../specs/document-rules/errors';
 import { resolveSpecification } from '../../../../specs/discovery';
 import { readLedgerRecord } from '../../../../specs/durable';
 import { mintAttemptCommitAuthority } from '../../../../specs/uncommitted/attempts';
@@ -175,6 +176,7 @@ export async function commitAgentAttempt(
     const message =
       error instanceof Error ? error.message : 'The commit of the agent attempt failed.';
     const paths = pathsOf(error);
+    const gitMessage = error instanceof DocumentError ? error.details?.gitMessage : undefined;
 
     return [
       {
@@ -183,6 +185,7 @@ export async function commitAgentAttempt(
         code,
         // The paths a refusal names (an edit since the step was published, for example).
         message: paths.length > 0 ? `${message} (${named(paths)})` : message,
+        ...(gitMessage !== undefined ? { gitMessage } : {}),
       },
     ];
   }

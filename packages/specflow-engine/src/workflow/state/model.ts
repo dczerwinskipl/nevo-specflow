@@ -99,6 +99,8 @@ export interface PendingOwnerDecisions {
     readonly taskId: string;
     readonly status: 'ready' | 'on-hold' | 'cancelled';
     readonly reason?: string;
+    /** The Task's `holds` when the agent proposed the decision; absent when it was never on hold. */
+    readonly hold?: number;
   }[];
 }
 
@@ -163,6 +165,11 @@ export function taskPosition(task: Pick<ExecutionTask, 'run'>): core.RunPosition
   return task.run?.position ?? NOT_STARTED;
 }
 
+/** The Task is on hold because one of its steps escalated to the Specification. */
+export function isTaskEscalated(task: Pick<ExecutionTask, 'status' | 'statusChange'>): boolean {
+  return task.status === 'on-hold' && task.statusChange?.source === 'escalation';
+}
+
 /** The manifest part of a Task, in the field order of `task.yaml`. */
 export function manifestOf(task: ExecutionTask): TaskManifest {
   return {
@@ -171,6 +178,7 @@ export function manifestOf(task: ExecutionTask): TaskManifest {
     type: task.type,
     status: task.status,
     ...(task.statusChange !== undefined ? { statusChange: task.statusChange } : {}),
+    ...(task.holds !== undefined ? { holds: task.holds } : {}),
     dependsOn: task.dependsOn,
     origin: task.origin,
     documents: task.documents,

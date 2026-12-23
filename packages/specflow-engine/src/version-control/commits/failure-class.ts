@@ -20,6 +20,8 @@ export interface ClassifiedCommitFailure {
   readonly reason: string;
   /** The commit port's own reason, when it adds to `reason`. */
   readonly blockedBy?: string;
+  /** What Git itself said (cleaned and bounded, `gitMessageOf`), when it refused. */
+  readonly gitMessage?: string;
   /**
    * The paths that make a permanent failure, when only some do (a foreign edit, an ignored path, a
    * directory where a document belongs): the queue commits the rest (split-and-retry).
@@ -86,6 +88,14 @@ export function classifyCommitError(error: unknown): ClassifiedCommitFailure | u
     return undefined;
   }
 
+  const classified = classificationOf(error);
+
+  return error.gitMessage !== undefined
+    ? { ...classified, gitMessage: error.gitMessage }
+    : classified;
+}
+
+function classificationOf(error: GitCapabilityError): ClassifiedCommitFailure {
   switch (error.code) {
     case 'COMMIT_BLOCKED': {
       const reason = error.reason ?? '';

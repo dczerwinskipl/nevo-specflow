@@ -22,9 +22,13 @@ import {
   specificationWithTasks,
   startSpecification,
   task,
+  work,
 } from '../../operations/operations.test-support';
 import { startTaskExecution } from '../../operations/start';
+import { setTaskStatus } from '../../operations/task-status';
 import { editTask } from '../../operations/task-resource';
+import type { StepContext } from '../../operations/step-context';
+import { WorkflowError } from '../../errors';
 import type { AgentActor } from '../../state/model';
 import type { ExecutionSnapshot } from '../../state/store';
 import { finalizeAgentAttempt } from '../finalize/finalize';
@@ -155,7 +159,249 @@ async function confirmShown(fixture: Fixture, requestId = REQUEST_1) {
   return { ...REVIEW, actor: owner, requestId, confirmsDigest };
 }
 
+/**
+ * #464: `api` escalated, its request was decided in place, and the breakdown agent finished with a
+ * Task decision `api` → `status` that waits for the owner. `inspect` sees the agent's step context,
+ * `beforeTurnEnds` runs between the proposal and its finalize.
+ */
+async function apiDecisionAwaitingOwner(
+  status: 'ready' | 'cancelled' = 'ready',
+  inspect: (context: StepContext) => void = () => undefined,
+  beforeTurnEnds: (fixture: MemoryFixture) => Promise<void> = () => Promise.resolve(),
+) {
+  const fixture = memoryAgentDependencies(catalogue, ATTEMPT_ID);
+  const { dependencies, workflow, claims, state } = fixture;
+  await specificationWithTasks(workflow);
+  await work(workflow, task('api'), {
+    result: 'needs-spec-change',
+    feedback: 'The design names no export format.',
+  });
+  const byOwner = { kind: 'owner' as const, specId: SPEC, actor: owner };
+  await addAgentNote(workflow, {
+    turn: byOwner,
+    noteId: REQUEST_1,
+    input: { kind: 'issue', title: 'Export format', body: 'Which one?', decision: {} },
+  });
+  await changeAgentNote(workflow, {
+    by: byOwner,
+    noteId: REQUEST_1,
+    eventId: REQUEST_2,
+    change: { kind: 'decide', instruction: 'Use CSV.', route: { kind: 'in-place' } },
+  });
+
+  const position = await positionOf(workflow, specification);
+  expect(position).toEqual({ state: 'ready', step: 'breakdown' });
+  const planner: AgentActor = {
+    class: 'agent',
+    details: { ...reviewer.details, archetype: 'task-planner' },
+  };
+  claims.set(INVOCATION, { phase: 'dispatched' });
+  const { context } = await startAgentAttempt(dependencies, {
+    subject: specification,
+    archetype: 'feature',
+    actor: planner,
+    expected: { step: 'breakdown' },
+    workspaceId: WORKSPACE,
+    turn: { invocationId: INVOCATION, turnId: 'turn-1' },
+  });
+  inspect(context);
+  const attempt = { step: 'breakdown', attempt: context.attempt };
+  await proposeAgentFinish(dependencies, {
+    turn: {
+      attemptId: ATTEMPT_ID,
+      invocationId: INVOCATION,
+      actor: planner,
+      subject: specification,
+      ...attempt,
+    },
+    input: {
+      tasks: [],
+      taskDecisions: [{ taskId: 'api', status, reason: 'The owner chose CSV.' }],
+    },
+  });
+  await beforeTurnEnds(fixture);
+  state.claimDispatched = false;
+  await finalizeAgentAttempt(dependencies, {
+    attemptId: ATTEMPT_ID,
+    intent: { operationId: INVOCATION, ownerId: 'session-r', binding: 'c'.repeat(64) },
+    receipt: { invocationId: INVOCATION, process: 'stopped', outcome: 'completed' },
+  });
+
+  return {
+    ...fixture,
+    confirm: async () =>
+      confirmAgentResult(dependencies, {
+        subject: specification,
+        ...attempt,
+        actor: owner,
+        requestId: REQUEST_1,
+        confirmsDigest: (await shown(fixture)).confirmsDigest,
+      }),
+  };
+}
+
+type Fixture464 = Awaited<ReturnType<typeof apiDecisionAwaitingOwner>>;
+
+const actionsOf = async (fixture: Pick<Fixture, 'workflow'>) =>
+  (await inspectActions(fixture.workflow, specification)).actions;
+
+/** The Tasks the attention offers to resume or cancel. */
+const heldTaskItems = async (fixture: Pick<Fixture, 'workflow'>) =>
+  (await inspectExecution(fixture.workflow, SPEC)).attention.filter(
+    (entry) => entry.subject.kind === 'task',
+  );
+
+const decideApi = (fixture: Pick<Fixture, 'workflow'>, status: 'ready' | 'cancelled') =>
+  setTaskStatus(fixture.workflow, { specId: SPEC, taskId: 'api', status, actor: owner });
+
 describe('an agent result that waits for the owner (D17)', () => {
+  it('resumes a Task on hold after its question was decided in place (#464)', async () => {
+    const fixture = await apiDecisionAwaitingOwner('ready', (context) => {
+      // What the brief needs to say how the Task goes on: the decision, the hold and the proposal.
+      expect(JSON.stringify(context.notes)).toContain('Use CSV.');
+      expect(context.existingTasks?.find((entry) => entry.id === 'api')).toMatchObject({
+        status: 'on-hold',
+        statusChange: { source: 'escalation', reason: 'The design names no export format.' },
+      });
+      expect(context.finish.taskDecisions).toBe(true);
+    });
+    expect(await taskStatuses(fixture)).toMatchObject({ api: 'on-hold' });
+    // Confirm resumes it: a Resume of its own beside Confirm would ask for the same twice.
+    expect(await heldTaskItems(fixture)).toEqual([]);
+
+    await fixture.confirm();
+    expect(await taskStatuses(fixture)).toMatchObject({ api: 'ready' });
+  });
+
+  it.each(['ready', 'cancelled'] as const)(
+    'confirms a Task decision the owner already took: %s',
+    async (status) => {
+      const fixture = await apiDecisionAwaitingOwner(status);
+      await decideApi(fixture, status);
+      const before = (await inspectExecution(fixture.workflow, SPEC)).tasks;
+      expect((await actionsOf(fixture)).confirm).not.toHaveProperty('unavailable');
+
+      await fixture.confirm();
+      // Nothing of the Task is written again: its record keeps the owner's own decision.
+      expect((await inspectExecution(fixture.workflow, SPEC)).tasks).toEqual(before);
+      expect(await positionOf(fixture.workflow, specification)).toMatchObject({
+        step: 'breakdown-review',
+      });
+    },
+  );
+
+  it.each([
+    {
+      proposed: 'ready' as const,
+      change: async (fixture: Fixture464) => decideApi(fixture, 'cancelled'),
+      conflict: { cause: 'status', current: 'cancelled' },
+    },
+    {
+      proposed: 'cancelled' as const,
+      change: async (fixture: Fixture464) => {
+        await decideApi(fixture, 'ready');
+        await startTaskExecution(fixture.workflow, { specId: SPEC, taskId: 'api', actor: owner });
+      },
+      conflict: { cause: 'active-attempt', current: 'ready' },
+    },
+  ])(
+    'offers no Confirm once the Task went another way ($proposed, $conflict.cause), and refuses it',
+    async ({ proposed, change, conflict }) => {
+      const fixture = await apiDecisionAwaitingOwner(proposed);
+      await change(fixture);
+      const actions = await actionsOf(fixture);
+      expect(actions.confirm).toMatchObject({
+        unavailable: {
+          reason: 'task-decisions-conflict',
+          conflictingDecisions: [{ taskId: 'api', status: proposed, ...conflict }],
+        },
+      });
+      expect(actions.reject).not.toHaveProperty('unavailable');
+      await expect(fixture.confirm()).rejects.toBeInstanceOf(WorkflowError);
+      expect(await positionOf(fixture.workflow, specification)).toMatchObject({
+        state: 'awaiting-confirmation',
+      });
+    },
+  );
+
+  it.each([
+    {
+      hold: 'a second escalation',
+      again: async (fixture: Fixture464) => {
+        await work(fixture.workflow, task('api'), {
+          result: 'needs-spec-change',
+          feedback: 'The design names no encoding.',
+        });
+      },
+      reason: 'The design names no encoding.',
+      item: 'task-escalated',
+    },
+    {
+      hold: 'a hold by the owner',
+      again: async (fixture: Fixture464) =>
+        setTaskStatus(fixture.workflow, {
+          specId: SPEC,
+          taskId: 'api',
+          status: 'on-hold',
+          reason: 'Not now.',
+          actor: owner,
+        }),
+      reason: 'Not now.',
+      item: 'on-hold-blocking',
+    },
+  ])(
+    'leaves $hold after the result to the owner: no Confirm, the item of the Task, Reject',
+    async ({ again, reason, item }) => {
+      const fixture = await apiDecisionAwaitingOwner('ready');
+      const apiRecord = async () =>
+        (await inspectExecution(fixture.workflow, SPEC)).tasks.find(
+          ({ record }) => record.taskId === 'api',
+        )?.record;
+      await decideApi(fixture, 'ready');
+      await again(fixture);
+      const held = await apiRecord();
+      expect(held).toMatchObject({ status: 'on-hold', statusChange: { reason } });
+
+      const actions = await actionsOf(fixture);
+      expect(actions.confirm).toMatchObject({
+        unavailable: {
+          reason: 'task-decisions-conflict',
+          conflictingDecisions: [
+            { taskId: 'api', status: 'ready', current: 'on-hold', cause: 'held-again' },
+          ],
+        },
+      });
+      expect(actions.reject).not.toHaveProperty('unavailable');
+      expect(await heldTaskItems(fixture)).toEqual([
+        expect.objectContaining({ subject: task('api'), reason: item }),
+      ]);
+      await expect(fixture.confirm()).rejects.toMatchObject({
+        code: 'WORKFLOW_CONFIRMATION_CHANGED',
+        message: expect.stringContaining('"api" was put on hold again') as string,
+      });
+      expect(await apiRecord()).toEqual(held);
+      expect(await positionOf(fixture.workflow, specification)).toMatchObject({
+        state: 'awaiting-confirmation',
+      });
+    },
+  );
+
+  it('compares the hold with the one at the proposal, not at the end of the Turn', async () => {
+    const fixture = await apiDecisionAwaitingOwner('ready', undefined, async ({ workflow }) => {
+      await decideApi({ workflow }, 'ready');
+      await setTaskStatus(workflow, {
+        specId: SPEC,
+        taskId: 'api',
+        status: 'on-hold',
+        actor: owner,
+      });
+    });
+
+    expect((await actionsOf(fixture)).confirm).toMatchObject({
+      unavailable: { conflictingDecisions: [{ taskId: 'api', cause: 'held-again' }] },
+    });
+  });
+
   it('the Specs list names it as the Overview does: Review result, on the step', async () => {
     const fixture = await reviewAwaitingOwner();
     const listing = await readSpecificationListing(fixture.workflow, SPEC);
@@ -668,6 +914,52 @@ describe('an agent result that waits for the owner (D17)', () => {
     expect(await positionOf(fixture.workflow, specification)).toEqual({
       state: 'ready',
       step: 'breakdown',
+    });
+  });
+
+  it('offers no Confirm while a Task would stay undecided at the wait step, and refuses it', async () => {
+    const fixture = await reviewAwaitingOwner({ result: 'pass' });
+    const actions = async () => (await inspectActions(fixture.workflow, specification)).actions;
+    expect((await actions()).confirm).not.toHaveProperty('unavailable');
+
+    // Approved by the owner meanwhile, then escalated by its own step.
+    await setTaskStatus(fixture.workflow, {
+      specId: SPEC,
+      taskId: 'api',
+      status: 'ready',
+      actor: owner,
+    });
+    await work(fixture.workflow, task('api'));
+    await work(fixture.workflow, task('api'), {
+      result: 'needs-spec-change',
+      feedback: 'Split it.',
+    });
+    expect(await actions()).toMatchObject({
+      confirm: {
+        unavailable: {
+          reason: 'tasks-undecided',
+          undecidedTasks: [{ taskId: 'api', cause: 'escalated', settledBy: ['resume', 'cancel'] }],
+        },
+      },
+    });
+    expect((await actions()).reject).not.toHaveProperty('unavailable');
+    const confirm = await confirmShown(fixture);
+    await expect(confirmAgentResult(fixture.dependencies, confirm)).rejects.toMatchObject({
+      code: 'WORKFLOW_TASKS_UNDECIDED',
+    });
+    expect(await positionOf(fixture.workflow, specification)).toEqual(AWAITING);
+
+    await setTaskStatus(fixture.workflow, {
+      specId: SPEC,
+      taskId: 'api',
+      status: 'ready',
+      actor: owner,
+    });
+    expect((await actions()).confirm).not.toHaveProperty('unavailable');
+    await confirmAgentResult(fixture.dependencies, await confirmShown(fixture));
+    expect(await positionOf(fixture.workflow, specification)).toMatchObject({
+      state: 'active',
+      step: 'implementation',
     });
   });
 

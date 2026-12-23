@@ -135,7 +135,9 @@ delivered and that is still in effect (`section`, `sha256`, the `turn` and `deli
 current state is kept (A, then B, then A again counts A as changed), and a withdrawn section is
 deleted. The next Turn reads it (`brief-deliveries`) only when it will resume that native
 conversation (a confirmed provider context, the admission's own rule); otherwise it reads nothing
-and gets the full brief. The read returns a `basis` digest; a start carrying `briefDelivery` composed
+and gets the full brief. The read names the Turn of the latest delivery (`lastTurnId`), the one
+whose brief the conversation answered last, unless a section is `uncertain`. It returns a `basis`
+digest; a start carrying `briefDelivery` composed
 against another basis is refused `TURN_CONFLICT`. The Turn keeps its delivery pending
 (`StoredTurn.briefDelivery`) and records it only at the first fact that is the model's answer to the
 request (its own text, a tool Work, a question or permission), never at admission, dispatch or

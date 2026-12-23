@@ -17,6 +17,7 @@ import {
   type TaskDecision,
   type TaskProposal,
   taskDecisionRefusal,
+  putOnHold,
 } from '../tasks/tasks';
 import { requiresOwnerConfirmation } from '../definitions/effect-authority';
 import { finishResultOf } from '../definitions/finish-result';
@@ -39,6 +40,7 @@ import {
   applyEffects,
   assertNoOpenDecisionsAtCompletion,
   assertNoOpenTasksAtCompletion,
+  assertTasksDecidedAtWaitEntry,
   completionDecisions,
   continuationOf,
   settleWait,
@@ -217,6 +219,8 @@ export interface FinishPlanOptions {
    * finish taking one is refused with `WORKFLOW_OWNER_DECISION_REQUIRED`.
    */
   readonly agentProposal?: boolean;
+  /** The finalize of a proposal: its `taskHolds`, recorded with the Task decisions held for the owner. */
+  readonly taskHolds?: Readonly<Record<string, number>>;
 }
 
 /**
@@ -341,6 +345,7 @@ export async function planFinish(
     return planHeldFinish(dependencies, snapshot, request, {
       loaded,
       taskDecisions,
+      taskHolds: options.taskHolds,
       summary,
       stepTitle: step.title,
     });
@@ -386,6 +391,7 @@ function planHeldFinish(
   held: {
     readonly loaded: LoadedSubject;
     readonly taskDecisions: readonly TaskDecision[];
+    readonly taskHolds: FinishPlanOptions['taskHolds'];
     readonly summary: string;
     readonly stepTitle: string;
   },
@@ -404,6 +410,9 @@ function planHeldFinish(
             taskId: entry.taskId,
             status: entry.status,
             ...(entry.reason !== undefined ? { reason: entry.reason } : {}),
+            ...(held.taskHolds?.[entry.taskId] !== undefined
+              ? { hold: held.taskHolds[entry.taskId] }
+              : {}),
           })),
         }
       : undefined;
@@ -489,7 +498,7 @@ export async function completeFinish(
     const feedback = completion.feedback?.trim();
     context.set.setTask({
       ...context.set.task(subject.taskId),
-      status: 'on-hold',
+      ...putOnHold(context.set.task(subject.taskId)),
       statusChange: {
         source: 'escalation',
         at: context.at,
@@ -504,6 +513,8 @@ export async function completeFinish(
   // carried out as that Task).
   assertNoOpenTasksAtCompletion(context, subject, transition.target);
   assertNoOpenDecisionsAtCompletion(context, subject, transition.target);
+  // The same for a wait step entered while a Task is undecided: no gate would help either.
+  assertTasksDecidedAtWaitEntry(context, subject, loaded.definition, transition.target);
 
   // The authoritative check of the exit gates, after every input rule, on nothing written yet (the
   // change above is only planned). A repeated finish never evaluates them again.

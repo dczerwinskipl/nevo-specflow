@@ -267,7 +267,7 @@ function repositoryBlockersOf(scenario: WorkflowStoryScenario): readonly Reposit
   }
 }
 
-/** Implementation of t-04: the agent finished, but a Git hook refused its commit (five files). */
+/** Implementation of t-04: the agent finished, but Git refused its commit (five files). */
 const storyFailedAttempt: UncommittedAttempt = {
   attemptId: ATTEMPT_ID,
   specId: SPEC,

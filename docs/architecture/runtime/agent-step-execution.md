@@ -230,7 +230,7 @@ conversation of an interrupted attempt the Turn's attempt continues:
 
 | Code                       | Meaning                                                                                                                                                                                                                                                                      |
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `AGENT_REQUEST_INVALID`    | Not a request of this protocol: frame, UTF-8, JSON, shape or size.                                                                                                                                                                                                           |
+| `AGENT_REQUEST_INVALID`    | Not a request of this protocol: frame, UTF-8, JSON, shape or size. A request of a known operation is checked against that operation's own schema, and the message names the failing field, the allowed fields or the allowed values, never a value of the request.           |
 | `AGENT_REQUEST_REFUSED`    | The request names a field only the broker decides (`details.field`).                                                                                                                                                                                                         |
 | `AGENT_CAPABILITY_INVALID` | No capability, not this Runtime's, or its Turn is not running (`details.reason`: `unknown`, `not-dispatched`, `ended`).                                                                                                                                                      |
 | `AGENT_SCOPE_REFUSED`      | Outside the Turn's scope (`details.reason`: `operation-not-in-scope`, `other-specification`, `task-not-in-scope`, `task-scope-read-only`, `workspace-changed`, `other-attempt`; for `workflow.previous` also `independent`, `no-predecessor`, `not-in-chain`, `page-limit`). |
@@ -283,8 +283,7 @@ documents, notes and the finish.
   `documents.accept-initial` naming
   the document `task` of the scope's Task with `AGENT_SCOPE_REFUSED`, reason `task-scope-read-only`,
   before the Engine runs. Both messages say that `task.md` is the Task's scope and read-only in this
-  step, to put results in another Task document (`specs documents add`/`save`) or an agent note
-  (`notes add`), and to ask the owner to change the scope.
+  step, and point to `routing` of the brief for where the text goes instead.
 
 Every other path by which a Task's own agent could change `task.md` was already closed: a create at
 the path `task.md` (path conflict) or of a second `task` document, folders, classify (refused for a
@@ -348,8 +347,13 @@ set, every command is placed before its action runs:
   `workflow actions|context`, `project inspect`, `definitions list|show|validate`, `commit status`,
   `docs list|get|find|context|search`; `docs search` starts no index catch-up);
 - `READ_ONLY_FORMS`: a command that is a local read only in its read-only form, with the options it
-  may be given: `docs check` with none. Any other option given (`docs check --write` regenerates the
-  index) refuses it with `AGENT_SCOPE_REFUSED`, naming the option and the read-only form;
+  may be given: `docs check` with none. Any other option given refuses it with `AGENT_SCOPE_REFUSED`,
+  naming the option and the read-only form, unless `ATTEMPT_OPTIONS` lists it;
+- `ATTEMPT_OPTIONS`: options of such a command that write ordinary checkout files (`docs check
+--write` regenerates the documentation index). They run only in an agent attempt whose scope has
+  `workflow.finish`, because that finish attributes and commits the files; the CLI asks the broker
+  (`scope.describe`), never a step or a role name. An ad-hoc Turn, or a broker that does not answer,
+  is refused;
 - `BROKERED` (from `AGENT_BROKERED_COMMANDS`): `specs documents add|save|classify|accept-initial|authoring`,
   `tasks create|edit|remove`, `workflow finish` (optionally `--changed <path>` or `--no-changes`;
   without either SpecFlow takes the changed files it detects), sent to the broker;
@@ -358,7 +362,9 @@ set, every command is placed before its action runs:
   itself with `AGENT_TURN_REQUIRED`: the Session view shows that conversation);
 - everything else is refused with `AGENT_SCOPE_REFUSED` before an Engine opens, including the owner
   commands `workflow confirm|reject|retry-commit|take-over|interrupt|return|start`, `tasks status`,
-  `specs close|abandon` and `commit`. A table test requires every registered command to be in
+  `specs close|abandon` and `commit`. The refusal of `tasks status` says that the owner decides the
+  status of a Task and, in an attempt of a Specification step, how its finish proposes one
+  (`--task-decisions-file`). A table test requires every registered command to be in
   exactly one of `READS`, `BROKERED`, `BROKERED_READS`, `READ_ONLY_FORMS` and `REFUSED`, so a new command is closed to
   agents until it is placed.
 
@@ -386,8 +392,8 @@ for a `content: non-baseline` gate, that a Task only the `--tasks-file` creates 
 `documents`, `document-registration`, `task-types`, `tasks`, `notes`, `notes-handling`,
 `decision-requests`,
 `repository-instructions`,
-`repository-knowledge`, `operations-allowed`, `operations-syntax`, `finishing`, `draft-tasks`,
-`rules`; the request appends `owner-answers` and `owner-messages`). Only `header` and
+`repository-knowledge`, `operations-allowed`, `operations-syntax`, `routing`, `finishing`,
+`draft-tasks`, `rules`; the request appends `owner-answers` and `owner-messages`). Only `header` and
 `finishing` are attempt-specific (the attempt number and the attempt's `--step` and `--attempt`;
 `finishing` gives the attempt's exact `workflow finish` command line, so the agent copies it as it
 is), and both are sent every Turn; every other section is a pure function of its own data, so
@@ -406,12 +412,34 @@ the Engine always puts the whole `task.md`
 ([effective context](../workflow/workflow-tasks.md#effective-context)). The summary stays inline as
 the Task's one-line label, with a line saying it is not the scope and that `task.md` applies where they
 differ. `task.md` is a reference, never inlined. The section also says whether the step may change
-`task.md` (the scope's `taskScope`): read-only (do not save or edit it; results go to another Task
-document or an agent note; ask the owner to change the scope) or editable (save it with the revision
+`task.md` (the scope's `taskScope`): read-only (do not save or edit it; that the scope must change is
+for the owner to decide, see `routing`) or editable (save it with the revision
 read).
 
+**Where each message belongs.** `routing` is one table ("You have", "Do this", "Then") generated from
+the step's own results, gates and subject; it names no step or result the workflow does not declare.
+A blocking finding about the work the step judges goes into the feedback of the failing result. The
+failing results are those that require feedback, in a step that also has a result that does not; an
+escalating result is never one of them. Where every one of several results requires feedback, the row
+says "the result that sends the work back" without naming one. A mistake in the approved scope, design, requirements or
+Tasks is a decision request; when the step cannot finish without the decision, the row names the
+step's escalating result, or asks in the Session where there is none. The note row says to continue,
+and that a `notes` gate counts the note where the step declares one. The owner's note handling text
+(`notes-handling`) stands beside the table unchanged.
+
+**Tasks on hold and Task decisions.** `tasks` lists the Specification's Tasks and, apart from them,
+those on hold (at most 10) with who held them, when and the reason (fenced, 500 characters). Where
+the step's finish may propose Task decisions (`StepContext.finish.taskDecisions`, set for every
+Specification work step and never for a Task step), it adds the exact entries to propose, the
+`workflow finish` form shows `--task-decisions-file`, and `routing` has a row for it. The owner
+confirms the decisions an agent proposes.
+
+**Suspension.** For a result that escalates, `finishing` has one line: the `--work` choices for
+changed files, who applies them, and the pointer to `workflow finish --help`, which explains each.
+
 **Agent notes.** `notes` shows the agent notes of the step context (`StepContext.notes`, ADR 0032
-"Delivery to agents"): the open notes about the subject (a Task step: about its Task; a Specification
+"Delivery to agents"), the same at the start of an attempt, a Continue, a retry and in
+`workflow brief`: the open notes about the subject (a Task step: about its Task; a Specification
 step: about the whole Specification), with why one is open again (reopened with its reason, its
 resolution's Task removed or cancelled, or a conflict), and the notes, whatever their target, that
 an earlier agent attempt of this run resolved or rejected, each with its original observation. `notes-handling` holds the owner's instructions verbatim and the forms of
@@ -425,9 +453,10 @@ the owner, `[decision request · waits for the owner · recommended return: …]
 work around it.` (and when two decisions conflict, that neither applies); once decided,
 `[decision request · owner decided <date>: in place | returned to <step> · decision <id>]` with the
 owner's instruction, fenced like the note. `decision-requests` holds
-`AGENT_DECISION_REQUEST_INSTRUCTIONS` verbatim (when to record one, the forms, never to settle one
-that waits for the owner, carry out a decision then resolve with `--decision`, no extra rights) for
-every attempt whose scope has `notes.add`. `finishing` adds one line counting the open decision
+`AGENT_DECISION_REQUEST_CARRY_OUT_INSTRUCTIONS` verbatim (never to settle one that waits for the
+owner, carry out a decision then resolve with `--decision`, no extra rights) for every attempt whose
+scope has `notes.add`; when to raise one is in `routing`. `notes --help` prints both parts
+(`AGENT_DECISION_REQUEST_INSTRUCTIONS`). `finishing` adds one line counting the open decision
 requests and whether they block this step's completing transition. The incremental brief resends
 `notes` after a `decide`, so the agent that carries a decision out finds its instruction in its next
 Turn.
@@ -436,7 +465,8 @@ Turn.
 artifacts, feedback), never raw JSON. Its feedback is never cut (its budget is the stored feedback
 limit, 16 384 characters); artifacts past their own budget are counted with the read that shows the
 whole handoff (`workflow context <spec> [--task <id>]`, whose text output prints it complete).
-Other free text is cut at 4000 characters with its sha256 and `workflow context ... --json` (which
+A text at most 200 characters over its budget is shown whole (`BRIEF_CUT_SLACK`): the cut and its
+pointer would cost as much. Other free text is cut at 4000 characters with its sha256 and `workflow context ... --json` (which
 holds it), and a list
 (documents, Task context, types, Tasks) is cut between entries, saying how many are left out and
 which read lists them (`specs documents list` for a Specification; `workflow context` for a Task,
@@ -496,15 +526,16 @@ A Turn's request carries only what the native conversation it resumes does not h
 Session's brief delivery registry (`briefDeliveries`: the last delivered sha256 of each section of
 `sha256(id + text)`, see [session storage](../ai/session-storage-and-lifecycle.md#durable-model-and-indexed-access)) and compares section by section:
 
-| Section state                                                                                       | In the request                                                   |
-| --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| always sent: `header`, `purpose`, `step-instructions`, `handoff`, `operations-allowed`, `finishing` | sent every Turn, whatever was delivered                          |
-| new (not in the registry)                                                                           | sent                                                             |
-| unchanged                                                                                           | left out, named by its title in the `delivery` notice            |
-| changed (A, then B, then A again is a change)                                                       | sent whole, marked updated under its heading                     |
-| delivered earlier, not in this Turn's brief                                                         | withdrawn by name in the `delivery` notice ("No longer applies") |
-| uncertain (sent by a Turn the model never answered), in this Turn's brief                           | sent whole, marked updated under its heading                     |
-| uncertain, not in this Turn's brief                                                                 | withdrawn again by name in the `delivery` notice                 |
+| Section state                                                                                                  | In the request                                                   |
+| -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| always sent: `header`, `purpose`, `step-instructions`, `handoff`, `operations-allowed`, `routing`, `finishing` | sent every Turn, whatever was delivered                          |
+| `previous-attempt`, when this conversation wrote that attempt                                                  | left out, named in the `delivery` notice as the agent's own work |
+| new (not in the registry)                                                                                      | sent                                                             |
+| unchanged                                                                                                      | left out, named by its title in the `delivery` notice            |
+| changed (A, then B, then A again is a change)                                                                  | sent whole, marked updated under its heading                     |
+| delivered earlier, not in this Turn's brief                                                                    | withdrawn by name in the `delivery` notice ("No longer applies") |
+| uncertain (sent by a Turn the model never answered), in this Turn's brief                                      | sent whole, marked updated under its heading                     |
+| uncertain, not in this Turn's brief                                                                            | withdrawn again by name in the `delivery` notice                 |
 
 A change of `task.md` (a new revision) changes `task` (its revision), `task-context` (the file's
 digest, and with it the context digest) and `documents`, so the next Turn sends the three again
@@ -516,8 +547,13 @@ The `delivery` notice follows the header: which sections are left out (each stil
 read that prints them, `nevo-specflow workflow brief <spec> [--task <id>]`; it is absent from a full
 brief. With nothing delivered (a fresh Session, a new native conversation, a compaction) every
 section is new and the request is the full brief, unchanged. The owner's answers and messages are
-appended every time, as before. `previous-attempt` is deduplicated by its digest like any other
-section (it carries the commit sha, which even the Session that ran that attempt never saw). The
+appended every time, as before. `previous-attempt` is left out
+for the conversation that wrote that attempt: the last brief the conversation answered
+(`BriefDeliveries.lastTurnId`) belongs to one of the attempt's Turns (`previousAttemptTurnIds`). It
+is sent when that is not certain, and when the attempt's work was set aside or discarded after it,
+which its agent does not know. SpecFlow never delivered it, so the registry holds its fingerprint
+apart (`own-previous-attempt`): the attempt's next Turns leave the same text out as the agent's own
+work too, and a different one is sent as new. A changed note sends the whole `notes` section again. The
 withdrawal rule covers every recorded section: switching a reviewer Session to the task planner
 announces its `step-instructions` withdrawn and sends the changed `role`, `archetype` and
 `operations-syntax`; a narrower scope is always visible in `operations-allowed`, its syntax is sent

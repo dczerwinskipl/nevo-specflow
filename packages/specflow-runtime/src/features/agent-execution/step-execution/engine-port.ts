@@ -221,6 +221,12 @@ export interface AgentBrief {
   readonly handoff?: StepContext['handoff'];
   /** The hand-off's step title and transition label, from the pinned definition. */
   readonly handoffNames?: StepContext['handoffNames'];
+  /**
+   * The Turns of the step's previous attempt, when all its section tells is what that attempt did:
+   * the conversation that wrote it needs no copy. Absent: the section says something its agent does
+   * not know (its work was set aside or discarded), or its Turns are not recorded here.
+   */
+  readonly previousAttemptTurnIds?: readonly string[];
   /** The agent archetype the step runs with, by its id and title. */
   readonly archetype?: { readonly id: string; readonly title: string };
   /** The full brief's sections; a Turn's request may leave out those its conversation holds. */
@@ -243,6 +249,22 @@ const BASELINE_REASONS: Partial<
 const inOperation = <T>(attempts: AgentAttemptDependencies, work: () => Promise<T>): Promise<T> =>
   (attempts.workflow.operation ?? ((run: () => Promise<T>) => run()))(work);
 
+/** The Turns of the step's previous agent attempt (`AgentBrief.previousAttemptTurnIds`). */
+async function previousAttemptTurnsOf(
+  attempts: AgentAttemptDependencies,
+  context: StepContext,
+): Promise<readonly string[] | undefined> {
+  const previous = context.previousAttempt;
+  if (
+    previous?.agentAttemptId === undefined ||
+    (previous.commit?.state === 'committed' && previous.commit.secured !== undefined)
+  ) {
+    return undefined;
+  }
+
+  return (await attempts.journal.read(previous.agentAttemptId))?.turns.map((turn) => turn.turnId);
+}
+
 /**
  * The brief of a Turn of the agent attempt `attemptId` from its step context: the full brief, every
  * section, with the scope the Engine derives from the attempt's journal.
@@ -262,6 +284,7 @@ async function renderedBrief(
   const interruptedTurn = turnEnding
     ? await interruptedTurnEnding(attempts, context, turnEnding)
     : undefined;
+  const previousAttemptTurnIds = await previousAttemptTurnsOf(attempts, context);
   const sections = composeAgentBrief({
     context,
     scope,
@@ -278,6 +301,7 @@ async function renderedBrief(
     ...(context.archetype
       ? { archetype: { id: context.archetype.id, title: context.archetype.title } }
       : {}),
+    ...(previousAttemptTurnIds ? { previousAttemptTurnIds } : {}),
     sections,
     text: renderBriefSections(sections),
   };

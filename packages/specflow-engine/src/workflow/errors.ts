@@ -56,6 +56,11 @@ export const WORKFLOW_ERROR_CODES = [
   /** A Specification cannot complete while Tasks are open; the error lists them (`openTasks`). */
   'WORKFLOW_TASKS_OPEN',
   /**
+   * A Specification cannot enter a wait step while a Task is a draft or escalated; the error lists
+   * them (`undecidedTasks`). Thrown as `TasksUndecidedError`.
+   */
+  'WORKFLOW_TASKS_UNDECIDED',
+  /**
    * A Specification cannot complete while decision requests are open (#328 S2); the error lists them
    * (`openDecisions`). Thrown as `DecisionsOpenError`.
    */
@@ -126,6 +131,8 @@ export const WORKFLOW_ERROR_CODES = [
   'WORKFLOW_BASELINE_CHANGED',
   'WORKFLOW_UNREGISTERED_DOCUMENTS',
   'WORKFLOW_ENGINE_FILE_EDITED',
+  /** An agent finish: project files that control agents (instructions, profiles, definitions, configuration) were changed. */
+  'WORKFLOW_PROJECT_CONFIG_EDITED',
   'WORKFLOW_UNDECLARED_CHANGES',
   /** An untracked Git repository inside the attempt's checkout: nothing in it can be attributed. */
   'WORKFLOW_NESTED_REPOSITORY',

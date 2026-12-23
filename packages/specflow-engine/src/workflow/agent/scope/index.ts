@@ -4,7 +4,9 @@ export { agentPreviousChain, type AgentPreviousChain, type PreviousAgentAttempt 
 export {
   AGENT_WRITE_OPERATIONS,
   admitAgentOperation,
+  AGENT_ROUTING_TITLE,
   deriveAgentScope,
+  taskScopeReadOnlyMessage,
   type AgentOperationTarget,
   type AgentScopeBinding,
   type AgentScopeDecision,

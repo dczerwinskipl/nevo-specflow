@@ -27,9 +27,16 @@ import { setTaskStatus } from '../operations/task-status';
 import { loadTask } from '../operations/loaded-execution';
 import type { WorkflowDependencies } from '../operations/loaded-execution';
 import type { AgentActor } from '../state/model';
+import { addAgentNote } from '../notes/add';
+import { changeAgentNote } from '../notes/change';
 import { memoryAgentDependencies } from './memory.test-support';
 import { proposeAgentFinish, readAgentAttempt, type AgentTurnIdentity } from './proposal/propose';
-import { readAgentTurnContext, startAgentAttempt, type StartAgentAttemptInput } from './start';
+import {
+  readAgentTurnContext,
+  readCurrentAgentTurnContext,
+  startAgentAttempt,
+  type StartAgentAttemptInput,
+} from './start';
 
 let catalogue: ExecutionCatalogue;
 
@@ -428,6 +435,84 @@ describe('agent attempt start', () => {
       current,
     );
   });
+
+  it.each([
+    ['a Specification step', specification, 'requirements'],
+    ['a Task step', task('api'), 'implement'],
+  ])(
+    'briefs a start and a Continue of %s with the notes and restored work `workflow brief` reads',
+    async (_label, subject, step) => {
+      const { dependencies, workflow, journal } = agentDependencies();
+      if (subject.kind === 'task') {
+        await specificationWithTasks(workflow);
+      }
+
+      const byOwner = { kind: 'owner' as const, specId: SPEC, actor: owner };
+      const noteId = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
+      // A decision request is always about the Specification: a Task attempt is not briefed with it.
+      const target = subject.kind === 'task' ? { targetTaskId: subject.taskId } : {};
+      const note = (n: number, title: string, decision?: object) =>
+        addAgentNote(workflow, {
+          turn: byOwner,
+          noteId: noteId(n),
+          input: { kind: 'issue', title, body: 'Text.', ...(decision ? { decision } : target) },
+        });
+      const input = startInput({ subject, expected: { step } });
+      const briefed = async (invocationId: string) =>
+        (
+          await readCurrentAgentTurnContext(dependencies, {
+            subject,
+            attemptId: ATTEMPT_ID,
+            invocationId,
+          })
+        ).context;
+
+      await note(1, 'Open note');
+      await note(2, 'Export format', {});
+      await changeAgentNote(workflow, {
+        by: byOwner,
+        noteId: noteId(2),
+        eventId: noteId(9),
+        change: { kind: 'decide', instruction: 'Use CSV.', route: { kind: 'in-place' } },
+      });
+
+      const started = await startAgentAttempt(dependencies, input);
+      expect(JSON.stringify(started.context.notes)).toContain('Open note');
+      expect(JSON.stringify(started.context.notes).includes('Use CSV.')).toBe(
+        subject.kind === 'specification',
+      );
+      expect(started.context).toEqual(await briefed(INVOCATION_1));
+
+      // A note added since changes the brief, not the Task context: no retry is refused for it.
+      await note(3, 'A later note');
+      const retried = await readAgentTurnContext(dependencies, {
+        subject,
+        attemptId: ATTEMPT_ID,
+        invocationId: INVOCATION_1,
+      });
+      expect(JSON.stringify(retried.notes)).toContain('A later note');
+      expect(retried.agent.taskContext?.digest).toBe(started.context.agent.taskContext?.digest);
+
+      await journal.publish({
+        ...(await journal.read(ATTEMPT_ID))!,
+        inherited: {
+          fromAttemptId: noteId(8),
+          disposition: 'set-aside',
+          snapshot: 'e'.repeat(40),
+          tier: 'A',
+          paths: [{ path: 'src/a.ts', sha256: 'b'.repeat(64) }],
+        },
+      });
+      const continued = await startAgentAttempt(dependencies, {
+        ...input,
+        expected: { step, attempt: 1 },
+        turn: { invocationId: INVOCATION_2, turnId: 'turn-2' },
+      });
+      expect(JSON.stringify(continued.context.notes)).toContain('A later note');
+      expect(continued.context.restoredWork?.files).toEqual([{ path: 'src/a.ts' }]);
+      expect(continued.context).toEqual(await briefed(INVOCATION_2));
+    },
+  );
 
   it('refuses retry of a legacy digest mismatch (including modified process context) and recovers via Continue on the same attempt and Session', async () => {
     const { dependencies, workflow, journal, state } = agentDependencies();

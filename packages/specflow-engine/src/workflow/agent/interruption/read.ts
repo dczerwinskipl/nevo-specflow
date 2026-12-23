@@ -391,6 +391,9 @@ export async function interruptedAttemptOf(
       ...(sha !== undefined ? { sha } : {}),
       ...(files !== undefined && sha !== undefined ? { files } : {}),
       ...(action?.state === 'failed' && failed?.code !== undefined ? { code: failed.code } : {}),
+      ...(action?.state === 'failed' && failed?.gitMessage !== undefined
+        ? { gitMessage: failed.gitMessage }
+        : {}),
       ...(made?.by === 'owner' ? { by: 'owner' as const } : {}),
       ...(action !== undefined && action.state !== 'done' ? { action: waitActionOf(action) } : {}),
     },

@@ -1632,6 +1632,12 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
         brief.sections,
         delivered.sections,
         `\`nevo-specflow workflow brief ${subject.specId}${subject.kind === 'task' ? ` --task ${subject.taskId}` : ''}\``,
+        // The conversation that wrote the step's previous attempt gets no copy of it: the last
+        // brief it answered is that attempt's.
+        delivered.lastTurnId !== undefined &&
+          brief.previousAttemptTurnIds?.includes(delivered.lastTurnId)
+          ? new Set(['previous-attempt'])
+          : undefined,
       );
       const message = [
         renderBriefSections(incremental.sections),

@@ -372,6 +372,7 @@ export type WorkRowSource = Pick<
  */
 export function TaskWorkRow({
   work,
+  ownTitle,
   own = false,
   href,
   onOpenTask,
@@ -382,6 +383,8 @@ export function TaskWorkRow({
   readonly work: WorkRowSource;
   readonly own?: boolean;
   readonly href?: string;
+  /** On the Task's own NOW: the title when the state's own would not be true. */
+  readonly ownTitle?: string | undefined;
   readonly onOpenTask?: () => void;
   readonly commands: ReactNode;
   /** One sentence under the facts (what an unknown outcome holds). */
@@ -424,7 +427,7 @@ export function TaskWorkRow({
     <NowRow
       data={work.state}
       mark={look.mark}
-      title={own ? state : work.taskTitle}
+      title={own ? (ownTitle ?? state) : work.taskTitle}
       {...(own ? { titleTone: look.tone } : {})}
       {...(!own && href && onOpenTask ? { open: { href, onOpen: onOpenTask } } : {})}
       facts={

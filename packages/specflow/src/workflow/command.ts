@@ -31,6 +31,8 @@ import { Command, Option } from 'commander';
 
 import type { AgentBrokerTransport, BrokerOperation } from '../agent-broker/client';
 import { runBrokeredWrite } from '../agent-broker/routing';
+import { readContentInput } from '../documents/content-input';
+import { turnScope } from '../agent-broker/turn-scope';
 import { ReportedFailure } from '../exit-code';
 import { runExecution, type ExecutionOutput, type ExecutionSession } from '../execution-session';
 import { localOwner } from '../local-actor';
@@ -105,12 +107,19 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
   const finishInputOf = async (options: {
     readonly result?: string;
     readonly feedback?: string;
+    readonly feedbackFile?: string;
     readonly artifact: string[];
     readonly tasksFile?: string;
     readonly taskDecisionsFile?: string;
   }): Promise<FinishStepInput['input']> => ({
     ...(options.result !== undefined ? { result: options.result } : {}),
     ...(options.feedback !== undefined ? { feedback: options.feedback } : {}),
+    ...(options.feedbackFile !== undefined
+      ? {
+          // Trimmed as the Engine stores it, so a file's last newline never counts to the limit.
+          feedback: (await readContentInput({ contentFile: options.feedbackFile }, context)).trim(),
+        }
+      : {}),
     ...(options.artifact.length > 0 ? { artifacts: options.artifact } : {}),
     ...(options.tasksFile !== undefined
       ? {
@@ -161,7 +170,10 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
       // The interrupt of the active agent attempt, or the attempt interrupted (ADR 0036).
       const interrupt = await agentInterruptFactsOf(await openAgentAttempts(engine), subject);
       emit(options, interrupt ? { ...projection, interrupt } : projection, [
-        ...actionLines(projection),
+        ...actionLines(
+          projection,
+          context.broker ? { kind: 'agent', scope: await turnScope(context.broker) } : undefined,
+        ),
         ...(interrupt ? interruptFactLines(subject, interrupt) : []),
       ]);
     });
@@ -307,7 +319,16 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
         parsePositiveInt,
       )
       .option('--result <result>', 'The result the step finishes with (see "workflow actions")')
-      .option('--feedback <text>', 'Feedback handed to the next step; required by some transitions')
+      .addOption(
+        new Option(
+          '--feedback <text>',
+          'Feedback handed to the next step; required by some transitions',
+        ).conflicts('feedbackFile'),
+      )
+      .option(
+        '--feedback-file <path>',
+        'The feedback, read from this file (for a long one); the same limits as --feedback',
+      )
       .option('--artifact <ref>', 'An artifact to hand over (repeatable)', collect, [] as string[])
       .option(
         '--tasks-file <path>',
@@ -315,7 +336,7 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
       )
       .option(
         '--task-decisions-file <path>',
-        'A Specification step: YAML/JSON list of Task status decisions',
+        'A Specification step: YAML/JSON list of Task status decisions, one entry per Task: taskId, status (ready, on-hold or cancelled) and an optional reason, for example [{"taskId": "create-adapter", "status": "ready", "reason": "Its question is answered."}]. The owner confirms those an agent proposes',
       )
       .option(
         '--changed <path>',
@@ -340,6 +361,18 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
             'owner only when the workflow delegates it; otherwise the owner decides, starting from it. ' +
             'Discard is never implicit',
         ).choices(['commit', 'set-aside', 'discard']),
+      )
+      .addHelpText(
+        'after',
+        `
+An escalating result suspends the Task and escalates to its Specification; it is taken only when named.
+With changed files, --work proposes what happens to them:
+  commit     committed as work in progress (what you propose without --work)
+  set-aside  secured on a private ref and removed from the checkout; the owner restores or drops it
+  discard    the same, but meant to be dropped; deleted for good when the Specification closes
+The owner confirms or changes the proposal, or rejects it: then the same attempt continues with the
+owner's reason. A choice the workflow delegates is applied without the owner; one that cannot be
+carried out (for example a file Git cannot secure exactly) waits for the owner instead.`,
       ),
   ).action(
     async (
@@ -349,6 +382,7 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
         attempt: number;
         result?: string;
         feedback?: string;
+        feedbackFile?: string;
         artifact: string[];
         tasksFile?: string;
         taskDecisionsFile?: string;

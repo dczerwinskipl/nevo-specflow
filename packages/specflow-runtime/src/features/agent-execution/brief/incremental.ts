@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
 
+import { AGENT_ROUTING_TITLE } from '@nevo/specflow-engine';
+
 import type { BriefSection, BriefSectionId } from './render';
 
 /**
@@ -11,6 +13,9 @@ import type { BriefSection, BriefSectionId } from './render';
  *
  * - new (never delivered in this conversation): sent;
  * - unchanged: left out, named in the `delivery` notice;
+ * - written by the agent itself in this conversation (`written`: its previous attempt): left out,
+ *   named in the notice, whatever was delivered. SpecFlow did not deliver it, so it is recorded
+ *   apart ({@link OWN}) and the conversation's next Turns leave the same text out as its own too;
  * - changed: sent again, marked updated after its heading (it replaces the earlier version);
  * - delivered earlier but not part of this Turn's brief: withdrawn by name in the notice;
  * - an always-sent section ({@link ALWAYS_SENT}): sent every Turn whatever was delivered.
@@ -21,7 +26,8 @@ import type { BriefSection, BriefSectionId } from './render';
 
 /**
  * Sent in every Turn: the attempt's parameters, the step's goal and instructions, the handoff, the
- * operations this Turn may call and how the step finishes (its exit contract), so the current
+ * operations this Turn may call, where each message belongs and how the step finishes (its exit
+ * contract), so the current
  * execution context and permissions are never only "earlier in this conversation". The owner's
  * answers and messages are appended by the request itself, always.
  */
@@ -31,6 +37,7 @@ export const ALWAYS_SENT: ReadonlySet<BriefSectionId> = new Set<BriefSectionId>(
   'step-instructions',
   'handoff',
   'operations-allowed',
+  'routing',
   'finishing',
 ]);
 
@@ -61,6 +68,7 @@ export const BRIEF_SECTION_TITLES: Readonly<Record<BriefSectionId, string>> = {
   'repository-knowledge': 'Repository knowledge',
   'operations-allowed': 'Operations you may call in this Turn',
   'operations-syntax': 'Operation syntax',
+  routing: AGENT_ROUTING_TITLE,
   finishing: 'Finishing this step',
   'draft-tasks': 'Task drafts of this step',
   rules: 'Rules',
@@ -91,8 +99,8 @@ export interface DeliveredSection {
 
 /**
  * What a Turn records once its provider confirmed the delivery: every section of the full brief by
- * its fingerprint (sent or left out, both are in the conversation now), and each withdrawn section
- * with `sha256: null` (forgotten, so it is announced once).
+ * its fingerprint (sent or left out, both are in the conversation now; the agent's own work under
+ * {@link OWN}), and each withdrawn section with `sha256: null` (forgotten, so it is announced once).
  */
 export interface BriefDeliveryEntry {
   readonly section: string;
@@ -112,25 +120,38 @@ export interface IncrementalBrief {
   readonly record: readonly BriefDeliveryEntry[];
 }
 
+/** Prefixes the id of a section the agent of the conversation wrote itself, in the record. */
+const OWN = 'own-';
+
 const titleOf = (id: string): string =>
   id in BRIEF_SECTION_TITLES ? BRIEF_SECTION_TITLES[id as BriefSectionId] : id;
 
 /**
  * The incremental brief of `full` (the full brief's sections) for a conversation that already holds
- * `delivered`. `recovery` is the read that prints the full brief of this Turn.
+ * `delivered`. `recovery` is the read that prints the full brief of this Turn; `written` names the
+ * sections whose content the agent of this conversation wrote in it.
  */
 export function incrementalBrief(
   full: readonly BriefSection[],
   delivered: readonly DeliveredSection[],
   recovery: string,
+  written: ReadonlySet<BriefSectionId> = new Set(),
 ): IncrementalBrief {
   const known = new Map(delivered.map((entry) => [entry.section, entry.sha256]));
   const sent: BriefSection[] = [];
   const omitted: BriefSectionId[] = [];
+  const own = new Set<BriefSectionId>();
   const updated: BriefSectionId[] = [];
   const record: BriefDeliveryEntry[] = [];
   for (const section of full) {
     const sha = sectionDigest(section);
+    if (written.has(section.id) || known.get(OWN + section.id) === sha) {
+      own.add(section.id);
+      omitted.push(section.id);
+      record.push({ section: OWN + section.id, sha256: sha });
+      continue;
+    }
+
     record.push({ section: section.id, sha256: sha });
     const before = known.get(section.id);
     if (before === undefined || ALWAYS_SENT.has(section.id)) {
@@ -150,15 +171,18 @@ export function incrementalBrief(
   }
 
   const present = new Set<string>(full.map((section) => section.id));
-  const withdrawn = delivered
+  const gone = delivered
     .map((entry) => entry.section)
-    .filter((id) => !present.has(id))
+    .filter((id) =>
+      id.startsWith(OWN) ? !own.has(id.slice(OWN.length) as BriefSectionId) : !present.has(id),
+    )
     .sort();
-  for (const section of withdrawn) {
+  const withdrawn = gone.filter((id) => !id.startsWith(OWN));
+  for (const section of gone) {
     record.push({ section, sha256: null });
   }
 
-  const notice = deliveryNotice(omitted, withdrawn, recovery);
+  const notice = deliveryNotice(omitted, own, withdrawn, recovery);
   const sections = notice
     ? sent.flatMap((section) => (section.id === 'header' ? [section, notice] : [section]))
     : sent;
@@ -173,6 +197,7 @@ export function incrementalBrief(
  */
 function deliveryNotice(
   omitted: readonly BriefSectionId[],
+  own: ReadonlySet<BriefSectionId>,
   withdrawn: readonly string[],
   recovery: string,
 ): BriefSection | undefined {
@@ -180,13 +205,24 @@ function deliveryNotice(
     return undefined;
   }
 
+  const unchanged = omitted.filter((id) => !own.has(id));
+
   return {
     id: 'delivery',
     lines: [
       '## Delivered earlier in this conversation',
+      ...(unchanged.length > 0
+        ? [
+            `Left out because SpecFlow delivered them earlier in this conversation and they are unchanged; they still apply: ${unchanged.map(titleOf).join(', ')}.`,
+          ]
+        : []),
+      ...(own.size > 0
+        ? [
+            `Left out because it is your own work in this conversation: ${[...own].map(titleOf).join(', ')}.`,
+          ]
+        : []),
       ...(omitted.length > 0
         ? [
-            `Left out because SpecFlow delivered them earlier in this conversation and they are unchanged; they still apply: ${omitted.map(titleOf).join(', ')}.`,
             `If you do not have them in your context any more, print the full brief of this Turn with ${recovery}.`,
           ]
         : []),

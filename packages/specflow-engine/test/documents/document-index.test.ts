@@ -13,7 +13,7 @@ function harness(entries: Record<string, string>, ignoreCase: boolean) {
     mutatePaths: (args: readonly string[], paths: readonly string[]) => {
       events.push(`mutate:${args.join(' ')}:${paths.join(',')}`);
 
-      return Promise.resolve({ exitCode: 0 });
+      return Promise.resolve({ exitCode: 0, stderr: '' });
     },
     takeBack: (paths: readonly string[]) => {
       events.push(`takeBack:${paths.join(',')}`);
@@ -24,6 +24,7 @@ function harness(entries: Record<string, string>, ignoreCase: boolean) {
       events.push(`owned:${paths.join(',')}`);
     },
     addArgs: ['add', '--intent-to-add'],
+    gitMessage: (stderr: string) => stderr,
   };
 
   return { deps, events };
@@ -42,10 +43,10 @@ describe('prepareDocumentIndex', () => {
     const { deps, events } = harness({}, false);
     const failing = {
       ...deps,
-      mutatePaths: () => Promise.resolve({ exitCode: 1 }),
+      mutatePaths: () => Promise.resolve({ exitCode: 1, stderr: 'fatal: Filename too long' }),
     };
     await expect(prepareDocumentIndex([fact('docs/new.md', OTHER)], failing)).rejects.toMatchObject(
-      { code: 'COMMIT_FAILED', reason: 'intent-to-add' },
+      { code: 'COMMIT_FAILED', reason: 'intent-to-add', gitMessage: 'fatal: Filename too long' },
     );
     expect(events).toEqual(['owned:docs/new.md', 'takeBack:docs/new.md']);
   });

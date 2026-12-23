@@ -1732,7 +1732,11 @@ describe('brief delivery registry', () => {
     nativeScope: 'account',
   });
   const deliveries = (sessionId: string) =>
-    store!.call<{ basis: string; sections: { section: string; sha256: string }[] }>({
+    store!.call<{
+      basis: string;
+      sections: { section: string; sha256: string }[];
+      lastTurnId?: string;
+    }>({
       op: 'brief-deliveries',
       sessionId,
     });
@@ -1786,6 +1790,24 @@ describe('brief delivery registry', () => {
     // A withdrawn section is forgotten, so it is sent whole when it returns.
     await turn(sessionId, workspace, [{ section: 'rules', sha256: null }], true);
     expect((await deliveries(sessionId)).sections).toEqual([]);
+  });
+
+  it('names the Turn whose brief the conversation answered last, and none once that is uncertain', async () => {
+    const { sessionId } = await create('claude');
+    const workspace = join(directory, 'workspace');
+    expect(await deliveries(sessionId)).not.toHaveProperty('lastTurnId');
+
+    const sections = (sha256: string) => [
+      { section: 'rules', sha256: A },
+      { section: 'header', sha256 },
+    ];
+    await turn(sessionId, workspace, sections(A), true);
+    const second = await turn(sessionId, workspace, sections(B), true);
+    expect((await deliveries(sessionId)).lastTurnId).toBe(second.admitted.turnId);
+
+    // The next brief may be in the conversation or not: which one it holds last is unknown.
+    await turn(sessionId, workspace, sections(A), false);
+    expect(await deliveries(sessionId)).not.toHaveProperty('lastTurnId');
   });
 
   it('marks what a dispatched Turn sent differently uncertain when the model never answered it (A, B stopped)', async () => {

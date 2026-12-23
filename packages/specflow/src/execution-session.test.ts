@@ -1,4 +1,4 @@
-import { TasksOpenError } from '@nevo/specflow-engine';
+import { TasksOpenError, TasksUndecidedError } from '@nevo/specflow-engine';
 import { describe, expect, it } from 'vitest';
 
 import { reportingWorkflowRefusals } from './execution-session';
@@ -36,6 +36,25 @@ describe('reportingWorkflowRefusals', () => {
     expect(stderr.at(-1)).toMatch(/^Hint: Finish or cancel the open Tasks/u);
     expect(JSON.parse(stdout[0] ?? '')).toMatchObject({
       error: { code: 'WORKFLOW_TASKS_OPEN', openTasks },
+    });
+  });
+
+  it('prints each Task a wait step waits for, with what decides it', async () => {
+    const undecidedTasks = [
+      { taskId: 'api', cause: 'draft' as const, settledBy: ['approve', 'cancel'] as const },
+    ];
+    const { stdout, stderr, output } = capture();
+
+    await expect(
+      reportingWorkflowRefusals(output, true, () =>
+        Promise.reject(new TasksUndecidedError('implementation', undecidedTasks)),
+      ),
+    ).rejects.toBeInstanceOf(ReportedFailure);
+
+    expect(stderr[0]).toMatch(/^WORKFLOW_TASKS_UNDECIDED: /u);
+    expect(stderr).toContain('  undecided task api: draft (approve it, cancel it)');
+    expect(JSON.parse(stdout[0] ?? '')).toMatchObject({
+      error: { code: 'WORKFLOW_TASKS_UNDECIDED', undecidedTasks },
     });
   });
 });

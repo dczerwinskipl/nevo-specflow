@@ -22,6 +22,7 @@ import {
   TaskContextInvalidError,
   TaskContextUnresolvedError,
   TasksOpenError,
+  TasksUndecidedError,
   DecisionsOpenError,
   WorkspaceRegistryError,
   type AgentOption,
@@ -173,6 +174,11 @@ export function workflowFailure(error: unknown): WorkflowFailure | undefined {
   // 409: the Specification completes once its open Tasks are done or cancelled.
   if (error instanceof TasksOpenError) {
     return failure(error.code, error.message, { openTasks: toWire(error.openTasks) });
+  }
+
+  // 409: the Specification enters the wait step once each named Task is decided.
+  if (error instanceof TasksUndecidedError) {
+    return failure(error.code, error.message, { undecidedTasks: toWire(error.undecidedTasks) });
   }
 
   // 409: the Specification completes once its decision requests are decided and carried out.

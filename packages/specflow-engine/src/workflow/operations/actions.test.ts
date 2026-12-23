@@ -1256,6 +1256,119 @@ describe('a Specification does not complete while its Tasks are open', () => {
   });
 });
 
+// The wait step is entered only once every Task is approved or cancelled and no escalation is open.
+describe('a result that enters a wait step while Tasks are undecided', () => {
+  /** The owner's active breakdown review, its Tasks drafted; `effects` keeps the approval effect. */
+  async function reviewing(options: { effects: boolean; escalated?: boolean }) {
+    const dependencies = memoryDependencies(
+      options.effects
+        ? catalogue
+        : await seedCatalogueWith((text) =>
+            text.replace('        effects: [approve-draft-tasks]', ''),
+          ),
+    );
+    await runToBreakdown(dependencies);
+    await finishStep(dependencies, {
+      subject: specification,
+      step: 'breakdown',
+      attempt: 1,
+      input: { tasks: TWO_TASKS },
+      actor: claude,
+    });
+    if (options.escalated) {
+      await decide(dependencies, 'api', 'ready');
+      await work(dependencies, task('api'));
+      await work(dependencies, task('api'), { result: 'needs-spec-change', feedback: 'Split it.' });
+    }
+
+    await startSpecification(dependencies, owner);
+
+    return dependencies;
+  }
+
+  const finish = (
+    dependencies: Dependencies,
+    input: Parameters<typeof finishStep>[1]['input'],
+    attempt = 1,
+  ) =>
+    finishStep(dependencies, {
+      subject: specification,
+      step: 'breakdown-review',
+      attempt,
+      input,
+      actor: owner,
+    });
+  const transitionsOf = async (dependencies: Dependencies) =>
+    (await project(dependencies, specification)).actions.finish?.transitions ?? [];
+
+  it('projects tasks-undecided with what decides each Task, on the state after the effects', async () => {
+    const drafts = await reviewing({ effects: false });
+    expect((await transitionsOf(drafts)).find((entry) => entry.result === 'pass')).toMatchObject({
+      unavailable: 'tasks-undecided',
+      undecidedTasks: [
+        { taskId: 'api', cause: 'draft', settledBy: ['approve', 'cancel'] },
+        { taskId: 'screen', cause: 'draft', settledBy: ['approve', 'cancel'] },
+      ],
+      resolvableByFinish: true,
+    });
+
+    // The effect approves the draft, not the escalated Task.
+    const escalated = await reviewing({ effects: true, escalated: true });
+    expect((await transitionsOf(escalated)).find((entry) => entry.result === 'pass')).toMatchObject(
+      {
+        unavailable: 'tasks-undecided',
+        undecidedTasks: [{ taskId: 'api', cause: 'escalated', settledBy: ['resume', 'cancel'] }],
+        resolvableByFinish: true,
+      },
+    );
+    await finish(escalated, {
+      result: 'pass',
+      taskDecisions: [{ taskId: 'api', status: 'ready' }],
+    });
+    expect((await project(escalated, specification)).position).toMatchObject({ kind: 'waiting' });
+  });
+
+  it('is not resolvable by the finish while a Task document change is pending (D03)', async () => {
+    const dependencies = await reviewing({ effects: false });
+    dependencies.references.pendingDocuments.add('api');
+    const pass = (await transitionsOf(dependencies)).find((entry) => entry.result === 'pass');
+    expect(pass).toMatchObject({
+      unavailable: 'tasks-undecided',
+      undecidedTasks: [
+        { taskId: 'api', settledBy: [] },
+        { taskId: 'screen', settledBy: ['approve', 'cancel'] },
+      ],
+      documentChangePending: ['api'],
+    });
+    expect(pass).not.toHaveProperty('resolvableByFinish');
+  });
+
+  // Drift guard: what the projection offers is what the finish accepts, in both directions.
+  it.each([
+    { effects: true },
+    { effects: false },
+    { effects: true, escalated: true },
+    { effects: false, escalated: true },
+  ])('accepts every available result and refuses every other: %o', async (options) => {
+    const results = (await transitionsOf(await reviewing(options))).map((entry) => ({
+      result: entry.result,
+      unavailable: entry.unavailable,
+    }));
+    expect(results.length).toBeGreaterThan(1);
+    for (const { result, unavailable } of results) {
+      const attempt = finish(await reviewing(options), {
+        ...(result !== undefined ? { result } : {}),
+        feedback: 'x',
+      });
+      if (unavailable === undefined) {
+        await expect(attempt).resolves.toMatchObject({ subject: specification });
+      } else {
+        await expect(attempt).rejects.toMatchObject({ code: 'WORKFLOW_TASKS_UNDECIDED' });
+      }
+    }
+  });
+});
+
 // Owner decision 2026-11-16 (A-Q1): a hold is attention only when the user must act on it now.
 describe('the results of the active step', () => {
   it('are read for an agent attempt the viewer cannot finish, each with the gates it needs', async () => {

@@ -17,6 +17,7 @@ export type InterruptPathCause =
   | 'oversize'
   | 'unregistered'
   | 'engine-file-edited'
+  | 'project-config-edited'
   | 'nested-repository'
   | 'index-diverged';
 
@@ -26,6 +27,7 @@ const CAUSES: Readonly<Record<InterruptPathCause, string>> = {
   oversize: 'too large to verify',
   unregistered: 'a file of the Specification without a document type',
   'engine-file-edited': 'a SpecFlow file changed past SpecFlow',
+  'project-config-edited': 'a project file that controls agents changed',
   'nested-repository': 'a Git repository inside the checkout',
   'index-diverged': 'partially staged (its staged content is neither HEAD nor the file)',
 };
@@ -94,6 +96,8 @@ export function verifyInterruptionWork(
       flag(fact.path, 'unregistered');
     } else if (fact.area.kind === 'specification' || fact.area.kind === 'engine') {
       flag(fact.path, 'engine-file-edited');
+    } else if (fact.area.kind === 'project-config') {
+      flag(fact.path, 'project-config-edited');
     } else if (was?.sha256 !== fact.sha256) {
       flag(fact.path, 'changed');
     } else if (was.oversize === true || fact.oversize === true) {

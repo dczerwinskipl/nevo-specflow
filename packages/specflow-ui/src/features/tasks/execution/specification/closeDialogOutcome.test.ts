@@ -10,6 +10,7 @@ const refusal = (code: string, extra: Partial<WorkflowRefusal> = {}): WorkflowRe
   repository: [],
   draftConflicts: [],
   openTasks: [],
+  undecidedTasks: [],
   outcomeUnknown: false,
   ...extra,
 });

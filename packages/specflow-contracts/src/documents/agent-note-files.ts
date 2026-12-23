@@ -28,15 +28,14 @@ export const AGENT_NOTE_OWNER_SCHEMA_VERSION = 2;
 export const AGENT_NOTE_KINDS = ['issue', 'idea'] as const;
 export type AgentNoteKind = (typeof AGENT_NOTE_KINDS)[number];
 
-/** Bounds of one note and of a Specification's notes, single source for the Engine and the CLI. */
+/**
+ * Bounds of one note, single source for the Engine and the CLI. A Specification holds any number of
+ * notes, and a note takes any number of changes.
+ */
 export const AGENT_NOTE_TITLE_MAX_LENGTH = 200;
 export const AGENT_NOTE_BODY_MAX_LENGTH = 16_000;
 export const AGENT_NOTE_REFS_MAX = 20;
 export const AGENT_NOTE_REF_PATH_MAX_LENGTH = 1000;
-/** Notes an agent may add to one Specification (`notes.add` refuses past it); reads tolerate more. */
-export const AGENT_NOTES_PER_SPECIFICATION_MAX = 500;
-/** Notes one list read returns (oldest first); a longer list says how many there are. */
-export const AGENT_NOTES_LIST_MAX = 500;
 
 /** A note id: a UUID (the broker derives it from the Turn and the request, so a replay is the same note). */
 export const AgentNoteIdSchema = Type.String({
@@ -250,9 +249,8 @@ export const AGENT_NOTE_TASK_RESOLUTIONS: readonly AgentNoteResolution[] = [
   'task-updated',
 ];
 
-/** Bounds of a change: the reason (trimmed), and the events of one note (refused on write only). */
+/** Bound of a change's reason (trimmed). */
 export const AGENT_NOTE_REASON_MAX_LENGTH = 4000;
-export const AGENT_NOTE_EVENTS_PER_NOTE_MAX = 50;
 
 export const AgentNoteEventIdSchema = Type.String({
   title: 'AgentNoteEventId',
@@ -472,12 +470,7 @@ export const AgentNoteEventSchema = Type.Object(
      * The other heads the change saw when the history had forked (events merged from two checkouts):
      * the change joins them, so the fork ends with it.
      */
-    supersedes: Type.Optional(
-      Type.Array(AgentNoteEventIdSchema, {
-        minItems: 1,
-        maxItems: AGENT_NOTE_EVENTS_PER_NOTE_MAX,
-      }),
-    ),
+    supersedes: Type.Optional(Type.Array(AgentNoteEventIdSchema, { minItems: 1 })),
     at: AgentNoteSchema.properties.createdAt,
     author: AgentNoteEventAuthorSchema,
     /** The agent of the Turn; absent for the owner. */

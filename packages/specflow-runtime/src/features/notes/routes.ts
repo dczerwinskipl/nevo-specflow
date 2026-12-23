@@ -19,7 +19,7 @@ import {
   ResolveAgentNoteBodySchema,
   RetargetAgentNoteBodySchema,
 } from '@nevo/specflow-contracts/notes';
-import { AGENT_NOTES_LIST_MAX, type AgentNoteChange } from '@nevo/specflow-contracts/documents';
+import type { AgentNoteChange } from '@nevo/specflow-contracts/documents';
 import { SpecCapabilities } from '@nevo/specflow-contracts/specs';
 import { WorkflowErrorSchema } from '@nevo/specflow-contracts/workflow';
 import { ownerNoteEventId, ownerNoteId } from '@nevo/specflow-engine';
@@ -114,7 +114,7 @@ export const agentNotesEndpoint: FastifyPluginCallback<AgentNotesRoutesOptions> 
         tags,
         summary: "List a Specification's agent notes",
         description:
-          'The non-blocking observations agents recorded (ADR 0031), each with its state and history (ADR 0032), oldest first, at most AGENT_NOTES_LIST_MAX of them with total counting every matching note (total above the list length: the list was cut). status filters by the effective status (default all; a note whose Task resolution lost its Task reads open); targetTaskId keeps the notes about that Task, scope=specification those about the whole Specification (not both: 422 WORKFLOW_INPUT_INVALID); decision keeps the decision requests (#328 S2): open ones awaiting-owner or awaiting-execution, or any. counts cover every note of the Specification by effective status, and the open decision requests by phase (counts.decisions), whatever the filters. Requires spec.view at trusted Specification scope. Cache-Control: no-store.',
+          'The non-blocking observations agents recorded (ADR 0031), each with its state and history (ADR 0032), oldest first. The list holds every matching note and is never cut. status filters by the effective status (default all; a note whose Task resolution lost its Task reads open); targetTaskId keeps the notes about that Task, scope=specification those about the whole Specification (not both: 422 WORKFLOW_INPUT_INVALID); decision keeps the decision requests (#328 S2): open ones awaiting-owner or awaiting-execution, or any. counts cover every note of the Specification by effective status, and the open decision requests by phase (counts.decisions), whatever the filters. Requires spec.view at trusted Specification scope. Cache-Control: no-store.',
         params: AgentNoteListParamsSchema,
         querystring: AgentNoteListQuerySchema,
         response: { 200: AgentNoteListResponseSchema, ...errors },
@@ -130,7 +130,7 @@ export const agentNotesEndpoint: FastifyPluginCallback<AgentNotesRoutesOptions> 
           ...(decision !== undefined ? { decision } : {}),
         });
 
-        return { notes: notes.slice(0, AGENT_NOTES_LIST_MAX), total: notes.length, counts };
+        return { notes: [...notes], counts };
       }),
   );
 

@@ -16728,8 +16728,7 @@
                                     ]
                                   }
                                 }
-                              },
-                              "maxItems": 1000
+                              }
                             },
                             "resolvableByFinish": {
                               "type": "boolean",
@@ -20679,8 +20678,7 @@
                       "maxLength": 200
                     }
                   }
-                },
-                "maxItems": 1000
+                }
               },
               "archetype": {
                 "type": "string"
@@ -28731,8 +28729,7 @@
                   }
                 }
               ]
-            },
-            "maxItems": 10000
+            }
           },
           "truncated": {
             "type": "boolean",
@@ -63980,7 +63977,7 @@
         "tags": [
           "Workflow"
         ],
-        "description": "The non-blocking observations agents recorded (ADR 0031), each with its state and history (ADR 0032), oldest first, at most AGENT_NOTES_LIST_MAX of them with total counting every matching note (total above the list length: the list was cut). status filters by the effective status (default all; a note whose Task resolution lost its Task reads open); targetTaskId keeps the notes about that Task, scope=specification those about the whole Specification (not both: 422 WORKFLOW_INPUT_INVALID); decision keeps the decision requests (#328 S2): open ones awaiting-owner or awaiting-execution, or any. counts cover every note of the Specification by effective status, and the open decision requests by phase (counts.decisions), whatever the filters. Requires spec.view at trusted Specification scope. Cache-Control: no-store.",
+        "description": "The non-blocking observations agents recorded (ADR 0031), each with its state and history (ADR 0032), oldest first. The list holds every matching note and is never cut. status filters by the effective status (default all; a note whose Task resolution lost its Task reads open); targetTaskId keeps the notes about that Task, scope=specification those about the whole Specification (not both: 422 WORKFLOW_INPUT_INVALID); decision keeps the decision requests (#328 S2): open ones awaiting-owner or awaiting-execution, or any. counts cover every note of the Specification by effective status, and the open decision requests by phase (counts.decisions), whatever the filters. Requires spec.view at trusted Specification scope. Cache-Control: no-store.",
         "parameters": [
           {
             "schema": {
@@ -64084,7 +64081,6 @@
                   "type": "object",
                   "required": [
                     "notes",
-                    "total",
                     "counts"
                   ],
                   "properties": {
@@ -64760,8 +64756,7 @@
                                     "title": "AgentNoteEventId",
                                     "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
                                   },
-                                  "minItems": 1,
-                                  "maxItems": 50
+                                  "minItems": 1
                                 },
                                 "at": {
                                   "type": "string",
@@ -65197,12 +65192,7 @@
                           }
                         },
                         "additionalProperties": false
-                      },
-                      "maxItems": 500
-                    },
-                    "total": {
-                      "type": "integer",
-                      "minimum": 0
+                      }
                     },
                     "counts": {
                       "type": "object",
@@ -66168,8 +66158,7 @@
                                   "title": "AgentNoteEventId",
                                   "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
                                 },
-                                "minItems": 1,
-                                "maxItems": 50
+                                "minItems": 1
                               },
                               "at": {
                                 "type": "string",
@@ -67750,8 +67739,7 @@
                                   "title": "AgentNoteEventId",
                                   "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
                                 },
-                                "minItems": 1,
-                                "maxItems": 50
+                                "minItems": 1
                               },
                               "at": {
                                 "type": "string",
@@ -71544,8 +71532,7 @@
                                                     "maxLength": 200
                                                   }
                                                 }
-                                              },
-                                              "maxItems": 1000
+                                              }
                                             },
                                             "archetype": {
                                               "type": "string"
@@ -72269,8 +72256,7 @@
                                                 "maxLength": 200
                                               }
                                             }
-                                          },
-                                          "maxItems": 1000
+                                          }
                                         },
                                         "archetype": {
                                           "type": "string"
@@ -73092,8 +73078,7 @@
                                                 "maxLength": 200
                                               }
                                             }
-                                          },
-                                          "maxItems": 1000
+                                          }
                                         },
                                         "archetype": {
                                           "type": "string"
@@ -73814,8 +73799,7 @@
                                   "maxLength": 200
                                 }
                               }
-                            },
-                            "maxItems": 1000
+                            }
                           },
                           "archetype": {
                             "type": "string"
@@ -76579,8 +76563,7 @@
                                         "maxLength": 200
                                       }
                                     }
-                                  },
-                                  "maxItems": 1000
+                                  }
                                 },
                                 "archetype": {
                                   "type": "string"
@@ -108722,8 +108705,7 @@
                                                                         "maxLength": 200
                                                                       }
                                                                     }
-                                                                  },
-                                                                  "maxItems": 1000
+                                                                  }
                                                                 },
                                                                 "archetype": {
                                                                   "type": "string"
@@ -109447,8 +109429,7 @@
                                                                     "maxLength": 200
                                                                   }
                                                                 }
-                                                              },
-                                                              "maxItems": 1000
+                                                              }
                                                             },
                                                             "archetype": {
                                                               "type": "string"
@@ -110270,8 +110251,7 @@
                                                                     "maxLength": 200
                                                                   }
                                                                 }
-                                                              },
-                                                              "maxItems": 1000
+                                                              }
                                                             },
                                                             "archetype": {
                                                               "type": "string"

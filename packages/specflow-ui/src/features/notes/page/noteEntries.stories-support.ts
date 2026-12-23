@@ -781,7 +781,6 @@ export function agentNoteListOf(entries: readonly AgentNoteEntry[]): AgentNoteLi
 
   return {
     notes: [...entries],
-    total: entries.length,
     counts: { open: count('open'), done: count('done'), rejected: count('rejected') },
   };
 }

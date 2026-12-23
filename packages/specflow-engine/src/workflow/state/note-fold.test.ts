@@ -364,6 +364,18 @@ describe('foldAgentNote', () => {
     );
   });
 
+  it('folds a history of any length', () => {
+    const long = Array.from({ length: 20_001 }, (_, index) => ({
+      ...event(index, index % 2 === 0 ? reject : reopen, index === 0 ? null : index - 1),
+      at: new Date(Date.UTC(2026, 11, 10, 9, 0, index)).toISOString(),
+    }));
+
+    expect(foldAgentNote(note, long).state).toMatchObject({
+      status: 'rejected',
+      statusEventId: id(20_000),
+    });
+  });
+
   it('clears prior done status when decide is recorded on a derived-reopened note', () => {
     const history = [
       event(1, resolve('task-created', 'api'), null),

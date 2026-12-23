@@ -38,7 +38,13 @@ import {
   draftGateLines,
 } from '@nevo/specflow-engine';
 
-import { findingRows, judgementOf, renderFindings } from './findings';
+import {
+  findingRows,
+  judgementOf,
+  rejectedFindingLines,
+  renderFindings,
+  renderFindingsHandling,
+} from './findings';
 import {
   commandLine,
   finishCommand,
@@ -117,6 +123,7 @@ export const BRIEF_SECTION_IDS = [
   'previous-attempt',
   // The run's findings (ADR 0040) and what this attempt does about them.
   'findings',
+  'findings-handling',
   // A continuation of attempts the owner interrupted (ADR 0036): their facts, apart from their claims.
   'continuation',
   // Set-aside or discarded work this attempt's start restored into the checkout (ADR 0037).
@@ -791,6 +798,7 @@ function priorAttemptLines(
     ...(feedback === ''
       ? ['Feedback: none']
       : ['Feedback:', boundedText(feedback, feedbackBudget, fullRead)]),
+    ...rejectedFindingLines(attempt, fullRead),
   ];
 }
 
@@ -1755,7 +1763,9 @@ export function composeAgentBrief(input: BriefInput): readonly BriefSection[] {
   }
 
   if (scope.attempt !== undefined) {
-    add('findings', renderFindings(context, commandLine('workflow findings list', formContext)));
+    const list = commandLine('workflow findings list', formContext);
+    add('findings', renderFindings(context, list));
+    add('findings-handling', renderFindingsHandling(context, list));
   }
 
   add(

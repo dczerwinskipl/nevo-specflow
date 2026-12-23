@@ -52,14 +52,18 @@ export function untrusted(
  * read that lists them all. Never cut inside an entry. `hidden` counts entries the caller already
  * left out, so the count is exact.
  */
-export function untrustedList(
-  source: string,
+export function untrustedList(source: string, ...list: Parameters<typeof listLines>): string {
+  return fence(source, listLines(...list).join('\n'));
+}
+
+/** The lines of {@link untrustedList}, for a list inside a fence that holds more. */
+export function listLines(
   entries: readonly string[],
   /** The read that lists what is left out, or one built from how many entries are shown. */
   rest: string | ((shown: number) => string),
   hidden = 0,
   budget = BRIEF_TEXT_BUDGET,
-): string {
+): string[] {
   const shown: string[] = [];
   let size = 0;
   for (const entry of entries) {
@@ -73,17 +77,14 @@ export function untrustedList(
 
   const more = entries.length - shown.length + hidden;
 
-  return fence(
-    source,
-    [
-      ...shown.map(neutralise),
-      ...(more > 0
-        ? [
-            `- and ${String(more)} more, not shown here: ${typeof rest === 'string' ? rest : rest(shown.length)}`,
-          ]
-        : []),
-    ].join('\n'),
-  );
+  return [
+    ...shown.map(neutralise),
+    ...(more > 0
+      ? [
+          `- and ${String(more)} more, not shown here: ${typeof rest === 'string' ? rest : rest(shown.length)}`,
+        ]
+      : []),
+  ];
 }
 
 /** A single-line value: whitespace collapsed, bounded, delimiter neutralised. */

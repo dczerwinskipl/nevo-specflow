@@ -73,6 +73,14 @@ instructions:
     applies:
       when: reviewing or refining an existing UX contract, mock, rendered screen, or implementation
     delivery: auto
+  - id: visual-layout-check
+    title: Visual layout check
+    description: Measured check of blocks, spacing rhythm, edges and wrapping on rendered images before they are accepted or shown.
+    source: ../instructions/visual-layout-check.md
+    required: true
+    applies:
+      when: producing, reviewing or presenting a rendered mock, screen or screenshot
+    delivery: auto
   - id: repository-knowledge
     title: Repository knowledge
     description: How to discover and load project-specific product, interaction, and design guidance before designing.

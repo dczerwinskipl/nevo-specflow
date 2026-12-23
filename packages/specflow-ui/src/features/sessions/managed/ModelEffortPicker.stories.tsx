@@ -83,8 +83,7 @@ async function openModelMenu(canvasElement: HTMLElement, triggerName: string | R
   });
 }
 
-/** Finds the `menuitemradio` with this exact label, in either section (Model or Reasoning
- * effort) — the two sections never share a label, so an exact label match is unambiguous. */
+/** Finds the `menuitemradio` with this exact label. */
 function modelOptionByLabel(menu: HTMLElement, label: string) {
   const option = within(menu)
     .getAllByRole('menuitemradio')
@@ -105,60 +104,34 @@ export const Default: Story = {
   },
 };
 
-/** Picking a model with more than one effort (owner audit, round five: two sections in one
- * popover, Antigravity reference) keeps the menu open and reveals "Reasoning effort" instead of
- * closing — picking the effort itself then closes and fires the final combined `onChange`. The
- * behavior `SelectModelEffort` used to prove at the screen level, for the old single flattened
- * list, now proven for the two-section popover instead. */
+/** Model and Effort are two menus: picking a model closes its menu and takes the model's first
+ * effort; the Effort menu then changes the effort alone. */
 export const SelectModelEffort: Story = {
   tags: ['contract'],
   play: async ({ canvasElement }) => {
     handleChange.mockClear();
     const menu = await openModelMenu(canvasElement, /Model domyślny/);
+    await expect(within(menu).queryByRole('textbox')).toBeNull();
     await userEvent.click(modelOptionByLabel(menu, 'Standard'));
-    // Picking "Standard" (2 efforts) must NOT close the menu — it reveals "Effort" below
-    // instead, defaulting to the model's first effort.
-    await waitFor(() => expect(document.querySelector('[role="menu"]')).not.toBeNull());
-    await waitFor(() => expect(handleChange).toHaveBeenCalledWith('mock-standard', 'low'));
-    await userEvent.click(modelOptionByLabel(menu, 'high'));
     await waitFor(() => expect(document.querySelector('[role="menu"]')).toBeNull());
-    // Not `findByRole('button', { name: 'Standard · high' })` (owner audit, round four: the
-    // trigger's label is now two separate nodes — the model title text node, then the effort's
-    // OWN nested `<span>`, for its distinct lighter weight — and the accessible-name algorithm
-    // inserts its own inter-element separator between them, which does not reliably collapse back
-    // to the single-space `textContent` string an exact-name role query expects; `textContent`
-    // itself is unambiguous and is what every other assertion in this file already checks for a
-    // rich, multi-node label, see `CompactTrigger*`). The query targets the known `id` instead.
-    const trigger = within(canvasElement).getByRole('button', { name: /Standard/ });
-    await expect(trigger).toBeVisible();
-    await expect(trigger.id).toBe('managed-model');
-    await expect(trigger.textContent).toBe('Standard · high');
+    await expect(handleChange).toHaveBeenLastCalledWith('mock-standard', 'low');
+    const efforts = await openModelMenu(canvasElement, 'Effort: low');
+    await userEvent.click(modelOptionByLabel(efforts, 'high'));
+    await waitFor(() => expect(document.querySelector('[role="menu"]')).toBeNull());
+    await expect(canvasElement.querySelector('#managed-model')).toHaveTextContent('Standard');
+    await expect(canvasElement.querySelector('#managed-effort')).toHaveTextContent('high');
     await expect(handleChange).toHaveBeenCalledTimes(2);
     await expect(handleChange).toHaveBeenLastCalledWith('mock-standard', 'high');
   },
 };
 
-/** The popover's two-section shape (owner audit, round five, Antigravity reference): a
- * multi-effort model reveals its own "Reasoning effort" section with one row per effort; a
- * single-/no-effort model never reveals that section at all. Supersedes the old
- * `ModelMenuShowsAvailableEfforts` (per-row "available efforts" description), removed now that
- * effort is its own visible section instead of a second description line. */
-export const ModelMenuRevealsEffortSection: Story = {
+/** A model without a choice of effort shows no Effort menu. */
+export const NoEffortWithoutAChoice: Story = {
   tags: ['contract'],
+  args: { initialValue: { modelId: 'mock-fast' } },
   play: async ({ canvasElement }) => {
-    const menu = await openModelMenu(canvasElement, /Model domyślny/);
-    await expect(within(menu).queryByText('Effort')).not.toBeInTheDocument();
-    await userEvent.click(modelOptionByLabel(menu, 'Standard'));
-    // `waitFor` (not a bare assertion) absorbs the Menu's own open fade-in transition — right
-    // after the effort section appears it is still mid-animation, so an immediate assertion
-    // would be a false negative, not a real regression.
-    await waitFor(async () => {
-      await expect(within(menu).getByText('Effort')).toBeVisible();
-      await expect(modelOptionByLabel(menu, 'low')).toBeVisible();
-      await expect(modelOptionByLabel(menu, 'high')).toBeVisible();
-    });
-    await userEvent.click(modelOptionByLabel(menu, 'Fast'));
-    await waitFor(() => expect(document.querySelector('[role="menu"]')).toBeNull());
+    await expect(canvasElement.querySelector('#managed-model')).toHaveTextContent('Fast');
+    await expect(canvasElement.querySelector('#managed-effort')).toBeNull();
   },
 };
 
@@ -191,7 +164,8 @@ export const CompactTrigger: Story = {
   play: async ({ canvasElement }) => {
     const trigger = canvasElement.querySelector<HTMLButtonElement>('#managed-model');
     await expect(trigger).not.toBeNull();
-    await expect(trigger?.textContent).toBe('Standard · low');
+    await expect(trigger?.textContent).toBe('Standard');
+    await expect(canvasElement.querySelector('#managed-effort')).toHaveTextContent('low');
   },
 };
 
@@ -222,12 +196,7 @@ export const CompactTriggerLongModelName: Story = {
     // *rendered* text is visually clipped by `max-w`/`truncate`, confirmed below by the label
     // element's own scrollWidth exceeding its clientWidth (an ellipsis is a visual-only effect;
     // `textContent` always reports the untruncated string).
-    await expect(trigger?.textContent).toBe('Claude Sonnet 5 Extended Thinking · high');
-    // The label is `Button`'s own `data-design-slot="label"` span — not simply the last `span`
-    // child: the effort now renders as its OWN nested span inside that label span (for its
-    // lighter weight/secondary color), so a bare last-`span` lookup would instead match either
-    // that nested effort span or the trailing chevron's wrapping span, depending on which came
-    // last in document order.
+    await expect(trigger?.textContent).toBe('Claude Sonnet 5 Extended Thinking');
     const label = trigger?.querySelector('[data-design-slot="label"]');
     await waitFor(() => {
       if (!label || label.scrollWidth <= label.clientWidth) {
@@ -236,7 +205,7 @@ export const CompactTriggerLongModelName: Story = {
     });
     // The cap is an inline `style.maxWidth` (see `ModelEffortPicker.tsx`'s own doc comment: a
     // `max-w-*` className has no guaranteed precedence here over `truncate`'s own `max-w-full`,
-    // since `cn` is plain `clsx`, not `tailwind-merge`) — 192px for a compact trigger.
-    await expect(trigger?.getBoundingClientRect().width).toBeLessThanOrEqual(192);
+    // since `cn` is plain `clsx`, not `tailwind-merge`) — 144px (9rem) for a compact trigger.
+    await expect(trigger?.getBoundingClientRect().width).toBeLessThanOrEqual(144);
   },
 };

@@ -1,15 +1,17 @@
 import type { ComponentProps, ReactNode, Ref } from 'react';
 import { AgentPicker } from './AgentPicker';
-import { ModelEffortControls, type ModelEffortControlsProps } from './ModelEffortControls';
+import { AgentSettings, type AgentSettingsProps } from './AgentSettings';
 import { useProviderLimitsState, type ProviderLimitsSource } from '../../limits/useProviderLimits';
 import type { LimitsReading } from '../../limits/limitWindows';
 import { usePickerLayoutAnchor } from '../../limits/usePickerLayoutAnchor';
 import { PickerLimitsFeedback } from '../../limits/PickerLimitsFeedback';
 
-type ConfigurationFieldsProps = Omit<ComponentProps<typeof AgentPicker>, 'readings'> & {
-  settings?: ModelEffortControlsProps;
-  /** A real editable mode in New Session, otherwise the Runtime's informational mode. */
-  workMode?: ReactNode;
+type ConfigurationFieldsProps = Omit<
+  ComponentProps<typeof AgentPicker>,
+  'readings' | 'limitsPending'
+> & {
+  /** Model, Effort and Work mode of the chosen agent, shown on its card. */
+  settings?: AgentSettingsProps;
   onInteractionActiveChange?: (active: boolean) => void;
 };
 
@@ -38,6 +40,7 @@ function ConfigurationWithLimits({
       {...fields}
       rootRef={root}
       readings={state.readings}
+      limitsPending={state.status === 'pending'}
       feedback={<PickerLimitsFeedback state={state} />}
     />
   );
@@ -46,14 +49,15 @@ function ConfigurationWithLimits({
 function ConfigurationFields({
   onInteractionActiveChange: _onInteractionActiveChange,
   settings,
-  workMode,
   rootRef,
   readings,
+  limitsPending,
   feedback,
   ...picker
 }: ConfigurationFieldsProps & {
   rootRef?: Ref<HTMLDivElement>;
   readings?: ReadonlyMap<string, LimitsReading>;
+  limitsPending?: boolean;
   feedback?: ReactNode;
 }) {
   return (
@@ -61,9 +65,9 @@ function ConfigurationFields({
       <AgentPicker
         {...picker}
         readings={readings}
-        selectedConfiguration={settings ? <ModelEffortControls {...settings} /> : undefined}
+        limitsPending={limitsPending}
+        selectedConfiguration={settings ? <AgentSettings {...settings} /> : undefined}
       />
-      {settings && workMode}
       {feedback}
     </div>
   );

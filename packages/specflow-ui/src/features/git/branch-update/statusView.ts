@@ -24,7 +24,7 @@ export interface ConflictFile {
 
 /** The agent resolving, as named and linked. */
 export interface ResolverView {
-  /** "Claude Code · Opus 4.7", from the agent recorded when its Turn ran. */
+  /** "Claude · Opus 4.7", from the agent recorded when its Turn ran. */
   readonly agent: string | undefined;
   readonly sessionId: string;
   readonly sessionTitle: string;

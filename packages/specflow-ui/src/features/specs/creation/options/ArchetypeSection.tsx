@@ -9,11 +9,10 @@ import {
   Button,
   CheckboxField,
   Collapsible,
+  Icon,
   InlineNote,
   IconButton,
   TextInput,
-  RadioGroup,
-  RadioGroupOption,
   Typography,
 } from '@nevo/ui';
 import {
@@ -26,6 +25,12 @@ import {
   unmetWhenUnticked,
   type ArchetypeChoice,
 } from './archetypeChoice';
+import {
+  ChoiceTile,
+  ChoiceTileGroup,
+  ChoiceTileRadioMark,
+} from '../../../../shared/controls/ChoiceTile';
+import { createSectionSplit } from '../createFormLayout';
 
 /** The catalogue as the section shows it: loading, failed (with Retry) or ready. */
 export type ArchetypeCatalogueState =
@@ -33,11 +38,20 @@ export type ArchetypeCatalogueState =
   | { status: 'error'; retry: () => void }
   | { status: 'ready'; catalogue: ArchetypeCatalogue };
 
+/** A document's name with its file, which stays secondary. */
+function DocumentName({ title, file }: { title: string; file: string }) {
+  return (
+    <span className="min-w-0 wrap-anywhere text-content-primary">
+      {title} <span className="ml-1 font-mono text-content-muted">{file}</span>
+    </span>
+  );
+}
+
 /**
- * The Archetype section of Create: the archetypes as a radio list (title and "use when"), then for
+ * The Archetype section of Create: the archetypes as compact choice tiles (title and "use when"), then for
  * the selected one its instructions behind a disclosure and the documents Create makes (the
  * `always` ones as a note, the optional suggestions as checkboxes). Catalogue texts are shown as
- * delivered. The details hang under one subtle left rule: no surface, no box.
+ * delivered. The details share one start edge: no surface, no box, no rule.
  */
 export function ArchetypeSection({
   state,
@@ -65,6 +79,7 @@ export function ArchetypeSection({
   const text = useMessage();
   const headingId = useId();
   const errorId = useId();
+  const groupName = useId();
   const catalogue = state.status === 'ready' ? state.catalogue : undefined;
   const archetype = selectedArchetype(catalogue, choice);
   const unavailable = archetypeAvailabilityProblem(catalogue);
@@ -76,15 +91,10 @@ export function ArchetypeSection({
 
   return (
     <section aria-labelledby={headingId} className="grid gap-4">
-      <header className="grid gap-1">
+      <header>
         <Typography as="h2" id={headingId} variant="title-md">
           {t('create.archetype.title')}
         </Typography>
-        {!unavailable && (
-          <Typography as="p" variant="body-md" className="text-content-secondary">
-            {t('create.archetype.intro')}
-          </Typography>
-        )}
       </header>
       {state.status === 'loading' && (
         <p role="status" className="text-body-sm text-content-muted">
@@ -129,26 +139,30 @@ export function ArchetypeSection({
         </div>
       )}
       {catalogue && catalogue.archetypes.length > 0 && (
-        <div className="grid min-w-0 items-start gap-6 @min-[56rem]:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
+        <div className={createSectionSplit}>
           <div className="grid min-w-0 gap-3">
             {/* Catalogue default or sole option is selected; otherwise the first radio is the Tab stop. */}
-            <RadioGroup
-              value={archetype?.id ?? ''}
-              onValueChange={(id) => onChange(chooseArchetype(choice, id))}
+            <ChoiceTileGroup
               aria-labelledby={headingId}
-              aria-invalid={error ? true : undefined}
-              aria-describedby={error ? errorId : undefined}
-              disabled={locked}
+              invalid={Boolean(error)}
+              {...(error ? { describedBy: errorId } : {})}
+              className="gap-2"
             >
               {catalogue.archetypes.map((item) => (
-                <RadioGroupOption
+                <ChoiceTile
                   key={item.id}
+                  name={groupName}
                   value={item.id}
-                  label={item.title}
+                  dense
+                  checked={archetype?.id === item.id}
+                  disabled={locked}
+                  onSelect={() => onChange(chooseArchetype(choice, item.id))}
+                  icon={<ChoiceTileRadioMark checked={archetype?.id === item.id} />}
+                  title={item.title}
                   description={item.useWhen}
                 />
               ))}
-            </RadioGroup>
+            </ChoiceTileGroup>
             {error && (
               <p id={errorId} className="m-0 text-body-sm text-content-error">
                 {error}
@@ -169,22 +183,31 @@ export function ArchetypeSection({
           </div>
           {!archetype ? (
             // A neutral state, not an error: the documents follow from the archetype.
-            <p className="m-0 border-l border-border-subtle pl-4 text-body-sm text-content-muted">
+            <p className="m-0 text-body-sm text-content-muted">
               {t('create.archetype.choosePrompt')}
             </p>
           ) : (
-            <div className="grid gap-3 border-l border-border-subtle pl-4">
-              <fieldset className="m-0 grid min-w-0 gap-3 border-0 p-0" disabled={locked}>
-                <legend className="mb-2 p-0 text-title-sm text-content-primary">
+            // What the choice causes, quieter than the choice: in one column on the line the settings
+            // of the workspace use. A narrow column at every width: "Required" stays by its document.
+            <div className="grid min-w-0 gap-4 border-l border-border-subtle pl-4 max-w-104 @min-[56rem]:border-l-0 @min-[56rem]:pt-2.5 @min-[56rem]:pl-0">
+              <fieldset className="m-0 grid min-w-0 gap-2.5 border-0 p-0" disabled={locked}>
+                <legend className="mb-2.5 p-0 text-body-sm text-content-secondary">
                   {t('create.archetype.documents')}
                 </legend>
                 {alwaysTemplates(archetype).map((template) => (
-                  <InlineNote key={template.id} icon="check">
-                    {t('create.archetype.always', {
-                      type: typeTitle(template.type),
-                      file: template.filename,
-                    })}
-                  </InlineNote>
+                  // The check takes the checkbox's slot, so every document name starts on one edge.
+                  <div
+                    key={template.id}
+                    className="flex min-w-0 items-baseline gap-2.5 text-body-sm"
+                  >
+                    <span className="flex w-4 shrink-0 self-center text-content-secondary">
+                      <Icon name="check" size="sm" />
+                    </span>
+                    <DocumentName title={typeTitle(template.type)} file={template.filename} />
+                    <span className="ml-auto shrink-0 text-content-muted">
+                      {t('create.archetype.required')}
+                    </span>
+                  </div>
                 ))}
                 {optionalTemplates(archetype).map((template) => {
                   const checked = ticked.includes(template.id);
@@ -193,16 +216,16 @@ export function ArchetypeSection({
                   return (
                     <CheckboxField
                       key={`${archetype.id}:${template.id}`}
+                      className="mt-0"
                       checked={checked}
                       disabled={locked}
                       onCheckedChange={(value) =>
                         onChange(toggleTemplate(choice, archetype, template.id, value === true))
                       }
-                      label={template.title}
+                      label={<DocumentName title={template.title} file={template.filename} />}
                       description={
                         <>
-                          <span className="font-mono">{template.filename}</span>
-                          {useWhen ? ` · ${useWhen}` : ''}
+                          {useWhen}
                           {unmetWhenUnticked(archetype, template, ticked) && (
                             <span className="mt-1 block text-content-secondary">
                               {t('create.archetype.expectedUnticked', {
@@ -217,9 +240,9 @@ export function ArchetypeSection({
                   );
                 })}
               </fieldset>
+              {firstStepNotice}
             </div>
           )}
-          {firstStepNotice && <div className="col-span-full">{firstStepNotice}</div>}
         </div>
       )}
     </section>

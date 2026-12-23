@@ -284,3 +284,20 @@ export function workspaceFieldErrors(
 
   return { ...(branch ? { branch } : {}), ...(slug ? { slug } : {}) };
 }
+
+/** One of a new workspace's settings needs the owner: its rows are shown, never only their summary. */
+export function newWorkspaceProblem(
+  choice: WorkspaceChoice,
+  options: CreateOptionsView,
+  conflicts: WorkspaceConflicts | undefined,
+  title: string,
+  errors: WorkspaceErrors,
+): boolean {
+  const fields = workspaceFieldErrors(choice, options, conflicts, title, errors);
+
+  // An emptied picker is not flagged before Create is tried, but a summary could not state it.
+  const unchosen =
+    (choice.base.on && !choice.base.ref) || (choice.target.on && !choice.target.workspaceId);
+
+  return unchosen || Boolean(errors.base ?? errors.target ?? fields.branch ?? fields.slug);
+}

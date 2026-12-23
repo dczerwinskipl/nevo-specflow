@@ -1,3 +1,4 @@
+import { managedProviders } from '../start/catalogue/providerDescriptors.stories-support';
 import {
   utf8Bytes,
   type ContentPage,
@@ -139,7 +140,7 @@ export function sessionFixture(waiting = false): SessionSnapshot {
 /** Real Runtime provider ids (`claude`, `codex`) carry their product names, so Context shows them
  * with their own logos (`SessionProviderIcon`); anything else is the controlled test provider. */
 const providerTitles: Readonly<Record<string, string>> = {
-  claude: 'Claude Code',
+  claude: 'Claude',
   codex: 'Codex',
 };
 
@@ -156,7 +157,8 @@ export function providerFixture(providerId = 'mock'): ProviderDescriptor {
       modelOverride: true,
       effortOverride: true,
     },
-    models: [
+    // The real providers list what their CLIs report; the controlled one has its own two models.
+    models: managedProviders.find((provider) => provider.providerId === providerId)?.models ?? [
       { modelId: 'mock-standard', title: 'Standard', efforts: ['low', 'high'] },
       { modelId: 'mock-fast', title: 'Fast', efforts: [] },
     ],

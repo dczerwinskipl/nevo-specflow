@@ -2,6 +2,7 @@ import {
   useId,
   useImperativeHandle,
   useRef,
+  useState,
   type Dispatch,
   type ReactNode,
   type Ref,
@@ -32,6 +33,7 @@ import { useFocusRequest } from '../../../../shared/a11y/useFocusRequest';
 import { ChoiceTile, ChoiceTileGroup } from '../../../../shared/controls/ChoiceTile';
 import { BranchRef } from './BranchRef';
 import { ExistingSummary, MainSummary, NewSummary } from './WorkspaceTileSummaries';
+import { createSectionSplit } from '../createFormLayout';
 import { activeTile, primaryWorkspace, tileAvailability } from './model/workspaceTiles';
 import { availableCountLabel } from './model/workspaceCopy';
 import { baseOverride, branchNameOverride } from './model/workspaceOverrides';
@@ -122,6 +124,12 @@ const tiles: readonly TileDefinition[] = [
   },
 ];
 
+/**
+ * The reading order while the section is one column: the selected tile is followed by its details,
+ * then the other tiles. Two columns put the details beside the group, where this order says nothing.
+ */
+const tileOrder = (tile: Tile) => (tiles.findIndex((item) => item.id === tile) + 1) * 10;
+
 /** Loading stand-in for a tile: the same surface and padding, text-line placeholders inside. */
 function TileSkeleton() {
   return (
@@ -193,6 +201,8 @@ export function WorkspacePlaceSection({
     : {};
   const sectionRef = useRef<HTMLElement>(null);
   const nothing = Boolean(options) && active === null;
+  // One column: the new workspace's settings start as a summary. A request to focus one opens them.
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const resolveFocus = (request: FocusRequest) => {
     if ('field' in request) {
       controls[request.field].current?.focus();
@@ -227,7 +237,12 @@ export function WorkspacePlaceSection({
     }
   };
 
-  const requestFocus = useFocusRequest(resolveFocus);
+  const focusAfterRender = useFocusRequest(resolveFocus);
+  const requestFocus = (request: FocusRequest) => {
+    setSettingsOpen(true);
+    focusAfterRender(request);
+  };
+
   useImperativeHandle(handleRef, () => ({
     focusField: (field) => {
       update((current) => ({ ...current, ...branchNameOverride(current, true) }));
@@ -275,7 +290,7 @@ export function WorkspacePlaceSection({
     }
 
     if (tile === 'new') {
-      return <Badge tone="info">{t('create.workspace.recommended')}</Badge>;
+      return null;
     }
 
     if (tile === 'main') {
@@ -356,42 +371,59 @@ export function WorkspacePlaceSection({
     const available = tileAvailability(ready);
 
     return (
-      <div className="grid min-w-0 items-start gap-6 @min-[56rem]:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
-        <div className="grid min-w-0 gap-3">
-          <ChoiceTileGroup aria-labelledby={headingId} columns="grid-cols-1">
+      // One column: the wrappers of the left side dissolve (`contents`), so the details can sit
+      // under the selected tile (`order`) while the DOM stays one radio group, then its details.
+      <div className={cn(createSectionSplit, 'gap-3 @min-[56rem]:gap-6')}>
+        <div className="contents min-w-0 gap-3 @min-[56rem]:grid">
+          <ChoiceTileGroup
+            aria-labelledby={headingId}
+            columns="grid-cols-1"
+            className="contents @min-[56rem]:grid"
+          >
             {tiles.map((tile) => {
               const tileState = available[tile.id];
               const blocked = !tileState.ok;
 
               return (
-                <ChoiceTile
-                  key={tile.id}
-                  name={groupName}
-                  value={tile.id}
-                  checked={active === tile.id}
-                  blocked={blocked}
-                  onSelect={() => select(tile.id)}
-                  iconClassName="text-content-secondary"
-                  icon={<Icon name={tile.icon} />}
-                  title={text(tile.title)}
-                  description={
-                    blocked && tileState.reason ? text(tileState.reason) : text(tile.description)
-                  }
-                  meta={blocked ? undefined : meta(tile.id)}
-                />
+                <div key={tile.id} className="grid min-w-0" style={{ order: tileOrder(tile.id) }}>
+                  <ChoiceTile
+                    name={groupName}
+                    value={tile.id}
+                    checked={active === tile.id}
+                    blocked={blocked}
+                    onSelect={() => select(tile.id)}
+                    iconClassName="text-content-secondary"
+                    icon={<Icon name={tile.icon} />}
+                    title={text(tile.title)}
+                    titleMeta={
+                      tile.id === 'new' && !blocked ? (
+                        <Badge tone="info" size="compact">
+                          {t('create.workspace.recommended')}
+                        </Badge>
+                      ) : undefined
+                    }
+                    description={
+                      blocked && tileState.reason ? text(tileState.reason) : text(tile.description)
+                    }
+                    meta={blocked ? undefined : meta(tile.id)}
+                  />
+                </div>
               );
             })}
           </ChoiceTileGroup>
           {ready.newWorktree.status === 'disabled' &&
             ready.newWorktree.reason === 'git-disabled' && (
-              <InlineNote className="max-w-content-narrow">
+              <InlineNote className="order-last max-w-content-narrow @min-[56rem]:order-none">
                 {t('create.workspace.enableGit')}
               </InlineNote>
             )}
           {available.new.ok &&
             active !== 'new' &&
             (available.main.protected === true || available.existing.protected === true) && (
-              <InlineNote className="max-w-content-narrow">
+              <InlineNote
+                className="max-w-content-narrow"
+                style={active ? { order: tileOrder(active) + 1 } : undefined}
+              >
                 {t('create.workspace.protectedSuggestion.text')}{' '}
                 <Button
                   size="sm"
@@ -408,7 +440,7 @@ export function WorkspacePlaceSection({
               role="alert"
               tone="attention"
               title={t('create.workspace.nothing.title')}
-              className="max-w-content-narrow"
+              className="order-last max-w-content-narrow @min-[56rem]:order-none"
             >
               <p>{t('create.workspace.nothing.body')}</p>
               <Button
@@ -423,7 +455,14 @@ export function WorkspacePlaceSection({
             </Alert>
           )}
         </div>
-        <div className="grid min-w-0 gap-3">
+        <div
+          // One column: closer to its own tile (8 px) than to the next one (24 px).
+          className={cn(
+            '-mt-1 grid min-w-0 gap-3 border-l border-border-subtle pl-4 empty:hidden @min-[56rem]:my-0 @min-[56rem]:border-l-0 @min-[56rem]:pl-0',
+            active !== tiles.at(-1)?.id && 'mb-3',
+          )}
+          style={active ? { order: tileOrder(active) + 2 } : undefined}
+        >
           {active === 'new' && available.new.ok ? (
             // The new workspace's decision rows sit in the section like the rest of the form.
             <NewSummary
@@ -436,6 +475,8 @@ export function WorkspacePlaceSection({
               onAnnounce={onAnnounce}
               controls={controls}
               onRequestFocus={(field) => requestFocus({ field })}
+              open={settingsOpen}
+              onOpenChange={setSettingsOpen}
             />
           ) : active ? (
             <div
@@ -478,6 +519,8 @@ export function WorkspacePlaceSection({
                 aria-label={t('create.workspace.refreshOptions')}
                 icon="refresh"
                 size="sm"
+                // Taller than the heading and padded: neither may move the content or the edge.
+                className="-my-1.5 -mr-1.5"
                 onClick={onRefresh}
               />
             </TooltipTrigger>

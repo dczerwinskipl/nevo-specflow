@@ -68,7 +68,7 @@ export const MissingDefinitionsNarrow: Story = {
     const canvas = within(canvasElement);
     for (const width of [320, 390, 834, 1440]) {
       await settleViewport(width, 844);
-      const manual = canvas.queryByRole('button', { name: /^Ręcznie/ });
+      const manual = canvas.queryByRole('radio', { name: /^Ręcznie/ });
       if (manual) {
         manual.click();
       }

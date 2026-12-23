@@ -7,7 +7,7 @@ import {
   type SetStateAction,
 } from 'react';
 import { Button, Typography, cn } from '@nevo/ui';
-import { createControlWidth } from '../createFormLayout';
+import { quietActionAtEnd } from '../createFormLayout';
 import { Trans, useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { refDisplayName } from '@nevo/specflow-contracts/specs';
@@ -138,19 +138,25 @@ function pendingNotes(name: string, t: TFunction): string[] {
 }
 
 /**
- * One decision row: the label, the value (or, while it is changed, its field) and one quiet text
- * action. On a narrow container the label and the action share the first line and the value takes
- * the second. `detail` (the fields of a changed Branch name) sits under the value.
+ * One decision row: the label, the value (or, while it is `changed`, its field) and one quiet text
+ * action. Wide, the action follows its value; on a narrow container it shares the first line with
+ * the label and the value takes the second. `note` (a caveat) and `detail` (the fields of a changed
+ * Branch name) sit under the value.
  */
 function DecisionRow({
   label,
   value,
+  changed = false,
   action,
+  note,
   detail,
 }: {
   label: string;
   value: ReactNode;
+  /** The value is its field, which takes the free width before the action. */
+  changed?: boolean;
   action?: ReactNode;
+  note?: ReactNode;
   detail?: ReactNode;
 }) {
   const labelId = useId();
@@ -159,20 +165,44 @@ function DecisionRow({
     <div
       role="group"
       aria-labelledby={labelId}
-      className="col-span-2 grid grid-cols-subgrid items-baseline gap-y-1 @md/git:col-span-3"
+      className="col-span-2 grid grid-cols-subgrid items-baseline gap-y-1"
     >
       {/* DOM order = the narrow reading order: label and action on the first line, then the value
-          (or its field), then the details. Wide places the value between label and action; the
-          action still comes before the field it opens in the Tab order. */}
+          (or its field), then the details. Wide shows the action after the value; it still comes
+          before the field it opens in the Tab order. */}
       <span id={labelId} className="row-start-1 text-body-sm text-content-secondary">
         {label}
       </span>
-      <div className="col-start-2 row-start-1 justify-self-end @md/git:col-start-3">{action}</div>
-      <div className="col-span-2 col-start-1 row-start-2 min-w-0 text-body-sm text-content-primary @md/git:col-span-1 @md/git:col-start-2 @md/git:row-start-1">
-        {value}
+      <div className="contents @md/git:col-start-2 @md/git:row-start-1 @md/git:flex @md/git:min-w-0 @md/git:items-baseline @md/git:gap-1">
+        {action ? (
+          <div
+            className={cn(
+              // The line, not the button's box, sets the distance between the rows.
+              'col-start-2 row-start-1 -my-1.5 shrink-0 justify-self-end @md/git:order-2',
+              quietActionAtEnd,
+              // After a value it is inside the line; after a field it ends on the section's edge.
+              !changed && '@md/git:mr-0',
+            )}
+          >
+            {action}
+          </div>
+        ) : null}
+        <div
+          className={cn(
+            'col-span-2 col-start-1 row-start-2 min-w-0 text-body-sm text-content-primary',
+            changed && '@md/git:flex-1',
+          )}
+        >
+          {value}
+        </div>
       </div>
+      {note ? (
+        <div className="col-span-2 col-start-1 row-start-3 -mt-1 min-w-0 empty:hidden @md/git:mt-0 @md/git:col-span-1 @md/git:col-start-2 @md/git:row-start-2">
+          {note}
+        </div>
+      ) : null}
       {detail ? (
-        <div className="col-span-2 col-start-1 row-start-3 mt-2 grid min-w-0 gap-4 @md/git:col-start-2 @md/git:row-start-2">
+        <div className="col-span-2 col-start-1 row-start-4 mt-2 grid min-w-0 gap-4 @md/git:col-span-1 @md/git:col-start-2 @md/git:row-start-3">
           {detail}
         </div>
       ) : null}
@@ -181,11 +211,60 @@ function DecisionRow({
 }
 
 /**
+ * The three values Create will use, one line each, without their actions and explanations: the
+ * collapsed form of the settings in one column. A merge target that cannot be used stays explained.
+ */
+export function NewWorkspaceSummary({
+  options,
+  choice,
+  title,
+}: {
+  options: CreateOptionsView;
+  choice: WorkspaceChoice;
+  title: string;
+}) {
+  const { t } = useTranslation();
+  const text = useMessage();
+  const merge = mergeDefault(options, t, text);
+  const target = options.workspaces.find((item) => item.workspaceId === choice.target.workspaceId);
+  const branch =
+    createOverrides(choice, options, title).branch ??
+    branchPreview(options, effectiveSlug(choice, title));
+  const line = (label: string, value: ReactNode) => (
+    <p className="col-span-2 m-0 grid min-w-0 grid-cols-subgrid items-baseline">
+      <span className="text-content-secondary">{label}</span>
+      <span className="min-w-0 text-content-primary">{value}</span>
+    </p>
+  );
+
+  return (
+    <div className="grid min-w-0 grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-body-sm">
+      {line(
+        t('create.workspace.fact.base'),
+        choice.base.on ? (
+          <BranchRef name={refDisplayName(choice.base.ref)} />
+        ) : (
+          <BaseDefault options={options} />
+        ),
+      )}
+      {line(
+        t('create.workspace.fact.target'),
+        choice.target.on && target ? <WorkspaceRef workspace={target} /> : merge.value,
+      )}
+      {!choice.target.on && merge.note ? (
+        <div className="col-start-2 -mt-1.5">{rowNote(merge.note)}</div>
+      ) : null}
+      {line(t('create.workspace.fact.branch'), <BranchRef name={branch} />)}
+    </div>
+  );
+}
+
+/**
  * The settings of a new workspace as three decision rows: Start from, Merge into and Branch name.
  * Each row shows the value Create will use and one action: "Change" replaces the value with its
  * field, "Restore default" goes back. The actions use the transitions of `workspaceOverrides`, so an
- * untouched or default-equal value is never sent. Under the rows, quietly: where the files are
- * committed (Git enabled) and the worktree folder.
+ * untouched or default-equal value is never sent. The worktree folder is a last row without an
+ * action. Under the rows, quietly: where the files are committed (Git enabled).
  */
 export function NewWorkspaceSettings({
   options,
@@ -257,8 +336,8 @@ export function NewWorkspaceSettings({
   };
 
   return (
-    <div className={cn('@container/git grid min-w-0 gap-3', createControlWidth)}>
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-3 @md/git:grid-cols-[max-content_minmax(0,1fr)_auto]">
+    <div className="@container/git grid min-w-0 gap-3">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-3 pointer-coarse:gap-y-5 @md/git:grid-cols-[max-content_minmax(0,1fr)]">
         <DecisionRow
           label={t('create.workspace.fact.base')}
           value={
@@ -273,31 +352,31 @@ export function NewWorkspaceSettings({
                 onRequestFocus={onRequestFocus}
               />
             ) : (
+              <span
+                ref={(element) => {
+                  refs.base.current = element;
+                }}
+                tabIndex={-1}
+                aria-invalid={errors.base ? true : undefined}
+                aria-describedby={errors.base ? baseErrorId : undefined}
+              >
+                <BaseDefault options={options} />
+              </span>
+            )
+          }
+          changed={choice.base.on}
+          note={
+            choice.base.on ? undefined : (
               <>
-                {errors.base && noUsableBases ? (
-                  <span id={baseErrorId}>{rowNote(text(errors.base), 'danger')}</span>
+                {errors.base ? (
+                  <span id={baseErrorId}>
+                    {rowNote(text(errors.base), noUsableBases ? 'danger' : 'attention')}
+                  </span>
                 ) : null}
-                {noUsableBases && (
-                  <div>
-                    <BaseConfigDetails config={selectedBaseConfig(choice, options)} noUsableBases />
-                  </div>
-                )}
-                <span
-                  ref={(element) => {
-                    refs.base.current = element;
-                  }}
-                  tabIndex={-1}
-                  aria-invalid={errors.base ? true : undefined}
-                  aria-describedby={errors.base ? baseErrorId : undefined}
-                >
-                  <BaseDefault options={options} />
-                </span>
-                {errors.base && !noUsableBases ? (
-                  <span id={baseErrorId}>{rowNote(text(errors.base), 'attention')}</span>
-                ) : null}
-                {!noUsableBases && (
-                  <BaseConfigDetails config={selectedBaseConfig(choice, options)} />
-                )}
+                <BaseConfigDetails
+                  config={selectedBaseConfig(choice, options)}
+                  {...(noUsableBases ? { noUsableBases } : {})}
+                />
                 {baseUnchangeable(options, choice) &&
                   rowNote(t('create.workspace.settings.baseNone'))}
               </>
@@ -327,8 +406,13 @@ export function NewWorkspaceSettings({
                 controlRef={refs.target}
               />
             ) : (
+              merge.value
+            )
+          }
+          changed={choice.target.on}
+          note={
+            choice.target.on ? undefined : (
               <>
-                {merge.value}
                 {merge.note ? rowNote(merge.note) : null}
                 {targetUnchangeable(options, choice) &&
                   rowNote(t('create.workspace.settings.targetNone'))}
@@ -349,10 +433,10 @@ export function NewWorkspaceSettings({
         />
         <DecisionRow
           label={t('create.workspace.fact.branch')}
-          value={
+          // The generated name writes its pending parts as words; it wraps, never hides its end.
+          value={<BranchRef name={branchName} />}
+          note={
             <>
-              {/* The generated name writes its pending parts as words; it wraps, never hides its end. */}
-              <BranchRef name={branchName} />
               {pendingNotes(branchName, t).map((note) => (
                 <span key={note}>{rowNote(note)}</span>
               ))}
@@ -390,24 +474,30 @@ export function NewWorkspaceSettings({
             ) : undefined
           }
         />
+        <DecisionRow
+          label={t('create.workspace.rows.folder')}
+          value={
+            <Typography
+              as="span"
+              variant="code-md"
+              className="block min-w-0 truncate text-content-secondary"
+              title={options.worktreesRoot.path}
+            >
+              {options.worktreesRoot.path}
+            </Typography>
+          }
+          note={
+            options.worktreesRoot.exists
+              ? undefined
+              : rowNote(t('create.workspace.folderWillBeCreated'))
+          }
+        />
       </div>
-      <div className="grid min-w-0 gap-1 text-body-sm text-content-secondary">
-        {options.commits ? <p className="m-0">{t('create.workspace.rows.commit')}</p> : null}
-        <p className="m-0 flex min-w-0 gap-1">
-          <span className="shrink-0">{t('create.workspace.rows.folder')}</span>
-          <Typography
-            as="span"
-            variant="code-md"
-            className="min-w-0 truncate"
-            title={options.worktreesRoot.path}
-          >
-            {options.worktreesRoot.path}
-          </Typography>
+      {options.commits ? (
+        <p className="m-0 text-body-sm text-content-secondary">
+          {t('create.workspace.rows.commit')}
         </p>
-        {options.worktreesRoot.exists ? null : (
-          <p className="m-0">{t('create.workspace.folderWillBeCreated')}</p>
-        )}
-      </div>
+      ) : null}
     </div>
   );
 }

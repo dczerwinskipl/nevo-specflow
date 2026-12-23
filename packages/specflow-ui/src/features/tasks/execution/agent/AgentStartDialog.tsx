@@ -1002,7 +1002,7 @@ export function AgentStartDialog({
                     )}
                   </InlineNote>
                 )}
-                <div className="grid min-w-0 gap-3">
+                <div className="grid min-w-0 gap-6">
                   {sessionOptions && selection && (reuseChoices.length > 0 || keptUnseen) ? (
                     // A new Session or one to continue: the workflow's preferred one is selected
                     // first, the action that opened the dialog may have chosen another.
@@ -1088,12 +1088,13 @@ export function AgentStartDialog({
                     <AgentSession
                       onInteractionActiveChange={setPickerInteractionActive}
                       mode={mode}
+                      dense
                       {...(switchFrom
                         ? {
                             heading: t('switchAgent.dialog.agentHeading'),
                           }
                         : reuseChoices.length > 0
-                          ? { heading: t('workflowExecution.agent.session.agentAndModel') }
+                          ? { heading: t('workflowExecution.agent.session.agent') }
                           : {})}
                       role={role}
                       launch={launch}

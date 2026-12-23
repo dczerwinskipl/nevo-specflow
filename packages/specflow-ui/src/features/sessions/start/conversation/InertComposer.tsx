@@ -39,7 +39,7 @@ export function InertComposer({
         <MessageComposer.Editor id={id} minRows={1} placeholder={placeholder} value="" readOnly />
         <MessageComposer.Toolbar>
           <div className="flex min-w-0 items-center gap-1">{leading}</div>
-          <div className="ml-auto flex shrink-0 items-center justify-end gap-2">
+          <div className="ml-auto flex min-w-0 items-center justify-end gap-2">
             {trailing}
             <IconButton
               aria-label={t('managedSession.send')}

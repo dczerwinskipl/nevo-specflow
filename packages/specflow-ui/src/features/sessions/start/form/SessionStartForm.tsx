@@ -7,7 +7,6 @@ import type { ProviderLimitsSource } from '../../limits/useProviderLimits';
 import {
   selectProvider,
   selectModel,
-  listedModes,
   providerDefaultEffort,
   type AgentChoice,
 } from '../choice/agentChoice';
@@ -15,7 +14,6 @@ import { newSessionReadiness } from '../choice/newSessionReadiness';
 import type { SessionNameChoice } from '../choice/sessionName';
 import { AgentAvailabilityNote } from '../diagnostics/AgentAvailabilityNote';
 import { AgentConfiguration } from '../fields/AgentConfiguration';
-import { WorkModeField } from '../fields/WorkModeField';
 import { SessionNameField } from '../fields/SessionNameField';
 import type { SessionStartPending } from '../source/sessionStartSource';
 import { ConfigurationNotice } from './ConfigurationNotice';
@@ -144,24 +142,28 @@ export function SessionStartForm({
                       effort: agent.effort === providerDefaultEffort ? undefined : agent.effort,
                       disabled: locked,
                       placeholder: t('managedSession.model.placeholder'),
+                      // Usable modes only; one the chosen model does not run stays listed with why,
+                      // as in the Composer.
+                      mode: {
+                        kind: 'choice',
+                        modes: provider.modes
+                          .filter((mode) => mode.available)
+                          .map((mode) => ({
+                            id: mode.id,
+                            title: text(mode.title),
+                            unrestricted: mode.unrestricted,
+                            modelUnsupported: model && !model.modeIds.includes(mode.id),
+                          })),
+                        modeId: agent.mode,
+                        disabled: decidedByModel,
+                        onChange: (mode) => onAgentChange({ ...agent, mode }),
+                      },
                       onModelChange: (modelId) =>
                         onAgentChange(selectModel(agent, provider, modelId)),
                       onEffortChange: (effort) =>
                         onAgentChange({ ...agent, effort: effort ?? providerDefaultEffort }),
                     }
                   : undefined
-              }
-              workMode={
-                provider?.available ? (
-                  <div className="w-fit min-w-40">
-                    <WorkModeField
-                      modes={listedModes(provider, model)}
-                      value={agent.mode}
-                      disabled={decidedByModel}
-                      onChange={(mode) => onAgentChange({ ...agent, mode })}
-                    />
-                  </div>
-                ) : undefined
               }
               onSelect={(providerId) =>
                 onAgentChange(

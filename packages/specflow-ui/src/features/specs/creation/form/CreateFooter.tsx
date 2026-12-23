@@ -1,6 +1,7 @@
 import { useId, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, InlineNote } from '@nevo/ui';
+import { quietActionAtStart } from '../createFormLayout';
 
 /**
  * The pinned footer of the Create form (`CreateShell`'s `footer`, always visible under the
@@ -45,19 +46,20 @@ export function CreateFooter({
     <footer
       role="group"
       aria-label={t('create.formRegion')}
-      // On very narrow surfaces the hint gets its own row, so actionable copy stays readable.
+      // On a phone the hint gets its own row, so actionable copy stays readable.
       // Otherwise the hint takes the free space and wraps when long,
       // the button stays at the end. A label too long for the row moves the button to its own line,
       // where its label wraps instead of overflowing.
       className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 @lg:gap-x-4"
     >
-      <div className="flex min-w-0 flex-1 basis-28 @max-[22rem]/app-content:basis-full flex-wrap items-center gap-x-2 gap-y-1">
+      <div className="flex min-w-0 flex-1 basis-28 @max-[26rem]/app-content:basis-full flex-wrap items-center gap-x-2 gap-y-1">
         {prerequisite ? (
           onGuide ? (
             <Button
               id={prerequisiteId}
               variant="ghost"
               size="sm"
+              className={quietActionAtStart}
               title={guideLabel ?? t('create.guide.goToField')}
               onClick={onGuide}
             >

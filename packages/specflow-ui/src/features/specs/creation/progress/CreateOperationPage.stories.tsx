@@ -312,7 +312,7 @@ function Fixture({
             agent: {
               providerId: 'claude',
               modelId: 'sonnet',
-              label: 'Claude · Claude Sonnet',
+              label: 'Claude · Sonnet 5.6',
               firstStepTitle: firstStepRef.title,
             },
           }
@@ -952,7 +952,7 @@ export const AgentPathCreating: Story = {
       canvas.getByText(/SpecFlow dokończy tworzenie i uruchomi agenta/),
     ).toBeInTheDocument();
     const settings = settingsList(canvas);
-    await expect(settings.getByText('Claude · Claude Sonnet')).toBeInTheDocument();
+    await expect(settings.getByText('Claude · Sonnet 5.6')).toBeInTheDocument();
     await expect(settings.getByText('Zbieranie wymagań')).toBeInTheDocument();
   },
 };

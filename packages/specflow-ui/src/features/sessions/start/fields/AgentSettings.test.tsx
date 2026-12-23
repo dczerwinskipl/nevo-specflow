@@ -3,27 +3,28 @@ import type { SubmitEventHandler } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { StoryLocalization } from '../../../../i18n/StoryLocalization';
-import { ModelEffortControls, type ModelEffortControlsProps } from './ModelEffortControls';
+import { AgentSettings, type AgentSettingsProps } from './AgentSettings';
 
 afterEach(cleanup);
 const models = [
   { id: 'reasoning', title: 'Reasoning model', efforts: ['medium', 'high'] },
   { id: 'fast', title: 'Fast model', efforts: [] },
 ];
-function show(overrides: Partial<ModelEffortControlsProps> = {}) {
+function show(overrides: Partial<AgentSettingsProps> = {}) {
   Element.prototype.hasPointerCapture = () => false;
   Element.prototype.scrollIntoView = () => undefined;
-  const props: ModelEffortControlsProps = {
+  const props: AgentSettingsProps = {
     models,
     modelId: 'reasoning',
     effort: 'high',
+    mode: { kind: 'fixed', title: 'Auto' },
     onModelChange: vi.fn(),
     onEffortChange: vi.fn(),
     ...overrides,
   };
   render(
     <StoryLocalization locale="en">
-      <ModelEffortControls {...props} />
+      <AgentSettings {...props} />
     </StoryLocalization>,
   );
 
@@ -67,15 +68,50 @@ describe('paired model and effort controls', () => {
       screen.getByRole<HTMLButtonElement>('button', { name: 'Effort: Default' }).disabled,
     ).toBe(true);
   });
+  it('offers the work mode beside them; one the model does not run says why and cannot be picked', async () => {
+    const onChange = vi.fn();
+    show({
+      mode: {
+        kind: 'choice',
+        modeId: 'ask',
+        disabled: false,
+        modes: [
+          { id: 'ask', title: 'Ask' },
+          { id: 'plan', title: 'Plan', modelUnsupported: true },
+          { id: 'edit', title: 'Edit' },
+        ],
+        onChange,
+      },
+    });
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Work mode: Ask' }), { key: 'Enter' });
+    const plan = await screen.findByRole('menuitemradio', { name: /^Plan/ });
+    expect(plan.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Edit' }));
+    expect(onChange).toHaveBeenCalledWith('edit');
+  });
+  it('says a work mode the Runtime decides, without a control', () => {
+    show({ mode: { kind: 'fixed', title: 'Auto' } });
+    expect(document.querySelector('[data-agent-setting-fact]')?.textContent).toBe(
+      'Work mode: Auto',
+    );
+    expect(screen.queryByRole('button', { name: /Work mode/ })).toBeNull();
+    cleanup();
+    // No model decides it yet: the default, as where the mode can be chosen.
+    show({ modelId: '', mode: { kind: 'fixed', title: undefined } });
+    expect(document.querySelector('[data-agent-setting-fact]')?.textContent).toBe(
+      'Work mode: Default',
+    );
+  });
   it('does not submit its owner form when a configuration trigger is opened', () => {
     const submit = vi.fn<SubmitEventHandler<HTMLFormElement>>((event) => event.preventDefault());
     Element.prototype.hasPointerCapture = () => false;
     render(
       <StoryLocalization locale="en">
         <form onSubmit={submit}>
-          <ModelEffortControls
+          <AgentSettings
             models={models}
             modelId="reasoning"
+            mode={{ kind: 'fixed', title: 'Auto' }}
             onModelChange={vi.fn()}
             onEffortChange={vi.fn()}
           />

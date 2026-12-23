@@ -163,7 +163,10 @@ export function LongDialog({
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
-        <DialogBody className="grid gap-3 text-body-sm">{children}</DialogBody>
+        {/* A long dialog on a low screen: a clear edge while more content is below. */}
+        <DialogBody className="grid gap-3 text-body-sm data-[more=true]:border-b-border-strong">
+          {children}
+        </DialogBody>
         <DialogFooter>{footer}</DialogFooter>
       </DialogContent>
     </Dialog>

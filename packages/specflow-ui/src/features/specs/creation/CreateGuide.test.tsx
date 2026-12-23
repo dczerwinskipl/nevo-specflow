@@ -56,17 +56,8 @@ function renderProject(
     operationsApi: operations,
   });
   mount(services, onProjectStarted);
-  chooseManually();
 
   return { create, onProjectStarted };
-}
-
-/** A plain entry opens the ways to start: the manual form is one tap away (`restoreDraftOf` opens a form). */
-function chooseManually() {
-  void screen
-    .findByRole('button', { name: /^Manually/ }, { timeout: 5000 })
-    .then((tile) => fireEvent.click(tile))
-    .catch(() => undefined);
 }
 
 function renderDemo() {
@@ -138,6 +129,7 @@ async function formReady() {
 
 beforeEach(() => {
   sessionStorage.clear();
+  localStorage.clear();
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -159,9 +151,9 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = () => undefined;
 });
 
-it('keeps Demo provider drafts through method Back and revalidates a model removed while away', async () => {
+it('keeps Demo provider drafts through the other way to start and revalidates a model removed while away', async () => {
   const { create, refreshCatalogue } = renderDemo();
-  fireEvent.click(await screen.findByRole('button', { name: /With an agent/ }));
+  fireEvent.click(await screen.findByRole('radio', { name: /With an agent/ }));
   await formReady();
   fireEvent.change(nameField(), { target: { value: 'Provider memory' } });
   fireEvent.keyDown(screen.getByRole('button', { name: /^Effort:/ }), { key: 'Enter' });
@@ -169,8 +161,8 @@ it('keeps Demo provider drafts through method Back and revalidates a model remov
   fireEvent.click(screen.getByRole('radio', { name: 'Claude' }));
   fireEvent.keyDown(screen.getByRole('button', { name: /^Model:/ }), { key: 'Enter' });
   fireEvent.click(await screen.findByRole('menuitemradio', { name: 'claude model B' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Back to ways to start' }));
-  fireEvent.click(await screen.findByRole('button', { name: /With an agent/ }));
+  fireEvent.click(await screen.findByRole('radio', { name: /Manually/ }));
+  fireEvent.click(await screen.findByRole('radio', { name: /With an agent/ }));
   expect(await screen.findByRole('button', { name: 'Model: claude model B' })).toBeDefined();
   fireEvent.click(screen.getByRole('radio', { name: 'Codex' }));
   expect(screen.getByRole('button', { name: 'Effort: high' })).toBeDefined();
@@ -193,7 +185,7 @@ it('keeps Demo provider drafts through method Back and revalidates a model remov
   expect(create).not.toHaveBeenCalled();
 });
 
-it('carries Project provider history through method Back and the manual form without changing the displayed initial draft', async () => {
+it('keeps Project provider history while the way to start changes', async () => {
   const defaults = createSpecFlowAppServices();
   mount(
     createSpecFlowAppServices({
@@ -214,24 +206,57 @@ it('carries Project provider history through method Back and the manual form wit
     }),
     vi.fn(),
   );
-  fireEvent.click(await screen.findByRole('button', { name: /With an agent/ }));
+  fireEvent.click(await screen.findByRole('radio', { name: /With an agent/ }));
   await formReady();
   fireEvent.click(await screen.findByRole('radio', { name: 'Antigravity' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Back to ways to start' }));
-  fireEvent.click(await screen.findByRole('button', { name: /Manually/ }));
+  fireEvent.click(await screen.findByRole('radio', { name: /Manually/ }));
   expect(screen.queryByRole('heading', { name: 'Agent' })).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Back to ways to start' }));
-  fireEvent.click(await screen.findByRole('button', { name: /With an agent/ }));
-  expect(await screen.findByRole('button', { name: 'Model: Gemini 1 Pro' })).toBeDefined();
+  fireEvent.click(await screen.findByRole('radio', { name: /With an agent/ }));
+  expect(await screen.findByRole('button', { name: 'Model: Gemini Neon (High)' })).toBeDefined();
   fireEvent.click(screen.getByRole('radio', { name: 'Claude' }));
-  expect(screen.getByRole('button', { name: 'Model: Claude Sonnet' })).toBeDefined();
+  expect(screen.getByRole('button', { name: 'Model: Default (recommended)' })).toBeDefined();
   fireEvent.keyDown(screen.getByRole('button', { name: /^Effort:/ }), { key: 'Enter' });
   fireEvent.click(await screen.findByRole('menuitemradio', { name: 'high' }));
   fireEvent.click(screen.getByRole('radio', { name: 'Antigravity' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Back to ways to start' }));
-  fireEvent.click(await screen.findByRole('button', { name: /With an agent/ }));
+  fireEvent.click(await screen.findByRole('radio', { name: /Manually/ }));
+  fireEvent.click(await screen.findByRole('radio', { name: /With an agent/ }));
   fireEvent.click(await screen.findByRole('radio', { name: 'Claude' }));
   expect(screen.getByRole('button', { name: 'Effort: high' })).toBeDefined();
+});
+it('moves focus to the way to start when a check finds an agent and its explanation goes away', async () => {
+  const defaults = createSpecFlowAppServices();
+  let items: typeof managedProviders = managedProviders.map((provider) => ({
+    ...provider,
+    readiness: 'authenticationRequired' as const,
+  }));
+  mount(
+    createSpecFlowAppServices({
+      runtimeInfoApi: { getInfo: () => Promise.resolve({ dataMode: 'project' }) },
+      projectCreationApi: {
+        ...defaults.projectCreationApi,
+        archetypes: () => Promise.resolve(catalogue),
+        createOptions: () => Promise.resolve(createOptionsWireFixture('default')),
+        agentAdmission: () => Promise.resolve({}),
+      },
+      managedSessionsApi: {
+        ...defaults.managedSessionsApi,
+        providers: () => Promise.resolve({ items }),
+        providerLimits: () => Promise.resolve({ items: [] }),
+      },
+      workspaceApi: workspaceApiFixture(),
+      operationsApi: operations,
+    }),
+    vi.fn(),
+  );
+  const agentWay = await screen.findByRole('radio', { name: /With an agent/ });
+  fireEvent.click(agentWay);
+  await screen.findByText(/^No agent can start:/);
+  const again = screen.getByRole('button', { name: 'Check again' });
+  again.focus();
+  items = managedProviders;
+  fireEvent.click(again);
+  await waitFor(() => expect(screen.queryByText(/^No agent can start:/)).toBeNull());
+  expect(document.activeElement).toBe(agentWay);
 });
 afterEach(() => {
   cleanup();
@@ -356,7 +381,7 @@ describe('a blocked Create on a project Runtime', () => {
 describe('a blocked Create in the demo', () => {
   it('sends no request: the create endpoint is never called for an invalid form', async () => {
     const { create } = renderDemo();
-    fireEvent.click(await screen.findByRole('button', { name: /^Manually/ }));
+    fireEvent.click(await screen.findByRole('radio', { name: /^Manually/ }));
     await formReady();
     const submit = createButton();
     expect(submit.getAttribute('aria-disabled')).toBe('true');
@@ -378,9 +403,11 @@ describe('a blocked Create in the demo', () => {
 
   it('with an agent, the first agent that can start and its model are chosen (the Run with agent picker)', async () => {
     const { create } = renderDemo();
-    fireEvent.click(await screen.findByRole('button', { name: /With an agent/ }));
+    fireEvent.click(await screen.findByRole('radio', { name: /With an agent/ }));
     await formReady();
-    expect(screen.getByText('New session')).toBeTruthy();
+    expect(document.querySelector('[data-agent-setting-fact]')?.textContent).toMatch(
+      /^Work mode: \S/,
+    );
     fireEvent.click(createButton('Create and open session'));
     // Only the name is missing: the agent never blocks Create.
     await waitFor(() => expect(document.activeElement).toBe(nameField()));
@@ -404,7 +431,7 @@ it('explains missing definitions only at Archetype and associates the unavailabl
 
 it('Demo guidance focuses the invalid effort after catalogue refresh and the model after model removal', async () => {
   const { create, refreshCatalogue } = renderDemo();
-  fireEvent.click(await screen.findByRole('button', { name: /With an agent/ }));
+  fireEvent.click(await screen.findByRole('radio', { name: /With an agent/ }));
   await formReady();
   fireEvent.change(nameField(), { target: { value: 'Demo focus' } });
   fireEvent.keyDown(screen.getByRole('button', { name: /^Effort:/ }), { key: 'Enter' });

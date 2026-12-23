@@ -83,9 +83,9 @@ export const NewSession: Story = {
     await expect(await within(dialog).findByRole('radio', { name: /Claude/ }, wait)).toBeChecked();
     await expect(within(dialog).getByText('nevo-1/single-sign-on')).toBeVisible();
     // The work mode the Runtime names for this launch.
-    await expect(
-      within(dialog).getByText('The agent works in the Accept edits mode.'),
-    ).toBeVisible();
+    await expect(dialog.querySelector('[data-agent-setting-fact]')).toHaveTextContent(
+      'Work mode: Auto',
+    );
     await expectFooter(dialog, true);
   },
 };
@@ -103,7 +103,7 @@ export const ContinuesSession: Story = {
     await expect(within(dialog).getByText('Session')).toBeVisible();
     // The Session it continues: its agent, model and effort, and its title.
     await expect(within(dialog).getByText('Implement token exchange')).toBeVisible();
-    await expect(within(dialog).getByText(/Sonnet · high/)).toBeVisible();
+    await expect(within(dialog).getByText(/Sonnet 5\.6 · high/)).toBeVisible();
     // The choice of a new Session or this one; the preferred one is selected, no agent picker.
     await expect(within(dialog).getByRole('radio', { name: 'Earlier session' })).toBeChecked();
     await expect(within(dialog).queryByRole('radio', { name: /Claude/ })).toBeNull();
@@ -216,7 +216,7 @@ export const ModelNotOffered: Story = {
     await expectFooter(dialog, false);
     await userEvent.click(trigger);
     await userEvent.click(
-      await within(document.body).findByRole('menuitemradio', { name: /Claude Sonnet/ }, wait),
+      await within(document.body).findByRole('menuitemradio', { name: /Sonnet 5.6/ }, wait),
     );
     await waitFor(() => expect(within(document.body).queryByRole('menu')).toBeNull(), wait);
     await expect(dialog).toBeVisible();

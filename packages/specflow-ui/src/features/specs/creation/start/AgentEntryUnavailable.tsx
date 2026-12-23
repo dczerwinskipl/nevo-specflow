@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Typography } from '@nevo/ui';
 import { formatList } from '../../../../i18n/formatList';
@@ -17,48 +17,71 @@ function lowerFirst(value: string) {
   return /^.\p{Ll}/u.test(value) ? value.charAt(0).toLowerCase() + value.slice(1) : value;
 }
 
-/**
- * Why no agent can start, under the disabled "With an agent" tile: one short line naming each agent
- * and what stops it, then **How to fix** (the Session start screen's diagnosis panel) and **Check
- * again**. Undefined when an agent can start (or while that is still being read): the tile is usable.
- */
-export function agentEntryUnavailable(agents: AgentCatalogue): 'none' | 'failed' | undefined {
-  if (agents.status === 'error') {
-    return 'failed';
-  }
-
+/** Every agent was checked and none can start. A failed check is said in the Agent section. */
+export function noAgentCanStart(agents: AgentCatalogue): boolean {
   if (agents.status !== 'ready') {
-    return undefined;
+    return false;
   }
 
   const summary = agentAvailability(agents.catalogue);
 
-  return summary.kind === 'all' || summary.kind === 'some' ? undefined : 'none';
+  return summary.kind !== 'all' && summary.kind !== 'some';
 }
 
+/**
+ * No agent can start. Said by the switch, never again as a problem of a field: there is no field
+ * that would fix it.
+ */
+export type NoAgentCatalogue = Extract<AgentCatalogue, { status: 'ready' }>;
+
+/**
+ * Why no agent can start, under the way to start: one short line naming each agent and what stops
+ * it, then **How to fix** (the Session start screen's diagnosis panel) and **Check again**. While a
+ * check gave no result it says that instead, and Check again comes first. It goes away once an agent
+ * can start; focus inside it then moves to `focusFallback` (the switch).
+ */
 export function AgentEntryUnavailable({
   agents,
   refreshing,
   onRefresh,
+  focusFallback,
 }: {
-  agents: AgentCatalogue;
+  agents: NoAgentCatalogue;
   refreshing: boolean;
   onRefresh: () => void;
+  focusFallback: () => HTMLElement | null | undefined;
 }) {
   const { t, i18n } = useTranslation();
   const text = useMessage();
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
-  const summary = agents.status === 'ready' ? agentAvailability(agents.catalogue) : undefined;
-  const unavailable =
-    summary && summary.kind !== 'all' && summary.kind !== 'empty' ? summary.unavailable : [];
-  const demo = agents.status === 'ready' && agents.catalogue.demo;
+  const root = useRef<HTMLDivElement>(null);
+  const fallback = useRef(focusFallback);
+  useLayoutEffect(() => {
+    fallback.current = focusFallback;
+  });
+  useLayoutEffect(() => {
+    const notice = root.current;
+
+    return () => {
+      if (notice?.contains(document.activeElement)) {
+        fallback.current()?.focus();
+      }
+    };
+  }, []);
+
+  const summary = agentAvailability(agents.catalogue);
+  const unavailable = summary.kind !== 'all' && summary.kind !== 'empty' ? summary.unavailable : [];
+  const undetermined = summary.kind === 'undetermined';
+  const { demo } = agents.catalogue;
   const line =
-    agents.status === 'error'
-      ? t('create.start.agentUnavailable.failed')
-      : summary?.kind === 'empty'
-        ? t('create.start.agentUnavailable.empty')
-        : t('create.start.agentUnavailable.none', {
+    summary.kind === 'empty'
+      ? t('create.start.agentUnavailable.empty')
+      : t(
+          undetermined
+            ? 'create.start.agentUnavailable.undetermined'
+            : 'create.start.agentUnavailable.none',
+          {
             reasons: formatList(
               unavailable.map((provider) =>
                 t('sessionStart.diagnostics.oneUnavailable', {
@@ -68,26 +91,28 @@ export function AgentEntryUnavailable({
               ),
               i18n.resolvedLanguage,
             ),
-          });
-  const recheck =
-    agents.status !== 'ready' || unavailable.length === 0 || unavailable.some(recheckCanHelp);
+          },
+        );
+  const recheck = unavailable.length === 0 || unavailable.some(recheckCanHelp);
+  const checkAgain = recheck && (
+    <TextAction disabled={refreshing} aria-busy={refreshing || undefined} onClick={onRefresh}>
+      {t('sessionStart.diagnostics.checkAgain')}
+    </TextAction>
+  );
 
   return (
-    <div role="status" className="grid gap-1">
+    <div ref={root} role="status" className="grid gap-1">
       <Typography as="p" variant="body-sm" className="text-content-secondary">
         {line}
       </Typography>
       <p className="m-0 flex flex-wrap gap-x-4 gap-y-1 text-body-sm">
+        {undetermined && checkAgain}
         {unavailable.length > 0 && (
           <TextAction ref={trigger} aria-haspopup="dialog" onClick={() => setOpen(true)}>
             {t('sessionStart.diagnostics.howToFix')}
           </TextAction>
         )}
-        {recheck && (
-          <TextAction disabled={refreshing} aria-busy={refreshing || undefined} onClick={onRefresh}>
-            {t('sessionStart.diagnostics.checkAgain')}
-          </TextAction>
-        )}
+        {!undetermined && checkAgain}
       </p>
       {unavailable.length > 0 && (
         <AgentDiagnosisPanel
@@ -98,7 +123,7 @@ export function AgentEntryUnavailable({
           onRefresh={onRefresh}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
-            trigger.current?.focus();
+            (trigger.current ?? focusFallback())?.focus();
           }}
         />
       )}

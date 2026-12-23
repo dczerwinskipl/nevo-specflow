@@ -1,11 +1,21 @@
-import { type Dispatch, type MutableRefObject, type ReactNode, type SetStateAction } from 'react';
+import {
+  useId,
+  type Dispatch,
+  type MutableRefObject,
+  type ReactNode,
+  type SetStateAction,
+} from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { useMessage } from '../../../../i18n/message';
-import { Badge, DescriptionList, Field, InlineNote, Typography } from '@nevo/ui';
+import { Badge, Button, DescriptionList, Field, InlineNote, Typography, cn } from '@nevo/ui';
 import { LocalizedOptionPicker } from '../../../../shared/controls/LocalizedOptionPicker';
 import type { CreateOptionsView, CreateWorkspace } from './model/createOptionsView';
 import { BranchRef } from './BranchRef';
-import { NewWorkspaceSettings, type WorkspaceSettingsControls } from './NewWorkspaceSettings';
+import {
+  NewWorkspaceSettings,
+  NewWorkspaceSummary,
+  type WorkspaceSettingsControls,
+} from './NewWorkspaceSettings';
 import { WorkspaceLabel } from './WorkspaceRef';
 import type { SettingsFocusRequest } from './settingsTypes';
 import { inheritedTarget, primaryWorkspace } from './model/workspaceTiles';
@@ -16,7 +26,8 @@ import {
   sharedUseNote,
   specCountLabel,
 } from './model/workspaceCopy';
-import type { revalidate } from './model/workspaceValidation';
+import { quietActionAtEnd } from '../createFormLayout';
+import { newWorkspaceProblem, type revalidate } from './model/workspaceValidation';
 import type { WorkspaceChoice } from './model/workspaceChoice';
 import type { WorkspaceConflicts } from './model/workspaceConflicts';
 
@@ -59,6 +70,10 @@ export function SummaryRow({
  * The new workspace: its settings as three decision rows (`NewWorkspaceSettings`) under a quiet
  * label that says whether Create uses the defaults or which of them were changed. No accent
  * container: the rows sit in the section like the rest of the form.
+ *
+ * Beside the tiles the rows are always shown. In one column they start as a summary of the three
+ * values with "Change settings", so the default case does not push the agent off the screen; a
+ * problem in any of them keeps them open.
  */
 export function NewSummary({
   options,
@@ -70,6 +85,8 @@ export function NewSummary({
   onAnnounce,
   controls,
   onRequestFocus,
+  open,
+  onOpenChange,
 }: {
   options: CreateOptionsView;
   choice: WorkspaceChoice;
@@ -81,9 +98,15 @@ export function NewSummary({
   onAnnounce: (message: string) => void;
   controls: WorkspaceSettingsControls;
   onRequestFocus: SettingsFocusRequest;
+  /** One column only: the rows are shown instead of their summary. */
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }) {
   const { t } = useTranslation();
   const text = useMessage();
+  const rowsId = useId();
+  const problem = newWorkspaceProblem(choice, options, conflicts, title, errors);
+  const expanded = open || problem;
 
   return (
     <div
@@ -91,20 +114,47 @@ export function NewSummary({
       aria-label={t('create.workspace.summaryLabel')}
       className="grid min-w-0 gap-3"
     >
-      <Typography as="p" variant="body-sm" className="text-content-muted">
-        {text(settingsSummary(choice, options, title))}
-      </Typography>
-      <NewWorkspaceSettings
-        options={options}
-        choice={choice}
-        update={update}
-        errors={errors}
-        title={title}
-        conflicts={conflicts}
-        onAnnounce={onAnnounce}
-        controls={controls}
-        onRequestFocus={onRequestFocus}
-      />
+      <div className="flex min-w-0 items-center justify-between gap-3">
+        <Typography as="p" variant="body-sm" className="text-content-muted">
+          {text(settingsSummary(choice, options, title))}
+        </Typography>
+        {problem ? null : (
+          <Button
+            variant="ghost"
+            size="sm"
+            className={cn('-my-1.5 shrink-0 @min-[56rem]:hidden', quietActionAtEnd)}
+            aria-expanded={expanded}
+            aria-controls={rowsId}
+            onClick={() => onOpenChange(!expanded)}
+          >
+            {expanded ? t('create.workspace.compact.hide') : t('create.workspace.compact.show')}
+          </Button>
+        )}
+      </div>
+      {expanded ? null : (
+        <div className="@min-[56rem]:hidden">
+          <NewWorkspaceSummary options={options} choice={choice} title={title} />
+        </div>
+      )}
+      {/* Whoever works in the rows keeps them: a corrected problem or a narrower window never hides
+          the field in use. */}
+      <div
+        id={rowsId}
+        className={cn(!expanded && 'hidden @min-[56rem]:block')}
+        onFocusCapture={() => onOpenChange(true)}
+      >
+        <NewWorkspaceSettings
+          options={options}
+          choice={choice}
+          update={update}
+          errors={errors}
+          title={title}
+          conflicts={conflicts}
+          onAnnounce={onAnnounce}
+          controls={controls}
+          onRequestFocus={onRequestFocus}
+        />
+      </div>
     </div>
   );
 }

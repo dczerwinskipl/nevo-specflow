@@ -88,7 +88,7 @@ describe('commit history', () => {
     ).toBe('record');
     renderHistory(() => Promise.resolve(page([attempt])));
 
-    expect(await screen.findByText('Agent: Claude Code · Opus 4.7')).toBeTruthy();
+    expect(await screen.findByText('Agent: Claude · Opus 4.7')).toBeTruthy();
   });
 
   it('offers View changes on every entry when the page allows it, naming the commit by its subject and Task', async () => {

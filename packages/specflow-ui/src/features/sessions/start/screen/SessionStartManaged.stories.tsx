@@ -60,18 +60,19 @@ async function expectNoHorizontalScroll() {
   );
 }
 
-/** Picks an option of a picker field, whichever control (Select or Combobox) it is. */
-async function pick(canvas: Canvas, field: string, option: string | RegExp) {
-  const paired = field === 'Model' || field === 'Effort';
+/** Picks a value of one of the agent's settings on its card. */
+async function pick(
+  canvas: Canvas,
+  field: 'Model' | 'Effort' | 'Tryb pracy',
+  option: string | RegExp,
+) {
   await userEvent.click(
-    await canvas.findByRole(paired ? 'button' : 'combobox', {
-      name: paired ? new RegExp(`^${field === 'Model' ? 'Wybrany model' : field}:`) : field,
+    await canvas.findByRole('button', {
+      name: new RegExp(`^${field === 'Model' ? 'Wybrany model' : field}:`),
     }),
   );
-  await userEvent.click(
-    await body().findByRole(paired ? 'menuitemradio' : 'option', { name: option }),
-  );
-  await waitFor(() => expect(body().queryByRole(paired ? 'menu' : 'listbox')).toBeNull());
+  await userEvent.click(await body().findByRole('menuitemradio', { name: option }));
+  await waitFor(() => expect(body().queryByRole('menu')).toBeNull());
 }
 
 const agentLegend = (canvas: Canvas) => canvas.findByText('Agent', { selector: 'legend' });
@@ -130,10 +131,24 @@ export const ComposerOnlyWhenTheFormFits: Story = {
  * omitted, with no reason line (full-session.md "Composer"). */
 export const NativeModesWithUnavailableOne: Story = {
   args: {
+    providers: [
+      {
+        ...claudeDescriptor,
+        providerModes: claudeDescriptor.providerModes?.map((mode) =>
+          mode.modeId === 'auto'
+            ? {
+                ...mode,
+                readiness: 'unavailable' as const,
+                reason: 'Wymaga zgody administratora.',
+              }
+            : mode,
+        ),
+      },
+    ],
     defaults: {
       agent: {
         providerId: 'claude',
-        modelId: 'claude-sonnet',
+        modelId: 'sonnet',
         effort: 'high',
         mode: 'acceptEdits',
       },
@@ -141,9 +156,14 @@ export const NativeModesWithUnavailableOne: Story = {
   },
   play: async ({ canvas }) => {
     await settle();
-    await expect(await canvas.findByRole('radio', { name: 'Accept edits' })).toBeChecked();
-    await expect(canvas.getByRole('radio', { name: 'Plan' })).toBeEnabled();
-    await expect(canvas.queryByRole('radio', { name: 'Auto' })).toBeNull();
+    await expect(
+      await canvas.findByRole('button', { name: 'Tryb pracy: Accept edits' }),
+    ).toBeEnabled();
+    await userEvent.click(canvas.getByRole('button', { name: /^Tryb pracy:/ }));
+    await expect(await body().findByRole('menuitemradio', { name: 'Plan' })).toBeEnabled();
+    await expect(body().queryByRole('menuitemradio', { name: 'Auto' })).toBeNull();
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(body().queryByRole('menu')).toBeNull());
     await expect(canvas.queryByText(/Wymaga zgody administratora/)).toBeNull();
     await expect(canvas.getByRole('button', { name: /^Effort:/ })).toHaveTextContent('high');
     await expect(startButton(canvas)).toBeEnabled();
@@ -153,8 +173,9 @@ export const NativeModesWithUnavailableOne: Story = {
 /** A provider that lists no models: Model is the fact "Provider default", and there is no Effort. */
 export const ProviderWithoutModels: Story = {
   args: {
+    providers: [claudeDescriptor, { ...codexDescriptor, models: [] }],
     defaults: {
-      agent: { providerId: 'codex', modelId: '', effort: 'provider-default', mode: 'agent' },
+      agent: { providerId: 'codex', modelId: '', effort: 'provider-default', mode: 'default' },
     },
   },
   play: async ({ canvas }) => {
@@ -163,37 +184,48 @@ export const ProviderWithoutModels: Story = {
     await expect(canvas.queryByRole('button', { name: /^Wybrany model:/ })).toBeNull();
     await expect(canvas.queryByRole('button', { name: /^Effort:/ })).toBeNull();
     // Nothing to wait for: the work mode is decided and Start is possible.
-    await expect(canvas.getByRole('radio', { name: 'Agent' })).toBeChecked();
+    await expect(canvas.getByRole('button', { name: 'Tryb pracy: Agent' })).toBeEnabled();
     await expect(startButton(canvas)).toBeEnabled();
     await expect(canvas.queryByText('Wybierz model.')).toBeNull();
   },
 };
 
-/** Thirteen models: the compact Menu scrolls and uses native keyboard typeahead without a search field. */
+/** A long list (Antigravity's own, with one title repeated): the compact Menu scrolls and uses native keyboard typeahead without a search field. */
 export const ManagedAntigravityLongModelList: Story = {
-  args: { providers: [antigravityDescriptor, codexDescriptor] },
+  args: {
+    providers: [
+      {
+        ...antigravityDescriptor,
+        models: [
+          ...antigravityDescriptor.models,
+          { modelId: 'gemini-neon-low-preview', title: 'Gemini Neon (Low)', efforts: [] },
+        ],
+      },
+      codexDescriptor,
+    ],
+  },
   play: async ({ canvas }) => {
     await settle();
     await expect(await canvas.findByRole('radio', { name: /Antigravity/ })).toBeChecked();
     const model = canvas.getByRole('button', { name: /^Wybrany model:/ });
     await expect(model.tagName).toBe('BUTTON');
     await userEvent.click(model);
-    await expect(await body().findAllByRole('menuitemradio')).toHaveLength(13);
+    await expect(await body().findAllByRole('menuitemradio')).toHaveLength(24);
     // The repeated title is told apart by its id.
-    await expect(body().getAllByText('agy-12')).toHaveLength(1);
-    await expect(body().getAllByText('agy-13')).toHaveLength(1);
+    await expect(body().getAllByText('gemini-4-neon-low')).toHaveLength(1);
+    await expect(body().getAllByText('gemini-neon-low-preview')).toHaveLength(1);
     await userEvent.click(
       await within(await body().findByRole('menu')).findByRole('menuitemradio', {
-        name: /Gemini 2 Pro/,
+        name: /Gemini Carbon \(High\)/,
       }),
     );
     await waitFor(() => expect(body().queryByRole('menu')).toBeNull());
-    await expect(canvas.getByRole('radio', { name: 'Planowanie' })).toBeChecked();
+    await expect(canvas.getByRole('button', { name: 'Tryb pracy: Agent' })).toBeVisible();
     await expect(startButton(canvas)).toBeEnabled();
   },
 };
 
-/** More than four usable modes: the Work mode field is a picker; an unavailable mode is omitted. */
+/** However many usable modes, Work mode is the same menu; an unavailable mode is omitted. */
 export const ManyWorkModes: Story = {
   args: {
     providers: [
@@ -218,13 +250,10 @@ export const ManyWorkModes: Story = {
   },
   play: async ({ canvas }) => {
     await settle();
-    const mode = await canvas.findByRole('combobox', { name: 'Tryb pracy' });
-    await expect(mode).toHaveTextContent('Tryb 1');
-    await expect(canvas.queryByRole('radiogroup', { name: 'Tryb pracy' })).toBeNull();
-    await userEvent.click(mode);
-    await body().findByRole('option', { name: 'Tryb 5' });
-    await expect(body().getAllByRole('option')).toHaveLength(5);
-    await expect(body().queryByRole('option', { name: /Tryb 6/ })).toBeNull();
+    await userEvent.click(await canvas.findByRole('button', { name: 'Tryb pracy: Tryb 1' }));
+    await body().findByRole('menuitemradio', { name: 'Tryb 5' });
+    await expect(body().getAllByRole('menuitemradio')).toHaveLength(5);
+    await expect(body().queryByRole('menuitemradio', { name: /Tryb 6/ })).toBeNull();
     await userEvent.keyboard('{Escape}');
   },
 };
@@ -470,7 +499,7 @@ export const ManagedStarting: Story = {
     defaults: {
       agent: {
         providerId: 'claude',
-        modelId: 'claude-sonnet',
+        modelId: 'sonnet',
         effort: 'provider-default',
         mode: 'plan',
       },
@@ -492,7 +521,7 @@ export const ManagedStartFailed: Story = {
     defaults: {
       agent: {
         providerId: 'claude',
-        modelId: 'claude-haiku',
+        modelId: 'claude-haiku-4-5-20251001',
         effort: 'provider-default',
         mode: 'plan',
       },
@@ -506,7 +535,7 @@ export const ManagedStartFailed: Story = {
     );
     await expect(canvas.getByRole('radio', { name: /Claude/ })).toBeChecked();
     await expect(canvas.getByRole('button', { name: /^Wybrany model:/ })).toHaveTextContent(
-      'Claude Haiku',
+      'Haiku 4.5',
     );
     await expect(startButton(canvas)).toBeEnabled();
   },
@@ -521,9 +550,9 @@ export const ManagedStartFlow: Story = {
   play: async ({ canvas }) => {
     await settle();
     await userEvent.click(await canvas.findByRole('radio', { name: /Claude/ }));
-    await pick(canvas, 'Model', 'Claude Sonnet');
+    await pick(canvas, 'Model', 'Sonnet 5.6');
     await pick(canvas, 'Effort', 'high');
-    await userEvent.click(canvas.getByRole('radio', { name: 'Plan' }));
+    await pick(canvas, 'Tryb pracy', 'Plan');
     // Nothing blocks Start, so no note restates the form.
     await expect(canvas.queryByText(/bez wiadomości/)).toBeNull();
     await userEvent.type(canvas.getByRole('textbox', { name: /Nazwa sesji/ }), 'Przegląd SSO');
@@ -532,7 +561,7 @@ export const ManagedStartFlow: Story = {
       expect(creates).toEqual([
         expect.objectContaining({
           providerId: 'claude',
-          modelId: 'claude-sonnet',
+          modelId: 'sonnet',
           effort: 'high',
           mode: 'read-only',
           providerModeId: 'plan',
@@ -547,7 +576,7 @@ export const ManagedStartFlow: Story = {
     await expect(canvas.getByRole('heading', { level: 1, name: 'Przegląd SSO' })).toBeVisible();
     await waitFor(() => expect(composer(canvas)).toHaveFocus());
     await expect(composer(canvas)).toBeEnabled();
-    await expect(canvas.getByRole('button', { name: /Claude Sonnet/ })).toBeVisible();
+    await expect(canvas.getByRole('button', { name: /Sonnet 5.6/ })).toBeVisible();
     await expect(canvas.getByRole('button', { name: /Plan/ })).toBeVisible();
     // The composed create's association seeded the Session's Context: the Specification stays.
     await expect(canvas.getByRole('button', { name: /Logowanie SSO/ })).toBeVisible();
@@ -574,7 +603,9 @@ export const NarrowNativeModes: Story = {
   globals: mobile,
   play: async ({ canvas }) => {
     await settle(375, 812);
-    await expect(await canvas.findByRole('radio', { name: 'Accept edits' })).toBeChecked();
+    await expect(
+      await canvas.findByRole('button', { name: 'Tryb pracy: Accept edits' }),
+    ).toBeEnabled();
     await expect(startButton(canvas)).toBeEnabled();
     await expectNoHorizontalScroll();
   },
@@ -651,7 +682,7 @@ export const ManagedLongNameAndStatusEn: Story = {
       },
     ],
     defaults: {
-      agent: { providerId: 'claude', modelId: 'claude-sonnet', effort: 'high', mode: 'plan' },
+      agent: { providerId: 'claude', modelId: 'sonnet', effort: 'high', mode: 'plan' },
       name: { mode: 'custom', value: longName },
     },
   },
@@ -694,7 +725,7 @@ export const ColdLimitsHostProbe: Story = {
     defaults: {
       agent: {
         providerId: 'claude',
-        modelId: 'claude-sonnet',
+        modelId: 'sonnet',
         effort: 'high',
         mode: 'acceptEdits',
       },
@@ -735,7 +766,8 @@ export const LimitsStaleAll: Story = {
   args: { limits: providerLimitsScenario('staleAll') },
   play: async ({ canvas }) => {
     await limitsLoaded(canvas);
-    await expect(canvas.getAllByText('Nieaktualne')).toHaveLength(2);
+    // The word once in the tile, then its mark on the other old window.
+    await expect(canvas.getAllByText('Nieaktualne')).toHaveLength(1);
   },
 };
 

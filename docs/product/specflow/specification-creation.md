@@ -37,21 +37,31 @@ a corresponding visible control in UI.
 
 The **Create** action and the one reason it is unavailable (or essential operation status)
 stay visible at the bottom of the screen at every width, on one line (the hint first, the action at
-the end), in a bar as high as the navigation's account row; only the form above them scrolls. What
+the end), in a bar as high as the navigation's account row, and the form scrolls above them. On a
+phone the page scrolls as on every other screen: its header leaves with the content, the shared
+[floating controls](ui/shell-geometry.md#floating-controls-on-mobile-208) take over, and the bar
+stays fixed at the bottom. What
 went wrong after a submit is explained at the end of the form, above that action.
 
 **Layout (owner acceptance #228, 2026-12-13).** The Focused form is a sequence of
-independent sections: Name above the multiline optional Goal, Archetype and documents, Workspace
+independent sections: the way to start, Name above the multiline optional Goal, Archetype and documents, Workspace
 and its settings, then Agent on the agent path, then Create. The workspace title stays visible; the body
 keeps one screen-reader H1 as its focus target, without repeating the title or introductory copy. Reading and keyboard order follow
-that sequence. The form remains left aligned and at most 72rem wide; Name and Goal keep a readable
-measure. Archetype/documents and workspace/settings each own their local split from a 56rem form
-container, stacking below it. There is no global pair of columns, preview panel or Secondary.
+that sequence. The form remains left aligned and at most 72rem wide. Name and
+Goal end on the same right edge as every other section and are never side by side: the taller Goal would only leave a gap
+under Name. The archetypes are compact choice tiles with the selected state of the workspace and agent cards. What the
+choice causes is quieter: the documents (each name with its file as secondary text, the always created ones marked
+**Required**) and the first step's name; stacked, they sit on the same thin line as the settings of a workspace. Archetype/documents and workspace/settings each own their local split, with the same two columns,
+from a 56rem form container, stacking below it. Space alone separates the sections, without rules: 40 px between
+sections (32 px on a phone), 24 px between blocks of one section, 16 px under a heading.
+Stacked, a selected workspace tile is followed directly by its own settings, before the next tile;
+the settings of a new workspace are then a short summary with **Change settings**, which opens the
+rows. They open by themselves when one of them blocks Create or takes the focus. There is no global pair of columns, preview panel or Secondary.
 The Manual path has no Agent section and reserves no empty space for it. Agent configuration stays
 available before an archetype is chosen and independent of archetype/workspace changes. First-step
 information and an owner-first/no-workflow remedy belong with Archetype and documents. The shared
 AgentConfiguration owns provider presentation across Create, New Session and Run with agent;
-its accepted compact-row/wide and card/narrow composition follows the shared
+its responsive composition follows the shared
 [Starting a Session](ui/full-session.md#starting-a-session) contract.
 
 **When Create is blocked.** A Create blocked by the form's own values stays a focusable submit button
@@ -60,8 +70,7 @@ marked `aria-disabled="true"` (it is announced as unavailable, never `disabled`)
 the blocking reason in the form's live region and moves focus to the first faulty field in the
 form's order (the name, the archetype, then the workspace and Git fields: the tile, the existing
 workspace, Start from, Merge into, the slug, the branch name), brought into view with its message.
-The pinned footer sits under the scrolling form, never over it, so a field in view is never
-covered.
+A field that is led to is always brought into view above the pinned footer.
 The blocking reason itself is one quiet action that leads to the field; it does not repeat a second instruction. With several problems at
 once it always leads to the first one in that order. Fields validate inline with `aria-invalid` and
 a message tied to them by `aria-describedby`; a missing value (the empty name, an empty picker) is
@@ -159,16 +168,18 @@ which of them were changed. Each row shows its label, the value Create will use 
 action: **Change**, or **Restore default** while the row is changed. Changing Start from or Merge into
 replaces the value with its picker in the row; changing Branch name reveals the slug and branch
 fields under the row directly (no further switches). All three actions look the same, and each is
-named for its row, starting with its visible text (for example _"Change: Start from"_). On a narrow
+named for its row, starting with its visible text (for example _"Change: Start from"_). The action
+follows its value directly. On a narrow
 screen the label and the action share the first line and the value takes the second. The rows sit
 in the section without an accent container, new separators or switches. Every branch in the section
 uses one shared presentational piece (`BranchRef`: one icon size, the `code-md` token, no
 parenthesised or colon variants). A caveat about the default merge target (for example uncommitted
 changes in the primary workspace) is a quiet inline note on the Merge row; it never blocks Create.
 A row with nothing to choose from (no local branch to start from, no workspace that can be a merge
-target) has no action and says why on the row. Under the rows, quietly: where the files are
-committed (Git enabled, see [commit presentation](specification-create-admission-and-errors.md)) and the worktree folder as one truncated line with the full path
-as its tooltip.
+target) has no action and says why on the row. The worktree folder is a last row in the same
+columns, without an action: one truncated line with the full path as its tooltip. Under the rows,
+quietly: where the files are committed (Git enabled, see
+[commit presentation](specification-create-admission-and-errors.md)).
 
 **Uncommitted changes in a merge target.** Creating the specification is not affected. What it
 affects is closing/integrating the specification into that workspace later: the Engine refuses to
@@ -205,7 +216,7 @@ specification key is assigned when it is created."_). In a sentence the same par
 
 **Goal** is sent as `goal`, persisted in the Create journal and written to the Specification
 overview scaffold. The progress page shows it shortened (the first 160 characters, as one line of
-text) and the field's help text says so; the full goal stays in the overview. The scaffold marks the
+text); the full goal stays in the overview. The scaffold marks the
 section with a comment under `## Goal` telling an agent that it is the initial goal from creation
 and may be refined or rewritten freely.
 
@@ -218,16 +229,15 @@ repository folder) and a `path`; the UI shows the name instead of a generic "Cur
 
 ## Ways to start and Create with an agent
 
-**New specification** first opens the start screen, **How do you want to start?**: one whole-tile
-action per way to start, **Manually** first and **With an agent** second (owner, 2026-11-26). A tap
-on the whole tile opens that way's form; there is no radio, no selection state and no Continue, and
-the form does not repeat the choice. Its Back, **Back to ways to start**, is the only reference to
-it. The tiles are a data-driven list (`start/entryPoints.ts`): a later way to start ("From an
-idea") is one more entry and its own form. Wide: two columns; narrow: stacked; the icon is
-vertically centred in the tile.
+**New specification** opens the form at once, the same from the first visit (owner, 2026-12-23; it
+replaces the separate start screen). Its first line is a compact switch, **Manually** and **With an
+agent**, with one sentence about the current choice. That sentence is the only place that says the agent starts the
+first step. Switching keeps every entry. The browser
+remembers the last way chosen with the switch and opens the next form with it; until one is chosen
+it is Manually. The ways are a data-driven list (`start/entryPoints.ts`).
 
 **Shared agent configuration (#288, owner acceptance 2026-12-06).** The Agent section uses the same
-provider cards and paired compact Model/Effort controls as New Session and Run with agent. Their
+provider cards and compact Model/Effort settings as New Session and Run with agent. Their
 presentation, catalogue capabilities and distinct entry policies are owned by
 [Starting a Session](ui/full-session.md#starting-a-session). Create retains its initial provider/model,
 omitted default effort, Runtime-owned work mode and existing submission/admission rules. Sharing the
@@ -235,19 +245,19 @@ component does not choose an archetype, alter the workflow or change Create sema
 composition is a separate #228 acceptance boundary: the previous complete A/B mock layouts were
 rejected, and are not an implementation target for #288.
 
-- **No agent can start.** The **With an agent** tile is disabled and greyed out, with one short line
-  under it naming each agent and what stops it, then **How to fix** (the Session start screen's
-  diagnosis panel) and **Check again**. Manually stays usable.
+- **No agent can start.** With an agent chosen, one short line under the switch names each agent and
+  what stops it, then **How to fix** (the Session start screen's diagnosis panel) and **Check
+  again**. The Agent section does not repeat it, and Create is blocked. Manually stays usable.
 - **Manually** is the project Create form described above.
 - **With an agent** is the same form with one extra **Agent** section after Workspace, with the shared agent configuration of Run with agent (a new Session; no work
-  mode to choose, nothing is said to be preselected), with the sentence naming the work mode the
-  agent's Session starts in (**The agent works in the Auto mode.**, the Runtime's `workModeFor`
-  rule, as Run with agent says it). Other agents that cannot start show their state only in their
+  mode to choose, nothing is said to be preselected). The selected card names the work mode the
+  agent's Session starts in (**Work mode: Auto**, the Runtime's `workModeFor`
+  rule, as Run with agent shows it). Other agents that cannot start show their state only in their
   tiles: the availability note (with **How to fix**) appears only when the chosen agent cannot
   start (`agentCanStart`). The button reads **Create and run with agent**
   without a redundant valid-state footer note. An archetype whose first step only the
-  owner can do shows "The first step is yours." with **Use Manually** beside its documents, which switches to the
-  manual form and keeps the draft; Create is blocked with the same line. Its Agent controls remain available while on the agent path.
+  owner can do shows "The first step is yours." with **Use Manually** beside its documents, which switches
+  this form to Manually, keeps the draft and leaves the remembered way as it was; Create is blocked with the same line. Its Agent controls remain available while on the agent path.
 - **The project's limit of agents at once.** The form asks the Runtime whether a new agent could
   start now (`GET /api/agent-execution/check`, the same judgement Run with agent and the start use).
   While as many agents as `sessions.maxConcurrentAgents` allows already work, the Agent section
@@ -258,8 +268,8 @@ rejected, and are not an implementation target for #288.
   section." Nothing is created for an agent that would not start. A check that fails blocks
   nothing: the Agent section says the limit could not be checked (an info note with **Check
   again**), the start judges the limit itself, and the progress page explains a refusal.
-- **Going back keeps the draft.** Back to ways to start and the other way (or Use Manually) keep the
-  name, goal, archetype, workspace and agent. Leaving Create altogether still asks first.
+- **Switching keeps the draft.** The other way (or Use Manually) keeps the name, goal, archetype,
+  workspace and agent. Leaving Create with entries asks first.
 - **Progress.** The checklist ends with **Starting the agent on <step>**. The Runtime owns the start
   ([ADR 0026, D22](../../architecture/decisions/0026-agent-step-execution.md#d22--create-can-start-the-first-step-with-an-agent-supersedes-dogfood-d5)),
   so the page says it can be left. When the agent started, its Session opens with a toast. When the
@@ -281,15 +291,14 @@ A Runtime started with `--demo` serves Create through the bounded in-memory
 [demo creation API](../../reference/api/specification-creation-demo.md): no real Git, worktree or
 provider execution. The project Runtime never receives these capabilities. The demo Create keeps the
 layout rules here and the linked [admission/error](specification-create-admission-and-errors.md) and
-[submission/progress](specification-create-progress.md) contracts, and adds a method choice and a first Session.
+[submission/progress](specification-create-progress.md) contracts, and adds a first Session.
 
-The demo uses the same start screen and the same agent picker, over its own catalogue. Its
+The demo uses the same switch and the same agent picker, over its own catalogue. Its
 Create with an agent still allocates an idle first Session instead of starting a workflow step (the
-demo runs no agent), so its tile says so.
+demo runs no agent), so its sentence says so.
 
-- **Ways to start.** The start screen above (Manually, With an agent). **Back to ways to start**
-  keeps the name, archetype, workspace choice and the agent. Leaving the start screen returns to the
-  Specifications list.
+- **Ways to start.** The switch above (Manually, With an agent); switching keeps the name,
+  archetype, workspace choice and the agent.
 - **Form.** Name, archetype and the workspace place as in project mode; with an agent also the
   **first Session**: the agent and model picker of Run with agent, with the work mode it starts in
   said as a sentence (the provider's default when the model runs it). The agent applies to the first

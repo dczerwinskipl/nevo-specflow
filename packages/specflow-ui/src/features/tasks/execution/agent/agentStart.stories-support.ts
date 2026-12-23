@@ -27,7 +27,7 @@ export const HOLDER_TASK = { taskId: 't-07', title: 'Rate-limit session refresh'
 const fresh: AgentLaunch = {
   archetype: 'implementer',
   provider: 'claude',
-  model: 'claude-sonnet',
+  model: 'sonnet',
   effort: 'high',
 };
 
@@ -42,7 +42,7 @@ export function reuseOption(
     source,
     origin: { step: 'implement', stepTitle: 'Implementation', attempt: 2 },
     available: true,
-    launch: { ...fresh, model: 'claude-sonnet', effort: 'high' },
+    launch: { ...fresh, model: 'sonnet', effort: 'high' },
     ...extra,
   };
 }
@@ -110,7 +110,7 @@ export const agentOptions: Record<AgentCase, AgentOption> = {
     session: onlyFresh,
     baseline: 'unchecked',
     // The Runtime names the work mode a new Session of this launch runs in.
-    workMode: { providerModeId: 'acceptEdits', title: 'Accept edits' },
+    workMode: { providerModeId: 'auto', title: 'Auto' },
   },
   // The step's group continues the Session in view (and it is the run's latest one).
   reuse: {

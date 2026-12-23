@@ -66,7 +66,7 @@ Check:
 6. action semantics and consequential decisions;
 7. context preservation and Back/detail behavior;
 8. responsive preservation of meaning;
-9. information density and repeated-unit rhythm;
+9. information density, block grouping, spacing rhythm, edges and wrapping, measured with the visual layout check;
 10. accessibility-relevant interaction semantics;
 11. stress/edge scenarios that can materially break the experience.
 

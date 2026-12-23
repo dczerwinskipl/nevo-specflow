@@ -1,15 +1,21 @@
 import { useTranslation } from 'react-i18next';
-import { Badge, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@nevo/ui';
+import { RefreshCwOff } from 'lucide-react';
+import { Badge, Icon, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@nevo/ui';
 
 /**
  * The visible mark of a telemetry value that may be out of date ("Nieaktualne" / "Stale"), shared
  * by the Session Context panel and the agent picker's limits. `explained` adds the hover
  * explanation; inside a selectable tile it is off (`plain`): a tooltip there would be a nested
  * interactive element whose tap selects the tile, so the tile's description says it instead and
- * the mark is hidden from screen readers.
+ * the mark is hidden from screen readers. `short` repeats the mark beside another value of the same
+ * tile: its icon alone, once the first mark has shown the word next to it.
  */
-export function StaleMark({ plain = false }: { plain?: boolean }) {
+export function StaleMark({ plain = false, short = false }: { plain?: boolean; short?: boolean }) {
   const { t } = useTranslation();
+  if (plain && short) {
+    return <Icon name={RefreshCwOff} size="sm" className="text-content-muted" />;
+  }
+
   const badge = (
     <Badge
       tone="neutral"
@@ -17,7 +23,10 @@ export function StaleMark({ plain = false }: { plain?: boolean }) {
       className="cursor-default"
       {...(plain ? { 'aria-hidden': true } : {})}
     >
-      {t('sessions.context.sessionDetails.stale')}
+      <span className="inline-flex items-center gap-1">
+        {plain ? <Icon name={RefreshCwOff} size="sm" /> : null}
+        {t('sessions.context.sessionDetails.stale')}
+      </span>
     </Badge>
   );
   if (plain) {

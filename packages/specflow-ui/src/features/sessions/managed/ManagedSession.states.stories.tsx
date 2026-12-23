@@ -411,14 +411,14 @@ export const EmptySession: Story = {
   globals: WIDE_VIEWPORT,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByText('Claude Code jest gotowy')).toBeVisible();
+    await expect(await canvas.findByText('Claude jest gotowy')).toBeVisible();
     await expect(
       canvas.getByText('Napisz wiadomość poniżej, aby rozpocząć rozmowę.'),
     ).toBeVisible();
     await expect(canvas.queryByText('Rozpocznij rozmowę.')).toBeNull();
     await expect(canvas.getByLabelText('Wiadomość')).toBeEnabled();
     // The empty state is centred above the docked Composer, not stacked directly on top of it.
-    const title = canvas.getByText('Claude Code jest gotowy').getBoundingClientRect();
+    const title = canvas.getByText('Claude jest gotowy').getBoundingClientRect();
     const composer = canvasElement
       .querySelector('[data-composer-overlay]')!
       .getBoundingClientRect();

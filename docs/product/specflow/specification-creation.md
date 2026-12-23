@@ -41,11 +41,12 @@ the end), in a bar as high as the navigation's account row; only the form above 
 went wrong after a submit is explained at the end of the form, above that action.
 
 **Layout (owner acceptance #228, 2026-12-13).** The Focused form is a sequence of
-independent sections: Name and the multiline optional Goal, Archetype and documents, Workspace
+independent sections: Name above the multiline optional Goal, Archetype and documents, Workspace
 and its settings, then Agent on the agent path, then Create. The workspace title stays visible; the body
 keeps one screen-reader H1 as its focus target, without repeating the title or introductory copy. Reading and keyboard order follow
-that sequence. The form remains left aligned and at most 72rem wide. Name/Goal,
-Archetype/documents and workspace/settings each own their local split, with the same two columns,
+that sequence. The form remains left aligned and at most 72rem wide. Name and
+Goal keep a readable measure and are never side by side: the taller Goal would only leave a gap
+under Name. Archetype/documents and workspace/settings each own their local split, with the same two columns,
 from a 56rem form container, stacking below it. Space alone separates the sections, without rules.
 Stacked, a selected workspace tile is followed directly by its own settings, before the next tile;
 the settings of a new workspace are then a short summary with **Change settings**, which opens the

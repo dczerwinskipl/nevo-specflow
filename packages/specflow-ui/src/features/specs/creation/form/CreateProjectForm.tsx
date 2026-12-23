@@ -45,7 +45,6 @@ import {
   createFormColumn,
   createFormColumns,
   createFormWidth,
-  createSectionSplit,
 } from '../createFormLayout';
 import { firstChoiceControl } from './createGuide';
 import { revealControl, useCreateGuide } from './useCreateGuide';
@@ -504,7 +503,7 @@ export function CreateProjectForm({
         {/* Reading and Tab order follow the independent sections. */}
         <div className={createFormColumns}>
           <div className={createFormColumn}>
-            <div className={createSectionSplit}>
+            <div className="grid gap-4">
               <Field invalid={nameRefused || nameMissing} className={createControlWidth}>
                 <Field.Label>{t('create.nameLabel')}</Field.Label>
                 <TextInput

@@ -295,5 +295,9 @@ export function newWorkspaceProblem(
 ): boolean {
   const fields = workspaceFieldErrors(choice, options, conflicts, title, errors);
 
-  return Boolean(errors.base ?? errors.target ?? fields.branch ?? fields.slug);
+  // An emptied picker is not flagged before Create is tried, but a summary could not state it.
+  const unchosen =
+    (choice.base.on && !choice.base.ref) || (choice.target.on && !choice.target.workspaceId);
+
+  return unchosen || Boolean(errors.base ?? errors.target ?? fields.branch ?? fields.slug);
 }

@@ -78,7 +78,12 @@ export const AgentForm: Story = {
     await expect(await section.findByRole('radio', { name: 'Claude' })).toBeChecked();
     await expect(section.queryByText(/Wstępnie wybrane/)).toBeNull();
     await expect(canvas.getByRole('button', { name: 'Utwórz i uruchom z agentem' })).toBeVisible();
-    await userEvent.type(canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' }), 'Limity');
+    const name = canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' });
+    // The goal is taller than the name: beside it, it would only leave a gap under the name.
+    await expect(
+      canvas.getByRole('textbox', { name: /^Cel/ }).getBoundingClientRect().top,
+    ).toBeGreaterThan(name.getBoundingClientRect().bottom);
+    await userEvent.type(name, 'Limity');
     await expect(canvas.queryByText('Otworzy sesję agenta, gdy ten wystartuje.')).toBeNull();
   },
 };

@@ -135,7 +135,13 @@ export function NewSummary({
           <NewWorkspaceSummary options={options} choice={choice} title={title} />
         </div>
       )}
-      <div id={rowsId} className={cn(!expanded && 'hidden @min-[56rem]:block')}>
+      {/* Whoever works in the rows keeps them: a corrected problem or a narrower window never hides
+          the field in use. */}
+      <div
+        id={rowsId}
+        className={cn(!expanded && 'hidden @min-[56rem]:block')}
+        onFocusCapture={() => onOpenChange(true)}
+      >
         <NewWorkspaceSettings
           options={options}
           choice={choice}

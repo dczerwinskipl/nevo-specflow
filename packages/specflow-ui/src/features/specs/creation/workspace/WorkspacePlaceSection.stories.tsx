@@ -542,6 +542,27 @@ export const SlugFollowsTheTitleUntilEditedAndIsValidated: Story = {
   },
 };
 
+export const CorrectingAProblemInOneColumnKeepsTheField: Story = {
+  args: { initial: { slug: { on: true, value: 'Zły Slug', edited: true } } },
+  tags: ['contract'],
+  parameters: { a11y: { test: 'off' } },
+  play: async ({ canvas, userEvent }) => {
+    await settle(390);
+    try {
+      // The problem alone opened the rows; solving it must not close them under the owner's hands.
+      const slug = canvas.getByRole('textbox', { name: 'Slug' });
+      await userEvent.clear(slug);
+      await userEvent.type(slug, 'dobry-slug');
+      await expect(slug).toBeVisible();
+      await expect(slug).toHaveFocus();
+      await expect(slug).toHaveValue('dobry-slug');
+      await expect(canvas.getByRole('button', { name: 'Ukryj ustawienia' })).toBeVisible();
+    } finally {
+      await settle(1200);
+    }
+  },
+};
+
 export const MovingBetweenTilesKeepsAndHidesSettings: Story = {
   tags: ['contract'],
   parameters: { a11y: { test: 'off' } },

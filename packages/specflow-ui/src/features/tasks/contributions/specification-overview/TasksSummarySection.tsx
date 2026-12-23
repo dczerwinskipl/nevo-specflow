@@ -34,7 +34,7 @@ export function emptyTasksLine(
  * the Tasks page's own read (`GET /api/specs/:specId/tasks`, the one NOW's Next comes from, read
  * again when the polled workspace's Task groups or open attempts change). Every group shows under
  * the one group header of every grouped list with all its Tasks on the Tasks page's `TaskRow`,
- * without a column header; a group starts collapsed when the grouping says so (Done), and the
+ * without a column header; a group starts collapsed when the grouping says so (Done, Cancelled), and the
  * user's toggle is remembered for the visit. The shared section header holds the exact count, All
  * tasks and, when the projection allows it, New task as its `+` add control. Without Tasks the
  * section keeps its place with the line naming the workflow step that produces them.

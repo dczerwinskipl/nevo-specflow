@@ -45,13 +45,16 @@ async function renderSummary(list: () => Promise<TaskListResponse>) {
   return { ...view, actions, client };
 }
 
-/** The scenario's list as the default grouping configures it: only Done starts collapsed. */
+/** The scenario's list as the default grouping configures it: Done and Cancelled start collapsed. */
 const taskList = (): TaskListResponse => {
   const list = controlCenterTaskList('waiting');
 
   return {
     ...list,
-    groups: list.groups.map((group) => ({ ...group, collapsed: group.id === 'done' })),
+    groups: list.groups.map((group) => ({
+      ...group,
+      collapsed: group.id === 'done' || group.id === 'cancelled',
+    })),
   };
 };
 
@@ -59,7 +62,7 @@ const rows = (container: HTMLElement) =>
   [...container.querySelectorAll<HTMLElement>('[data-row-task]')].map((row) => row.dataset.rowTask);
 
 describe('Overview Tasks', () => {
-  it('lists every Task under its group header, only Done collapsed, with the total count', async () => {
+  it('lists every Task under its group header, Done and Cancelled collapsed, with the total count', async () => {
     const list = taskList();
     const { container } = await renderSummary(() => Promise.resolve(list));
 

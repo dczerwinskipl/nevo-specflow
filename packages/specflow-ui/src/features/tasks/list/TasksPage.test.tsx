@@ -59,14 +59,15 @@ describe('Tasks page', () => {
     expect(row(container, 'T-03')?.textContent).toContain(
       'Waiting for Token exchange endpoint and session cookie',
     );
-    // The progress is the shared TaskProgress bar; Done is collapsed by its configuration (the default).
+    // The progress is the shared TaskProgress bar without the cancelled Task; Done and Cancelled are
+    // collapsed by their configuration (the default).
     expect(screen.getByText('1 of 6 tasks done')).not.toBeNull();
-    expect(screen.getByText('1 in progress · 1 cancelled · 1 on hold')).not.toBeNull();
+    expect(screen.getByText('1 in progress · 1 on hold')).not.toBeNull();
     expect(container.querySelector('[data-progress-representation="distribution"]')).not.toBeNull();
     // No duplicate "Tasks" heading inside the page (SpecificationAggregatePage owns the h1).
     expect(screen.queryByRole('heading', { name: 'Tasks' })).toBeNull();
     expect(row(container, 'T-01')).toBeNull();
-    expect(row(container, 'T-06')).not.toBeNull();
+    expect(row(container, 'T-06')).toBeNull();
     expect(screen.queryByRole('checkbox')).toBeNull();
   });
 
@@ -270,8 +271,7 @@ describe('Tasks page', () => {
   it('opens the groups a search matches in, then restores the collapse once it is cleared', () => {
     const { container } = renderPage();
     const search = screen.getByRole('textbox', { name: 'Filter tasks' });
-    // Done collapsed by its configuration, Cancelled by the person.
-    fireEvent.click(screen.getByRole('button', { name: 'Collapse Cancelled section' }));
+    // Done and Cancelled are collapsed by their configuration.
     expect(row(container, 'T-01')).toBeNull();
     expect(row(container, 'T-06')).toBeNull();
 
@@ -362,7 +362,7 @@ describe('Tasks page', () => {
     });
   });
 
-  it('keeps the progress bar visible when all tasks are cancelled', () => {
+  it('shows no progress when all tasks are cancelled', () => {
     const view = taskListViewOf(controlCenterTaskList('waiting'));
     const cancelledOnly = {
       ...view,
@@ -371,9 +371,9 @@ describe('Tasks page', () => {
     };
     const { container } = renderPage({ state: { status: 'ready', view: cancelledOnly } });
 
-    expect(screen.getByText('0 of 0 tasks done')).not.toBeNull();
-    expect(screen.getByText('1 cancelled')).not.toBeNull();
-    expect(container.querySelector('[data-progress-representation="distribution"]')).not.toBeNull();
+    expect(screen.queryByText('0 of 0 tasks done')).toBeNull();
+    expect(container.querySelector('[data-now-tasks-progress]')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Expand Cancelled section' })).not.toBeNull();
   });
 
   it('keeps the specification-wide progress bar unchanged while filtering or searching', () => {
@@ -391,14 +391,14 @@ describe('Tasks page', () => {
     });
 
     expect(screen.getByText('1 of 6 tasks done')).not.toBeNull();
-    expect(screen.getByText('1 in progress · 1 cancelled · 1 on hold')).not.toBeNull();
+    expect(screen.getByText('1 in progress · 1 on hold')).not.toBeNull();
     expect(screen.getByText('1 of 7 shown')).not.toBeNull();
 
     fireEvent.change(screen.getByRole('textbox', { name: 'Filter tasks' }), {
       target: { value: 'non-existent' },
     });
     expect(screen.getByText('1 of 6 tasks done')).not.toBeNull();
-    expect(screen.getByText('1 in progress · 1 cancelled · 1 on hold')).not.toBeNull();
+    expect(screen.getByText('1 in progress · 1 on hold')).not.toBeNull();
     expect(screen.getByText('0 of 7 shown')).not.toBeNull();
   });
 
@@ -415,7 +415,7 @@ describe('Tasks page', () => {
       state: { status: 'ready', view: full },
     });
     expect(screen.getByText('1 of 6 tasks done')).not.toBeNull();
-    expect(screen.getByText('1 in progress · 1 cancelled · 1 on hold')).not.toBeNull();
+    expect(screen.getByText('1 in progress · 1 on hold')).not.toBeNull();
 
     // Filtered without workspace counts still keeps the specification progress bar from view.progress.
     rerender(
@@ -430,7 +430,7 @@ describe('Tasks page', () => {
       </LocalizationProvider>,
     );
     expect(screen.getByText('1 of 6 tasks done')).not.toBeNull();
-    expect(screen.getByText('1 cancelled · 1 on hold')).not.toBeNull();
+    expect(screen.getByText('1 on hold')).not.toBeNull();
     expect(container.querySelector('[data-progress-representation="distribution"]')).not.toBeNull();
   });
 

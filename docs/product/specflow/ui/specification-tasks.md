@@ -29,7 +29,7 @@ Group collapse toggles keep their visual size and reach the 44 px touch target b
 
 `/specs/:specId/tasks` is the Specification's full Task inventory and the navigator's **Tasks**
 item (a Full Task under it keeps Tasks active). It renders the Runtime's grouping as delivered, in
-configured order, with the groups the configuration collapses (by default only Done) collapsed; the
+configured order, with the groups the configuration collapses (by default Done and Cancelled) collapsed; the
 section count is the progress text and the header offers **New task** when the Specification
 projection allows it. No checkboxes and no bulk actions (plan 06 F12 is deferred).
 

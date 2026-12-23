@@ -58,7 +58,7 @@ type Story = StoryObj<typeof meta>;
 
 /**
  * One segment per Task by state, done first (owner, 2026-11-30): done green, in progress blue,
- * ready the lighter neutral, waiting the track, cancelled muted; above 24 Tasks one stacked bar of
+ * ready the lighter neutral, waiting the track, cancelled Tasks left out; above 24 Tasks one stacked bar of
  * the same colours. No Tasks: no bar. The bar is one image named by its summary.
  */
 export const States: Story = {
@@ -81,10 +81,9 @@ export const States: Story = {
       'neutral',
       'neutral',
       ...Array.from({ length: 7 }, () => 'track'),
-      'muted',
     ]);
     await expect(eleven).toHaveAccessibleName(
-      '1 of 11 tasks done: 1 in progress, 2 ready to start, 7 waiting, 1 cancelled',
+      '1 of 11 tasks done: 1 in progress, 2 ready to start, 7 waiting',
     );
     const thirty = bar('thirty')!;
     await expect(thirty).toHaveAttribute('data-progress-representation', 'distribution-stacked');

@@ -149,7 +149,8 @@ export const DEFAULT_DASHBOARD_GROUPING: DashboardGrouping = parseDashboardGroup
       id: 'cancelled',
       name: 'Cancelled',
       summary: 'compact',
-      collapsed: false,
+      // Like Done: nothing is left to do about it (owner, 2026-12-23).
+      collapsed: true,
       when: { preparation: ['cancelled'] },
     },
     {

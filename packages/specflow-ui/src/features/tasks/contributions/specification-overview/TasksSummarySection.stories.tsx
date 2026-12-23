@@ -113,15 +113,15 @@ export const GroupHeaders: Story = {
 export const GroupHeadersMobile: Story = { ...GroupHeaders, globals: mobile };
 /** 7 Tasks after the breakdown: every Task under its group. */
 export const SevenTasks: Story = { args: { fixture: 'seven' } };
-/** 25 Tasks: the full list (no preview limit); only Done starts collapsed. */
+/** 25 Tasks: the full list (no preview limit); Done and Cancelled start collapsed. */
 export const TwentyFiveTasks: Story = {
   tags: ['contract'],
   args: { fixture: 'twentyFive' },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await canvas.findByRole('button', { name: 'Expand Done section' });
-    // Every open group lists all its Tasks: 4 + 3 + 1 + 5 + 1 + 1 (Cancelled); no "Show more".
-    await expect(canvasElement.querySelectorAll('[data-row-task]')).toHaveLength(15);
+    // Every open group lists all its Tasks: 4 + 3 + 1 + 5 + 1; no "Show more".
+    await expect(canvasElement.querySelectorAll('[data-row-task]')).toHaveLength(14);
     await expect(canvasElement.querySelector('[data-summary-more]')).toBeNull();
     const held = canvasElement.querySelector<HTMLElement>('[data-row-task="T-07"]')!;
     // The overlay and the hold reason, one line each.
@@ -131,14 +131,15 @@ export const TwentyFiveTasks: Story = {
     await expect(held.querySelector('[data-collection-supporting]')).toHaveTextContent(
       'Waiting for the identity provider sandbox account from IT.',
     );
-    // Only Done starts collapsed (owner, 2026-12-02).
+    // Done and Cancelled start collapsed (owner, 2026-12-23).
     await expect(canvas.getByRole('button', { name: 'Expand Done section' })).toHaveAttribute(
       'aria-expanded',
       'false',
     );
-    await expect(
-      canvas.getByRole('button', { name: 'Collapse Cancelled section' }),
-    ).toHaveAttribute('aria-expanded', 'true');
+    await expect(canvas.getByRole('button', { name: 'Expand Cancelled section' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
   },
 };
 export const TwentyFiveTasksMobile: Story = { args: { fixture: 'twentyFive' }, globals: mobile };

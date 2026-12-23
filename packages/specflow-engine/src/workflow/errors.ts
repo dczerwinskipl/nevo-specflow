@@ -131,6 +131,8 @@ export const WORKFLOW_ERROR_CODES = [
   'WORKFLOW_BASELINE_CHANGED',
   'WORKFLOW_UNREGISTERED_DOCUMENTS',
   'WORKFLOW_ENGINE_FILE_EDITED',
+  /** An agent finish: project files that control agents (instructions, profiles, definitions, configuration) were changed. */
+  'WORKFLOW_PROJECT_CONFIG_EDITED',
   'WORKFLOW_UNDECLARED_CHANGES',
   /** An untracked Git repository inside the attempt's checkout: nothing in it can be attributed. */
   'WORKFLOW_NESTED_REPOSITORY',

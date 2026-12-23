@@ -609,6 +609,8 @@ export const WORKFLOW_ERROR_CODES = [
   'WORKFLOW_BASELINE_CHANGED',
   'WORKFLOW_UNREGISTERED_DOCUMENTS',
   'WORKFLOW_ENGINE_FILE_EDITED',
+  /** An agent finish: project files that control agents (instructions, profiles, definitions, configuration) were changed. */
+  'WORKFLOW_PROJECT_CONFIG_EDITED',
   'WORKFLOW_UNDECLARED_CHANGES',
   'WORKFLOW_NESTED_REPOSITORY',
   /**
@@ -696,7 +698,7 @@ export type WorkflowCommitRefusalCode = (typeof WORKFLOW_COMMIT_REFUSAL_CODES)[n
 /**
  * The paths of an agent step execution attribution refusal (`WORKFLOW_DIRTY_BASELINE`,
  * `WORKFLOW_BASELINE_CHANGED`, `WORKFLOW_UNREGISTERED_DOCUMENTS`, `WORKFLOW_ENGINE_FILE_EDITED`,
- * `WORKFLOW_UNDECLARED_CHANGES`): the first of them (`paths`, sorted) of `count`. For
+ * `WORKFLOW_PROJECT_CONFIG_EDITED`, `WORKFLOW_UNDECLARED_CHANGES`): the first of them (`paths`, sorted) of `count`. For
  * `WORKFLOW_UNDECLARED_CHANGES`, `undeclared` are changed files the proposal does not declare and
  * `unchanged` declared files that are not changed files of the attempt (`paths` holds both).
  * `remedies` (`WORKFLOW_UNREGISTERED_DOCUMENTS`): give each file a document type, or delete a new

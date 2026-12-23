@@ -26,23 +26,27 @@ function inside(from: string, path: string): string | undefined {
 }
 
 /**
- * The layout of a checkout: the Specification root, and the Engine's namespaces derived from the
- * Project Home (the folder of its project configuration, `.nevo` today; and the local state root
- * when it lies inside this checkout, which Git ignores anyway).
+ * The layout of a checkout: the Specification root and, derived from the Project Home, the folder of
+ * its project configuration (`.nevo` today) and the local state root when it lies inside this
+ * checkout (Git ignores it anyway).
  */
 function layoutOf(engine: SpecFlowEngine, root: string): AttributionLayout {
-  return { specificationRoot: SPECIFICATION_ROOT, namespaces: engineNamespacesOf(engine, root) };
+  const { project } = engine.context;
+  const projectConfig = inside(project.homeRoot, dirname(project.projectConfigPath));
+  const stateRoot = inside(root, project.stateRoot);
+
+  return {
+    specificationRoot: SPECIFICATION_ROOT,
+    ...(projectConfig !== undefined ? { projectConfig } : {}),
+    ...(stateRoot !== undefined ? { stateRoot } : {}),
+  };
 }
 
 /** The Engine's namespaces in the checkout at `root`, checkout-relative ({@link layoutOf}). */
 export function engineNamespacesOf(engine: SpecFlowEngine, root: string): string[] {
-  const { project } = engine.context;
-  const namespaces = [
-    inside(project.homeRoot, dirname(project.projectConfigPath)),
-    inside(root, project.stateRoot),
-  ].filter((value): value is string => value !== undefined);
+  const { projectConfig, stateRoot } = layoutOf(engine, root);
 
-  return [...new Set(namespaces)];
+  return [projectConfig, stateRoot].filter((value): value is string => value !== undefined);
 }
 
 /**

@@ -29,7 +29,7 @@ import { commitStaged, createGitTestProject, git } from '../support/git-project'
 import { writeSpecificationManifestFixture } from '../support/manifest-fixture';
 
 // One small committed checkout for the file; each test starts from it again.
-const LAYOUT: AttributionLayout = { specificationRoot: 'specs', namespaces: ['.nevo'] };
+const LAYOUT: AttributionLayout = { specificationRoot: 'specs', projectConfig: '.nevo' };
 const SPEC = 'specs/active/demo';
 const TASK = `${SPEC}/tasks/t-01/task.md`;
 const NONE: EngineWrites = { byPath: new Map(), complete: true };
@@ -170,6 +170,27 @@ describe('agent attempt attribution on a Git checkout', () => {
     expect(() => assertFinishAttribution(restored, [])).toThrow(
       expect.objectContaining({ code: 'WORKFLOW_ENGINE_FILE_EDITED' }) as Error,
     );
+  });
+
+  it('refuses a changed project file that controls agents as such, not as a file SpecFlow wrote', async () => {
+    await put('.nevo/agent-instructions.md', '# Changed by the agent\n');
+    const finish = (now: AttributionFacts) => () => assertFinishAttribution(now, []);
+
+    expect(finish(await facts())).toThrow(
+      expect.objectContaining({
+        code: 'WORKFLOW_PROJECT_CONFIG_EDITED',
+        message: expect.stringContaining('ask the owner to commit the change') as string,
+        attribution: { paths: ['.nevo/agent-instructions.md'], count: 1 },
+      }) as Error,
+    );
+    // The owner committed it: nothing of it is the attempt's any more.
+    git(root, 'add', '-A');
+    commitStaged(root, 'owner');
+    try {
+      expect(finish(await facts())).not.toThrow();
+    } finally {
+      git(root, 'reset', '-q', '--hard', 'HEAD~1');
+    }
   });
 
   it('names a nested Git repository on its own', async () => {

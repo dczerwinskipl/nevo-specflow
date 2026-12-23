@@ -187,6 +187,7 @@ function RefusalReasons({
       WORKFLOW_UNDECLARED_CHANGES: 'undeclared',
       WORKFLOW_UNREGISTERED_DOCUMENTS: 'unregistered',
       WORKFLOW_ENGINE_FILE_EDITED: 'engineFile',
+      WORKFLOW_PROJECT_CONFIG_EDITED: 'projectConfig',
       WORKFLOW_NESTED_REPOSITORY: 'nested',
     } as const
   )[refusal.code as 'WORKFLOW_UNDECLARED_CHANGES'];

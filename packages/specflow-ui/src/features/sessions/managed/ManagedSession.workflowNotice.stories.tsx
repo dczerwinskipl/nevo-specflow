@@ -1170,12 +1170,8 @@ export const Default: Story = {
     await expect(notice).toHaveTextContent('Implementation · Przerwana');
     await expect(notice).toHaveTextContent('Możesz też wznowić wiadomością.');
     await expect(within(notice).getByRole('button', { name: 'Wznów agenta' })).toBeEnabled();
-    // The ways to the subject are in the summary row's ⋯, after Switch agent….
-    await expect(await recordMenu(notice)).toEqual([
-      'Zmień agenta…',
-      'Otwórz specyfikację',
-      'Otwórz zadanie',
-    ]);
+    // The ways to the subject are in the summary row's ⋯.
+    await expect(await recordMenu(notice)).toEqual(['Otwórz specyfikację', 'Otwórz zadanie']);
   },
 };
 

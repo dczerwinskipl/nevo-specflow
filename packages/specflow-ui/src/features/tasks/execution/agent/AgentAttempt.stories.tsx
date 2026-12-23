@@ -286,7 +286,7 @@ export const EndedWithoutResult: Story = {
     ).toBeVisible();
     // One button; Switch agent…, Take over… and Open session are the row's `⋯`.
     await expect(actionsOf(now)).toEqual(['Resume agent']);
-    await expect(await rowMenuOf(now)).toEqual(['Switch agent…', 'Take over…', 'Open session']);
+    await expect(await rowMenuOf(now)).toEqual(['Switch agent…', 'Take over…']);
     await expect(within(now).getByRole('button', { name: 'Resume agent' })).toBeEnabled();
   },
 };
@@ -385,7 +385,7 @@ export const ContinueRefusedFilesChanged: Story = {
     await expect(within(alert).getByText(/never counts someone else’s edits/)).toBeVisible();
     // The resume was refused: Switch agent… leads, Check again is in the `⋯` (round 4).
     await expect(actionsOf(now)).toEqual(['Switch agent…']);
-    await expect(await rowMenuOf(now)).toEqual(['Check again', 'Take over…', 'Open session']);
+    await expect(await rowMenuOf(now)).toEqual(['Check again', 'Take over…']);
   },
 };
 
@@ -401,7 +401,6 @@ export const ResumeRefused: Story = {
     await expect(await rowMenuOf(now)).toEqual([
       'Resume agentProvider refused to resume',
       'Take over…',
-      'Open session',
     ]);
   },
 };

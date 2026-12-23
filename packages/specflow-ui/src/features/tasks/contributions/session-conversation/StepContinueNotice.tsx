@@ -435,15 +435,15 @@ export function StepContinueNotice({
         ? [t('workflowExecution.sessionNotice.withMessage')]
         : []),
     ],
-    menu: commandList.filter((command) => command.inMenu === true),
     actions:
       lead.length > 0 ? (
         <RowCommands
-          commands={lead}
+          commands={commandList}
           // Waiting for the Composer's own send it is not the action to take: no strong fill.
           primary={!(composerBusy && !continuing)}
           stale={false}
           subject={stepTitle}
+          splitAlternatives
         />
       ) : undefined,
     alert: failed ? <WorkflowRefusalAlert error={failed} /> : undefined,

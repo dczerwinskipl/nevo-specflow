@@ -797,7 +797,7 @@ function regroup<T extends { readonly id: string }>(
   const moved = groups.flatMap((group) => group.tasks.filter((task) => active.has(task.id)));
   let result: Group<T>[] = groups.map((group) => ({
     ...group,
-    tasks: group.tasks.filter((task) => !active.has(task.id)),
+    tasks: group.tasks.filter((task) => !active.has(task.id)).map(patch),
   }));
   const withGroup = (id: GroupId) =>
     result.some((group) => group.id === id)
@@ -853,7 +853,7 @@ function defaultNextExecutionOf(
           launch: {
             archetype: stepId === 'review' ? 'reviewer' : 'implementer',
             provider: 'claude',
-            model: 'claude-opus-5-5',
+            model: 'claude-sonnet',
             effort: 'high',
           },
           session: reuseImplement
@@ -870,7 +870,7 @@ function defaultNextExecutionOf(
                     launch: {
                       archetype: 'implementer',
                       provider: 'claude',
-                      model: 'claude-opus-5-5',
+                      model: 'claude-sonnet',
                       effort: 'high',
                     },
                   },

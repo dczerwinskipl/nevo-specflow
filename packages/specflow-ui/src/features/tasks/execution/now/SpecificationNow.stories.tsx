@@ -361,7 +361,11 @@ export const RunWithAgentFromNext: Story = {
   play: async ({ canvasElement }) => {
     const next = await findGroup(canvasElement, 'Next');
     await waitFor(() => expect(rowsOf(next).length).toBeGreaterThan(0), wait);
-    await userEvent.click(within(rowsOf(next)[0]!).getByRole('button', { name: 'Run with agent' }));
+    await userEvent.click(
+      within(rowsOf(next)[0]!).getByRole('button', {
+        name: /^(Run with agent|Continue with agent)$/,
+      }),
+    );
     const dialog = await within(document.body).findByRole('dialog', {}, wait);
     await userEvent.click(
       await within(dialog).findByRole('button', { name: /Choose a model/ }, wait),

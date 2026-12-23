@@ -10,6 +10,7 @@ import {
   MenuItem,
   MenuSeparator,
   MenuTrigger,
+  SplitButton,
   type ButtonProps,
 } from '@nevo/ui';
 import type { ActiveWork } from '@nevo/specflow-contracts/specs/workspace';
@@ -72,6 +73,7 @@ export function RowCommands({
   primary,
   stale,
   subject,
+  splitAlternatives = false,
 }: {
   readonly commands: readonly RowCommand[];
   /** This row holds the page's one primary: its first available command is filled. */
@@ -79,33 +81,76 @@ export function RowCommands({
   readonly stale: boolean;
   /** The row's Task, so its `⋯` is named after it ("More for ‹title›"), not alike on every row. */
   readonly subject?: string;
+  /** Place operational alternatives (non-navigation `inMenu` commands) into a SplitButton menu. */
+  readonly splitAlternatives?: boolean;
 }) {
   const { t } = useTranslation();
   const available = (command: RowCommand) => command.disabled !== true && !(command.act && stale);
   const buttons = commands.filter((command) => command.inMenu !== true);
   const menu = commands.filter((command) => command.inMenu === true);
+  const operationalMenu = splitAlternatives
+    ? menu.filter((command) => command.navigation !== true)
+    : [];
+  const overflowMenu = splitAlternatives
+    ? menu.filter((command) => command.navigation === true)
+    : menu;
+  const useSplit = splitAlternatives && buttons.length === 1 && operationalMenu.length > 0;
   const filled = primary ? buttons.find(available) : undefined;
+  const splitLead = useSplit ? buttons[0] : undefined;
 
   return (
     <>
-      {buttons.map((command) => (
-        <Button
-          key={command.id}
+      {splitLead ? (
+        <SplitButton
           size="sm"
-          variant={command === filled ? 'primary' : 'secondary'}
-          {...(command.icon ? { leadingIcon: command.icon } : {})}
-          disabled={!available(command) || command.busy === true}
-          aria-busy={command.busy === true ? true : undefined}
-          // A command the stale page disabled points at the notice that says why.
+          variant={splitLead === filled ? 'primary' : 'secondary'}
+          {...(splitLead.icon ? { leadingIcon: splitLead.icon } : {})}
+          disabled={!available(splitLead) || splitLead.busy === true}
+          aria-busy={splitLead.busy === true ? true : undefined}
           aria-describedby={
-            command.act && stale ? NOW_STALE_REASON_ID : (command.describedBy ?? undefined)
+            splitLead.act && stale ? NOW_STALE_REASON_ID : (splitLead.describedBy ?? undefined)
           }
-          onClick={command.onPress}
+          onClick={splitLead.onPress}
+          menu={
+            <>
+              {operationalMenu.map((command) => (
+                <MenuItem
+                  key={command.id}
+                  {...(command.icon ? { leadingIcon: command.icon } : {})}
+                  {...(command.hint ? { description: command.hint } : {})}
+                  disabled={!available(command) || command.busy === true}
+                  onSelect={command.onPress}
+                >
+                  {command.label}
+                </MenuItem>
+              ))}
+            </>
+          }
+          menuDisabled={operationalMenu.every((c) => !available(c) || c.busy === true)}
+          menuTriggerLabel={t('workflowExecution.execution.alternatives.trigger')}
         >
-          {command.label}
-        </Button>
-      ))}
-      {menu.length > 0 ? (
+          {splitLead.label}
+        </SplitButton>
+      ) : (
+        buttons.map((command) => (
+          <Button
+            key={command.id}
+            size="sm"
+            variant={command === filled ? 'primary' : 'secondary'}
+            {...(command.icon ? { leadingIcon: command.icon } : {})}
+            disabled={!available(command) || command.busy === true}
+            aria-busy={command.busy === true ? true : undefined}
+            // A command the stale page disabled points at the notice that says why.
+            aria-describedby={
+              command.act && stale ? NOW_STALE_REASON_ID : (command.describedBy ?? undefined)
+            }
+            onClick={command.onPress}
+          >
+            {command.label}
+          </Button>
+        ))
+      )}
+      {overflowMenu.length > 0 ? (
         // The row's own `⋯` (`NowRow` keeps it in the row's top-right corner).
         <span className="flex" data-now-row-menu="">
           <Menu modal={false}>
@@ -124,7 +169,7 @@ export function RowCommands({
             {/* The shared menu of the Session header: icons that match the buttons, a separator
                 between groups, a disabled item's reason on its second line, no heading. */}
             <MenuContent align="end" className="w-auto min-w-48 max-w-72">
-              {menuGroups(menu).map((group, index) => (
+              {menuGroups(overflowMenu).map((group, index) => (
                 <Fragment key={group[0]!.id}>
                   {index > 0 ? <MenuSeparator /> : null}
                   {group.map((command) => (

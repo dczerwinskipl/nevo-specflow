@@ -97,7 +97,7 @@ function nextExecutionOf(
         ? facts.position.step
         : undefined;
   const step = stepId ? definition.steps.find((candidate) => candidate.id === stepId) : undefined;
-  if (step?.kind !== 'work' || !('interaction' in step) || !step.interaction) {
+  if (step?.kind !== 'work' || !('annotations' in step)) {
     return undefined;
   }
 

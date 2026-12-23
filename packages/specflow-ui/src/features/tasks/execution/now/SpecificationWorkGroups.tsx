@@ -251,12 +251,18 @@ export function SpecificationWorkGroups({
     })),
   ];
   const primary = primaryKeyOf(candidates, { stale, outcomeUnknown: unknown !== undefined });
-  const commandsOf = (key: string, commands: readonly RowCommand[], subject?: string) =>
+  const commandsOf = (
+    key: string,
+    commands: readonly RowCommand[],
+    subject?: string,
+    splitAlternatives = false,
+  ) =>
     commands.length > 0 ? (
       <RowCommands
         commands={commands}
         primary={primary === key}
         stale={stale}
+        splitAlternatives={splitAlternatives}
         {...(subject ? { subject } : {})}
       />
     ) : undefined;
@@ -272,7 +278,7 @@ export function SpecificationWorkGroups({
       work={work}
       href={fullTaskHref(work.taskId)}
       onOpenTask={() => onOpenTask(work.taskId)}
-      commands={commandsOf(key, commands, work.taskTitle)}
+      commands={commandsOf(key, commands, work.taskTitle, work.state === 'stopped')}
       // What an unknown outcome holds and what Check outcome does (explain before action).
       detail={
         work.state === 'outcome-unknown'

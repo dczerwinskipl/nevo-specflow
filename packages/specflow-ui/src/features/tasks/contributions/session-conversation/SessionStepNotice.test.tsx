@@ -416,12 +416,14 @@ describe('the Session of a step whose agent stopped', () => {
 
     await screen.findByRole('button', { name: 'Resume agent' });
     openNoticeMenu();
-    // The command first, then the ways to the subject.
     expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
-      'Switch agent…',
       'Open the Specification',
       'Open the Task',
     ]);
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Execution options' }), {
+      button: 0,
+      pointerType: 'mouse',
+    });
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Switch agent…' }));
 
     expect(
@@ -502,19 +504,25 @@ describe('Continue refused', () => {
     expect(lead.className.split(' ')).toContain('bg-action-primary');
     expect(lead.hasAttribute('disabled')).toBe(false);
     expect(screen.queryByRole('button', { name: 'Switch agent…' })).toBeNull();
-    openNoticeMenu();
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Execution options' }), {
+      button: 0,
+      pointerType: 'mouse',
+    });
     const item = await screen.findByRole('menuitem', { name: /Switch agent/ });
     expect(item.getAttribute('aria-disabled')).toBe('true');
   });
 
-  it('after a refused resume: Switch agent… leads, Resume agent stays available in the ⋯ with why', async () => {
+  it('after a refused resume: Switch agent… leads, Resume agent stays available in the SplitButton menu with why', async () => {
     const start = vi.fn(() => Promise.resolve(continued(SESSION_ID)));
     renderNotice(attempt('resume-refused'), { startAgentExecution: start });
 
     const lead = await screen.findByRole('button', { name: 'Switch agent…' });
     expect(lead.className.split(' ')).toContain('bg-action-primary');
     expect(resume()).toBeNull();
-    openNoticeMenu();
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Execution options' }), {
+      button: 0,
+      pointerType: 'mouse',
+    });
     const item = await screen.findByRole('menuitem', { name: /Resume agent/ });
     expect(item.getAttribute('aria-disabled')).not.toBe('true');
     expect(item.textContent).toContain('Provider refused to resume');

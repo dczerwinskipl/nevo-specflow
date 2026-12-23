@@ -187,8 +187,8 @@ describe('SpecificationWorkGroups', () => {
     // Stop agent is the row's ⋯ operation (owner, 2026-12-11).
     expect(names('T-1')).toEqual(['Answer the question', 'More for Task T-1']);
     expect(names('T-2')).toEqual(['Review result']);
-    // A stopped row: one button; Switch agent… and Take over… in its ⋯ (owner, round 4).
-    expect(names('T-3')).toEqual(['Resume agent', 'More for Task T-3']);
+    // A stopped row: SplitButton with Switch agent… and Take over…, and ⋯ with Open session.
+    expect(names('T-3')).toEqual(['Resume agent', 'Execution options', 'More for Task T-3']);
     expect(names('T-4')).toEqual(['Open session', 'More for Task T-4']);
     expect(names('T-5')).toEqual(['Open session']);
     expect(names('T-6')).toEqual(['Finish Implement…']);
@@ -316,7 +316,7 @@ describe('SpecificationWorkGroups', () => {
     expect(commands.resume).toHaveBeenCalledWith('T-3');
     expect(onOpenTask).not.toHaveBeenCalled();
 
-    fireEvent.pointerDown(screen.getByRole('button', { name: 'More for Task T-3' }), {
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Execution options' }), {
       button: 0,
       pointerType: 'mouse',
     });
@@ -340,10 +340,10 @@ describe('SpecificationWorkGroups', () => {
         within(row)
           .getAllByRole('button')
           .map((button) => button.textContent),
-      ).toEqual(['Switch agent…', '']);
+      ).toEqual(['Switch agent…', '', '']);
       fireEvent.click(within(row).getByRole('button', { name: 'Switch agent…' }));
       expect(commands.openSwitch).toHaveBeenCalledWith({ taskId: 'T-3', providerBlocked: true });
-      fireEvent.pointerDown(within(row).getByRole('button', { name: 'More for Task T-3' }), {
+      fireEvent.pointerDown(within(row).getByRole('button', { name: 'Execution options' }), {
         button: 0,
         pointerType: 'mouse',
       });
@@ -378,7 +378,7 @@ describe('SpecificationWorkGroups', () => {
     ];
     whenUnavailable();
     expect(onOpenTask).toHaveBeenCalledWith('T-4', 'now');
-    fireEvent.pointerDown(within(row).getByRole('button', { name: 'More for Task T-4' }), {
+    fireEvent.pointerDown(within(row).getByRole('button', { name: 'Execution options' }), {
       button: 0,
       pointerType: 'mouse',
     });

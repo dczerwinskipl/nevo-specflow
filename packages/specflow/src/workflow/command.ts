@@ -31,6 +31,7 @@ import { Command, Option } from 'commander';
 
 import type { AgentBrokerTransport, BrokerOperation } from '../agent-broker/client';
 import { runBrokeredWrite } from '../agent-broker/routing';
+import { turnScope } from '../agent-broker/turn-scope';
 import { ReportedFailure } from '../exit-code';
 import { runExecution, type ExecutionOutput, type ExecutionSession } from '../execution-session';
 import { localOwner } from '../local-actor';
@@ -161,7 +162,10 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
       // The interrupt of the active agent attempt, or the attempt interrupted (ADR 0036).
       const interrupt = await agentInterruptFactsOf(await openAgentAttempts(engine), subject);
       emit(options, interrupt ? { ...projection, interrupt } : projection, [
-        ...actionLines(projection),
+        ...actionLines(
+          projection,
+          context.broker ? { kind: 'agent', scope: await turnScope(context.broker) } : undefined,
+        ),
         ...(interrupt ? interruptFactLines(subject, interrupt) : []),
       ]);
     });
@@ -315,7 +319,7 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
       )
       .option(
         '--task-decisions-file <path>',
-        'A Specification step: YAML/JSON list of Task status decisions',
+        'A Specification step: YAML/JSON list of Task status decisions, each { taskId, status: ready | on-hold | cancelled, reason? }',
       )
       .option(
         '--changed <path>',

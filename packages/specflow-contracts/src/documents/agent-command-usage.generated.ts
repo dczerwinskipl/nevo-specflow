@@ -1432,7 +1432,7 @@ export const AGENT_COMMAND_USAGE: Readonly<Record<string, AgentCommandUsage>> = 
         "flags": "--task-decisions-file <path>",
         "long": "--task-decisions-file",
         "required": false,
-        "description": "A Specification step: YAML/JSON list of Task status decisions"
+        "description": "A Specification step: YAML/JSON list of Task status decisions, each { taskId, status: ready | on-hold | cancelled, reason? }"
       },
       {
         "flags": "--changed <path>",

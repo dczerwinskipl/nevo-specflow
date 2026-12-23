@@ -59,6 +59,8 @@ describe('actionLines', () => {
       'Workflow: task-standard (revision r1)',
       'State: not started; a first start pins task-standard (revision r1)',
       'Next step: implement',
+      'Who acts: the owner takes the actions below; an agent only proposes the result of its own attempt.',
+      'Start with an agent: Run with agent in the app (the provider and uncommitted files are checked then, not here)',
       'Action: start "implement" (--expected-workflow-revision r1)',
     ]);
   });
@@ -155,6 +157,7 @@ describe('actionLines', () => {
       'Task build',
       'State: active on Implement (implement) (attempt 1)',
       'Worked by: human',
+      'Who acts: the owner takes the actions below; an agent only proposes the result of its own attempt.',
       'Action: finish "implement" attempt 1 (implemented, to Review)',
       'Action: return to Implement (implement) (reason required)',
     ]);
@@ -250,6 +253,157 @@ describe('actionLines', () => {
       '  open task screen: waiting',
       '  hint: finish or cancel these Tasks first, or finish with --task-decisions-file cancelling them (the finish then completes)',
     ]);
+  });
+});
+
+describe('who may act, and why an action is unavailable', () => {
+  const spec = { kind: 'specification', specId: 'spec' } as const;
+  const waitStep = { step: { id: 'review' }, human: true, agent: { kind: 'available' } } as const;
+  const allowed = { kind: 'allowed' } as const;
+  const no = (reason: string) => ({ kind: 'unavailable', reason }) as const;
+
+  it('says why each unavailable Task action is refused', () => {
+    const lines = actionLines({
+      subject,
+      position: { kind: 'ready', next: waitStep },
+      actions: { start: { step: 'review', firstStart: false } },
+      task: {
+        approve: no('status'),
+        hold: allowed,
+        resume: no('status'),
+        cancel: no('attempt-commit'),
+        remove: no('started'),
+      },
+    } as unknown as ActionProjection);
+
+    expect(lines.slice(-5)).toEqual([
+      'Task actions: hold',
+      '  approve unavailable: the status of the Task does not allow it',
+      '  resume unavailable: the status of the Task does not allow it',
+      "  cancel unavailable: the commit of an agent's work has not run: retry it first",
+      '  remove unavailable: the Task has started: cancel it instead',
+    ]);
+  });
+
+  it('says that a held suspension keeps the start, the return and the Task actions closed', () => {
+    const unavailable = { reason: 'held-suspension' };
+    const lines = actionLines({
+      subject,
+      position: { kind: 'ready', next: waitStep },
+      heldSuspension: {
+        step: 'review',
+        stepTitle: 'Review',
+        attempt: 1,
+        transition: { id: 'blocked' },
+        paths: [],
+        count: 0,
+        confirmsDigest: 'd',
+      },
+      actions: {
+        start: { step: 'review', firstStart: false, unavailable },
+        return: { targets: [{ step: 'implement', feedback: 'required' }], unavailable },
+      },
+      task: {
+        approve: no('status'),
+        hold: no('active-attempt'),
+        resume: no('status'),
+        cancel: no('active-attempt'),
+        remove: no('started'),
+      },
+    } as unknown as ActionProjection);
+
+    expect(lines).toContain(
+      'Unavailable: start "review": an agent\'s suspension waits for the owner (held-suspension): confirm or reject it first',
+    );
+    expect(lines).toContain(
+      "  hold unavailable: the agent's suspension waits: confirm or reject it first",
+    );
+    expect(lines.filter((line) => line.startsWith('Action: start'))).toEqual([]);
+    expect(lines.filter((line) => line.startsWith('Action: return'))).toEqual([]);
+  });
+
+  const undecided = {
+    subject: spec,
+    position: {
+      kind: 'active',
+      step: { id: 'breakdown-review' },
+      attempt: { number: 1, startedAt: 'now', actor: { class: 'human', details: {} } },
+    },
+    actions: {
+      finish: {
+        step: 'breakdown-review',
+        attempt: 1,
+        transitions: [
+          {
+            id: 'approved',
+            feedback: 'optional',
+            unavailable: 'tasks-undecided',
+            resolvableByFinish: true,
+            undecidedTasks: [
+              { taskId: 'api', cause: 'draft', settledBy: ['approve', 'cancel'] },
+              { taskId: 'screen', cause: 'escalated', settledBy: ['resume', 'cancel'] },
+            ],
+          },
+        ],
+      },
+    },
+  };
+
+  it('names the undecided Tasks under the finish that enters a wait step', () => {
+    expect(actionLines(undecided as unknown as ActionProjection).slice(-4)).toEqual([
+      'Action: finish "breakdown-review" attempt 1 (approved, unavailable: tasks-undecided)',
+      '  undecided task api: draft (approve it, cancel it)',
+      '  undecided task screen: escalated (resume it, cancel it)',
+      '  hint: decide these Tasks first (tasks status), or finish with --task-decisions-file carrying the decisions',
+    ]);
+  });
+
+  it('keeps Reject and explains Confirm when the proposed result cannot enter its wait step', () => {
+    const lines = actionLines({
+      subject: spec,
+      position: {
+        kind: 'awaiting-confirmation',
+        step: { id: 'breakdown-review' },
+        attempt: { number: 1, startedAt: 'then', endedAt: 'now', actor: { class: 'agent' } },
+        proposal: { transition: { id: 'approved', feedback: 'optional' }, artifacts: [] },
+        confirms: {},
+      },
+      actions: {
+        confirm: {
+          step: 'breakdown-review',
+          attempt: 1,
+          unavailable: {
+            reason: 'tasks-undecided',
+            undecidedTasks: [{ taskId: 'api', cause: 'draft', settledBy: ['approve'] }],
+          },
+        },
+        reject: { step: 'breakdown-review', attempt: 1 },
+      },
+    } as unknown as ActionProjection);
+
+    expect(lines).toContain('  undecided task api: draft (approve it)');
+    expect(lines.filter((line) => line.startsWith('Action: confirm'))).toEqual([]);
+    expect(lines).toContain('Action: reject "breakdown-review" attempt 1 --feedback <text>');
+  });
+
+  it('tells an agent what it may do itself, by the scope of its Turn', () => {
+    const own = {
+      kind: 'attempt',
+      specId: 'spec',
+      attempt: { step: 'breakdown-review', attempt: 2 },
+      operations: ['workflow.finish'],
+    };
+    const read = (scope: object | undefined) =>
+      actionLines(undecided as unknown as ActionProjection, {
+        kind: 'agent',
+        scope: scope as never,
+      }).join('\n');
+
+    expect(read(own)).toContain('you cannot run them in this Turn');
+    expect(read(own)).toContain('workflow finish spec --step breakdown-review --attempt 2');
+    expect(read(own)).toContain('--task-decisions-file <file> with a list of');
+    expect(read({ ...own, taskId: 'api' })).not.toContain('You may also propose');
+    expect(read(undefined)).not.toContain('You may');
   });
 });
 
@@ -663,6 +817,7 @@ describe('an agent result that waits for the owner (D17)', () => {
       'The agent proposes: Approve, to Implementation',
       'Feedback: Both Tasks are ready.',
       'Confirming approves 2 draft Tasks: api, screen',
+      'Who acts: the owner takes the actions below; an agent only proposes the result of its own attempt.',
       `Action: confirm "breakdown-review" attempt 1 --confirms-digest ${'d'.repeat(64)}`,
       'Action: reject "breakdown-review" attempt 1 --feedback <text>',
     ]);

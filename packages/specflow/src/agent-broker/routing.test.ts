@@ -478,70 +478,103 @@ describe('the placement of every command', () => {
     }
   });
 
-  it.each<[string, readonly string[], 'read' | 'refused']>([
+  it.each<[string, readonly string[], 'read' | 'attempt-write' | 'refused']>([
     ['docs check', [], 'read'],
-    ['docs check', ['write'], 'refused'],
+    ['docs check', ['write'], 'attempt-write'],
+    ['docs check', ['write', 'somethingNew'], 'refused'],
     ['docs check', ['somethingNew'], 'refused'],
     ['docs semantic index', [], 'refused'],
   ])('places %s with options %j as %s', (path, given, placement) => {
     expect(placementOf(path, given)).toBe(placement);
   });
 
-  it('refuses docs check --write, which changes files, before it runs', async () => {
-    const h = harness(AGENT);
+  /** The broker's `scope.describe` answer. */
+  const scoped = (scope: object) => (): BrokerResponse =>
+    ({ ok: true, value: { operation: 'scope.describe', scope } }) as unknown as BrokerResponse;
+  const ATTEMPT = {
+    kind: 'attempt',
+    specId: SPEC,
+    attempt: { step: 'draft', attempt: 1 },
+    operations: ['workflow.finish'],
+  };
+
+  it.each<[string, () => BrokerResponse]>([
+    ['an ad-hoc Turn', scoped({ kind: 'ad-hoc', specId: SPEC, operations: [] })],
+    ['an attempt that does not end with a finish', scoped({ ...ATTEMPT, operations: [] })],
+    [
+      'a Turn whose scope the broker does not tell',
+      () => ({ ok: false, error: { code: 'AGENT_CAPABILITY_INVALID', message: 'ended' } }),
+    ],
+  ])('refuses docs check --write in %s, before it runs', async (_name, respond) => {
+    const h = harness(AGENT, respond);
     const failure = await run(h, 'docs', 'check', '--write').catch((error: unknown) => error);
 
     expect(failure).toBeInstanceOf(ReportedFailure);
     expect(h.err.join('\n')).toContain(
-      'AGENT_SCOPE_REFUSED: "nevo-specflow docs check --write" is not available to an agent in this Turn: only its read-only form runs here, "nevo-specflow docs check" without options.',
+      'AGENT_SCOPE_REFUSED: "nevo-specflow docs check --write" is not available to an agent in this Turn: it changes files, which only an agent attempt of a step may do. Its read-only form runs here, "nevo-specflow docs check" without options.',
     );
     expect(h.engineCalls).toEqual([]);
-    expect(h.sent).toEqual([]);
   });
 
-  it('lets the read-only docs check run inside an agent Turn, and refuses any option it does not list', () => {
+  it('allows docs check in every Turn, its --write in an attempt, and no option nobody listed', async () => {
     // The command as the product defines it (`docs check [--write]`), without opening a corpus.
-    const command = (): Command => {
+    const command = (...args: string[]): Command => {
       const docs = new Command('nevo-specflow').command('docs');
       const check = docs
         .command('check')
         .option('--write', 'regenerate the index', false)
         .option('--json', 'JSON output')
         .action(() => undefined);
+      check.parse(args, { from: 'user' });
 
       return check;
     };
 
-    const route = agentRouteOf(AGENT, { send: () => Promise.reject(new Error('no broker')) });
+    const silent = agentRouteOf(AGENT, { send: () => Promise.reject(new Error('no broker')) });
+    const attempt = agentRouteOf(AGENT, { send: () => Promise.resolve(scoped(ATTEMPT)()) });
+    const taskAttempt = agentRouteOf(AGENT, {
+      send: () => Promise.resolve(scoped({ ...ATTEMPT, taskId: 'task-1' })()),
+    });
     const err: string[] = [];
     const output = { stdout: () => undefined, stderr: (line: string) => err.push(line) };
 
-    const plain = command();
-    plain.parse([], { from: 'user' });
-    expect(() => guardAgentCommand(route, plain, output)).not.toThrow();
+    await expect(guardAgentCommand(silent, command(), output)).resolves.toBeUndefined();
+    await expect(guardAgentCommand(attempt, command('--write'), output)).resolves.toBeUndefined();
+    await expect(
+      guardAgentCommand(taskAttempt, command('--write'), output),
+    ).resolves.toBeUndefined();
 
-    const writing = command();
-    writing.parse(['--write'], { from: 'user' });
-    expect(() => guardAgentCommand(route, writing, output)).toThrow(ReportedFailure);
-
-    const unlisted = command();
-    unlisted.parse(['--json'], { from: 'user' });
-    expect(() => guardAgentCommand(route, unlisted, output)).toThrow(ReportedFailure);
+    await expect(guardAgentCommand(attempt, command('--json'), output)).rejects.toBeInstanceOf(
+      ReportedFailure,
+    );
     expect(err.join('\n')).toContain(
       '"nevo-specflow docs check --json" is not available to an agent in this Turn: only its read-only form runs here',
     );
-    expect(err.join('\n')).not.toContain('change files');
   });
 
-  it('refuses tasks status, a write of the Task status', async () => {
+  it.each<[string, object, string]>([
+    ['the attempt of a Specification step', ATTEMPT, 'You may propose Task status decisions'],
+    [
+      'the attempt of a Task step',
+      { ...ATTEMPT, taskId: 'task-1' },
+      'Only the finish of a Specification step may propose such a decision',
+    ],
+    [
+      'an ad-hoc Turn',
+      { kind: 'ad-hoc', specId: SPEC, operations: [] },
+      'Only the finish of a Specification step may propose such a decision',
+    ],
+  ])('refuses tasks status in %s and says what it may do instead', async (_name, scope, hint) => {
     expect(placementOf('tasks status')).toBe('refused');
-    const h = harness(AGENT);
+    const h = harness(AGENT, scoped(scope));
     const failure = await run(h, 'tasks', 'status', SPEC, 'task-1', 'approve').catch(
       (error: unknown) => error,
     );
 
     expect(failure).toBeInstanceOf(ReportedFailure);
-    expect(h.err.join('\n')).toContain('not available to an agent in this Turn');
+    expect(h.err.join('\n')).toContain('the owner decides the status of a Task');
+    expect(h.err.join('\n')).toContain(hint);
+    expect(h.engineCalls).toEqual([]);
   });
 
   it.each([

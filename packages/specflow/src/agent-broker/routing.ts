@@ -15,6 +15,12 @@ import {
   type AgentRoute,
   type BrokerOperation,
 } from './client';
+import {
+  TASK_DECISIONS_IN_FINISH,
+  mayChangeFiles,
+  mayProposeTaskDecisions,
+  turnScope,
+} from './turn-scope';
 
 /**
  * Where a command runs inside an agent Turn (D11 point 2). The single routing seam of the CLI: every
@@ -99,15 +105,24 @@ export const REFUSED: ReadonlySet<string> = new Set([
 
 /**
  * Commands that are a local read only in their read-only form (#254): each lists the options it
- * may be given inside an agent Turn. Any other option given on the command line (`docs check
- * --write` regenerates the documentation index) refuses it, so an option added later stays closed
- * to an agent until someone lists it here.
+ * may be given inside every agent Turn. Any other option given on the command line refuses it unless
+ * {@link ATTEMPT_OPTIONS} allows it, so an option added later stays closed to an agent until someone
+ * lists it.
  */
 export const READ_ONLY_FORMS: ReadonlyMap<string, readonly string[]> = new Map([
   ['docs check', []],
 ]);
 
-export type CommandPlacement = 'read' | 'brokered' | 'brokered-read' | 'refused';
+/**
+ * The options of a {@link READ_ONLY_FORMS} command that write ordinary checkout files: allowed in an
+ * agent attempt, whose finish attributes and commits what it changed like any other file, and
+ * refused in every other Turn. The Turn's scope decides (`scope.describe`), never a step or a role.
+ */
+export const ATTEMPT_OPTIONS: ReadonlyMap<string, readonly string[]> = new Map([
+  ['docs check', ['write']],
+]);
+
+export type CommandPlacement = 'read' | 'attempt-write' | 'brokered' | 'brokered-read' | 'refused';
 
 /** The words of a command below the executable: `specs documents add`. */
 export function commandPath(command: Command): string {
@@ -122,6 +137,7 @@ export function commandPath(command: Command): string {
 /**
  * Where a command runs. `given`: the options given on the command line (attribute names), which
  * decide a command of {@link READ_ONLY_FORMS}; without them such a command counts as its read-only form.
+ * `attempt-write`: a local write of checkout files, only in an agent attempt.
  */
 export function placementOf(path: string, given: readonly string[] = []): CommandPlacement {
   if (BROKERED.has(path)) {
@@ -134,7 +150,14 @@ export function placementOf(path: string, given: readonly string[] = []): Comman
 
   const allowed = READ_ONLY_FORMS.get(path);
   if (allowed) {
-    return given.every((option) => allowed.includes(option)) ? 'read' : 'refused';
+    const beyond = given.filter((option) => !allowed.includes(option));
+    const inAttempt = ATTEMPT_OPTIONS.get(path) ?? [];
+
+    return beyond.length === 0
+      ? 'read'
+      : beyond.every((option) => inAttempt.includes(option))
+        ? 'attempt-write'
+        : 'refused';
   }
 
   return READS.has(path) ? 'read' : 'refused';
@@ -183,11 +206,14 @@ export function refuse(
   json: boolean | undefined,
   path: string,
   why?: string,
+  hint?: string,
 ): never {
   return report(output, json, {
     code: 'AGENT_SCOPE_REFUSED',
     message: why ?? `"nevo-specflow ${path}" is not available to an agent in this Turn.`,
-    hint: 'This Turn can read, and write only what its scope admits: documents of its Specification (specs documents add, save, classify, accept-initial), agent notes (notes add, resolve, reject, reopen, edit, escalate) and, in an agent attempt, Task drafts of a step that produces Tasks (tasks create, edit, remove, and their documents with --task) and its finish proposal (workflow finish). Anything else is for the owner.',
+    hint:
+      hint ??
+      'This Turn can read, and write only what its scope admits: documents of its Specification (specs documents add, save, classify, accept-initial), agent notes (notes add, resolve, reject, reopen, edit, escalate) and, in an agent attempt, Task drafts of a step that produces Tasks (tasks create, edit, remove, and their documents with --task), its finish proposal (workflow finish) and docs check --write. Anything else is for the owner.',
   });
 }
 
@@ -195,11 +221,11 @@ export function refuse(
  * Runs before every command action. Outside an agent Turn nothing changes. Inside one, a command
  * that is neither a local read nor a brokered write ends here, before it can open the Engine.
  */
-export function guardAgentCommand(
+export async function guardAgentCommand(
   route: AgentRoute,
   command: Command,
   output: RefusalOutput,
-): void {
+): Promise<void> {
   if (route.kind === 'none') {
     return;
   }
@@ -212,8 +238,16 @@ export function guardAgentCommand(
     return;
   }
 
+  if (route.kind === 'broken') {
+    refuse(output, json, path, route.message);
+  }
+
   const allowed = READ_ONLY_FORMS.get(path);
   if (allowed) {
+    if (placement === 'attempt-write' && mayChangeFiles(await turnScope(route.transport))) {
+      return;
+    }
+
     const flags = given
       .filter((option) => !allowed.includes(option))
       .map((option) => `--${kebab(option)}`)
@@ -225,12 +259,24 @@ export function guardAgentCommand(
       output,
       json,
       path,
-      `"nevo-specflow ${path} ${flags}" is not available to an agent in this Turn: only its read-only form runs here, "nevo-specflow ${path}" ${form}.`,
+      `"nevo-specflow ${path} ${flags}" is not available to an agent in this Turn: ${
+        placement === 'attempt-write'
+          ? 'it changes files, which only an agent attempt of a step may do. Its read-only form runs here'
+          : 'only its read-only form runs here'
+      }, "nevo-specflow ${path}" ${form}.`,
     );
   }
 
-  if (route.kind === 'broken') {
-    refuse(output, json, path, route.message);
+  if (path === 'tasks status') {
+    refuse(
+      output,
+      json,
+      path,
+      '"nevo-specflow tasks status" is not available to an agent in this Turn: the owner decides the status of a Task.',
+      mayProposeTaskDecisions(await turnScope(route.transport))
+        ? `You may ${TASK_DECISIONS_IN_FINISH}`
+        : 'Only the finish of a Specification step may propose such a decision, and this Turn is not one. Ask the owner, or record what should be decided with "notes add".',
+    );
   }
 
   if (placement === 'refused') {

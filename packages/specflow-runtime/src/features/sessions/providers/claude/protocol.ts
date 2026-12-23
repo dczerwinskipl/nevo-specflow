@@ -60,6 +60,13 @@ export function claudeRejectedLimit(info: ObjectValue): ProviderLimit {
     : { kind };
 }
 
+/** Claude's own answer to a call of a tool it does not have (recorded, see its test). */
+function isMissingToolError(output: string, name: string): boolean {
+  const refusal = `<tool_use_error>Error: No such tool available: ${name}`;
+
+  return output.startsWith(refusal) && !/^[\w-]/u.test(output.slice(refusal.length));
+}
+
 export class ClaudeProtocolError extends Error {
   /**
    * What was refused, as a sentence naming only identifiers (frame type, subtype, field, tool),
@@ -224,8 +231,14 @@ export function createClaudeProtocol(
   /** The kinds of unknown frames this Turn ignored (each said once). */
   const ignored = new Set<string>();
   const seen = new Map<string, string>();
-  /** `refused`: a tool this Turn does not have, whose call Claude must answer with an error. */
-  const tools = new Map<string, { parent: string; key: string; name: string; refused: boolean }>();
+  /**
+   * `refused`: a tool this Turn does not have, whose call Claude itself must refuse. `denied`: Claude
+   * reported that refusal of the call (`permission_denied`).
+   */
+  const tools = new Map<
+    string,
+    { parent: string; key: string; name: string; refused: boolean; denied?: true }
+  >();
   const groups = new Map<string, { remaining: number; failed: boolean }>();
   let correlated = false;
   let terminal = false;
@@ -318,9 +331,12 @@ export function createClaudeProtocol(
       if (frame.subtype === 'permission_denied') {
         // Claude refused one open call of this Turn itself (for example a file tool outside the
         // working directory under --restricted); that call's error tool_result follows.
-        if (tools.get(identifier(frame.tool_use_id))?.name !== identifier(frame.tool_name)) {
+        const open = tools.get(identifier(frame.tool_use_id));
+        if (open?.name !== identifier(frame.tool_name)) {
           throw new ClaudeProtocolError();
         }
+
+        open.denied = true;
 
         return;
       }
@@ -541,9 +557,9 @@ export function createClaudeProtocol(
           const toolId = identifier(block.id);
           const key = 'tool:' + toolId;
           const name = identifier(block.name);
-          // Claude has only the Turn's own tools (`--tools`, checked in system/init) and answers a
-          // call to any other with an error, which the agent reads and works on: the call is shown
-          // as failed. Its result is what proves the refusal (below).
+          // Claude has only the Turn's own tools (`--tools`, checked in system/init) and refuses a
+          // call to any other itself. The agent reads the refusal and works on; the call is shown as
+          // failed. Only the refusal itself proves that the tool did not run (see its result below).
           const refused = !allowedTools.includes(name);
           const input = object(block.input);
           if (
@@ -593,14 +609,18 @@ export function createClaudeProtocol(
           throw new ClaudeProtocolError();
         }
 
-        if (tool.refused && block.is_error !== true) {
+        const output =
+          typeof block.content === 'string' ? block.content : JSON.stringify(block.content ?? []);
+        // An error alone proves nothing: a command that ran and failed is an error result too.
+        if (
+          tool.refused &&
+          !(block.is_error === true && (tool.denied || isMissingToolError(output, tool.name)))
+        ) {
           throw new ClaudeProtocolError(
-            `The tool ${tool.name}, which this Turn does not allow, returned a result that is not an error.`,
+            `The tool ${tool.name}, which this Turn does not allow, returned a result that is not Claude's refusal of the call.`,
           );
         }
 
-        const output =
-          typeof block.content === 'string' ? block.content : JSON.stringify(block.content ?? []);
         await text(tool.key, 'tool-output', output);
         await emit({
           kind: 'action-update',

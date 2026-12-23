@@ -822,7 +822,7 @@ known and harmless, so it is ignored without a warning.
 an unknown notification or item type is ignored and logged by name, once per Turn, without a notice
 in the conversation. Server requests, thread and Turn identity, the terminal result and the size
 bounds stay strict. A Claude call to a tool outside the Turn's list no longer ends the Turn, because
-Claude refuses it itself with an error result; only a result that is not an error does. Antigravity's
+Claude refuses it itself; only a result that is not Claude's own refusal does. Antigravity's
 frames stay strict. For all three, SpecFlow's own stop over refused output settles the Turn as
 interrupted once the process tree is proven ended, and the Turn records who ended the process.
 

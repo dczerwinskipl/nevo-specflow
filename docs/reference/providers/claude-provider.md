@@ -214,8 +214,9 @@ output SpecFlow does not know (kind)") and the Runtime logs the kind, never the 
 
 A call to a tool the Turn does not have (its `--tools` list) opens an action like any other. Claude
 answers it with an error result ("No such tool available"), so the action is shown as failed and the
-Turn goes on. A result for such a call that is not an error means the tool ran: SpecFlow stops the
-process and names the tool. A Bash call that asks for background or unsandboxed execution is refused
+Turn goes on. Only Claude's own refusal is accepted: that error, or an error result after
+`system/permission_denied` for the call. Any other result, a failed command's error included, may
+mean the tool ran: SpecFlow stops the process and names the tool. A Bash call that asks for background or unsandboxed execution is refused
 when the Turn has Bash.
 
 Frames SpecFlow acts on stay strict: a malformed

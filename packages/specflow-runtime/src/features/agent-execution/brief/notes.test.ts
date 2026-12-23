@@ -14,12 +14,12 @@ import {
 
 import { incrementalBrief, sectionDigest, UPDATED_MARK } from './incremental';
 import {
-  BRIEF_CUT_SLACK,
   BRIEF_NOTE_BODY_BUDGET,
   BRIEF_NOTE_RESOLVED_OBSERVATION_BUDGET,
   composeAgentBrief,
   type BriefSection,
 } from './render';
+import { BRIEF_CUT_SLACK } from './text';
 
 /** The notes sections of the brief (#350 S3): `notes`, `notes-handling` and the finishing line. */
 

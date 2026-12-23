@@ -1,4 +1,5 @@
-import { oneLine, type BriefSection } from './render';
+import type { BriefSection } from './render';
+import { oneLine } from './text';
 
 /**
  * The owner's messages a Turn's request carries after the brief (ADR 0026 D23): an owner message is

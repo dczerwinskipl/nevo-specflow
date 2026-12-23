@@ -38,6 +38,7 @@ import {
   draftGateLines,
 } from '@nevo/specflow-engine';
 
+import { findingRows, judgementOf, renderFindings } from './findings';
 import {
   commandLine,
   finishCommand,
@@ -45,6 +46,18 @@ import {
   renderAllowedOperations,
   renderOperationSyntax,
 } from './operations';
+import {
+  BRIEF_CUT_SLACK,
+  boundedText,
+  fence,
+  flat,
+  isCut,
+  meaningfulLine,
+  neutralise,
+  oneLine,
+  untrusted,
+  untrustedList,
+} from './text';
 
 /**
  * Renders the agent brief (D13): the Engine owns the data (`StepContext` with its agent part), the
@@ -102,6 +115,8 @@ export const BRIEF_SECTION_IDS = [
   'dependencies',
   'handoff',
   'previous-attempt',
+  // The run's findings (ADR 0040) and what this attempt does about them.
+  'findings',
   // A continuation of attempts the owner interrupted (ADR 0036): their facts, apart from their claims.
   'continuation',
   // Set-aside or discarded work this attempt's start restored into the checkout (ADR 0037).
@@ -138,15 +153,12 @@ export interface BriefSection {
   readonly lines: readonly string[];
 }
 
-/** Longest inline text of a free-text field or list (characters); longer is cut and says so. */
-export const BRIEF_TEXT_BUDGET = 4000;
 /**
  * The handoff's feedback is never cut: its budget is the longest feedback a record holds
  * (`FEEDBACK_MAX`). Its other fields (step, result, transition, artifacts) share their own budget.
  */
 export const BRIEF_HANDOFF_FEEDBACK_BUDGET = TASK_STATUS_REASON_MAX_LENGTH;
 export const BRIEF_HANDOFF_METADATA_BUDGET = 4000;
-const LINE_BUDGET = 200;
 /** Tasks listed by name in the brief; the rest are counted and left to `tasks list`. */
 export const BRIEF_TASKS_SHOWN = 40;
 /**
@@ -187,109 +199,10 @@ export const BRIEF_NOTES_RESOLVED_BUDGET = 4000;
  */
 export const BRIEF_NOTES_ORIGIN_BUDGET = 4000;
 
-/**
- * How far past its budget a text may go before it is cut (characters): about what the cut's own
- * notice takes, so a tiny remainder never costs the agent another read.
- */
-export const BRIEF_CUT_SLACK = 200;
 /** Tasks on hold listed with their reason and proposal; the rest are counted. */
 export const BRIEF_HELD_TASKS_SHOWN = 10;
 /** Why a Task is on hold, shown inline (characters); longer is cut with `tasks inspect`. */
 export const BRIEF_HOLD_REASON_BUDGET = 500;
-
-/** Whether a text is cut at `budget` ({@link BRIEF_CUT_SLACK}). */
-const isCut = (text: string, budget: number): boolean => text.length > budget + BRIEF_CUT_SLACK;
-
-const neutralise = (text: string): string => text.replace(/<(\/?)untrusted/gi, '<$1 untrusted');
-const flat = (text: string): string => text.replace(/\s+/g, ' ').trim();
-const fence = (source: string, body: string): string =>
-  `<untrusted source="${source}">\n${body}\n</untrusted>`;
-
-/**
- * A free-text value in a labelled fence, cut at `budget` with its digest and the read (`full`)
- * that shows all of it.
- */
-export function untrusted(
-  source: string,
-  text: string,
-  full: string,
-  budget = BRIEF_TEXT_BUDGET,
-): string {
-  if (!isCut(text, budget)) {
-    return fence(source, neutralise(text));
-  }
-
-  const digest = createHash('sha256').update(text).digest('hex');
-
-  return fence(
-    source,
-    `${neutralise(text.slice(0, budget))}\n[truncated at ${budget} of ${text.length} characters; sha256 ${digest}; read all of it with ${full}]`,
-  );
-}
-
-/**
- * A list in a labelled fence: whole entries up to the budget, then how many are left out and the
- * read that lists them all. Never cut inside an entry. `hidden` counts entries the caller already
- * left out, so the count is exact.
- */
-function untrustedList(
-  source: string,
-  entries: readonly string[],
-  /** The read that lists what is left out, or one built from how many entries are shown. */
-  rest: string | ((shown: number) => string),
-  hidden = 0,
-  budget = BRIEF_TEXT_BUDGET,
-): string {
-  const shown: string[] = [];
-  let size = 0;
-  for (const entry of entries) {
-    if (size + entry.length + 1 > budget) {
-      break;
-    }
-
-    shown.push(entry);
-    size += entry.length + 1;
-  }
-
-  const more = entries.length - shown.length + hidden;
-
-  return fence(
-    source,
-    [
-      ...shown.map(neutralise),
-      ...(more > 0
-        ? [
-            `- and ${String(more)} more, not shown here: ${typeof rest === 'string' ? rest : rest(shown.length)}`,
-          ]
-        : []),
-    ].join('\n'),
-  );
-}
-
-/** A single-line value: whitespace collapsed, bounded, delimiter neutralised. */
-export function oneLine(text: string): string {
-  const flattened = flat(text);
-  const bounded =
-    flattened.length > LINE_BUDGET ? `${flattened.slice(0, LINE_BUDGET)}...` : flattened;
-
-  return neutralise(bounded);
-}
-
-/**
- * A single-line value that carries meaning (an instruction, a reference, a path): bounded like
- * {@link oneLine}, but a cut says so, with the full length, a short sha256 of the whole value (so a
- * change after the cut still changes the line) and the read (`full`) that prints all of it.
- */
-export function meaningfulLine(text: string, full: string): string {
-  const flattened = flat(text);
-  if (flattened.length <= LINE_BUDGET) {
-    return neutralise(flattened);
-  }
-
-  const digest = createHash('sha256').update(text).digest('hex').slice(0, 12);
-
-  return `${neutralise(flattened.slice(0, LINE_BUDGET))}... [cut at ${LINE_BUDGET} of ${flattened.length} characters, sha256 ${digest}; full text: ${full}]`;
-}
 
 const subjectLabel = (context: StepContext): string =>
   context.task
@@ -444,9 +357,8 @@ function renderFinish(context: StepContext, finish: string): string[] {
 /**
  * The one table that says where each thing the agent has to say goes (`routing`): generated from
  * the step's own results and gates, the subject and the operations the scope admits, never from a
- * step's name. The results that need feedback, beside one that does not, are the ones that send the
- * reviewed work back; when all of several results need it, the results do not say which one does, and
- * neither does the table.
+ * step's name. Which results send the judged work back is the Engine's reading (`judgingResults`);
+ * when all of several results need feedback, the results do not say it, and neither does the table.
  */
 function renderRouting(context: StepContext, scope: AgentWriteScope): string[] {
   const { transitions } = context.finish;
@@ -455,31 +367,16 @@ function renderRouting(context: StepContext, scope: AgentWriteScope): string[] {
       .map((transition) => `\`--result ${oneLine(transition.result!)}\``)
       .join(' or ')
       .replaceAll('|', '\\|');
-  const ordinary = transitions.filter((transition) => !transition.escalates);
-  const undetermined =
-    ordinary.length > 1 && ordinary.every((transition) => transition.feedback === 'required');
-  const failing = ordinary.some((transition) => transition.feedback !== 'required')
-    ? ordinary.filter(
-        (transition) => transition.feedback === 'required' && transition.result !== undefined,
-      )
-    : [];
+  const { judges, failing } = judgementOf(context);
   const escalating = transitions.filter(
     (transition) => transition.escalates && transition.result !== undefined,
   );
   const notes = scope.operations.includes('notes.add');
   const gated = (context.finish.notesGates ?? []).length > 0;
   const rows: (readonly [have: string, how: string, then: string])[] = [
-    ...(failing.length > 0 || undetermined
-      ? [
-          [
-            'A blocking finding about the work this step judges',
-            'A numbered entry in the finish feedback: place, severity, expected fix',
-            `Finish with ${undetermined ? 'the result that sends the work back' : named(failing)}`,
-          ] as const,
-        ]
-      : []),
+    ...findingRows(context, judges, failing.length > 0 ? named(failing) : undefined),
     [
-      "What you did, each check with its command and outcome, other findings about this step's work, open risks",
+      'What you did, each check with its command and outcome, open risks',
       'The finish feedback: `--feedback`, or `--feedback-file` when it is long',
       'Finish',
     ],
@@ -538,7 +435,9 @@ function renderRouting(context: StepContext, scope: AgentWriteScope): string[] {
 
   return [
     `## ${AGENT_ROUTING_TITLE}`,
-    'Write each finding once. A note id in the feedback is only a pointer: what the next step must do is in the feedback itself.',
+    judges
+      ? 'Write each finding once, in `--findings-file`. The feedback is the summary: it never repeats a finding, and a note id in it is only a pointer.'
+      : 'Write each finding once. A note id in the feedback is only a pointer: what the next step must do is in the feedback itself.',
     '| You have | Do this | Then |',
     '| --- | --- | --- |',
     ...rows.map((row) => `| ${row.join(' | ')} |`),
@@ -852,13 +751,6 @@ function interruptedBeforeLines(
       ? [`  - and ${String(more)} earlier interrupted attempts; \`workflow context\` lists all`]
       : []),
   ];
-}
-
-/** Free text inside a fence, cut at `budget` with its length and the read that shows all of it. */
-function boundedText(text: string, budget: number, fullRead: string): string {
-  return !isCut(text, budget)
-    ? neutralise(text)
-    : `${neutralise(text.slice(0, budget))}\n[cut at ${String(budget)} of ${String(text.length)} characters; read all of it with ${fullRead}]`;
 }
 
 /**
@@ -1777,7 +1669,7 @@ function renderRules(routed: boolean): string[] {
     `- The files you change in this worktree during the attempt are your work: never revert or set aside your own changes (\`git checkout\`, \`git restore\`, \`git reset\`, \`git stash\`, \`git clean\`). To compare with an earlier state, read it without touching the worktree (\`git diff\`, \`git show <commit>:<path>\`) or copy what you need under \`${AGENT_SCRATCH_DIRECTORY}/\`.`,
     "- SpecFlow's own records change during the attempt too: in the Specification folder, the manifest `specification.yaml`, everything under `.execution/` (the run records) and the Task records `tasks/index.yaml` and `tasks/<task-id>/task.yaml`. They are SpecFlow's records of this attempt, not your work, and SpecFlow commits them itself: never edit, revert or declare them as your changes. Documents and Tasks change only through the operations of this brief.",
     '- Save with the revision you read; if it changed, read again before writing.',
-    `- A shell command may be at most ${AGENT_COMMAND_MAX_BYTES} bytes; a longer one is refused before it runs. Write document text with your file tool to a file under \`${AGENT_SCRATCH_DIRECTORY}/\` in this worktree (Git ignores it; SpecFlow never commits it; your file tools reach nothing outside the worktree) and pass it with \`--content-file <file>\` (long feedback with \`--feedback-file <file>\`, Task lists with \`--tasks-file <file>\`) instead of putting it in the command.`,
+    `- A shell command may be at most ${AGENT_COMMAND_MAX_BYTES} bytes; a longer one is refused before it runs. Write document text with your file tool to a file under \`${AGENT_SCRATCH_DIRECTORY}/\` in this worktree (Git ignores it; SpecFlow never commits it; your file tools reach nothing outside the worktree) and pass it with \`--content-file <file>\` (long feedback with \`--feedback-file <file>\`, findings with \`--findings-file <file>\`, Task lists with \`--tasks-file <file>\`) instead of putting it in the command.`,
     '- Document paths (`--path`) are relative to the Specification folder (or the Task folder with `--task`), for example `architecture.md`; never start them with `specs/`.',
   ];
 }
@@ -1860,6 +1752,10 @@ export function composeAgentBrief(input: BriefInput): readonly BriefSection[] {
         context.restoredWork?.fromAttemptId,
       ),
     );
+  }
+
+  if (scope.attempt !== undefined) {
+    add('findings', renderFindings(context, commandLine('workflow findings list', formContext)));
   }
 
   add(

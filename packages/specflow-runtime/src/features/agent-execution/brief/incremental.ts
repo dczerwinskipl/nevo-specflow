@@ -26,7 +26,7 @@ import type { BriefSection, BriefSectionId } from './render';
 
 /**
  * Sent in every Turn: the attempt's parameters, the step's goal and instructions, the handoff, the
- * operations this Turn may call, where each message belongs and how the step finishes (its exit
+ * open findings, the operations this Turn may call, where each message belongs and how the step finishes (its exit
  * contract), so the current
  * execution context and permissions are never only "earlier in this conversation". The owner's
  * answers and messages are appended by the request itself, always.
@@ -36,6 +36,7 @@ export const ALWAYS_SENT: ReadonlySet<BriefSectionId> = new Set<BriefSectionId>(
   'purpose',
   'step-instructions',
   'handoff',
+  'findings',
   'operations-allowed',
   'routing',
   'finishing',
@@ -53,6 +54,7 @@ export const BRIEF_SECTION_TITLES: Readonly<Record<BriefSectionId, string>> = {
   dependencies: "What this Task's dependencies delivered",
   handoff: 'Handoff from the previous step',
   'previous-attempt': "This step's previous attempt",
+  findings: 'Findings',
   continuation: 'Continuing interrupted work',
   'restored-work': 'Restored work',
   'task-context': 'Task context',

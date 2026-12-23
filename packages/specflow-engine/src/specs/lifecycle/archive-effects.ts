@@ -8,7 +8,7 @@ import type { SpecFlowEngine } from '../../application';
 import { executeGitMutation } from '../../git/mutation';
 import { executeGit } from '../../git/process';
 import { publishCloseCheckpoint } from './close/checkpoint';
-import { ARCHIVE_FILES_MAX, ARCHIVE_FILE_MAX_BYTES } from './limits';
+import { ARCHIVE_FILES_MAX, ARCHIVE_FILE_MAX_BYTES, CLOSE_JOURNAL_GUARD_BYTES } from './limits';
 import {
   inspectRegisteredWorkspace,
   readWorkspaceRegistry,
@@ -20,7 +20,7 @@ import {
   siblingSpecificationDirectories,
 } from './preflight';
 import { readableAttemptCommitHolds } from '../documents/attempt-commit-hold';
-import { isExecutionStatePathOf } from '../execution-paths';
+import { isAgentNotePathOf, isExecutionStatePathOf } from '../execution-paths';
 import { disabledIntegrationHooksDirectory } from './git/scratch';
 import { readCloseJournal } from './journal/store';
 import {
@@ -62,6 +62,7 @@ async function physicalInventory(root: string, relative: string): Promise<CloseA
   }
 
   const files: CloseArchiveInventory[] = [];
+  let counted = 0;
   async function visit(rel: string): Promise<void> {
     for (const e of await readdir(join(root, rel), { withFileTypes: true })) {
       if (e.isSymbolicLink() || (!e.isDirectory() && !e.isFile())) {
@@ -72,8 +73,11 @@ async function physicalInventory(root: string, relative: string): Promise<CloseA
       if (e.isDirectory()) {
         await visit(path);
       } else {
-        if (files.length >= ARCHIVE_FILES_MAX) {
-          throw invalid('Archive inventory file limit exceeded.');
+        if (!isAgentNotePathOf(relative, path)) {
+          counted += 1;
+          if (counted > ARCHIVE_FILES_MAX) {
+            throw invalid('Archive inventory file limit exceeded.');
+          }
         }
 
         files.push({ relativePath: path, sha256: sha256Hex(await expectedFile(join(root, path))) });
@@ -99,8 +103,9 @@ async function git(root: string, args: readonly string[]): Promise<string> {
   return result.stdout.trim();
 }
 
+/** Reads whose output grows with the archived files, so it has the room the close journal has. */
 async function gitRaw(root: string, args: readonly string[]): Promise<string> {
-  const result = await executeGit(root, args);
+  const result = await executeGit(root, args, { maxOutputBytes: CLOSE_JOURNAL_GUARD_BYTES });
   if (result.exitCode !== 0) {
     throw invalid('Archive Git tracking state is unavailable.');
   }
@@ -549,6 +554,8 @@ export async function archiveSpecificationWithCommit(
       '-c',
       'user.email=engine@nevo.invalid',
       'commit',
+      // Without it Git prints a line per archived file, and the output of a mutation is bounded.
+      '--quiet',
       '--only',
       '-m',
       'archive(spec): ' + record.plan.slug + ' [operation:' + operationId + ']',

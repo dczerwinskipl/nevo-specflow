@@ -337,6 +337,22 @@ describe('the findings of a run', () => {
     expect(after.every((finding) => finding.answers.length === 0)).toBe(true);
   });
 
+  it('name a bounded number of open findings when an id is unknown', async () => {
+    const dependencies = await reviewed();
+    await implement(dependencies);
+    await review(
+      dependencies,
+      'fail',
+      Array.from({ length: 10 }, () => A),
+    );
+    await expect(
+      implement(dependencies, [{ id: 'F99', addressed: 'Done.' }]),
+    ).rejects.toMatchObject({
+      code: 'WORKFLOW_INPUT_INVALID',
+      message: expect.stringMatching(/Open: F1(, F\d+){9} and 3 more\. /u) as unknown,
+    });
+  });
+
   it.each<[string, unknown, RegExp]>([
     ['no list', { id: 'F1' }, /findings must be a list of entries/u],
     ['an entry that is a text', ['F1'], /^Finding entry 1 must be fields/u],

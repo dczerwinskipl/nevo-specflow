@@ -11,6 +11,7 @@ import {
   type AppWorkspaceBack,
   type SecondaryScreenProps,
 } from '@nevo/ui';
+import { useSecondarySplit } from '../../../app/navigation/useSecondarySplit';
 import { WorkspaceRouteLeaveGuard } from '../../../app/navigation/WorkspaceRouteLeaveGuard';
 import type { FullTaskData } from '../read-model/model';
 import {
@@ -247,21 +248,33 @@ export function FullTaskWorkspace(props: {
 
 function FullTaskWithHistory(props: Parameters<typeof FullTaskWorkspace>[0]) {
   const navigation = useSecondaryNavigation();
+  const { split, recordOpen } = useSecondarySplit();
 
   return (
     <ProjectTaskWorkspace
       {...props}
+      split={split}
       resource={props.task.resource}
-      onOpenHistory={() => void navigation.open(historyStack, { taskId: props.task.id })}
-      onOpenWorkflow={() => void navigation.open(taskInspectorStack, { taskId: props.task.id })}
+      onOpenHistory={() =>
+        recordOpen(navigation.open(historyStack, { taskId: props.task.id }), false)
+      }
+      onOpenWorkflow={() =>
+        recordOpen(navigation.open(taskInspectorStack, { taskId: props.task.id }), false)
+      }
       onOpenFeedback={(ref) =>
-        void navigation.open(feedbackStack, { specId: props.specId, taskId: props.task.id, ref })
+        recordOpen(
+          navigation.open(feedbackStack, { specId: props.specId, taskId: props.task.id, ref }),
+          false,
+        )
       }
       onOpenFindings={() =>
-        void navigation.open(findingsStack, { specId: props.specId, taskId: props.task.id })
+        recordOpen(
+          navigation.open(findingsStack, { specId: props.specId, taskId: props.task.id }),
+          true,
+        )
       }
       // From Now the viewer replaces the Secondary, as the Feedback view: Back or Close returns.
-      onViewChanges={(target) => void navigation.open(changesStack, target)}
+      onViewChanges={(target) => recordOpen(navigation.open(changesStack, target), false)}
     />
   );
 }

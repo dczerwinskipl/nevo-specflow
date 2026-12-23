@@ -42,6 +42,8 @@ export interface ProjectTaskWorkspaceProps {
   readonly back: AppWorkspaceBack;
   /** The trail's parent crumb: the screen the Task was opened from (Back's own target). */
   readonly trailParent?: LocationParent;
+  /** How the page shares its width with the Secondary it opened. */
+  readonly split: 'primary' | 'balanced';
   readonly stale?: boolean;
   readonly onRetry?: () => void;
   /** Reads the Task again (revision conflicts); resolves with the latest Task. */
@@ -89,6 +91,7 @@ function Workspace({
   resource,
   back,
   trailParent,
+  split,
   stale,
   onRetry,
   reload,
@@ -150,7 +153,7 @@ function Workspace({
     <>
       {/* Fills the width like the Overview: its Main + 320 px column reflow by container width, so
           sizing to content would collapse them beside the history or the Workflow inspector. */}
-      <AppWorkspace split="primary" fit="available" labels={workspaceLabels}>
+      <AppWorkspace split={split} fit="available" labels={workspaceLabels}>
         <AppWorkspace.Primary
           back={back}
           header={

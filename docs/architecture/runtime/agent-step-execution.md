@@ -430,8 +430,8 @@ and that a `notes` gate counts the note where the step declares one. The owner's
 (`notes-handling`) stands beside the table unchanged.
 
 **Findings.** Two sections (`brief/findings.ts`, ADR 0040). `findings` lists the open
-[findings](../workflow/workflow-findings.md), blocking first, each with its last answer and latest
-remarks, and counts the closed ones. Its first line names the attempt that last changed an open one, so
+[findings](../workflow/workflow-findings.md), blocking first, each with its last answer (its author, attempt and
+time), the owner's last answer when an agent answered after it, and its latest remarks, and counts the closed ones. Its first line names the attempt that last changed an open one, so
 that a change of a finding that is not shown sends the list again. A text over its budget is cut and says so, and findings that do not
 fit are counted; `workflow findings list` prints everything. The list is left out of a Turn whose
 conversation holds it unchanged ([incremental brief](#incremental-brief)). `findings-handling` says what
@@ -444,6 +444,9 @@ step that may send work back, so the text states the condition where the two dif
 - **Another step raised them:** a step whose results do not judge fixes each one or disputes it with a
   reason. A step that may send work back fixes them and answers `addressed` if it changes that work;
   otherwise it leaves them or disputes one with a reason. Neither can close them.
+- **The owner answered last:** those findings are listed apart. What the owner reported fixed is not fixed
+  again; the agent disputes it with a reason only when the fix does not hold. What the owner disputed is
+  left to the step that raised it or to the owner. A later remark of the raising step ends this.
 - **The owner rejected the step's previous result:** its entries are in `previous-attempt`, fenced, at
   most 4 000 characters, as not in effect. The step passes again what still holds.
 - **An earlier attempt ended without a result after its finish was refused:** its entries are in

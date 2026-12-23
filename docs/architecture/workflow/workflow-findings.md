@@ -27,7 +27,7 @@ A step that judges work reports each problem as a finding. The finding stays ope
 attempts of the run until somebody entitled to settles it. The decision and its reasons are in
 [ADR 0040](../decisions/0040-findings-of-a-workflow-run.md). The code is `workflow/findings/`; the
 stored decision is `workflow/state/finding-decision.ts` and its operation
-`workflow/operations/decide-finding.ts`.
+`workflow/operations/decide-finding.ts`; a person's saved answers are `workflow/operations/answer-finding.ts`.
 
 ## Entries of a finish
 
@@ -73,7 +73,9 @@ list is stored. The entries of an attempt count when its result is in effect: it
 transition that did not wait for the owner, or that the owner confirmed. A result that waits is shown
 as `pending`, in the projection and in the list alike, until the run ends. A suspension held for the
 owner shows what its Confirm would change as `heldSuspension.findings`. A rejected result and an
-attempt that was returned, taken over, interrupted or abandoned change nothing.
+attempt that was returned, taken over, interrupted or abandoned change nothing. The
+[answers a person saved](#answers-a-person-saves-while-they-work) in an attempt count from the moment
+they are saved and whatever the attempt's outcome.
 
 The history is replayed in order. Once the owner decided a finding outside a finish, a result that takes
 effect later changes nothing about it: neither its state nor its answers and remarks. That holds for
@@ -96,8 +98,43 @@ is what a later suspension recorded and a change of a finding that is closed by 
 Ids are assigned in the order findings are raised. A raise in a rejected result uses up its id, so the
 ids of a run may have gaps and are never reused.
 
-An open finding carries its answers and remarks. A finding without an answer is shown as such; the
+An open finding carries its answers and remarks. Every answer has its author (`actor`) and time (`at`):
+when it was saved, or when the attempt whose finish holds it ended. A finding without an answer is shown as such; the
 author is not forced to answer or to fix it.
+
+## Answers a person saves while they work
+
+`answerFinding` saves a person's answer to an open finding of another step in the attempt they work on:
+`workflow findings mark-fixed|dispute|clear-answer`, or `POST .../workflow/findings/answer`. It is stored
+in the attempt's `hostData` as `{kind: finding-progress, marks: [{finding, kind, text?, at, actor}]}`,
+the field that holds the binding in an agent's attempt. The attempt keeps it however it ends.
+
+- `addressed` takes an optional text, `disputed` needs one. The answer closes nothing, and neither the
+  gate of a passing result nor the owner's decisions read it.
+- A person has one answer per finding and attempt. The same answer again is `replayed`, another one
+  replaces it, and `answer: null` removes it. Another person's answer is not removed
+  (`WORKFLOW_EXECUTOR_NOT_ALLOWED`); one's own is added after it. Two owners count as one person when
+  they have the same id or both come from local trust, because the CLI and the app of one installation
+  have different ids.
+- When the attempt's finish answers the same finding for the same person, that entry replaces the saved
+  answer. One that closes the finding leaves the saved answer in its history.
+- A step answers nothing it raised itself (`WORKFLOW_INPUT_INVALID`), and a closed finding takes no answer
+  (`WORKFLOW_FINDING_STATE_INVALID`).
+- An attempt has to be in progress and a person's. Before the step is started, while a result waits for
+  confirmation and after the run ended the answer is `WORKFLOW_POSITION_INVALID`, and the message says
+  what to do first. In an agent's attempt it is `WORKFLOW_EXECUTOR_NOT_ALLOWED`; take the step over to
+  answer.
+- Over HTTP the request names `step` and `attempt`; an attempt that has ended is
+  `WORKFLOW_ATTEMPT_MISMATCH`. It also names `expectedAt`, the `at` of the last answer to that finding in
+  this attempt as the client shows it, or `null` for none. Another one is `WORKFLOW_STATE_CONFLICT` and nothing is
+  written: the answer was saved on another device since. Answers to different findings never conflict.
+  The CLI does not check it, because it reads and writes under one lock.
+- An answer gets no commit of its own. Like the start of the step it is in the run record, which the
+  next owner's commit of the run takes (the finish, a return, the start of an agent), or the document
+  queue with automatic document commits. The number of answers does not matter to that commit
+  ([ledger](../runtime/document-commit-policy.md)).
+- An agent answers with its finish only; the commands are refused in a Turn. It reads the saved answers
+  in its brief, may dispute a fix with a reason, and cannot change or remove it.
 
 ## The owner's decision outside a finish
 
@@ -166,9 +203,8 @@ that round, not for the next one. An `addressed` answer or an owner decision abo
 after the latest round ends `no-progress`.
 
 A dispute alone is not progress, so a step and an author who only disagree reach the owner. What is said
-about minor findings is not progress either. A person who finishes a step in the app cannot answer
-findings there. When a person finished an attempt of another step between two rounds, or after the
-latest one, and it says nothing about findings, what they corrected is unknown: the count of rounds
+about minor findings is not progress either. When a person finished an attempt of another step between two rounds, or after the
+latest one, and neither its result nor an answer saved in it says anything about findings, what they corrected is unknown: the count of rounds
 without progress ends there. It does not end there when a blocking finding of the step was disputed in
 the same interval.
 
@@ -176,6 +212,8 @@ The projection carries the signals in `findings.signals`. The run gets one atten
 them, `findings-repeat`
 ([attention](workflow-continuation-and-attention.md#continuation-and-attention)). They inform the
 owner and hold nothing back.
+
+A fix that was reported and then disputed, for example by an agent, still counts as a reported fix.
 
 ## Where findings are shown
 

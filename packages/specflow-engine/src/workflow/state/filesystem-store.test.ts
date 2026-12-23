@@ -999,18 +999,25 @@ describe('filesystem workflow store: a finish retried after a crash (F16)', () =
 });
 
 describe('filesystem workflow store: the previous record format', () => {
-  it.each<[string, (text: string) => string]>([
-    ['the previous version', (text) => text.replace(/^version: 3$/mu, 'version: 2')],
-    [
-      'an attempt with the previous executor field',
-      (text) => text.replace(/^(\s+)actor:$/mu, '$1executor:'),
-    ],
-  ])('is corrupt state: %s', async (_name, edit) => {
+  /** Starts a Specification, then edits its stored run by hand. */
+  async function startedWith(edit: (text: string) => string) {
     const dependencies = { ...memoryDependencies(await seedExecutionCatalogue()), store: store() };
     await startSpecification(dependencies);
     await writeFile(specificationPath(), edit(await readFile(specificationPath(), 'utf8')));
+  }
+
+  it('is corrupt state in the previous version', async () => {
+    await startedWith((text) => text.replace(/^version: 3$/mu, 'version: 2'));
 
     await expect(store().read(SPEC)).rejects.toMatchObject(corrupt);
+  });
+
+  it('reads a retired key of an attempt without taking it for the actor', async () => {
+    await startedWith((text) => text.replace(/^(\s+)actor:$/mu, '$1executor:'));
+
+    const [attempt] = (await store().read(SPEC)).specification!.value.run.attempts;
+    expect(attempt).toHaveProperty('executor.class', 'agent');
+    expect(attempt?.actor).toBeUndefined();
   });
 });
 describe('filesystem workflow store: read budgets', () => {

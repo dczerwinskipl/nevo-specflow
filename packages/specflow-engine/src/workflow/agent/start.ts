@@ -29,7 +29,12 @@ import {
 import type { WorkflowDefinition, WorkStep } from '../definitions/model';
 import { assertNoAttemptCommitWait } from '../attempt-commit-admission';
 import { admitAgentTurn, assertOwnerStateCommitted } from './boundary';
-import { agentContextInSection, resolveStepProfile, stepContextInSection } from './context/read';
+import {
+  agentContextInSection,
+  resolveStepProfile,
+  stepContextInSection,
+  stepNotesInSection,
+} from './context/read';
 import { withAttemptCommits } from './context/attempt-commits';
 import { PRIOR_WORK_BRIEF_LIMITS } from '../operations/prior-work';
 import type { AgentAttemptDependencies } from './dependencies';
@@ -447,6 +452,9 @@ async function startInOperation(
       started.context,
       PRIOR_WORK_BRIEF_LIMITS,
     );
+    // The agent notes in the attempt's scope, read once it is active, as `workflow brief` reads
+    // them. They are no part of the Task context digest, so a note change refuses no retry.
+    const notes = await stepNotesInSection(workflow, subject);
     // The secured work this attempt started with (ADR 0037), on every Turn of it: its brief names
     // the files, the tier and that nobody verified them.
     const inherited =
@@ -456,7 +464,12 @@ async function startInOperation(
     return {
       kind: started.kind,
       subject,
-      context: { ...context, agent, ...(restoredWork ? { restoredWork } : {}) },
+      context: {
+        ...context,
+        agent,
+        ...(notes ? { notes } : {}),
+        ...(restoredWork ? { restoredWork } : {}),
+      },
       binding,
     };
   });
@@ -689,9 +702,16 @@ function readTurnContext(dependencies: AgentAttemptDependencies, input: AgentTur
       PRIOR_WORK_BRIEF_LIMITS,
     );
     const agent = context.agent!;
+    const restoredWork = journal.inherited
+      ? await restoredWorkOf(dependencies, journal.inherited)
+      : undefined;
 
     return {
-      context: { turn, agent, value: { ...context, agent } },
+      context: {
+        turn,
+        agent,
+        value: { ...context, agent, ...(restoredWork ? { restoredWork } : {}) },
+      },
       contextChanged: turn.contextDigest !== agent.taskContext?.digest,
     };
   });

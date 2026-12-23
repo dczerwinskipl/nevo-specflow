@@ -300,10 +300,12 @@ it("reports and records Git's own message when Git refuses the commit", async ()
   expect(refused).toMatchObject({
     status: 'failed',
     code: 'COMMIT_BLOCKED',
-    gitMessage: expect.stringContaining("clean filter 'broken' failed") as string,
+    gitMessage: expect.stringContaining("'src/refused.ts': clean filter failed") as string,
   });
   const recorded = (await dependencies.journal.read(attemptId))?.postActions?.[0]?.outcomes?.[0];
-  expect(recorded?.gitMessage).toContain("clean filter 'broken' failed");
-  // Never what the filter printed, nor the checkout's folder.
-  expect(JSON.stringify([refused, recorded])).not.toMatch(/abc123|specflow-attempt-commit-/u);
+  expect(recorded?.gitMessage).toContain("'src/refused.ts': clean filter failed");
+  // Never the filter's name, what it printed, nor the checkout's folder.
+  expect(JSON.stringify([refused, recorded])).not.toMatch(
+    /broken|abc123|specflow-attempt-commit-/u,
+  );
 }, 600_000);

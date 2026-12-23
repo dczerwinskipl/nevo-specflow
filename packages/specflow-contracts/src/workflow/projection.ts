@@ -1104,7 +1104,9 @@ export type UndecidedTask = Static<typeof UndecidedTaskSchema>;
  * `definition-changed`, `on-hold-blocking` (a Task on hold that holds up progress now: `blocks`)
  * and the start blockers of an approved Task that has not started that a person fixes.
  * `task-escalated` is on the Specification (its wait step) or, when no Specification item names
- * the escalated Task and no Specification work step decides it, on the Task itself. Never inferred from a status name.
+ * the escalated Task and no Specification work step decides it, on the Task itself. It is on the Task
+ * at such a step too once the owner answered the Task's decision request and no agent works on the
+ * step. Never inferred from a status name.
  */
 export const ATTENTION_ITEM_REASONS = [
   ...ATTENTION_REASONS,

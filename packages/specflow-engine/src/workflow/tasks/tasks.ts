@@ -444,7 +444,7 @@ export function applyTaskEffects(
 }
 
 /** The Task is on hold because one of its steps escalated to the Specification. */
-export function isTaskEscalated(task: ExecutionTask): boolean {
+export function isTaskEscalated(task: Pick<ExecutionTask, 'status' | 'statusChange'>): boolean {
   return task.status === 'on-hold' && task.statusChange?.source === 'escalation';
 }
 

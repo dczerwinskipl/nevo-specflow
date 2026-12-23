@@ -17,8 +17,9 @@ export { BLOCKING_TASK_CAUSES, type BlockingTask, type BlockingTaskCause } from 
  * - `on-hold-blocking`: a Task on hold (not by its own escalation) that holds up progress now: an open
  *   Task waits on it directly, or the Specification's active step cannot finish to `completed`
  *   while it is open (`blocks`). An escalated hold is `task-escalated` instead (on the Task when no
- *   Specification item names it and no Specification work step decides it), and a hold the Specification's `tasks-stuck` names gets no Task
- *   item. A hold that nothing waits on and that blocks no finish is not attention;
+ *   Specification item names it and no Specification work step decides it, or its decision request
+ *   is answered and no agent works on that step), and a hold the Specification's `tasks-stuck` names
+ *   gets no Task item. A hold that nothing waits on and that blocks no finish is not attention;
  * - and the start blockers of an approved Task that has not started that need a person
  *   (`context-unresolved`, `dependency-unsatisfiable`, `type-not-allowed`, `definition-missing`,
  *   `entry-gate-unsatisfied`). Waiting for dependencies that can still complete, an awaited process

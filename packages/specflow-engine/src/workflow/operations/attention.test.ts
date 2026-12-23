@@ -196,12 +196,44 @@ describe('heldTaskAttention (owner decision 2026-11-16: the user must act)', () 
 
     // Not even `on-hold-blocking` for its dependents: the step decides the escalated Task.
     expect(
-      holdOf({ tasks: [escalated, ready('web', ['api'])], decidingStep: 'breakdown' }),
+      holdOf({ tasks: [escalated, ready('web', ['api'])], decidingStep: { agentActive: false } }),
     ).toEqual([]);
     // A person's hold is still reported while that step runs.
     expect(
-      holdOf({ tasks: [held('api'), ready('web', ['api'])], decidingStep: 'breakdown' }),
+      holdOf({
+        tasks: [held('api'), ready('web', ['api'])],
+        decidingStep: { agentActive: false },
+      }),
     ).toMatchObject([{ reason: 'on-hold-blocking', blocks: { taskIds: ['web'] } }]);
+  });
+
+  it('offers Resume or Cancel once the decision request of an escalated Task is answered', () => {
+    const tasks = [
+      held('api', {
+        statusChange: { source: 'escalation', at: '2026-11-17T10:00:00.000Z', reason: 'Split it.' },
+      }),
+    ];
+    const answeredAt = new Map([['api', '2026-11-17T11:00:00.000Z']]);
+
+    expect(holdOf({ tasks, decidingStep: { agentActive: false }, answeredAt })).toEqual([
+      expect.objectContaining({
+        reason: 'task-escalated',
+        action: 'resume-task',
+        secondaryAction: 'cancel-task',
+        message:
+          'Its decision request is decided, but the task is still on hold: resume it, or cancel it.',
+      }),
+    ]);
+    // The agent at the step may still propose the Task decision.
+    expect(holdOf({ tasks, decidingStep: { agentActive: true }, answeredAt })).toEqual([]);
+    // An answer from before this escalation was about an earlier one.
+    expect(
+      holdOf({
+        tasks,
+        decidingStep: { agentActive: false },
+        answeredAt: new Map([['api', '2026-11-17T09:00:00.000Z']]),
+      }),
+    ).toEqual([]);
   });
 
   it('adds no Task item for a hold the Specification item names (tasks-stuck)', () => {

@@ -115,7 +115,7 @@ export function ExecutionSplitButton({
       {(sessionItems.length > 0 || hasManualItem) && hasConfigureItem ? <MenuSeparator /> : null}
       {hasConfigureItem ? (
         <MenuItem disabled={agentDisabled} onSelect={() => onSelectAgent(target.sessionSelection)}>
-          {primaryExecutionLabel(t, 'run-with-agent')}
+          {primaryExecutionLabel(t, target.reuseOption ? 'continue-with-agent' : 'run-with-agent')}
         </MenuItem>
       ) : null}
       {showPreviewItem ? (

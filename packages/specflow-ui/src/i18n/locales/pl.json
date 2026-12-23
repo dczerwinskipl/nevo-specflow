@@ -1154,7 +1154,7 @@
       "noWorkflow": "Ten archetyp nie uruchamia workflow, więc agent nie ma kroku do rozpoczęcia.",
       "useManual": "Wybierz Ręcznie",
       "goalHelp": "Zapisany w przeglądzie specyfikacji. Agent czyta go najpierw.",
-      "submit": "Utwórz i uruchom z agentem",
+      "submit": "Utwórz i uruchom agenta",
       "admissionFailed": "Nie udało się sprawdzić limitu agentów działających naraz w projekcie. Tworzenie nie jest zablokowane: start sprawdzi go ponownie, a strona po utworzeniu powie, jeśli agent nie wystartował.",
       "prerequisite": {
         "ownerFirst": "Pierwszy krok należy do Ciebie. Wybierz Ręcznie.",
@@ -4575,7 +4575,7 @@
       "uncommitted_many": "{{count}} plików niezapisanych w commicie",
       "uncommitted_other": "{{count}} pliku niezapisanego w commicie",
       "waitsConfirm": "Zatwierdzenie lub odrzucenie wymaga commita",
-      "waitsRunAndClose": "Uruchomienie z agentem i zamknięcie wymagają commita",
+      "waitsRunAndClose": "Uruchomienie agenta i zamknięcie wymagają commita",
       "waitsClose": "Zamknięcie wymaga commita",
       "incomplete": "SpecFlow nie potrafi rozróżnić tych plików. Zapisz je w commicie w Gicie.",
       "commit": "Commit",

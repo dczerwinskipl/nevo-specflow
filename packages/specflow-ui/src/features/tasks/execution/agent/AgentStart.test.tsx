@@ -282,6 +282,27 @@ describe('Run with agent entry', () => {
     expect(await screen.findByRole('menuitem', { name: 'Run with agent…' })).toBeTruthy();
   });
 
+  it('names the menu action after the Session it continues while the agent cannot run now', async () => {
+    const reuse = agentOptions.reuse as Extract<AgentOption, { kind: 'available' }>;
+    renderNow(
+      {
+        kind: 'unavailable',
+        reason: 'checkout-busy',
+        detail: 'Another agent works in this checkout.',
+        launch: reuse.launch,
+        ...(reuse.session ? { session: reuse.session } : {}),
+      },
+      { checkAgentExecution: never, startAgentExecution: never },
+    );
+
+    expect(screen.getByRole('button', { name: 'Execute manually' })).toBeTruthy();
+    const menuTrigger = screen.getByRole('button', { name: 'Other ways to run this step' });
+    fireEvent.pointerDown(menuTrigger, { button: 0, ctrlKey: false });
+    fireEvent.click(menuTrigger);
+    expect(await screen.findByRole('menuitem', { name: 'Continue with agent…' })).toBeTruthy();
+    expect(screen.queryByRole('menuitem', { name: 'Run with agent…' })).toBeNull();
+  });
+
   it('is omitted when the step is not an agent step', () => {
     renderNow(
       { kind: 'unavailable', reason: 'not-an-executor' },

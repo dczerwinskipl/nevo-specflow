@@ -1,15 +1,43 @@
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { stringify } from 'yaml';
 
 import { bootstrapProjectHome } from '../../src/testing';
 import { migrateRunHistory } from '../../src/workflow/state/migration/split-run-history';
+import type * as FilesystemStore from '../../src/workflow/state/filesystem-store';
+import type { ExecutionSnapshot } from '../../src/workflow/state/store';
 import type { AttemptRecord, WorkflowRun } from '../../src/workflow/state/model';
 import { readSpecificationRun, readTaskRun } from '../../src/workflow/state/run-files.test-support';
 import { record, runRecord, SPEC } from '../../src/workflow/state/store-contract.test-support';
 import { commitStaged, createGitTestProject, git } from '../support/git-project';
+
+/** Changes what the store reads back after a conversion. */
+const readBack = vi.hoisted(() => ({
+  edit: undefined as ((snapshot: ExecutionSnapshot) => ExecutionSnapshot) | undefined,
+}));
+vi.mock('../../src/workflow/state/filesystem-store', async (original) => {
+  const module = await original<typeof FilesystemStore>();
+
+  return {
+    ...module,
+    createFilesystemWorkflowStore: (
+      ...options: Parameters<typeof module.createFilesystemWorkflowStore>
+    ) => {
+      const store = module.createFilesystemWorkflowStore(...options);
+
+      return {
+        ...store,
+        read: async (specId: string) => {
+          const snapshot = await store.read(specId);
+
+          return readBack.edit?.(snapshot) ?? snapshot;
+        },
+      };
+    },
+  };
+});
 
 const ACTIVE = 'specs/active/one';
 const ARCHIVED = 'specs/archive/two';
@@ -59,6 +87,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  readBack.edit = undefined;
   await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
 
@@ -111,6 +140,78 @@ it('leaves a damaged Specification unchanged and converts the others', async () 
   expect(status().split('\n')).toSatisfy((lines: string[]) =>
     lines.every((line) => line.includes(ARCHIVED)),
   );
+}, 60_000);
+
+const entryFile = (sequence: number, run = 'specification') =>
+  `${ACTIVE}/.execution/history/${run}/${String(sequence).padStart(6, '0')}.yaml`;
+
+it('finishes a conversion that was interrupted between its files', async () => {
+  await migrate(true);
+  const complete = status();
+  // Stopped after the Specification run and one entry of the Task run.
+  await put(`${ACTIVE}/.execution/tasks/api.yaml`, previous(task));
+  await rm(join(root, entryFile(2, 'tasks/api')));
+  await rm(join(root, entryFile(3, 'tasks/api')));
+
+  expect(await migrate(true)).toMatchObject({
+    specifications: [{ format: 'converted', entries: 6 }, { format: 'new' }],
+    refusals: [],
+  });
+  expect(status()).toBe(complete);
+  expect(await readTaskRun(join(root, ACTIVE), 'api')).toEqual(task);
+}, 60_000);
+
+it('names a history file that no conversion wrote, and an edit after an interrupted one', async () => {
+  await put(entryFile(1), 'edited');
+  expect((await migrate(true)).specifications[0]).toMatchObject({
+    format: 'damaged',
+    problem: expect.stringMatching(
+      /still complete in the previous format.*000001\.yaml.*Remove the folder/u,
+    ) as string,
+  });
+  await rm(join(root, ACTIVE, '.execution/history'), { recursive: true });
+
+  await migrate(true);
+  await put(`${ACTIVE}/.execution/tasks/api.yaml`, previous(task));
+  await put(entryFile(2), 'edited');
+  const before = status();
+  const { refusals } = await migrate(true);
+  expect(refusals).toEqual([expect.stringContaining(entryFile(2))]);
+  // Only the edited file is in the way.
+  expect(refusals[0]).not.toContain(entryFile(1));
+  expect(status()).toBe(before);
+}, 60_000);
+
+it('leaves a run unchanged that would read back in another order, or that the store reads differently', async () => {
+  const { attempts, ...rest } = run();
+  const swapped = previous({
+    ...specification,
+    run: { ...rest, attempts: [attempts[1], attempts[0], attempts[2]] },
+  });
+  await put(`${ACTIVE}/.execution/specification.yaml`, swapped);
+  commit();
+
+  expect((await migrate(true)).specifications[0]).toMatchObject({
+    format: 'damaged',
+    problem: expect.stringContaining('does not read back as the same run') as string,
+  });
+  expect(await readFile(join(root, ACTIVE, '.execution/specification.yaml'), 'utf8')).toBe(swapped);
+
+  // The comparison after the write: the store answers with another run than the converted one.
+  readBack.edit = (snapshot) => ({
+    ...snapshot,
+    specification: {
+      ...snapshot.specification!,
+      value: { ...snapshot.specification!.value, archetype: 'other' },
+    },
+  });
+  await put(`${ACTIVE}/.execution/specification.yaml`, previous(specification));
+  commit();
+  expect((await migrate(true)).specifications).toMatchObject([
+    { format: 'damaged', problem: expect.stringContaining('does not read back') as string },
+    { format: 'new' },
+  ]);
+  expect(status()).toBe('');
 }, 60_000);
 
 it('refuses uncommitted workflow state, an interrupted change and a Runtime, changing nothing', async () => {

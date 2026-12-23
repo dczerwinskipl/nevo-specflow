@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { parse, stringify } from 'yaml';
 
 import { serializeRunRecord } from './codec';
 import {
@@ -140,6 +141,19 @@ describe('the files of a run history', () => {
       async () => writeFile(entry(1), (await readFile(entry(1), 'utf8')).slice(0, 60)),
     ],
     [
+      'an ended attempt in the state file',
+      async () => {
+        const path = join(directory, '.execution/specification.yaml');
+        const state = parse(await readFile(path, 'utf8')) as { run: { active: object } };
+        state.run.active = {
+          ...state.run.active,
+          endedAt: at(5),
+          outcome: { kind: 'interrupted' },
+        };
+        await writeFile(path, stringify(state));
+      },
+    ],
+    [
       'a history without its state file',
       () => rm(join(directory, '.execution/specification.yaml')),
     ],
@@ -157,6 +171,25 @@ describe('the files of a run history', () => {
     await damage();
 
     await expect(store().read(SPEC)).rejects.toMatchObject(corrupt);
+  });
+
+  it.each<[string, () => Promise<void>, string[]]>([
+    ['missing', () => rm(entry(2)), ['"000002.yaml"', 'from Git together']],
+    ['damaged', () => writeFile(entry(3), 'x'), ['"000003.yaml"', 'from Git together']],
+    [
+      'extra',
+      async () => writeFile(entry(4), await readFile(entry(3), 'utf8')),
+      ['"000004.yaml"', "another branch's version"],
+    ],
+  ])('names the file of a %s entry and the way out', async (_name, damage, parts) => {
+    await writeRunFiles(directory, specificationRun());
+    await damage();
+    const error = (await store()
+      .read(SPEC)
+      .catch((reason: unknown) => reason)) as Error;
+    for (const part of parts) {
+      expect(error.message).toContain(part);
+    }
   });
 
   it('ignores files of a history folder that are no records', async () => {

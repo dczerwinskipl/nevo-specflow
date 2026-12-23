@@ -21,7 +21,7 @@ import {
 import type { SpecificationExecutionRecord, TaskRunRecord, WorkflowRun } from './model';
 import { parsedOnce } from './parsed-texts';
 import { openPersistedSchema } from './persisted-schema';
-import { splitRun, type RunEntry, type RunState } from './run-history';
+import { runEntryFileName, splitRun, type RunEntry, type RunState } from './run-history';
 
 /**
  * Text format of a stored run: YAML files, reviewed and committed with the Specification.
@@ -362,7 +362,16 @@ export function parseRunEntry(
   sequence: number,
 ): Parsed<RunEntry> {
   const what = 'run history entry';
-  const parsed = parsedOnce(what, source, (text) => {
+  const refuse = (problem: string): never => {
+    const run = owner.taskId === undefined ? 'Specification run' : `run of Task "${owner.taskId}"`;
+
+    throw new WorkflowError(
+      'WORKFLOW_STATE_CORRUPT',
+      `The history entry "${runEntryFileName(sequence)}" of the ${run} ${problem} Restore the state file and its history from Git together.`,
+    );
+  };
+
+  const read = (text: string) => {
     const {
       specId,
       taskId,
@@ -373,16 +382,25 @@ export function parseRunEntry(
     );
 
     return { specId, taskId, value: entry, sha256: sha256Hex(text) };
-  });
+  };
+
+  let parsed: ReturnType<typeof read>;
+  try {
+    parsed = parsedOnce(what, source, read);
+  } catch (error) {
+    if (error instanceof WorkflowError) {
+      return refuse(`cannot be read: ${error.message}`);
+    }
+
+    throw error;
+  }
+
   if (
     parsed.specId !== owner.specId ||
     parsed.taskId !== owner.taskId ||
     parsed.value.sequence !== sequence
   ) {
-    throw new WorkflowError(
-      'WORKFLOW_STATE_CORRUPT',
-      `The history entry ${String(sequence)} of the ${owner.taskId === undefined ? 'Specification run' : `Task "${owner.taskId}"`} holds an entry of another run or place.`,
-    );
+    return refuse('holds an entry of another run or place.');
   }
 
   return parsed;

@@ -93,14 +93,15 @@ export function requireEntries(
   for (let sequence = 1; sequence <= lastEntry; sequence += 1) {
     if (!sequences.has(sequence)) {
       corrupt(
-        `The run history "${folder}" misses its entry "${runEntryFileName(sequence)}"; restore it from Git.`,
+        `The run history "${folder}" misses its entry "${runEntryFileName(sequence)}"; restore the state file and its history from Git together.`,
       );
     }
   }
 
-  if (sequences.size !== lastEntry) {
+  const extra = [...sequences].find((sequence) => sequence > lastEntry);
+  if (extra !== undefined) {
     corrupt(
-      `The run history "${folder}" holds an entry after the last one of the run (${String(lastEntry)}); restore the state file and its history from Git together.`,
+      `The run history "${folder}" holds "${runEntryFileName(extra)}" after the last entry of the run ("${runEntryFileName(lastEntry)}"). Remove the file if it belongs to another branch's version of the run; otherwise restore the state file and its history from Git together.`,
     );
   }
 }

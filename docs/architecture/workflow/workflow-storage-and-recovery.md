@@ -137,7 +137,11 @@ node tools/migrations/split-run-history.mjs --write <project>
 - `--check` (the default) changes nothing and lists the runs, entries and format of each Specification.
 - `--write` converts the files, reads them back through the execution store and compares them with the
   previous data. A Specification that differs is put back as it was, and the exit code is not zero.
-- It refuses the whole checkout while affected `.execution/` files are uncommitted, a workflow change
+- A conversion that was interrupted is finished by running it again: files it wrote already are accepted
+  while they are unchanged. A state file is written after its history, so until then the run is complete
+  in the previous format. Any other file in the history folder of such a run is reported by name;
+  remove the folder and run the conversion again.
+- It refuses the whole checkout while other affected `.execution/` files are uncommitted, a workflow change
   journal of an affected Specification is pending, or a Runtime holds the project. A journal of the
   previous version is finished with the previous version of SpecFlow.
 - An attempt in progress stays in the state file. An agent attempt that is open can be finished after the

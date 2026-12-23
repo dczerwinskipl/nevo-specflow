@@ -499,7 +499,7 @@ function createStore(
   function conflictWithJournal(specId: string, folders: Folders): WorkflowError {
     return new WorkflowError(
       'WORKFLOW_STATE_CONFLICT',
-      `The execution state changed outside the Engine while a change was pending, so the pending change is not applied. Delete the local journal "${join(options.stateRoot, ...folders.journal.segments, stateFileName(specId))}" to keep the files as they are.`,
+      `The execution state changed outside the Engine while a change was pending, so the pending change is not applied. Delete the local journal "${join(options.stateRoot, ...folders.journal.segments, stateFileName(specId))}" to keep the files as they are. If the change was published in part, restore the state file and its history from Git together after that.`,
     );
   }
 

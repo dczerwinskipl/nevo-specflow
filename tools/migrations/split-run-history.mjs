@@ -45,9 +45,13 @@ const write = flags[0] === '--write';
 async function runtimeBlocker(home, root) {
   const verdict = await sessionStoreCheckoutQuiescence({ context: home })({ root });
 
-  return verdict.quiet
-    ? undefined
-    : `Stop the SpecFlow Runtime of this project and let its agent Turns end first. ${verdict.message}`;
+  if (verdict.quiet) {
+    return undefined;
+  }
+
+  return verdict.sessionIds.length > 0
+    ? `An agent Turn may still run in this checkout (Sessions ${verdict.sessionIds.join(', ')}). Make sure no agent process works there, start the SpecFlow Runtime of this project so that it recovers the Turn, stop it, then run the conversion again.`
+    : 'A SpecFlow Runtime may be using this project. Let its agent Turns end and stop it, then run the conversion again. If none runs, start the Runtime once and stop it again to clear its record.';
 }
 
 const { root, specifications, refusals } = await migrateRunHistory({

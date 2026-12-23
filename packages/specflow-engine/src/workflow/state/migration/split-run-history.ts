@@ -27,6 +27,7 @@ import {
   parseTaskRunState,
   serializeRunRecord,
 } from '../codec';
+import { RUN_RECORD_GUARD_BYTES } from '../../limits';
 import { createFilesystemWorkflowStore } from '../filesystem-store';
 import { JOURNAL_FOLDER_SEGMENTS } from '../journal';
 import type { SpecificationExecutionRecord, TaskRunRecord } from '../model';
@@ -191,9 +192,14 @@ async function namesInDirectory(folder: string): Promise<string[]> {
     .sort();
 }
 
+const versionOf = (text: string): unknown =>
+  (parse(text, { maxAliasCount: 0 }) as { version?: unknown } | null)?.version;
+
 interface SpecificationPlan {
   readonly result: SpecificationMigration;
   readonly conversions: readonly RunConversion[];
+  /** The state files, relative to the Specification directory, that have the new format already. */
+  readonly converted: readonly { readonly path: string; readonly taskId?: string }[];
 }
 
 async function planSpecification(root: string, directory: string): Promise<SpecificationPlan> {
@@ -206,6 +212,7 @@ async function planSpecification(root: string, directory: string): Promise<Speci
     'specification.yaml',
   );
   const conversions: RunConversion[] = [];
+  const converted: { path: string; taskId?: string }[] = [];
   let runs = 0;
   let entries = 0;
   let activeAttempts = 0;
@@ -213,10 +220,11 @@ async function planSpecification(root: string, directory: string): Promise<Speci
     for (const taskId of [...(specification ? [undefined] : []), ...taskIds]) {
       const path = runRecordPath({ taskId });
       const text = await readFile(join(base, path), 'utf8');
-      const version = (parse(text, { maxAliasCount: 0 }) as { version?: unknown } | null)?.version;
+      const version = versionOf(text);
       runs += 1;
       if (version === PREVIOUS_VERSION) {
-        const conversion = await planRun(base, taskId, path, text);
+        const conversion = conversionOf(taskId, path, text);
+        await requireOwnHistory(base, conversion);
         const { attempts, returns } = conversion.record.run;
         const active = attempts.filter((attempt) => attempt.outcome === undefined).length;
         conversions.push(conversion);
@@ -228,6 +236,7 @@ async function planSpecification(root: string, directory: string): Promise<Speci
         ).value;
         entries += run.lastEntry;
         activeAttempts += run.active ? 1 : 0;
+        converted.push({ path, ...(taskId !== undefined ? { taskId } : {}) });
       } else {
         throw new Error(`"${path}" has the unknown format version ${String(version)}.`);
       }
@@ -243,6 +252,7 @@ async function planSpecification(root: string, directory: string): Promise<Speci
         problem: messageOf(error),
       },
       conversions: [],
+      converted: [],
     };
   }
 
@@ -255,16 +265,29 @@ async function planSpecification(root: string, directory: string): Promise<Speci
       activeAttempts,
     },
     conversions,
+    converted,
   };
 }
 
+/**
+ * The history folder of a run to convert holds nothing, or files an interrupted conversion wrote: the
+ * state file is replaced last, so the run is still complete and the same files are written again.
+ */
+async function requireOwnHistory(base: string, conversion: RunConversion): Promise<void> {
+  const { path, history, after } = conversion;
+  const planned = new Map(after.map((file) => [file.path, file.text]));
+  for (const name of await namesIn(join(base, history))) {
+    const file = `${history}/${name}`;
+    if (planned.get(file) !== (await readFile(join(base, file), 'utf8'))) {
+      throw new Error(
+        `"${path}" is still complete in the previous format, but "${file}" is not a file of its conversion. Remove the folder "${history}" and run the conversion again.`,
+      );
+    }
+  }
+}
+
 /** The files of one run of the previous format, checked to read back as the same run. */
-async function planRun(
-  base: string,
-  taskId: string | undefined,
-  path: string,
-  before: string,
-): Promise<RunConversion> {
+function conversionOf(taskId: string | undefined, path: string, before: string): RunConversion {
   const { version: _version, ...record } = parse(before, { maxAliasCount: 0 }) as RunRecord & {
     version: number;
   };
@@ -286,10 +309,6 @@ async function planRun(
       ? [EXECUTION_SPECIFICATION_HISTORY]
       : [EXECUTION_RUNS_DIRECTORY, taskId]),
   ].join('/');
-  if ((await namesIn(join(base, history))).length > 0) {
-    throw new Error(`"${path}" has the previous format, but "${history}" holds files already.`);
-  }
-
   const { state, entries } = serializeRunRecord(record);
   const owner = { specId: record.specId, ...(taskId !== undefined ? { taskId } : {}) };
   const parsed = (taskId === undefined ? parseSpecificationState : parseTaskRunState)(state).value;
@@ -327,8 +346,11 @@ async function refusalsOf(
 ): Promise<string[]> {
   const refusals: string[] = [];
   const executions = plans.map((plan) => `${plan.result.directory}/${EXECUTION_DIRECTORY}/`);
-  const unclean = (await listUncleanPaths(root)).filter(({ path }) =>
-    executions.some((folder) => path.startsWith(folder)),
+  const written = new Set(
+    (await Promise.all(plans.map((plan) => interruptedFilesOf(root, plan)))).flat(),
+  );
+  const unclean = (await listUncleanPaths(root)).filter(
+    ({ path }) => executions.some((folder) => path.startsWith(folder)) && !written.has(path),
   );
   if (unclean.length > 0) {
     refusals.push(
@@ -353,6 +375,35 @@ async function refusalsOf(
   }
 
   return refusals;
+}
+
+/**
+ * The checkout paths an interrupted conversion of the Specification wrote and nothing changed since:
+ * the entries of the runs still to convert (`requireOwnHistory` compared them), and the files of a run
+ * that is converted already while they are what its committed state file converts to.
+ */
+async function interruptedFilesOf(root: string, plan: SpecificationPlan): Promise<string[]> {
+  const { directory } = plan.result;
+  const files = plan.conversions.flatMap(({ path, after }) =>
+    after.map((file) => file.path).filter((file) => file !== path),
+  );
+  for (const { path, taskId } of plan.converted) {
+    const committed = await executeGit(root, ['show', `HEAD:${directory}/${path}`], {
+      maxOutputBytes: RUN_RECORD_GUARD_BYTES,
+    });
+    if (committed.exitCode !== 0 || versionOf(committed.stdout) !== PREVIOUS_VERSION) {
+      continue;
+    }
+
+    for (const file of conversionOf(taskId, path, committed.stdout).after) {
+      const text = await readFile(join(root, directory, file.path), 'utf8').catch(() => undefined);
+      if (text === file.text) {
+        files.push(file.path);
+      }
+    }
+  }
+
+  return files.map((file) => `${directory}/${file}`);
 }
 
 /** Writes the files of a Specification and reads them back; on any difference puts the old ones back. */

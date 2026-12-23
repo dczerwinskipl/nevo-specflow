@@ -673,6 +673,8 @@ describe('a result that waits for the owner', () => {
         /no longer apply: t-06 was cancelled, t-07 was put on hold again after this result/,
       ),
     ).toBeTruthy();
+    // Confirm can never succeed here, so what it would apply is not shown.
+    expect(document.querySelector('[data-now-confirm-applies]')).toBeNull();
     expect(screen.getByRole('button', { name: 'Confirm' }).hasAttribute('disabled')).toBe(true);
     expect(screen.getByRole('button', { name: 'Reject' }).hasAttribute('disabled')).toBe(false);
   });

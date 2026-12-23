@@ -290,7 +290,8 @@ opened by the header's history toggle.
   say to approve, resume or cancel each one, or, for drafts of this step, to untick them. A waiting
   agent result that leads there says the same above Confirm, which is disabled; Reject stays
   available. Confirm is disabled in the same way when a Task changed so that the result's decision
-  about it no longer applies; the text names each such Task and what it is now.
+  about it no longer applies; the text names each such Task and what it is now,
+  and what Confirm would apply is not shown, because only Reject is left.
 - **Return to an earlier step.** Opened from the Workflow inspector (and from a NOW attention row
   that asks for it): the projection's allowed steps and the reason, required when the return
   requires it.

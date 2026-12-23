@@ -22,6 +22,8 @@ export interface ResultConfirmation {
    * changed and refuse its decisions. Reject stays; the place that offers them shows this text.
    */
   readonly confirmRefused?: string;
+  /** Confirm can never succeed for this result, so what it would apply is not shown. */
+  readonly onlyReject: boolean;
   /** A Confirm or Reject that was refused, for the place's alert (absent while Reject is open). */
   readonly failed: unknown;
   /** Absent when the projection does not offer it. */
@@ -97,6 +99,7 @@ export function useResultConfirmation({
     result,
     commitWaits,
     ...(confirmRefused !== undefined ? { confirmRefused } : {}),
+    onlyReject: refusedConfirm?.reason === 'task-decisions-conflict',
     failed: rejecting ? undefined : failed,
     ...(actions.confirm
       ? {

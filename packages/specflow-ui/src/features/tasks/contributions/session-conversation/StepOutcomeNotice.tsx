@@ -336,7 +336,7 @@ export function StepOutcomeNotice({
               onLabelClick={openResultPreview}
               wrapSecondary
               secondary={
-                !commitWaits ? (
+                !commitWaits && !confirmation.onlyReject ? (
                   <>
                     <span className="block">{confirmGoesToLine(t, position)}</span>
                     {confirmAlsoLines(t, position).map((line) => (

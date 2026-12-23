@@ -1559,7 +1559,7 @@ describe('manual workflow execution', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Finish step' }));
     fireEvent.click(screen.getByRole('radio', { name: /^Nothing to do/ }));
     expect(document.querySelector('[data-finish-tasks-open]')?.textContent).toBe(
-      'This result completes the specification, so every task must be done or cancelled. Still open: t-08 is a draft. Untick t-08 below to cancel them with this finish.',
+      'This result completes the specification, so every task must be done or cancelled. Still open: t-08 is a draft. Untick t-08 below: this finish cancels unticked drafts.',
     );
     expect(finishButton().disabled).toBe(true);
 

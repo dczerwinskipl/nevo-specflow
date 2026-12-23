@@ -503,7 +503,9 @@ function useAgentAttemptNowParts({
               : {})}
             tone="waiting"
           />
-          <ConfirmApplies confirmation={position} links={links} />
+          {confirmation.onlyReject ? null : (
+            <ConfirmApplies confirmation={position} links={links} />
+          )}
           {position.notDelivered?.length ? (
             <NotDeliveredMessages
               messages={position.notDelivered}

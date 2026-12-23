@@ -88,13 +88,12 @@ export function RowCommands({
   const available = (command: RowCommand) => command.disabled !== true && !(command.act && stale);
   const buttons = commands.filter((command) => command.inMenu !== true);
   const menu = commands.filter((command) => command.inMenu === true);
-  const operationalMenu = splitAlternatives
-    ? menu.filter((command) => command.navigation !== true)
-    : [];
-  const overflowMenu = splitAlternatives
-    ? menu.filter((command) => command.navigation === true)
-    : menu;
-  const useSplit = splitAlternatives && buttons.length === 1 && operationalMenu.length > 0;
+  const operationalMenu =
+    splitAlternatives && buttons.length === 1
+      ? menu.filter((command) => command.navigation !== true)
+      : [];
+  const useSplit = operationalMenu.length > 0;
+  const overflowMenu = useSplit ? menu.filter((command) => command.navigation === true) : menu;
   const filled = primary ? buttons.find(available) : undefined;
   const splitLead = useSplit ? buttons[0] : undefined;
 
@@ -126,7 +125,6 @@ export function RowCommands({
               ))}
             </>
           }
-          menuDisabled={operationalMenu.every((c) => !available(c) || c.busy === true)}
           menuTriggerLabel={t('workflowExecution.execution.alternatives.trigger')}
         >
           {splitLead.label}

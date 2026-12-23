@@ -10,6 +10,7 @@ import { needsYouAttention } from './AttentionWorkRow';
 import type { NextWork } from './nowModel';
 import { NowStaleProvider } from './nowStale';
 import { SpecificationWorkGroups } from './SpecificationWorkGroups';
+import { RowCommands } from './TaskWorkRow';
 
 /** The row commands' operations, observed (each is the existing operation of the Task). */
 const commands = vi.hoisted(() => ({
@@ -500,5 +501,64 @@ describe('needsYouAttention', () => {
         work('T-2', 'waiting-for-owner'),
       ]).map(({ item }) => item.id),
     ).toEqual(['context', 'adhoc', 'new']);
+  });
+});
+
+describe('RowCommands', () => {
+  afterEach(cleanup);
+
+  it('keeps SplitButton menu enabled when all alternatives are disabled so hints remain readable', () => {
+    render(
+      <LocalizationProvider instance={createSpecFlowI18n('en')}>
+        <RowCommands
+          primary
+          stale={false}
+          splitAlternatives
+          commands={[
+            { id: 'switch', label: 'Switch agent…', onPress: vi.fn(), act: true },
+            {
+              id: 'resume',
+              label: 'Resume agent',
+              onPress: vi.fn(),
+              act: true,
+              disabled: true,
+              hint: 'Usage limit · 15:20',
+              inMenu: true,
+            },
+          ]}
+        />
+      </LocalizationProvider>,
+    );
+
+    const trigger = screen.getByRole('button', { name: 'Execution options' });
+    expect(trigger.hasAttribute('disabled')).toBe(false);
+    fireEvent.pointerDown(trigger, { button: 0, pointerType: 'mouse' });
+    const item = screen.getByRole('menuitem', { name: /Resume agent/ });
+    expect(item.getAttribute('aria-disabled')).toBe('true');
+    expect(item.textContent).toContain('Usage limit · 15:20');
+  });
+
+  it('preserves operational inMenu commands in overflow menu when splitAlternatives cannot use SplitButton', () => {
+    render(
+      <LocalizationProvider instance={createSpecFlowI18n('en')}>
+        <RowCommands
+          primary
+          stale={false}
+          splitAlternatives
+          commands={[
+            { id: 'one', label: 'Action one', onPress: vi.fn(), act: true },
+            { id: 'two', label: 'Action two', onPress: vi.fn(), act: true },
+            { id: 'alt', label: 'Take over…', onPress: vi.fn(), act: true, inMenu: true },
+          ]}
+        />
+      </LocalizationProvider>,
+    );
+
+    expect(screen.queryByRole('button', { name: 'Execution options' })).toBeNull();
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Workflow operations' }), {
+      button: 0,
+      pointerType: 'mouse',
+    });
+    expect(screen.getByRole('menuitem', { name: 'Take over…' })).toBeTruthy();
   });
 });

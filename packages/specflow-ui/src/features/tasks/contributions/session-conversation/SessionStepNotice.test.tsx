@@ -420,6 +420,7 @@ describe('the Session of a step whose agent stopped', () => {
       'Open the Specification',
       'Open the Task',
     ]);
+    fireEvent.keyDown(document.body, { key: 'Escape' });
     fireEvent.pointerDown(screen.getByRole('button', { name: 'Execution options' }), {
       button: 0,
       pointerType: 'mouse',

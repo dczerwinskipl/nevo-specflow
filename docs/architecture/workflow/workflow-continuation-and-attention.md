@@ -113,18 +113,21 @@ cancel it, decided by `heldTaskAttention` (`operations/attention.ts`), at most o
 order:
 
 1. A Specification item already names it (`task-escalated` on the wait step, or `tasks-stuck` where
-   it is the bottleneck): no Task item.
+   it is the bottleneck), or an agent's result that waits for the owner decides it (its Task
+   decisions, `awaiting-confirmation`): no Task item. A decision the Task no longer allows does not
+   count.
 2. It escalated (`statusChange.source: escalation`): no Task item while the Specification is at a
    work step (`ready` or `active`). That step decides it: its context lists every Task
    (`existingTasks`) and its finish takes `taskDecisions`, as after the seed's `task-escalated`
    transition back to `breakdown` (the Specification's own item then asks the owner to start it).
    Someone else acts there, and a Task item would invite a race between a Resume and the step's
-   decision. **Exception:** once the owner has answered the Task's decision request, given after this
-   escalation, the Task gets `task-escalated` at a work step too, because the answer does not resume
+   decision. **Exception:** once the owner has answered the decision request of this escalation, the Task gets `task-escalated` at a work step too, because the answer does not resume
    the Task; not while an agent's attempt of that step is active, whose finish may still propose the
-   Task decision. The requests of a Task are those its attempts raised or that were first notes about
-   it (the note's `decision.heldTasks`); an answer is a decision, a rejection or a resolution by the
-   owner, and none counts while another request of the Task still waits for the owner. In every other
+   Task decision. The requests of an escalation are those the escalating attempt itself wrote (the
+   note's `decision.heldTasks`, matched by attempt and never by time); a request the owner wrote, or
+   one of an earlier attempt, never counts, and the step decides the Task as without a request. An
+   answer is a decision, a rejection or a resolution by the owner, and none counts while another
+   request of the escalation still waits for the owner. In every other
    case (the Specification has not started, or its pinned workflow changed) the escalated Task gets
    `task-escalated`; the escalation feedback is its hold reason.
 3. Otherwise `on-hold-blocking` with `blocks` (never empty: `taskIds` with at least one id, or

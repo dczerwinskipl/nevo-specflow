@@ -289,7 +289,8 @@ opened by the header's history toggle.
   Task is a draft or escalated (`tasks-undecided`). The dialog and the Now block name those Tasks and
   say to approve, resume or cancel each one, or, for drafts of this step, to untick them. A waiting
   agent result that leads there says the same above Confirm, which is disabled; Reject stays
-  available.
+  available. Confirm is disabled in the same way when a Task changed so that the result's decision
+  about it no longer applies; the text names each such Task and what it is now.
 - **Return to an earlier step.** Opened from the Workflow inspector (and from a NOW attention row
   that asks for it): the projection's allowed steps and the reason, required when the return
   requires it.

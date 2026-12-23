@@ -37,12 +37,14 @@ import {
   isTaskClosed,
   isTaskTypeAllowed,
   ownsDraft,
+  pendingTaskDecisions,
   resolveTaskType,
   taskReadiness,
   tasksOpenAtCompletion,
   undecidedTasks,
   unsatisfiableDependencies,
   type ClosableTask,
+  type ConflictingDecision,
   type OpenTask,
   type UndecidedTask,
 } from '../tasks/tasks';
@@ -662,6 +664,12 @@ export interface TasksUndecided {
   readonly undecidedTasks: readonly UndecidedTask[];
 }
 
+/** Tasks changed since the result was proposed, and no longer allow its Task decisions. */
+export interface TaskDecisionsConflict {
+  readonly reason: 'task-decisions-conflict';
+  readonly conflictingDecisions: readonly ConflictingDecision[];
+}
+
 export interface WorkflowActions {
   readonly start?: {
     readonly step: string;
@@ -749,8 +757,10 @@ export interface WorkflowActions {
      * retry the commit first). Confirm is refused `WORKFLOW_ATTEMPT_COMMIT_REQUIRED` meanwhile.
      * Or the result enters a wait step and Tasks stay undecided after its decisions and effects
      * (`WORKFLOW_TASKS_UNDECIDED`): the owner decides them first, or rejects the result.
+     * Or a Task changed since and refuses the result's decision about it: that comes first, and
+     * the owner changes the Task or rejects the result.
      */
-    readonly unavailable?: AttemptCommitWait | TasksUndecided;
+    readonly unavailable?: AttemptCommitWait | TasksUndecided | TaskDecisionsConflict;
   };
   /** As `confirm`: Reject is refused `WORKFLOW_ATTEMPT_COMMIT_REQUIRED` while the commit waits. */
   readonly reject?: {
@@ -1918,6 +1928,7 @@ async function awaitingProjection(
     input.references,
   );
   const ref = { step: record.step, attempt: record.attempt };
+  const { conflicts } = pendingTaskDecisions(input.tasks.tasks, confirms.taskDecisions);
   const undecided = await undecidedAtConfirm(
     input,
     declared,
@@ -1952,9 +1963,16 @@ async function awaitingProjection(
     actions: {
       confirm: {
         ...ref,
-        ...(undecided.length > 0
-          ? { unavailable: { reason: 'tasks-undecided' as const, undecidedTasks: undecided } }
-          : {}),
+        ...(conflicts.length > 0
+          ? {
+              unavailable: {
+                reason: 'task-decisions-conflict' as const,
+                conflictingDecisions: conflicts,
+              },
+            }
+          : undecided.length > 0
+            ? { unavailable: { reason: 'tasks-undecided' as const, undecidedTasks: undecided } }
+            : {}),
       },
       reject: ref,
     },

@@ -76,32 +76,17 @@ export function openDecisionsOf(entries: readonly AgentNoteEntry[]): OpenDecisio
 }
 
 /**
- * When the owner answered the decision requests about each escalated Task (`heldTasks`), by Task id:
- * the time of the latest decision, or of the change that settled a request without one. A Task with a request that still waits for the owner
- * is left out.
+ * The escalated Tasks whose own decision requests (`heldTasks`: raised by the attempt that escalated)
+ * the owner has all answered: decided, declined or settled. A Task with none is not in it.
  */
-export function heldTasksAnsweredAt(
-  entries: readonly AgentNoteEntry[],
-): ReadonlyMap<string, string> {
-  const answered = new Map<string, string>();
-  const waiting = new Set<string>();
-  for (const { state, events } of entries) {
-    const at =
-      state.decision?.current?.at ??
-      (state.status !== 'open'
-        ? events.find((event) => event.id === state.statusEventId)?.at
-        : undefined);
-    for (const { taskId } of state.decision?.heldTasks ?? []) {
-      const latest = answered.get(taskId);
-      if (at === undefined) {
-        waiting.add(taskId);
-      } else if (latest === undefined || Date.parse(at) > Date.parse(latest)) {
-        answered.set(taskId, at);
-      }
-    }
-  }
+export function heldTasksAnswered(entries: readonly AgentNoteEntry[]): ReadonlySet<string> {
+  const idsOf = (waiting: boolean) =>
+    entries
+      .filter(({ state }) => (state.decision?.phase === 'awaiting-owner') === waiting)
+      .flatMap(({ state }) => (state.decision?.heldTasks ?? []).map((task) => task.taskId));
+  const waiting = new Set(idsOf(true));
 
-  return new Map([...answered].filter(([taskId]) => !waiting.has(taskId)));
+  return new Set(idsOf(false).filter((taskId) => !waiting.has(taskId)));
 }
 
 /** At most this many open decision requests are named in a refusal's message (all are in `openDecisions`). */

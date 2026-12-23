@@ -22,6 +22,8 @@ import {
   task,
   work,
 } from '../operations/operations.test-support';
+import { planFinish } from '../operations/finish';
+import { startTaskExecution } from '../operations/start';
 import { setTaskStatus } from '../operations/task-status';
 import type { AgentActor } from '../state/model';
 import type { ExecutionChange } from '../state/store';
@@ -547,34 +549,69 @@ describe('decision requests (#328 S2)', () => {
     });
   });
 
-  it('offers to resume an escalated Task once its request is answered, unless an agent works on the step', async () => {
-    const { workflow } = await workflowAt('implementation');
-    await work(workflow, task('api'));
-    const note = agentNote(NOTE, '2026-12-10T08:00:00.000Z');
-    // Written by an attempt of the Task, about the whole Specification.
-    await workflow.store.apply(SPEC, {
-      notes: [
+  describe('a Task on hold by its own escalation', () => {
+    type Workflow = Awaited<ReturnType<typeof workflowAt>>['workflow'];
+
+    /** The agent attempt `attemptId` of `api` starts at its current step; returns that attempt. */
+    async function startApi(workflow: Workflow, attemptId: string) {
+      const started = await startTaskExecution(workflow, {
+        specId: SPEC,
+        taskId: 'api',
+        actor: claude,
+        admit: () =>
+          Promise.resolve({
+            attemptData: { kind: 'agent-attempt', attemptId, workspaceId: id(90) },
+          }),
+      });
+      if (started.kind === 'terminal') {
+        throw new Error('Nothing to start.');
+      }
+
+      return { step: started.context.step.id, attempt: started.context.attempt, attemptId };
+    }
+
+    type Attempt = Awaited<ReturnType<typeof startApi>>;
+
+    /** Its finish as the finalize applies it. */
+    async function finishApi(workflow: Workflow, { step, attempt }: Attempt, result: string) {
+      const plan = await planFinish(
+        workflow,
+        await workflow.store.read(SPEC),
         {
-          ...note,
-          target: {},
-          source: { step: 'review', attempt: 1, attemptId: 'a-1', sessionId: 's-1', taskId: 'api' },
+          subject: task('api'),
+          step,
+          attempt,
+          input: { result, feedback: 'Which API?' },
+          actor: claude,
         },
-      ],
-    });
-    await change(workflow, id(1), { kind: 'escalate', reason: 'Which API?' });
-    await work(workflow, task('api'), { result: 'needs-spec-change', feedback: 'Which API?' });
-    const taskItems = async () =>
+        { agentProposal: true },
+      );
+      if (plan.kind !== 'planned') {
+        throw new Error('The finish was already taken.');
+      }
+
+      await workflow.store.apply(SPEC, plan.change);
+    }
+
+    /** The decision request `noteId` as `attempt` raised it, about the whole Specification. */
+    async function raisedBy(workflow: Workflow, attempt: Attempt, noteId: string, eventId: string) {
+      await workflow.store.apply(SPEC, {
+        notes: [
+          {
+            ...agentNote(noteId, '2026-12-10T08:00:00.000Z'),
+            source: { ...attempt, sessionId: 's-1', taskId: 'api' },
+          },
+        ],
+      });
+      await change(workflow, eventId, { kind: 'escalate', reason: 'Which API?' }, byOwner, noteId);
+    }
+
+    const taskItems = async (workflow: Workflow) =>
       (await inspectExecution(workflow, SPEC)).attention.filter(
         (item) => item.subject.kind === 'task',
       );
-    const heldTasks = async () =>
-      (await listAgentNotes(workflow, SPEC)).notes[0]?.state.decision?.heldTasks;
-
-    expect(await positionOf(workflow, specification)).toMatchObject({ step: 'breakdown' });
-    expect(await heldTasks()).toEqual([{ taskId: 'api', taskTitle: expect.any(String) as string }]);
-    expect(await taskItems()).toEqual([]);
-
-    await change(workflow, id(2), decideInPlace);
+    const heldTasks = async (workflow: Workflow, noteId = NOTE) =>
+      (await readAgentNote(workflow, SPEC, noteId)).state.decision?.heldTasks;
     const resumeOrCancel = [
       expect.objectContaining({
         subject: task('api'),
@@ -583,23 +620,74 @@ describe('decision requests (#328 S2)', () => {
         secondaryAction: 'cancel-task',
       }),
     ];
-    expect(await taskItems()).toEqual(resumeOrCancel);
-    // A declined request answers it as well.
-    await change(workflow, id(3), { kind: 'reject', reason: 'Keep the API.' });
-    expect(await taskItems()).toEqual(resumeOrCancel);
+    const resume = (workflow: Workflow) =>
+      setTaskStatus(workflow, { actor: owner, specId: SPEC, taskId: 'api', status: 'ready' });
 
-    // The breakdown agent may still propose the Task decision.
-    await startSpecification(workflow, claude);
-    expect(await taskItems()).toEqual([]);
+    it('is offered to resume once its request is answered, unless an agent works on the step', async () => {
+      const { workflow } = await workflowAt('implementation');
+      const attempt = await startApi(workflow, id(81));
+      await raisedBy(workflow, attempt, NOTE, id(1));
+      await finishApi(workflow, attempt, 'needs-spec-change');
 
-    await setTaskStatus(workflow, {
-      actor: owner,
-      specId: SPEC,
-      taskId: 'api',
-      status: 'ready',
-      reason: 'Decided.',
+      expect(await positionOf(workflow, specification)).toMatchObject({ step: 'breakdown' });
+      expect(await heldTasks(workflow)).toEqual([
+        { taskId: 'api', taskTitle: expect.any(String) as string },
+      ]);
+      expect(await taskItems(workflow)).toEqual([]);
+
+      await change(workflow, id(2), decideInPlace);
+      expect(await taskItems(workflow)).toEqual(resumeOrCancel);
+      // A declined request answers it as well.
+      await change(workflow, id(3), { kind: 'reject', reason: 'Keep the API.' });
+      expect(await taskItems(workflow)).toEqual(resumeOrCancel);
+
+      // The breakdown agent may still propose the Task decision.
+      await startSpecification(workflow, claude);
+      expect(await taskItems(workflow)).toEqual([]);
+
+      await resume(workflow);
+      expect(await heldTasks(workflow)).toBeUndefined();
     });
-    expect(await heldTasks()).toBeUndefined();
+
+    // The escalating result may wait for the owner's Confirm, who decides the request before it.
+    it('is offered to resume when its request was decided before the escalation took effect', async () => {
+      const { workflow } = await workflowAt('implementation');
+      const attempt = await startApi(workflow, id(81));
+      await raisedBy(workflow, attempt, NOTE, id(1));
+      await change(workflow, id(2), decideInPlace);
+      await finishApi(workflow, attempt, 'needs-spec-change');
+
+      expect(await taskItems(workflow)).toEqual(resumeOrCancel);
+    });
+
+    it('waits for the request of its own escalation, whatever changes on an earlier one', async () => {
+      const { workflow } = await workflowAt('implementation');
+      const first = await startApi(workflow, id(81));
+      await raisedBy(workflow, first, NOTE, id(1));
+      await finishApi(workflow, first, 'needs-spec-change');
+      await change(workflow, id(2), decideInPlace);
+      await resume(workflow);
+
+      const second = await startApi(workflow, id(82));
+      await finishApi(workflow, second, 'needs-spec-change');
+      await change(workflow, id(3), { ...decideInPlace, instruction: 'Use the old API.' });
+      expect(await heldTasks(workflow)).toBeUndefined();
+      expect(await taskItems(workflow)).toEqual([]);
+    });
+
+    it('is not answered by a request the owner wrote about the Task', async () => {
+      const { workflow } = await workflowAt('implementation');
+      await finishApi(workflow, await startApi(workflow, id(81)), 'needs-spec-change');
+      await addAgentNote(workflow, {
+        turn: byOwner,
+        noteId: NOTE,
+        input: { ...question, targetTaskId: 'api' },
+      });
+      await change(workflow, id(1), decideInPlace);
+
+      expect(await heldTasks(workflow)).toBeUndefined();
+      expect(await taskItems(workflow)).toEqual([]);
+    });
   });
 
   it('lets an attempt escalate only the notes in its scope, and a Task attempt never settle a request', async () => {

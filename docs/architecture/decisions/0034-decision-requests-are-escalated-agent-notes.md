@@ -119,10 +119,13 @@ waits for the owner (open the request; Return as its alternative when a return i
 `decision-unexecuted` when a decision is in force and no step will carry it out (carry it out in a
 Session). It is a Needs you row that does not block the Next row, and it may sit beside the
 Specification's own workflow item. A decision does not resume a Task that escalated. The fold names
-the escalated Tasks a request concerns (`decision.heldTasks`: the Task whose attempt raised it and the
-Task the note was first about), and once the owner has answered, such a Task has its own item with
-Resume and Cancel, unless an agent works on the Specification step and may still propose the
-decision.
+the escalated Task that waits for a request (`decision.heldTasks`) by identity, never by time: the
+attempt that wrote the note (its source's Task, step, attempt number and attempt id) is the attempt
+whose finish escalated the Task. A request the owner, a Session or another attempt wrote belongs to no
+escalation, whatever Task it is about, so a changed decision on an earlier request does not answer a
+later escalation. Once the owner has answered every request of the escalation, the Task has its own
+item with Resume and Cancel, unless an agent works on the Specification step and may still propose the
+decision, or a result that waits for the owner's Confirm decides the Task.
 
 **Versions.** An owner note and every event that uses the decision vocabulary (`escalate`, `decide`,
 a resolution naming a decision) are `schemaVersion: 2`. A binary that does not know version 2

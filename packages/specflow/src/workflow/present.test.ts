@@ -386,6 +386,32 @@ describe('who may act, and why an action is unavailable', () => {
     expect(lines).toContain('Action: reject "breakdown-review" attempt 1 --feedback <text>');
   });
 
+  it('offers no Confirm of a result whose Task decisions no longer apply', () => {
+    const lines = actionLines({
+      subject: { kind: 'specification', specId: 'spec' },
+      position: { kind: 'ready', next: { step: { id: 'breakdown' } } },
+      actions: {
+        confirm: {
+          step: 'breakdown',
+          attempt: 2,
+          unavailable: {
+            reason: 'task-decisions-conflict',
+            conflictingDecisions: [
+              { taskId: 'api', status: 'ready', current: 'cancelled', cause: 'status' },
+            ],
+          },
+        },
+        reject: { step: 'breakdown', attempt: 2 },
+      },
+    } as unknown as ActionProjection);
+
+    expect(lines).toContain(
+      '  conflicting decision api: cancelled → ready (its status does not allow it)',
+    );
+    expect(lines.filter((line) => line.startsWith('Action: confirm'))).toEqual([]);
+    expect(lines).toContain('Action: reject "breakdown" attempt 2 --feedback <text>');
+  });
+
   it('tells an agent what it may do itself, by the scope of its Turn', () => {
     const own = {
       kind: 'attempt',

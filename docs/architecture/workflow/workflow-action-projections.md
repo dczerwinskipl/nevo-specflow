@@ -90,6 +90,7 @@ A completed transition reports `unavailable:tasks-open` while Tasks remain. `ope
 - A transition into a wait step reports `unavailable: tasks-undecided` while a Task is a draft or escalated after the transition's own effects. `undecidedTasks` names each with its `cause` and `settledBy`; the finish itself is refused `WORKFLOW_TASKS_UNDECIDED` with the same list.
 - `resolvableByFinish: true` appears when the finish's Task list and `taskDecisions` can decide all of them; `documentChangePending` names the Tasks no decision reaches until their queued write is saved.
 - `actions.confirm.unavailable` reports the same (`reason: tasks-undecided`) for an agent's result that enters a wait step, judged after the result's own Task decisions and effects. Reject stays available.
+- A Task decision of the result that is already in effect (the owner resumed or cancelled the Task meanwhile) is done: Confirm stays available and leaves the Task as it is. A decision the Task no longer allows makes Confirm `unavailable` with `reason: task-decisions-conflict`, before `tasks-undecided`; `conflictingDecisions` names each with the proposed `status`, the `current` one and the `cause`. Confirm is refused then too, and Reject stays available.
 
 ## Task context and dependency authoring
 

@@ -17486,6 +17486,117 @@
                           }
                         },
                         "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "reason",
+                          "conflictingDecisions"
+                        ],
+                        "properties": {
+                          "reason": {
+                            "type": "string",
+                            "enum": [
+                              "task-decisions-conflict"
+                            ]
+                          },
+                          "conflictingDecisions": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "taskId",
+                                "status",
+                                "cause"
+                              ],
+                              "properties": {
+                                "taskId": {
+                                  "$ref": "#/components/schemas/TaskId"
+                                },
+                                "status": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "ready"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "on-hold"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "cancelled"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "current": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "draft"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "ready"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "on-hold"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "cancelled"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "cause": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "status"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "ended"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "active-attempt"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "missing"
+                                      ]
+                                    }
+                                  ]
+                                }
+                              }
+                            },
+                            "maxItems": 1000
+                          }
+                        },
+                        "additionalProperties": false
                       }
                     ]
                   }

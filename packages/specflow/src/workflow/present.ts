@@ -9,6 +9,7 @@ import type {
   ActionProjection,
   CloseBlocker,
   ConfirmAgentResultResult,
+  ConflictingDecision,
   ContinuationDecision,
   FinishStepResult,
   GateStatus,
@@ -211,6 +212,18 @@ export function undecidedTaskLine(task: UndecidedTask): string {
       ? task.settledBy.map((settlement) => SETTLEMENT_WORDS[settlement]).join(', ')
       : 'a change of its documents is pending: flush it first with "specs documents flush"'
   })`;
+}
+
+const CONFLICT_WORDS: Record<ConflictingDecision['cause'], string> = {
+  status: 'its status does not allow it',
+  ended: 'its work has ended',
+  'active-attempt': 'one of its steps is being worked on',
+  missing: 'it cannot be read',
+};
+
+/** A Task decision of a waiting result that its Task no longer allows. */
+export function conflictLine(entry: ConflictingDecision): string {
+  return `conflicting decision ${entry.taskId}: ${entry.current !== undefined ? `${entry.current} → ` : ''}${entry.status} (${CONFLICT_WORDS[entry.cause]})`;
 }
 
 /** Who reads the actions: the owner, or an agent in its Turn (its scope, when the broker told it). */
@@ -494,6 +507,13 @@ export function actionLines(projection: ActionProjection, reader?: AgentReader):
     lines.push(
       `Unavailable: confirm "${confirm.step}" attempt ${confirm.attempt}: Tasks are undecided at the wait step it enters; decide them first (tasks status), or reject the result`,
       ...confirm.unavailable.undecidedTasks.map((task) => `  ${undecidedTaskLine(task)}`),
+    );
+  }
+
+  if (confirm?.unavailable?.reason === 'task-decisions-conflict') {
+    lines.push(
+      `Unavailable: confirm "${confirm.step}" attempt ${confirm.attempt}: Tasks changed since the agent finished and no longer allow its decisions; reject the result`,
+      ...confirm.unavailable.conflictingDecisions.map((entry) => `  ${conflictLine(entry)}`),
     );
   }
 

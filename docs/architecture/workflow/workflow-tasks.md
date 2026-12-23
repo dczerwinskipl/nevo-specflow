@@ -389,7 +389,7 @@ or decided and not carried out, no transition reaches `terminal {completed}`:
 - **Projection.** A finish transition to `completed` reads `unavailable: decisions-open` with the
   same `openDecisions`; `tasks-open` wins over it, and it wins over `gate-unsatisfied`.
 - **Held Tasks.** Deciding a request does not resume a Task that escalated. `decision.heldTasks` of the
-  note names the escalated Tasks the request concerns, and the owner is asked to resume or cancel
+  note names the Task whose escalating attempt wrote the request, and the owner is asked to resume or cancel
   them ([Held Tasks](workflow-continuation-and-attention.md#continuation-and-attention)).
 - **Settling.** An agent of a Specification step or of a Specification Session carries out the owner's
   decision and resolves the note naming it; the owner may resolve or reject it at any time. Decision

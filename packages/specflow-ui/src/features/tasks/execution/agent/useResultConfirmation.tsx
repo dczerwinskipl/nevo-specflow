@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@nevo/ui';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
-import { openTasksText, transitionLabel } from '../presentation';
+import { conflictingDecisionsText, openTasksText, transitionLabel } from '../presentation';
 import { workflowRefusalOf } from '../refusal';
 import { RejectResultDialog } from './ConfirmationParts';
 import { useNowStale, useStaleReason } from '../now/nowStale';
@@ -18,10 +18,10 @@ export interface ResultConfirmation {
    */
   readonly commitWaits: boolean;
   /**
-   * Why only Confirm is disabled: the result enters a wait step while Tasks are undecided. Reject
-   * stays; the place that offers them shows this text.
+   * Why only Confirm is disabled: the result enters a wait step while Tasks are undecided, or Tasks
+   * changed and refuse its decisions. Reject stays; the place that offers them shows this text.
    */
-  readonly undecided?: string;
+  readonly confirmRefused?: string;
   /** A Confirm or Reject that was refused, for the place's alert (absent while Reject is open). */
   readonly failed: unknown;
   /** Absent when the projection does not offer it. */
@@ -65,14 +65,18 @@ export function useResultConfirmation({
   const { attempt, proposal } = position;
   const result = transitionLabel(proposal.transition);
   const refusedConfirm = actions.confirm?.unavailable;
-  const undecided =
+  const confirmRefused =
     refusedConfirm?.reason === 'tasks-undecided'
       ? t('workflowExecution.confirmation.tasksUndecided', {
           tasks: openTasksText(t, refusedConfirm.undecidedTasks),
         })
-      : undefined;
+      : refusedConfirm?.reason === 'task-decisions-conflict'
+        ? t('workflowExecution.confirmation.decisionsConflict', {
+            tasks: conflictingDecisionsText(t, refusedConfirm.conflictingDecisions),
+          })
+        : undefined;
   const commitWaits =
-    (refusedConfirm !== undefined && undecided === undefined) ||
+    (refusedConfirm !== undefined && confirmRefused === undefined) ||
     actions.reject?.unavailable !== undefined;
   // A Confirm refused because the commit is not made yet is answered by the re-read, not an alert.
   const confirmError =
@@ -92,7 +96,7 @@ export function useResultConfirmation({
   return {
     result,
     commitWaits,
-    ...(undecided !== undefined ? { undecided } : {}),
+    ...(confirmRefused !== undefined ? { confirmRefused } : {}),
     failed: rejecting ? undefined : failed,
     ...(actions.confirm
       ? {
@@ -108,7 +112,7 @@ export function useResultConfirmation({
               }
               {...(stale ? { variant: 'secondary' as const } : {})}
               disabled={
-                commands.confirm.isPending || commitWaits || undecided !== undefined || stale
+                commands.confirm.isPending || commitWaits || confirmRefused !== undefined || stale
               }
               {...staleReason}
               aria-busy={commands.confirm.isPending}

@@ -3805,6 +3805,16 @@
     "confirmation": {
       "line": "Waiting for your confirmation · the agent finished {{at}}",
       "tasksUndecided": "This result cannot be confirmed yet: it leads to a step that only waits for tasks, and these are undecided: {{tasks}}. Approve or resume each one in Tasks, or cancel it, then confirm. Or reject the result.",
+      "decisionsConflict": "This result cannot be confirmed: tasks changed since the agent finished, and its decisions about them no longer apply: {{tasks}}. Reject the result.",
+      "conflict": {
+        "draft": "is a draft",
+        "ready": "is already approved",
+        "on-hold": "is on hold after an escalation",
+        "cancelled": "was cancelled",
+        "ended": "has ended",
+        "active-attempt": "has a step in progress",
+        "missing": "cannot be read"
+      },
       "applies": "Confirming {{what}}.",
       "movesTo": "moves to {{step}}",
       "ends": {

@@ -1100,13 +1100,33 @@ export const UndecidedTaskSchema = Type.Object({
 export type UndecidedTask = Static<typeof UndecidedTaskSchema>;
 
 /**
+ * A Task decision of a result that waits for Confirm, refused by the Task as it is now: `status` is
+ * what the result proposes, `current` the Task's status. `status`: the Task cannot go from one to the
+ * other (it was cancelled, for example); `ended`: its work ended; `active-attempt`: a step of it is
+ * being worked on; `missing`: the Task cannot be read (no `current`). Mirrors the Engine's lists.
+ */
+export const CONFLICTING_DECISION_CAUSES = [
+  'status',
+  'ended',
+  'active-attempt',
+  'missing',
+] as const;
+export const ConflictingDecisionSchema = Type.Object({
+  taskId: TaskIdSchema,
+  status: literals(['ready', 'on-hold', 'cancelled'] as const),
+  current: Type.Optional(literals(['draft', 'ready', 'on-hold', 'cancelled'] as const)),
+  cause: literals(CONFLICTING_DECISION_CAUSES),
+});
+export type ConflictingDecision = Static<typeof ConflictingDecisionSchema>;
+
+/**
  * Why a subject needs a person: the continuation reasons, then `task-broken`,
  * `definition-changed`, `on-hold-blocking` (a Task on hold that holds up progress now: `blocks`)
  * and the start blockers of an approved Task that has not started that a person fixes.
  * `task-escalated` is on the Specification (its wait step) or, when no Specification item names
  * the escalated Task and no Specification work step decides it, on the Task itself. It is on the Task
- * at such a step too once the owner answered the Task's decision request and no agent works on the
- * step. Never inferred from a status name.
+ * at such a step too once the owner answered the decision request of the attempt that escalated and
+ * no agent works on the step, and never while a result that waits for Confirm decides the Task. Never inferred from a status name.
  */
 export const ATTENTION_ITEM_REASONS = [
   ...ATTENTION_REASONS,
@@ -1448,7 +1468,8 @@ const AgentResultRejectSchema = Type.Object(
 /**
  * As {@link AgentResultRejectSchema}; Confirm alone also waits (`tasks-undecided`) when the result
  * enters a wait step and Tasks would stay undecided there: refused `WORKFLOW_TASKS_UNDECIDED` until
- * the owner decided them. Reject stays possible.
+ * the owner decided them. `task-decisions-conflict` comes first: a Task changed since and refuses the
+ * result's decision about it (a decision already in effect is no conflict). Reject stays possible.
  */
 const AgentResultConfirmSchema = Type.Object(
   {
@@ -1461,6 +1482,13 @@ const AgentResultConfirmSchema = Type.Object(
           {
             reason: Type.Literal('tasks-undecided'),
             undecidedTasks: array(UndecidedTaskSchema),
+          },
+          { additionalProperties: false },
+        ),
+        Type.Object(
+          {
+            reason: Type.Literal('task-decisions-conflict'),
+            conflictingDecisions: array(ConflictingDecisionSchema),
           },
           { additionalProperties: false },
         ),

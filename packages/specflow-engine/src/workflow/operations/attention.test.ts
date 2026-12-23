@@ -213,9 +213,9 @@ describe('heldTaskAttention (owner decision 2026-11-16: the user must act)', () 
         statusChange: { source: 'escalation', at: '2026-11-17T10:00:00.000Z', reason: 'Split it.' },
       }),
     ];
-    const answeredAt = new Map([['api', '2026-11-17T11:00:00.000Z']]);
+    const answered = new Set(['api']);
 
-    expect(holdOf({ tasks, decidingStep: { agentActive: false }, answeredAt })).toEqual([
+    expect(holdOf({ tasks, decidingStep: { agentActive: false }, answered })).toEqual([
       expect.objectContaining({
         reason: 'task-escalated',
         action: 'resume-task',
@@ -225,15 +225,21 @@ describe('heldTaskAttention (owner decision 2026-11-16: the user must act)', () 
       }),
     ]);
     // The agent at the step may still propose the Task decision.
-    expect(holdOf({ tasks, decidingStep: { agentActive: true }, answeredAt })).toEqual([]);
-    // An answer from before this escalation was about an earlier one.
+    expect(holdOf({ tasks, decidingStep: { agentActive: true }, answered })).toEqual([]);
+    // Only its own request counts (`heldTasksAnswered`), whatever else was answered.
     expect(
-      holdOf({
-        tasks,
-        decidingStep: { agentActive: false },
-        answeredAt: new Map([['api', '2026-11-17T09:00:00.000Z']]),
-      }),
+      holdOf({ tasks, decidingStep: { agentActive: false }, answered: new Set(['web']) }),
     ).toEqual([]);
+  });
+
+  it('leaves a Task that a result waiting for Confirm decides to that Confirm', () => {
+    const escalated = held('api', {
+      statusChange: { source: 'escalation', at: '2026-11-17T10:00:00.000Z', reason: 'Split it.' },
+    });
+    const tasks = [escalated, held('data'), ready('web', ['data'])];
+
+    expect(holdOf({ tasks }).map((entry) => entry.subject.taskId)).toEqual(['api', 'data']);
+    expect(holdOf({ tasks, decidedByResult: new Set(['api', 'data']) })).toEqual([]);
   });
 
   it('adds no Task item for a hold the Specification item names (tasks-stuck)', () => {

@@ -643,6 +643,35 @@ describe('a result that waits for the owner', () => {
     expect(screen.getByRole('button', { name: 'Reject' }).hasAttribute('disabled')).toBe(false);
   });
 
+  it('says why Confirm is refused once a Task changed against the result, and keeps Reject', () => {
+    const base = confirmationWithCommit('committed');
+    renderNow(
+      'confirmation',
+      {},
+      {
+        projection: {
+          ...base,
+          actions: {
+            ...base.actions,
+            confirm: {
+              ...base.actions.confirm!,
+              unavailable: {
+                reason: 'task-decisions-conflict',
+                conflictingDecisions: [
+                  { taskId: 't-06', status: 'ready', current: 'cancelled', cause: 'status' },
+                ],
+              },
+            },
+          },
+        },
+      },
+    );
+
+    expect(screen.getByText(/no longer apply: t-06 was cancelled/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Confirm' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Reject' }).hasAttribute('disabled')).toBe(false);
+  });
+
   it('answers a Confirm refused for the commit by reading again, not with an alert', async () => {
     const confirmResult = vi.fn(() => Promise.reject(refusal('WORKFLOW_ATTEMPT_COMMIT_REQUIRED')));
     const history = vi.fn(() => Promise.resolve(confirmationAttemptHistory('committed')));

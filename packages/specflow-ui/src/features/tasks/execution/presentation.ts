@@ -9,6 +9,7 @@ import type {
   GateStatus,
   OpenTask,
   UndecidedTask,
+  ConflictingDecision,
   WorkflowActionProjection,
   WorkflowActor,
   WorkflowOutline,
@@ -233,6 +234,20 @@ export function openTasksText(
 ): string {
   return tasks
     .map((task) => `${task.taskId} ${t(`taskOverview.stuck.cause.${task.cause}`)}`)
+    .join(', ');
+}
+
+/** The Task decisions of a waiting result their Tasks no longer allow, in running text (`api was cancelled`). */
+export function conflictingDecisionsText(
+  t: TFunction,
+  conflicts: readonly ConflictingDecision[],
+): string {
+  return conflicts
+    .map(({ taskId, cause, current }) => {
+      const now = cause === 'status' ? (current ?? 'missing') : cause;
+
+      return `${taskId} ${t(`workflowExecution.confirmation.conflict.${now}`)}`;
+    })
     .join(', ');
 }
 

@@ -3805,6 +3805,16 @@
     "confirmation": {
       "line": "Czeka na Twoje potwierdzenie · agent skończył {{at}}",
       "tasksUndecided": "Tego wyniku nie można jeszcze potwierdzić: prowadzi do kroku, który tylko czeka na zadania, a te są nierozstrzygnięte: {{tasks}}. Zatwierdź lub wznów każde z nich w Zadaniach albo je anuluj, a potem potwierdź. Możesz też odrzucić wynik.",
+      "decisionsConflict": "Tego wyniku nie można potwierdzić: zadania zmieniły się, odkąd agent skończył, i jego decyzje o nich nie mają już zastosowania: {{tasks}}. Odrzuć wynik.",
+      "conflict": {
+        "draft": "jest szkicem",
+        "ready": "jest już zatwierdzone",
+        "on-hold": "jest wstrzymane po eskalacji",
+        "cancelled": "zostało anulowane",
+        "ended": "zostało zakończone",
+        "active-attempt": "ma krok w toku",
+        "missing": "nie daje się odczytać"
+      },
       "applies": "Potwierdzenie {{what}}.",
       "movesTo": "przechodzi do: {{step}}",
       "ends": {

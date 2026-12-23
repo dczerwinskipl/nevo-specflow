@@ -403,7 +403,8 @@ notes list --status open [--specification])`, and its refusal names the notes wi
 - **Undecided Tasks.** A finish or Confirm that enters a wait step while a Task is a draft or escalated is
   refused (`WORKFLOW_TASKS_UNDECIDED`). `workflow actions` shows such a transition as `unavailable:
 tasks-undecided`, with `undecided task <id>: <cause> (<what decides it>)` for each and whether the finish may
-  carry the decisions (`--task-decisions-file`).
+  carry the decisions (`--task-decisions-file`). A Confirm whose Task decisions no longer apply is printed as
+  `Unavailable`, with `conflicting decision <id>: <current> → <proposed> (<why>)` for each.
 - **Who acts and why not.** `workflow actions` starts with who takes the listed actions. Inside an agent Turn it
   says that the owner does, and what the agent may do itself: propose the result of its own attempt and, in a
   Specification step, Task decisions. Actions that are not available are printed as `unavailable` with the reason

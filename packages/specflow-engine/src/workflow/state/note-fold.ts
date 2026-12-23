@@ -17,7 +17,7 @@ import type {
 import type { TaskStatus } from '../../tasks/resource/model';
 import { WorkflowError } from '../errors';
 import { isTaskEscalated } from '../tasks/tasks';
-import { taskPosition, type ExecutionTask } from './model';
+import { agentAttemptBindingOf, taskPosition, type ExecutionTask } from './model';
 import type { ExecutionSnapshot } from './store';
 
 /**
@@ -54,10 +54,33 @@ export type AgentNoteTasks = ReadonlyMap<
     readonly title: string;
     /** The Task's run ended (`terminal`): it takes no more work. */
     readonly finished: boolean;
-    /** The Task is on hold after an escalation (`isTaskEscalated`). */
-    readonly escalated?: boolean;
+    /** The agent attempt that escalated, while the Task is on hold by it ({@link escalatedByOf}). */
+    readonly escalatedBy?: EscalatingAttempt;
   }
 >;
+
+/** The agent attempt of a Task whose finish escalated it to the Specification. */
+export interface EscalatingAttempt {
+  readonly step: string;
+  readonly attempt: number;
+  readonly attemptId: string;
+}
+
+/**
+ * The agent attempt a Task is on hold by: its last one, because nothing starts on a Task on hold.
+ * `undefined` when the Task is not escalated or a person's own finish escalated it.
+ */
+function escalatedByOf(
+  task: Parameters<typeof isTaskEscalated>[0],
+  run: ExecutionTask['run'],
+): EscalatingAttempt | undefined {
+  const last = isTaskEscalated(task) ? run?.attempts.at(-1) : undefined;
+  const attemptId = agentAttemptBindingOf(last)?.attemptId;
+
+  return last !== undefined && attemptId !== undefined
+    ? { step: last.step, attempt: last.attempt, attemptId }
+    : undefined;
+}
 
 interface RecordedState {
   readonly status: AgentNoteStatus;
@@ -274,8 +297,8 @@ export function isDecisionRequest(events: readonly AgentNoteEvent[]): boolean {
 
 /**
  * The decision-request part of a note's state: the latest `escalate`, the decision in force, a
- * conflict of decisions, the escalation recorded with the note (`raisedWith`) and the escalated Tasks
- * it concerns (`heldTasks`); `phase` from the effective status.
+ * conflict of decisions, the escalation recorded with the note (`raisedWith`) and the Task on hold by
+ * the attempt that raised it (`heldTasks`); `phase` from the effective status.
  */
 function decisionStateOf(
   note: AgentNote,
@@ -286,11 +309,7 @@ function decisionStateOf(
 ): AgentNoteDecisionState {
   const noteId = note.id;
   const raisedWith = escalationEventId(noteId);
-  const heldTasks = concernedTaskIds(note).flatMap((taskId) => {
-    const task = tasks?.get(taskId);
-
-    return task?.escalated === true ? [{ taskId, taskTitle: task.title }] : [];
-  });
+  const heldTasks = heldTasksOf(note, tasks);
   const escalation = own.filter((event) => event.change.kind === 'escalate').at(-1);
   const decided = own.find((event) => event.id === recorded.decision);
   const current =
@@ -344,22 +363,44 @@ function decisionStateOf(
   };
 }
 
-/** The Tasks a note concerns: the one whose attempt wrote it and the one it was first about. */
-function concernedTaskIds(note: AgentNote): string[] {
-  const source = isAttemptNoteSource(note.source) ? note.source.taskId : undefined;
+/** The Task whose agent attempt wrote the note, if one did. */
+const sourceTaskId = (note: AgentNote): string | undefined =>
+  isAttemptNoteSource(note.source) ? note.source.taskId : undefined;
 
-  return [...new Set([source, note.target.taskId])].filter((taskId) => taskId !== undefined);
+/**
+ * The Task on hold that waits for this request: the attempt that wrote the note is the attempt that
+ * escalated the Task (step, number and id), never a comparison of times. A request the owner, a
+ * Session or another attempt wrote belongs to no escalation, whatever Task it is about.
+ */
+function heldTasksOf(
+  note: AgentNote,
+  tasks: AgentNoteTasks | undefined,
+): NonNullable<AgentNoteDecisionState['heldTasks']> {
+  const { source } = note;
+  const taskId = sourceTaskId(note);
+  const task = taskId !== undefined ? tasks?.get(taskId) : undefined;
+  const by = task?.escalatedBy;
+
+  return taskId !== undefined &&
+    task !== undefined &&
+    by !== undefined &&
+    isAttemptNoteSource(source) &&
+    source.step === by.step &&
+    source.attempt === by.attempt &&
+    source.attemptId === by.attemptId
+    ? [{ taskId, taskTitle: task.title }]
+    : [];
 }
 
 /**
  * Whether a note's effective state depends on its Specification's Tasks: it has a resolution naming
  * a Task (derived reopen), it is, or was, about a Task (effective target fallback), or it is a
- * decision request that concerns one (`heldTasks`).
+ * decision request a Task's attempt raised (`heldTasks`).
  */
 export function needsTaskStatuses(note: AgentNote, events: readonly AgentNoteEvent[]): boolean {
   return (
     note.target.taskId !== undefined ||
-    (isDecisionRequest(events) && concernedTaskIds(note).length > 0) ||
+    (isDecisionRequest(events) && sourceTaskId(note) !== undefined) ||
     events.some(
       (event) =>
         (event.change.kind === 'resolve' &&
@@ -499,14 +540,12 @@ export function noteTasksOf(
   planned: readonly ExecutionTask[] = [],
 ): AgentNoteTasks {
   const manifests = new Map(snapshot.manifests.map((entry) => [entry.value.id, entry.value]));
-  const ended = new Set(
-    snapshot.runs
-      .filter((entry) => entry.value.run.position.state === 'terminal')
-      .map((entry) => entry.value.taskId),
-  );
+  const runs = new Map(snapshot.runs.map((entry) => [entry.value.taskId, entry.value.run]));
   const tasks = new Map(
     (snapshot.index?.value.tasks ?? []).flatMap(({ id }) => {
       const manifest = manifests.get(id);
+      const run = runs.get(id);
+      const escalatedBy = manifest && escalatedByOf(manifest, run);
 
       return manifest === undefined
         ? []
@@ -516,19 +555,20 @@ export function noteTasksOf(
               {
                 status: manifest.status,
                 title: manifest.title,
-                finished: ended.has(id),
-                escalated: isTaskEscalated(manifest),
+                finished: run?.position.state === 'terminal',
+                ...(escalatedBy ? { escalatedBy } : {}),
               },
             ] as const,
           ];
     }),
   );
   for (const task of planned) {
+    const escalatedBy = escalatedByOf(task, task.run);
     tasks.set(task.taskId, {
       status: task.status,
       title: task.title,
       finished: taskPosition(task).state === 'terminal',
-      escalated: isTaskEscalated(task),
+      ...(escalatedBy ? { escalatedBy } : {}),
     });
   }
 

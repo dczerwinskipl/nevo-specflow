@@ -98,6 +98,8 @@ place to answer one point, and the owner had none to accept one risk without pas
   agent brief therefore only says what to do if the step changes the work or judges it. An explicit
   verdict of each result in the workflow definition would separate these cases.
 - **One finish carries at most 100 entries**, while a run has no limit on its findings.
+- **Findings of a refused suspension can stay unseen.** They are not shown to the next attempt when the
+  attempt was interrupted or taken over before its next finish; they remain in the attempt journal.
 
 ## Consequences
 

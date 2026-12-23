@@ -70,7 +70,8 @@ settles some with a result that sends the work back, or the owner decides some o
 `foldFindings(run, decisions)` computes every finding from the attempts and the owner's decisions; no
 list is stored. The entries of an attempt count when its result is in effect: it ended with a
 transition that did not wait for the owner, or that the owner confirmed. A result that waits is shown
-as `pending`, in the projection and in the list alike, until the run ends. A rejected result and an
+as `pending`, in the projection and in the list alike, until the run ends. A suspension held for the
+owner shows what its Confirm would change as `heldSuspension.findings`. A rejected result and an
 attempt that was returned, taken over, interrupted or abandoned change nothing.
 
 The history is replayed in order. Once the owner decided a finding outside a finish, a result that takes
@@ -159,7 +160,8 @@ A dispute alone is not progress, so a step and an author who only disagree reach
 about minor findings is not progress either. A person who finishes a step in the app cannot answer
 findings there. When a person finished an attempt of another step between two rounds, or after the
 latest one, and it says nothing about findings, what they corrected is unknown: the count of rounds
-without progress ends there.
+without progress ends there. It does not end there when a blocking finding of the step was disputed in
+the same interval.
 
 The projection carries the signals in `findings.signals`. The run gets one attention item for all of
 them, `findings-repeat`

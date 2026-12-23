@@ -430,7 +430,8 @@ and that a `notes` gate counts the note where the step declares one. The owner's
 
 **Findings.** Two sections (`brief/findings.ts`, ADR 0040). `findings` lists the open
 [findings](../workflow/workflow-findings.md), blocking first, each with its last answer and latest
-remarks, and counts the closed ones. A text over its budget is cut and says so, and findings that do not
+remarks, and counts the closed ones. Its first line names the attempt that last changed an open one, so
+that a change of a finding that is not shown sends the list again. A text over its budget is cut and says so, and findings that do not
 fit are counted; `workflow findings list` prints everything. The list is left out of a Turn whose
 conversation holds it unchanged ([incremental brief](#incremental-brief)). `findings-handling` says what
 the attempt does about findings and how it writes its entries. It is sent every Turn of an attempt

@@ -195,7 +195,9 @@ In reading order:
    workflow ended" once it did) and **View findings ›**, which opens the
    [Review findings](#review-findings) screen. With no finding open the same row says
    "3 closed review findings" without a second line, also after the workflow ended, so an accepted
-   risk stays reachable. A run that never had a finding has no row.
+   risk stays reachable. Findings that only a result waiting for confirmation raises are named
+   before the owner confirms it: "2 new findings, not confirmed yet", or, beside open ones, "2 new, not
+   confirmed yet" at the end of the second line. A run that never had a finding has no row.
 8. **The main action**, with at most one button-styled secondary, for the Specification and the Task
    alike (one rule, `nowActionPlan`). Finish step is the main action while some result can be taken.
    When every result waits for an unmet gate whose document exists, opening it is the main action
@@ -1451,13 +1453,16 @@ The findings of one run ([workflow-findings](../../../architecture/workflow/work
 Task's or the Specification's own, on one Secondary screen (`findingsStack`), as the Feedback view.
 It opens from Now's **View findings ›** and from the Needs you row about findings that repeat.
 
-- **Introduction**: what the list is, whose turn it is and what the owner has to do, derived from the
-  action projection (`findingsTurnOf`): an agent works, checks, waits for an answer, is being
-  stopped, stopped, has an unknown outcome or asks to suspend; a person or the reader works on the
-  step; a result waits for confirmation; the next step has not started or cannot start; Tasks run;
-  the workflow ended; every finding is closed. It names the step by its title.
+- **Introduction**: what the list is, then whose turn it is and what the owner has to do, only where
+  the action projection states it for certain (`findingsTurnOf`): an agent works, waits for an answer
+  or stopped without a result; a person or the reader works on the step; a result waits for
+  confirmation; the next step can be started or is blocked; Tasks run; the workflow ended; every
+  finding is closed. In any other state it gives the reason why a decision has to wait
+  (`decisionHoldOf`, the same text as the row's menu), or nothing more. It names the step by its
+  title, never by its id.
 - **Groups**, with the shared group header: "Must be solved", "Can stay open", "New, not confirmed
   yet" and "Closed" (collapsed, unless it is the only group). An empty group is not shown.
+  Once the workflow ended, the open ones are one group, "Open": nothing can be solved any more.
 - **A row** leads with the problem, then one line that says where it stands: "Not fixed yet: …" (the
   latest check kept it open), "The agent disagrees: …" (a person who answered is named instead),
   "Reported as fixed, not checked yet: …" or "Waiting for an answer". Once the workflow
@@ -1469,11 +1474,18 @@ It opens from Now's **View findings ›** and from the Needs you row about findi
 - **The row's menu**: Accept the risk and Reject as unfounded, each in a dialog with a required
   reason. While the Engine would refuse the decision (an agent works in the checkout, its outcome is
   unknown, its work is not committed) the menu says why and what to do, and both are unavailable. An
-  ended workflow offers no menu. A refusal stays in the dialog with the typed reason.
+  ended workflow offers no menu. A refusal stays in the dialog with the typed reason. Cancel and
+  Escape return the focus to the menu's button, a decision moves it to the introduction. When the
+  commit of the decision failed or held files back, a note under the introduction says so
+  (`CommitResultNote`, as for notes).
 - **Closed findings** are read when the screen opens (`GET .../workflow/findings`); the projection
   only counts them. Each says Fixed, Unfounded or Risk accepted, with the reason of the last two, and
   the attempt that closed it or "Owner decision". A failed read leaves the open findings in place and
   offers Retry in the group.
+- **History**: who answered and the titles of the steps come from the workflow history, read again
+  when the polled projection shows a newer attempt, answer or closed finding.
+- A run that cannot be read (a changed workflow, a broken Task) says that its findings cannot be
+  shown, never that there are none.
 
 ### Switch agent…
 

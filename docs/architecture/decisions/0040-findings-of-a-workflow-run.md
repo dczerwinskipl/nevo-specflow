@@ -56,8 +56,10 @@ place to answer one point, and the owner had none to accept one risk without pas
    owner accepts a risk. Once the owner decided, a result that takes effect later changes nothing about
    that finding, its answers and remarks included.
 5. **A passing result is refused while a blocking finding the step raised is open.** Which results pass
-   is read from the step's results (the ordinary ones that need no feedback, beside ordinary ones that
-   do), never from a name. Where the results do not tell, nothing is refused. A finding never blocks a
+   is declared in the workflow definition (`verdict: passes | returns` on a result), independently of the
+   feedback the result needs, and never read from a name. Where one result of a step declares a verdict,
+   only declared ones count in that step; a result without one judges nothing. Where nothing passes the
+   work by its verdict, nothing is refused. A finding never blocks a
    start, another Task, a result that sends the work back, an escalation or the owner's return, and a
    minor one refuses nothing.
 6. **No open finding is not a pass.** Nothing finishes, preselects or recommends the passing result
@@ -81,6 +83,13 @@ place to answer one point, and the owner had none to accept one risk without pas
     owner's commit takes it at once, by itself, and a later owner's commit when Git refused that one. The
     commit of an agent's attempt never holds it, and it never keeps an agent from starting.
 
+11. **A definition without verdicts is read from its feedback, as a compatibility path.** In a step that
+    declares none, the ordinary results that need feedback, beside ordinary ones that do not, return the
+    work and the others pass it. This keeps workflows written before `verdict` working; it is not a
+    second way to define a review. Validation warns where it cannot tell. It can be removed when the
+    workflows in use declare their verdicts and no run in progress is pinned to one that does not; a
+    judging step without verdicts would then judge nothing.
+
 ## Alternatives considered
 
 - **Keep the points in the feedback and carry all earlier feedback.** The brief grows with every round
@@ -89,16 +98,16 @@ place to answer one point, and the owner had none to accept one risk without pas
   confirmation, rejection, take-over and interruption. Computing it needs no such rule.
 - **Agent notes.** A note belongs to the Specification and is a remark for later work
   ([ADR 0031](0031-agent-notes.md)); a finding is part of a judgement and holds back its result.
+- **Fill undeclared verdicts of a step from the feedback its results need.** One forgotten declaration
+  would silently give a result a meaning its author did not write. The step is reported instead.
 - **Restrict a repeated review to the corrections.** It would hide real problems the first review
   missed.
 
 ## Known limitations
 
-- **The meaning of a result is read from whether it needs feedback.** A positive result that requires
-  feedback cannot be told from a negative one, so a step whose results all need it refuses nothing. The
-  results also cannot tell a step that reviews from one that does the work and may send it back; the
-  agent brief therefore only says what to do if the step changes the work or judges it. An explicit
-  verdict of each result in the workflow definition would separate these cases.
+- **A verdict does not say whose work the step judges.** The results cannot tell a step that reviews from
+  one that does the work and may send it back. The agent brief therefore only says what to do if the step
+  changes the work or judges it.
 - **The entries of a refused finish exist only in the local journal of the attempt.** In another clone,
   or when the journal was removed, the next attempt does not get them.
 
@@ -110,5 +119,6 @@ place to answer one point, and the owner had none to accept one risk without pas
 - Runs recorded before this decision have no findings and read as before.
 - The owner lists and decides them on the "Review findings" screen or with `workflow findings`; the
   finish form asks for an outcome of each open finding that holds a result back.
-- Changing the thresholds of the signals in a workflow definition is a new revision of the workflow,
-  like any other change of it.
+- Declaring a verdict or changing the thresholds of the signals in a workflow definition is a new revision
+  of the workflow, like any other change of it: a run in progress stays pinned to the old one and is
+  refused until the definition matches again.

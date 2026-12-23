@@ -138,7 +138,7 @@ dashboard configuration). The Overview renders what the reads deliver.
     step of a started Task) before fresh starts. Every row is the title and one line (owner,
     2026-12-11): a continuation "‹step› · Ready to continue", the Tasks list's words (the step by its
     title from the Specification projection's Task types), or "‹step› · Changes requested" in the attention tone
-    when the Task's newest result was a `fail` or a rejection (its feedback is the Task's history); a
+    when the Task's newest result returned the work or was rejected (its feedback is the Task's history); a
     fresh Task its kind alone, "Backend" (the Engine's entry step of a Task not started is not in
     the read; Next and the start mark already say it can start). No attempt numbers, ids or descriptions. The count is every eligible Task; "View all ›"
     on the label line opens the Tasks page when more than 3 are eligible: filtered to Ready, or
@@ -206,7 +206,7 @@ dashboard configuration). The Overview renders what the reads deliver.
   Tasks (the workspace's `recentResults`): the Task's title (a link to the Task), then "step ·
   result · executor · age" ("Design · Design approved · You · 1 hour ago"; the executor is the
   agent's tool or the person; a rejection reads "Rejected by ‹person›" without a separate executor,
-  a `fail` result in the attention tone);
+  a result that returns the work in the attention tone);
   **View result ›** (its feedback, the one Feedback view in place, a Task's read from that Task's
   history) and **Session ›** (the run's Session) at the right, each only when it exists. "N earlier results" on the label line expands the
   others in place. A result that waits for confirmation is never one of them. It replaces the Last

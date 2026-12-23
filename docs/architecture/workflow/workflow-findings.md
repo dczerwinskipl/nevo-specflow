@@ -132,10 +132,9 @@ the step raised is open, one raised in the same finish included. The message nam
 what settles it. The projection shows the result as `unavailable: findings-open` with `openFindings`.
 
 `judgingResults` (`definitions/finish-result.ts`) tells which results pass, for the Engine and the
-agent brief alike: among the results that do not escalate, those that need feedback send the work back
-and those that do not pass it. When all of them need feedback, or none does, the results do not tell
-and nothing is refused. This reading has a
-[known limitation](../decisions/0040-findings-of-a-workflow-run.md#known-limitations).
+agent brief alike: the ones that declare `verdict: passes`. Where the step declares no verdict they are
+read from the feedback the results need, and nothing is refused when that does not tell
+([results that judge work](workflow-definitions-and-gates.md#results-that-judge-work)).
 
 Nothing else is held back: no start, no result that sends the work back or escalates, no return and no
 other Task. Closing every finding does not pass the work either. No code finishes, preselects or

@@ -163,7 +163,7 @@ In reading order:
    screen (the subject on the Overview), one facts line "result · executor · age" (on the Overview
    "step · result · executor · age": the same information in the same form on both screens; the
    executor is the agent's tool or the person; a rejection reads "Rejected by ‹person›", never as
-   done, without a separate executor; a `fail` result in the attention tone), then **View changes
+   done, without a separate executor; a result that returns the work in the attention tone), then **View changes
    ›** only when the result's attempt committed (see [The attempt's changes](#the-attempts-changes)),
    **View result ›** only when the result has feedback and **Session** when the attempt has a
    Session the viewer may open. "N earlier results" on the label line expands the
@@ -184,11 +184,11 @@ In reading order:
    hand-off left feedback, which opens the shared [Feedback view](#feedback) directly. The
    feedback is never previewed here: no fade, no cut fragment, no nested Show/Open (owner review,
    PR 169: one kind of information has one place of detailed presentation, with any number of
-   direct entry points). A hand-off the next attempt must act on (a `fail` result such as a review
+   direct entry points). A hand-off the next attempt must act on (a result that returns the work such as a review
    that requested changes, or a return) is marked in the attention tone (its status mark and
    `data-handoff-tone="blocking"`), with the same one View feedback. One rule decides that tone
    wherever a result appears (the Specification's and the Task's Now, the history and the
-   Feedback view): the definition's `fail` result, never the result's label. The Now of a terminal
+   Feedback view): the verdict of the result (`returns`), never its name or label. The Now of a terminal
    run shows no hand-off.
    **Review findings** follow either of them, last in Now, under a divider: "3 open review
    findings", "2 blocking" (else "Non-blocking"; "Left open when the workflow ended" once it did) and **View findings ›**, which opens the
@@ -361,7 +361,7 @@ stepper of the declared steps in declared order, never drawn as progress.
   projection's wait counts a cancelled Task as closed over every Task); without that read, the
   Tasks that keep it waiting ("7 tasks still open"), and
   "Continues when all tasks are done or cancelled.", on a second attempt why it came back (the
-  hand-off's result, "Changes requested", in the attention tone for a `fail` result) with
+  hand-off's result, "Changes requested", in the attention tone for a result that returns the work) with
   **View feedback** when it left feedback, the agent's proposed result with "Confirm or reject it
   in Now." (Confirm and Reject stay in Now), **Earlier attempts N** (collapsed) and Return.
 - **Return** is the only operation: "Return to Design…" for one target, "Return to an earlier
@@ -1082,7 +1082,7 @@ its divider; row 1 is always there.
    A viewer gets the same menu. The marks are the Last hand-off's (`done` circle-check success,
    `blocking` circle-alert attention, `waiting` clock info) plus `ended` (a quiet circle-minus: the
    attempt ended without a result) and `continues` (circle-arrow-right, info: the attempt did not
-   end). A `fail` result is `blocking`, as everywhere a result appears.
+   end). A result that returns the work is `blocking`, as everywhere a result appears.
 2. **The commit**, only for a commit that is `committed` with a `sha`: the Commit icon, the short
    sha in mono and **View changes ›**, which opens the commit in the
    [Changes viewer](changes-viewer.md) (a root tab beside the conversation, the same tab again on a
@@ -1166,7 +1166,7 @@ workflow took the result:
   rows and the ⋯. The Now block keeps Confirm and Reject too: the Session adds a path, it does not
   move it.
 - **The step is done and the workflow moved on**: row 1 "Implementation · Done" (the step and the
-  result as the workflow definition names them; a `fail` result has the `blocking` mark), row 2 the
+  result as the workflow definition names them; a result that returns the work has the `blocking` mark), row 2 the
   commit, row 3 "Next: Review" (it opens the step's preview, below) and who does it: the role
   ("Reviewer"), "Reviewer or manually" when the owner may do the step too, "You do this step." Role,
   step and result names come from the project's configuration and are not translated. At most two
@@ -1714,7 +1714,7 @@ Specification's NOW and the Session's workflow notice (no navigation through the
   attempt is marked "Result rejected" (circle-alert, attention). Each agent entry is
   marked by how the attempt ended, with the marks of the Now block's Last hand-off: completed
   (circle-check, success; the line names the result, "Breakdown approved", or "Completed"),
-  waiting for your confirmation (clock, info), changes requested (a `fail` result), result rejected and a commit that
+  waiting for your confirmation (clock, info), changes requested (a result that returns the work), result rejected and a commit that
   failed ("Finished, but not committed") (circle-alert, attention), running (spinner), taken over
   or returned (undo, neutral), abandoned (close, neutral). Then the step as its title, the outcome
   line and the lines above. Three levels: the entry by default; the rows open to the files and

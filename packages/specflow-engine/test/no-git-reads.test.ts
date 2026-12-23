@@ -18,11 +18,13 @@ import {
   openAgentAttempts,
   readCheckoutGitState,
 } from '../src';
+import { runReadRequest, runVerifiedMutation } from '../src/project/request-verification-memo';
 import { isAttemptCommitOf } from '../src/workflow/checkout-git/commit-changes/provenance';
 import {
   bootstrapProjectHome,
   createSpecificationForTesting,
   installDefinitionsForTesting,
+  resolveProjectHome,
 } from '../src/testing';
 import { createGitTestProject, git } from './support/git-project';
 
@@ -307,6 +309,31 @@ describe('verification split between reads and mutations', () => {
     expect(first.spawns).toHaveLength(3);
     expect(second.spawns).toEqual(first.spawns);
   }, 240000);
+
+  it.each([
+    ['a mutation', runVerifiedMutation],
+    ['a read', runReadRequest],
+  ])(
+    'verifies again when an Engine opens inside %s that verified earlier',
+    async (_, outer) => {
+      const { engine } = await project(false);
+      const cwd = engine.workspace.root;
+
+      await outer(async () => {
+        await resolveProjectHome({ cwd });
+        const opened = await countGit(() => openSpecFlowEngine({ cwd }));
+        expect(opened.spawns).toHaveLength(3);
+
+        // The checkout changes while the outer operation still remembers its earlier answers.
+        await writeFile(join(cwd, '.gitignore'), '');
+        await expect(resolveProjectHome({ cwd })).resolves.toBeDefined();
+        await expect(openSpecFlowEngine({ cwd })).rejects.toMatchObject({
+          code: 'PROJECT_HOME_INVALID',
+        });
+      });
+    },
+    240000,
+  );
 
   it('refuses a read of a linked checkout whose Git link was redirected, without Git', async () => {
     const { engine } = await project(true);

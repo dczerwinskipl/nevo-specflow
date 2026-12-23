@@ -1,4 +1,4 @@
-import { runReadRequest, runVerifiedMutation } from './project/request-verification-memo';
+import { runFreshVerification, runReadRequest } from './project/request-verification-memo';
 import type { CheckoutQuiescence } from './specs/lifecycle/checkout-quiescence-port';
 import type { SpecificationExitGuard } from './specs/lifecycle/exit-guard';
 import type { AttemptCommitHolds } from './specs/uncommitted/attempts';
@@ -95,9 +95,9 @@ export async function openEngineBoundary(
   options: ResolveProjectHomeOptions,
   ports: EnginePorts,
 ): Promise<SpecFlowEngine> {
-  // One verification scope: the membership check reuses the Project Home answers of the resolution
-  // right before it. Nothing is remembered after the admission.
-  const { context, current } = await runVerifiedMutation(() => admitCheckout(options));
+  // A verification scope of its own: the membership check reuses the Project Home answers of the
+  // resolution right before it, never those of an operation that opens the Engine.
+  const { context, current } = await runFreshVerification(() => admitCheckout(options));
   const workspace = Object.freeze({ ...current });
 
   const engine: SpecFlowEngine = {

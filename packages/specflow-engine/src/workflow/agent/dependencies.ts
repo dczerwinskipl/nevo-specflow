@@ -278,7 +278,7 @@ export async function openAgentAttempts(
       });
 
       return startCommitPathsOf({
-        entries: record?.entries ?? [],
+        ledger: record?.entries ?? [],
         directory: containerDirectory(found.specification.slug, { kind: 'specification' }),
         pending: executionsOf(await readAttemptCommitHolds(engine, workspaceId)),
         subject: subject.kind === 'task' ? { taskId: subject.taskId } : {},

@@ -9,6 +9,7 @@ import {
   withShared,
   type HeldExecutionState,
 } from './execution-state-commit-plan';
+import { foldRunRecords } from './execution-state-run-records';
 
 const DIR = 'specs/active/s';
 const INDEX = `${DIR}/tasks/index.yaml`;
@@ -276,7 +277,7 @@ describe('startCommitPathsOf', () => {
     entries: LedgerEntry[],
     subject: { taskId?: string },
     pending = new Set<string>(),
-  ) => startCommitPathsOf({ entries, directory: DIR, pending, subject });
+  ) => startCommitPathsOf({ ledger: entries, directory: DIR, pending, subject });
 
   it("takes the owner's operations on the subject's run record, not another Task's or a draft", () => {
     const entries = [
@@ -343,11 +344,11 @@ describe('the agent notes an ended attempt left (ADR 0031)', () => {
     expect(orphanNoteOperationsOf(entries, DIR, pending)).toEqual(['note-1']);
     expect(orphanNoteOperationsOf(entries, DIR, undefined)).toEqual([]);
     expect(
-      startCommitPathsOf({ entries, directory: DIR, pending, subject: { taskId: 'a' } }),
+      startCommitPathsOf({ ledger: entries, directory: DIR, pending, subject: { taskId: 'a' } }),
     ).toEqual({ operationIds: ['start-a', 'note-1'], paths: [noteOf('n-ended'), runOf('a')] });
     // With no operation of the owner's own, the start still takes the ended attempt's note.
     expect(
-      startCommitPathsOf({ entries, directory: DIR, pending, subject: { taskId: 'b' } }),
+      startCommitPathsOf({ ledger: entries, directory: DIR, pending, subject: { taskId: 'b' } }),
     ).toEqual({ operationIds: ['note-1'], paths: [noteOf('n-ended')] });
   });
 
@@ -372,7 +373,7 @@ describe('the agent notes an ended attempt left (ADR 0031)', () => {
     expect(orphanNoteOperationsOf(events, DIR, new Set(['open-turn']))).toEqual(['e-ended']);
     expect(
       startCommitPathsOf({
-        entries: events,
+        ledger: events,
         directory: DIR,
         pending: new Set(['open-turn']),
         subject: {},
@@ -390,7 +391,77 @@ describe('the agent notes an ended attempt left (ADR 0031)', () => {
 
     expect(orphanNoteOperationsOf(adHoc, DIR, new Set(['open-turn']))).toEqual(['n-chat']);
     expect(
-      startCommitPathsOf({ entries: adHoc, directory: DIR, pending: new Set(), subject: {} }),
+      startCommitPathsOf({ ledger: adHoc, directory: DIR, pending: new Set(), subject: {} }),
     ).toEqual({ operationIds: ['n-chat'], paths: [noteOf('n-chat')] });
+  });
+});
+
+describe('a run and its history entries', () => {
+  const entryOf = (task: string, sequence: number) =>
+    `${DIR}/.execution/history/tasks/${task}/00000${String(sequence)}.yaml`;
+  const specEntry = `${DIR}/.execution/history/specification/000001.yaml`;
+
+  it('are one entry of the plan, expanded to the files of the ledger', () => {
+    const byTurn = { executions: [{ operationId: 'finish-1', executionId: 'exec-1' }] };
+    const { entries, expand } = foldRunRecords(
+      [
+        entry(entryOf('a', 1), ['finish-1'], byTurn),
+        entry(entryOf('a', 2), ['finish-2']),
+        entry(runOf('a'), ['finish-1', 'start-2', 'finish-2'], byTurn),
+        entry(DOCUMENT, ['save']),
+      ],
+      DIR,
+    );
+
+    expect(entries).toMatchObject([
+      {
+        path: runOf('a'),
+        operationIds: ['finish-1', 'start-2', 'finish-2'],
+        operationCount: 3,
+        executions: byTurn.executions,
+        authors: { executions: ['exec-1'], unattributed: true },
+      },
+      { path: DOCUMENT },
+    ]);
+    expect(expand([DOCUMENT, runOf('a')])).toEqual([
+      entryOf('a', 1),
+      entryOf('a', 2),
+      runOf('a'),
+      DOCUMENT,
+    ]);
+  });
+
+  it('keep what a run forgot, and stand for a state file that is committed already', () => {
+    const { entries, expand } = foldRunRecords(
+      [entry(entryOf('a', 1), ['finish-51'], { operationCount: 51 })],
+      DIR,
+    );
+
+    expect(entries).toMatchObject([{ path: runOf('a'), operationCount: 2 }]);
+    expect(expand([runOf('a')])).toEqual([entryOf('a', 1)]);
+  });
+
+  it('let a finish take an earlier uncommitted finish of the same subject', async () => {
+    const ledger = [
+      entry(SPEC_RUN, ['finish-1', 'start-2', 'finish-2']),
+      entry(specEntry, ['finish-1']),
+      entry(specEntry.replace('1.yaml', '2.yaml'), ['finish-2']),
+    ];
+    const { entries, expand } = foldRunRecords(ledger, DIR);
+    const { paths, held } = await committed([...entries], ['finish-2']);
+
+    expect(held).toBeUndefined();
+    expect(expand(paths)).toEqual(ledger.map((file) => file.path).sort());
+  });
+
+  it("go with the start's commit of the owner's earlier operations", () => {
+    expect(
+      startCommitPathsOf({
+        ledger: [entry(runOf('a'), ['finish-1']), entry(entryOf('a', 1), ['finish-1'])],
+        directory: DIR,
+        pending: new Set(),
+        subject: { taskId: 'a' },
+      }),
+    ).toEqual({ operationIds: ['finish-1'], paths: [entryOf('a', 1), runOf('a')] });
   });
 });

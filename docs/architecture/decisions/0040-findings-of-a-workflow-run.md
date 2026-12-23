@@ -49,7 +49,8 @@ place to answer one point, and the owner had none to accept one risk without pas
    disagree with the history.
 4. **Who may say what.** Another step answers a finding (`addressed`, `disputed`) and never closes it.
    The step that raised it verifies it, rejects it or says what is still missing. The owner rejects it
-   or accepts its risk at any time while the run has not ended. Only the owner accepts a risk.
+   or accepts its risk while the run has not ended and no agent Turn holds the checkout. Only the
+   owner accepts a risk.
 5. **A passing result is refused while a blocking finding the step raised is open.** Which results pass
    is read from the step's results (the ordinary ones that need no feedback, beside ordinary ones that
    do), never from a name. Where the results do not tell, nothing is refused. A finding never blocks a
@@ -90,7 +91,7 @@ place to answer one point, and the owner had none to accept one risk without pas
 - A point nobody settled is shown to every later attempt of the run, with its last answer.
 - Finishing with a passing result needs a verdict on each blocking finding the step raised.
 - Runs recorded before this decision have no findings and read as before.
-- The findings are not shown on a screen of their own yet. The owner lists and decides them with
-  `workflow findings`; the finish form names the open findings that hold a result back.
+- The owner lists and decides them on the "Review findings" screen or with `workflow findings`; the
+  finish form asks for an outcome of each open finding that holds a result back.
 - Changing the thresholds of the signals in a workflow definition is a new revision of the workflow,
   like any other change of it.

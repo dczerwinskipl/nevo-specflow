@@ -337,6 +337,10 @@ describe('the manifest baseline', () => {
 describe('the ledger is bounded', () => {
   it('refuses the 201st distinct path before writing anything, and still updates a known one', async () => {
     const project = await manualProject();
+    const historyPaths = Array.from(
+      { length: LEDGER_MAX_PATHS + 1 },
+      (_, index) => `specs/active/hand/.execution/history/specification/${index}.yaml`,
+    );
     await withLedgerLock(project.engine.context, () =>
       recordLedgerEntries(
         project.engine.context,
@@ -352,10 +356,14 @@ describe('the ledger is bounded', () => {
           recordedAt: new Date().toISOString(),
           branch: 'feature/work',
           head: null,
-          paths: Array.from({ length: LEDGER_MAX_PATHS - 1 }, (_, index) => ({
-            path: `specs/active/hand/gone-${index}.md`,
-            postSha256: null,
-          })),
+          paths: [
+            ...Array.from({ length: LEDGER_MAX_PATHS - 1 }, (_, index) => ({
+              path: `specs/active/hand/gone-${index}.md`,
+              postSha256: null,
+            })),
+            // Not counted.
+            ...historyPaths.map((path) => ({ path, postSha256: null })),
+          ],
         },
       ),
     );
@@ -363,7 +371,7 @@ describe('the ledger is bounded', () => {
     const refused = await failure(save(project, 2, 'the 201st\n'));
     expect(refused).toMatchObject({ code: 'DOCUMENT_UNCOMMITTED_LIMIT' });
     expect(await readFile(join(project.dir, notesPath(2)), 'utf8')).toBe(notesText(2));
-    expect((await ledgerOf(project))?.entries).toHaveLength(LEDGER_MAX_PATHS);
+    expect((await ledgerOf(project))?.entries).toHaveLength(LEDGER_MAX_PATHS + historyPaths.length);
     // A path the ledger knows is not a new one.
     expect((await save(project, 1, 'updated\n')).commit.state).toBe('uncommitted');
   });

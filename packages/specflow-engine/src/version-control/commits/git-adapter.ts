@@ -5,7 +5,12 @@ import { isAbsolute, join } from 'node:path';
 import type { SpecFlowEngine } from '../../application';
 import { GitCapabilityError } from '../../git/errors';
 import { executeGitMutation, MUTATION_TERMINATED } from '../../git/mutation';
-import { executeGit, type GitCommandResult, type GitReadOptions } from '../../git/process';
+import {
+  executeGit,
+  PATH_LIST_MAX_OUTPUT_BYTES,
+  type GitCommandResult,
+  type GitReadOptions,
+} from '../../git/process';
 import { disabledIntegrationHooksDirectory } from '../../specs/lifecycle/git/scratch-directories';
 import { readProjectGitPolicy } from '../worktrees/config';
 import { engineCommitRefusal } from './branch-patterns';
@@ -147,7 +152,7 @@ export function createGitCommitPort(
 ): CommitPort {
   const baseRead = testHooks?.read ?? executeGit;
   const runMutation = testHooks?.mutate ?? executeGitMutation;
-  const plainRead: GitReader = (root, args) => baseRead(root, args);
+  const plainRead: GitReader = (root, args, options) => baseRead(root, args, options);
 
   /** The read-only operations over one Git reader (a commit attempt reads within its budget). */
   const operations = (run: GitReader) => {
@@ -284,16 +289,11 @@ export function createGitCommitPort(
       }
 
       const sha = shas[0]!;
-      const changed = await run(root, [
-        'diff-tree',
-        '--no-commit-id',
-        '--name-only',
-        '--no-renames',
-        '-r',
-        '-z',
-        '--root',
-        sha,
-      ]);
+      const changed = await run(
+        root,
+        ['diff-tree', '--no-commit-id', '--name-only', '--no-renames', '-r', '-z', '--root', sha],
+        { maxOutputBytes: PATH_LIST_MAX_OUTPUT_BYTES },
+      );
       if (changed.exitCode !== 0) {
         throw inspectionFailed('diff-tree');
       }
@@ -542,7 +542,7 @@ export function createGitCommitPort(
     // the evidence is never refused. Other kinds keep the per-process defaults.
     const deadline = Date.now() + (request.deadlineMs ?? DOCUMENT_COMMIT_DEADLINE_MS);
     let enforcing = true;
-    const budgeted: GitReader = async (cwd, args) => {
+    const budgeted: GitReader = async (cwd, args, options) => {
       const remaining = deadline - Date.now();
       if (enforcing && remaining < MIN_STEP_BUDGET_MS) {
         throw blocked('deadline-exceeded');
@@ -551,6 +551,7 @@ export function createGitCommitPort(
       const bounded = Math.min(remaining, READ_TIMEOUT_MS);
 
       return baseRead(cwd, args, {
+        ...options,
         timeoutMs: enforcing ? bounded : Math.max(bounded, EVIDENCE_READ_MS),
       });
     };
@@ -706,6 +707,8 @@ export function createGitCommitPort(
         '-c',
         'user.email=' + ENGINE_EMAIL,
         'commit',
+        // Without the summary, which names every new file and would grow with the commit.
+        '--quiet',
         '--only',
         '--no-verify',
         '--no-gpg-sign',

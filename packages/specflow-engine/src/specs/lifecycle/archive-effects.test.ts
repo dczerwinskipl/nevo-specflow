@@ -30,10 +30,12 @@ const add = async (folder: string, names: readonly string[]) => {
 };
 
 describe('planArchiveMove, the file limit', () => {
-  it('does not count agent notes', async () => {
+  it('does not count agent notes and run history entries', async () => {
     await add('.execution/notes', ['1.yaml', '2.yaml', '3.yaml', '4.yaml', '5.yaml']);
+    await mkdir(join(root, DIRECTORY, '.execution/history/tasks/api'), { recursive: true });
+    await add('.execution/history/tasks/api', ['000001.yaml', '000002.yaml', '000003.yaml']);
 
-    expect((await planArchiveMove(root, plan)).move.files).toHaveLength(6);
+    expect((await planArchiveMove(root, plan)).move.files).toHaveLength(9);
   });
 
   it('counts every other file', async () => {

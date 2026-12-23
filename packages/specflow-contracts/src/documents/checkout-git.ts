@@ -1,11 +1,15 @@
 import { Type, type Static } from 'typebox';
 
 import { CommitInfoSchema } from './operations';
+import { UNCOMMITTED_ENTRIES_MAX } from './uncommitted';
 import { closedUnion } from './vocabulary';
 import { OperationIdSchema } from '../operations/progress';
 
-/** Most uncommitted files the Git state names (the attribution bound of the Engine). */
-export const CHECKOUT_FILES_MAX = 1000;
+/**
+ * Most uncommitted files the Git state names. The Engine tells at most 500 files apart (`incomplete`
+ * above it) and does not count history files, see {@link UNCOMMITTED_ENTRIES_MAX}.
+ */
+export const CHECKOUT_FILES_MAX = UNCOMMITTED_ENTRIES_MAX;
 
 /**
  * What an uncommitted file is (ADR 0029): `saved` SpecFlow saved it and it holds what SpecFlow wrote

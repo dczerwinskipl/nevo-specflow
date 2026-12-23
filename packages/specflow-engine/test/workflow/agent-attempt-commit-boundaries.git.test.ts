@@ -210,7 +210,11 @@ it('commits the execution state an attempt left without its own commit (taken ov
   // agent's start) travels with it; the agent's document, another operation's, does not.
   const [finishCommit] = finished.postActions!;
   const sha = finishCommit?.status === 'completed' ? finishCommit.commit?.sha : undefined;
-  expect(filesOf(sha!)).toEqual([`${spec.directory}/.execution/specification.yaml`]);
+  expect(filesOf(sha!).sort()).toEqual([
+    `${spec.directory}/.execution/history/specification/000001.yaml`,
+    `${spec.directory}/.execution/history/specification/000002.yaml`,
+    `${spec.directory}/.execution/specification.yaml`,
+  ]);
   await ownerStep(spec);
   expect(attemptCommits(attempt.attemptId)).toEqual([]);
   expect(commitsSince(head)).toHaveLength(2);
@@ -236,6 +240,8 @@ it('commits only Task A’s paths at its Return while Task B’s taken-over reco
   const taskA = { kind: 'task', specId: spec.specId, taskId: 'a' } as const;
   const taskB = { kind: 'task', specId: spec.specId, taskId: 'b' } as const;
   const recordOf = (taskId: string) => `${spec.directory}/.execution/tasks/${taskId}.yaml`;
+  const entryOf = (taskId: string, sequence: number) =>
+    `${spec.directory}/.execution/history/tasks/${taskId}/00000${String(sequence)}.yaml`;
 
   // Task B: an agent's Turn ends without a result and the owner takes it over (no commit, by design).
   const attempt = await agentAttempt(spec, {
@@ -252,7 +258,7 @@ it('commits only Task A’s paths at its Return while Task B’s taken-over reco
     attempt: 1,
     actor: owner,
   });
-  expect(dirty()).toEqual([recordOf('b')]);
+  expect(dirty()).toEqual([entryOf('b', 1), recordOf('b')]);
 
   // Task A: the owner implements it, then returns it to implementation.
   const workflow = await openWorkflow(engine);
@@ -275,17 +281,24 @@ it('commits only Task A’s paths at its Return while Task B’s taken-over reco
     actor: owner,
   });
   expect(returned.postActions).toMatchObject([
-    { action: 'commit-execution-state', status: 'completed', commit: { paths: [recordOf('a')] } },
+    {
+      action: 'commit-execution-state',
+      status: 'completed',
+      commit: { paths: [entryOf('a', 2), recordOf('a')] },
+    },
   ]);
   const [returnCommit, ...others] = commitsSince(head);
   expect(others).toEqual([]);
-  expect(filesOf(returnCommit!)).toEqual([recordOf('a')]);
+  expect(filesOf(returnCommit!).sort()).toEqual([entryOf('a', 2), recordOf('a')]);
   expect(subjectOf(returnCommit!)).toContain('return to step implement');
 
   // B's record stays uncommitted, listed in the Git state for the owner to commit.
-  expect(dirty()).toEqual([recordOf('b')]);
+  expect(dirty()).toEqual([entryOf('b', 1), recordOf('b')]);
   const state = await readCheckoutGitState(engine, await openAgentAttempts(engine), spec.specId);
-  expect(state.git === 'on' ? state.files.map((file) => file.path) : []).toEqual([recordOf('b')]);
+  expect(state.git === 'on' ? state.files.map((file) => file.path) : []).toEqual([
+    entryOf('b', 1),
+    recordOf('b'),
+  ]);
 }, 600_000);
 
 it('never judges a proposal again once its judgement is recorded: a later edit is not the agent’s', async () => {

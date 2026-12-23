@@ -16,7 +16,7 @@ import {
   serializeAgentNote,
   serializeAgentNoteEvent,
 } from './note-codec';
-import { serializeSpecificationRecord, serializeTaskRunRecord } from './codec';
+import { serializeRunRecord } from './codec';
 import type { SpecificationExecutionRecord, TaskRunRecord } from './model';
 import type {
   AgentNoteFiles,
@@ -231,7 +231,7 @@ export function createMemoryWorkflowStore(): WorkflowStore & {
         );
 
         if (change.specification) {
-          serializeSpecificationRecord(change.specification.next);
+          serializeRunRecord(change.specification.next, state.specification?.value.run);
         }
 
         if (change.index) {
@@ -245,7 +245,7 @@ export function createMemoryWorkflowStore(): WorkflowStore & {
         }
 
         for (const write of change.runs ?? []) {
-          serializeTaskRunRecord(write.next);
+          serializeRunRecord(write.next, state.runs.get(write.taskId)?.value.run);
         }
 
         assertNoNewIssues(

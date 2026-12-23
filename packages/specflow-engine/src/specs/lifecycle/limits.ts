@@ -9,7 +9,8 @@ import { COMMITTED_FILE_MAX_BYTES } from '../document-rules/limits';
 
 /**
  * Files Close archives per Specification; it fails above. Agent notes and their changes
- * (`.execution/notes/`) are not counted: they are history, which has no total limit.
+ * (`.execution/notes/`) and the entries of the run histories (`.execution/history/`) are not counted:
+ * history has no total limit.
  */
 export const ARCHIVE_FILES_MAX = 4096;
 /** Per-file byte limit of the archive inventory. */

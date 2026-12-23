@@ -1389,16 +1389,19 @@ describe('manual commit (ADR 0018)', () => {
     );
   });
 
-  it('answers a body above 256 KiB with DOCUMENT_TOO_LARGE and leaves the other limits alone', async () => {
+  it('answers a body above 4 MiB with DOCUMENT_TOO_LARGE and leaves the other limits alone', async () => {
     const fx = await project();
     await autoOff(fx);
     const l = await listen(fx);
-    const huge = 'a'.repeat(256 * 1024 + 1);
+    const huge = 'a'.repeat(4 * 1024 * 1024 + 1);
 
     const over = await commitCall(l, fx, { operationId: randomUUID(), message: huge });
     expect(over.statusCode).toBe(413);
     expect(over.json()).toEqual({ error: 'DOCUMENT_TOO_LARGE', code: 'DOCUMENT_TOO_LARGE' });
-    // A save may carry far more than that: its own limit is 2 MiB.
+    // A save keeps its own, smaller limit of 2 MiB.
+    const above = 'b'.repeat(2 * 1024 * 1024 + 1);
+    const refused = await save(l, fx, 'notes-1', above, sha256(notes(1)));
+    expect(refused.statusCode).toBe(413);
     const big = 'b'.repeat(300 * 1024);
     const saved = await save(l, fx, 'notes-1', big, sha256(notes(1)));
     expect(saved.statusCode, saved.body).toBe(200);

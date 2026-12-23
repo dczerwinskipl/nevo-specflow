@@ -54,12 +54,6 @@ import { RUN_RECORD_GUARD_BYTES, TASKS_PER_SPECIFICATION_MAX } from '../limits';
 import { serializeTaskIndex, serializeTaskManifest } from '../../tasks/resource/codec';
 import type { TaskManifest } from '../../tasks/resource/model';
 import {
-  parseSpecificationRecord,
-  parseTaskRunRecord,
-  serializeSpecificationRecord,
-  serializeTaskRunRecord,
-} from './codec';
-import {
   createFilesystemWorkflowStore,
   createFilesystemWorkflowStoreForTest,
   EXECUTION_DIRECTORY,
@@ -68,6 +62,13 @@ import type { JournalWrite } from './journal';
 import { serializeAgentNoteEvent } from './note-codec';
 import type { TaskRunRecord, WorkflowRun } from './model';
 import type { ExecutionChange, ExecutionFileWrite, ExecutionStateCommits } from './store';
+import {
+  entryPath,
+  readSpecificationRun,
+  readTaskRun,
+  stateTextOf,
+  writeRunFiles,
+} from './run-files.test-support';
 import type { AgentNoteEvent } from '@nevo/specflow-contracts/documents';
 import {
   agentNote,
@@ -120,7 +121,7 @@ const exists = (path: string) =>
     () => false,
   );
 
-async function writeJournal(writes: readonly unknown[], version = 3): Promise<void> {
+async function writeJournal(writes: readonly unknown[], version = 5): Promise<void> {
   await mkdir(join(stateRoot, 'engine', 'operations', 'workflow'), { recursive: true });
   await writeFile(journalPath(), JSON.stringify({ version, specId: SPEC, writes }));
 }
@@ -222,7 +223,7 @@ describe('filesystem workflow store', () => {
     });
     expect(await exists(journalPath())).toBe(false);
     const completed = await readFile(specificationPath(), 'utf8');
-    const { run } = parseSpecificationRecord(completed);
+    const { run } = await readSpecificationRun(specificationDirectory);
     expect(run.position).toMatchObject({ state: 'ready', step: 'acceptance' });
     const attempt = run.attempts.find(
       (entry) => entry.step === 'implementation' && entry.attempt === 1,
@@ -258,7 +259,7 @@ describe('filesystem workflow store', () => {
       step: 'specification',
       launch: { provider: 'antigravity', session: { kind: 'reuse', sessionId: 's' } },
     });
-    const text = await readFile(specificationPath(), 'utf8');
+    const text = await readFile(entryPath(specificationDirectory, 1), 'utf8');
     expect(text).toContain('feedback: Scope agreed.');
     const inspection = await inspectExecution(dependencies, SPEC);
     expect(inspection.specification?.record.run.position).toEqual({
@@ -283,7 +284,7 @@ describe('filesystem workflow store', () => {
     await writeJournal([
       {
         target: 'specification',
-        text: serializeSpecificationRecord(record('solution')),
+        text: stateTextOf(record('solution')),
         expected: sha256Hex(await readFile(specificationPath(), 'utf8')),
       },
     ]);
@@ -303,7 +304,7 @@ describe('filesystem workflow store', () => {
   it('replays a journal whose targets were partly written before the crash', async () => {
     const target = await seedSpecification();
     const previous = sha256Hex(await readFile(specificationPath(), 'utf8'));
-    const next = serializeSpecificationRecord(record('solution'));
+    const next = stateTextOf(record('solution'));
     await writeFile(specificationPath(), next);
     await writeJournal([
       { target: 'specification', text: next, expected: previous },
@@ -322,7 +323,7 @@ describe('filesystem workflow store', () => {
       {
         target: 'task-run',
         taskId: 'api',
-        text: serializeTaskRunRecord(runRecord('api')),
+        text: stateTextOf(runRecord('api')),
         expected: null,
       },
     ]);
@@ -342,12 +343,12 @@ describe('filesystem workflow store', () => {
     await writeJournal([
       {
         target: 'specification',
-        text: serializeSpecificationRecord(record('solution')),
+        text: stateTextOf(record('solution')),
         expected: sha256Hex(await readFile(specificationPath(), 'utf8')),
       },
     ]);
     // A branch switch brings another state of the Specification.
-    const switched = serializeSpecificationRecord(record('breakdown'));
+    const switched = stateTextOf(record('breakdown'));
     await writeFile(specificationPath(), switched);
 
     await expect(target.read(SPEC)).rejects.toMatchObject({ code: 'WORKFLOW_STATE_CONFLICT' });
@@ -364,11 +365,11 @@ describe('filesystem workflow store', () => {
     await writeJournal([
       {
         target: 'specification',
-        text: serializeSpecificationRecord(record('solution')),
+        text: stateTextOf(record('solution')),
         expected: sha256Hex(await readFile(specificationPath(), 'utf8')),
       },
     ]);
-    await writeFile(specificationPath(), serializeSpecificationRecord(record('breakdown')));
+    await writeFile(specificationPath(), stateTextOf(record('breakdown')));
 
     await expect(target.read(SPEC)).rejects.toMatchObject({
       code: 'WORKFLOW_STATE_CONFLICT',
@@ -599,6 +600,7 @@ describe('filesystem workflow store: a change interrupted around its commit reco
       const plain = createFilesystemWorkflowStore({ ...options(), commits });
       await plain.apply(SPEC, { specification: { expected: null, next: record('requirements') } });
       const before = await readFile(specificationPath(), 'utf8');
+      const revision = (await plain.read(SPEC)).specification?.revision ?? null;
       recorded.clear();
       records = 0;
 
@@ -610,7 +612,7 @@ describe('filesystem workflow store: a change interrupted around its commit reco
       await expect(
         cut.apply(SPEC, {
           summary: 'finish step requirements (attempt 1)',
-          specification: { expected: sha256Hex(before), next: record('specification') },
+          specification: { expected: revision, next: record('specification') },
         }),
       ).rejects.toThrow('stopped');
       // The files are published and the journal survives the stop.
@@ -644,28 +646,25 @@ describe('filesystem workflow store: a change interrupted around its commit reco
 
 describe('filesystem workflow store: identity of the stored records', () => {
   it('refuses a Task record whose id is not its file name', async () => {
-    await writeTaskFile('api.yaml', serializeTaskRunRecord(runRecord('web')));
+    await writeTaskFile('api.yaml', stateTextOf(runRecord('web')));
 
     await expect(store().read(SPEC)).rejects.toMatchObject(corrupt);
   });
 
   it('refuses a Task record of another Specification', async () => {
-    await writeTaskFile('api.yaml', serializeTaskRunRecord(runRecord('api', OTHER_SPEC)));
+    await writeTaskFile('api.yaml', stateTextOf(runRecord('api', OTHER_SPEC)));
 
     await expect(store().read(SPEC)).rejects.toMatchObject(corrupt);
   });
 
   it('refuses a Specification record of another Specification', async () => {
     await mkdir(executionDirectory(), { recursive: true });
-    await writeFile(
-      specificationPath(),
-      serializeSpecificationRecord(record('requirements', OTHER_SPEC)),
-    );
+    await writeFile(specificationPath(), stateTextOf(record('requirements', OTHER_SPEC)));
 
     await expect(store().read(SPEC)).rejects.toMatchObject(corrupt);
   });
 
-  it('finishes a note change from a version 4 journal, and refuses one in a version 3 journal', async () => {
+  it('finishes a note change from its journal, and refuses one of an earlier journal version', async () => {
     const target = await seedSpecification();
     const note = agentNote('0b9a8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d', '2026-12-10T08:00:00.000Z');
     await target.apply(SPEC, { notes: [note] });
@@ -682,10 +681,10 @@ describe('filesystem workflow store: identity of the stored records', () => {
       expected: null,
     };
 
-    await writeJournal([write], 3);
+    await writeJournal([write], 4);
     await expect(store().read(SPEC)).rejects.toMatchObject(corrupt);
 
-    await writeJournal([write], 4);
+    await writeJournal([write]);
     expect(await store().readNotes(SPEC)).toEqual({ notes: [note], events: [event] });
     await store().apply(SPEC, {});
     expect(await exists(journalPath())).toBe(false);
@@ -812,7 +811,7 @@ describe('filesystem workflow store: identity of the stored records', () => {
     await mkdir(executionDirectory(), { recursive: true });
     await writeFile(
       specificationPath(),
-      serializeSpecificationRecord({
+      stateTextOf({
         ...record('requirements'),
         run: {
           ...record('requirements').run,
@@ -830,10 +829,7 @@ describe('filesystem workflow store: symlinks', () => {
 
   it('refuses an execution folder that is a link', async () => {
     await linkDirectory(outside(), executionDirectory());
-    await writeFile(
-      join(outside(), 'specification.yaml'),
-      serializeSpecificationRecord(record('x')),
-    );
+    await writeFile(join(outside(), 'specification.yaml'), stateTextOf(record('x')));
 
     await expect(store().read(SPEC)).rejects.toMatchObject(corrupt);
     await expect(store().apply(SPEC, creating([manifest('api')]))).rejects.toMatchObject(corrupt);
@@ -843,7 +839,7 @@ describe('filesystem workflow store: symlinks', () => {
   it('refuses a Task run folder that is a link', async () => {
     await mkdir(executionDirectory(), { recursive: true });
     await linkDirectory(outside(), tasksDirectory());
-    await writeFile(join(outside(), 'api.yaml'), serializeTaskRunRecord(runRecord('api')));
+    await writeFile(join(outside(), 'api.yaml'), stateTextOf(runRecord('api')));
 
     await expect(store().read(SPEC)).rejects.toMatchObject(corrupt);
     await expect(store().apply(SPEC, creating([manifest('web')]))).rejects.toMatchObject(corrupt);
@@ -881,7 +877,7 @@ describe('filesystem workflow store: symlinks', () => {
 
   it.skipIf(!symlinksAvailable)('refuses a record file that is a link', async () => {
     await mkdir(outside(), { recursive: true });
-    await writeFile(join(outside(), 'api.yaml'), serializeTaskRunRecord(runRecord('api')));
+    await writeFile(join(outside(), 'api.yaml'), stateTextOf(runRecord('api')));
     await mkdir(tasksDirectory(), { recursive: true });
     await symlink(join(outside(), 'api.yaml'), join(tasksDirectory(), 'api.yaml'), 'file');
 
@@ -894,7 +890,7 @@ describe('filesystem workflow store: publication re-checks each target', () => {
   it('refuses to overwrite a target that changed after the change was planned', async () => {
     const seeded = await seedSpecification();
     const before = await seeded.read(SPEC);
-    const external = serializeTaskRunRecord({
+    const external = stateTextOf({
       ...runRecord('api'),
       run: { ...runRecord('api').run, workflow: { ...runRecord('api').run.workflow, version: 2 } },
     });
@@ -1008,7 +1004,7 @@ describe('filesystem workflow store: the previous record format', () => {
   }
 
   it('is corrupt state in the previous version', async () => {
-    await startedWith((text) => text.replace(/^version: 3$/mu, 'version: 2'));
+    await startedWith((text) => text.replace(/^version: 4$/mu, 'version: 3'));
 
     await expect(store().read(SPEC)).rejects.toMatchObject(corrupt);
   });
@@ -1025,7 +1021,7 @@ describe('filesystem workflow store: read budgets', () => {
   it('refuses more Task records than a Specification may have', async () => {
     for (let index = 0; index <= TASKS_PER_SPECIFICATION_MAX; index += 1) {
       const taskId = `t-${String(index)}`;
-      await writeTaskFile(`${taskId}.yaml`, serializeTaskRunRecord(runRecord(taskId)));
+      await writeTaskFile(`${taskId}.yaml`, stateTextOf(runRecord(taskId)));
     }
 
     await expect(store().read(SPEC)).rejects.toMatchObject(corrupt);
@@ -1045,7 +1041,7 @@ describe('filesystem workflow store: read budgets', () => {
   };
 
   it('reads run records over 256 KiB', async () => {
-    await writeSpecification(padding + serializeSpecificationRecord(record('requirements')));
+    await writeSpecification(padding + stateTextOf(record('requirements')));
     await mkdir(resourceDirectory(), { recursive: true });
 
     expect((await store().read(SPEC)).specification?.value.specId).toBe(SPEC);
@@ -1071,7 +1067,7 @@ describe('filesystem workflow store: read budgets', () => {
   });
 
   it('refuses a run record that is cut off or expands YAML aliases', async () => {
-    const text = serializeSpecificationRecord(record('requirements'));
+    const text = stateTextOf(record('requirements'));
     await writeSpecification(text.slice(0, Math.floor(text.length / 2)));
     await expect(store().read(SPEC)).rejects.toMatchObject(corrupt);
 
@@ -1088,7 +1084,7 @@ describe('filesystem workflow store: read budgets', () => {
 describe('filesystem workflow store: YAML aliases', () => {
   it('refuses an otherwise valid run record with a single alias', async () => {
     // The archetype and the step have the same text, so the alias changes no value.
-    const text = serializeSpecificationRecord(record('feature'));
+    const text = stateTextOf(record('feature'));
     const aliased = text
       .replace('archetype: feature', 'archetype: &name feature')
       .replace('step: feature', 'step: *name');
@@ -1243,7 +1239,7 @@ describe('filesystem workflow store: the Task set is the one the index lists', (
     await specificationWithTasks(dependencies);
     await work(dependencies, operationTask('api'));
     await work(dependencies, operationTask('api'), { result: 'pass' });
-    await writeTaskFile('screen.yaml', serializeTaskRunRecord(restored.value));
+    await writeRunFiles(specificationDirectory, restored.value);
 
     const inspection = await inspectExecution(dependencies, SPEC);
     expect(inspection.brokenTasks).toEqual([]);
@@ -1314,7 +1310,7 @@ describe('filesystem workflow store: the Task set is the one the index lists', (
   const unjustifiedRun = (dependencies: WorkflowDependencies, taskId: string, workflow: string) =>
     writeTaskFile(
       `${taskId}.yaml`,
-      serializeTaskRunRecord({
+      stateTextOf({
         specId: SPEC,
         taskId,
         run: {
@@ -1472,7 +1468,7 @@ describe('filesystem workflow store: the Task set is the one the index lists', (
   it('reports a run record and a folder the index does not list, and keeps the other Tasks working', async () => {
     const dependencies = await operations();
     await specificationWithTasks(dependencies);
-    await writeTaskFile('extra.yaml', serializeTaskRunRecord(runRecord('extra')));
+    await writeTaskFile('extra.yaml', stateTextOf(runRecord('extra')));
     await mkdir(join(resourceDirectory(), 'stray'));
 
     const inspection = await inspectExecution(dependencies, SPEC);
@@ -1497,11 +1493,8 @@ describe('filesystem workflow store: the position follows from the history', () 
   async function editedRun(edit: (run: WorkflowRun) => WorkflowRun) {
     const dependencies = await operations();
     await work(dependencies, operationSpecification);
-    const stored = parseSpecificationRecord(await readFile(specificationPath(), 'utf8'));
-    await writeFile(
-      specificationPath(),
-      serializeSpecificationRecord({ ...stored, run: edit(stored.run) }),
-    );
+    const stored = await readSpecificationRun(specificationDirectory);
+    await writeRunFiles(specificationDirectory, { ...stored, run: edit(stored.run) });
 
     return dependencies;
   }
@@ -1687,17 +1680,14 @@ describe('filesystem workflow store: the position follows from the history', () 
   it('refuses a finish from another Session once the active attempt lost its actor', async () => {
     const dependencies = await operations();
     await startSpecification(dependencies);
-    const stored = parseSpecificationRecord(await readFile(specificationPath(), 'utf8'));
-    await writeFile(
-      specificationPath(),
-      serializeSpecificationRecord({
-        ...stored,
-        run: {
-          ...stored.run,
-          attempts: stored.run.attempts.map(({ actor: _actor, ...attempt }) => attempt),
-        },
-      }),
-    );
+    const stored = await readSpecificationRun(specificationDirectory);
+    await writeRunFiles(specificationDirectory, {
+      ...stored,
+      run: {
+        ...stored.run,
+        attempts: stored.run.attempts.map(({ actor: _actor, ...attempt }) => attempt),
+      },
+    });
 
     await expect(inspectExecution(dependencies, SPEC)).rejects.toMatchObject(corrupt);
     await expect(
@@ -1767,9 +1757,8 @@ describe('filesystem workflow store: the position follows from the history', () 
       await startTaskExecution(dependencies, { specId: SPEC, taskId: 'api', actor: claude });
     }
 
-    const path = join(tasksDirectory(), 'api.yaml');
-    const stored = parseTaskRunRecord(await readFile(path, 'utf8'));
-    await writeFile(path, serializeTaskRunRecord({ ...stored, run: edit(stored.run) }));
+    const stored = await readTaskRun(specificationDirectory, 'api');
+    await writeRunFiles(specificationDirectory, { ...stored, run: edit(stored.run) });
 
     expect((await inspectExecution(dependencies, SPEC)).brokenTasks).toEqual(['api']);
     await expect(

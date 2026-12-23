@@ -20,7 +20,7 @@ import {
   siblingSpecificationDirectories,
 } from './preflight';
 import { readableAttemptCommitHolds } from '../documents/attempt-commit-hold';
-import { isAgentNotePathOf, isExecutionStatePathOf } from '../execution-paths';
+import { isHistoryPathOf, isExecutionStatePathOf } from '../execution-paths';
 import { disabledIntegrationHooksDirectory } from './git/scratch';
 import { readCloseJournal } from './journal/store';
 import {
@@ -80,7 +80,7 @@ async function physicalInventory(root: string, relative: string): Promise<CloseA
       if (e.isDirectory()) {
         await visit(path);
       } else {
-        if (!isAgentNotePathOf(relative, path)) {
+        if (!isHistoryPathOf(relative, path)) {
           counted += 1;
           if (counted > ARCHIVE_FILES_MAX) {
             throw invalid('Archive inventory file limit exceeded.');

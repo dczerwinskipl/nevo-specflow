@@ -10,7 +10,11 @@ import {
   ARCHIVE_FILES_MAX,
   ARCHIVE_FILE_MAX_BYTES,
 } from '../lifecycle/limits';
-import { EXECUTION_DIRECTORY, EXECUTION_NOTES_DIRECTORY } from '../execution-paths';
+import {
+  EXECUTION_DIRECTORY,
+  EXECUTION_HISTORY_DIRECTORY,
+  EXECUTION_NOTES_DIRECTORY,
+} from '../execution-paths';
 import { FOLDER_DEPTH_MAX, LISTED_FILES_MAX } from './limits';
 
 /**
@@ -137,10 +141,14 @@ export async function listSpecificationFiles(specDir: string): Promise<ListedFil
   return { paths, truncated, unaddressable };
 }
 
-const NOTES_FOLDER = `${EXECUTION_DIRECTORY}/${EXECUTION_NOTES_DIRECTORY}`;
+/** Folders of history entries, which have no total limit: neither counted nor visited. */
+const HISTORY_FOLDERS: readonly string[] = [
+  `${EXECUTION_DIRECTORY}/${EXECUTION_NOTES_DIRECTORY}`,
+  `${EXECUTION_DIRECTORY}/${EXECUTION_HISTORY_DIRECTORY}`,
+];
 
 export interface ArchiveCount {
-  /** Regular files counted, hidden ones included, agent notes not (stops at the traversal bound). */
+  /** Regular files counted, hidden ones included, history entries not (stops at the traversal bound). */
   readonly files: number;
   /** The traversal stopped at its own bound before finishing. */
   readonly bounded: boolean;
@@ -161,8 +169,8 @@ export interface ArchiveCount {
  * hidden entries and the manifest are included, nothing is hashed, symlinks and special entries are
  * reported as skipped. It stops at {@link ARCHIVE_COUNT_TRAVERSAL_FILES_STOP} files or when it would
  * visit more than {@link ARCHIVE_COUNT_TRAVERSAL_ENTRIES_MAX} entries, and is independent of the
- * listing cap. The agent notes (`.execution/notes/`) are neither counted nor visited: their number has
- * no limit, and Close archive does not count them either.
+ * listing cap. The agent notes (`.execution/notes/`) and the run histories (`.execution/history/`) are
+ * neither counted nor visited: their number has no limit, and Close archive does not count them either.
  */
 export async function countArchiveInventory(specDir: string): Promise<ArchiveCount> {
   let files = 0;
@@ -205,7 +213,7 @@ export async function countArchiveInventory(specDir: string): Promise<ArchiveCou
       }
 
       const relative = relativeDir === '' ? entry.name : relativeDir + '/' + entry.name;
-      if (relative === NOTES_FOLDER && entry.isDirectory()) {
+      if (HISTORY_FOLDERS.includes(relative) && entry.isDirectory()) {
         continue;
       }
 

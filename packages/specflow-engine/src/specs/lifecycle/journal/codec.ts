@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import type { ResolvedProjectHome } from '../../../project/home/home';
 import { MAX_MANAGED_WORKSPACE_SPECIFICATIONS } from '../../../project/workspace/registry/registry';
 import { validateSpecificationSlug } from '../../model';
-import { isAgentNotePathOf } from '../../execution-paths';
+import { isHistoryPathOf } from '../../execution-paths';
 import { ARCHIVE_FILES_MAX } from '../limits';
 import { fingerprintCloseIntent, resourcesForClosePlan, type CloseJournal } from '../model';
 
@@ -516,7 +516,7 @@ function isArchiveMove(
       !(
         isRecord(file) &&
         typeof file.relativePath === 'string' &&
-        isAgentNotePathOf(String(value.sourcePath), file.relativePath)
+        isHistoryPathOf(String(value.sourcePath), file.relativePath)
       ),
   );
   if (counted.length > ARCHIVE_FILES_MAX) {

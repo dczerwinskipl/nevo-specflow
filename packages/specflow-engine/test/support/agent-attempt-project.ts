@@ -52,6 +52,11 @@ export const owner = {
  * (`siblingSpecId`, which a Close may archive).
  */
 let template: string;
+/**
+ * The committed `src/app.ts`. Longer than what the cases write over it: Git compares size and time
+ * first, so a same-size write looks unchanged when the clock steps back between the two (WSL does).
+ */
+export const COMMITTED_APP = 'export const app = "as committed by the fixture";\n';
 export let siblingSpecId: string;
 /** The case's own checkout (the project's primary one, or the case's linked worktree). */
 export let root: string;
@@ -504,7 +509,7 @@ export function useAttemptProject(prefix: string): void {
     await withoutDraftsGate(template);
     await writeOneStepDefinitions(template);
     await mkdir(join(template, 'src'), { recursive: true });
-    await writeFile(join(template, 'src', 'app.ts'), 'export const app = 1;\n');
+    await writeFile(join(template, 'src', 'app.ts'), COMMITTED_APP);
     siblingSpecId = (
       await createSpecificationForTesting(designated, {
         operationId: randomUUID(),

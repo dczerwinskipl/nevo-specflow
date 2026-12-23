@@ -3,12 +3,15 @@ import { join } from 'node:path';
 
 import { isDecisionEventChange, type AgentNoteEvent } from '@nevo/specflow-contracts/documents';
 
+import { mapBounded } from '../../concurrency';
 import { sha256Hex } from '../../hash';
 import {
   EXECUTION_DIRECTORY,
+  EXECUTION_HISTORY_DIRECTORY,
   EXECUTION_NOTES_DIRECTORY,
   EXECUTION_RUNS_DIRECTORY,
   EXECUTION_SPECIFICATION_FILE,
+  EXECUTION_SPECIFICATION_HISTORY,
 } from '../../specs/execution-paths';
 import { foldPathKey } from '../../specs/document-rules/document-paths';
 import { TEXT_CONTENT_MAX_BYTES } from '../../specs/documents/limits';
@@ -41,10 +44,13 @@ import {
   TASKS_PER_SPECIFICATION_MAX,
 } from '../limits';
 import {
-  parseSpecificationRecord,
-  parseTaskRunRecord,
-  serializeSpecificationRecord,
-  serializeTaskRunRecord,
+  parseRunEntry,
+  parseSpecificationState,
+  parseTaskRunState,
+  serializeRunRecord,
+  type EntryOwner,
+  type Parsed,
+  type StateOf,
 } from './codec';
 import {
   JOURNAL_FOLDER_SEGMENTS,
@@ -72,6 +78,8 @@ import {
   writeRecordFile,
   type RecordFolder,
 } from './record-files';
+import type { SpecificationExecutionRecord, TaskRunRecord } from './model';
+import { joinRun, requireEntries, runEntryFileName, sequenceOfEntryFile } from './run-history';
 import {
   NO_EXECUTION_STATE_COMMITS,
   TASK_FOLDER_FILES_LISTED,
@@ -82,6 +90,7 @@ import {
   type ExecutionFileWrite,
   type ExecutionSnapshot,
   type ExecutionStateCommits,
+  type RecordWrite,
   type Versioned,
   type WorkflowStore,
 } from './store';
@@ -97,8 +106,15 @@ import {
  * Filesystem {@link WorkflowStore}, the "Specification execution store".
  *
  * - Canonical, Git-tracked, next to the Specification:
- *   - `.execution/specification.yaml` (the Specification run) and `.execution/tasks/<taskId>.yaml`
- *     (Task run records). The leading dot keeps the folder out of the Specification's document tree;
+ *   - `.execution/specification.yaml` (the state of the Specification run) and
+ *     `.execution/tasks/<taskId>.yaml` (the states of the Task runs). The leading dot keeps the folder
+ *     out of the Specification's document tree;
+ *   - `.execution/history/specification/<sequence>.yaml` and
+ *     `.execution/history/tasks/<taskId>/<sequence>.yaml`: the history of each run, one file per ended
+ *     attempt or return (`./run-history.ts`), written when it ends and rewritten only when its pending
+ *     confirmation is decided. The state names the last entry, and a history that does not hold
+ *     exactly the entries up to it fails the read. State and entries are one record: they are read,
+ *     revisioned, published and committed together;
  *   - `tasks/index.yaml` (which Tasks exist, in order) and `tasks/<taskId>/task.yaml` (the Task
  *     manifests), with the initial `tasks/<taskId>/task.md`. `tasks/` is reserved: the Specification
  *     documents never list it (`specs/document-rules/document-paths.ts`).
@@ -137,7 +153,8 @@ import {
  * they are not part of the snapshot and are read with `readNotes` only. In `.execution/notes/` only
  * `<uuid>.yaml` files are notes and `<uuid>.<uuid>.yaml` files events; every other name is ignored.
  *
- * In `.execution/tasks/` only `<name>.yaml` files that are not dot-files are records; below `tasks/`
+ * In `.execution/tasks/` and the history folders only `<name>.yaml` files that are not dot-files are
+ * records, and one with another name than a record has there fails closed; below `tasks/`
  * only the index and plain directories named like a Task id are read. Every other name (editor swap
  * files, `Thumbs.db`, `.gitkeep`, merge leftovers) is ignored; a run record name that is not a valid
  * Task id still fails closed. Stage files of an interrupted atomic write of a known file
@@ -146,6 +163,8 @@ import {
 
 export { EXECUTION_DIRECTORY };
 const SPECIFICATION_FILE = EXECUTION_SPECIFICATION_FILE;
+/** Task histories read at the same time (each reads several files at once). */
+const HISTORY_READ_CONCURRENCY = 4;
 /** The commit subject of a change a crash left pending, which the next change finishes publishing. */
 const INTERRUPTED_CHANGE_SUMMARY = 'finish an interrupted workflow change';
 /** The commit subject of a change that names none. */
@@ -178,6 +197,8 @@ interface Folders {
   readonly root: string;
   readonly execution: RecordFolder;
   readonly runs: RecordFolder;
+  /** The folder of the Task histories, one folder per Task. */
+  readonly taskHistories: RecordFolder;
   readonly tasks: RecordFolder;
   readonly notes: RecordFolder;
   readonly journal: RecordFolder;
@@ -195,6 +216,18 @@ const isRunFileName = (name: string) =>
 const SPECIFICATION: JournalTarget = { target: 'specification' };
 const INDEX: JournalTarget = { target: 'task-index' };
 const runTarget = (taskId: string): JournalTarget => ({ target: 'task-run', taskId });
+const entryTarget = (taskId: string | undefined, sequence: number): JournalTarget => ({
+  target: 'run-entry',
+  ...(taskId !== undefined ? { taskId } : {}),
+  sequence,
+});
+const isEntryFileName = (name: string) => sequenceOfEntryFile(name) !== undefined;
+/** The folder of a run's entries, below the Specification directory. */
+const historySegments = (taskId: string | undefined): readonly string[] => [
+  EXECUTION_DIRECTORY,
+  EXECUTION_HISTORY_DIRECTORY,
+  ...(taskId === undefined ? [EXECUTION_SPECIFICATION_HISTORY] : [RUNS_DIRECTORY, taskId]),
+];
 const manifestTarget = (taskId: string): JournalTarget => ({ target: 'task-manifest', taskId });
 const noteTarget = (noteId: string): JournalTarget => ({ target: 'note', noteId });
 const noteFileName = (noteId: string) => `${noteId}${RUN_FILE_SUFFIX}`;
@@ -235,6 +268,8 @@ function pathOfTarget(target: JournalTarget): string {
       return `${EXECUTION_DIRECTORY}/${SPECIFICATION_FILE}`;
     case 'task-run':
       return `${EXECUTION_DIRECTORY}/${RUNS_DIRECTORY}/${runFileName(target.taskId)}`;
+    case 'run-entry':
+      return [...historySegments(target.taskId), runEntryFileName(target.sequence)].join('/');
     case 'task-index':
       return `${TASKS_FOLDER}/${TASK_INDEX_FILE}`;
     case 'task-manifest':
@@ -302,6 +337,10 @@ function createStore(
       root,
       execution: { root, segments: [EXECUTION_DIRECTORY] },
       runs: { root, segments: [EXECUTION_DIRECTORY, RUNS_DIRECTORY] },
+      taskHistories: {
+        root,
+        segments: [EXECUTION_DIRECTORY, EXECUTION_HISTORY_DIRECTORY, RUNS_DIRECTORY],
+      },
       tasks: { root, segments: [TASKS_FOLDER] },
       notes: { root, segments: [EXECUTION_DIRECTORY, NOTES_DIRECTORY] },
       journal: { root: options.stateRoot, segments: [...JOURNAL_FOLDER_SEGMENTS] },
@@ -311,6 +350,11 @@ function createStore(
   const taskFolder = (folders: Folders, taskId: string): RecordFolder => ({
     root: folders.root,
     segments: [TASKS_FOLDER, taskId],
+  });
+
+  const historyFolder = (folders: Folders, taskId: string | undefined): RecordFolder => ({
+    root: folders.root,
+    segments: historySegments(taskId),
   });
 
   /** Where a target lives: its folder, its file name and the size bound of a read. */
@@ -329,6 +373,12 @@ function createStore(
         return {
           folder: folders.runs,
           name: runFileName(target.taskId),
+          maxBytes: RUN_RECORD_GUARD_BYTES,
+        };
+      case 'run-entry':
+        return {
+          folder: historyFolder(folders, target.taskId),
+          name: runEntryFileName(target.sequence),
           maxBytes: RUN_RECORD_GUARD_BYTES,
         };
       case 'task-index':
@@ -374,7 +424,46 @@ function createStore(
     return readRecordFile(folder, name, maxBytes);
   }
 
-  /** The run records as they are, by Task id. */
+  /** The names of the history entries in a folder, in history order; any other record name is corrupt. */
+  async function listEntries(folder: RecordFolder): Promise<string[]> {
+    const names = (await listFolder(folder))
+      .filter((name) => !name.startsWith('.') && name.endsWith(RUN_FILE_SUFFIX))
+      .sort();
+    const foreign = names.find((name) => !isEntryFileName(name));
+    if (foreign !== undefined) {
+      throw new WorkflowError(
+        'WORKFLOW_STATE_CORRUPT',
+        `Unexpected file "${foreign}" in the run history "${folder.segments.join('/')}".`,
+      );
+    }
+
+    return names;
+  }
+
+  /** The texts of a run's history files as they are, by sequence. */
+  async function readEntries(
+    folders: Folders,
+    taskId: string | undefined,
+  ): Promise<Map<number, string>> {
+    const folder = historyFolder(folders, taskId);
+    const files = await readRecordFiles(folder, await listEntries(folder), RUN_RECORD_GUARD_BYTES);
+
+    return new Map([...files].map(([name, text]) => [sequenceOfEntryFile(name) ?? 0, text]));
+  }
+
+  /** The texts of every Task history that has a folder, by Task id. */
+  async function readTaskHistories(
+    folders: Folders,
+  ): Promise<Map<string, ReadonlyMap<number, string>>> {
+    const taskIds = await listSubfolders(folders.taskHistories, () => true);
+    const histories = await mapBounded(taskIds, HISTORY_READ_CONCURRENCY, (taskId) =>
+      readEntries(folders, taskId),
+    );
+
+    return new Map(taskIds.map((taskId, index) => [taskId, histories[index] ?? new Map()]));
+  }
+
+  /** The states of the Task runs as they are, by Task id. */
   async function readRuns(folders: Folders): Promise<Map<string, string>> {
     // Stage files are dot-files too.
     const names = (await listFolder(folders.runs))
@@ -410,7 +499,7 @@ function createStore(
   function conflictWithJournal(specId: string, folders: Folders): WorkflowError {
     return new WorkflowError(
       'WORKFLOW_STATE_CONFLICT',
-      `The execution state changed outside the Engine while a change was pending, so the pending change is not applied. Delete the local journal "${join(options.stateRoot, ...folders.journal.segments, stateFileName(specId))}" to keep the files as they are.`,
+      `The execution state changed outside the Engine while a change was pending, so the pending change is not applied. Delete the local journal "${join(options.stateRoot, ...folders.journal.segments, stateFileName(specId))}" to keep the files as they are. If the change was published in part, restore the state file and its history from Git together after that.`,
     );
   }
 
@@ -439,32 +528,96 @@ function createStore(
       return text;
     };
 
+    /** A run record: its state with the history the state says it has. */
+    const recordOf = <T extends SpecificationExecutionRecord | TaskRunRecord>(
+      state: Parsed<StateOf<T>>,
+      taskId: string | undefined,
+      history: ReadonlyMap<number, string>,
+    ): Versioned<T> => {
+      const owner: EntryOwner = { specId, ...(taskId !== undefined ? { taskId } : {}) };
+      const files = new Map(history);
+      for (const write of writes) {
+        if (write.target === 'run-entry' && write.taskId === taskId) {
+          files.set(write.sequence, '');
+        }
+      }
+
+      const { lastEntry } = state.value.run;
+      requireEntries(lastEntry, new Set(files.keys()), historySegments(taskId).join('/'));
+      const entries = Array.from({ length: lastEntry }, (_, index) => {
+        const sequence = index + 1;
+        const text = current(entryTarget(taskId, sequence), history.get(sequence)) ?? '';
+
+        return parseRunEntry(text, owner, sequence);
+      });
+
+      return {
+        value: {
+          ...state.value,
+          run: joinRun(
+            state.value.run,
+            entries.map((entry) => entry.value),
+          ),
+        } as unknown as T,
+        // One revision for the state and its entries: they are planned against and replaced together.
+        revision: sha256Hex([state.sha256, ...entries.map((entry) => entry.sha256)].join('\n')),
+      };
+    };
+
+    const NO_ENTRIES: ReadonlyMap<number, string> = new Map();
     const files = await readRuns(folders);
+    const histories = await readTaskHistories(folders);
     for (const write of writes) {
       if (write.target === 'task-run') {
         files.set(write.taskId, '');
       }
     }
 
-    const runs: Versioned<ReturnType<typeof parseTaskRunRecord>>[] = [];
+    const runs: Versioned<TaskRunRecord>[] = [];
     for (const taskId of [...files.keys()].sort()) {
       const text = current(runTarget(taskId), files.get(taskId));
       if (text === undefined) {
         continue;
       }
 
-      const entry = versioned(text, parseTaskRunRecord);
-      if (entry.value.taskId !== taskId) {
+      const state = parseTaskRunState(text);
+      if (state.value.taskId !== taskId) {
         throw new WorkflowError(
           'WORKFLOW_STATE_CORRUPT',
           `The Task run record "${runFileName(taskId)}" holds another Task.`,
         );
       }
 
-      runs.push(entry);
+      runs.push(recordOf<TaskRunRecord>(state, taskId, histories.get(taskId) ?? NO_ENTRIES));
+    }
+
+    const orphan = [...histories].find(
+      ([taskId, entries]) => entries.size > 0 && !files.has(taskId),
+    );
+    if (orphan !== undefined) {
+      throw new WorkflowError(
+        'WORKFLOW_STATE_CORRUPT',
+        `The run history "${historySegments(orphan[0]).join('/')}" belongs to no Task run; restore the state file and its history from Git together.`,
+      );
     }
 
     const specificationText = current(SPECIFICATION, await readTarget(folders, SPECIFICATION));
+    const specificationHistory = await readEntries(folders, undefined);
+    if (specificationText === undefined && specificationHistory.size > 0) {
+      throw new WorkflowError(
+        'WORKFLOW_STATE_CORRUPT',
+        `The run history "${historySegments(undefined).join('/')}" belongs to no Specification run; restore the state file and its history from Git together.`,
+      );
+    }
+
+    const specification =
+      specificationText === undefined
+        ? undefined
+        : recordOf<SpecificationExecutionRecord>(
+            parseSpecificationState(specificationText),
+            undefined,
+            specificationHistory,
+          );
     const indexText = current(INDEX, await readTarget(folders, INDEX));
     const index = indexText === undefined ? undefined : versioned(indexText, parseTaskIndex);
 
@@ -493,9 +646,7 @@ function createStore(
 
     const snapshot: ExecutionSnapshot = {
       specId,
-      ...(specificationText !== undefined
-        ? { specification: versioned(specificationText, parseSpecificationRecord) }
-        : {}),
+      ...(specification ? { specification } : {}),
       ...(index ? { index } : {}),
       manifests,
       runs,
@@ -585,6 +736,14 @@ function createStore(
   async function removeStaleStageFiles(folders: Folders, change: ExecutionChange): Promise<void> {
     await removeStageFiles(folders.execution, (name) => name === SPECIFICATION_FILE);
     await removeStageFiles(folders.runs, isRunFileName);
+    if (change.specification) {
+      await removeStageFiles(historyFolder(folders, undefined), isEntryFileName);
+    }
+
+    for (const { taskId } of change.runs ?? []) {
+      await removeStageFiles(historyFolder(folders, taskId), isEntryFileName);
+    }
+
     await removeStageFiles(folders.tasks, (name) => name === TASK_INDEX_FILE);
     if ((change.notes ?? []).length > 0 || (change.noteEvents ?? []).length > 0) {
       await removeStageFiles(folders.notes, isNoteFolderFileName);
@@ -623,31 +782,60 @@ function createStore(
       texts.get(targetKey(target)) ??
       (target.target === 'specification' ||
       target.target === 'task-index' ||
-      target.target === 'task-run'
+      target.target === 'task-run' ||
+      target.target === 'run-entry'
         ? undefined
         : await readTarget(folders, target));
 
     const writes: JournalWrite[] = [];
+    const requireRevision = (revision: string | null, expected: string | null) => {
+      if (revision !== expected) {
+        throw new WorkflowError(
+          'WORKFLOW_STATE_CONFLICT',
+          'The execution state changed meanwhile.',
+        );
+      }
+    };
+
     const plan = async (
       target: JournalTarget,
       expected: string | null,
       text: () => string | null,
     ) => {
       const before = await currentText(target);
-      if (revisionOf(before) !== expected) {
-        throw new WorkflowError(
-          'WORKFLOW_STATE_CONFLICT',
-          'The execution state changed meanwhile.',
-        );
-      }
-
+      requireRevision(revisionOf(before), expected);
       writes.push({ ...target, text: text(), expected, pre: fileStateOf(before) });
     };
 
+    /** A run record: its state file and the entries the change adds or amends. */
+    const planRecord = async <T extends SpecificationExecutionRecord | TaskRunRecord>(
+      target: JournalTarget,
+      taskId: string | undefined,
+      stored: Versioned<T> | undefined,
+      write: RecordWrite<T>,
+    ) => {
+      requireRevision(stored?.revision ?? null, write.expected);
+      const { state, entries } = serializeRunRecord(write.next, stored?.value.run);
+      for (const file of [
+        { target, text: state },
+        ...entries.map(({ sequence, text }) => ({ target: entryTarget(taskId, sequence), text })),
+      ]) {
+        const before = await currentText(file.target);
+        writes.push({
+          ...file.target,
+          text: file.text,
+          expected: revisionOf(before),
+          pre: fileStateOf(before),
+        });
+      }
+    };
+
     if (change.specification) {
-      const { next } = change.specification;
-      await plan(SPECIFICATION, change.specification.expected, () =>
-        serializeSpecificationRecord(next),
+      await planRecord(
+        SPECIFICATION,
+        undefined,
+        current.snapshot.specification,
+        change.specification,
       );
     }
 
@@ -690,8 +878,12 @@ function createStore(
     }
 
     for (const write of change.runs ?? []) {
-      const { next } = write;
-      await plan(runTarget(write.taskId), write.expected, () => serializeTaskRunRecord(next));
+      await planRecord(
+        runTarget(write.taskId),
+        write.taskId,
+        current.snapshot.runs.find((entry) => entry.value.taskId === write.taskId),
+        write,
+      );
     }
 
     for (const note of change.notes ?? []) {

@@ -12,19 +12,20 @@ import { isValidTaskId, JOURNAL_GUARD_BYTES } from '../limits';
  * honoured while each target still holds that revision or already the new state (the new text, or no
  * file for a removal). When the change is published the journal is removed.
  *
- * Targets: the Specification run (`.execution/specification.yaml`), a Task run record
- * (`.execution/tasks/<id>.yaml`), the Task index (`tasks/index.yaml`), a Task manifest
+ * Targets: the state of the Specification run (`.execution/specification.yaml`) or of a Task run
+ * (`.execution/tasks/<id>.yaml`), an entry of a run's history
+ * (`.execution/history/specification/<sequence>.yaml`,
+ * `.execution/history/tasks/<id>/<sequence>.yaml`), the Task index (`tasks/index.yaml`), a Task manifest
  * (`tasks/<id>/task.yaml`) and a file of a Task folder (`tasks/<id>/<path>`, the initial `task.md`
  * or a removal), an agent note (`.execution/notes/<id>.yaml`, created only) and an event of a note's
  * lifecycle (`.execution/notes/<noteId>.<eventId>.yaml`, created only, ADR 0032). Only Task targets
  * can be removed (`text: null`).
  *
- * Version 4 added the note event target; a pending version 3 journal (which cannot hold one) still
- * reads and is finished as before.
+ * Version 5 came with the run history in one file per entry. An earlier journal holds texts of the
+ * previous format, so it is refused: the SpecFlow version that wrote it finishes it.
  */
 
-const JOURNAL_VERSION = 4;
-const READABLE_JOURNAL_VERSIONS: readonly number[] = [3, JOURNAL_VERSION];
+const JOURNAL_VERSION = 5;
 
 /** The folder of the journals below the Project Home state root. */
 export const JOURNAL_FOLDER_SEGMENTS = ['engine', 'operations', 'workflow'] as const;
@@ -32,6 +33,8 @@ export const JOURNAL_FOLDER_SEGMENTS = ['engine', 'operations', 'workflow'] as c
 export type JournalTarget =
   | { readonly target: 'specification' }
   | { readonly target: 'task-run'; readonly taskId: string }
+  /** Without `taskId`: an entry of the Specification run. */
+  | { readonly target: 'run-entry'; readonly taskId?: string; readonly sequence: number }
   | { readonly target: 'task-index' }
   | { readonly target: 'task-manifest'; readonly taskId: string }
   | { readonly target: 'task-document'; readonly taskId: string; readonly path: string }
@@ -82,6 +85,8 @@ export function targetKey(target: JournalTarget): string {
     case 'task-run':
     case 'task-manifest':
       return `${target.target}:${target.taskId}`;
+    case 'run-entry':
+      return `${target.target}:${target.taskId ?? ''}:${String(target.sequence)}`;
     case 'task-document':
       return `${target.target}:${target.taskId}:${foldPathKey(target.path)}`;
     case 'note':
@@ -170,16 +175,16 @@ export function serializeJournal(journal: Journal): string {
 }
 
 export function parseJournal(text: string, specId: string): Journal {
+  let earlier = false;
   try {
     const journal = JSON.parse(text) as Journal;
+    earlier = typeof journal.version === 'number' && journal.version < JOURNAL_VERSION;
     if (
-      READABLE_JOURNAL_VERSIONS.includes(journal.version) &&
+      journal.version === JOURNAL_VERSION &&
       journal.specId === specId &&
       isJournalCommit(journal.commit) &&
       Array.isArray(journal.writes) &&
       journal.writes.every(isJournalWrite) &&
-      (journal.version === JOURNAL_VERSION ||
-        journal.writes.every((write) => write.target !== 'note-event')) &&
       new Set(journal.writes.map(targetKey)).size === journal.writes.length
     ) {
       return journal;
@@ -188,7 +193,12 @@ export function parseJournal(text: string, specId: string): Journal {
     // Reported below: an unreadable journal is never skipped silently.
   }
 
-  throw new WorkflowError('WORKFLOW_STATE_CORRUPT', 'The workflow change journal is not valid.');
+  throw new WorkflowError(
+    'WORKFLOW_STATE_CORRUPT',
+    earlier
+      ? 'The workflow change journal was left by an earlier SpecFlow version; finish the change with that version.'
+      : 'The workflow change journal is not valid.',
+  );
 }
 
 function isJournalWrite(value: unknown): value is JournalWrite {
@@ -213,6 +223,15 @@ function isJournalWrite(value: unknown): value is JournalWrite {
     case 'task-run':
     case 'task-manifest':
       return expected && removable && taskId;
+    case 'run-entry':
+      return (
+        expected &&
+        typeof write.text === 'string' &&
+        (write.taskId === undefined || taskId) &&
+        typeof write.sequence === 'number' &&
+        Number.isSafeInteger(write.sequence) &&
+        write.sequence > 0
+      );
     case 'task-document':
       return (
         expected &&
@@ -231,7 +250,7 @@ function isJournalWrite(value: unknown): value is JournalWrite {
         isNoteId(write.noteId)
       );
     case 'note-event':
-      // Created only, like a note; never in a version 3 journal.
+      // Created only, like a note.
       return (
         expected &&
         write.expected === null &&

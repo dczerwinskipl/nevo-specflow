@@ -50,7 +50,8 @@ state lives, and that it is committed). Builds on
    `task.md`, optional documents). `tasks/index.yaml` alone says which Tasks exist. `tasks/` is
    reserved. An inconsistent Task breaks only itself and is never repaired automatically.
 2. **Slim run record.** `.execution/tasks/<id>.yaml` holds only the run and is created at the first
-   start.
+   start. (Amended 2026-12-23: it holds the current state of the run; ended attempts and returns are
+   files below `.execution/history/tasks/<id>/`.)
 3. **First start validates and pins.** It checks the live Task Type, workflow and policy and pins the
    workflow; an optional `expectedWorkflowRevision` refuses a revision other than the previewed one.
    No creation-time binding or rebind.

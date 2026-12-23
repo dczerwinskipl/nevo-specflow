@@ -1,9 +1,13 @@
+import { isDeepStrictEqual } from 'node:util';
+
+import { isReturnRecord } from '@nevo/workflow';
 import { Type, type TSchema } from 'typebox';
 import { Value } from 'typebox/value';
 import { parse, stringify } from 'yaml';
 
 import { CATALOGUE_ID_PATTERN } from '@nevo/specflow-contracts/documents';
 
+import { sha256Hex } from '../../hash';
 import { WorkflowError } from '../errors';
 import {
   ABANDON_REASON_MAX,
@@ -14,24 +18,33 @@ import {
   TASK_ID_PATTERN_SOURCE,
   TASKS_PER_SPECIFICATION_MAX,
 } from '../limits';
-import type { SpecificationExecutionRecord, TaskRunRecord } from './model';
+import type { SpecificationExecutionRecord, TaskRunRecord, WorkflowRun } from './model';
 import { parsedOnce } from './parsed-texts';
 import { openPersistedSchema } from './persisted-schema';
+import { runEntryFileName, splitRun, type RunEntry, type RunState } from './run-history';
 
 /**
- * Text format of the stored run records (`.execution/specification.yaml`, `.execution/tasks/<id>.yaml`):
- * YAML records, reviewed and committed with the Specification. Reads validate required fields,
- * known property types, and bounds while tolerating unknown or retired keys; a file that fails
- * those checks is `WORKFLOW_STATE_CORRUPT`. On read-modify-write, both top-level and nested unknown
- * keys on untouched objects are preserved when re-serialized (`serializeSpecificationRecord`,
- * `serializeTaskRunRecord`). The limits come from `../limits`, shared with the operations' input
- * checks. The history has no total limit: any number of attempts and returns is valid. Only a file over
- * the corruption guard (`RUN_RECORD_GUARD_BYTES`) fails a read as corrupt, and a change that would
- * serialize such a file is refused before anything is stored.
+ * Text format of a stored run: YAML files, reviewed and committed with the Specification.
+ *
+ * - The state (`.execution/specification.yaml`, `.execution/tasks/<id>.yaml`): whose run it is, its
+ *   pinned workflow, its position, the active attempt and the number of its last history entry.
+ * - An entry (`.execution/history/specification/<sequence>.yaml`,
+ *   `.execution/history/tasks/<id>/<sequence>.yaml`): one ended attempt or one return, with whose run
+ *   it belongs to.
+ *
+ * Reads validate required fields, known property types, and bounds while tolerating unknown or retired
+ * keys; a file that fails those checks is `WORKFLOW_STATE_CORRUPT`. On read-modify-write, both
+ * top-level and nested unknown keys are preserved when a file is serialized again. The limits come from
+ * `../limits`, shared with the operations' input checks. The history has no total limit: any number of
+ * entries is valid. Only a file over the corruption guard (`RUN_RECORD_GUARD_BYTES`) fails a read as
+ * corrupt, and a change that would serialize such a file is refused before anything is stored.
  */
 
-/** 3: the Task run record holds only the run; the Task itself is its resource (`tasks/resource`). */
-export const EXECUTION_STATE_VERSION = 3;
+/** 4: a run is its state and one file per history entry; before, one file held the whole run. */
+export const EXECUTION_STATE_VERSION = 4;
+/** The converter of the previous format, a script of the SpecFlow repository. */
+export const RUN_HISTORY_MIGRATION =
+  'node tools/migrations/split-run-history.mjs --write <project>';
 
 const id = () => Type.String({ pattern: CATALOGUE_ID_PATTERN });
 const text = (maxLength = 4000) => Type.String({ minLength: 1, maxLength });
@@ -148,37 +161,24 @@ const OutcomeSchema = Type.Union([
   closed({ kind: Type.Literal('interrupted') }),
 ]);
 
-const RunSchema = closed({
+const attemptProperties = {
+  step: id(),
+  attempt: Type.Integer({ minimum: 1 }),
+  sequence: sequence(),
+  startedAt: timestamp(),
+  actor: optional(ActorSchema),
+  hostData: optional(AgentAttemptBindingSchema),
+};
+
+const RunStateSchema = closed({
   workflow: closed({
     id: id(),
     version: Type.Integer({ minimum: 1 }),
     revision: Type.String({ pattern: '^[0-9a-f]{64}$' }),
   }),
   position: PositionSchema,
-  attempts: Type.Array(
-    closed({
-      step: id(),
-      attempt: Type.Integer({ minimum: 1 }),
-      sequence: sequence(),
-      startedAt: timestamp(),
-      actor: optional(ActorSchema),
-      hostData: optional(AgentAttemptBindingSchema),
-      endedAt: optional(timestamp()),
-      finishedBy: optional(ActorSchema),
-      requestDigest: optional(Type.String({ pattern: '^[0-9a-f]{64}$' })),
-      outcome: optional(OutcomeSchema),
-      confirmation: optional(ConfirmationSchema),
-    }),
-  ),
-  returns: Type.Array(
-    closed({
-      sequence: sequence(),
-      at: timestamp(),
-      from: PositionSchema,
-      to: id(),
-      feedback: optional(text(FEEDBACK_MAX)),
-    }),
-  ),
+  lastEntry: Type.Integer({ minimum: 0 }),
+  active: optional(closed(attemptProperties)),
   abandonment: optional(
     closed({
       sequence: sequence(),
@@ -200,21 +200,57 @@ const SpecificationFileSchema = closed({
     Type.Tuple([Type.Literal('*')]),
     Type.Array(id(), { minItems: 1, maxItems: 64 }),
   ]),
-  run: RunSchema,
+  run: RunStateSchema,
 });
 
 const TaskRunFileSchema = closed({
   version: Type.Literal(EXECUTION_STATE_VERSION),
   specId: text(200),
   taskId: TaskIdSchema,
-  run: RunSchema,
+  run: RunStateSchema,
 });
+
+const entryProperties = {
+  version: Type.Literal(EXECUTION_STATE_VERSION),
+  specId: text(200),
+  taskId: optional(TaskIdSchema),
+};
+
+const EntryFileSchema = Type.Union([
+  closed({
+    ...entryProperties,
+    kind: Type.Literal('attempt'),
+    ...attemptProperties,
+    endedAt: timestamp(),
+    finishedBy: optional(ActorSchema),
+    requestDigest: optional(Type.String({ pattern: '^[0-9a-f]{64}$' })),
+    outcome: OutcomeSchema,
+    confirmation: optional(ConfirmationSchema),
+  }),
+  closed({
+    ...entryProperties,
+    kind: Type.Literal('return'),
+    sequence: sequence(),
+    at: timestamp(),
+    from: PositionSchema,
+    to: id(),
+    feedback: optional(text(FEEDBACK_MAX)),
+  }),
+]);
 
 function corrupt(what: string): never {
   throw new WorkflowError('WORKFLOW_STATE_CORRUPT', `The stored ${what} is not valid.`);
 }
 
 function decode(schema: TSchema, value: unknown, what: string): unknown {
+  const version = (value as { version?: unknown } | null)?.version;
+  if (typeof version === 'number' && version < EXECUTION_STATE_VERSION) {
+    throw new WorkflowError(
+      'WORKFLOW_STATE_CORRUPT',
+      `The stored ${what} has the format of an earlier SpecFlow version. Convert the project with "${RUN_HISTORY_MIGRATION}" in the SpecFlow repository.`,
+    );
+  }
+
   if (!Value.Check(schema, value)) {
     corrupt(what);
   }
@@ -278,35 +314,146 @@ function checkedText(
 
 const SpecificationReadSchema = openPersistedSchema(SpecificationFileSchema);
 const TaskRunReadSchema = openPersistedSchema(TaskRunFileSchema);
+const EntryReadSchema = openPersistedSchema(EntryFileSchema);
 
-export function serializeSpecificationRecord(record: SpecificationExecutionRecord): string {
-  return checkedText(
-    yamlOf({ version: EXECUTION_STATE_VERSION, ...record }),
-    RUN_RECORD_GUARD_BYTES,
-    parseSpecificationRecord,
-    'Specification run',
-  );
+/** A record with the state of its run in place of the whole run: what its state file holds. */
+export type StateOf<T extends RunRecord> = Omit<T, 'run'> & { readonly run: RunState };
+type RunRecord = SpecificationExecutionRecord | TaskRunRecord;
+/** A parsed file with the sha256 of its text. */
+export interface Parsed<T> {
+  readonly value: T;
+  readonly sha256: string;
 }
 
-export function parseSpecificationRecord(source: string): SpecificationExecutionRecord {
-  return parsedOnce('specification', source, (text) =>
-    withoutVersion(
-      decode(SpecificationReadSchema, parseYaml(text, 'Specification run'), 'Specification run'),
+function parseState<T extends RunRecord>(
+  schema: TSchema,
+  source: string,
+  what: string,
+): Parsed<StateOf<T>> {
+  return parsedOnce(what, source, (text) => {
+    const value = withoutVersion<StateOf<T>>(decode(schema, parseYaml(text, what), what));
+    // Tolerated as an unknown key by the schema, but an ended attempt is a history entry.
+    if (value.run.active?.endedAt !== undefined || value.run.active?.outcome !== undefined) {
+      corrupt(what);
+    }
+
+    return { value, sha256: sha256Hex(text) };
+  });
+}
+
+export const parseSpecificationState = (
+  source: string,
+): Parsed<StateOf<SpecificationExecutionRecord>> =>
+  parseState(SpecificationReadSchema, source, 'Specification run');
+
+export const parseTaskRunState = (source: string): Parsed<StateOf<TaskRunRecord>> =>
+  parseState(TaskRunReadSchema, source, 'Task run');
+
+/** Whose run an entry belongs to; a Specification run has no `taskId`. */
+export interface EntryOwner {
+  readonly specId: string;
+  readonly taskId?: string;
+}
+
+/** The entry of a file named after `sequence` in the history of `owner`; any other one is corrupt. */
+export function parseRunEntry(
+  source: string,
+  owner: EntryOwner,
+  sequence: number,
+): Parsed<RunEntry> {
+  const what = 'run history entry';
+  const refuse = (problem: string): never => {
+    const run = owner.taskId === undefined ? 'Specification run' : `run of Task "${owner.taskId}"`;
+
+    throw new WorkflowError(
+      'WORKFLOW_STATE_CORRUPT',
+      `The history entry "${runEntryFileName(sequence)}" of the ${run} ${problem} Restore the state file and its history from Git together.`,
+    );
+  };
+
+  const read = (text: string) => {
+    const {
+      specId,
+      taskId,
+      kind: _kind,
+      ...entry
+    } = withoutVersion<EntryOwner & { readonly kind: string } & RunEntry>(
+      decode(EntryReadSchema, parseYaml(text, what), what),
+    );
+
+    return { specId, taskId, value: entry, sha256: sha256Hex(text) };
+  };
+
+  let parsed: ReturnType<typeof read>;
+  try {
+    parsed = parsedOnce(what, source, read);
+  } catch (error) {
+    if (error instanceof WorkflowError) {
+      return refuse(`cannot be read: ${error.message}`);
+    }
+
+    throw error;
+  }
+
+  if (
+    parsed.specId !== owner.specId ||
+    parsed.taskId !== owner.taskId ||
+    parsed.value.sequence !== sequence
+  ) {
+    return refuse('holds an entry of another run or place.');
+  }
+
+  return parsed;
+}
+
+/** The texts a run record is stored as: its state, and its entries by sequence when asked for. */
+export interface RunRecordTexts {
+  readonly state: string;
+  readonly entries: readonly { readonly sequence: number; readonly text: string }[];
+}
+
+/**
+ * Serialize a record. Only the entries that differ from the same entry of `stored` (the run the store
+ * holds now) are returned: an ended entry changes only when its pending confirmation is decided. The
+ * history only grows, so a run without an entry `stored` has is refused.
+ */
+export function serializeRunRecord(record: RunRecord, stored?: WorkflowRun): RunRecordTexts {
+  const { state, entries } = splitRun(record.run);
+  const known = stored === undefined ? [] : splitRun(stored).entries;
+  if (entries.length < known.length) {
+    throw new WorkflowError(
+      'WORKFLOW_STATE_CORRUPT',
+      'The run to store has lost a part of its history.',
+    );
+  }
+
+  const task = 'taskId' in record;
+  const owner: EntryOwner = task
+    ? { specId: record.specId, taskId: record.taskId }
+    : { specId: record.specId };
+
+  return {
+    state: checkedText(
+      yamlOf({ version: EXECUTION_STATE_VERSION, ...record, run: state }),
+      RUN_RECORD_GUARD_BYTES,
+      task ? parseTaskRunState : parseSpecificationState,
+      task ? 'Task run' : 'Specification run',
     ),
-  );
-}
-
-export function serializeTaskRunRecord(record: TaskRunRecord): string {
-  return checkedText(
-    yamlOf({ version: EXECUTION_STATE_VERSION, ...record }),
-    RUN_RECORD_GUARD_BYTES,
-    parseTaskRunRecord,
-    'Task run',
-  );
-}
-
-export function parseTaskRunRecord(source: string): TaskRunRecord {
-  return parsedOnce('task', source, (text) =>
-    withoutVersion(decode(TaskRunReadSchema, parseYaml(text, 'Task run'), 'Task run')),
-  );
+    entries: entries
+      .filter((entry, index) => !isDeepStrictEqual(entry, known[index]))
+      .map((entry) => ({
+        sequence: entry.sequence,
+        text: checkedText(
+          yamlOf({
+            version: EXECUTION_STATE_VERSION,
+            ...owner,
+            kind: isReturnRecord(entry) ? 'return' : 'attempt',
+            ...entry,
+          }),
+          RUN_RECORD_GUARD_BYTES,
+          (text) => parseRunEntry(text, owner, entry.sequence),
+          'run history entry',
+        ),
+      })),
+  };
 }

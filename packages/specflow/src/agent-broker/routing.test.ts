@@ -1,4 +1,8 @@
 // The CLI inside an agent Turn (D11 point 2): a fake broker, never a real pipe.
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { Command } from 'commander';
 import { describe, expect, it } from 'vitest';
 
@@ -152,6 +156,31 @@ describe('the CLI under an agent capability', () => {
       },
     ]);
     expect(h.out).toContain('Proposal recorded: proposed.');
+  });
+
+  it('sends the feedback of --feedback-file as --feedback, and refuses both together', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'specflow-feedback-'));
+    try {
+      const file = join(directory, 'feedback.md');
+      await writeFile(file, '1. `a|b` in "x.ts": wrong.\n2. Zażółć.\n');
+      const finish = ['workflow', 'finish', SPEC, '--step', 'review', '--attempt', '1'];
+      const h = harness(AGENT, () => proposed([]));
+      await run(h, ...finish, '--feedback-file', file);
+      expect(h.sent.map((entry) => entry.operation)).toMatchObject([
+        { name: 'workflow.finish', feedback: '1. `a|b` in "x.ts": wrong.\n2. Zażółć.' },
+      ]);
+
+      for (const wrong of [
+        ['--feedback-file', file, '--feedback', 'Done.'],
+        ['--feedback-file', join(directory, 'missing.md')],
+      ]) {
+        const refused = harness(AGENT, () => proposed([]));
+        await expect(run(refused, ...finish, ...wrong)).rejects.toThrow();
+        expect(refused.sent).toEqual([]);
+      }
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
   });
 
   it('sends workflow previous to the broker and prints the page as context, newest first (ADR 0036)', async () => {

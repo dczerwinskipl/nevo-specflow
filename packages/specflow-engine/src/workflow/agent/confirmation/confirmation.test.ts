@@ -22,6 +22,7 @@ import {
   specificationWithTasks,
   startSpecification,
   task,
+  work,
 } from '../../operations/operations.test-support';
 import { startTaskExecution } from '../../operations/start';
 import { editTask } from '../../operations/task-resource';
@@ -156,6 +157,83 @@ async function confirmShown(fixture: Fixture, requestId = REQUEST_1) {
 }
 
 describe('an agent result that waits for the owner (D17)', () => {
+  it('resumes a Task on hold after its question was decided in place (#464)', async () => {
+    const fixture = memoryAgentDependencies(catalogue, ATTEMPT_ID);
+    const { dependencies, workflow, claims, state } = fixture;
+    await specificationWithTasks(workflow);
+    await work(workflow, task('api'), {
+      result: 'needs-spec-change',
+      feedback: 'The design names no export format.',
+    });
+    const byOwner = { kind: 'owner' as const, specId: SPEC, actor: owner };
+    await addAgentNote(workflow, {
+      turn: byOwner,
+      noteId: REQUEST_1,
+      input: { kind: 'issue', title: 'Export format', body: 'Which one?', decision: {} },
+    });
+    await changeAgentNote(workflow, {
+      by: byOwner,
+      noteId: REQUEST_1,
+      eventId: REQUEST_2,
+      change: { kind: 'decide', instruction: 'Use CSV.', route: { kind: 'in-place' } },
+    });
+
+    const position = await positionOf(workflow, specification);
+    expect(position).toEqual({ state: 'ready', step: 'breakdown' });
+    const planner: AgentActor = {
+      class: 'agent',
+      details: { ...reviewer.details, archetype: 'task-planner' },
+    };
+    claims.set(INVOCATION, { phase: 'dispatched' });
+    const { context } = await startAgentAttempt(dependencies, {
+      subject: specification,
+      archetype: 'feature',
+      actor: planner,
+      expected: { step: 'breakdown' },
+      workspaceId: WORKSPACE,
+      turn: { invocationId: INVOCATION, turnId: 'turn-1' },
+    });
+    // What the brief needs to say how the Task goes on: the decision, the hold and the proposal.
+    expect(JSON.stringify(context.notes)).toContain('Use CSV.');
+    expect(context.existingTasks?.find((entry) => entry.id === 'api')).toMatchObject({
+      status: 'on-hold',
+      statusChange: { source: 'escalation', reason: 'The design names no export format.' },
+    });
+    expect(context.finish.taskDecisions).toBe(true);
+
+    const attempt = { step: 'breakdown', attempt: context.attempt };
+    await proposeAgentFinish(dependencies, {
+      turn: {
+        attemptId: ATTEMPT_ID,
+        invocationId: INVOCATION,
+        actor: planner,
+        subject: specification,
+        ...attempt,
+      },
+      input: {
+        tasks: [],
+        taskDecisions: [{ taskId: 'api', status: 'ready', reason: 'The owner chose CSV.' }],
+      },
+    });
+    state.claimDispatched = false;
+    await finalizeAgentAttempt(dependencies, {
+      attemptId: ATTEMPT_ID,
+      intent: { operationId: INVOCATION, ownerId: 'session-r', binding: 'c'.repeat(64) },
+      receipt: { invocationId: INVOCATION, process: 'stopped', outcome: 'completed' },
+    });
+    expect(await taskStatuses(fixture)).toMatchObject({ api: 'on-hold' });
+
+    const { confirmsDigest } = await shown(fixture);
+    await confirmAgentResult(dependencies, {
+      subject: specification,
+      ...attempt,
+      actor: owner,
+      requestId: REQUEST_1,
+      confirmsDigest,
+    });
+    expect(await taskStatuses(fixture)).toMatchObject({ api: 'ready' });
+  });
+
   it('the Specs list names it as the Overview does: Review result, on the step', async () => {
     const fixture = await reviewAwaitingOwner();
     const listing = await readSpecificationListing(fixture.workflow, SPEC);

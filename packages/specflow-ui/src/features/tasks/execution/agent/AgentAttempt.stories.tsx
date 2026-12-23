@@ -558,7 +558,6 @@ export const FinishedCommitFailed: Story = {
       within(alert).getByText(/nothing in this specification’s workflow can change/),
     ).toBeVisible();
     await expect(within(alert).getByRole('button', { name: 'Retry commit' })).toBeVisible();
-    await expect(within(now).getByRole('button', { name: /^Start/ })).toBeDisabled();
     await expect(within(now).getByRole('button', { name: 'Run with agent' })).toBeDisabled();
   },
 };
@@ -570,7 +569,6 @@ export const FinishedCommitPending: Story = {
     await expect(
       await within(now).findByText(/SpecFlow is committing its work/, {}, wait),
     ).toBeVisible();
-    await expect(within(now).getByRole('button', { name: /^Start/ })).toBeDisabled();
     await expect(within(now).getByRole('button', { name: 'Run with agent' })).toBeDisabled();
     await expect(within(now).queryByRole('button', { name: 'Retry commit' })).toBeNull();
     const retry = await within(now).findByRole(

@@ -71692,6 +71692,1315 @@
                                     "changesRequested": {
                                       "type": "boolean"
                                     },
+                                    "nextExecution": {
+                                      "type": "object",
+                                      "required": [
+                                        "step",
+                                        "human",
+                                        "agent"
+                                      ],
+                                      "properties": {
+                                        "step": {
+                                          "type": "object",
+                                          "required": [
+                                            "id",
+                                            "title",
+                                            "kind",
+                                            "purpose"
+                                          ],
+                                          "properties": {
+                                            "id": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 200
+                                            },
+                                            "title": {
+                                              "type": "string"
+                                            },
+                                            "kind": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "work"
+                                                  ]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "wait"
+                                                  ]
+                                                }
+                                              ]
+                                            },
+                                            "purpose": {
+                                              "type": "string",
+                                              "maxLength": 20000
+                                            },
+                                            "instructions": {
+                                              "type": "string",
+                                              "maxLength": 20000
+                                            },
+                                            "executors": {
+                                              "type": "array",
+                                              "items": {
+                                                "anyOf": [
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "agent"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "human"
+                                                    ]
+                                                  }
+                                                ]
+                                              },
+                                              "maxItems": 1000
+                                            },
+                                            "interaction": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "interactive"
+                                                  ]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "autonomous"
+                                                  ]
+                                                }
+                                              ]
+                                            },
+                                            "produces": {
+                                              "type": "string",
+                                              "enum": [
+                                                "tasks"
+                                              ]
+                                            }
+                                          }
+                                        },
+                                        "human": {
+                                          "type": "boolean"
+                                        },
+                                        "agent": {
+                                          "anyOf": [
+                                            {
+                                              "type": "object",
+                                              "required": [
+                                                "kind",
+                                                "launch"
+                                              ],
+                                              "properties": {
+                                                "kind": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "available"
+                                                  ]
+                                                },
+                                                "launch": {
+                                                  "type": "object",
+                                                  "required": [
+                                                    "archetype",
+                                                    "provider",
+                                                    "model"
+                                                  ],
+                                                  "properties": {
+                                                    "archetype": {
+                                                      "type": "string"
+                                                    },
+                                                    "provider": {
+                                                      "type": "string"
+                                                    },
+                                                    "model": {
+                                                      "type": "string"
+                                                    },
+                                                    "effort": {
+                                                      "type": "string"
+                                                    }
+                                                  }
+                                                },
+                                                "session": {
+                                                  "type": "object",
+                                                  "required": [
+                                                    "preferred",
+                                                    "canStartFresh",
+                                                    "canReuseCurrent",
+                                                    "reuse"
+                                                  ],
+                                                  "properties": {
+                                                    "preferred": {
+                                                      "anyOf": [
+                                                        {
+                                                          "type": "object",
+                                                          "required": [
+                                                            "kind"
+                                                          ],
+                                                          "properties": {
+                                                            "kind": {
+                                                              "type": "string",
+                                                              "enum": [
+                                                                "fresh"
+                                                              ]
+                                                            }
+                                                          },
+                                                          "additionalProperties": false
+                                                        },
+                                                        {
+                                                          "type": "object",
+                                                          "required": [
+                                                            "kind",
+                                                            "sessionId"
+                                                          ],
+                                                          "properties": {
+                                                            "kind": {
+                                                              "type": "string",
+                                                              "enum": [
+                                                                "reuse"
+                                                              ]
+                                                            },
+                                                            "sessionId": {
+                                                              "type": "string",
+                                                              "minLength": 1,
+                                                              "maxLength": 64
+                                                            }
+                                                          },
+                                                          "additionalProperties": false
+                                                        }
+                                                      ]
+                                                    },
+                                                    "canStartFresh": {
+                                                      "type": "boolean"
+                                                    },
+                                                    "canReuseCurrent": {
+                                                      "type": "boolean"
+                                                    },
+                                                    "reuse": {
+                                                      "type": "array",
+                                                      "items": {
+                                                        "type": "object",
+                                                        "required": [
+                                                          "sessionId",
+                                                          "source",
+                                                          "origin",
+                                                          "available",
+                                                          "launch"
+                                                        ],
+                                                        "properties": {
+                                                          "sessionId": {
+                                                            "type": "string"
+                                                          },
+                                                          "source": {
+                                                            "anyOf": [
+                                                              {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                  "current"
+                                                                ]
+                                                              },
+                                                              {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                  "group"
+                                                                ]
+                                                              }
+                                                            ]
+                                                          },
+                                                          "origin": {
+                                                            "type": "object",
+                                                            "required": [
+                                                              "step",
+                                                              "stepTitle",
+                                                              "attempt"
+                                                            ],
+                                                            "properties": {
+                                                              "step": {
+                                                                "type": "string",
+                                                                "minLength": 1,
+                                                                "maxLength": 200
+                                                              },
+                                                              "stepTitle": {
+                                                                "type": "string"
+                                                              },
+                                                              "attempt": {
+                                                                "type": "integer",
+                                                                "minimum": 1
+                                                              }
+                                                            }
+                                                          },
+                                                          "available": {
+                                                            "type": "boolean"
+                                                          },
+                                                          "reason": {
+                                                            "anyOf": [
+                                                              {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                  "session-policy"
+                                                                ]
+                                                              },
+                                                              {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                  "provider-not-allowed"
+                                                                ]
+                                                              },
+                                                              {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                  "session-missing"
+                                                                ]
+                                                              },
+                                                              {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                  "session-busy"
+                                                                ]
+                                                              },
+                                                              {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                  "provider-not-ready"
+                                                                ]
+                                                              }
+                                                            ]
+                                                          },
+                                                          "detail": {
+                                                            "type": "string"
+                                                          },
+                                                          "launch": {
+                                                            "type": "object",
+                                                            "required": [
+                                                              "archetype",
+                                                              "provider",
+                                                              "model"
+                                                            ],
+                                                            "properties": {
+                                                              "archetype": {
+                                                                "type": "string"
+                                                              },
+                                                              "provider": {
+                                                                "type": "string"
+                                                              },
+                                                              "model": {
+                                                                "type": "string"
+                                                              },
+                                                              "effort": {
+                                                                "type": "string"
+                                                              }
+                                                            }
+                                                          },
+                                                          "workMode": {
+                                                            "type": "object",
+                                                            "required": [
+                                                              "providerModeId",
+                                                              "title"
+                                                            ],
+                                                            "properties": {
+                                                              "providerModeId": {
+                                                                "type": "string"
+                                                              },
+                                                              "title": {
+                                                                "type": "string"
+                                                              }
+                                                            }
+                                                          }
+                                                        }
+                                                      },
+                                                      "maxItems": 1000
+                                                    }
+                                                  }
+                                                },
+                                                "baseline": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "unchecked"
+                                                  ]
+                                                },
+                                                "modelRequired": {
+                                                  "type": "boolean",
+                                                  "enum": [
+                                                    true
+                                                  ]
+                                                },
+                                                "providerRequired": {
+                                                  "type": "boolean",
+                                                  "enum": [
+                                                    true
+                                                  ]
+                                                },
+                                                "workMode": {
+                                                  "type": "object",
+                                                  "required": [
+                                                    "providerModeId",
+                                                    "title"
+                                                  ],
+                                                  "properties": {
+                                                    "providerModeId": {
+                                                      "type": "string"
+                                                    },
+                                                    "title": {
+                                                      "type": "string"
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            },
+                                            {
+                                              "type": "object",
+                                              "required": [
+                                                "kind",
+                                                "reason"
+                                              ],
+                                              "properties": {
+                                                "kind": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "unavailable"
+                                                  ]
+                                                },
+                                                "reason": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "not-an-executor"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "archetype-missing"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "provider-not-chosen"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "model-missing"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "session-unavailable"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "provider-not-ready"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "dirty-baseline"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "baseline-changed"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "owner-work-uncommitted"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "owner-state-uncommitted"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "checkout-busy"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "agent-limit"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "profile-missing"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "demo"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "attempt-commit-pending"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "attempt-commit-failed"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "held-suspension"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "interrupted"
+                                                      ]
+                                                    }
+                                                  ]
+                                                },
+                                                "detail": {
+                                                  "type": "string"
+                                                },
+                                                "cause": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "sessions-disabled"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "provider-not-enabled"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "attempt-working"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "attempt-outcome-unknown"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "holder-outcome-unknown"
+                                                      ]
+                                                    }
+                                                  ]
+                                                },
+                                                "checking": {
+                                                  "type": "boolean",
+                                                  "enum": [
+                                                    true
+                                                  ]
+                                                },
+                                                "paths": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "string"
+                                                  },
+                                                  "maxItems": 1000
+                                                },
+                                                "count": {
+                                                  "type": "integer",
+                                                  "minimum": 0
+                                                },
+                                                "holder": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "object",
+                                                      "required": [
+                                                        "kind",
+                                                        "subject",
+                                                        "sessionId"
+                                                      ],
+                                                      "properties": {
+                                                        "kind": {
+                                                          "anyOf": [
+                                                            {
+                                                              "type": "string",
+                                                              "enum": [
+                                                                "agent-working"
+                                                              ]
+                                                            },
+                                                            {
+                                                              "type": "string",
+                                                              "enum": [
+                                                                "agent-outcome-unknown"
+                                                              ]
+                                                            }
+                                                          ]
+                                                        },
+                                                        "subject": {
+                                                          "type": "object",
+                                                          "required": [
+                                                            "specId",
+                                                            "title"
+                                                          ],
+                                                          "properties": {
+                                                            "specId": {
+                                                              "$ref": "#/components/schemas/SpecId"
+                                                            },
+                                                            "taskId": {
+                                                              "$ref": "#/components/schemas/TaskId"
+                                                            },
+                                                            "title": {
+                                                              "type": "string"
+                                                            }
+                                                          }
+                                                        },
+                                                        "sessionId": {
+                                                          "type": "string"
+                                                        },
+                                                        "sessionTurn": {
+                                                          "type": "boolean",
+                                                          "enum": [
+                                                            true
+                                                          ]
+                                                        }
+                                                      }
+                                                    },
+                                                    {
+                                                      "type": "object",
+                                                      "required": [
+                                                        "kind",
+                                                        "redacted"
+                                                      ],
+                                                      "properties": {
+                                                        "kind": {
+                                                          "anyOf": [
+                                                            {
+                                                              "type": "string",
+                                                              "enum": [
+                                                                "agent-working"
+                                                              ]
+                                                            },
+                                                            {
+                                                              "type": "string",
+                                                              "enum": [
+                                                                "agent-outcome-unknown"
+                                                              ]
+                                                            }
+                                                          ]
+                                                        },
+                                                        "redacted": {
+                                                          "type": "boolean",
+                                                          "enum": [
+                                                            true
+                                                          ]
+                                                        }
+                                                      }
+                                                    }
+                                                  ]
+                                                },
+                                                "leftBy": {
+                                                  "type": "object",
+                                                  "required": [
+                                                    "ended",
+                                                    "subject",
+                                                    "sessionId"
+                                                  ],
+                                                  "properties": {
+                                                    "ended": {
+                                                      "anyOf": [
+                                                        {
+                                                          "type": "string",
+                                                          "enum": [
+                                                            "stopped"
+                                                          ]
+                                                        },
+                                                        {
+                                                          "type": "string",
+                                                          "enum": [
+                                                            "taken-over"
+                                                          ]
+                                                        },
+                                                        {
+                                                          "type": "string",
+                                                          "enum": [
+                                                            "interrupted"
+                                                          ]
+                                                        }
+                                                      ]
+                                                    },
+                                                    "subject": {
+                                                      "type": "object",
+                                                      "required": [
+                                                        "specId",
+                                                        "title"
+                                                      ],
+                                                      "properties": {
+                                                        "specId": {
+                                                          "$ref": "#/components/schemas/SpecId"
+                                                        },
+                                                        "taskId": {
+                                                          "$ref": "#/components/schemas/TaskId"
+                                                        },
+                                                        "title": {
+                                                          "type": "string"
+                                                        }
+                                                      }
+                                                    },
+                                                    "sessionId": {
+                                                      "type": "string"
+                                                    }
+                                                  }
+                                                },
+                                                "launch": {
+                                                  "type": "object",
+                                                  "required": [
+                                                    "archetype",
+                                                    "provider",
+                                                    "model"
+                                                  ],
+                                                  "properties": {
+                                                    "archetype": {
+                                                      "type": "string"
+                                                    },
+                                                    "provider": {
+                                                      "type": "string"
+                                                    },
+                                                    "model": {
+                                                      "type": "string"
+                                                    },
+                                                    "effort": {
+                                                      "type": "string"
+                                                    }
+                                                  }
+                                                },
+                                                "session": {
+                                                  "type": "object",
+                                                  "required": [
+                                                    "preferred",
+                                                    "canStartFresh",
+                                                    "canReuseCurrent",
+                                                    "reuse"
+                                                  ],
+                                                  "properties": {
+                                                    "preferred": {
+                                                      "anyOf": [
+                                                        {
+                                                          "type": "object",
+                                                          "required": [
+                                                            "kind"
+                                                          ],
+                                                          "properties": {
+                                                            "kind": {
+                                                              "type": "string",
+                                                              "enum": [
+                                                                "fresh"
+                                                              ]
+                                                            }
+                                                          },
+                                                          "additionalProperties": false
+                                                        },
+                                                        {
+                                                          "type": "object",
+                                                          "required": [
+                                                            "kind",
+                                                            "sessionId"
+                                                          ],
+                                                          "properties": {
+                                                            "kind": {
+                                                              "type": "string",
+                                                              "enum": [
+                                                                "reuse"
+                                                              ]
+                                                            },
+                                                            "sessionId": {
+                                                              "type": "string",
+                                                              "minLength": 1,
+                                                              "maxLength": 64
+                                                            }
+                                                          },
+                                                          "additionalProperties": false
+                                                        }
+                                                      ]
+                                                    },
+                                                    "canStartFresh": {
+                                                      "type": "boolean"
+                                                    },
+                                                    "canReuseCurrent": {
+                                                      "type": "boolean"
+                                                    },
+                                                    "reuse": {
+                                                      "type": "array",
+                                                      "items": {
+                                                        "type": "object",
+                                                        "required": [
+                                                          "sessionId",
+                                                          "source",
+                                                          "origin",
+                                                          "available",
+                                                          "launch"
+                                                        ],
+                                                        "properties": {
+                                                          "sessionId": {
+                                                            "type": "string"
+                                                          },
+                                                          "source": {
+                                                            "anyOf": [
+                                                              {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                  "current"
+                                                                ]
+                                                              },
+                                                              {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                  "group"
+                                                                ]
+                                                              }
+                                                            ]
+                                                          },
+                                                          "origin": {
+                                                            "type": "object",
+                                                            "required": [
+                                                              "step",
+                                                              "stepTitle",
+                                                              "attempt"
+                                                            ],
+                                                            "properties": {
+                                                              "step": {
+                                                                "type": "string",
+                                                                "minLength": 1,
+                                                                "maxLength": 200
+                                                              },
+                                                              "stepTitle": {
+                                                                "type": "string"
+                                                              },
+                                                              "attempt": {
+                                                                "type": "integer",
+                                                                "minimum": 1
+                                                              }
+                                                            }
+                                                          },
+                                                          "available": {
+                                                            "type": "boolean"
+                                                          },
+                                                          "reason": {
+                                                            "anyOf": [
+                                                              {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                  "session-policy"
+                                                                ]
+                                                              },
+                                                              {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                  "provider-not-allowed"
+                                                                ]
+                                                              },
+                                                              {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                  "session-missing"
+                                                                ]
+                                                              },
+                                                              {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                  "session-busy"
+                                                                ]
+                                                              },
+                                                              {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                  "provider-not-ready"
+                                                                ]
+                                                              }
+                                                            ]
+                                                          },
+                                                          "detail": {
+                                                            "type": "string"
+                                                          },
+                                                          "launch": {
+                                                            "type": "object",
+                                                            "required": [
+                                                              "archetype",
+                                                              "provider",
+                                                              "model"
+                                                            ],
+                                                            "properties": {
+                                                              "archetype": {
+                                                                "type": "string"
+                                                              },
+                                                              "provider": {
+                                                                "type": "string"
+                                                              },
+                                                              "model": {
+                                                                "type": "string"
+                                                              },
+                                                              "effort": {
+                                                                "type": "string"
+                                                              }
+                                                            }
+                                                          },
+                                                          "workMode": {
+                                                            "type": "object",
+                                                            "required": [
+                                                              "providerModeId",
+                                                              "title"
+                                                            ],
+                                                            "properties": {
+                                                              "providerModeId": {
+                                                                "type": "string"
+                                                              },
+                                                              "title": {
+                                                                "type": "string"
+                                                              }
+                                                            }
+                                                          }
+                                                        }
+                                                      },
+                                                      "maxItems": 1000
+                                                    }
+                                                  }
+                                                },
+                                                "providerRequired": {
+                                                  "type": "boolean",
+                                                  "enum": [
+                                                    true
+                                                  ]
+                                                },
+                                                "modelRequired": {
+                                                  "type": "boolean",
+                                                  "enum": [
+                                                    true
+                                                  ]
+                                                }
+                                              }
+                                            }
+                                          ]
+                                        },
+                                        "entryGates": {
+                                          "type": "array",
+                                          "items": {
+                                            "anyOf": [
+                                              {
+                                                "type": "object",
+                                                "required": [
+                                                  "id",
+                                                  "type",
+                                                  "label",
+                                                  "labelDeclared",
+                                                  "documentType",
+                                                  "requiredSections",
+                                                  "scope",
+                                                  "status"
+                                                ],
+                                                "properties": {
+                                                  "id": {
+                                                    "type": "string"
+                                                  },
+                                                  "type": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "document"
+                                                    ]
+                                                  },
+                                                  "label": {
+                                                    "type": "string"
+                                                  },
+                                                  "labelDeclared": {
+                                                    "type": "boolean"
+                                                  },
+                                                  "documentType": {
+                                                    "type": "string"
+                                                  },
+                                                  "requiredSections": {
+                                                    "type": "array",
+                                                    "items": {
+                                                      "type": "string"
+                                                    },
+                                                    "maxItems": 1000
+                                                  },
+                                                  "content": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "non-baseline"
+                                                    ]
+                                                  },
+                                                  "scope": {
+                                                    "anyOf": [
+                                                      {
+                                                        "type": "object",
+                                                        "required": [
+                                                          "kind",
+                                                          "specId"
+                                                        ],
+                                                        "properties": {
+                                                          "kind": {
+                                                            "type": "string",
+                                                            "enum": [
+                                                              "specification"
+                                                            ]
+                                                          },
+                                                          "specId": {
+                                                            "$ref": "#/components/schemas/SpecId"
+                                                          }
+                                                        }
+                                                      },
+                                                      {
+                                                        "type": "object",
+                                                        "required": [
+                                                          "kind",
+                                                          "specId",
+                                                          "taskId"
+                                                        ],
+                                                        "properties": {
+                                                          "kind": {
+                                                            "type": "string",
+                                                            "enum": [
+                                                              "task"
+                                                            ]
+                                                          },
+                                                          "specId": {
+                                                            "$ref": "#/components/schemas/SpecId"
+                                                          },
+                                                          "taskId": {
+                                                            "$ref": "#/components/schemas/TaskId"
+                                                          }
+                                                        }
+                                                      },
+                                                      {
+                                                        "type": "object",
+                                                        "required": [
+                                                          "kind",
+                                                          "specId"
+                                                        ],
+                                                        "properties": {
+                                                          "kind": {
+                                                            "type": "string",
+                                                            "enum": [
+                                                              "drafts"
+                                                            ]
+                                                          },
+                                                          "specId": {
+                                                            "$ref": "#/components/schemas/SpecId"
+                                                          }
+                                                        }
+                                                      }
+                                                    ]
+                                                  },
+                                                  "status": {
+                                                    "anyOf": [
+                                                      {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "satisfied"
+                                                        ]
+                                                      },
+                                                      {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "unsatisfied"
+                                                        ]
+                                                      }
+                                                    ]
+                                                  },
+                                                  "documentId": {
+                                                    "type": "string"
+                                                  },
+                                                  "reason": {
+                                                    "anyOf": [
+                                                      {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "no-document"
+                                                        ]
+                                                      },
+                                                      {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "file-missing"
+                                                        ]
+                                                      },
+                                                      {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "sections-missing"
+                                                        ]
+                                                      },
+                                                      {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "unreadable"
+                                                        ]
+                                                      },
+                                                      {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "content-baseline"
+                                                        ]
+                                                      }
+                                                    ]
+                                                  },
+                                                  "missingSections": {
+                                                    "type": "array",
+                                                    "items": {
+                                                      "type": "string"
+                                                    },
+                                                    "maxItems": 1000
+                                                  },
+                                                  "drafts": {
+                                                    "type": "array",
+                                                    "items": {
+                                                      "type": "object",
+                                                      "required": [
+                                                        "taskId",
+                                                        "title",
+                                                        "reason"
+                                                      ],
+                                                      "properties": {
+                                                        "taskId": {
+                                                          "$ref": "#/components/schemas/TaskId"
+                                                        },
+                                                        "title": {
+                                                          "type": "string"
+                                                        },
+                                                        "documentId": {
+                                                          "type": "string"
+                                                        },
+                                                        "reason": {
+                                                          "anyOf": [
+                                                            {
+                                                              "type": "string",
+                                                              "enum": [
+                                                                "no-document"
+                                                              ]
+                                                            },
+                                                            {
+                                                              "type": "string",
+                                                              "enum": [
+                                                                "file-missing"
+                                                              ]
+                                                            },
+                                                            {
+                                                              "type": "string",
+                                                              "enum": [
+                                                                "sections-missing"
+                                                              ]
+                                                            },
+                                                            {
+                                                              "type": "string",
+                                                              "enum": [
+                                                                "unreadable"
+                                                              ]
+                                                            },
+                                                            {
+                                                              "type": "string",
+                                                              "enum": [
+                                                                "content-baseline"
+                                                              ]
+                                                            }
+                                                          ]
+                                                        },
+                                                        "missingSections": {
+                                                          "type": "array",
+                                                          "items": {
+                                                            "type": "string"
+                                                          },
+                                                          "maxItems": 1000
+                                                        }
+                                                      }
+                                                    },
+                                                    "maxItems": 1000
+                                                  }
+                                                }
+                                              },
+                                              {
+                                                "type": "object",
+                                                "required": [
+                                                  "id",
+                                                  "type",
+                                                  "label",
+                                                  "labelDeclared",
+                                                  "noteScope",
+                                                  "scope",
+                                                  "status"
+                                                ],
+                                                "properties": {
+                                                  "id": {
+                                                    "type": "string"
+                                                  },
+                                                  "type": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "notes"
+                                                    ]
+                                                  },
+                                                  "label": {
+                                                    "type": "string"
+                                                  },
+                                                  "labelDeclared": {
+                                                    "type": "boolean"
+                                                  },
+                                                  "noteScope": {
+                                                    "anyOf": [
+                                                      {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "specification"
+                                                        ]
+                                                      },
+                                                      {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "all"
+                                                        ]
+                                                      }
+                                                    ]
+                                                  },
+                                                  "scope": {
+                                                    "type": "object",
+                                                    "required": [
+                                                      "kind",
+                                                      "specId"
+                                                    ],
+                                                    "properties": {
+                                                      "kind": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "specification"
+                                                        ]
+                                                      },
+                                                      "specId": {
+                                                        "$ref": "#/components/schemas/SpecId"
+                                                      }
+                                                    }
+                                                  },
+                                                  "status": {
+                                                    "anyOf": [
+                                                      {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "satisfied"
+                                                        ]
+                                                      },
+                                                      {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "unsatisfied"
+                                                        ]
+                                                      }
+                                                    ]
+                                                  },
+                                                  "openCount": {
+                                                    "type": "integer",
+                                                    "minimum": 0
+                                                  },
+                                                  "notes": {
+                                                    "type": "array",
+                                                    "items": {
+                                                      "type": "object",
+                                                      "required": [
+                                                        "noteId",
+                                                        "kind",
+                                                        "title"
+                                                      ],
+                                                      "properties": {
+                                                        "noteId": {
+                                                          "type": "string"
+                                                        },
+                                                        "kind": {
+                                                          "anyOf": [
+                                                            {
+                                                              "type": "string",
+                                                              "enum": [
+                                                                "issue"
+                                                              ]
+                                                            },
+                                                            {
+                                                              "type": "string",
+                                                              "enum": [
+                                                                "idea"
+                                                              ]
+                                                            }
+                                                          ]
+                                                        },
+                                                        "title": {
+                                                          "type": "string"
+                                                        },
+                                                        "taskId": {
+                                                          "$ref": "#/components/schemas/TaskId"
+                                                        },
+                                                        "fallback": {
+                                                          "type": "object",
+                                                          "required": [
+                                                            "reason",
+                                                            "taskId"
+                                                          ],
+                                                          "properties": {
+                                                            "reason": {
+                                                              "anyOf": [
+                                                                {
+                                                                  "type": "string",
+                                                                  "enum": [
+                                                                    "task-removed"
+                                                                  ]
+                                                                },
+                                                                {
+                                                                  "type": "string",
+                                                                  "enum": [
+                                                                    "task-cancelled"
+                                                                  ]
+                                                                },
+                                                                {
+                                                                  "type": "string",
+                                                                  "enum": [
+                                                                    "task-finished"
+                                                                  ]
+                                                                }
+                                                              ]
+                                                            },
+                                                            "taskId": {
+                                                              "$ref": "#/components/schemas/TaskId"
+                                                            },
+                                                            "taskTitle": {
+                                                              "type": "string"
+                                                            }
+                                                          }
+                                                        }
+                                                      }
+                                                    },
+                                                    "maxItems": 1000
+                                                  }
+                                                }
+                                              }
+                                            ]
+                                          },
+                                          "maxItems": 1000
+                                        }
+                                      }
+                                    },
                                     "attention": {
                                       "type": "object",
                                       "required": [
@@ -108869,6 +110178,1315 @@
                                                         },
                                                         "changesRequested": {
                                                           "type": "boolean"
+                                                        },
+                                                        "nextExecution": {
+                                                          "type": "object",
+                                                          "required": [
+                                                            "step",
+                                                            "human",
+                                                            "agent"
+                                                          ],
+                                                          "properties": {
+                                                            "step": {
+                                                              "type": "object",
+                                                              "required": [
+                                                                "id",
+                                                                "title",
+                                                                "kind",
+                                                                "purpose"
+                                                              ],
+                                                              "properties": {
+                                                                "id": {
+                                                                  "type": "string",
+                                                                  "minLength": 1,
+                                                                  "maxLength": 200
+                                                                },
+                                                                "title": {
+                                                                  "type": "string"
+                                                                },
+                                                                "kind": {
+                                                                  "anyOf": [
+                                                                    {
+                                                                      "type": "string",
+                                                                      "enum": [
+                                                                        "work"
+                                                                      ]
+                                                                    },
+                                                                    {
+                                                                      "type": "string",
+                                                                      "enum": [
+                                                                        "wait"
+                                                                      ]
+                                                                    }
+                                                                  ]
+                                                                },
+                                                                "purpose": {
+                                                                  "type": "string",
+                                                                  "maxLength": 20000
+                                                                },
+                                                                "instructions": {
+                                                                  "type": "string",
+                                                                  "maxLength": 20000
+                                                                },
+                                                                "executors": {
+                                                                  "type": "array",
+                                                                  "items": {
+                                                                    "anyOf": [
+                                                                      {
+                                                                        "type": "string",
+                                                                        "enum": [
+                                                                          "agent"
+                                                                        ]
+                                                                      },
+                                                                      {
+                                                                        "type": "string",
+                                                                        "enum": [
+                                                                          "human"
+                                                                        ]
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  "maxItems": 1000
+                                                                },
+                                                                "interaction": {
+                                                                  "anyOf": [
+                                                                    {
+                                                                      "type": "string",
+                                                                      "enum": [
+                                                                        "interactive"
+                                                                      ]
+                                                                    },
+                                                                    {
+                                                                      "type": "string",
+                                                                      "enum": [
+                                                                        "autonomous"
+                                                                      ]
+                                                                    }
+                                                                  ]
+                                                                },
+                                                                "produces": {
+                                                                  "type": "string",
+                                                                  "enum": [
+                                                                    "tasks"
+                                                                  ]
+                                                                }
+                                                              }
+                                                            },
+                                                            "human": {
+                                                              "type": "boolean"
+                                                            },
+                                                            "agent": {
+                                                              "anyOf": [
+                                                                {
+                                                                  "type": "object",
+                                                                  "required": [
+                                                                    "kind",
+                                                                    "launch"
+                                                                  ],
+                                                                  "properties": {
+                                                                    "kind": {
+                                                                      "type": "string",
+                                                                      "enum": [
+                                                                        "available"
+                                                                      ]
+                                                                    },
+                                                                    "launch": {
+                                                                      "type": "object",
+                                                                      "required": [
+                                                                        "archetype",
+                                                                        "provider",
+                                                                        "model"
+                                                                      ],
+                                                                      "properties": {
+                                                                        "archetype": {
+                                                                          "type": "string"
+                                                                        },
+                                                                        "provider": {
+                                                                          "type": "string"
+                                                                        },
+                                                                        "model": {
+                                                                          "type": "string"
+                                                                        },
+                                                                        "effort": {
+                                                                          "type": "string"
+                                                                        }
+                                                                      }
+                                                                    },
+                                                                    "session": {
+                                                                      "type": "object",
+                                                                      "required": [
+                                                                        "preferred",
+                                                                        "canStartFresh",
+                                                                        "canReuseCurrent",
+                                                                        "reuse"
+                                                                      ],
+                                                                      "properties": {
+                                                                        "preferred": {
+                                                                          "anyOf": [
+                                                                            {
+                                                                              "type": "object",
+                                                                              "required": [
+                                                                                "kind"
+                                                                              ],
+                                                                              "properties": {
+                                                                                "kind": {
+                                                                                  "type": "string",
+                                                                                  "enum": [
+                                                                                    "fresh"
+                                                                                  ]
+                                                                                }
+                                                                              },
+                                                                              "additionalProperties": false
+                                                                            },
+                                                                            {
+                                                                              "type": "object",
+                                                                              "required": [
+                                                                                "kind",
+                                                                                "sessionId"
+                                                                              ],
+                                                                              "properties": {
+                                                                                "kind": {
+                                                                                  "type": "string",
+                                                                                  "enum": [
+                                                                                    "reuse"
+                                                                                  ]
+                                                                                },
+                                                                                "sessionId": {
+                                                                                  "type": "string",
+                                                                                  "minLength": 1,
+                                                                                  "maxLength": 64
+                                                                                }
+                                                                              },
+                                                                              "additionalProperties": false
+                                                                            }
+                                                                          ]
+                                                                        },
+                                                                        "canStartFresh": {
+                                                                          "type": "boolean"
+                                                                        },
+                                                                        "canReuseCurrent": {
+                                                                          "type": "boolean"
+                                                                        },
+                                                                        "reuse": {
+                                                                          "type": "array",
+                                                                          "items": {
+                                                                            "type": "object",
+                                                                            "required": [
+                                                                              "sessionId",
+                                                                              "source",
+                                                                              "origin",
+                                                                              "available",
+                                                                              "launch"
+                                                                            ],
+                                                                            "properties": {
+                                                                              "sessionId": {
+                                                                                "type": "string"
+                                                                              },
+                                                                              "source": {
+                                                                                "anyOf": [
+                                                                                  {
+                                                                                    "type": "string",
+                                                                                    "enum": [
+                                                                                      "current"
+                                                                                    ]
+                                                                                  },
+                                                                                  {
+                                                                                    "type": "string",
+                                                                                    "enum": [
+                                                                                      "group"
+                                                                                    ]
+                                                                                  }
+                                                                                ]
+                                                                              },
+                                                                              "origin": {
+                                                                                "type": "object",
+                                                                                "required": [
+                                                                                  "step",
+                                                                                  "stepTitle",
+                                                                                  "attempt"
+                                                                                ],
+                                                                                "properties": {
+                                                                                  "step": {
+                                                                                    "type": "string",
+                                                                                    "minLength": 1,
+                                                                                    "maxLength": 200
+                                                                                  },
+                                                                                  "stepTitle": {
+                                                                                    "type": "string"
+                                                                                  },
+                                                                                  "attempt": {
+                                                                                    "type": "integer",
+                                                                                    "minimum": 1
+                                                                                  }
+                                                                                }
+                                                                              },
+                                                                              "available": {
+                                                                                "type": "boolean"
+                                                                              },
+                                                                              "reason": {
+                                                                                "anyOf": [
+                                                                                  {
+                                                                                    "type": "string",
+                                                                                    "enum": [
+                                                                                      "session-policy"
+                                                                                    ]
+                                                                                  },
+                                                                                  {
+                                                                                    "type": "string",
+                                                                                    "enum": [
+                                                                                      "provider-not-allowed"
+                                                                                    ]
+                                                                                  },
+                                                                                  {
+                                                                                    "type": "string",
+                                                                                    "enum": [
+                                                                                      "session-missing"
+                                                                                    ]
+                                                                                  },
+                                                                                  {
+                                                                                    "type": "string",
+                                                                                    "enum": [
+                                                                                      "session-busy"
+                                                                                    ]
+                                                                                  },
+                                                                                  {
+                                                                                    "type": "string",
+                                                                                    "enum": [
+                                                                                      "provider-not-ready"
+                                                                                    ]
+                                                                                  }
+                                                                                ]
+                                                                              },
+                                                                              "detail": {
+                                                                                "type": "string"
+                                                                              },
+                                                                              "launch": {
+                                                                                "type": "object",
+                                                                                "required": [
+                                                                                  "archetype",
+                                                                                  "provider",
+                                                                                  "model"
+                                                                                ],
+                                                                                "properties": {
+                                                                                  "archetype": {
+                                                                                    "type": "string"
+                                                                                  },
+                                                                                  "provider": {
+                                                                                    "type": "string"
+                                                                                  },
+                                                                                  "model": {
+                                                                                    "type": "string"
+                                                                                  },
+                                                                                  "effort": {
+                                                                                    "type": "string"
+                                                                                  }
+                                                                                }
+                                                                              },
+                                                                              "workMode": {
+                                                                                "type": "object",
+                                                                                "required": [
+                                                                                  "providerModeId",
+                                                                                  "title"
+                                                                                ],
+                                                                                "properties": {
+                                                                                  "providerModeId": {
+                                                                                    "type": "string"
+                                                                                  },
+                                                                                  "title": {
+                                                                                    "type": "string"
+                                                                                  }
+                                                                                }
+                                                                              }
+                                                                            }
+                                                                          },
+                                                                          "maxItems": 1000
+                                                                        }
+                                                                      }
+                                                                    },
+                                                                    "baseline": {
+                                                                      "type": "string",
+                                                                      "enum": [
+                                                                        "unchecked"
+                                                                      ]
+                                                                    },
+                                                                    "modelRequired": {
+                                                                      "type": "boolean",
+                                                                      "enum": [
+                                                                        true
+                                                                      ]
+                                                                    },
+                                                                    "providerRequired": {
+                                                                      "type": "boolean",
+                                                                      "enum": [
+                                                                        true
+                                                                      ]
+                                                                    },
+                                                                    "workMode": {
+                                                                      "type": "object",
+                                                                      "required": [
+                                                                        "providerModeId",
+                                                                        "title"
+                                                                      ],
+                                                                      "properties": {
+                                                                        "providerModeId": {
+                                                                          "type": "string"
+                                                                        },
+                                                                        "title": {
+                                                                          "type": "string"
+                                                                        }
+                                                                      }
+                                                                    }
+                                                                  }
+                                                                },
+                                                                {
+                                                                  "type": "object",
+                                                                  "required": [
+                                                                    "kind",
+                                                                    "reason"
+                                                                  ],
+                                                                  "properties": {
+                                                                    "kind": {
+                                                                      "type": "string",
+                                                                      "enum": [
+                                                                        "unavailable"
+                                                                      ]
+                                                                    },
+                                                                    "reason": {
+                                                                      "anyOf": [
+                                                                        {
+                                                                          "type": "string",
+                                                                          "enum": [
+                                                                            "not-an-executor"
+                                                                          ]
+                                                                        },
+                                                                        {
+                                                                          "type": "string",
+                                                                          "enum": [
+                                                                            "archetype-missing"
+                                                                          ]
+                                                                        },
+                                                                        {
+                                                                          "type": "string",
+                                                                          "enum": [
+                                                                            "provider-not-chosen"
+                                                                          ]
+                                                                        },
+                                                                        {
+                                                                          "type": "string",
+                                                                          "enum": [
+                                                                            "model-missing"
+                                                                          ]
+                                                                        },
+                                                                        {
+                                                                          "type": "string",
+                                                                          "enum": [
+                                                                            "session-unavailable"
+                                                                          ]
+                                                                        },
+                                                                        {
+                                                                          "type": "string",
+                                                                          "enum": [
+                                                                            "provider-not-ready"
+                                                                          ]
+                                                                        },
+                                                                        {
+                                                                          "type": "string",
+                                                                          "enum": [
+                                                                            "dirty-baseline"
+                                                                          ]
+                                                                        },
+                                                                        {
+                                                                          "type": "string",
+                                                                          "enum": [
+                                                                            "baseline-changed"
+                                                                          ]
+                                                                        },
+                                                                        {
+                                                                          "type": "string",
+                                                                          "enum": [
+                                                                            "owner-work-uncommitted"
+                                                                          ]
+                                                                        },
+                                                                        {
+                                                                          "type": "string",
+                                                                          "enum": [
+                                                                            "owner-state-uncommitted"
+                                                                          ]
+                                                                        },
+                                                                        {
+                                                                          "type": "string",
+                                                                          "enum": [
+                                                                            "checkout-busy"
+                                                                          ]
+                                                                        },
+                                                                        {
+                                                                          "type": "string",
+                                                                          "enum": [
+                                                                            "agent-limit"
+                                                                          ]
+                                                                        },
+                                                                        {
+                                                                          "type": "string",
+                                                                          "enum": [
+                                                                            "profile-missing"
+                                                                          ]
+                                                                        },
+                                                                        {
+                                                                          "type": "string",
+                                                                          "enum": [
+                                                                            "demo"
+                                                                          ]
+                                                                        },
+                                                                        {
+                                                                          "type": "string",
+                                                                          "enum": [
+                                                                            "attempt-commit-pending"
+                                                                          ]
+                                                                        },
+                                                                        {
+                                                                          "type": "string",
+                                                                          "enum": [
+                                                                            "attempt-commit-failed"
+                                                                          ]
+                                                                        },
+                                                                        {
+                                                                          "type": "string",
+                                                                          "enum": [
+                                                                            "held-suspension"
+                                                                          ]
+                                                                        },
+                                                                        {
+                                                                          "type": "string",
+                                                                          "enum": [
+                                                                            "interrupted"
+                                                                          ]
+                                                                        }
+                                                                      ]
+                                                                    },
+                                                                    "detail": {
+                                                                      "type": "string"
+                                                                    },
+                                                                    "cause": {
+                                                                      "anyOf": [
+                                                                        {
+                                                                          "type": "string",
+                                                                          "enum": [
+                                                                            "sessions-disabled"
+                                                                          ]
+                                                                        },
+                                                                        {
+                                                                          "type": "string",
+                                                                          "enum": [
+                                                                            "provider-not-enabled"
+                                                                          ]
+                                                                        },
+                                                                        {
+                                                                          "type": "string",
+                                                                          "enum": [
+                                                                            "attempt-working"
+                                                                          ]
+                                                                        },
+                                                                        {
+                                                                          "type": "string",
+                                                                          "enum": [
+                                                                            "attempt-outcome-unknown"
+                                                                          ]
+                                                                        },
+                                                                        {
+                                                                          "type": "string",
+                                                                          "enum": [
+                                                                            "holder-outcome-unknown"
+                                                                          ]
+                                                                        }
+                                                                      ]
+                                                                    },
+                                                                    "checking": {
+                                                                      "type": "boolean",
+                                                                      "enum": [
+                                                                        true
+                                                                      ]
+                                                                    },
+                                                                    "paths": {
+                                                                      "type": "array",
+                                                                      "items": {
+                                                                        "type": "string"
+                                                                      },
+                                                                      "maxItems": 1000
+                                                                    },
+                                                                    "count": {
+                                                                      "type": "integer",
+                                                                      "minimum": 0
+                                                                    },
+                                                                    "holder": {
+                                                                      "anyOf": [
+                                                                        {
+                                                                          "type": "object",
+                                                                          "required": [
+                                                                            "kind",
+                                                                            "subject",
+                                                                            "sessionId"
+                                                                          ],
+                                                                          "properties": {
+                                                                            "kind": {
+                                                                              "anyOf": [
+                                                                                {
+                                                                                  "type": "string",
+                                                                                  "enum": [
+                                                                                    "agent-working"
+                                                                                  ]
+                                                                                },
+                                                                                {
+                                                                                  "type": "string",
+                                                                                  "enum": [
+                                                                                    "agent-outcome-unknown"
+                                                                                  ]
+                                                                                }
+                                                                              ]
+                                                                            },
+                                                                            "subject": {
+                                                                              "type": "object",
+                                                                              "required": [
+                                                                                "specId",
+                                                                                "title"
+                                                                              ],
+                                                                              "properties": {
+                                                                                "specId": {
+                                                                                  "$ref": "#/components/schemas/SpecId"
+                                                                                },
+                                                                                "taskId": {
+                                                                                  "$ref": "#/components/schemas/TaskId"
+                                                                                },
+                                                                                "title": {
+                                                                                  "type": "string"
+                                                                                }
+                                                                              }
+                                                                            },
+                                                                            "sessionId": {
+                                                                              "type": "string"
+                                                                            },
+                                                                            "sessionTurn": {
+                                                                              "type": "boolean",
+                                                                              "enum": [
+                                                                                true
+                                                                              ]
+                                                                            }
+                                                                          }
+                                                                        },
+                                                                        {
+                                                                          "type": "object",
+                                                                          "required": [
+                                                                            "kind",
+                                                                            "redacted"
+                                                                          ],
+                                                                          "properties": {
+                                                                            "kind": {
+                                                                              "anyOf": [
+                                                                                {
+                                                                                  "type": "string",
+                                                                                  "enum": [
+                                                                                    "agent-working"
+                                                                                  ]
+                                                                                },
+                                                                                {
+                                                                                  "type": "string",
+                                                                                  "enum": [
+                                                                                    "agent-outcome-unknown"
+                                                                                  ]
+                                                                                }
+                                                                              ]
+                                                                            },
+                                                                            "redacted": {
+                                                                              "type": "boolean",
+                                                                              "enum": [
+                                                                                true
+                                                                              ]
+                                                                            }
+                                                                          }
+                                                                        }
+                                                                      ]
+                                                                    },
+                                                                    "leftBy": {
+                                                                      "type": "object",
+                                                                      "required": [
+                                                                        "ended",
+                                                                        "subject",
+                                                                        "sessionId"
+                                                                      ],
+                                                                      "properties": {
+                                                                        "ended": {
+                                                                          "anyOf": [
+                                                                            {
+                                                                              "type": "string",
+                                                                              "enum": [
+                                                                                "stopped"
+                                                                              ]
+                                                                            },
+                                                                            {
+                                                                              "type": "string",
+                                                                              "enum": [
+                                                                                "taken-over"
+                                                                              ]
+                                                                            },
+                                                                            {
+                                                                              "type": "string",
+                                                                              "enum": [
+                                                                                "interrupted"
+                                                                              ]
+                                                                            }
+                                                                          ]
+                                                                        },
+                                                                        "subject": {
+                                                                          "type": "object",
+                                                                          "required": [
+                                                                            "specId",
+                                                                            "title"
+                                                                          ],
+                                                                          "properties": {
+                                                                            "specId": {
+                                                                              "$ref": "#/components/schemas/SpecId"
+                                                                            },
+                                                                            "taskId": {
+                                                                              "$ref": "#/components/schemas/TaskId"
+                                                                            },
+                                                                            "title": {
+                                                                              "type": "string"
+                                                                            }
+                                                                          }
+                                                                        },
+                                                                        "sessionId": {
+                                                                          "type": "string"
+                                                                        }
+                                                                      }
+                                                                    },
+                                                                    "launch": {
+                                                                      "type": "object",
+                                                                      "required": [
+                                                                        "archetype",
+                                                                        "provider",
+                                                                        "model"
+                                                                      ],
+                                                                      "properties": {
+                                                                        "archetype": {
+                                                                          "type": "string"
+                                                                        },
+                                                                        "provider": {
+                                                                          "type": "string"
+                                                                        },
+                                                                        "model": {
+                                                                          "type": "string"
+                                                                        },
+                                                                        "effort": {
+                                                                          "type": "string"
+                                                                        }
+                                                                      }
+                                                                    },
+                                                                    "session": {
+                                                                      "type": "object",
+                                                                      "required": [
+                                                                        "preferred",
+                                                                        "canStartFresh",
+                                                                        "canReuseCurrent",
+                                                                        "reuse"
+                                                                      ],
+                                                                      "properties": {
+                                                                        "preferred": {
+                                                                          "anyOf": [
+                                                                            {
+                                                                              "type": "object",
+                                                                              "required": [
+                                                                                "kind"
+                                                                              ],
+                                                                              "properties": {
+                                                                                "kind": {
+                                                                                  "type": "string",
+                                                                                  "enum": [
+                                                                                    "fresh"
+                                                                                  ]
+                                                                                }
+                                                                              },
+                                                                              "additionalProperties": false
+                                                                            },
+                                                                            {
+                                                                              "type": "object",
+                                                                              "required": [
+                                                                                "kind",
+                                                                                "sessionId"
+                                                                              ],
+                                                                              "properties": {
+                                                                                "kind": {
+                                                                                  "type": "string",
+                                                                                  "enum": [
+                                                                                    "reuse"
+                                                                                  ]
+                                                                                },
+                                                                                "sessionId": {
+                                                                                  "type": "string",
+                                                                                  "minLength": 1,
+                                                                                  "maxLength": 64
+                                                                                }
+                                                                              },
+                                                                              "additionalProperties": false
+                                                                            }
+                                                                          ]
+                                                                        },
+                                                                        "canStartFresh": {
+                                                                          "type": "boolean"
+                                                                        },
+                                                                        "canReuseCurrent": {
+                                                                          "type": "boolean"
+                                                                        },
+                                                                        "reuse": {
+                                                                          "type": "array",
+                                                                          "items": {
+                                                                            "type": "object",
+                                                                            "required": [
+                                                                              "sessionId",
+                                                                              "source",
+                                                                              "origin",
+                                                                              "available",
+                                                                              "launch"
+                                                                            ],
+                                                                            "properties": {
+                                                                              "sessionId": {
+                                                                                "type": "string"
+                                                                              },
+                                                                              "source": {
+                                                                                "anyOf": [
+                                                                                  {
+                                                                                    "type": "string",
+                                                                                    "enum": [
+                                                                                      "current"
+                                                                                    ]
+                                                                                  },
+                                                                                  {
+                                                                                    "type": "string",
+                                                                                    "enum": [
+                                                                                      "group"
+                                                                                    ]
+                                                                                  }
+                                                                                ]
+                                                                              },
+                                                                              "origin": {
+                                                                                "type": "object",
+                                                                                "required": [
+                                                                                  "step",
+                                                                                  "stepTitle",
+                                                                                  "attempt"
+                                                                                ],
+                                                                                "properties": {
+                                                                                  "step": {
+                                                                                    "type": "string",
+                                                                                    "minLength": 1,
+                                                                                    "maxLength": 200
+                                                                                  },
+                                                                                  "stepTitle": {
+                                                                                    "type": "string"
+                                                                                  },
+                                                                                  "attempt": {
+                                                                                    "type": "integer",
+                                                                                    "minimum": 1
+                                                                                  }
+                                                                                }
+                                                                              },
+                                                                              "available": {
+                                                                                "type": "boolean"
+                                                                              },
+                                                                              "reason": {
+                                                                                "anyOf": [
+                                                                                  {
+                                                                                    "type": "string",
+                                                                                    "enum": [
+                                                                                      "session-policy"
+                                                                                    ]
+                                                                                  },
+                                                                                  {
+                                                                                    "type": "string",
+                                                                                    "enum": [
+                                                                                      "provider-not-allowed"
+                                                                                    ]
+                                                                                  },
+                                                                                  {
+                                                                                    "type": "string",
+                                                                                    "enum": [
+                                                                                      "session-missing"
+                                                                                    ]
+                                                                                  },
+                                                                                  {
+                                                                                    "type": "string",
+                                                                                    "enum": [
+                                                                                      "session-busy"
+                                                                                    ]
+                                                                                  },
+                                                                                  {
+                                                                                    "type": "string",
+                                                                                    "enum": [
+                                                                                      "provider-not-ready"
+                                                                                    ]
+                                                                                  }
+                                                                                ]
+                                                                              },
+                                                                              "detail": {
+                                                                                "type": "string"
+                                                                              },
+                                                                              "launch": {
+                                                                                "type": "object",
+                                                                                "required": [
+                                                                                  "archetype",
+                                                                                  "provider",
+                                                                                  "model"
+                                                                                ],
+                                                                                "properties": {
+                                                                                  "archetype": {
+                                                                                    "type": "string"
+                                                                                  },
+                                                                                  "provider": {
+                                                                                    "type": "string"
+                                                                                  },
+                                                                                  "model": {
+                                                                                    "type": "string"
+                                                                                  },
+                                                                                  "effort": {
+                                                                                    "type": "string"
+                                                                                  }
+                                                                                }
+                                                                              },
+                                                                              "workMode": {
+                                                                                "type": "object",
+                                                                                "required": [
+                                                                                  "providerModeId",
+                                                                                  "title"
+                                                                                ],
+                                                                                "properties": {
+                                                                                  "providerModeId": {
+                                                                                    "type": "string"
+                                                                                  },
+                                                                                  "title": {
+                                                                                    "type": "string"
+                                                                                  }
+                                                                                }
+                                                                              }
+                                                                            }
+                                                                          },
+                                                                          "maxItems": 1000
+                                                                        }
+                                                                      }
+                                                                    },
+                                                                    "providerRequired": {
+                                                                      "type": "boolean",
+                                                                      "enum": [
+                                                                        true
+                                                                      ]
+                                                                    },
+                                                                    "modelRequired": {
+                                                                      "type": "boolean",
+                                                                      "enum": [
+                                                                        true
+                                                                      ]
+                                                                    }
+                                                                  }
+                                                                }
+                                                              ]
+                                                            },
+                                                            "entryGates": {
+                                                              "type": "array",
+                                                              "items": {
+                                                                "anyOf": [
+                                                                  {
+                                                                    "type": "object",
+                                                                    "required": [
+                                                                      "id",
+                                                                      "type",
+                                                                      "label",
+                                                                      "labelDeclared",
+                                                                      "documentType",
+                                                                      "requiredSections",
+                                                                      "scope",
+                                                                      "status"
+                                                                    ],
+                                                                    "properties": {
+                                                                      "id": {
+                                                                        "type": "string"
+                                                                      },
+                                                                      "type": {
+                                                                        "type": "string",
+                                                                        "enum": [
+                                                                          "document"
+                                                                        ]
+                                                                      },
+                                                                      "label": {
+                                                                        "type": "string"
+                                                                      },
+                                                                      "labelDeclared": {
+                                                                        "type": "boolean"
+                                                                      },
+                                                                      "documentType": {
+                                                                        "type": "string"
+                                                                      },
+                                                                      "requiredSections": {
+                                                                        "type": "array",
+                                                                        "items": {
+                                                                          "type": "string"
+                                                                        },
+                                                                        "maxItems": 1000
+                                                                      },
+                                                                      "content": {
+                                                                        "type": "string",
+                                                                        "enum": [
+                                                                          "non-baseline"
+                                                                        ]
+                                                                      },
+                                                                      "scope": {
+                                                                        "anyOf": [
+                                                                          {
+                                                                            "type": "object",
+                                                                            "required": [
+                                                                              "kind",
+                                                                              "specId"
+                                                                            ],
+                                                                            "properties": {
+                                                                              "kind": {
+                                                                                "type": "string",
+                                                                                "enum": [
+                                                                                  "specification"
+                                                                                ]
+                                                                              },
+                                                                              "specId": {
+                                                                                "$ref": "#/components/schemas/SpecId"
+                                                                              }
+                                                                            }
+                                                                          },
+                                                                          {
+                                                                            "type": "object",
+                                                                            "required": [
+                                                                              "kind",
+                                                                              "specId",
+                                                                              "taskId"
+                                                                            ],
+                                                                            "properties": {
+                                                                              "kind": {
+                                                                                "type": "string",
+                                                                                "enum": [
+                                                                                  "task"
+                                                                                ]
+                                                                              },
+                                                                              "specId": {
+                                                                                "$ref": "#/components/schemas/SpecId"
+                                                                              },
+                                                                              "taskId": {
+                                                                                "$ref": "#/components/schemas/TaskId"
+                                                                              }
+                                                                            }
+                                                                          },
+                                                                          {
+                                                                            "type": "object",
+                                                                            "required": [
+                                                                              "kind",
+                                                                              "specId"
+                                                                            ],
+                                                                            "properties": {
+                                                                              "kind": {
+                                                                                "type": "string",
+                                                                                "enum": [
+                                                                                  "drafts"
+                                                                                ]
+                                                                              },
+                                                                              "specId": {
+                                                                                "$ref": "#/components/schemas/SpecId"
+                                                                              }
+                                                                            }
+                                                                          }
+                                                                        ]
+                                                                      },
+                                                                      "status": {
+                                                                        "anyOf": [
+                                                                          {
+                                                                            "type": "string",
+                                                                            "enum": [
+                                                                              "satisfied"
+                                                                            ]
+                                                                          },
+                                                                          {
+                                                                            "type": "string",
+                                                                            "enum": [
+                                                                              "unsatisfied"
+                                                                            ]
+                                                                          }
+                                                                        ]
+                                                                      },
+                                                                      "documentId": {
+                                                                        "type": "string"
+                                                                      },
+                                                                      "reason": {
+                                                                        "anyOf": [
+                                                                          {
+                                                                            "type": "string",
+                                                                            "enum": [
+                                                                              "no-document"
+                                                                            ]
+                                                                          },
+                                                                          {
+                                                                            "type": "string",
+                                                                            "enum": [
+                                                                              "file-missing"
+                                                                            ]
+                                                                          },
+                                                                          {
+                                                                            "type": "string",
+                                                                            "enum": [
+                                                                              "sections-missing"
+                                                                            ]
+                                                                          },
+                                                                          {
+                                                                            "type": "string",
+                                                                            "enum": [
+                                                                              "unreadable"
+                                                                            ]
+                                                                          },
+                                                                          {
+                                                                            "type": "string",
+                                                                            "enum": [
+                                                                              "content-baseline"
+                                                                            ]
+                                                                          }
+                                                                        ]
+                                                                      },
+                                                                      "missingSections": {
+                                                                        "type": "array",
+                                                                        "items": {
+                                                                          "type": "string"
+                                                                        },
+                                                                        "maxItems": 1000
+                                                                      },
+                                                                      "drafts": {
+                                                                        "type": "array",
+                                                                        "items": {
+                                                                          "type": "object",
+                                                                          "required": [
+                                                                            "taskId",
+                                                                            "title",
+                                                                            "reason"
+                                                                          ],
+                                                                          "properties": {
+                                                                            "taskId": {
+                                                                              "$ref": "#/components/schemas/TaskId"
+                                                                            },
+                                                                            "title": {
+                                                                              "type": "string"
+                                                                            },
+                                                                            "documentId": {
+                                                                              "type": "string"
+                                                                            },
+                                                                            "reason": {
+                                                                              "anyOf": [
+                                                                                {
+                                                                                  "type": "string",
+                                                                                  "enum": [
+                                                                                    "no-document"
+                                                                                  ]
+                                                                                },
+                                                                                {
+                                                                                  "type": "string",
+                                                                                  "enum": [
+                                                                                    "file-missing"
+                                                                                  ]
+                                                                                },
+                                                                                {
+                                                                                  "type": "string",
+                                                                                  "enum": [
+                                                                                    "sections-missing"
+                                                                                  ]
+                                                                                },
+                                                                                {
+                                                                                  "type": "string",
+                                                                                  "enum": [
+                                                                                    "unreadable"
+                                                                                  ]
+                                                                                },
+                                                                                {
+                                                                                  "type": "string",
+                                                                                  "enum": [
+                                                                                    "content-baseline"
+                                                                                  ]
+                                                                                }
+                                                                              ]
+                                                                            },
+                                                                            "missingSections": {
+                                                                              "type": "array",
+                                                                              "items": {
+                                                                                "type": "string"
+                                                                              },
+                                                                              "maxItems": 1000
+                                                                            }
+                                                                          }
+                                                                        },
+                                                                        "maxItems": 1000
+                                                                      }
+                                                                    }
+                                                                  },
+                                                                  {
+                                                                    "type": "object",
+                                                                    "required": [
+                                                                      "id",
+                                                                      "type",
+                                                                      "label",
+                                                                      "labelDeclared",
+                                                                      "noteScope",
+                                                                      "scope",
+                                                                      "status"
+                                                                    ],
+                                                                    "properties": {
+                                                                      "id": {
+                                                                        "type": "string"
+                                                                      },
+                                                                      "type": {
+                                                                        "type": "string",
+                                                                        "enum": [
+                                                                          "notes"
+                                                                        ]
+                                                                      },
+                                                                      "label": {
+                                                                        "type": "string"
+                                                                      },
+                                                                      "labelDeclared": {
+                                                                        "type": "boolean"
+                                                                      },
+                                                                      "noteScope": {
+                                                                        "anyOf": [
+                                                                          {
+                                                                            "type": "string",
+                                                                            "enum": [
+                                                                              "specification"
+                                                                            ]
+                                                                          },
+                                                                          {
+                                                                            "type": "string",
+                                                                            "enum": [
+                                                                              "all"
+                                                                            ]
+                                                                          }
+                                                                        ]
+                                                                      },
+                                                                      "scope": {
+                                                                        "type": "object",
+                                                                        "required": [
+                                                                          "kind",
+                                                                          "specId"
+                                                                        ],
+                                                                        "properties": {
+                                                                          "kind": {
+                                                                            "type": "string",
+                                                                            "enum": [
+                                                                              "specification"
+                                                                            ]
+                                                                          },
+                                                                          "specId": {
+                                                                            "$ref": "#/components/schemas/SpecId"
+                                                                          }
+                                                                        }
+                                                                      },
+                                                                      "status": {
+                                                                        "anyOf": [
+                                                                          {
+                                                                            "type": "string",
+                                                                            "enum": [
+                                                                              "satisfied"
+                                                                            ]
+                                                                          },
+                                                                          {
+                                                                            "type": "string",
+                                                                            "enum": [
+                                                                              "unsatisfied"
+                                                                            ]
+                                                                          }
+                                                                        ]
+                                                                      },
+                                                                      "openCount": {
+                                                                        "type": "integer",
+                                                                        "minimum": 0
+                                                                      },
+                                                                      "notes": {
+                                                                        "type": "array",
+                                                                        "items": {
+                                                                          "type": "object",
+                                                                          "required": [
+                                                                            "noteId",
+                                                                            "kind",
+                                                                            "title"
+                                                                          ],
+                                                                          "properties": {
+                                                                            "noteId": {
+                                                                              "type": "string"
+                                                                            },
+                                                                            "kind": {
+                                                                              "anyOf": [
+                                                                                {
+                                                                                  "type": "string",
+                                                                                  "enum": [
+                                                                                    "issue"
+                                                                                  ]
+                                                                                },
+                                                                                {
+                                                                                  "type": "string",
+                                                                                  "enum": [
+                                                                                    "idea"
+                                                                                  ]
+                                                                                }
+                                                                              ]
+                                                                            },
+                                                                            "title": {
+                                                                              "type": "string"
+                                                                            },
+                                                                            "taskId": {
+                                                                              "$ref": "#/components/schemas/TaskId"
+                                                                            },
+                                                                            "fallback": {
+                                                                              "type": "object",
+                                                                              "required": [
+                                                                                "reason",
+                                                                                "taskId"
+                                                                              ],
+                                                                              "properties": {
+                                                                                "reason": {
+                                                                                  "anyOf": [
+                                                                                    {
+                                                                                      "type": "string",
+                                                                                      "enum": [
+                                                                                        "task-removed"
+                                                                                      ]
+                                                                                    },
+                                                                                    {
+                                                                                      "type": "string",
+                                                                                      "enum": [
+                                                                                        "task-cancelled"
+                                                                                      ]
+                                                                                    },
+                                                                                    {
+                                                                                      "type": "string",
+                                                                                      "enum": [
+                                                                                        "task-finished"
+                                                                                      ]
+                                                                                    }
+                                                                                  ]
+                                                                                },
+                                                                                "taskId": {
+                                                                                  "$ref": "#/components/schemas/TaskId"
+                                                                                },
+                                                                                "taskTitle": {
+                                                                                  "type": "string"
+                                                                                }
+                                                                              }
+                                                                            }
+                                                                          }
+                                                                        },
+                                                                        "maxItems": 1000
+                                                                      }
+                                                                    }
+                                                                  }
+                                                                ]
+                                                              },
+                                                              "maxItems": 1000
+                                                            }
+                                                          }
                                                         },
                                                         "attention": {
                                                           "type": "object",

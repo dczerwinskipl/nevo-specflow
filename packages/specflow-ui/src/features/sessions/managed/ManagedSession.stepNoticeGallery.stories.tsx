@@ -582,9 +582,7 @@ export const AllVariants: Story = {
   play: async ({ canvasElement }) => {
     const of = (id: string) =>
       within(canvasElement.querySelector<HTMLElement>(`[data-notice-variant="${id}"]`)!);
-    await expect(
-      await of('next').findByRole('button', { name: 'Run in a new session' }),
-    ).toBeVisible();
+    await expect(await of('next').findByRole('button', { name: 'Run with agent' })).toBeVisible();
     await expect(await of('confirm').findByRole('button', { name: 'Confirm' })).toBeVisible();
   },
 };

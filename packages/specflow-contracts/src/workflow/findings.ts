@@ -49,7 +49,12 @@ export const FindingSchema = Type.Object({
       at: Type.String(),
       by: Type.Union([
         Type.Object({ kind: Type.Literal('attempt'), ...byAttempt }),
-        Type.Object({ kind: Type.Literal('owner'), after: Type.Integer({ minimum: 0 }) }),
+        /** `after`: the last ended record of the run; `during`: the attempt after it was in progress. */
+        Type.Object({
+          kind: Type.Literal('owner'),
+          after: Type.Integer({ minimum: 0 }),
+          during: Type.Optional(Type.Literal(true)),
+        }),
       ]),
     }),
   ),

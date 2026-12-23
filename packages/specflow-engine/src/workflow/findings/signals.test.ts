@@ -228,6 +228,30 @@ describe('a round without progress', () => {
     expect(signalsOf(both, { decisions: [decision] })).toEqual([]);
   });
 
+  it('takes a decision made while a round was in progress as part of that round', () => {
+    // The owner decides F1 during round 3; round 5 closes nothing and nobody answers F2.
+    const records = attempts(
+      ['review', raised('F1', 'a.ts'), raised('F2', 'b.ts')],
+      ['implement'],
+      ['review'],
+      ['implement'],
+      ['review'],
+    );
+    const decision: FindingDecision = {
+      finding: 'F1',
+      state: 'risk-accepted',
+      reason: 'Later.',
+      actor: owner,
+      at: AT,
+      after: 2,
+      during: true,
+    };
+    expect(signalsOf(records.slice(0, 3), { decisions: [decision] })).toEqual([]);
+    expect(signalsOf(records, { decisions: [decision] })).toEqual([
+      { kind: 'no-progress', step: 'review', findings: ['F2'], rounds: 1 },
+    ]);
+  });
+
   it.each<[string, Partial<AttemptRecord>]>([
     ['interrupted', { outcome: { kind: 'interrupted' } }],
     [

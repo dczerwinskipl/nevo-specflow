@@ -204,7 +204,7 @@ function assertStillOpen(run: WorkflowRun, finding: Finding, named: string): voi
 
   const active = run.attempts.at(-1);
   const by = finding.closed?.by;
-  if (by?.kind === 'owner' && active !== undefined && by.after >= active.sequence) {
+  if (by?.kind === 'owner' && by.during === true && by.after + 1 === active?.sequence) {
     return;
   }
 

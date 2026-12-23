@@ -151,8 +151,9 @@ function withoutProgress(
 
       return (
         (by?.kind === 'attempt' && by.sequence > from && by.sequence <= until) ||
-        // The owner decided once `after` was the latest record: `from` itself is after the round.
-        (by?.kind === 'owner' && by.after >= from && by.after <= until) ||
+        // Decided once the entry `after` had ended: `from` itself is after that round, and a decision
+        // made while round `until` was in progress belongs to it.
+        (by?.kind === 'owner' && by.after >= from && by.after < until) ||
         finding.answers.some((answer) => answer.sequence > from && answer.sequence <= until)
       );
     });

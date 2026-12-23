@@ -16,10 +16,11 @@ import {
   work,
 } from '../../operations/operations.test-support';
 import { compilePriorWork } from '../../operations/prior-work';
-import type { AgentActor } from '../../state/model';
+import type { AgentActor, AttemptRecord, WorkflowRun } from '../../state/model';
 import type { DirtyPathFact } from '../boundary/attribution';
 import { finalizeAgentAttempt } from '../finalize/finalize';
 import { agentAttemptHistoryOf, continuesOf } from '../history/attempt';
+import { readWorkflowHistory, WORKFLOW_HISTORY_LIMIT } from '../history/workflow';
 import { parseAgentAttemptJournal, type AgentAttemptJournal } from '../journal/model';
 import { memoryAgentDependencies } from '../memory.test-support';
 import { retryAgentAttemptCommit } from '../finalize/post-actions';
@@ -405,7 +406,7 @@ describe('the owner interrupts an agent attempt (ADR 0036)', () => {
     expect(history.events.map((event) => event.kind)).toContain('interrupted');
     const next = { ...record, attempt: 2, sequence: record.sequence + 1, outcome: undefined };
     const withNext = { ...run, attempts: [...run.attempts, next] };
-    expect(continuesOf(withNext.attempts, withNext.attempts.length - 1)).toEqual({
+    expect(continuesOf(withNext.attempts, next)).toEqual({
       attemptId: ATTEMPT_ID,
       step: 'implement',
       attempt: 1,
@@ -590,5 +591,107 @@ describe('a partially staged file', () => {
     expect(isIndexDiverged({ status: 'MM' })).toBe(true);
     expect(isIndexDiverged({ status: 'AM' })).toBe(true);
     expect(isIndexDiverged({})).toBe(true);
+  });
+});
+
+describe('the Workflow history of interrupted attempts', () => {
+  /** The history of the Task `api` with the records `change` makes of its one interrupted attempt. */
+  async function historyWith(change: (interrupted: AttemptRecord) => Partial<WorkflowRun>) {
+    const fixture = await stoppedAttempt();
+    await interrupt(fixture);
+    const snapshot = await fixture.workflow.store.read(API.specId);
+    const runs = snapshot.runs.map((entry) => {
+      const { run } = entry.value;
+
+      return {
+        ...entry,
+        value: { ...entry.value, run: { ...run, ...change(run.attempts.at(-1)!) } },
+      };
+    });
+    const history = await readWorkflowHistory(
+      {
+        catalogue: fixture.dependencies.workflow.catalogue,
+        store: { ...fixture.workflow.store, read: () => Promise.resolve({ ...snapshot, runs }) },
+      },
+      API,
+      { journal: () => Promise.resolve(journalOf(fixture)), ledger: () => Promise.resolve([]) },
+    );
+
+    return {
+      history,
+      continued: history.items.flatMap((item) =>
+        item.kind === 'attempt' ? [[item.attempt, item.agent?.continues?.attempt]] : [],
+      ),
+    };
+  }
+
+  const active = (record: AttemptRecord, attempt: number, sequence: number): AttemptRecord => {
+    const { endedAt: _endedAt, outcome: _outcome, ...started } = record;
+
+    return { ...started, attempt, sequence };
+  };
+
+  it('links each attempt to the interrupted one before it', async () => {
+    const { continued } = await historyWith((first) => ({
+      attempts: [
+        { ...first, sequence: 1 },
+        { ...first, attempt: 2, sequence: 2 },
+        active(first, 3, 3),
+      ],
+      position: { state: 'active', step: first.step, attempt: 3 },
+    }));
+
+    expect(continued).toEqual([
+      [3, 2],
+      [2, 1],
+      [1, undefined],
+    ]);
+  });
+
+  it('does not link an attempt to the one interrupted before the owner returned the step', async () => {
+    const { continued } = await historyWith((first) => ({
+      attempts: [{ ...first, sequence: 1 }, active(first, 2, 3)],
+      returns: [
+        {
+          sequence: 2,
+          at: first.startedAt,
+          from: { state: 'ready', step: first.step },
+          to: first.step,
+          feedback: 'Start over.',
+        },
+      ],
+      position: { state: 'active', step: first.step, attempt: 2 },
+    }));
+
+    expect(continued).toEqual([
+      [2, undefined],
+      [1, undefined],
+    ]);
+  });
+
+  it('links the oldest attempt shown and names the steps finished before it', async () => {
+    const count = WORKFLOW_HISTORY_LIMIT + 1;
+    const { history, continued } = await historyWith((first) => ({
+      attempts: [
+        {
+          ...first,
+          sequence: 1,
+          finishedBy: first.actor!,
+          outcome: { kind: 'transition', transition: 'implemented', result: 'done', artifacts: [] },
+        },
+        ...Array.from({ length: count }, (_, index) => ({
+          ...first,
+          step: 'review',
+          attempt: index + 1,
+          sequence: index + 2,
+        })),
+      ],
+      position: { state: 'ready', step: 'review' },
+    }));
+
+    expect(history.items).toHaveLength(WORKFLOW_HISTORY_LIMIT);
+    expect(continued.at(-1)).toEqual([2, 1]);
+    expect(history.truncated).toBe(true);
+    expect(history.finishedEarlier).toEqual(['implement', 'review']);
   });
 });

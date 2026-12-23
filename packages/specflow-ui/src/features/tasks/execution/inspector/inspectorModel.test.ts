@@ -178,6 +178,21 @@ describe('the Workflow stepper', () => {
     expect(review?.results?.map((result) => result.direction)).toEqual(['end', 'back']);
   });
 
+  it('shows a step done when its attempts are older than the history read returns', () => {
+    const projection = taskWorkflowProjection('rework');
+    const history: WorkflowHistory = {
+      subject: { kind: 'task', specId: SPEC, taskId: TASK },
+      items: [],
+      truncated: true,
+      finishedEarlier: ['design', 'implement', 'review'],
+    };
+
+    const stepper = stepperOf(projection, buildSteps, history);
+
+    expect(stepper.steps.map((step) => step.state)).toEqual(['done', 'current', 'todo']);
+    expect(stepper.steps[0]?.attempts).toEqual([]);
+  });
+
   it('says why an attempt ran again after a return, and holds Return while work is committed', () => {
     const projection: WorkflowActionProjection = {
       ...taskWorkflowProjection('implement-gate'),

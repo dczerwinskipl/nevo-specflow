@@ -3752,6 +3752,7 @@
         "interrupted": "Interrupted before a result",
         "historyUnread": "History could not be read",
         "notInHistory": "This attempt is not in the history",
+        "olderThanHistory": "This attempt is older than the history shown",
         "archived": "Specification archived",
         "commitWorkInProgress": "Work in progress, not verified",
         "commitRecordsOnly": "Only SpecFlow records",

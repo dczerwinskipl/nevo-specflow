@@ -1437,6 +1437,8 @@ export const WorkflowHistorySchema = Type.Object(
     ),
     /** Older records were left out (the newest 200 are returned). */
     truncated: Type.Optional(Type.Literal(true)),
+    /** The steps with a finished attempt among the records left out; absent when none were. */
+    finishedEarlier: Type.Optional(Type.Array(StepId)),
   },
   { $id: 'WorkflowHistory' },
 );

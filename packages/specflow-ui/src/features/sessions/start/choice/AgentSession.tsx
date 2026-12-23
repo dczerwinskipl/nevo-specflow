@@ -168,6 +168,7 @@ export function AgentSession({
   heading,
   labelledBy,
   sideBySide,
+  dense,
   role,
   launch,
   catalogue,
@@ -188,6 +189,8 @@ export function AgentSession({
   readonly labelledBy?: string;
   /** A wide form (Create) may put the agents side by side. */
   readonly sideBySide?: boolean;
+  /** A dialog: the agent cards take less space. */
+  readonly dense?: boolean;
   readonly role: string;
   readonly launch: AgentLaunch | undefined;
   readonly catalogue: AgentCatalogue;
@@ -255,6 +258,7 @@ export function AgentSession({
                 providerId={choice.providerId}
                 labelledBy={labelId}
                 sideBySide={sideBySide}
+                dense={dense}
                 limits={ready.limits}
                 onSelect={(providerId) => {
                   const next = ready.providers.find(

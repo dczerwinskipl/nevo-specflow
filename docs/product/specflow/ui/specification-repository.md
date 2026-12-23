@@ -143,8 +143,9 @@ The owner chooses how to resolve:
 
 - **Resolve locally**: edit the files in an IDE or terminal (Git's own mid-merge state is kept, so
   merge tools work), then Continue.
-- **Resolve with agent**: choose a new Session or an existing Session of this Specification and its
-  agent configuration, as for Run with agent. The agent edits the conflicted files and may run the
+- **Resolve with agent**: choose **New session** or **Existing session**. A new one takes the agent
+  configuration of Run with agent, under the heading **Agent**. An existing one is named only after that choice: its
+  agent and title, and with two to choose from a list where one that cannot be continued now says why. The agent edits the conflicted files and may run the
   project's checks; only the owner continues or aborts. The resolver line names the agent, links
   its Session and shows Working, Stopping, Stopped, Finished or Not confirmed; if the agent's Turn
   ended without finishing, it says why.

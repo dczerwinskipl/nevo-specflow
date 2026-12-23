@@ -7,6 +7,8 @@ export interface AgentPickerLayout {
   statusWidth: number;
   columns: 1 | 2;
   metadataBelow: boolean;
+  /** A dialog: less space, and the limits share a line on a phone too. */
+  dense: boolean;
 }
 
 /** The widest status this catalogue can show, with its glyph. */
@@ -43,6 +45,8 @@ export function agentIdentityBudget(measure: {
 export function agentPickerFit(measure: {
   /** The host is a wide form that may put the cards side by side; others keep full-width rows. */
   sideBySide: boolean;
+  /** The host is a dialog: a shorter bar is enough for two limits on one line. */
+  dense?: boolean;
   /** The picker's width. */
   width: number;
   /** The card's own horizontal padding. */
@@ -61,6 +65,7 @@ export function agentPickerFit(measure: {
 }): AgentPickerLayout {
   const {
     sideBySide,
+    dense = false,
     width,
     inset,
     cardCount,
@@ -83,7 +88,10 @@ export function agentPickerFit(measure: {
   const row =
     !beside && available >= identityWidth + identityGap + barMeasure * 2 + barMeasure / 10;
   const quotaWidth = available - (row ? identityWidth + identityGap : 0);
-  const minimum = Math.max(barMeasure, captionWidth + metadataWidth + captionGap);
+  const minimum = Math.max(
+    dense ? barMeasure * 0.7 : barMeasure,
+    captionWidth + metadataWidth + captionGap,
+  );
   const columns: 1 | 2 = quotaCount > 1 && quotaWidth >= minimum * 2 + quotaGap ? 2 : 1;
 
   return {
@@ -92,6 +100,7 @@ export function agentPickerFit(measure: {
     identityWidth,
     statusWidth: measure.statusWidth,
     columns,
+    dense,
     metadataBelow:
       captionWidth + metadataWidth + captionGap > (quotaWidth - (columns - 1) * quotaGap) / columns,
   };

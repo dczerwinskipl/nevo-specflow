@@ -948,13 +948,14 @@ export const FailedCreateAtTheBottomStaysVisible: Story = {
       'Logowanie SSO',
     );
     const submit = await canvas.findByRole('button', { name: 'Utwórz specyfikację' });
-    // The primary button is pinned under the form; the form itself scrolls.
+    // The primary button is in the bar pinned over the end of the page; the page itself scrolls.
     const scroller = scrollerOf(canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' }));
     if (!scroller) {
       throw new Error('The create form has no scroller at 390x844');
     }
 
-    await expect(scroller.contains(submit)).toBe(false);
+    const footer = submit.closest<HTMLElement>('[data-create-pinned-footer]')!;
+    await expect(footer).toBeVisible();
     // The user is at the very bottom of the form.
     scroller.scrollTop = scroller.scrollHeight;
     await waitFor(() =>
@@ -966,18 +967,18 @@ export const FailedCreateAtTheBottomStaysVisible: Story = {
     const alert = await canvas.findByRole('alert', {}, { timeout: 5000 });
     await expect(alert).toHaveTextContent('Nie udało się utworzyć specyfikacji');
     // The reveal runs on an animation frame after the alert appears: wait for the settled
-    // geometry. The alert is inside the form's scroll view, the retry in the pinned footer.
+    // geometry. The alert is above the pinned footer, the retry in it.
     const retry = canvas.getByRole('button', { name: 'Utwórz specyfikację' });
     await waitFor(
       () => {
         const view = scroller.getBoundingClientRect(),
           box = alert.getBoundingClientRect(),
           button = retry.getBoundingClientRect();
-        if (box.top < view.top - 1 || box.bottom > view.bottom + 1) {
+        if (box.top < view.top - 1 || box.bottom > footer.getBoundingClientRect().top + 1) {
           throw new Error('Alert not revealed ' + JSON.stringify({ box, view }));
         }
 
-        if (button.top < view.bottom - 1 || button.bottom > window.innerHeight + 1) {
+        if (button.bottom > window.innerHeight + 1) {
           throw new Error('Retry not visible ' + JSON.stringify({ button, view }));
         }
       },

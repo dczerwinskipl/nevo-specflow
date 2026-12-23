@@ -450,9 +450,11 @@ line with the values at one edge, closer to each other than to the limits above.
 form is wide and has other sections above, so there the cards stand side by side in one row at one
 height, as soon as each keeps a readable measure; only the form's width and the number of agents
 decide it, and a narrower form uses the rows. Dialogs and phones stack the same cards with their facts below the
-header. On a card a long status goes under the name when both do not fit on one line.
+header. On a card a long status goes under the name when both do not fit on one line, and a long name wraps:
+it is never cut. In a dialog the cards are denser (less inner space) and two limits share a line on a phone too,
+as long as their words fit.
 Every place that configures an agent says its work mode: New Session offers it, Create, Run and
-Resolve show the one the Runtime will use. Effort appears only for an agent that has efforts;
+Resolve show the one the Runtime will use, as plain secondary text without an arrow, so it does not read as a menu. Effort appears only for an agent that has efforts;
 Antigravity's are part of its model names. Identity and selected Model/Effort keep their horizontal track before telemetry arrives;
 loading or stale/reset metadata never selects another structural composition. Name and status
 have a predictable gap, without a trailing selection-check gutter.
@@ -462,7 +464,7 @@ or flip the row/card composition at the same host width.
 
 Inside the limit region, the real captions and metadata decide whether windows fit in two columns
 or stack. Short periods and their percentages share a line; a reset can move to a local next line
-when it cannot fit. A common model group is named once; mixed scopes keep their own group names.
+when it cannot fit. A common model group is named once, under the bars, so the bars of all cards share one line; mixed scopes keep their own group names.
 Stale readings are visibly marked and described to assistive technology. Missing readings are
 never 0% or invented windows. Different window counts, scopes and metadata grow naturally; no empty
 duration rows or reserved settings in unselected cards are added. Cards side by side share their
@@ -544,7 +546,7 @@ full-form alternatives A/B were rejected and are not an implementation target.
   beside or under the header (`GET /api/session-providers/limits` for the same start, read when the picker
   appears and again every minute while it is shown, which keeps the Runtime refreshing those
   accounts). The windows are chosen as in Context's Session details: for each window length the
-  most used window, shortest first. A model group's window always names its group, once above a
+  most used window, shortest first. A model group's window always names its group, once under a
   wholly shared group or with each mixed-scope window ("Gemini Models · 5 h"), so one exhausted
   group never reads as the whole agent's limit, and nothing ties it to the
   model chosen below; a model window without a group name is not shown. Each window has its short

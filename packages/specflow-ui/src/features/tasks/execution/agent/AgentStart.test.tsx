@@ -522,7 +522,7 @@ describe('Run with agent dialog', () => {
 
     // The owner's deliberate choice of a new Session: its agent can be chosen, and it is sent.
     fireEvent.click(segments[0]!);
-    expect(await within(dialog).findByText('Agent and model')).toBeTruthy();
+    expect(await within(dialog).findByText('Agent')).toBeTruthy();
     await waitFor(() => expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(footerOf(dialog)[1]!);
     await waitFor(() =>

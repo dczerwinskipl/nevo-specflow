@@ -53,8 +53,8 @@ export function useCreateGuide({
 /**
  * Focuses a control and brings it into view inside its scroller together with the texts that
  * describe it (its help and its error, `aria-describedby`), so the message is read where the focus
- * lands. The pinned footer sits under the scroll viewport (`CreateShell`), not over it, so whatever is
- * brought into view inside the viewport is above the footer.
+ * lands. The pinned footer sits under the scroll viewport, or on a phone is excluded by the
+ * viewport's scroll padding (`CreateShell`), so whatever is brought into view is above the footer.
  */
 export function revealControl(control: HTMLElement | null | undefined): void {
   if (!control) {

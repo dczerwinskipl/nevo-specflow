@@ -194,14 +194,57 @@ describe('CreateSpecificationScreen on a project Runtime', () => {
     expect(await screen.findByLabelText('Specification name')).toBeTruthy();
     expect(screen.getByLabelText('Goal (optional)')).toBeTruthy();
     expect(screen.queryByText('Workflow')).toBeNull();
-    // The archetypes as a radio list, the default selected, with the documents Create makes.
+    // The archetypes as choice tiles, the default selected, with the documents Create makes.
     expect(await screen.findByRole('radiogroup', { name: 'Archetype' })).toBeTruthy();
-    expect(screen.getByRole('radio', { name: /Feature/ }).getAttribute('aria-checked')).toBe(
-      'true',
-    );
-    expect(screen.getByRole('group', { name: 'Documents to create' })).toBeTruthy();
-    expect(screen.getByText('Overview (overview.md) is always created.')).toBeTruthy();
+    expect(screen.getByRole<HTMLInputElement>('radio', { name: /Feature/ }).checked).toBe(true);
+    const documents = within(screen.getByRole('group', { name: 'Documents to create' }));
+    expect(documents.getByText('overview.md')).toBeTruthy();
+    expect(documents.getByText('Required')).toBeTruthy();
     expect(screen.queryByText(/Creation is available in demo mode only/)).toBeNull();
+  });
+
+  it('keeps every entry through a momentary read-only state and can be used again after it', async () => {
+    let allowed = true;
+    renderScreen('project', {
+      createOptions: () =>
+        allowed
+          ? Promise.resolve(createOptionsWireFixture('default'))
+          : Promise.reject(
+              new ApiError({
+                kind: 'forbidden',
+                operation: 'createOptions',
+                outcome: 'not-applied',
+                retryable: false,
+              }),
+            ),
+    });
+    const name = await screen.findByLabelText<HTMLInputElement>('Specification name');
+    const goal = screen.getByLabelText<HTMLTextAreaElement>('Goal (optional)');
+    const minimal = await screen.findByRole<HTMLInputElement>('radio', { name: /Minimal/ });
+    const current = await screen.findByRole<HTMLInputElement>('radio', {
+      name: 'Current folder',
+    });
+    fireEvent.change(name, { target: { value: 'Payment limits' } });
+    fireEvent.change(goal, { target: { value: 'Limit refunds' } });
+    fireEvent.click(minimal);
+    fireEvent.click(current);
+
+    allowed = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh workspace options' }));
+    await waitFor(() => expect(name.disabled).toBe(true));
+    expect([goal.disabled, minimal.disabled]).toEqual([true, true]);
+
+    allowed = true;
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh workspace options' }));
+    await waitFor(() => expect(name.disabled).toBe(false));
+    expect([goal.disabled, minimal.disabled]).toEqual([false, false]);
+    expect([name.value, goal.value]).toEqual(['Payment limits', 'Limit refunds']);
+    expect([minimal.checked, current.checked]).toEqual([true, true]);
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: 'Create specification' }).getAttribute('aria-disabled'),
+      ).toBeNull(),
+    );
   });
 
   it('hands the request over to the progress page instead of sending it: nothing is sent by the form', async () => {

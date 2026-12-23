@@ -41,12 +41,7 @@ import {
   type ArchetypeChoice,
 } from '../options/archetypeChoice';
 import { CreateWorkspaceSection } from './CreateWorkspaceSection';
-import {
-  createControlWidth,
-  createFormColumn,
-  createFormColumns,
-  createFormWidth,
-} from '../createFormLayout';
+import { createFormColumn, createFormColumns, createFormWidth } from '../createFormLayout';
 import { firstChoiceControl } from './createGuide';
 import { revealControl, useCreateGuide } from './useCreateGuide';
 import { buildCreateFacts } from '../workspace/model/createFacts';
@@ -503,7 +498,7 @@ export function CreateProjectForm({
         <div className={createFormColumns}>
           <div className={createFormColumn}>
             <div className="grid gap-4">
-              <Field invalid={nameRefused || nameMissing} className={createControlWidth}>
+              <Field invalid={nameRefused || nameMissing}>
                 <Field.Label>{t('create.nameLabel')}</Field.Label>
                 <TextInput
                   ref={nameRef}
@@ -530,7 +525,7 @@ export function CreateProjectForm({
                   <Field.Error>{t('create.prerequisite.title')}</Field.Error>
                 ) : null}
               </Field>
-              <Field className={createControlWidth}>
+              <Field>
                 <Field.Label>{t('create.project.goalLabel')}</Field.Label>
                 <TextArea
                   minRows={3}

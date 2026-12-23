@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next';
 import { BRANCH_NAME_MAX_LENGTH } from '@nevo/specflow-contracts/specs';
 import type { CreateOptionsView } from './model/createOptionsView';
 import { useMessage, type Message } from '../../../../i18n/message';
-import { createControlWidth } from '../createFormLayout';
 import {
   branchFieldValue,
   branchPreview,
@@ -42,7 +41,7 @@ export function BranchField({
     !choice.branch.edited && generated !== branchFieldValue(choice, options, title);
 
   return (
-    <Field invalid={Boolean(error)} className={createControlWidth}>
+    <Field invalid={Boolean(error)}>
       <Field.Label>{t('create.workspace.settings.branchLabel')}</Field.Label>
       <TextInput
         ref={inputRef}

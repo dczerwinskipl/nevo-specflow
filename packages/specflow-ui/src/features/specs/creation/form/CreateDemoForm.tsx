@@ -39,12 +39,7 @@ import {
 } from '../operation/useCreateDemoSpecification';
 import { useRevealFailure } from '../errors/useRevealFailure';
 import { CreateWorkspaceSection } from './CreateWorkspaceSection';
-import {
-  createControlWidth,
-  createFormColumn,
-  createFormColumns,
-  createFormWidth,
-} from '../createFormLayout';
+import { createFormColumn, createFormColumns, createFormWidth } from '../createFormLayout';
 import { firstChoiceControl } from './createGuide';
 import { revealControl, useCreateGuide } from './useCreateGuide';
 import {
@@ -304,12 +299,9 @@ export function CreateDemoForm({
         aria-labelledby={agentHeadingId}
         className="m-0 grid min-w-0 gap-4 border-0 p-0"
       >
-        <div className={cn('grid gap-1', createControlWidth)}>
+        <div className="grid gap-1">
           <Typography as="h2" id={agentHeadingId} variant="title-md">
             {t('create.agent.initialTitle')}
-          </Typography>
-          <Typography as="p" variant="body-md" className="text-content-secondary">
-            {t('create.agent.introInitial')}
           </Typography>
         </div>
         <div ref={providersRef} className="min-w-0">

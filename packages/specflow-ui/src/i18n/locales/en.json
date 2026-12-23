@@ -538,8 +538,7 @@
       "specification": "New specification"
     },
     "agent": {
-      "initialTitle": "Initial agent session",
-      "introInitial": "Choose the executor of the first Spec Writer session. Later sessions can use other agents."
+      "initialTitle": "Initial agent session"
     },
     "provider": {
       "accessApi": "API",
@@ -623,7 +622,7 @@
       "documents": "Documents to create",
       "choosePrompt": "Choose an archetype to see the documents Create makes.",
       "refresh": "Refresh archetypes",
-      "always": "{{type}} ({{file}}) is always created.",
+      "required": "Required",
       "expectedUnticked": "{{archetype}} expects a {{type}} document. Without it the specification lists it as missing until you add one.",
       "loading": "Archetypes are loading",
       "loadFailed": "The archetypes could not be loaded. Retry loading them.",
@@ -991,7 +990,7 @@
     "project": {
       "goalLabel": "Goal (optional)",
       "goalPlaceholder": "What should this specification achieve?",
-      "goalHelp": "Saved in the specification overview and shown shortened on the progress page."
+      "goalHelp": "Added to the specification overview."
     },
     "monitoring": {
       "reportedTitle": "The server reported a problem",
@@ -1149,12 +1148,11 @@
     },
     "agentStep": {
       "title": "Agent",
-      "intro": "Right after the specification is created, an agent starts its first step. You review the result before anything moves on.",
-      "firstStep": "First step: <step>{{step}}</step>",
+      "firstStep": "First step",
       "ownerFirst": "The first step is yours.",
       "noWorkflow": "This archetype starts no workflow, so an agent has no step to start.",
       "useManual": "Use Manually",
-      "goalHelp": "Saved in the specification overview. The agent reads it first.",
+      "goalHelp": "The agent works from it.",
       "submit": "Create and run with agent",
       "admissionFailed": "Could not check the project’s limit of agents at once. Create is not blocked: the start checks it again, and the page after Create says if the agent could not start.",
       "prerequisite": {
@@ -2915,9 +2913,10 @@
         "agentUnassigned": "The {{role}} settings name no agent. Choose one and its model for this start.",
         "modelUnassigned": "No model {{provider}} offers is set for the {{role}}. Choose one for this start.",
         "workMode": "The agent works in the {{mode}} mode.",
-        "agentAndModel": "Agent and model",
+        "agent": "Agent",
         "option": {
           "fresh": "New session",
+          "existing": "Existing session",
           "here": "Continue here",
           "latest": "Latest session",
           "earlier": "Earlier session"

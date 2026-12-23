@@ -131,7 +131,10 @@ export function AgentSettingMenu({
   );
 }
 
-/** A setting nobody can change here (the Runtime decides it): the same words, without a control. */
+/**
+ * A setting nobody can change here (the Runtime decides it): the same words without a control, in
+ * plain secondary text, so it does not read as one more menu.
+ */
 export function AgentSettingFact({
   label,
   value,
@@ -144,11 +147,11 @@ export function AgentSettingFact({
       data-agent-setting-fact=""
       // The menus beside it are bordered buttons: the same border keeps one start edge.
       className={cn(
-        'inline-flex max-w-full items-center border border-transparent text-label-sm wrap-anywhere',
+        'inline-flex max-w-full items-center border border-transparent text-body-sm wrap-anywhere',
         cardLineClassName,
       )}
     >
-      <SettingText label={label} value={value} />
+      <SettingText label={label} value={value} quiet />
     </span>
   );
 }

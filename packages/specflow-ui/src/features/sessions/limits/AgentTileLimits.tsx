@@ -72,23 +72,15 @@ export function AgentTileLimits({
       : undefined;
 
   return (
-    <span className="grid min-w-0 gap-2">
-      {group && (
-        <span
-          aria-hidden="true"
-          className="text-body-sm text-content-secondary wrap-anywhere"
-          data-agent-limit-group=""
-        >
-          {group}
-        </span>
-      )}
+    <span className={cn('grid min-w-0', layout.dense ? 'gap-1' : 'gap-2')}>
       <span
         aria-hidden="true"
         data-agent-limit-grid=""
         data-agent-limit-count={shown.length}
         data-agent-limit-columns={layout.columns}
         className={cn(
-          'grid min-w-0 items-end gap-4',
+          'grid min-w-0 items-end gap-x-4',
+          layout.dense ? 'gap-y-1.5' : 'gap-y-4',
           layout.columns === 2 ? 'grid-cols-2' : 'grid-cols-1',
         )}
       >
@@ -166,6 +158,16 @@ export function AgentTileLimits({
           );
         })}
       </span>
+      {/* Under the bars, so the bars of every card share one line. */}
+      {group && (
+        <span
+          aria-hidden="true"
+          className="text-body-sm text-content-secondary wrap-anywhere"
+          data-agent-limit-group=""
+        >
+          {group}
+        </span>
+      )}
       <span id={descriptionId} className="sr-only">
         {shown
           .map((entry) => spokenWindow(entry, tileResetTime(entry, i18n.language, now), t))

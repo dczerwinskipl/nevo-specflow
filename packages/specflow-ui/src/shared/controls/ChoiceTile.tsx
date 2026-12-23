@@ -64,6 +64,8 @@ export interface ChoiceTileProps {
    * `meta` and `note` are not shown. Interactive configuration is a sibling of the label.
    */
   readonly size?: 'default' | 'compact';
+  /** Less space inside the card: a short option of a form, or an agent in a dialog. */
+  readonly dense?: boolean;
   /**
    * `compact` only: facts below the header across the tile's width (the agent picker's provider
    * limits). The header keeps one position with or without them.
@@ -86,6 +88,22 @@ export interface ChoiceTileProps {
     | undefined;
 }
 
+/** The mark of a tile without an icon of its own: the design system's radio, drawn by the tile. */
+export function ChoiceTileRadioMark({ checked }: { readonly checked: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        // Centred on the title's first line.
+        'mt-0.5 flex size-4 items-center justify-center rounded-full border bg-surface-control',
+        checked ? 'border-action-primary' : 'border-border-control',
+      )}
+    >
+      {checked ? <span className="size-2 rounded-full bg-action-primary" /> : null}
+    </span>
+  );
+}
+
 export function ChoiceTile({
   name,
   value,
@@ -101,6 +119,7 @@ export function ChoiceTile({
   blocked = false,
   iconClassName,
   size = 'default',
+  dense = false,
   limits,
   limitsDescriptionId,
   configuration,
@@ -153,7 +172,8 @@ export function ChoiceTile({
         <label
           data-choice-summary=""
           className={cn(
-            'grid min-w-0 cursor-inherit content-start gap-x-6 gap-y-2.5 p-3.5',
+            'grid min-w-0 cursor-inherit content-start gap-x-6',
+            dense ? 'gap-y-1.5 px-3.5 py-2.5' : 'gap-y-2.5 p-3.5',
             beside ? 'col-start-1 row-start-1' : configuration && 'pb-1',
             compactRow && 'grid-cols-[var(--choice-identity-width)_minmax(0,1fr)]',
           )}
@@ -182,7 +202,8 @@ export function ChoiceTile({
               <span
                 id={titleId}
                 className={cn(
-                  'min-w-0 max-w-full truncate text-title-md',
+                  // A long name wraps: a cut one cannot be read on a touch screen.
+                  'min-w-0 max-w-full wrap-anywhere text-title-md',
                   unavailable ? 'text-content-secondary' : 'text-content-primary',
                 )}
               >
@@ -209,7 +230,11 @@ export function ChoiceTile({
               'min-w-0 px-3.5',
               // The facts' edge, on the first line or under them: a row has one start edge per part.
               compactRow && 'ml-[calc(var(--choice-identity-width)+2.375rem)] pl-0',
-              beside ? 'col-start-1 row-start-1 py-3.5' : 'pb-2',
+              beside
+                ? cn('col-start-1 row-start-1', dense ? 'py-2.5' : 'py-3.5')
+                : dense
+                  ? 'pb-1'
+                  : 'pb-2',
             )}
           >
             {configuration}
@@ -225,6 +250,7 @@ export function ChoiceTile({
       className={cn(
         choiceSurfaceClassName,
         'grid grid-cols-[var(--spacing-icon-md)_minmax(0,1fr)] items-start gap-3',
+        dense && 'py-2.5',
       )}
     >
       {radio}
@@ -243,7 +269,10 @@ export function ChoiceTile({
           {titleMeta}
         </span>
         {description ? (
-          <span id={descriptionId} className="mt-1 block text-body-sm text-content-secondary">
+          <span
+            id={descriptionId}
+            className={cn('block text-body-sm text-content-secondary', dense ? 'mt-0.5' : 'mt-1')}
+          >
             {description}
           </span>
         ) : null}

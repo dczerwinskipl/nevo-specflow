@@ -1093,12 +1093,13 @@ export function AgentStartDialog({
                     <AgentSession
                       onInteractionActiveChange={setPickerInteractionActive}
                       mode={mode}
+                      dense
                       {...(switchFrom
                         ? {
                             heading: t('switchAgent.dialog.agentHeading'),
                           }
                         : reuseChoices.length > 0
-                          ? { heading: t('workflowExecution.agent.session.agentAndModel') }
+                          ? { heading: t('workflowExecution.agent.session.agent') }
                           : {})}
                       role={role}
                       launch={launch}

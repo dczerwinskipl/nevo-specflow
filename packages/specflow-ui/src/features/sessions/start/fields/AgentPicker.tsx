@@ -42,6 +42,8 @@ interface AgentTilesProps {
   labelledBy: string;
   /** A wide form (Create): the cards may share one row. Absent: full-width rows, stacked cards. */
   sideBySide?: boolean | undefined;
+  /** A dialog: the same cards and content with less space. */
+  dense?: boolean | undefined;
   /** The line under the cards about the agents that cannot start. */
   describedBy?: string;
   onSelect: (providerId: string) => void;
@@ -56,6 +58,7 @@ function AgentTiles({
   providerId,
   labelledBy,
   sideBySide = false,
+  dense = false,
   describedBy,
   onSelect,
   groupRef,
@@ -70,7 +73,7 @@ function AgentTiles({
   const now = useNow();
   const { providers } = catalogue;
   const revision = useMemo(() => ({ providers, readings, now }), [providers, readings, now]);
-  const { root, layout } = useAgentPickerLayout(revision, catalogue.demo, sideBySide);
+  const { root, layout } = useAgentPickerLayout(revision, catalogue.demo, sideBySide, dense);
   const selections = providers.map((provider) => {
     const reading = readings?.get(provider.id);
 
@@ -95,6 +98,7 @@ function AgentTiles({
         <ChoiceTileGroup
           aria-labelledby={labelledBy}
           describedBy={describedBy}
+          {...(dense ? { className: 'gap-2' } : {})}
           columns={
             layout.beside ? 'grid-cols-[repeat(var(--agent-count),minmax(0,1fr))]' : undefined
           }
@@ -147,6 +151,7 @@ function AgentTile({
   return (
     <ChoiceTile
       size="compact"
+      dense={layout.dense}
       name="provider"
       value={provider.id}
       checked={checked}

@@ -602,7 +602,7 @@ export const UnavailableProviderIsReadable: Story = {
   },
 };
 /**
- * The Archetype section: the archetypes as a radio list, the default selected, its documents with
+ * The Archetype section: the archetypes as choice tiles, the default selected, its documents with
  * the preselected suggestions ticked; ticks are kept per archetype and sent with Create.
  */
 export const ArchetypeChoiceAndDocuments: Story = {
@@ -627,9 +627,8 @@ export const ArchetypeChoiceAndDocuments: Story = {
     }
 
     const documents = canvas.getByRole('group', { name: 'Dokumenty do utworzenia' });
-    await expect(
-      within(documents).getByText('Overview (overview.md) jest tworzony zawsze.'),
-    ).toBeVisible();
+    await expect(within(documents).getByText('overview.md')).toBeVisible();
+    await expect(within(documents).getByText('Wymagany')).toBeVisible();
     const decisions = within(documents).getByRole('checkbox', { name: /Decisions/ });
     await expect(decisions).toBeChecked();
     await expect(within(documents).getByRole('checkbox', { name: /Research/ })).not.toBeChecked();
@@ -1122,17 +1121,34 @@ export const CreateActionStaysVisibleWhileTheFormScrolls: Story = {
       const scroller = canvas
         .getByRole('textbox', { name: 'Nazwa specyfikacji' })
         .closest<HTMLElement>('.scroll-area-viewport')!;
-      await expect(scroller.contains(footer)).toBe(false);
-      await expect(footer.closest('form')).toBe(scroller.closest('form'));
+      // On a phone the page scrolls and the footer is fixed over its end; else the form scrolls above it.
+      const pageScrolls = width < 840;
+      await expect(scroller.contains(footer)).toBe(pageScrolls);
+      await expect(submit.closest('form')).not.toBeNull();
       const before = submit.getBoundingClientRect();
       scroller.scrollTop = scroller.scrollHeight;
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       const after = submit.getBoundingClientRect();
       await expect(Math.abs(after.top - before.top)).toBeLessThan(1);
       await expect(after.bottom).toBeLessThanOrEqual(height + 1);
-      await expect(footer.getBoundingClientRect().top).toBeGreaterThanOrEqual(
-        scroller.getBoundingClientRect().bottom - 1,
-      );
+      if (pageScrolls) {
+        // The header left with the page and the shared floating navigation took its place.
+        await waitFor(() =>
+          expect(scroller.closest('[data-header-covered]')).toHaveAttribute(
+            'data-header-covered',
+            'true',
+          ),
+        );
+        const last = canvas.getByRole('heading', { name: 'Miejsce pracy' }).closest('section')!;
+        await expect(last.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+          footer.getBoundingClientRect().top + 1,
+        );
+      } else {
+        await expect(footer.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+          scroller.getBoundingClientRect().bottom - 1,
+        );
+      }
+
       scroller.scrollTop = 0;
     }
 
@@ -1559,11 +1575,10 @@ export const IndependentSectionsWithLocalSplits: Story = {
         ),
       ).toBeLessThan(1.5);
       await expect(form.scrollWidth).toBeLessThanOrEqual(form.clientWidth + 1);
-      // A readable measure in a clearly wider form; otherwise the field ends on the form's edge.
-      const field = name.getBoundingClientRect();
-      const short = surface.getBoundingClientRect().right - field.right;
-      await expect(field.width <= 960.5 || short <= 1.5).toBe(true);
-      await expect(short <= 1.5 || short >= 64).toBe(true);
+      // The fields end on the form's edge, as every other section does.
+      await expect(
+        Math.abs(surface.getBoundingClientRect().right - name.getBoundingClientRect().right),
+      ).toBeLessThan(1.5);
     }
 
     await settleViewport();
@@ -1657,22 +1672,19 @@ export const LedFieldStaysClearOfThePinnedFooterOnMobile: Story = {
     await userEvent.clear(branch);
     const scroller = branch.closest<HTMLElement>('.scroll-area-viewport')!;
     const footer = canvas.getByRole('group', { name: 'Utworzenie specyfikacji' });
-    // The footer is not inside the scroll viewport: it sits under it and can never cover a field.
-    await expect(scroller.contains(footer)).toBe(false);
-    await expect(footer.getBoundingClientRect().top).toBeGreaterThanOrEqual(
-      scroller.getBoundingClientRect().bottom - 1,
-    );
     scroller.scrollTop = 0;
     await userEvent.click(
       canvas.getByRole('button', { name: 'Wpisz nazwę gałęzi albo użyj „Przywróć domyślne”.' }),
     );
     await waitFor(() => expect(branch).toHaveFocus());
     const error = canvas.getByText(/^Wpisz nazwę gałęzi/, { selector: '.field-error' });
-    // The led field and its message are brought into the scroll viewport, which ends above the footer.
+    // The led field and its message are brought into view above the fixed footer.
     await waitFor(async () => {
       const viewport = scroller.getBoundingClientRect();
       await expect(branch.getBoundingClientRect().top).toBeGreaterThanOrEqual(viewport.top - 1);
-      await expect(error.getBoundingClientRect().bottom).toBeLessThanOrEqual(viewport.bottom + 1);
+      await expect(error.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+        footer.getBoundingClientRect().top + 1,
+      );
     });
     await settleViewport();
   },

@@ -11,7 +11,12 @@ import {
 export type { AgentPickerLayout } from './agentPickerFit';
 
 /** Local content fit: a dialog and a wide Create form use the same presentation owner. */
-export function useAgentPickerLayout(revision: unknown, demo: boolean, sideBySide: boolean) {
+export function useAgentPickerLayout(
+  revision: unknown,
+  demo: boolean,
+  sideBySide: boolean,
+  dense: boolean,
+) {
   const text = useMessage();
   const root = useRef<HTMLDivElement>(null);
   const [layout, setLayout] = useState<AgentPickerLayout>({
@@ -21,6 +26,7 @@ export function useAgentPickerLayout(revision: unknown, demo: boolean, sideBySid
     statusWidth: 0,
     columns: 1,
     metadataBelow: false,
+    dense,
   });
 
   useLayoutEffect(() => {
@@ -144,6 +150,7 @@ export function useAgentPickerLayout(revision: unknown, demo: boolean, sideBySid
       const group = cards[0]?.parentElement;
       const next = agentPickerFit({
         sideBySide,
+        dense,
         width: element.getBoundingClientRect().width,
         inset,
         cardCount: cards.length,
@@ -187,7 +194,7 @@ export function useAgentPickerLayout(revision: unknown, demo: boolean, sideBySid
       cancelAnimationFrame(frame);
       observer.disconnect();
     };
-  }, [revision, demo, sideBySide, text]);
+  }, [revision, demo, sideBySide, dense, text]);
 
   return { root, layout };
 }

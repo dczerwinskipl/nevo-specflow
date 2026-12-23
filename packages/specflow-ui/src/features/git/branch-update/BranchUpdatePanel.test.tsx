@@ -354,12 +354,25 @@ describe('BranchUpdatePanel', () => {
     });
     fireEvent.click(await button('Resolve with agent'));
     const dialog = within(await screen.findByRole('dialog'));
+    // First which kind of Session; the names of the existing ones appear only under that choice.
+    const kinds = within(dialog.getByRole('radiogroup', { name: 'Session' }));
+    expect(kinds.getAllByRole('radio').map((kind) => kind.textContent)).toEqual([
+      'New session',
+      'Existing session',
+    ]);
+    expect(dialog.queryByText('Resolve conflicts with main')).toBeNull();
+    fireEvent.click(kinds.getByRole('radio', { name: 'Existing session' }));
+    const sessions = within(dialog.getByRole('radiogroup', { name: 'Existing session' }));
+    expect(
+      sessions
+        .getByRole('radio', { name: 'Resolve conflicts with main' })
+        .getAttribute('aria-checked'),
+    ).toBe('true');
     // A Session where a Turn runs now is shown with why, never as a choice.
-    expect(dialog.getByRole<HTMLButtonElement>('radio', { name: 'Implementation' }).disabled).toBe(
-      true,
-    );
-    expect(dialog.getByText(/Implementation.*A turn is running in this session now/u)).toBeTruthy();
-    fireEvent.click(dialog.getByRole('radio', { name: 'Resolve conflicts with main' }));
+    expect(
+      sessions.getByRole<HTMLButtonElement>('radio', { name: 'Implementation' }).disabled,
+    ).toBe(true);
+    expect(sessions.getByText(/A turn is running in this session now/u)).toBeTruthy();
     // Continuing a Session keeps its agent, model and effort, shown as Run with agent shows them.
     expect(await dialog.findByText('Opus 4.7 · high')).toBeTruthy();
     fireEvent.click(dialog.getByRole('button', { name: 'Start agent' }));
@@ -391,7 +404,7 @@ describe('BranchUpdatePanel', () => {
     );
     fireEvent.click(await button('Resolve with agent'));
     const dialog = within(await screen.findByRole('dialog'));
-    fireEvent.click(dialog.getByRole('radio', { name: 'Resolve conflicts with main' }));
+    fireEvent.click(dialog.getByRole('radio', { name: 'Existing session' }));
     fireEvent.click(dialog.getByRole('button', { name: 'Start agent' }));
 
     expect(await dialog.findByText('An agent Turn is running in this checkout.')).toBeTruthy();

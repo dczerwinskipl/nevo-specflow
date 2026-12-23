@@ -538,8 +538,7 @@
       "specification": "Nowa specyfikacja"
     },
     "agent": {
-      "initialTitle": "Początkowa sesja agenta",
-      "introInitial": "Wybierz wykonawcę pierwszej sesji Spec Writera. Kolejne sesje mogą korzystać z innych agentów."
+      "initialTitle": "Początkowa sesja agenta"
     },
     "provider": {
       "accessApi": "API",
@@ -623,7 +622,7 @@
       "documents": "Dokumenty do utworzenia",
       "choosePrompt": "Wybierz archetyp, aby zobaczyć dokumenty, które powstaną.",
       "refresh": "Odśwież archetypy",
-      "always": "{{type}} ({{file}}) jest tworzony zawsze.",
+      "required": "Wymagany",
       "expectedUnticked": "{{archetype}} oczekuje dokumentu typu {{type}}. Bez niego specyfikacja pokaże go jako brakujący, dopóki go nie dodasz.",
       "loading": "Wczytywanie archetypów",
       "loadFailed": "Nie udało się wczytać archetypów. Ponów ich wczytanie.",
@@ -991,7 +990,7 @@
     "project": {
       "goalLabel": "Cel (opcjonalnie)",
       "goalPlaceholder": "Co ma osiągnąć ta specyfikacja?",
-      "goalHelp": "Zapisujemy w przeglądzie specyfikacji; na stronie postępu pokazujemy go w skróconej formie."
+      "goalHelp": "Trafi do przeglądu specyfikacji."
     },
     "monitoring": {
       "reportedTitle": "Serwer zgłosił problem",
@@ -1149,12 +1148,11 @@
     },
     "agentStep": {
       "title": "Agent",
-      "intro": "Zaraz po utworzeniu specyfikacji agent zaczyna jej pierwszy krok. Przejrzysz wynik, zanim cokolwiek pójdzie dalej.",
-      "firstStep": "Pierwszy krok: <step>{{step}}</step>",
+      "firstStep": "Pierwszy krok",
       "ownerFirst": "Pierwszy krok należy do Ciebie.",
       "noWorkflow": "Ten archetyp nie uruchamia workflow, więc agent nie ma kroku do rozpoczęcia.",
       "useManual": "Wybierz Ręcznie",
-      "goalHelp": "Zapisany w przeglądzie specyfikacji. Agent czyta go najpierw.",
+      "goalHelp": "Agent opiera na nim pracę.",
       "submit": "Utwórz i uruchom z agentem",
       "admissionFailed": "Nie udało się sprawdzić limitu agentów działających naraz w projekcie. Tworzenie nie jest zablokowane: start sprawdzi go ponownie, a strona po utworzeniu powie, jeśli agent nie wystartował.",
       "prerequisite": {
@@ -2915,9 +2913,10 @@
         "agentUnassigned": "Ustawienia roli „{{role}}” nie wskazują agenta. Wybierz agenta i model dla tego startu.",
         "modelUnassigned": "Dla roli „{{role}}” nie ustawiono modelu, który oferuje {{provider}}. Wybierz model dla tego startu.",
         "workMode": "Agent pracuje w trybie „{{mode}}”.",
-        "agentAndModel": "Agent i model",
+        "agent": "Agent",
         "option": {
           "fresh": "Nowa sesja",
+          "existing": "Istniejąca sesja",
           "here": "Kontynuuj tutaj",
           "latest": "Ostatnia sesja",
           "earlier": "Wcześniejsza sesja"

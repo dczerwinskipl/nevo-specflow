@@ -1,6 +1,6 @@
 import { useId, useRef, type Ref, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
-import { InlineNote, Typography, cn } from '@nevo/ui';
+import { InlineNote, Typography } from '@nevo/ui';
 import type { ArchetypeFirstStep } from '@nevo/specflow-contracts/documents';
 import { TextAction } from '../../../../shared/actions/TextAction';
 import {
@@ -11,7 +11,6 @@ import {
   type FreshChoice,
 } from '../../../sessions';
 import { AgentBlocker, type UnavailableAgent } from '../../../tasks';
-import { createControlWidth } from '../createFormLayout';
 import { noAgentCanStart } from '../start/AgentEntryUnavailable';
 
 /** Independent agent configuration; the archetype owns first-step consequences. */
@@ -62,7 +61,7 @@ export function CreateAgentStepSection({
   return (
     // The agent tiles take the form's full width (owner, #261); the intro keeps its measure.
     <section className="grid w-full gap-4" aria-labelledby={headingId}>
-      <div className={cn('grid gap-1', createControlWidth)}>
+      <div className="grid gap-1">
         <Typography as="h2" id={headingId} variant="title-md">
           {t('create.agentStep.title')}
         </Typography>

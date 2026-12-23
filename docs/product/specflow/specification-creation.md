@@ -37,7 +37,10 @@ a corresponding visible control in UI.
 
 The **Create** action and the one reason it is unavailable (or essential operation status)
 stay visible at the bottom of the screen at every width, on one line (the hint first, the action at
-the end), in a bar as high as the navigation's account row; only the form above them scrolls. What
+the end), in a bar as high as the navigation's account row, and the form scrolls above them. On a
+phone the page scrolls as on every other screen: its header leaves with the content, the shared
+[floating controls](ui/shell-geometry.md#floating-controls-on-mobile-208) take over, and the bar
+stays fixed at the bottom. What
 went wrong after a submit is explained at the end of the form, above that action.
 
 **Layout (owner acceptance #228, 2026-12-13).** The Focused form is a sequence of
@@ -45,8 +48,10 @@ independent sections: the way to start, Name above the multiline optional Goal, 
 and its settings, then Agent on the agent path, then Create. The workspace title stays visible; the body
 keeps one screen-reader H1 as its focus target, without repeating the title or introductory copy. Reading and keyboard order follow
 that sequence. The form remains left aligned and at most 72rem wide. Name and
-Goal keep a readable measure and are never side by side: the taller Goal would only leave a gap
-under Name. Archetype/documents and workspace/settings each own their local split, with the same two columns,
+Goal end on the same right edge as every other section and are never side by side: the taller Goal would only leave a gap
+under Name. The archetypes are compact choice tiles with the selected state of the workspace and agent cards. What the
+choice causes is quieter: the documents (each name with its file as secondary text, the always created ones marked
+**Required**) and the first step's name; stacked, they sit on the same thin line as the settings of a workspace. Archetype/documents and workspace/settings each own their local split, with the same two columns,
 from a 56rem form container, stacking below it. Space alone separates the sections, without rules: 40 px between
 sections (32 px on a phone), 24 px between blocks of one section, 16 px under a heading.
 Stacked, a selected workspace tile is followed directly by its own settings, before the next tile;
@@ -65,8 +70,7 @@ marked `aria-disabled="true"` (it is announced as unavailable, never `disabled`)
 the blocking reason in the form's live region and moves focus to the first faulty field in the
 form's order (the name, the archetype, then the workspace and Git fields: the tile, the existing
 workspace, Start from, Merge into, the slug, the branch name), brought into view with its message.
-The pinned footer sits under the scrolling form, never over it, so a field in view is never
-covered.
+A field that is led to is always brought into view above the pinned footer.
 The blocking reason itself is one quiet action that leads to the field; it does not repeat a second instruction. With several problems at
 once it always leads to the first one in that order. Fields validate inline with `aria-invalid` and
 a message tied to them by `aria-describedby`; a missing value (the empty name, an empty picker) is
@@ -164,7 +168,8 @@ which of them were changed. Each row shows its label, the value Create will use 
 action: **Change**, or **Restore default** while the row is changed. Changing Start from or Merge into
 replaces the value with its picker in the row; changing Branch name reveals the slug and branch
 fields under the row directly (no further switches). All three actions look the same, and each is
-named for its row, starting with its visible text (for example _"Change: Start from"_). On a narrow
+named for its row, starting with its visible text (for example _"Change: Start from"_). The action
+follows its value directly. On a narrow
 screen the label and the action share the first line and the value takes the second. The rows sit
 in the section without an accent container, new separators or switches. Every branch in the section
 uses one shared presentational piece (`BranchRef`: one icon size, the `code-md` token, no
@@ -211,7 +216,7 @@ specification key is assigned when it is created."_). In a sentence the same par
 
 **Goal** is sent as `goal`, persisted in the Create journal and written to the Specification
 overview scaffold. The progress page shows it shortened (the first 160 characters, as one line of
-text) and the field's help text says so; the full goal stays in the overview. The scaffold marks the
+text); the full goal stays in the overview. The scaffold marks the
 section with a comment under `## Goal` telling an agent that it is the initial goal from creation
 and may be refined or rewritten freely.
 
@@ -226,7 +231,8 @@ repository folder) and a `path`; the UI shows the name instead of a generic "Cur
 
 **New specification** opens the form at once, the same from the first visit (owner, 2026-12-23; it
 replaces the separate start screen). Its first line is a compact switch, **Manually** and **With an
-agent**, with one sentence about the current choice. Switching keeps every entry. The browser
+agent**, with one sentence about the current choice. That sentence is the only place that says the agent starts the
+first step. Switching keeps every entry. The browser
 remembers the last way chosen with the switch and opens the next form with it; until one is chosen
 it is Manually. The ways are a data-driven list (`start/entryPoints.ts`).
 

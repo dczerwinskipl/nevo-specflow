@@ -3,7 +3,6 @@ import { Field, TextInput } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import { SPEC_SLUG_MAX_LENGTH, deriveSpecSlug } from '@nevo/specflow-contracts/specs';
 import { useMessage, type Message } from '../../../../i18n/message';
-import { createControlWidth } from '../createFormLayout';
 import type { SettingsUpdate } from './settingsTypes';
 import type { WorkspaceChoice } from './model/workspaceChoice';
 
@@ -30,7 +29,7 @@ export function SlugField({
   const value = choice.slug.edited ? choice.slug.value : deriveSpecSlug(title);
 
   return (
-    <Field invalid={Boolean(error)} className={createControlWidth}>
+    <Field invalid={Boolean(error)}>
       <Field.Label>{t('create.workspace.settings.slugLabel')}</Field.Label>
       <TextInput
         ref={inputRef}

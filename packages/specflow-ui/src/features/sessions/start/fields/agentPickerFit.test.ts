@@ -69,6 +69,12 @@ describe('content-fit provider composition', () => {
       metadataBelow: false,
     });
   });
+  it('keeps two limits on one line on a phone inside a dialog, unless their words need more', () => {
+    const phone = { ...host, width: 314, inset: 28, dense: true };
+    expect(agentPickerFit({ ...phone, dense: false }).columns).toBe(1);
+    expect(agentPickerFit({ ...phone, captionWidth: 15, metadataWidth: 30 }).columns).toBe(2);
+    expect(agentPickerFit({ ...phone, captionWidth: 15, metadataWidth: 130 }).columns).toBe(1);
+  });
   it('uses actual window count, preserving a single window and wrapping three without fake slots', () => {
     expect(agentPickerFit({ ...host, quotaCount: 1 }).columns).toBe(1);
     expect(agentPickerFit({ ...host, quotaCount: 3 }).columns).toBe(2);

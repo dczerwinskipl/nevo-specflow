@@ -163,8 +163,10 @@ export const CreateBottomFailure: Story = {
     const alert = await canvas.findByRole('alert');
     // The reveal is an animation-frame step after the alert appears (frames are throttled while
     // other story files run in parallel tabs): wait for the settled geometry, never read it once.
-    // Measured against the real boxes (the form's scroll view and the window), not fixed numbers.
+    // Measured against the real boxes (the page's scroll view, the pinned footer and the window),
+    // not fixed numbers.
     const view = alert.closest<HTMLElement>('.scroll-area-viewport')!;
+    const footer = submit.closest<HTMLElement>('[data-create-pinned-footer]')!;
     const visible = () => {
       const feedback = alert.getBoundingClientRect(),
         box = view.getBoundingClientRect(),
@@ -175,8 +177,9 @@ export const CreateBottomFailure: Story = {
         cta: cta.toJSON() as Record<string, number>,
         view: box.toJSON() as Record<string, number>,
         window: window.innerHeight,
-        feedbackVisible: feedback.top >= box.top - 1 && feedback.bottom <= box.bottom + 1,
-        ctaVisible: cta.top >= box.bottom - 1 && cta.bottom <= window.innerHeight + 1,
+        feedbackVisible:
+          feedback.top >= box.top - 1 && feedback.bottom <= footer.getBoundingClientRect().top + 1,
+        ctaVisible: cta.bottom <= window.innerHeight + 1,
       };
     };
 
@@ -450,8 +453,8 @@ export const DeferredFailureKeepsReadingPosition: Story = {
 export const OversizeFeedbackInShortViewport: Story = {
   args: { path: '/specs/new?collection=current', createOutcome: 'failure' },
   play: async ({ canvas, userEvent }) => {
-    // Short enough that the feedback is taller than the form's view above the 56px pinned footer.
-    await settle(390, 180);
+    // Short enough that the feedback is taller than the form's view above the pinned footer.
+    await settle(390, 140);
     await userEvent.click(await canvas.findByRole('radio', { name: /^Ręcznie/ }));
     await userEvent.type(
       canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' }),
@@ -465,17 +468,17 @@ export const OversizeFeedbackInShortViewport: Story = {
     // The failure is explained at the end of the scrolling form, above the pinned footer.
     const region = alert.parentElement!,
       scroller = alert.closest<HTMLElement>('.scroll-area-viewport')!;
-    await expect(scroller.contains(submit)).toBe(false);
-    await expect(region.offsetHeight).toBeGreaterThan(scroller.clientHeight);
+    const footer = submit.closest<HTMLElement>('[data-create-pinned-footer]')!;
+    await expect(region.offsetHeight).toBeGreaterThan(scroller.clientHeight - footer.offsetHeight);
     await waitFor(() =>
       expect(alert.getBoundingClientRect().top).toBeGreaterThanOrEqual(
         scroller.getBoundingClientRect().top,
       ),
     );
-    await shot('oversize-feedback-start', 390, 180);
+    await shot('oversize-feedback-start', 390, 140);
     submit.scrollIntoView({ block: 'end' });
     await frame();
-    await expect(submit.getBoundingClientRect().bottom).toBeLessThanOrEqual(180);
-    await shot('oversize-feedback-retry', 390, 180);
+    await expect(submit.getBoundingClientRect().bottom).toBeLessThanOrEqual(140);
+    await shot('oversize-feedback-retry', 390, 140);
   },
 };

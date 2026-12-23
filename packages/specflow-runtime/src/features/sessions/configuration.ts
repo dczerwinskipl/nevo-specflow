@@ -43,6 +43,8 @@ export interface SessionsFeatureConfig {
       executable?: string;
       compatibility?: ProviderCompatibilityOverrides;
       defaultModeId?: string;
+      /** Workstation-local: log what Codex wrote to its error output when it stops without a result. */
+      logErrorOutput?: boolean;
     };
     antigravity?: {
       enabled: boolean;
@@ -85,7 +87,7 @@ const LOCAL_FILE = '.nevo/local/config.yaml';
 /**
  * Product defaults -> Project config (`.nevo/config.yaml`) -> Local config (`.nevo/local/config.yaml`).
  * Local overrides project for `enabled`, `maxConcurrentAgents`, `agentInstructions`, and
- * per-provider `enabled` / `defaultModeId`. `executable` is workstation-local only. Legacy project
+ * per-provider `enabled` / `defaultModeId`. `executable` and `logErrorOutput` are workstation-local only. Legacy project
  * `providers.<id>.allowed` is
  * accepted as an alias for `enabled` during migration.
  */
@@ -125,6 +127,7 @@ export function parseSessionsFeatureConfig(
   const native = (providerId: NativeSessionProviderId) => {
     const executable = local.providers[providerId]?.executable;
     const compatibility = local.providers[providerId]?.compatibility;
+    const logErrorOutput = local.providers[providerId]?.logErrorOutput;
     const defaultModeId =
       local.providers[providerId]?.defaultModeId ?? project.providers[providerId]?.defaultModeId;
 
@@ -134,6 +137,7 @@ export function parseSessionsFeatureConfig(
         ...(executable === undefined ? {} : { executable }),
         ...(compatibility === undefined ? {} : { compatibility }),
         ...(defaultModeId === undefined ? {} : { defaultModeId }),
+        ...(logErrorOutput === undefined ? {} : { logErrorOutput }),
       },
     };
   };
@@ -157,6 +161,7 @@ interface ParsedProviderLayer {
   readonly executable?: string;
   readonly compatibility?: ProviderCompatibilityOverrides;
   readonly defaultModeId?: string;
+  readonly logErrorOutput?: boolean;
 }
 
 interface ParsedSessionsLayer {
@@ -216,6 +221,12 @@ function parseLayer(value: unknown, source: 'project' | 'local'): ParsedSessions
         );
       }
 
+      if (providerId === 'codex' && 'logErrorOutput' in entry) {
+        throw new RuntimeConfigError(
+          `${path}.logErrorOutput is a workstation-local setting and cannot be set in ${PROJECT_FILE}. Move it to ${path}.logErrorOutput in ${LOCAL_FILE}.`,
+        );
+      }
+
       onlyKeys(entry, new Set(['enabled', 'allowed', 'defaultModeId']), path);
       const explicitEnabled = boolean(entry.enabled, `${path}.enabled`);
       const legacyAllowed = boolean(entry.allowed, `${path}.allowed`);
@@ -253,7 +264,13 @@ function parseLayer(value: unknown, source: 'project' | 'local'): ParsedSessions
         new Set(
           providerId === 'mock'
             ? ['enabled']
-            : ['enabled', 'executable', 'compatibility', 'defaultModeId'],
+            : [
+                'enabled',
+                'executable',
+                'compatibility',
+                'defaultModeId',
+                ...(providerId === 'codex' ? ['logErrorOutput'] : []),
+              ],
         ),
         path,
       );
@@ -277,12 +294,14 @@ function parseLayer(value: unknown, source: 'project' | 'local'): ParsedSessions
         entry.defaultModeId,
         `${path}.defaultModeId`,
       );
+      const logErrorOutput = boolean(entry.logErrorOutput, `${path}.logErrorOutput`);
 
       providers[providerId] = {
         ...(providerEnabled === undefined ? {} : { enabled: providerEnabled }),
         ...(executable === undefined ? {} : { executable }),
         ...(compatibility === undefined ? {} : { compatibility }),
         ...(defaultModeId === undefined ? {} : { defaultModeId }),
+        ...(logErrorOutput === undefined ? {} : { logErrorOutput }),
       };
     }
   }

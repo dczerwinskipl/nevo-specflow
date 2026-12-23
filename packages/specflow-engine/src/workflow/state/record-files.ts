@@ -322,13 +322,16 @@ export async function removeRecordFile(folder: RecordFolder, name: string): Prom
  */
 const STAGE_FILE = /^\.(.+)\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.tmp$/u;
 
+/** The name of the record a stage file was written for, `undefined` for any other name. */
+export const recordOfStageFile = (name: string): string | undefined => STAGE_FILE.exec(name)?.[1];
+
 /** Remove the stage files of the records `isRecordName` accepts; every other name is left alone. */
 export async function removeStageFiles(
   folder: RecordFolder,
   isRecordName: (name: string) => boolean,
 ): Promise<void> {
   for (const name of await listFolder(folder)) {
-    const record = STAGE_FILE.exec(name)?.[1];
+    const record = recordOfStageFile(name);
     if (record === undefined || !isRecordName(record)) {
       continue;
     }

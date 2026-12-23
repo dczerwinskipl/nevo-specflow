@@ -135,10 +135,14 @@ node tools/migrations/split-run-history.mjs --write <project>
 ```
 
 - `--check` (the default) changes nothing and lists the runs, entries and format of each Specification.
+  Both modes read every Specification through the execution store first, one to convert as a converted copy
+  in a temporary folder. A missing, extra or unreadable history entry is reported as damaged with its file.
+- While any Specification is damaged, `--write` changes nothing in the checkout.
 - `--write` converts the files, reads them back through the execution store and compares them with the
   previous data. A Specification that differs is put back as it was, and the exit code is not zero.
-- A conversion that was interrupted is finished by running it again: files it wrote already are accepted
-  while they are unchanged. A state file is written after its history, so until then the run is complete
+- A conversion that was interrupted, also in the middle of a file or while it put files back, is finished by
+  running it again: files are published atomically, the ones written already are accepted while they are
+  unchanged, and a leftover temporary file (`.<file>.<uuid>.tmp`) is removed. A state file is written after its history, so until then the run is complete
   in the previous format. Any other file in the history folder of such a run is reported by name;
   remove the folder and run the conversion again.
 - It refuses the whole checkout while other affected `.execution/` files are uncommitted, a workflow change

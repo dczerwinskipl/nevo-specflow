@@ -5,8 +5,10 @@
 //
 //   node tools/migrations/split-run-history.mjs [--check | --write] <project>
 //
-// --check (default) changes nothing. --write converts the files and commits nothing. Exit code 1: a
-// Specification is damaged or was not converted, or the write was refused. Needs the built packages:
+// --check (default) changes nothing. --write converts the files and commits nothing; while any
+// Specification is damaged it changes nothing. An interrupted --write is finished by running it again.
+// Exit code 1: a Specification is damaged or was not converted, or the write was refused. Needs the
+// built packages:
 //   pnpm turbo run build --filter=@nevo/specflow-runtime
 
 import { existsSync } from 'node:fs';
@@ -63,7 +65,8 @@ const { root, specifications, refusals } = await migrateRunHistory({
 console.log(root);
 for (const { directory, format, runs, entries, activeAttempts, problem } of specifications) {
   const active = activeAttempts > 0 ? `, ${activeAttempts} active` : '';
-  console.log(`${format.padEnd(9)} ${directory}: ${runs} runs, ${entries} entries${active}`);
+  const read = format === 'damaged' ? '' : `, ${entries} entries${active}`;
+  console.log(`${format.padEnd(9)} ${directory}: ${runs} runs${read}`);
   if (problem !== undefined) {
     console.log(`          ${problem}`);
   }

@@ -1,5 +1,6 @@
-import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { cp, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
 import { parse } from 'yaml';
@@ -20,6 +21,7 @@ import {
 } from '../../../specs/execution-paths';
 import { listUncleanPaths } from '../../../specs/lifecycle/preflight';
 import { SPECIFICATION_ROOT } from '../../../specs/repository';
+import { TASKS_FOLDER } from '../../../tasks/resource/model';
 import {
   EXECUTION_STATE_VERSION,
   parseRunEntry,
@@ -31,7 +33,17 @@ import { RUN_RECORD_GUARD_BYTES } from '../../limits';
 import { createFilesystemWorkflowStore } from '../filesystem-store';
 import { JOURNAL_FOLDER_SEGMENTS } from '../journal';
 import type { SpecificationExecutionRecord, TaskRunRecord } from '../model';
-import { joinRun, runEntryFileName } from '../run-history';
+import {
+  ensureFolder,
+  listFolder,
+  readRecordFile,
+  recordOfStageFile,
+  removeRecordFile,
+  writeRecordFile,
+  type RecordFolder,
+} from '../record-files';
+import { joinRun, runEntryFileName, sequenceOfEntryFile } from '../run-history';
+import type { ExecutionSnapshot } from '../store';
 
 /**
  * The one-time conversion of a checkout from one file per run (record version 3) to a state file and
@@ -40,6 +52,11 @@ import { joinRun, runEntryFileName } from '../run-history';
  * and branch is converted on its own. The same input always gives the same files, so branches that
  * convert the same Specification do not conflict. It never commits. The product does not use it, and
  * it can be removed once no project holds the previous format.
+ *
+ * Every Specification is read through the Engine's store before anything is written: one with nothing
+ * to convert in place, one to convert as a converted copy in a temporary folder. One damaged
+ * Specification refuses the write of the whole checkout. Files are published atomically and a state
+ * file after its history, so a write or a restore that is cut off is finished by the next `write`.
  */
 
 const PREVIOUS_VERSION = 3;
@@ -71,7 +88,7 @@ export interface SpecificationMigration {
   readonly directory: string;
   readonly format: SpecificationFormat;
   readonly runs: number;
-  /** Ended attempts and returns over all runs. */
+  /** Ended attempts and returns over all runs, as the store reads them; 0 when it is damaged. */
   readonly entries: number;
   /** Runs with an attempt in progress, which stays in the state file. */
   readonly activeAttempts: number;
@@ -113,11 +130,24 @@ async function migrateCheckout(
 ): Promise<RunHistoryMigration> {
   const plans = [];
   for (const directory of await specificationDirectories(root)) {
-    plans.push(await planSpecification(root, directory));
+    plans.push(await planSpecification(root, directory, home));
   }
 
   const affected = plans.filter((plan) => plan.conversions.length > 0);
   const refusals = affected.length === 0 ? [] : await refusalsOf(root, home, affected, options);
+  const damaged = plans.filter((plan) => plan.result.format === 'damaged');
+  if (damaged.length > 0) {
+    refusals.unshift(
+      `Nothing is converted while a Specification is damaged: ${damaged.map(({ result }) => result.directory).join(', ')}. Repair it, then run the conversion again.`,
+    );
+  }
+
+  if (options.write && refusals.length === 0) {
+    for (const plan of plans) {
+      await removeStageFilesOf(root, plan);
+    }
+  }
+
   const specifications: SpecificationMigration[] = [];
   for (const plan of plans) {
     specifications.push(
@@ -136,7 +166,7 @@ async function checkoutRoot(directory: string): Promise<string> {
     throw new Error(`"${directory}" is not in a Git checkout.`);
   }
 
-  return result.stdout.trim();
+  return realpath(result.stdout.trim());
 }
 
 /** The Project Home, or `undefined` in a clone SpecFlow never ran in (no local state to protect). */
@@ -200,9 +230,41 @@ interface SpecificationPlan {
   readonly conversions: readonly RunConversion[];
   /** The state files, relative to the Specification directory, that have the new format already. */
   readonly converted: readonly { readonly path: string; readonly taskId?: string }[];
+  /** The stage files a killed write of a run's file left, relative to the Specification directory. */
+  readonly stageFiles: readonly string[];
 }
 
-async function planSpecification(root: string, directory: string): Promise<SpecificationPlan> {
+/** The folder and the name of a file given relative to the Specification directory. */
+function locate(base: string, path: string): { folder: RecordFolder; name: string } {
+  const segments = path.split('/');
+  const name = segments.pop() ?? path;
+
+  return { folder: { root: base, segments }, name };
+}
+
+const readStateText = async (base: string, path: string): Promise<string> => {
+  const { folder, name } = locate(base, path);
+
+  return (await readRecordFile(folder, name, RUN_RECORD_GUARD_BYTES)) ?? '';
+};
+
+/** The history folder of a run, relative to the Specification directory. */
+const historyOf = (taskId: string | undefined): string =>
+  [
+    EXECUTION_DIRECTORY,
+    EXECUTION_HISTORY_DIRECTORY,
+    ...(taskId === undefined
+      ? [EXECUTION_SPECIFICATION_HISTORY]
+      : [EXECUTION_RUNS_DIRECTORY, taskId]),
+  ].join('/');
+
+const isEntryFile = (name: string) => sequenceOfEntryFile(name) !== undefined;
+
+async function planSpecification(
+  root: string,
+  directory: string,
+  home: ResolvedProjectHome | undefined,
+): Promise<SpecificationPlan> {
   const base = join(root, directory);
   const isRecord = (name: string) => name.endsWith('.yaml') && !name.startsWith('.');
   const taskIds = (await namesIn(join(base, EXECUTION_DIRECTORY, EXECUTION_RUNS_DIRECTORY)))
@@ -213,60 +275,158 @@ async function planSpecification(root: string, directory: string): Promise<Speci
   );
   const conversions: RunConversion[] = [];
   const converted: { path: string; taskId?: string }[] = [];
-  let runs = 0;
-  let entries = 0;
-  let activeAttempts = 0;
+  const stageFiles: string[] = [];
+  const runs = [...(specification ? [undefined] : []), ...taskIds];
+  let specId = NO_RUN_SPECIFICATION;
+  let snapshot: ExecutionSnapshot;
   try {
-    for (const taskId of [...(specification ? [undefined] : []), ...taskIds]) {
+    for (const taskId of runs) {
       const path = runRecordPath({ taskId });
-      const text = await readFile(join(base, path), 'utf8');
+      const text = await readStateText(base, path);
       const version = versionOf(text);
-      runs += 1;
+      stageFiles.push(...(await stageFilesOf(base, path, historyOf(taskId))));
       if (version === PREVIOUS_VERSION) {
         const conversion = conversionOf(taskId, path, text);
         await requireOwnHistory(base, conversion);
-        const { attempts, returns } = conversion.record.run;
-        const active = attempts.filter((attempt) => attempt.outcome === undefined).length;
         conversions.push(conversion);
-        entries += attempts.length - active + returns.length;
-        activeAttempts += active;
+        specId = conversion.record.specId;
       } else if (version === EXECUTION_STATE_VERSION) {
-        const { run } = (taskId === undefined ? parseSpecificationState : parseTaskRunState)(
+        ({ specId } = (taskId === undefined ? parseSpecificationState : parseTaskRunState)(
           text,
-        ).value;
-        entries += run.lastEntry;
-        activeAttempts += run.active ? 1 : 0;
+        ).value);
         converted.push({ path, ...(taskId !== undefined ? { taskId } : {}) });
       } else {
         throw new Error(`"${path}" has the unknown format version ${String(version)}.`);
       }
     }
+
+    snapshot =
+      conversions.length > 0
+        ? await readConverted(base, specId, conversions)
+        : await readInPlace(base, specId, home);
   } catch (error) {
     return {
       result: {
         directory,
         format: 'damaged',
-        runs,
-        entries,
-        activeAttempts,
+        runs: runs.length,
+        entries: 0,
+        activeAttempts: 0,
         problem: messageOf(error),
       },
       conversions: [],
       converted: [],
+      stageFiles: [],
     };
   }
+
+  const stored = [
+    ...(snapshot.specification ? [snapshot.specification.value.run] : []),
+    ...snapshot.runs.map(({ value }) => value.run),
+  ];
+  const attempts = stored.flatMap((run) => run.attempts);
+  const activeAttempts = attempts.filter((attempt) => attempt.outcome === undefined).length;
+  const returns = stored.flatMap((run) => run.returns).length;
 
   return {
     result: {
       directory,
       format: conversions.length > 0 ? 'old' : 'new',
-      runs,
-      entries,
+      runs: runs.length,
+      entries: attempts.length - activeAttempts + returns,
       activeAttempts,
     },
     conversions,
     converted,
+    stageFiles,
   };
+}
+
+/** Stands for the Specification in a read of one without a run, where only its folders are checked. */
+const NO_RUN_SPECIFICATION = '00000000-0000-4000-8000-000000000000';
+
+const storeOf = (base: string, stateRoot: string) =>
+  createFilesystemWorkflowStore({
+    stateRoot,
+    specificationDirectory: () => Promise.resolve(base),
+  });
+/** A state root that does not exist: a read with it knows no pending change. */
+const noStateRoot = (base: string) => join(base, EXECUTION_DIRECTORY, 'no-local-state');
+
+/**
+ * A Specification with nothing to convert, as the store reads it. A change the Engine left half
+ * published reads only with its journal, which may belong to another worktree, so it comes second.
+ */
+async function readInPlace(
+  base: string,
+  specId: string,
+  home: ResolvedProjectHome | undefined,
+): Promise<ExecutionSnapshot> {
+  try {
+    return await storeOf(base, noStateRoot(base)).read(specId);
+  } catch (error) {
+    if (home === undefined) {
+      throw error;
+    }
+
+    return storeOf(base, home.project.stateRoot)
+      .read(specId)
+      .catch(() => {
+        throw error;
+      });
+  }
+}
+
+/** The Specification as the store will read it after the conversion, from a converted copy. */
+async function readConverted(
+  base: string,
+  specId: string,
+  conversions: readonly RunConversion[],
+): Promise<ExecutionSnapshot> {
+  const copy = await mkdtemp(join(await realpath(tmpdir()), 'nevo-run-history-'));
+  try {
+    for (const name of [EXECUTION_DIRECTORY, TASKS_FOLDER]) {
+      if ((await namesIn(join(base, name))).length > 0) {
+        await cp(join(base, name), join(copy, name), { recursive: true });
+      }
+    }
+
+    for (const { history, after } of conversions) {
+      await ensureFolder({ root: copy, segments: history.split('/') });
+      for (const { path, text } of after) {
+        await writeFile(join(copy, path), text);
+      }
+    }
+
+    return await readSameRuns(copy, specId, conversions);
+  } catch (error) {
+    throw new Error(messageOf(error).replaceAll(copy, base), { cause: error });
+  } finally {
+    await rm(copy, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
+}
+
+/** The stage files of a run's state file and entries. */
+async function stageFilesOf(base: string, path: string, history: string): Promise<string[]> {
+  const state = locate(base, path);
+  const folder = state.folder.segments.join('/');
+  const ofState = (await listFolder(state.folder)).filter(
+    (name) => recordOfStageFile(name) === state.name,
+  );
+
+  return [
+    ...ofState.map((name) => `${folder}/${name}`),
+    ...(await listFolder({ root: base, segments: history.split('/') }))
+      .filter((name) => isEntryFile(recordOfStageFile(name) ?? ''))
+      .map((name) => `${history}/${name}`),
+  ];
+}
+
+async function removeStageFilesOf(root: string, plan: SpecificationPlan): Promise<void> {
+  for (const path of plan.stageFiles) {
+    const { folder, name } = locate(join(root, plan.result.directory), path);
+    await removeRecordFile(folder, name);
+  }
 }
 
 /**
@@ -277,6 +437,10 @@ async function requireOwnHistory(base: string, conversion: RunConversion): Promi
   const { path, history, after } = conversion;
   const planned = new Map(after.map((file) => [file.path, file.text]));
   for (const name of await namesIn(join(base, history))) {
+    if (isEntryFile(recordOfStageFile(name) ?? '')) {
+      continue;
+    }
+
     const file = `${history}/${name}`;
     if (planned.get(file) !== (await readFile(join(base, file), 'utf8'))) {
       throw new Error(
@@ -302,13 +466,7 @@ function conversionOf(taskId: string | undefined, path: string, before: string):
     throw new Error(`"${path}" is the record of another run.`);
   }
 
-  const history = [
-    EXECUTION_DIRECTORY,
-    EXECUTION_HISTORY_DIRECTORY,
-    ...(taskId === undefined
-      ? [EXECUTION_SPECIFICATION_HISTORY]
-      : [EXECUTION_RUNS_DIRECTORY, taskId]),
-  ].join('/');
+  const history = historyOf(taskId);
   const { state, entries } = serializeRunRecord(record);
   const owner = { specId: record.specId, ...(taskId !== undefined ? { taskId } : {}) };
   const parsed = (taskId === undefined ? parseSpecificationState : parseTaskRunState)(state).value;
@@ -379,14 +537,17 @@ async function refusalsOf(
 
 /**
  * The checkout paths an interrupted conversion of the Specification wrote and nothing changed since:
- * the entries of the runs still to convert (`requireOwnHistory` compared them), and the files of a run
- * that is converted already while they are what its committed state file converts to.
+ * the entries of the runs still to convert (`requireOwnHistory` compared them), the files of a run that
+ * is converted already while they are what its committed state file converts to, and stage files.
  */
 async function interruptedFilesOf(root: string, plan: SpecificationPlan): Promise<string[]> {
   const { directory } = plan.result;
-  const files = plan.conversions.flatMap(({ path, after }) =>
-    after.map((file) => file.path).filter((file) => file !== path),
-  );
+  const files = [
+    ...plan.stageFiles,
+    ...plan.conversions.flatMap(({ path, after }) =>
+      after.map((file) => file.path).filter((file) => file !== path),
+    ),
+  ];
   for (const { path, taskId } of plan.converted) {
     const committed = await executeGit(root, ['show', `HEAD:${directory}/${path}`], {
       maxOutputBytes: RUN_RECORD_GUARD_BYTES,
@@ -406,23 +567,28 @@ async function interruptedFilesOf(root: string, plan: SpecificationPlan): Promis
   return files.map((file) => `${directory}/${file}`);
 }
 
-/** Writes the files of a Specification and reads them back; on any difference puts the old ones back. */
+/**
+ * Writes the files of a Specification and reads them back; on any difference puts the old ones back.
+ * Cut off at any point, each run is complete in one of the two formats: its state file is replaced
+ * after its entries are written, and put back before they are removed.
+ */
 async function convert(root: string, plan: SpecificationPlan): Promise<SpecificationMigration> {
   const base = join(root, plan.result.directory);
   try {
     for (const { after } of plan.conversions) {
       for (const { path, text } of after) {
-        await mkdir(dirname(join(base, path)), { recursive: true });
-        await writeFile(join(base, path), text);
+        const { folder, name } = locate(base, path);
+        await writeRecordFile(folder, name, text);
       }
     }
 
-    await requireSameRuns(base, plan.conversions);
+    await readSameRuns(base, plan.conversions[0]!.record.specId, plan.conversions);
 
     return { ...plan.result, format: 'converted' };
   } catch (error) {
     for (const { path, before, history } of plan.conversions) {
-      await writeFile(join(base, path), before);
+      const { folder, name } = locate(base, path);
+      await writeRecordFile(folder, name, before);
       await rm(join(base, history), { recursive: true, force: true });
     }
 
@@ -432,14 +598,14 @@ async function convert(root: string, plan: SpecificationPlan): Promise<Specifica
   }
 }
 
-/** The Engine's own store reads every converted run as the run it was. */
-async function requireSameRuns(base: string, conversions: readonly RunConversion[]): Promise<void> {
-  const { specId } = conversions[0]!.record;
-  const snapshot = await createFilesystemWorkflowStore({
-    // The migration refuses pending journals, so the read needs no local state.
-    stateRoot: join(base, EXECUTION_DIRECTORY, 'no-local-state'),
-    specificationDirectory: () => Promise.resolve(base),
-  }).read(specId);
+/** The Specification as the Engine's own store reads it; every converted run must be the run it was. */
+async function readSameRuns(
+  base: string,
+  specId: string,
+  conversions: readonly RunConversion[],
+): Promise<ExecutionSnapshot> {
+  // The migration refuses pending journals, so the read needs no local state.
+  const snapshot = await storeOf(base, noStateRoot(base)).read(specId);
   for (const { record, path } of conversions) {
     const stored =
       'taskId' in record
@@ -449,6 +615,8 @@ async function requireSameRuns(base: string, conversions: readonly RunConversion
       throw new Error(`"${path}" does not read back as the same run.`);
     }
   }
+
+  return snapshot;
 }
 
 async function removeEmptyHistory(base: string): Promise<void> {

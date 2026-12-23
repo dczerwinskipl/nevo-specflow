@@ -21,6 +21,7 @@ import {
 import { builtInUiModuleRegistry } from '../../../app/ui-modules/builtInUiModules';
 import { UiModulesProvider } from '../../../app/ui-modules/UiModulesProvider';
 import { createSpecFlowAppServices } from '../../../services';
+import { providerLimitsScenario } from '../../sessions/limits/providerLimits.stories-support';
 import { SPEC, TASK } from '../../tasks/execution/projections.stories-support';
 import {
   agentActor,
@@ -1037,6 +1038,7 @@ function WorkflowEnvironment({
   projection,
   checked = projection,
   history,
+  providerLimits,
   children,
 }: {
   projection: WorkflowActionProjection;
@@ -1044,6 +1046,7 @@ function WorkflowEnvironment({
   history?: ReturnType<typeof storyHistory>;
   /** What the dialog's check reads, when it differs from what the notice showed. */
   checked?: WorkflowActionProjection;
+  providerLimits?: ReturnType<typeof providerLimitsScenario>;
   children: ReactNode;
 }) {
   const [router] = useState(() => {
@@ -1074,7 +1077,7 @@ function WorkflowEnvironment({
                 },
               ],
             }),
-          providerLimits: () => Promise.resolve({ items: [] }),
+          providerLimits: () => Promise.resolve(providerLimits ?? { items: [] }),
         },
         workflowExecutionApi: {
           ...defaults.workflowExecutionApi,
@@ -1108,14 +1111,20 @@ type StoryArgs = ComponentProps<typeof ManagedSession> & {
   readonly checked?: Next;
   /** Where Implementation's work went right after this Session's attempt (`review-here-completed`). */
   readonly handedOff?: HandedOff;
+  readonly providerLimits?: ReturnType<typeof providerLimitsScenario>;
 };
 
 const meta = {
   title: 'SpecFlow/Screens/Managed Session/Workflow step',
   component: ManagedSession,
-  render: ({ notice: _notice, next: _next, checked: _checked, handedOff: _handedOff, ...args }) => (
-    <ManagedSession {...args} />
-  ),
+  render: ({
+    notice: _notice,
+    next: _next,
+    checked: _checked,
+    handedOff: _handedOff,
+    providerLimits: _providerLimits,
+    ...args
+  }) => <ManagedSession {...args} />,
   parameters: { layout: 'fullscreen' },
   argTypes: {
     notice: {
@@ -1129,6 +1138,7 @@ const meta = {
         <WorkflowEnvironment
           projection={args.next ? nextProjection(args.next) : projectionOf(args.notice)}
           {...(args.checked ? { checked: nextProjection(args.checked) } : {})}
+          {...(args.providerLimits ? { providerLimits: args.providerLimits } : {})}
           history={storyHistory(args.next, args.notice, args.handedOff)}
         >
           <Story />
@@ -1187,6 +1197,29 @@ export const StoppedAtProviderLimit: Story = {
     await expect(notice).toHaveTextContent('Implementation · Osiągnięto limit użycia Claude');
     await expect(notice).toHaveTextContent(/Limit odnowi się .*\d{1,2}:\d{2}\./);
     await expect(within(notice).getByRole('button', { name: 'Wznów agenta' })).toBeEnabled();
+  },
+};
+
+/**
+ * Stopped by the provider's usage limit while still exhausted: Switch agent… leads and
+ * the redundant "resume with a message" hint stays hidden.
+ */
+export const StoppedAtActiveLimit: Story = {
+  args: {
+    notice: 'limit',
+    owner: 'workflow-step-story-active-limit',
+    api: transcriptApi(limitStoppedSession()),
+    providerLimits: providerLimitsScenario('claudeAtLimit'),
+  },
+  beforeEach: pinStoryClock,
+  globals: WIDE_VIEWPORT,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const notice = await canvas.findByRole('region', { name: 'Implementation' });
+    await expect(notice).toHaveTextContent('Implementation · Osiągnięto limit użycia Claude');
+    await expect(notice).not.toHaveTextContent('Możesz też wznowić wiadomością.');
+    await expect(within(notice).getByRole('button', { name: 'Zmień agenta…' })).toBeEnabled();
+    await expect(within(notice).queryByRole('button', { name: 'Wznów agenta' })).toBeNull();
   },
 };
 

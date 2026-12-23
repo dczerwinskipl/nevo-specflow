@@ -204,12 +204,15 @@ export function SpecificationWorkGroups({
           {
             subject: { kind: 'task', specId, taskId: row.taskId },
             position: { kind: 'ready', next: row.nextExecution },
-            actions: {
-              start: {
-                step: row.nextExecution.step.id,
-                firstStart: row.label.kind === 'fresh',
-              },
-            },
+            actions:
+              row.nextExecution.human && unknown === undefined && !startHeld
+                ? {
+                    start: {
+                      step: row.nextExecution.step.id,
+                      firstStart: row.label.kind === 'fresh',
+                    },
+                  }
+                : {},
           },
           {
             agentHeld: unknown !== undefined || startHeld,
@@ -420,15 +423,24 @@ export function SpecificationWorkGroups({
                       agentDisabled={
                         unknown !== undefined || startHeld || starting || opening || stale
                       }
-                      manualDisabled={stale}
-                      manualBusy={starting}
+                      manualDisabled={
+                        stale || unknown !== undefined || startHeld || rows.startManual.isPending
+                      }
+                      manualBusy={
+                        starting ||
+                        (rows.startManual.isPending && rows.startManual.variables === row.taskId)
+                      }
                       onSelectAgent={(selection) =>
                         rows.openAgent.mutate({
                           taskId: row.taskId,
                           ...(selection ? { session: selection } : {}),
                         })
                       }
-                      onExecuteManual={() => onOpenTask(row.taskId, 'now')}
+                      onExecuteManual={() =>
+                        row.label.kind === 'fresh'
+                          ? onOpenTask(row.taskId, 'now')
+                          : rows.startManual.mutate(row.taskId)
+                      }
                     />
                   ) : (
                     commandsOf(key, commands)
@@ -501,7 +513,9 @@ function NextWorkRow({
       facts={
         <div className="grid gap-0.5">
           <NowFacts parts={[row.stepTitle ?? row.typeTitle, state]} />
-          {target && !starting ? <ExecutionTargetLine specId={specId} target={target} /> : null}
+          {target && !starting ? (
+            <ExecutionTargetLine specId={specId} target={target} linkSession={false} />
+          ) : null}
         </div>
       }
       commands={commands}

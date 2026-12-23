@@ -152,6 +152,18 @@ export function useTaskRowCommands(specId: string, activeWorks: readonly ActiveW
       return refresh();
     },
   });
+  const startManual = useMutation({
+    mutationFn: async (taskId: string) => {
+      const { actions } = await projectionOf(taskId);
+      if (!actions.start || actions.start.unavailable !== undefined) {
+        throw new RowMovedOn();
+      }
+
+      await workflowExecutionApi.start({ specId, taskId }, {});
+    },
+    ...reporting,
+    onSettled: refresh,
+  });
   const openAgent = useMutation({
     mutationFn: async (
       input: string | { readonly taskId: string; readonly session?: SessionSelection },
@@ -298,6 +310,7 @@ export function useTaskRowCommands(specId: string, activeWorks: readonly ActiveW
     stop,
     checkOutcome,
     resume,
+    startManual,
     openAgent,
     openSwitch,
     /** Why a stopped row's Resume agent is blocked now ("Usage limit · 14:20"), if it is. */

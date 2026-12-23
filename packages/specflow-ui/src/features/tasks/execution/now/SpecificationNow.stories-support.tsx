@@ -841,6 +841,55 @@ function listEntryOf(task: ScenarioTask, done: ReadonlySet<string>): TaskListEnt
   const waitingFor = (task.dependsOn ?? []).filter((id) => !done.has(id));
   const waiting = task.group === 'waiting' && waitingFor.length > 0;
 
+  const startable = task.group === 'ready' || (task.group === 'in-progress' && !!task.readyStep);
+  const nextStepId = task.readyStep ?? 'implement';
+  const nextStepTitle =
+    nextStepId === 'review' ? 'Review' : nextStepId === 'design' ? 'Design' : 'Implementation';
+  const reuseImplement = startable && task.readyStep === 'implement' && !task.humanOnly;
+  const nextExecution: Extract<TaskListEntry, { facts: unknown }>['nextExecution'] = startable
+    ? {
+        step: { id: nextStepId, title: nextStepTitle, kind: 'work', purpose: 'Story step' },
+        human: true,
+        agent: task.humanOnly
+          ? { kind: 'unavailable', reason: 'not-an-executor' }
+          : {
+              kind: 'available',
+              launch: {
+                archetype: nextStepId === 'review' ? 'reviewer' : 'implementer',
+                provider: 'claude',
+                model: 'sonnet-5',
+                effort: 'high',
+              },
+              session: reuseImplement
+                ? {
+                    preferred: { kind: 'reuse', sessionId: sessionIdOf(70) },
+                    canStartFresh: true,
+                    canReuseCurrent: false,
+                    reuse: [
+                      {
+                        sessionId: sessionIdOf(70),
+                        source: 'group',
+                        origin: { step: 'design', stepTitle: 'Design', attempt: 1 },
+                        available: true,
+                        launch: {
+                          archetype: 'implementer',
+                          provider: 'claude',
+                          model: 'sonnet-5',
+                          effort: 'high',
+                        },
+                      },
+                    ],
+                  }
+                : {
+                    preferred: { kind: 'fresh' },
+                    canStartFresh: true,
+                    canReuseCurrent: false,
+                    reuse: [],
+                  },
+            },
+      }
+    : undefined;
+
   return {
     id: task.id,
     title: task.title,
@@ -856,7 +905,7 @@ function listEntryOf(task: ScenarioTask, done: ReadonlySet<string>): TaskListEnt
           : task.readyStep
             ? { state: 'ready', step: task.readyStep }
             : { state: 'not-started' },
-      startable: task.group === 'ready' || (task.group === 'in-progress' && !!task.readyStep),
+      startable,
       startBlockers:
         task.group === 'needs-approval'
           ? [{ kind: 'status', status: 'draft' }]
@@ -879,6 +928,7 @@ function listEntryOf(task: ScenarioTask, done: ReadonlySet<string>): TaskListEnt
           }
         : {}),
     },
+    ...(nextExecution ? { nextExecution } : {}),
   };
 }
 

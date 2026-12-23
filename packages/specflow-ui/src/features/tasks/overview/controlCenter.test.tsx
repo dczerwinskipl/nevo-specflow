@@ -188,7 +188,7 @@ describe('Specification control center', () => {
 
       return row!;
     });
-    expect(within(t02).getByRole('button', { name: 'Run with agent' })).toBeTruthy();
+    expect(within(t02).getByRole('button', { name: 'Run with agent…' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Start Implementation' })).toBeNull();
     // `context-unresolved` (T-07) blocks every way forward: its own Needs you row, its action.
     const needsYou = screen.getByRole('group', { name: 'Needs you' });
@@ -430,7 +430,7 @@ describe('Specification control center', () => {
       // NOW's state-changing commands follow it: live after one failure, disabled once stale.
       const run = () =>
         within(screen.getByRole('group', { name: 'Next' })).getByRole<HTMLButtonElement>('button', {
-          name: 'Run with agent',
+          name: 'Run with agent…',
         });
       await tick();
       expect(stale()).toBeNull();

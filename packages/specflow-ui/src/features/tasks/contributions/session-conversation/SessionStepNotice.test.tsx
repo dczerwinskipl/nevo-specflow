@@ -421,7 +421,7 @@ describe('the Session of a step whose agent stopped', () => {
       'Open the Task',
     ]);
     fireEvent.keyDown(document.body, { key: 'Escape' });
-    fireEvent.pointerDown(screen.getByRole('button', { name: 'Execution options' }), {
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Other ways to run this step' }), {
       button: 0,
       pointerType: 'mouse',
     });
@@ -505,7 +505,7 @@ describe('Continue refused', () => {
     expect(lead.className.split(' ')).toContain('bg-action-primary');
     expect(lead.hasAttribute('disabled')).toBe(false);
     expect(screen.queryByRole('button', { name: 'Switch agent…' })).toBeNull();
-    fireEvent.pointerDown(screen.getByRole('button', { name: 'Execution options' }), {
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Other ways to run this step' }), {
       button: 0,
       pointerType: 'mouse',
     });
@@ -520,7 +520,7 @@ describe('Continue refused', () => {
     const lead = await screen.findByRole('button', { name: 'Switch agent…' });
     expect(lead.className.split(' ')).toContain('bg-action-primary');
     expect(resume()).toBeNull();
-    fireEvent.pointerDown(screen.getByRole('button', { name: 'Execution options' }), {
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Other ways to run this step' }), {
       button: 0,
       pointerType: 'mouse',
     });
@@ -889,7 +889,7 @@ const implementCompleted = historyOf(
   handedRecord({ sequence: 2 }, { id: 'done', label: 'Done', to: 'completed' }),
 );
 
-const runWithAgent = () => screen.queryByRole('button', { name: 'Run with agent' });
+const runWithAgent = () => screen.queryByRole('button', { name: 'Run with agent…' });
 const previewLink = () => screen.queryByRole('button', { name: /^Next: Review/ });
 const buttons = () =>
   screen
@@ -910,7 +910,7 @@ describe('after this Session’s attempt ended', () => {
     expect(screen.queryByText(/Review of the change|does not see this conversation/)).toBeNull();
     // The hand-off record's rows: row 1 has its ⋯, the next step's row has no navigation
     // chevron and carries the unified SplitButton (primary action + Execution options trigger).
-    expect(buttons()).toEqual(['More actions', 'Run with agent', 'Execution options']);
+    expect(buttons()).toEqual(['More actions', 'Run with agent…', 'Other ways to run this step']);
     expect(recordMenu(screen.getByRole('region', { name: 'Implementation' }))).toEqual([
       'Open the Specification',
       'Open the Task',
@@ -935,7 +935,7 @@ describe('after this Session’s attempt ended', () => {
         Promise.resolve({ position: { step: 'review' }, agent: agentOptions.review }),
     });
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Run with agent' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Run with agent…' }));
     const dialog = await screen.findByRole('dialog');
     expect(start).not.toHaveBeenCalled();
     await within(dialog).findByRole('radio', { name: /Claude/ });
@@ -972,8 +972,8 @@ describe('after this Session’s attempt ended', () => {
     expect(buttons()).toEqual([
       'More actions',
       '02f8a1c View changes',
-      'Run with agent',
-      'Execution options',
+      'Run with agent…',
+      'Other ways to run this step',
     ]);
     fireEvent.click(viewChanges);
     await waitFor(() => expect(screen.getByTestId('tabs').textContent).toBe('Changes · 02f8a1c'));
@@ -983,7 +983,7 @@ describe('after this Session’s attempt ended', () => {
       projectRuntime: true,
       history: committed({ state: 'pending', runs: 1 }),
     });
-    await screen.findByRole('button', { name: 'Run with agent' });
+    await screen.findByRole('button', { name: 'Run with agent…' });
     await settle();
     expect(screen.queryByRole('button', { name: /View changes/ })).toBeNull();
   });
@@ -992,7 +992,7 @@ describe('after this Session’s attempt ended', () => {
     renderNotice(nextWith({ kind: 'unavailable', reason: 'not-an-executor' }));
 
     expect(await screen.findByRole('button', { name: 'Execute manually' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Run with agent' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Run with agent…' })).toBeNull();
     expect(screen.getByText('Manual step')).toBeTruthy();
   });
 
@@ -1002,7 +1002,7 @@ describe('after this Session’s attempt ended', () => {
     await read();
     expect(await screen.findByText('Review')).toBeTruthy();
     expect(screen.getByText('Agent unavailable')).toBeTruthy();
-    expect(buttons()).toEqual(['More actions', 'Execute manually', 'Execution options']);
+    expect(buttons()).toEqual(['More actions', 'Execute manually', 'Other ways to run this step']);
   });
 
   it('waits, reading again, while the agent’s work is being saved: finished, not done', async () => {
@@ -1269,7 +1269,7 @@ describe('after this Session’s attempt ended', () => {
       vi.advanceTimersByTime(POLL_MS);
     });
 
-    expect(await screen.findByRole('button', { name: 'Run with agent' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Run with agent…' })).toBeTruthy();
   });
 
   it('never says another Task’s failed commit is this Session’s work, nor that it still runs', async () => {
@@ -1323,7 +1323,7 @@ describe('after this Session’s attempt ended', () => {
   it('stops offering Run with agent once the owner comes back from the tab that started the next step', async () => {
     const { taskActions } = renderNotice(finished());
 
-    expect(await screen.findByRole('button', { name: 'Run with agent' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Run with agent…' })).toBeTruthy();
     taskActions.mockImplementation(() => Promise.resolve(reviewActiveElsewhere()));
     tabBecomes('hidden');
     ownerComesBack();
@@ -1343,7 +1343,7 @@ describe('after this Session’s attempt ended', () => {
         Promise.resolve({ position: { step: 'review' }, agent: agentOptions.review }),
     });
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Run with agent' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Run with agent…' }));
     const dialog = await screen.findByRole('dialog');
     await within(dialog).findByRole('radio', { name: /Claude/ });
     const footer = within(
@@ -2130,7 +2130,9 @@ const preview = async () => {
 const openStepPreview = async () => {
   await waitFor(() => expect(document.querySelector('[data-step-notice]')).not.toBeNull());
   const noticeEl = document.querySelector<HTMLElement>('[data-step-notice]')!;
-  const trigger = await within(noticeEl).findByRole('button', { name: 'Execution options' });
+  const trigger = await within(noticeEl).findByRole('button', {
+    name: 'Other ways to run this step',
+  });
   fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
   fireEvent.click(trigger);
   fireEvent.click(await screen.findByRole('menuitem', { name: 'View step details' }));
@@ -2183,7 +2185,7 @@ describe('the next step’s preview', () => {
     });
 
     await openStepPreview();
-    fireEvent.click((await preview()).getByRole('button', { name: 'Run with agent' }));
+    fireEvent.click((await preview()).getByRole('button', { name: 'Run with agent…' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByRole('heading', { name: /Review/ })).toBeTruthy();
     await within(dialog).findByRole('radio', { name: /Claude/ });
@@ -2211,7 +2213,7 @@ describe('the next step’s preview', () => {
     });
 
     await openStepPreview();
-    fireEvent.click((await preview()).getByRole('button', { name: 'Run with agent' }));
+    fireEvent.click((await preview()).getByRole('button', { name: 'Run with agent…' }));
     const dialog = await screen.findByRole('dialog');
     await within(dialog).findByRole('radio', { name: /Claude/ });
     const cancel = within(dialog).getByRole('button', { name: 'Cancel' });
@@ -2242,7 +2244,7 @@ describe('the next step’s preview', () => {
     const { taskActions, client } = renderNotice(finished());
     await openStepPreview();
     const step = await preview();
-    expect(step.getByRole('button', { name: 'Run with agent' })).toBeTruthy();
+    expect(step.getByRole('button', { name: 'Run with agent…' })).toBeTruthy();
 
     const movedOn = handedOffFrom({ step: 'review', attempt: 1, title: 'Review' });
     taskActions.mockImplementation(() =>
@@ -2268,7 +2270,7 @@ describe('the next step’s preview', () => {
     expect(await step.findByText('Review is no longer the workflow’s next step.')).toBeTruthy();
     expect(step.getByRole('heading', { name: 'Review', level: 2 })).toBeTruthy();
     expect(step.getByText('The workflow moved on — next: Breakdown.')).toBeTruthy();
-    expect(step.queryByRole('button', { name: 'Run with agent' })).toBeNull();
+    expect(step.queryByRole('button', { name: 'Run with agent…' })).toBeNull();
   });
 
   it('says why no agent starts while a commit holds the Specification', async () => {
@@ -2284,7 +2286,7 @@ describe('the next step’s preview', () => {
     );
 
     expect(await step.findByText('Waiting for another agent’s work to be saved')).toBeTruthy();
-    expect(step.queryByRole('button', { name: 'Run with agent' })).toBeNull();
+    expect(step.queryByRole('button', { name: 'Run with agent…' })).toBeNull();
   });
 
   it('opens over the Session below the split width, which stays mounted under it', async () => {

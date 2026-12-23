@@ -139,10 +139,11 @@ export function resolveExecutionTarget(
   const primary: PrimaryExecutionKind =
     mode === 'manual'
       ? 'execute-manually'
-      : agentNeedsConfiguration
-        ? 'configure-agent'
-        : reuseOption
-          ? 'continue-with-agent'
+      : reuseOption
+        ? // The Session names its agent and model: a missing default matters only to a new Session.
+          'continue-with-agent'
+        : agentNeedsConfiguration
+          ? 'configure-agent'
           : 'run-with-agent';
   const fallbackReason =
     mode === 'manual'
@@ -198,15 +199,18 @@ export function resolveExecutionTarget(
   };
 }
 
-/** Consistent operation-based primary action label across all execution surfaces. */
+/**
+ * Consistent operation-based primary action label across all execution surfaces. An ellipsis says
+ * that the start dialog opens first; the dialog's own button, without one, starts the agent.
+ */
 export function primaryExecutionLabel(t: TFunction, kind: PrimaryExecutionKind): string {
   switch (kind) {
+    // The same start dialog: what is still to choose is said beside the button, not in its name.
     case 'run-with-agent':
-      return t('workflowExecution.now.runWithAgent');
+    case 'configure-agent':
+      return t('workflowExecution.execution.runWithAgent');
     case 'continue-with-agent':
       return t('workflowExecution.execution.continueWithAgent');
-    case 'configure-agent':
-      return t('workflowExecution.execution.configureAgent');
     case 'execute-manually':
       return t('workflowExecution.execution.executeManually');
   }

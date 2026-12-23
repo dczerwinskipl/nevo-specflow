@@ -1356,7 +1356,7 @@ export const NextReadyAgent: Story = {
     const notice = await canvas.findByRole('region', { name: 'Implementation' });
     await expect(notice).toHaveTextContent('Implementation · Done');
     await expect(notice).toHaveTextContent('Dalej: Review');
-    await expect(within(notice).getByRole('button', { name: 'Uruchom z agentem' })).toBeVisible();
+    await expect(within(notice).getByRole('button', { name: 'Uruchom agenta…' })).toBeVisible();
     // A message continues this Session's conversation: the Composer says so.
     await expect(await canvas.findByPlaceholderText(/^Napisz do .+…$/)).toBeVisible();
   },
@@ -1365,7 +1365,7 @@ export const NextReadyAgent: Story = {
 const openPreview = async (canvasElement: HTMLElement, _step = 'Review') => {
   const canvas = within(canvasElement);
   const notice = await canvas.findByRole('region', { name: 'Implementation' });
-  await userEvent.click(within(notice).getByRole('button', { name: 'Opcje wykonania' }));
+  await userEvent.click(within(notice).getByRole('button', { name: 'Inne sposoby wykonania' }));
   await userEvent.click(
     await within(document.body).findByRole('menuitem', { name: 'Szczegóły kroku' }),
   );
@@ -1400,7 +1400,7 @@ export const NextReview: Story = {
       within(notice)
         .getAllByRole('button')
         .map((button) => button.textContent || button.getAttribute('aria-label')),
-    ).toEqual(['Więcej akcji', 'Uruchom z agentem', 'Opcje wykonania']);
+    ).toEqual(['Więcej akcji', 'Uruchom agenta…', 'Inne sposoby wykonania']);
   },
 };
 
@@ -1425,7 +1425,7 @@ export const NextStepPreview: Story = {
     await expect(preview.getByText('Reviewer lub ręcznie', { exact: true })).toBeVisible();
     await expect(preview.getByText('Poprzedni krok')).toBeVisible();
     await expect(preview.getByText('Cel kroku')).toBeVisible();
-    await expect(preview.getByRole('button', { name: 'Uruchom z agentem' })).toBeVisible();
+    await expect(preview.getByRole('button', { name: 'Uruchom agenta…' })).toBeVisible();
     await expect(preview.getByRole('button', { name: 'Otwórz zadanie' })).toBeVisible();
   },
 };
@@ -1451,8 +1451,8 @@ export const NextStepPreviewThreeChoices: Story = {
   play: async ({ canvasElement }) => {
     const preview = await openPreview(canvasElement, 'Frontend');
     await expect(preview.getByRole('heading', { name: 'Frontend', level: 2 })).toBeVisible();
-    await expect(preview.getByRole('button', { name: 'Kontynuuj z agentem' })).toBeVisible();
-    await expect(preview.getByRole('button', { name: 'Opcje wykonania' })).toBeVisible();
+    await expect(preview.getByRole('button', { name: 'Kontynuuj z agentem…' })).toBeVisible();
+    await expect(preview.getByRole('button', { name: 'Inne sposoby wykonania' })).toBeVisible();
   },
 };
 
@@ -1523,7 +1523,7 @@ export const NextLongNames: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const notice = await canvas.findByRole('region', { name: 'Implementation' });
-    await expect(within(notice).getByRole('button', { name: 'Uruchom z agentem' })).toBeVisible();
+    await expect(within(notice).getByRole('button', { name: 'Uruchom agenta…' })).toBeVisible();
   },
 };
 
@@ -1581,7 +1581,7 @@ export const NextStartUnavailable: Story = {
     const canvas = within(canvasElement);
     const notice = await canvas.findByRole('region', { name: 'Implementation' });
     await expect(notice).toHaveTextContent('Czeka na zapis pracy innego agenta');
-    await expect(within(notice).queryByRole('button', { name: 'Uruchom z agentem' })).toBeNull();
+    await expect(within(notice).queryByRole('button', { name: 'Uruchom agenta…' })).toBeNull();
   },
 };
 
@@ -1597,9 +1597,11 @@ export const NextAgentNotChosen: Story = {
     const canvas = within(canvasElement);
     const notice = await canvas.findByRole('region', { name: 'Implementation' });
     await expect(
-      within(notice).getByRole('button', { name: /^(Konfiguruj agenta|Wykonaj ręcznie)$/ }),
+      within(notice).getByRole('button', { name: /^(Uruchom agenta…|Wykonaj ręcznie)$/ }),
     ).toBeVisible();
-    await expect(within(notice).getByRole('button', { name: 'Opcje wykonania' })).toBeVisible();
+    await expect(
+      within(notice).getByRole('button', { name: 'Inne sposoby wykonania' }),
+    ).toBeVisible();
   },
 };
 
@@ -1947,7 +1949,7 @@ export const StaleAfterReturn: Story = {
     const entry = await canvas.findByRole('region', { name: 'Implementation, próba 2' });
     await expect(await within(entry).findByText('Przekazano do: Review')).toBeVisible();
     await expect(within(entry).getByText('Cofnięte do kroku Implementation')).toBeVisible();
-    await expect(canvas.queryByRole('button', { name: 'Uruchom w nowej sesji' })).toBeNull();
+    await expect(canvas.queryByRole('button', { name: 'Uruchom w nowej sesji…' })).toBeNull();
   },
 };
 
@@ -1991,7 +1993,7 @@ export const SessionFreshOrCurrent: Story = {
   },
   globals: WIDE_VIEWPORT,
   play: async ({ canvasElement }) => {
-    await expect(await noticeButtons(canvasElement)).toEqual(['Uruchom z agentem']);
+    await expect(await noticeButtons(canvasElement)).toEqual(['Uruchom agenta…']);
   },
 };
 
@@ -2010,7 +2012,7 @@ export const SessionFreshOrEarlier: Story = {
   },
   globals: WIDE_VIEWPORT,
   play: async ({ canvasElement }) => {
-    await expect(await noticeButtons(canvasElement)).toEqual(['Kontynuuj z agentem']);
+    await expect(await noticeButtons(canvasElement)).toEqual(['Kontynuuj z agentem…']);
   },
 };
 
@@ -2032,7 +2034,7 @@ export const SessionThreeChoices: Story = {
   },
   globals: WIDE_VIEWPORT,
   play: async ({ canvasElement }) => {
-    await expect(await noticeButtons(canvasElement)).toEqual(['Kontynuuj z agentem']);
+    await expect(await noticeButtons(canvasElement)).toEqual(['Kontynuuj z agentem…']);
   },
 };
 
@@ -2048,7 +2050,7 @@ export const SessionThreeChoicesDialog: Story = {
   args: { ...SessionThreeChoices.args, owner: 'workflow-step-story-session-three-dialog' },
   play: async ({ canvasElement }) => {
     const notice = await within(canvasElement).findByRole('region', { name: 'Implementation' });
-    await userEvent.click(within(notice).getByRole('button', { name: 'Kontynuuj z agentem' }));
+    await userEvent.click(within(notice).getByRole('button', { name: 'Kontynuuj z agentem…' }));
     const dialog = await within(document.body).findByRole('dialog');
     const choice = await within(dialog).findByRole('radiogroup', { name: 'Sesja' });
     await expect(
@@ -2057,10 +2059,11 @@ export const SessionThreeChoicesDialog: Story = {
         .map((segment) => segment.textContent),
     ).toEqual(['Nowa sesja', 'Kontynuuj tutaj', 'Wcześniejsza sesja']);
     await expect(within(choice).getByRole('radio', { name: 'Wcześniejsza sesja' })).toBeChecked();
-    // The summary names the Session it continues, which keeps its history.
-    await expect(
-      await within(dialog).findByText('Agent zachowa historię tej rozmowy.'),
-    ).toBeVisible();
+    // The summary names the Session it continues.
+    await expect(await within(dialog).findByRole('link')).toHaveAttribute(
+      'href',
+      expect.stringContaining(FRONTEND_SESSION_ID),
+    );
   },
 };
 
@@ -2082,7 +2085,7 @@ export const SessionPreferredLost: Story = {
   },
   globals: WIDE_VIEWPORT,
   play: async ({ canvasElement }) => {
-    await expect(await noticeButtons(canvasElement)).toEqual(['Uruchom z agentem']);
+    await expect(await noticeButtons(canvasElement)).toEqual(['Uruchom agenta…']);
   },
 };
 
@@ -2106,7 +2109,7 @@ export const SessionKeptUnavailableDialog: Story = {
   globals: WIDE_VIEWPORT,
   play: async ({ canvasElement }) => {
     const notice = await within(canvasElement).findByRole('region', { name: 'Implementation' });
-    await userEvent.click(within(notice).getByRole('button', { name: 'Kontynuuj z agentem' }));
+    await userEvent.click(within(notice).getByRole('button', { name: 'Kontynuuj z agentem…' }));
     const dialog = await within(document.body).findByRole('dialog');
     await expect(
       await within(dialog).findByText(/Ten krok nie może już kontynuować tej sesji/),
@@ -2135,7 +2138,7 @@ export const SessionContinueHereDialog: Story = {
   args: { ...SessionFreshOrCurrent.args, owner: 'workflow-step-story-session-here-dialog' },
   play: async ({ canvasElement }) => {
     const notice = await within(canvasElement).findByRole('region', { name: 'Implementation' });
-    await userEvent.click(within(notice).getByRole('button', { name: 'Opcje wykonania' }));
+    await userEvent.click(within(notice).getByRole('button', { name: 'Inne sposoby wykonania' }));
     await userEvent.click(
       await within(document.body).findByRole('menuitem', { name: /^Kontynuuj/ }),
     );
@@ -2144,9 +2147,10 @@ export const SessionContinueHereDialog: Story = {
       await within(dialog).findByRole('radio', { name: 'Kontynuuj tutaj' }),
     ).toBeChecked();
     // The summary is this Session's, not the group's earlier one.
-    await expect(
-      await within(dialog).findByText('Agent zachowa historię tej rozmowy.'),
-    ).toBeVisible();
+    await expect(await within(dialog).findByRole('link')).toHaveAttribute(
+      'href',
+      expect.stringContaining(fixtureSessionId),
+    );
   },
 };
 
@@ -2162,7 +2166,7 @@ export const SessionUnavailable: Story = {
   },
   globals: WIDE_VIEWPORT,
   play: async ({ canvasElement }) => {
-    await expect(await noticeButtons(canvasElement)).toEqual(['Uruchom z agentem']);
+    await expect(await noticeButtons(canvasElement)).toEqual(['Uruchom agenta…']);
   },
 };
 
@@ -2175,7 +2179,7 @@ export const SessionUnavailableMobile: Story = {
 /** Opens the dialog from the notice's only start: a new Session selected, the other one disabled. */
 const playFreshInstead = async (canvasElement: HTMLElement, disabled: string, why: RegExp) => {
   const notice = await within(canvasElement).findByRole('region', { name: 'Implementation' });
-  await userEvent.click(within(notice).getByRole('button', { name: 'Uruchom z agentem' }));
+  await userEvent.click(within(notice).getByRole('button', { name: 'Uruchom agenta…' }));
   const dialog = await within(document.body).findByRole('dialog');
   const choice = await within(dialog).findByRole('radiogroup', { name: 'Sesja' });
   await expect(within(choice).getByRole('radio', { name: 'Nowa sesja' })).toBeChecked();
@@ -2210,7 +2214,7 @@ export const SessionNotOwn: Story = {
   },
   globals: WIDE_VIEWPORT,
   play: async ({ canvasElement }) => {
-    await expect(await noticeButtons(canvasElement)).toEqual(['Uruchom z agentem']);
+    await expect(await noticeButtons(canvasElement)).toEqual(['Uruchom agenta…']);
   },
 };
 
@@ -2226,10 +2230,10 @@ export const SessionNotOwnDialog: Story = {
   args: { ...SessionNotOwn.args, owner: 'workflow-step-story-session-not-own-dialog' },
   play: async ({ canvasElement }) => {
     const notice = await within(canvasElement).findByRole('region', { name: 'Implementation' });
-    await userEvent.click(within(notice).getByRole('button', { name: 'Uruchom z agentem' }));
+    await userEvent.click(within(notice).getByRole('button', { name: 'Uruchom agenta…' }));
     const dialog = await within(document.body).findByRole('dialog');
     await expect(
-      await within(dialog).findByRole('button', { name: 'Uruchom z agentem' }),
+      await within(dialog).findByRole('button', { name: 'Uruchom agenta' }),
     ).toBeEnabled();
     await expect(within(dialog).queryByRole('radiogroup', { name: 'Sesja' })).toBeNull();
   },

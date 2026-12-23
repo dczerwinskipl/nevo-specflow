@@ -101,7 +101,9 @@ export function ContinuedSession({
   const providerTitle = provider?.title ?? agentDisplayName({ provider: launch.provider });
   const model =
     provider?.models.find((candidate) => candidate.modelId === launch.model)?.title ?? launch.model;
-  const modelLine = [model, launch.effort].filter(Boolean).join(' · ');
+  const modelLine = [model, launch.effort, unavailable ? undefined : option.workMode?.title]
+    .filter(Boolean)
+    .join(' · ');
 
   return (
     <div className="grid gap-2">
@@ -144,15 +146,6 @@ export function ContinuedSession({
       {unavailable ? (
         <Typography as="p" variant="body-sm" className="text-content-primary" role="status">
           {unavailable}
-        </Typography>
-      ) : (
-        <Typography as="p" variant="body-sm" className="text-content-secondary">
-          {t('workflowExecution.agent.session.keepsHistory')}
-        </Typography>
-      )}
-      {option.workMode && !unavailable ? (
-        <Typography as="p" variant="body-sm" className="text-content-secondary">
-          {t('workflowExecution.agent.session.workMode', { mode: option.workMode.title })}
         </Typography>
       ) : null}
     </div>

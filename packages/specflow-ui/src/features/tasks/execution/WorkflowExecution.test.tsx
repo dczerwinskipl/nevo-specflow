@@ -421,7 +421,7 @@ describe('manual workflow execution', () => {
       execution: fakeExecutionApi({ start }),
       taskActions: () => Promise.resolve(taskWorkflowProjection('first-start', { version })),
     });
-    const options = await screen.findByRole('button', { name: 'Execution options' });
+    const options = await screen.findByRole('button', { name: 'Other ways to run this step' });
     fireEvent.pointerDown(options, { button: 0, ctrlKey: false });
     fireEvent.click(options);
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Execute manually' }));

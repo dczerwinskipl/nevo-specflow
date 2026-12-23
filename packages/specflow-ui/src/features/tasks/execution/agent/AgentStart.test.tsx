@@ -172,15 +172,15 @@ async function sendStart(startAgent: ReturnType<typeof vi.fn>) {
 
 async function openDialog() {
   const trigger = screen.queryByRole('button', {
-    name: /^(Run with agent|Continue with agent|Configure agent)$/,
+    name: /^(Run|Continue) with agent…$/,
   });
   if (trigger) {
     fireEvent.click(trigger);
   } else {
-    const menuTrigger = screen.getByRole('button', { name: 'Execution options' });
+    const menuTrigger = screen.getByRole('button', { name: 'Other ways to run this step' });
     fireEvent.pointerDown(menuTrigger, { button: 0, ctrlKey: false });
     fireEvent.click(menuTrigger);
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Configure execution…' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Run with agent…' }));
   }
 
   const dialog = await screen.findByRole('dialog');
@@ -249,14 +249,14 @@ describe('Run with agent entry', () => {
   it('offers Run with agent as the main action and Execute manually in the options menu', async () => {
     renderNow(agentOptions.fresh, { checkAgentExecution: never, startAgentExecution: never });
 
-    const runButton = screen.getByRole('button', { name: 'Run with agent' });
+    const runButton = screen.getByRole('button', { name: 'Run with agent…' });
     expect(runButton.className).toContain('bg-action-primary');
     expect(screen.queryByRole('button', { name: 'Start Implementation' })).toBeNull();
-    const menuTrigger = screen.getByRole('button', { name: 'Execution options' });
+    const menuTrigger = screen.getByRole('button', { name: 'Other ways to run this step' });
     fireEvent.pointerDown(menuTrigger, { button: 0, ctrlKey: false });
     fireEvent.click(menuTrigger);
     expect(await screen.findByRole('menuitem', { name: 'Execute manually' })).toBeTruthy();
-    expect(screen.queryByRole('menuitem', { name: 'Configure execution…' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'Run with agent…' })).toBeNull();
   });
 
   it('keeps Execute manually as the main action while the agent cannot run now', () => {
@@ -267,7 +267,7 @@ describe('Run with agent entry', () => {
 
     const manualButton = screen.getByRole('button', { name: 'Execute manually' });
     expect(manualButton.className).toContain('bg-action-primary');
-    expect(screen.queryByRole('button', { name: 'Run with agent' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Run with agent…' })).toBeNull();
   });
 
   it('stays offered in the options menu when the agent is unavailable, so its dialog can explain why', async () => {
@@ -276,10 +276,31 @@ describe('Run with agent entry', () => {
       startAgentExecution: never,
     });
 
-    const menuTrigger = screen.getByRole('button', { name: 'Execution options' });
+    const menuTrigger = screen.getByRole('button', { name: 'Other ways to run this step' });
     fireEvent.pointerDown(menuTrigger, { button: 0, ctrlKey: false });
     fireEvent.click(menuTrigger);
-    expect(await screen.findByRole('menuitem', { name: 'Configure execution…' })).toBeTruthy();
+    expect(await screen.findByRole('menuitem', { name: 'Run with agent…' })).toBeTruthy();
+  });
+
+  it('names the menu action after the Session it continues while the agent cannot run now', async () => {
+    const reuse = agentOptions.reuse as Extract<AgentOption, { kind: 'available' }>;
+    renderNow(
+      {
+        kind: 'unavailable',
+        reason: 'checkout-busy',
+        detail: 'Another agent works in this checkout.',
+        launch: reuse.launch,
+        ...(reuse.session ? { session: reuse.session } : {}),
+      },
+      { checkAgentExecution: never, startAgentExecution: never },
+    );
+
+    expect(screen.getByRole('button', { name: 'Execute manually' })).toBeTruthy();
+    const menuTrigger = screen.getByRole('button', { name: 'Other ways to run this step' });
+    fireEvent.pointerDown(menuTrigger, { button: 0, ctrlKey: false });
+    fireEvent.click(menuTrigger);
+    expect(await screen.findByRole('menuitem', { name: 'Continue with agent…' })).toBeTruthy();
+    expect(screen.queryByRole('menuitem', { name: 'Run with agent…' })).toBeNull();
   });
 
   it('is omitted when the step is not an agent step', () => {
@@ -288,8 +309,8 @@ describe('Run with agent entry', () => {
       { checkAgentExecution: never, startAgentExecution: never },
     );
 
-    expect(screen.queryByRole('button', { name: 'Run with agent' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Execution options' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Run with agent…' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Other ways to run this step' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Execute manually' })).toBeTruthy();
   });
 });
@@ -470,10 +491,7 @@ describe('Run with agent dialog', () => {
     });
 
     const dialog = await openDialog();
-    expect(
-      within(dialog).getByText('The agent keeps the history of this conversation.'),
-    ).toBeTruthy();
-    expect(within(dialog).getByText('The agent works in the Manual mode.')).toBeTruthy();
+    expect(within(dialog).getByText(/ · Manual$/)).toBeTruthy();
     expect(within(dialog).queryByRole('radio', { name: /Claude/ })).toBeNull();
     fireEvent.click(footerOf(dialog)[1]!);
     await waitFor(() => expect(startAgent).toHaveBeenCalledTimes(1));
@@ -1684,7 +1702,7 @@ describe('Run with agent launch progress', () => {
       </QueryClientProvider>,
     );
 
-    const runButton = screen.getByRole<HTMLButtonElement>('button', { name: 'Run with agent' });
+    const runButton = screen.getByRole<HTMLButtonElement>('button', { name: 'Run with agent…' });
     expect(runButton.disabled).toBe(true);
     expect(runButton.getAttribute('aria-describedby')).toBe('now-agent-held');
   });

@@ -189,7 +189,11 @@ describe('SpecificationWorkGroups', () => {
     expect(names('T-1')).toEqual(['Answer the question', 'More for Task T-1']);
     expect(names('T-2')).toEqual(['Review result']);
     // A stopped row: SplitButton with Switch agent… and Take over…, and ⋯ with Open session.
-    expect(names('T-3')).toEqual(['Resume agent', 'Execution options', 'More for Task T-3']);
+    expect(names('T-3')).toEqual([
+      'Resume agent',
+      'Other ways to run this step',
+      'More for Task T-3',
+    ]);
     expect(names('T-4')).toEqual(['Open session', 'More for Task T-4']);
     expect(names('T-5')).toEqual(['Open session']);
     expect(names('T-6')).toEqual(['Finish Implement…']);
@@ -223,7 +227,7 @@ describe('SpecificationWorkGroups', () => {
     const next = group('Next')!;
 
     expect(filled()).toEqual([]);
-    expect(disabled(within(next).getByRole('button', { name: 'Run with agent' }))).toBe(true);
+    expect(disabled(within(next).getByRole('button', { name: 'Run with agent…' }))).toBe(true);
     expect(next.textContent).toContain('Waits until Task T-1’s outcome is known');
   });
 
@@ -243,10 +247,10 @@ describe('SpecificationWorkGroups', () => {
     const next = group('Next')!;
 
     expect(within(next).getByRole('button', { name: /View all/ })).toBeTruthy();
-    fireEvent.click(within(next).getAllByRole('button', { name: 'Run with agent' })[0]!);
+    fireEvent.click(within(next).getAllByRole('button', { name: 'Run with agent…' })[0]!);
     expect(commands.openAgent).toHaveBeenCalledWith('T-3');
     // The first Next row holds the primary when nothing comes before it.
-    expect(filled()).toEqual([within(next).getAllByRole('button', { name: 'Run with agent' })[0]]);
+    expect(filled()).toEqual([within(next).getAllByRole('button', { name: 'Run with agent…' })[0]]);
   });
 
   it('keeps Run with agent visible but disabled while a start is held, with one reason', () => {
@@ -266,7 +270,7 @@ describe('SpecificationWorkGroups', () => {
     );
     const next = group('Next')!;
 
-    const starts = within(next).getAllByRole('button', { name: 'Run with agent' });
+    const starts = within(next).getAllByRole('button', { name: 'Run with agent…' });
     expect(starts.map(disabled)).toEqual([true, true]);
     expect(
       within(next).getAllByText('Start available after the current execution finishes.'),
@@ -282,7 +286,7 @@ describe('SpecificationWorkGroups', () => {
       true,
     );
 
-    expect(disabled(screen.getByRole('button', { name: 'Run with agent' }))).toBe(true);
+    expect(disabled(screen.getByRole('button', { name: 'Run with agent…' }))).toBe(true);
     expect(disabled(screen.getByRole('button', { name: 'Open session' }))).toBe(false);
     expect(filled()).toEqual([]);
   });
@@ -317,7 +321,7 @@ describe('SpecificationWorkGroups', () => {
     expect(commands.resume).toHaveBeenCalledWith('T-3');
     expect(onOpenTask).not.toHaveBeenCalled();
 
-    fireEvent.pointerDown(screen.getByRole('button', { name: 'Execution options' }), {
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Other ways to run this step' }), {
       button: 0,
       pointerType: 'mouse',
     });
@@ -344,10 +348,13 @@ describe('SpecificationWorkGroups', () => {
       ).toEqual(['Switch agent…', '', '']);
       fireEvent.click(within(row).getByRole('button', { name: 'Switch agent…' }));
       expect(commands.openSwitch).toHaveBeenCalledWith({ taskId: 'T-3', providerBlocked: true });
-      fireEvent.pointerDown(within(row).getByRole('button', { name: 'Execution options' }), {
-        button: 0,
-        pointerType: 'mouse',
-      });
+      fireEvent.pointerDown(
+        within(row).getByRole('button', { name: 'Other ways to run this step' }),
+        {
+          button: 0,
+          pointerType: 'mouse',
+        },
+      );
       const resume = screen.getByRole('menuitem', { name: /Resume agent/ });
       expect(resume.getAttribute('aria-disabled')).toBe('true');
       expect(resume.textContent).toContain('Usage limit · 14:20');
@@ -379,10 +386,13 @@ describe('SpecificationWorkGroups', () => {
     ];
     whenUnavailable();
     expect(onOpenTask).toHaveBeenCalledWith('T-4', 'now');
-    fireEvent.pointerDown(within(row).getByRole('button', { name: 'Execution options' }), {
-      button: 0,
-      pointerType: 'mouse',
-    });
+    fireEvent.pointerDown(
+      within(row).getByRole('button', { name: 'Other ways to run this step' }),
+      {
+        button: 0,
+        pointerType: 'mouse',
+      },
+    );
     const resume = screen.getByRole('menuitem', { name: /Resume agent/ });
     expect(resume.getAttribute('aria-disabled')).not.toBe('true');
     expect(resume.textContent).toContain('Provider refused to resume');
@@ -397,7 +407,7 @@ describe('SpecificationWorkGroups', () => {
     });
     const next = group('Next')!;
 
-    expect(within(next).queryByRole('button', { name: 'Run with agent' })).toBeNull();
+    expect(within(next).queryByRole('button', { name: 'Run with agent…' })).toBeNull();
     fireEvent.click(within(next).getByRole('button', { name: 'Execute manually' }));
     expect(onOpenTask).toHaveBeenCalledWith('T-3', 'now');
   });
@@ -471,10 +481,10 @@ describe('SpecificationWorkGroups', () => {
     const item = screen.getByRole('link', { name: /Task T-7/ }).closest('li')!;
     expect(item.textContent).toContain('Implementation');
     expect(item.textContent).toContain('Claude · opus-5-5 · high');
-    expect(within(item).getByRole('button', { name: 'Continue with agent' })).toBeTruthy();
-    expect(within(item).getByRole('button', { name: 'Execution options' })).toBeTruthy();
+    expect(within(item).getByRole('button', { name: 'Continue with agent…' })).toBeTruthy();
+    expect(within(item).getByRole('button', { name: 'Other ways to run this step' })).toBeTruthy();
 
-    fireEvent.click(within(item).getByRole('button', { name: 'Continue with agent' }));
+    fireEvent.click(within(item).getByRole('button', { name: 'Continue with agent…' }));
     expect(commands.openAgent).toHaveBeenCalledWith({
       taskId: 'T-7',
       session: { kind: 'reuse', sessionId: 's-impl' },
@@ -530,7 +540,7 @@ describe('RowCommands', () => {
       </LocalizationProvider>,
     );
 
-    const trigger = screen.getByRole('button', { name: 'Execution options' });
+    const trigger = screen.getByRole('button', { name: 'Other ways to run this step' });
     expect(trigger.hasAttribute('disabled')).toBe(false);
     fireEvent.pointerDown(trigger, { button: 0, pointerType: 'mouse' });
     const item = screen.getByRole('menuitem', { name: /Resume agent/ });
@@ -554,7 +564,7 @@ describe('RowCommands', () => {
       </LocalizationProvider>,
     );
 
-    expect(screen.queryByRole('button', { name: 'Execution options' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Other ways to run this step' })).toBeNull();
     fireEvent.pointerDown(screen.getByRole('button', { name: 'Workflow operations' }), {
       button: 0,
       pointerType: 'mouse',

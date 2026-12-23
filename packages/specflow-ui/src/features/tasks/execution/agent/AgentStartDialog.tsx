@@ -385,19 +385,13 @@ export function AgentStartDialog({
     : reusingSession
       ? {
           title: t('workflowExecution.agent.continueTitle', { step: step.title || step.id }),
-          description:
-            subject.taskId === undefined
-              ? t('workflowExecution.agent.descriptionSpecification')
-              : t('workflowExecution.agent.descriptionTask', { task }),
+          description: subject.taskId === undefined ? undefined : task,
           submit: t('workflowExecution.agent.submitContinue'),
           submitting: t('workflowExecution.agent.submittingContinue'),
         }
       : {
           title: t('workflowExecution.agent.title', { step: step.title || step.id }),
-          description:
-            subject.taskId === undefined
-              ? t('workflowExecution.agent.descriptionSpecification')
-              : t('workflowExecution.agent.descriptionTask', { task }),
+          description: subject.taskId === undefined ? undefined : task,
           submit: t('workflowExecution.agent.submit'),
           submitting: t('workflowExecution.agent.submitting'),
         };
@@ -790,6 +784,9 @@ export function AgentStartDialog({
   const busy = interrupt.isPending || start.isPending;
   const launching = start.isPending || (switching && interrupt.isPending);
 
+  // The title names the step; a Task is named below it. Nothing else needs saying here.
+  const description = switchCopy?.description ?? copy.description;
+
   return (
     <Dialog open={open} onOpenChange={close}>
       <DialogContent
@@ -809,9 +806,7 @@ export function AgentStartDialog({
               ? t('workflowExecution.agent.startingTitle', { step: step.title || step.id })
               : (switchCopy?.title ?? copy.title)}
           </DialogTitle>
-          {launching ? null : (
-            <DialogDescription>{switchCopy?.description ?? copy.description}</DialogDescription>
-          )}
+          {launching || !description ? null : <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
         <DialogBody>
           <div

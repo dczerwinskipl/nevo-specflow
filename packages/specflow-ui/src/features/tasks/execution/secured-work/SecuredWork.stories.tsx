@@ -225,7 +225,7 @@ export const HeldDiscardFailed: Story = {
     await expect(within(alert).getByText(/Discarding the agent’s work of/)).toBeVisible();
     await expect(within(alert).getByRole('button', { name: 'Retry discard' })).toBeVisible();
     await expect(within(alert).queryByRole('button', { name: 'Retry commit' })).toBeNull();
-    await expect(within(now).getByRole('button', { name: 'Run with agent' })).toBeDisabled();
+    await expect(within(now).getByRole('button', { name: 'Run with agent…' })).toBeDisabled();
   },
 };
 

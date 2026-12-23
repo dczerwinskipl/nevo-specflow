@@ -670,8 +670,12 @@ when the catalogue cannot be read.
 - Run with agent stays enabled when the agent is unavailable (no agent chosen, not ready, a dirty
   checkout): its dialog explains the precondition before anything is sent. It is omitted only when
   the step is not an agent's step.
-- Two buttons, not a split button: the agent is one visible click away, and the design system has no
-  split button.
+- One split button: the recommended way to run the step, with the other ways in its menu.
+- An ellipsis says that a dialog opens first: **Run with agent…**, **Continue with agent…**, **Start in
+  a new session…**. The button in that dialog has none and starts the agent.
+- The button keeps its name when an agent or model is still to be chosen; the line beside it says so.
+  A preferred earlier Session names its own agent and model, so the button stays **Continue with
+  agent…** even when a new Session would still need a choice.
 
 **Action placement rule.** In every Run with agent dialog and Now block state, an action that
 resolves a blocker lives inside that blocker's alert or note (**Check again**, **Retry commit**). A
@@ -760,12 +764,11 @@ action order. Then, in order:
      agent role's settings ("Your choice applies to this attempt only"). While the agents load it
      says so; when they cannot be listed it says the attempt starts with the preselected agent.
    - **A session to continue**: read-only, the selected session itself: its agent (the provider's
-     icon and name) with "model · effort" under it, then the session icon and its title as a link
-     (its own title, else "Implementation · attempt 2"), then "The agent keeps the history of this
-     conversation." (or why it cannot be continued now), and the session's own work mode ("The
-     agent works in the Auto mode.", the provider's title) when the provider still lists it. The
-     summary always describes the selected segment. A new session states its
-     mode the same way when the Runtime names it for the preselected agent and model.
+     icon and name) with "model · effort · work mode" under it (the mode by the provider's title, when
+     the provider still lists it), then the session icon and its title as a link (its own title, else
+     "Implementation · attempt 2") and, when it cannot be continued now, why. The summary always
+     describes the selected segment. A new session states its mode as a sentence ("The agent works in
+     the Auto mode.") when the Runtime names it for the preselected agent and model.
 3. **Commit disclosure**, always once the check is read: an info note with the commit icon, "When
    the agent finishes, SpecFlow commits its work on `<branch>` as one commit; changes of others are
    never included." (the specification's branch when its name is not known). A branch name is never

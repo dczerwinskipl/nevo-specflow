@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { TASK_CONTEXT_KINDS } from '@nevo/specflow-contracts/documents';
 import { DocumentError, deriveAgentScope, type OwnedExecution } from '@nevo/specflow-engine';
 
 import { createCapabilityRegistry, type CapabilityBinding } from '../capability/registry';
@@ -715,6 +716,50 @@ describe('agent broker dispatch', () => {
         error: {
           code: 'AGENT_REQUEST_INVALID',
           message: `The workflow.finish request is not valid: ${problems}.`,
+        },
+      });
+    });
+
+    // A union is judged by the member the request names, never by the others.
+    it.each<[string, unknown, string]>([
+      [
+        'a misspelled field of a valid kind',
+        [{ kind: 'specification-document', id: 'design', requird: true }],
+        '/context/0: missing "required"; /context/0: unknown field "requird"; allowed: kind, id, required, note, artifact, section',
+      ],
+      [
+        'a kind per entry',
+        [
+          { kind: 'path', path: 5, required: true },
+          { kind: 'instructions', required: true },
+        ],
+        '/context/0/path: must be string; /context/1: missing "text"',
+      ],
+      [
+        'an unknown kind',
+        [{ kind: 's3cret', id: 'design', required: true }],
+        '/context/0/kind: must be one of KINDS',
+      ],
+      ['no kind', [{ id: 's3cret', required: true }], '/context/0: missing "kind" (one of KINDS)'],
+      ['no object', ['s3cret'], '/context/0: must be object'],
+    ])('blames only the union member a request names: %s', async (_case, context, problems) => {
+      const f = attemptFixture();
+      const response = await f.dispatcher.handle(
+        f.request({
+          name: 'tasks.create',
+          specId: 'S1',
+          taskId: 'export',
+          title: 'Export',
+          type: 'implementation',
+          context,
+        }),
+      );
+      const kinds = TASK_CONTEXT_KINDS.map((kind) => JSON.stringify(kind)).join(', ');
+      expect(response).toEqual({
+        ok: false,
+        error: {
+          code: 'AGENT_REQUEST_INVALID',
+          message: `The tasks.create request is not valid: ${problems.replace('KINDS', kinds)}.`,
         },
       });
     });

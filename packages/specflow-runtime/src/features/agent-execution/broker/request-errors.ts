@@ -25,17 +25,123 @@ function nodeAt(schema: TSchema, schemaPath: string): SchemaNode | undefined {
   return node !== null && typeof node === 'object' ? (node as SchemaNode) : undefined;
 }
 
+const isRecord = (value: unknown): value is SchemaNode =>
+  value !== null && typeof value === 'object' && !Array.isArray(value);
+
+const propertiesOf = (node: SchemaNode): SchemaNode =>
+  isRecord(node.properties) ? node.properties : {};
+
+/** The fixed values `node` allows (a literal, or a union of literals); `undefined` for any other. */
+function fixedValuesOf(node: unknown): readonly unknown[] | undefined {
+  if (!isRecord(node)) {
+    return undefined;
+  }
+
+  if ('const' in node) {
+    return [node.const];
+  }
+
+  const values = Array.isArray(node.anyOf) ? node.anyOf.map(fixedValuesOf) : [];
+
+  return values.length > 0 && values.every((value) => value !== undefined)
+    ? values.flat()
+    : undefined;
+}
+
+/**
+ * `schema` with every union of objects (at any depth, per list entry) replaced by the member `value`
+ * names by its discriminator: the field every member fixes to values of its own. Without a member of
+ * that value only the discriminator itself is left to judge. The other members would be blamed for
+ * fields that are right otherwise, and their errors would crowd out the real one.
+ */
+function narrowed(schema: unknown, value: unknown): unknown {
+  if (!isRecord(schema)) {
+    return schema;
+  }
+
+  if (Array.isArray(schema.anyOf)) {
+    const members = schema.anyOf.filter(
+      (member): member is SchemaNode =>
+        isRecord(member) && member.type === (Array.isArray(value) ? 'array' : 'object'),
+    );
+    if (value === null || typeof value !== 'object' || members.length === 0) {
+      return schema;
+    }
+
+    if (members.length === 1) {
+      return narrowed(members[0], value);
+    }
+
+    const discriminator = Object.keys(propertiesOf(members[0]!)).find((field) => {
+      const values = members.map((member) => fixedValuesOf(propertiesOf(member)[field]));
+
+      return (
+        values.every((own) => own !== undefined) &&
+        new Set(values.flat()).size === values.flat().length
+      );
+    });
+    if (discriminator === undefined) {
+      return schema;
+    }
+
+    const named = (value as SchemaNode)[discriminator];
+    const member = members.find((candidate) =>
+      fixedValuesOf(propertiesOf(candidate)[discriminator])?.includes(named),
+    );
+
+    return member !== undefined
+      ? narrowed(member, value)
+      : {
+          type: 'object',
+          required: [discriminator],
+          properties: {
+            [discriminator]: {
+              anyOf: members.map((candidate) => propertiesOf(candidate)[discriminator]),
+            },
+          },
+        };
+  }
+
+  if (Array.isArray(value) && isRecord(schema.items)) {
+    const { items } = schema;
+
+    return value.length > 0
+      ? { ...schema, items: value.map((entry) => narrowed(items, entry)) }
+      : schema;
+  }
+
+  return isRecord(value) && isRecord(schema.properties)
+    ? {
+        ...schema,
+        properties: Object.fromEntries(
+          Object.entries(schema.properties).map(([field, node]) => [
+            field,
+            Object.hasOwn(value, field) ? narrowed(node, value[field]) : node,
+          ]),
+        ),
+      }
+    : schema;
+}
+
 /** The schema of the operation `name` alone; `undefined` for a name the protocol does not know. */
 function operationSchema(name: string): TSchema | undefined {
   return AgentBrokerOperationSchema.anyOf.find((member) => member.properties.name.const === name);
 }
 
+/** A missing field, with its allowed values when they are fixed. */
+function missing(field: string, node: SchemaNode | undefined): string {
+  const values = fixedValuesOf(propertiesOf(node ?? {})[field]);
+
+  return `"${field}"${values ? ` (one of ${values.map((value) => JSON.stringify(value)).join(', ')})` : ''}`;
+}
+
 /**
  * What is wrong with `value` against `schema`, each problem once with the path of the field (`/` is
  * the value itself), what is expected there, and for a fixed set of values or fields the allowed
- * ones. Values of the request are never repeated, only the names of its unknown fields.
+ * ones; inside a union, against the member the value names ({@link narrowed}). Values of the request are never repeated, only the names of its unknown fields.
  */
-export function schemaProblems(schema: TSchema, value: unknown): string[] {
+export function schemaProblems(declared: TSchema, value: unknown): string[] {
+  const schema = narrowed(declared, value) as TSchema;
   const allowed = new Map<string, string[]>();
   const problems = new Map<string, string>();
   for (const error of Value.Errors(schema, value)) {
@@ -66,7 +172,7 @@ export function schemaProblems(schema: TSchema, value: unknown): string[] {
       case 'required':
         problems.set(
           `${path} required`,
-          `${path}: missing ${error.params.requiredProperties.map((field) => `"${field}"`).join(', ')}`,
+          `${path}: missing ${error.params.requiredProperties.map((field) => missing(field, nodeAt(schema, error.schemaPath))).join(', ')}`,
         );
         break;
       default:

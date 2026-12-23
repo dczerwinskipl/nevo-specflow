@@ -489,6 +489,20 @@ describe('checkWorkflow', () => {
     });
   });
 
+  it('parses findingSignals, and omits it when absent (the revision stays)', () => {
+    const file = workflowFile();
+    const declared = { ...file, findingSignals: { samePlaceRounds: 4 } };
+    expect(Value.Check(WorkflowDefinitionFileSchema, declared)).toBe(true);
+    expect(parseWorkflowFile(declared).annotations.findingSignals).toEqual({ samePlaceRounds: 4 });
+    expect(parseWorkflowFile(file).annotations).toEqual({ subject: file.subject });
+    expect(
+      Value.Check(WorkflowDefinitionFileSchema, {
+        ...file,
+        findingSignals: { samePlaceRounds: 0 },
+      }),
+    ).toBe(false);
+  });
+
   it("parses a Task step's taskScope: edit, accepts it, and omits it when absent (the revision stays)", () => {
     const file = workflowFile();
     file.steps[0] = { ...file.steps[0]!, taskScope: 'edit' } as (typeof file.steps)[0];

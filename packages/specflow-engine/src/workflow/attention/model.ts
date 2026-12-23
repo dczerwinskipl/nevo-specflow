@@ -3,6 +3,7 @@ import {
   type ContinuationLaunch,
   type LaunchBlocker,
 } from '../continuation/resolve';
+import type { FindingSignal } from '../findings/signals';
 import type { WorkflowSubject } from '../state/model';
 import type { BlockingTask } from '../tasks/tasks';
 
@@ -46,6 +47,7 @@ export const ATTENTION_ITEM_REASONS = [
   'awaiting-confirmation',
   'decision-required',
   'decision-unexecuted',
+  'findings-repeat',
 ] as const;
 export type AttentionItemReason = (typeof ATTENTION_ITEM_REASONS)[number];
 
@@ -81,6 +83,8 @@ export const ATTENTION_ACTIONS = [
   'open-decision',
   /** Carry the decision out in a Session of the Specification: no step will. */
   'carry-out-decision',
+  /** Read the findings that repeat (`findingSignals`) and decide how to go on. */
+  'review-findings',
 ] as const;
 export type AttentionAction = (typeof ATTENTION_ACTIONS)[number];
 
@@ -101,7 +105,8 @@ export type AttentionActor = 'owner' | 'agent';
  * pinned definitions, the current archetypes and (for start blockers) the action projection on
  * every read, so it always describes the subject's current state, whatever changed it (an
  * operation, a branch switch, a pull). At most one item exists per subject (plus at most one
- * decision item per Specification, #328 S2), none for a subject that is being worked on, and fixing
+ * decision item per Specification, #328 S2, and one item per run whose findings repeat, ADR 0040), none
+ * (but these) for a subject that is being worked on, and fixing
  * the cause removes it by construction.
  */
 export interface AttentionItem {
@@ -138,6 +143,8 @@ export interface AttentionItem {
   readonly blocks?: HeldTaskBlocks;
   /** `decision-required`, `decision-unexecuted`: the decision requests, oldest first. */
   readonly notes?: readonly { readonly noteId: string; readonly title: string }[];
+  /** `findings-repeat`: the patterns that repeat (always set, never empty). */
+  readonly findingSignals?: readonly FindingSignal[];
   readonly archetype?: string;
   readonly provider?: string;
   readonly blocker?: LaunchBlocker;

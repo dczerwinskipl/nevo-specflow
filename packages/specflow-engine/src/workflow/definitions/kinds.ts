@@ -198,7 +198,11 @@ export function parseWorkflowFile(file: WorkflowDefinitionFile): WorkflowDefinit
       feedback: entry.feedback ?? 'required',
       annotations: { effects: entry.effects ?? [] },
     })),
-    annotations: { subject: file.subject },
+    annotations: {
+      subject: file.subject,
+      // Omitted when absent: a workflow that does not declare it keeps its revision.
+      ...(file.findingSignals !== undefined ? { findingSignals: file.findingSignals } : {}),
+    },
   };
 }
 

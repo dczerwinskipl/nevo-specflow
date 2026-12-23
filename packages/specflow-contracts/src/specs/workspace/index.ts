@@ -5,6 +5,7 @@ import {
   BlockingTaskSchema,
   HeldTaskBlocksSchema,
 } from '../../workflow/projection';
+import { FindingSignalSchema } from '../../workflow/findings';
 import { AgentStepOriginSchema, SessionIdSchema } from '../../sessions/model';
 import { SpecIdSchema, TaskIdSchema, WorkspaceIdSchema } from '../../identifiers';
 import { DocumentContentStateSchema } from '../../documents/vocabulary';
@@ -172,6 +173,8 @@ export const WorkspaceAttentionSchema = Type.Object({
       ),
     ),
   ),
+  /** `findings-repeat` (ADR 0040): what repeats in the findings of the run. */
+  findingSignals: Type.Optional(Type.Array(FindingSignalSchema)),
 });
 const ActivitySchema = Type.Object({
   id: IdSchema,

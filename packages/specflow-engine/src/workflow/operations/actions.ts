@@ -1765,7 +1765,11 @@ async function runProjection(
   input: RunInput,
 ): Promise<Pick<ActionProjection, 'workflow' | 'position' | 'actions' | 'handoff' | 'findings'>> {
   const { definition, run } = input;
-  const findings = runFindings(run, findingDecisionsOf(input.snapshot, input.gates.subject));
+  const findings = runFindings(
+    definition,
+    run,
+    findingDecisionsOf(input.snapshot, input.gates.subject),
+  );
   const handoff = presentHandoff(definition, run, handoffOf(run));
   const common = {
     workflow: summaryOf(definition),
@@ -2052,9 +2056,11 @@ function taskTypeOptions(catalogue: ExecutionCatalogue, allowedTypes: TaskTypes)
   });
 }
 
-const DECISION_REASONS: ReadonlySet<AttentionItem['reason']> = new Set([
+/** The items that stand beside a subject's workflow item and are never its `attention`. */
+const BESIDE_REASONS: ReadonlySet<AttentionItem['reason']> = new Set([
   'decision-required',
   'decision-unexecuted',
+  'findings-repeat',
 ]);
 
 /** A projection with the Specification's decision facts (`decisions`), where they resolve. */
@@ -2073,10 +2079,11 @@ function ownAttention(
   derived: readonly AttentionItem[],
   subject: WorkflowSubject,
 ): Pick<ActionProjection, 'attention'> {
-  // The Specification's decision item (#328 S2) is not its workflow item: the workspace reads it.
+  // A decision item (#328 S2) or a findings item (ADR 0040) is not its workflow item: the workspace
+  // reads them (`findings.signals` has the latter in the projection).
   const own = derived.find(
     (item) =>
-      !DECISION_REASONS.has(item.reason) &&
+      !BESIDE_REASONS.has(item.reason) &&
       (subject.kind === 'specification'
         ? item.subject.kind === 'specification'
         : item.subject.kind === 'task' && item.subject.taskId === subject.taskId),

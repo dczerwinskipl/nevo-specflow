@@ -12,7 +12,7 @@ import {
 } from '../documents';
 import { FindingIdSchema } from '../documents/review-findings';
 import { ProviderLimitSchema } from '../sessions/model';
-import { RunFindingsSchema } from './findings';
+import { FindingSignalSchema, RunFindingsSchema } from './findings';
 
 /**
  * The workflow action projection (`GET .../workflow/actions`): where a Specification or a Task
@@ -1156,6 +1156,11 @@ export const ATTENTION_ITEM_REASONS = [
    * comes to carry it out (`decisions.executor` is `none`): `notes`, oldest first.
    */
   'decision-unexecuted',
+  /**
+   * The findings of the run repeat (`findingSignals`, ADR 0040). At most one per run, beside its
+   * workflow item; non-blocking.
+   */
+  'findings-repeat',
 ] as const;
 /** The one action an item offers; a client maps it to its command or page. */
 export const ATTENTION_ACTIONS = [
@@ -1180,6 +1185,8 @@ export const ATTENTION_ACTIONS = [
   'open-decision',
   /** Carry the decision out in a Session of the Specification (no step will). */
   'carry-out-decision',
+  /** Read the findings that repeat and decide how to go on. */
+  'review-findings',
 ] as const;
 
 /**
@@ -1236,6 +1243,8 @@ export const WorkflowAttentionItemSchema = Type.Object({
       Type.Object({ noteId: Type.String({ minLength: 1, maxLength: 64 }), title: text(200) }),
     ),
   ),
+  /** `findings-repeat`: the patterns that repeat. */
+  findingSignals: Type.Optional(Type.Array(FindingSignalSchema)),
   archetype: Type.Optional(Type.String()),
   provider: Type.Optional(Type.String()),
   blocker: Type.Optional(literals(LAUNCH_BLOCKERS)),

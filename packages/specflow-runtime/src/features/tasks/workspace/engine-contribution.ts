@@ -10,7 +10,7 @@ import type { CurrentSpecWorkflow } from '@nevo/specflow-contracts/specs/overvie
 import type { TaskOverview } from '@nevo/specflow-contracts/tasks';
 import {
   attentionPlacementOf,
-  isDecisionAttentionCode,
+  isNonBlockingAttentionCode,
   type ActiveWork,
   type RecentResults,
   type WorkspaceAttention,
@@ -155,12 +155,22 @@ export function workspaceAttentionOf(
               : { finish: item.blocks.finish },
         }
       : {}),
+    ...(item.findingSignals
+      ? {
+          findingSignals: item.findingSignals.map((signal) => ({
+            ...signal,
+            findings: [...signal.findings],
+          })),
+        }
+      : {}),
   };
+  // Beside the workflow item of its subject, so it has an id of its own.
+  const own = item.reason === 'findings-repeat' ? 'findings' : 'attention';
   if (item.subject.kind === 'task') {
     const { taskId } = item.subject;
 
     return {
-      id: `${item.reason === 'task-broken' ? 'task-broken' : 'task-attention'}.${taskId}`,
+      id: `${item.reason === 'task-broken' ? 'task-broken' : `task-${own}`}.${taskId}`,
       kind: 'task',
       // A broken Task may have no readable title; its id stands in.
       title: titles.get(taskId) ?? taskId,
@@ -183,7 +193,7 @@ export function workspaceAttentionOf(
   }
 
   return {
-    id: 'specification-attention',
+    id: `specification-${own}`,
     kind: 'specification',
     title: item.stepTitle ?? item.step ?? 'Specification',
     priority: 'normal',
@@ -528,7 +538,7 @@ export function overviewExecutionOf(listing: SpecificationListing): OverviewExec
     (item) => attentionPlacementOf({ code: item.reason }) === 'needs-you',
   );
   const first =
-    needsYou.find((item) => !isDecisionAttentionCode(item.reason)) ?? needsYou[0] ?? counted[0];
+    needsYou.find((item) => !isNonBlockingAttentionCode(item.reason)) ?? needsYou[0] ?? counted[0];
   const titles = listing.taskTitles;
   const named = first
     ? [...(first.subject.kind === 'task' ? [first.subject.taskId] : []), ...itemTaskIds(first)]

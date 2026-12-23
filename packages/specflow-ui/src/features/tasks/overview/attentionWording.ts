@@ -2,19 +2,21 @@ import type { AttentionItem } from '../../specs/read-model';
 import { message, type Message } from '../../../i18n/message';
 
 type ActionCode = NonNullable<AttentionItem['action']>;
-type WithoutFlow = 'answer-session' | 'open-project-settings' | 'configure-archetype';
+type WithoutFlow =
+  'answer-session' | 'open-project-settings' | 'configure-archetype' | 'review-findings';
 /** An action an Overview flow takes (it has a button and a label). */
 export type FlowAction = Exclude<ActionCode, WithoutFlow>;
 
 /**
  * The actions no Overview flow takes yet: a Session's item belongs to the Sessions owner, project
- * settings and archetype configuration have no UI. Their item offers no button; its reason says
+ * settings, archetype configuration and the findings of a run have no UI. Their item offers no button; its reason says
  * what is needed.
  */
 const WITHOUT_FLOW: ReadonlySet<ActionCode> = new Set<WithoutFlow>([
   'answer-session',
   'open-project-settings',
   'configure-archetype',
+  'review-findings',
 ]);
 
 /** Whether the Overview offers a flow for the action (a button). */
@@ -120,8 +122,33 @@ export function attentionReason(
 
     case 'decision-unexecuted':
       return message('taskOverview.attention.reason.decisionUnexecuted');
+    // Findings that repeat (ADR 0040): the first pattern; the list is read with the CLI.
+    case 'findings-repeat': {
+      const signal = item.findingSignals?.[0];
+
+      return signal ? findingSignalReason(signal) : undefined;
+    }
+
     default:
       return undefined;
+  }
+}
+
+type FindingSignal = NonNullable<AttentionItem['findingSignals']>[number];
+
+/** What repeats in the findings of a run. */
+function findingSignalReason({ kind, findings, rounds, place }: FindingSignal): Message {
+  switch (kind) {
+    case 'still-open-after-fixes':
+      return message('taskOverview.attention.reason.findingStillOpen', { findings, count: rounds });
+    case 'same-place':
+      return message('taskOverview.attention.reason.findingsSamePlace', {
+        findings,
+        count: rounds,
+        place: place ?? '',
+      });
+    case 'no-progress':
+      return message('taskOverview.attention.reason.findingsNoProgress', { findings });
   }
 }
 

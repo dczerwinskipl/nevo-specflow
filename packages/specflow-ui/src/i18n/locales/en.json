@@ -3189,6 +3189,7 @@
         "noResult": "Choose a result to finish.",
         "feedback": "This result needs feedback.",
         "gates": "Not everything needed for this result is done yet.",
+        "findings": "Blocking findings of this step are still open: {{findings}}. Settle them with specflow workflow findings, or choose another result.",
         "unavailable": "This result cannot be taken yet; see above."
       },
       "title": "Finish {{step}}",
@@ -4290,6 +4291,9 @@
         "decisionRequired": "Waits for your decision",
         "decisionRequiredMore": "Waits for your decision · {{count}} more",
         "decisionUnexecuted": "No step carries out your decision",
+        "findingStillOpen": "Finding {{findings}} is still open after {{count}} rounds that followed a reported fix. Decide how to go on.",
+        "findingsSamePlace": "Blocking findings were raised at {{place}} in {{count}} rounds: {{findings}}. Decide how to go on.",
+        "findingsNoProgress": "The latest round closed no finding and nobody answered the open ones: {{findings}}. Decide how to go on.",
         "holdsTasks": "It is on hold and holds up {{tasks}}: resume it, or cancel it.",
         "holdsFinish": "It is on hold and keeps {{step}} from finishing: resume it, or cancel it.",
         "holdsTasksAndFinish": "It is on hold, holds up {{tasks}} and keeps {{step}} from finishing: resume it, or cancel it.",

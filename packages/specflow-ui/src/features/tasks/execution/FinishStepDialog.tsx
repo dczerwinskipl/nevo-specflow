@@ -194,6 +194,12 @@ export function FinishStepDialog({
       });
     }
 
+    if (unavailable === 'findings-open') {
+      return t('workflowExecution.finish.blocked.findings', {
+        findings: (selected.openFindings ?? []).join(', '),
+      });
+    }
+
     if (gatesUnmet) {
       return t('workflowExecution.finish.blocked.gates');
     }

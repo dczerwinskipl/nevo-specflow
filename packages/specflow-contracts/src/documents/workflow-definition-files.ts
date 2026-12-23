@@ -294,6 +294,24 @@ export const WorkflowReturnFileSchema = Type.Object(
   { additionalProperties: false },
 );
 
+const signalRounds = (description: string) =>
+  Type.Optional(Type.Integer({ minimum: 1, maximum: 100, description }));
+
+export const FindingSignalsFileSchema = Type.Object(
+  {
+    addressedRounds: signalRounds(
+      'Signal a finding still open after this many rounds that followed a reported fix (default 2).',
+    ),
+    samePlaceRounds: signalRounds(
+      'Signal blocking findings raised at one place in this many rounds (default 3).',
+    ),
+    roundsWithoutProgress: signalRounds(
+      'Signal this many latest rounds that closed no finding while no open one was answered (default 1).',
+    ),
+  },
+  { additionalProperties: false },
+);
+
 export const WorkflowDefinitionFileSchema = Type.Object(
   {
     ...header('workflow'),
@@ -306,6 +324,8 @@ export const WorkflowDefinitionFileSchema = Type.Object(
     entryStep: localId(),
     steps: Type.Array(WorkflowStepFileSchema, { minItems: 1, maxItems: 32 }),
     returns: Type.Optional(Type.Array(WorkflowReturnFileSchema, { maxItems: 32 })),
+    /** When repeated findings of a step are signalled to the owner; each has a default (2, 3, 1). */
+    findingSignals: Type.Optional(FindingSignalsFileSchema),
   },
   { additionalProperties: false },
 );

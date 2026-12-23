@@ -250,3 +250,27 @@ describe('Requires attention: a decision request (#328 S2)', () => {
     expect(takePreparedSessionMessage(specId)).toBeUndefined();
   });
 });
+
+describe('findings that repeat', () => {
+  it.each([
+    [{ kind: 'still-open-after-fixes', findings: ['F1'], rounds: 2 }, 'findingStillOpen'],
+    [{ kind: 'same-place', findings: ['F1', 'F4'], rounds: 3, place: 'a.ts' }, 'findingsSamePlace'],
+    [{ kind: 'no-progress', findings: ['F1'], rounds: 1 }, 'findingsNoProgress'],
+  ] as const)('name what repeats and offer the return only: %o', (signal, key) => {
+    const { entry } = entryOf({
+      code: 'findings-repeat',
+      action: 'review-findings',
+      secondaryAction: 'return-to-step',
+      findingSignals: [{ ...signal, step: 'review', findings: [...signal.findings] }],
+    });
+
+    expect(entry.reason).toMatchObject({
+      key: `taskOverview.attention.reason.${key}`,
+      values: { findings: signal.findings },
+    });
+    expect(entry.action?.label).toMatchObject({
+      key: 'taskOverview.attention.action.return-to-step',
+    });
+    expect(entry.secondaryAction).toBeUndefined();
+  });
+});

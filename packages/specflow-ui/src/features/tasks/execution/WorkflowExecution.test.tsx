@@ -590,6 +590,33 @@ describe('manual workflow execution', () => {
       'Stashed changes block closing until restored or dropped; discarded work is deleted on close.',
     );
   });
+  it('names the open findings that hold a result back, and keeps the other results', async () => {
+    const review = taskWorkflowProjection('review');
+    const finish = review.actions.finish!;
+    renderWith(<TaskNowHarness />, {
+      taskActions: () =>
+        Promise.resolve({
+          ...review,
+          actions: {
+            ...review.actions,
+            finish: {
+              ...finish,
+              transitions: finish.transitions.map((transition) =>
+                transition.id === 'approved'
+                  ? { ...transition, unavailable: 'findings-open', openFindings: ['F1', 'F3'] }
+                  : transition,
+              ),
+            },
+          },
+        }),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Finish step' }));
+    fireEvent.click(screen.getByRole('radio', { name: /^Approved/ }));
+
+    expect(screen.getByText(/findings of this step are still open: F1, F3\./)).toBeTruthy();
+    expect(finishButton()).toHaveProperty('disabled', true);
+  });
+
   it('closes the Finish dialog when a lost finish turns out recorded, instead of offering a retry', async () => {
     let finished = false;
     const finish = vi.fn(() => {

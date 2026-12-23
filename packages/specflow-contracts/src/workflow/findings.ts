@@ -69,6 +69,27 @@ export const FindingChangeSchema = Type.Union([
 ]);
 export type FindingChange = Static<typeof FindingChangeSchema>;
 
+export const FINDING_SIGNAL_KINDS = [
+  'still-open-after-fixes',
+  'same-place',
+  'no-progress',
+] as const;
+/**
+ * A pattern that repeats in the findings of a run, computed by the Engine: a finding still open
+ * after several reported fixes, blocking findings at one place in several rounds, or rounds that
+ * closed nothing while nobody answered. For the owner's information; it holds nothing back.
+ */
+export const FindingSignalSchema = Type.Object({
+  kind: literals(FINDING_SIGNAL_KINDS),
+  /** The step whose findings repeat. */
+  step: StepId,
+  findings: Type.Array(FindingIdSchema),
+  rounds: Type.Integer({ minimum: 1 }),
+  /** `same-place`: the place, without its line. */
+  place: Type.Optional(Type.String()),
+});
+export type FindingSignal = Static<typeof FindingSignalSchema>;
+
 export const RunFindingsSchema = Type.Object({
   /** The open findings, blocking ones first, each group in the order it was raised. */
   open: Type.Array(FindingSchema),
@@ -83,5 +104,6 @@ export const RunFindingsSchema = Type.Object({
    * list until the owner confirms the result, and is dropped when they reject it.
    */
   pending: Type.Optional(Type.Array(FindingChangeSchema)),
+  signals: Type.Optional(Type.Array(FindingSignalSchema)),
 });
 export type RunFindings = Static<typeof RunFindingsSchema>;

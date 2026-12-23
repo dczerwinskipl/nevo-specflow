@@ -786,6 +786,30 @@
         "additionalProperties": false
       },
       "maxItems": 32
+    },
+    "findingSignals": {
+      "type": "object",
+      "properties": {
+        "addressedRounds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "description": "Signal a finding still open after this many rounds that followed a reported fix (default 2)."
+        },
+        "samePlaceRounds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "description": "Signal blocking findings raised at one place in this many rounds (default 3)."
+        },
+        "roundsWithoutProgress": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "description": "Signal this many latest rounds that closed no finding while no open one was answered (default 1)."
+        }
+      },
+      "additionalProperties": false
     }
   },
   "additionalProperties": false

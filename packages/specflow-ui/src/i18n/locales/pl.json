@@ -3189,6 +3189,7 @@
         "noResult": "Wybierz wynik, aby zakończyć.",
         "feedback": "Ten wynik wymaga informacji zwrotnej.",
         "gates": "Nie wszystko, co potrzebne dla tego wyniku, jest jeszcze gotowe.",
+        "findings": "Blokujące uwagi tego kroku są nadal otwarte: {{findings}}. Rozstrzygnij je poleceniem specflow workflow findings albo wybierz inny wynik.",
         "unavailable": "Tego wyniku nie można jeszcze wybrać; szczegóły powyżej."
       },
       "title": "Zakończ: {{step}}",
@@ -4290,6 +4291,9 @@
         "decisionRequired": "Czeka na twoją decyzję",
         "decisionRequiredMore": "Czeka na twoją decyzję · jeszcze {{count}}",
         "decisionUnexecuted": "Żaden krok nie wykona twojej decyzji",
+        "findingStillOpen": "Uwaga {{findings}} jest nadal otwarta, mimo że zgłoszono jej poprawienie (rundy: {{count}}). Zdecyduj, co dalej.",
+        "findingsSamePlace": "Blokujące uwagi wracają w tym samym miejscu, {{place}} (rundy: {{count}}): {{findings}}. Zdecyduj, co dalej.",
+        "findingsNoProgress": "Ostatnia runda nie zamknęła żadnej uwagi i nikt nie odpowiedział na otwarte: {{findings}}. Zdecyduj, co dalej.",
         "holdsTasks": "Zadanie jest wstrzymane i blokuje: {{tasks}}. Wznów je albo anuluj.",
         "holdsFinish": "Zadanie jest wstrzymane i nie pozwala zakończyć kroku {{step}}. Wznów je albo anuluj.",
         "holdsTasksAndFinish": "Zadanie jest wstrzymane, blokuje: {{tasks}} i nie pozwala zakończyć kroku {{step}}. Wznów je albo anuluj.",

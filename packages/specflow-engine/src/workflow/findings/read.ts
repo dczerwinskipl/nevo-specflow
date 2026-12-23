@@ -1,4 +1,5 @@
 import type { FindingDecision } from '../state/finding-decision';
+import type { WorkflowDefinition } from '../definitions/model';
 import type { WorkflowRun } from '../state/model';
 import {
   closedFindingCounts,
@@ -9,6 +10,7 @@ import {
   type Finding,
 } from './fold';
 import type { FindingChange } from './model';
+import { findingSignals, type FindingSignal } from './signals';
 
 /** The findings of a run as its projection shows them. */
 export interface RunFindings {
@@ -20,15 +22,20 @@ export interface RunFindings {
    * list until the owner confirms the result. Absent when nothing waits.
    */
   readonly pending?: readonly FindingChange[];
+  /** Patterns that repeat, for the owner (`./signals`); absent when there are none or the run ended. */
+  readonly signals?: readonly FindingSignal[];
 }
 
 /** `undefined` for a run that has no finding, so nothing is shown for it. */
 export function runFindings(
+  definition: WorkflowDefinition,
   run: WorkflowRun,
   decisions: readonly FindingDecision[],
 ): RunFindings | undefined {
   const findings = foldFindings(run, decisions);
   const pending = pendingFindingChanges(run);
+  const signals =
+    run.position.state === 'terminal' ? [] : findingSignals(definition, run, findings);
 
   return findings.length === 0 && pending.length === 0
     ? undefined
@@ -36,14 +43,15 @@ export function runFindings(
         open: openFindings(findings),
         closed: closedFindingCounts(findings),
         ...(pending.length > 0 ? { pending } : {}),
+        ...(signals.length > 0 ? { signals } : {}),
       };
 }
 
 /** The findings part of a step context (`StepContext.findings`). */
-export interface StepFindings extends Omit<RunFindings, 'pending'> {
+export interface StepFindings extends Omit<RunFindings, 'pending' | 'signals'> {
   /**
-   * An earlier attempt of this step raised findings: the attempt checks how they were answered
-   * instead of judging everything again.
+   * An earlier attempt of this step raised findings: the attempt first checks how they were
+   * answered. It may still raise new ones and judges the whole result itself.
    */
   readonly raisedHere?: true;
 }

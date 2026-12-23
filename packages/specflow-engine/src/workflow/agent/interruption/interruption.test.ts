@@ -406,7 +406,7 @@ describe('the owner interrupts an agent attempt (ADR 0036)', () => {
     expect(history.events.map((event) => event.kind)).toContain('interrupted');
     const next = { ...record, attempt: 2, sequence: record.sequence + 1, outcome: undefined };
     const withNext = { ...run, attempts: [...run.attempts, next] };
-    expect(continuesOf(withNext.attempts, next)).toEqual({
+    expect(continuesOf(record, next)).toEqual({
       attemptId: ATTEMPT_ID,
       step: 'implement',
       attempt: 1,

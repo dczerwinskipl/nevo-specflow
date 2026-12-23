@@ -176,6 +176,12 @@ export async function readAgentAttemptHistory(
   const found = new Map<string, AgentAttemptHistory>();
   const ledgers = new Map<string, Promise<readonly LedgerEntry[]>>();
   const specifications = new Map<string, Promise<AttemptSpecification | undefined>>();
+  const recorded = new Map(
+    input.history.flatMap((record) => (isReturnRecord(record) ? [] : [[keyOf(record), record]])),
+  );
+  const before = new Map(
+    input.history.map((record, index) => [record.sequence, input.history[index - 1]]),
+  );
   for (const record of input.attempts) {
     const binding = agentAttemptBindingOf(record as AttemptRecord<WorkflowActor>);
     const journal = binding ? await sources.journal(binding.attemptId) : undefined;
@@ -196,18 +202,13 @@ export async function readAgentAttemptHistory(
     }
 
     // The owner's attempt before it ended taken over by this one: the owner handed the step over.
-    const previous = input.history.find(
-      (candidate): candidate is AttemptRecord =>
-        !isReturnRecord(candidate) &&
-        candidate.step === record.step &&
-        candidate.attempt === record.attempt - 1,
-    );
+    const previous = recorded.get(keyOf({ step: record.step, attempt: record.attempt - 1 }));
     const handedOverFrom =
       previous?.outcome?.kind === 'taken-over' &&
       (previous.actor as WorkflowActor | undefined)?.class === 'human'
         ? previous.attempt
         : undefined;
-    const continued = continuesOf(input.history, record);
+    const continued = continuesOf(before.get(record.sequence), record);
     found.set(
       keyOf(record),
       agentAttemptHistoryOf(record, journal, await ledger, {
@@ -223,16 +224,14 @@ export async function readAgentAttemptHistory(
 }
 
 /**
- * The interrupted attempt `record` continues (ADR 0036): the record just before it in the run's whole
- * history (oldest first), when that is an attempt of the same step that ended `interrupted`. A Return
+ * The interrupted attempt `record` continues (ADR 0036): `previous`, the record just before it in the
+ * run's whole history (not only the shown part), when that is an attempt of the same step that ended `interrupted`. A Return
  * or another step between them breaks the link (that handoff supersedes it). Pure.
  */
 export function continuesOf(
-  history: readonly RunRecord[],
+  previous: RunRecord | undefined,
   record: AttemptRecord,
 ): AgentAttemptHistory['continues'] {
-  const index = history.findIndex((entry) => entry.sequence === record.sequence);
-  const previous = index > 0 ? history[index - 1] : undefined;
   if (
     previous === undefined ||
     isReturnRecord(previous) ||

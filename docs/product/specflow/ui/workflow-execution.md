@@ -347,7 +347,8 @@ stepper of the declared steps in declared order, never drawn as progress.
   step opened, the list on a step still to come opened).
 - An ended run says Completed or Abandoned above the steps. Steps that could not be read (only
   the current step is shown), attempts that could not be read and older attempts left out by the
-  history read are each said in one line.
+  history read are each said in one line. A step whose attempts were all left out still shows as
+  done: the history read names the steps finished in the records it leaves out.
 
 ## Full Task (`/specs/:specId/tasks/:taskId`)
 
@@ -1076,6 +1077,9 @@ its divider; row 1 is always there.
 | The attempt goes on in another Session                              | continues · "Implementation · attempt 2"                                                                                                   | "Goes on in another session", its agent, opens that Session; no commit row  |
 | Ended without a result                                              | ended · "Implementation · Attempt 2 ended" · "Suspended before a result", "Interrupted before a result" or "Ended without a result"        | none                                                                        |
 | History unreadable, attempt not in it, or archived Specification    | ended · "Implementation · Attempt 2 ended" · "History could not be read", "This attempt is not in the history" or "Specification archived" | none; no commit row                                                         |
+
+When a long history leaves the attempt out, the line reads "This attempt is older than the history
+shown".
 
 The step is named once: in row 3 with "Handed off to" (muted) when the row names who took the work,
 else in row 1's secondary line. The record never offers a start or a decision: those are the

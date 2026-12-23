@@ -239,7 +239,11 @@ describe('Claude read-only limits process', () => {
     }
   });
 
-  async function read(answer: (requestId: string) => Record<string, unknown>) {
+  async function read(
+    answer: (requestId: string) => Record<string, unknown>,
+    before: readonly unknown[] = [],
+  ) {
+    const ignored: string[] = [];
     root = await mkdtemp(join(tmpdir(), 'claude-usage-'));
     const writes: { request_id: string; request: Record<string, unknown> }[] = [];
     let wake: () => void = () => undefined;
@@ -260,12 +264,17 @@ describe('Claude read-only limits process', () => {
 
           return Promise.resolve();
         },
+        endedMidLine: () => false,
         async *lines() {
           for (let index = 0; index < 2; index++) {
             if (writes.length <= index) {
               await new Promise<void>((resolve) => {
                 wake = resolve;
               });
+            }
+
+            for (const frame of before) {
+              yield JSON.stringify(frame);
             }
 
             const request = writes[index]!;
@@ -294,11 +303,12 @@ describe('Claude read-only limits process', () => {
         environment: { values: {}, sources: {} },
         secrets: [],
         signal: AbortSignal.timeout(5000),
+        onIgnored: (kind) => ignored.push(kind),
       },
       launch,
     );
 
-    return { result, writes, dispose };
+    return { result, writes, dispose, ignored };
   }
 
   it('initializes without a prompt, asks once without the transcript scan and disposes', async () => {
@@ -312,6 +322,30 @@ describe('Claude read-only limits process', () => {
       { subtype: 'initialize' },
       { subtype: 'get_usage', skip_behaviors: true },
     ]);
+    expect(dispose).toHaveBeenCalledOnce();
+  });
+
+  const plan = (requestId: string) => ({
+    subtype: 'success',
+    request_id: requestId,
+    response: captured,
+  });
+
+  it('skips the frames Claude writes before its answers', async () => {
+    const { result, ignored } = await read(plan, [
+      { type: 'system', subtype: 'ui_invalidate' },
+      { type: 'future_frame' },
+    ]);
+    await expect(result).resolves.toHaveLength(2);
+    expect(ignored).toEqual(['future_frame']);
+  });
+
+  it.each([
+    ['an answer to another request', { type: 'control_response', response: plan('other') }],
+    ['a frame without a type', { subtype: 'x' }],
+  ])('refuses %s', async (_name, frame) => {
+    const { result, dispose } = await read(plan, [frame]);
+    await expect(result).rejects.toMatchObject({ code: 'PROVIDER_UNAVAILABLE' });
     expect(dispose).toHaveBeenCalledOnce();
   });
 

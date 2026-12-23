@@ -30,7 +30,7 @@ function renderNotesPage(notes: () => Promise<unknown>) {
 describe('useNotesPageRefresh', () => {
   it("reads the notes again on the Overview's cadence while the page is visible", async () => {
     vi.useFakeTimers();
-    const notes = vi.fn(() => Promise.resolve({ notes: [], total: 0 }));
+    const notes = vi.fn(() => Promise.resolve({ notes: [] }));
     renderNotesPage(notes);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
@@ -51,7 +51,7 @@ describe('useNotesPageRefresh', () => {
   it('does not read them while the page is hidden', async () => {
     vi.useFakeTimers();
     vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
-    const notes = vi.fn(() => Promise.resolve({ notes: [], total: 0 }));
+    const notes = vi.fn(() => Promise.resolve({ notes: [] }));
     renderNotesPage(notes);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(OVERVIEW_REFRESH_MS * 2);

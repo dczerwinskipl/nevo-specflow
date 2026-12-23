@@ -2,7 +2,6 @@ import { mkdir, mkdtemp, readdir, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { AGENT_NOTES_PER_SPECIFICATION_MAX } from '@nevo/specflow-contracts/documents';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import type { ExecutionCatalogue } from '../definitions/catalogue';
@@ -136,29 +135,30 @@ describe('addAgentNote', () => {
     expect(await notesOf(workflow)).toEqual([]);
   });
 
-  it('refuses another attempt than the active one, and a full Specification', async () => {
+  it('refuses another attempt than the active one', async () => {
     const workflow = await activeAttempt();
 
     await expect(
       addAgentNote(workflow, { turn: { ...turn, attemptId: 'other' }, noteId: NOTE_ID, input }),
     ).rejects.toMatchObject({ code: 'WORKFLOW_ATTEMPT_MISMATCH' });
+  });
 
-    const full = Array.from({ length: AGENT_NOTES_PER_SPECIFICATION_MAX }, (_, index) =>
+  it('adds a note to a Specification that holds over 500, and lists every one of them', async () => {
+    const workflow = await activeAttempt();
+    const many = Array.from({ length: 600 }, (_, index) =>
       agentNote(
         `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
         '2026-12-09T09:00:00.000Z',
       ),
     );
-    await workflow.store.apply(SPEC, { notes: full });
-    await expect(addAgentNote(workflow, { turn, noteId: NOTE_ID, input })).rejects.toMatchObject({
-      code: 'WORKFLOW_INPUT_INVALID',
-    });
+    await workflow.store.apply(SPEC, { notes: many });
 
-    // A merge of parallel checkouts can hold more than an add admits: reads tolerate it.
-    await workflow.store.apply(SPEC, {
-      notes: [agentNote('00000000-0000-4000-8000-ffffffffffff', '2026-12-09T09:30:00.000Z')],
-    });
-    expect(await notesOf(workflow)).toHaveLength(AGENT_NOTES_PER_SPECIFICATION_MAX + 1);
+    await addAgentNote(workflow, { turn, noteId: NOTE_ID, input });
+
+    const listed = await listAgentNotes(workflow, SPEC);
+    expect(listed.notes.map((entry) => entry.note.id)).toContain(NOTE_ID);
+    expect(listed.notes).toHaveLength(601);
+    expect(listed.counts.open).toBe(601);
   });
 
   it('refuses a Specification whose workflow ended', async () => {

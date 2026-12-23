@@ -4,7 +4,7 @@ import type { SpecFlowEngine } from '../../application';
 import { parseTaskIndex, parseTaskManifest } from '../../tasks/resource/codec';
 import { TASK_INDEX_FILE, TASK_MANIFEST_FILE, TASKS_FOLDER } from '../../tasks/resource/model';
 import { WorkflowError } from '../../workflow/errors';
-import { RECORD_BYTES_MAX } from '../../workflow/limits';
+import { RESOURCE_BYTES_MAX } from '../../workflow/limits';
 import { readBoundedBytes } from '../bounded-read';
 import { resolveSpecificationForRead } from '../discovery';
 import {
@@ -253,7 +253,7 @@ async function readTaskBytes(
 
   try {
     // One byte over the budget, so that an oversized file fails the parser instead of being cut.
-    return await readBoundedBytes(opened.handle, RECORD_BYTES_MAX + 1);
+    return await readBoundedBytes(opened.handle, RESOURCE_BYTES_MAX + 1);
   } finally {
     await opened.handle.close();
   }

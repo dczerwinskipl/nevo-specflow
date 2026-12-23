@@ -25,6 +25,10 @@ export function stopCauseText(
     };
   }
 
+  if (end.stoppedBy) {
+    return { text: t(`managedSession.outcomeReason.stoppedBy.${end.stoppedBy}`) };
+  }
+
   if (
     provider &&
     (end.cause === 'provider-auth' ||

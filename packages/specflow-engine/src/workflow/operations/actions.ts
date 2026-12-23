@@ -407,6 +407,7 @@ export interface AgentAttemptView {
         readonly kind: 'usage' | 'rate' | 'budget' | 'unspecified';
         readonly resetsAt?: string;
       };
+      readonly stoppedBy?: 'specflow' | 'provider';
     };
     /**
      * The working Turn waits for the owner: a question or a permission of its Session is pending

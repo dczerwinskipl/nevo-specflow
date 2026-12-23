@@ -28,3 +28,10 @@ export const WINDOWS_ABSOLUTE_PATH_MAX = 240;
 
 /** Raw content. Below Close's per-file archive limit on purpose. Working files above it are never read whole. */
 export const RAW_CONTENT_MAX_BYTES = 25 * 1024 * 1024;
+
+/**
+ * Largest working file a commit takes (hashed in chunks, never held in memory). Also the per-file
+ * limit of the Close archive. Not below the corruption guard of a workflow run record
+ * (`workflow/limits`), so a record the store wrote can always be committed and archived.
+ */
+export const COMMITTED_FILE_MAX_BYTES = 64 * 1024 * 1024;

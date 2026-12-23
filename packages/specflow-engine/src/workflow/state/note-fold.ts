@@ -217,30 +217,36 @@ function recordedStates(
   const done = new Map<string, RecordedState>();
   const visiting = new Set<string>();
 
-  const stateOf = (event: AgentNoteEvent): RecordedState => {
-    const known = done.get(event.id);
-    if (known !== undefined) {
-      return known;
+  // An explicit stack, not recursion: a note takes any number of changes, one after another.
+  return (head) => {
+    const stack = [head];
+    while (stack.length > 0) {
+      const event = stack.at(-1)!;
+      if (done.has(event.id)) {
+        stack.pop();
+        continue;
+      }
+
+      const parents = parentsOf(event).flatMap((id) => byId.get(id) ?? []);
+      const waiting = parents.filter((parent) => !done.has(parent.id));
+      if (waiting.length > 0) {
+        if (waiting.some((parent) => parent.id === event.id || visiting.has(parent.id))) {
+          corrupt(note);
+        }
+
+        visiting.add(event.id);
+        stack.push(...waiting);
+        continue;
+      }
+
+      const states = parents.map((parent) => done.get(parent.id)!);
+      done.set(event.id, applied(event, combined(states, base)));
+      visiting.delete(event.id);
+      stack.pop();
     }
 
-    if (visiting.has(event.id)) {
-      corrupt(note);
-    }
-
-    visiting.add(event.id);
-    const parents = parentsOf(event).flatMap((id) => {
-      const parent = byId.get(id);
-
-      return parent === undefined ? [] : [stateOf(parent)];
-    });
-    const state = applied(event, combined(parents, base));
-    visiting.delete(event.id);
-    done.set(event.id, state);
-
-    return state;
+    return done.get(head.id)!;
   };
-
-  return stateOf;
 }
 
 /**

@@ -21,8 +21,9 @@ const includes = <T extends string>(list: readonly T[], value: string | undefine
 /**
  * Why a Turn that did not complete ended (full-session.md "Outcome reason"), in this order: a
  * stable reason the UI words itself (a provider limit by its kind, naming the provider when known,
- * with when it resets while that is still ahead); else what SpecFlow said about it in the Turn (its error and warning notices, the
- * actual cause, e.g. a process it stopped); else an error code the Runtime records without words of
+ * with when it resets while that is still ahead); else who ended the provider process in the UI
+ * language, followed by the recorded detail (`TurnError.stop`, English) and SpecFlow's other notices
+ * of the Turn; else what SpecFlow said about it in the Turn (its error and warning notices); else an error code the Runtime records without words of
  * its own; else the Runtime's own message; else the outcome in plain words.
  */
 export function outcomeCause(
@@ -46,6 +47,13 @@ export function outcomeCause(
     return t(`managedSession.outcomeReason.${error.reason}`);
   }
 
+  const stop = error?.stop?.detail;
+  if (stop) {
+    return [stopLead(error, outcome, t), stop, ...notices.filter((notice) => notice !== stop)].join(
+      ' ',
+    );
+  }
+
   if (notices.length > 0) {
     return notices.join(' ');
   }
@@ -59,4 +67,24 @@ export function outcomeCause(
   return message !== undefined && message !== ''
     ? message
     : t(`managedSession.outcomeReason.${outcome}`);
+}
+
+/** Who ended the process, in the UI language: the lead of the recorded detail. */
+function stopLead(
+  error: TurnError,
+  outcome: 'failed' | 'cancelled' | 'interrupted',
+  t: TFunction,
+): string {
+  switch (error.stop?.by) {
+    case 'specflow':
+    case 'provider':
+      return t(`managedSession.outcomeReason.stoppedBy.${error.stop.by}`);
+    case 'owner':
+      return t('managedSession.outcomeReason.cancelled');
+    case 'unknown':
+    case undefined:
+      return t(
+        `managedSession.outcomeReason.${includes(explainedCodes, error.code) ? error.code : outcome}`,
+      );
+  }
 }

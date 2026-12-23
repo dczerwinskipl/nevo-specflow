@@ -121,7 +121,10 @@ most-recent fallback or replacement of an uncertain context.
 
 The stream adapter handles `step_update` and `result` frames: message text, commentary, supplied
 reasoning text, tool Work/Actions and session-cumulative usage. Numeric thinking-token usage is not
-reasoning text. Conflicting tool identities or arguments and unsupported frames fail closed. A
+reasoning text. Conflicting tool identities or arguments and unsupported frames fail closed: SpecFlow stops the
+process, and once its tree is proven stopped the Turn settles `interrupted` (`host-stopped`) with the
+refused frame named. Any other end without a result stays unknown and records
+[who ended the process](../protocols/session-provider-driver.md#who-ended-the-process). A
 failed tool stays failed even if the Turn reports success. Bare numeric cost has no proven currency
 and stays unavailable. Usage is conversation-cumulative: native input excludes cache reads, output
 includes thinking tokens (`total_tokens` = input + output) and no cache-write counter exists.

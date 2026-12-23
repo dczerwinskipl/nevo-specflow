@@ -8,10 +8,17 @@ import { isProtectedDocument, folderContainsProtectedDocument } from '../documen
 import * as archive from '../lifecycle/limits';
 import * as createLimits from '../create/limits';
 import * as limits from './limits';
+import { COMMITTED_FILE_MAX_BYTES } from '../document-rules/limits';
+import { RUN_RECORD_GUARD_BYTES } from '../../workflow/limits';
 
 describe('limits (architecture "Limits")', () => {
   it('keeps the raw read limit below the Close per-file archive limit', () => {
     expect(limits.RAW_CONTENT_MAX_BYTES).toBeLessThan(archive.ARCHIVE_FILE_MAX_BYTES);
+  });
+
+  it('commits and archives every run record the workflow store can write', () => {
+    expect(COMMITTED_FILE_MAX_BYTES).toBeGreaterThanOrEqual(RUN_RECORD_GUARD_BYTES);
+    expect(archive.ARCHIVE_FILE_MAX_BYTES).toBeGreaterThanOrEqual(RUN_RECORD_GUARD_BYTES);
   });
 
   it('keeps the archive count traversal one file past the archive file limit', () => {

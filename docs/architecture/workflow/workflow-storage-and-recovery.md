@@ -43,7 +43,7 @@ related:
 
 - **Atomic change:** one `ExecutionChange` is validated, journaled, published to files, then its journal removed. Reads overlay a pending journal; the next change completes it.
 - **Serialization:** callers must serialize reads/mutations of one Specification. Operations use the cross-process project control lock; the store itself does not lock.
-- **Validation:** apply the read codec before writing. Invalid state: `WORKFLOW_STATE_CORRUPT`; oversized change: `WORKFLOW_INPUT_INVALID`. Neither writes a journal.
+- **Validation:** apply the read codec before writing. Invalid state: `WORKFLOW_STATE_CORRUPT`; a change over a byte limit ([storage budgets](#storage-budgets)): `WORKFLOW_INPUT_INVALID`. Neither writes a journal.
 
 ### Identity and coherence
 
@@ -57,13 +57,27 @@ related:
 
 ### Storage budgets
 
-- **Budgets.** A Specification holds at most `TASKS_PER_SPECIFICATION_MAX` (200) Task files, a record
-  file at most `RECORD_BYTES_MAX` (256 KiB) and the journal at most `JOURNAL_BYTES_MAX`
-  (`workflow/limits.ts`). A file's size is checked before it is read; a stored file over its budget
-  fails the read with `WORKFLOW_STATE_CORRUPT`. The record budget is enforced when a change is
-  serialized (`state/codec.ts`): a change over it is refused with `WORKFLOW_INPUT_INVALID`, and
-  nothing is stored. The journal budget is checked
-  when the journal is serialized (`state/journal.ts`); records within their budgets always fit it.
+- **History has no total limit.** A run holds any number of attempts and returns, a Specification any
+  number of notes, and a note any number of changes. A valid Specification never stops working because
+  of the size of its history. One entry is bounded (feedback, artifacts, a note's title, body and
+  references).
+- **Resources.** A Specification holds at most `TASKS_PER_SPECIFICATION_MAX` (200) Tasks. The Task
+  index, a Task manifest, a new Task document, one note and one change of a note are at most
+  `RESOURCE_BYTES_MAX` (256 KiB) each. A change over it is refused with `WORKFLOW_INPUT_INVALID`, and
+  nothing is stored; a stored file over it fails the read with `WORKFLOW_STATE_CORRUPT`.
+- **Corruption guards.** A run record over `RUN_RECORD_GUARD_BYTES` (64 MiB) is a damaged or foreign
+  file: it is not loaded and the read fails with `WORKFLOW_STATE_CORRUPT`. The guard is not a budget
+  of the history: at about 3 KB per attempt a run reaches it after some 20 000 attempts. A change that
+  would pass it is refused before anything is stored, because the record could not be read back. The
+  commit queue, the manual commit and Close accept a file of that size too. The change journal is
+  bounded only by the longest text the JavaScript engine can hold (`JOURNAL_GUARD_BYTES`), so it adds
+  no limit of its own. The size of a file is checked before it is read, and a read allocates the size
+  of the file, never the guard.
+- **Reading a long history.** A record is one file that is read and written whole, so the time of a
+  change grows in proportion to the history. The parsed value of an unchanged text is reused within the
+  process (`state/parsed-texts.ts`), so an operation parses a record once and a repeated read of an
+  unchanged history parses nothing. Storing the entries one by one is a later improvement
+  ([F19](../../ideas/specflow-engine/execution-plans/06-workflow-kernel/README.md)).
 
 ### Replay and publish checks
 

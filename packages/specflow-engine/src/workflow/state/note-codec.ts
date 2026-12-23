@@ -14,7 +14,7 @@ import { Value } from 'typebox/value';
 import { parse, stringify } from 'yaml';
 
 import { WorkflowError } from '../errors';
-import { RECORD_BYTES_MAX } from '../limits';
+import { RESOURCE_BYTES_MAX } from '../limits';
 
 /**
  * Text format of an agent note (`.execution/notes/<id>.yaml`, ADR 0031) and of an event of its
@@ -42,7 +42,7 @@ function invalid(
 }
 
 function bounded(text: string, what: string): string {
-  if (Buffer.byteLength(text, 'utf8') > RECORD_BYTES_MAX) {
+  if (Buffer.byteLength(text, 'utf8') > RESOURCE_BYTES_MAX) {
     throw new WorkflowError('WORKFLOW_INPUT_INVALID', `The ${what} is too large to store.`);
   }
 

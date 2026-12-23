@@ -42,6 +42,5 @@ export function useAgentNotes(specId: string, enabled = true) {
     ...query,
     entries: query.data?.notes ?? NO_ENTRIES,
     counts: query.data?.counts ?? NO_COUNTS,
-    total: query.data?.total ?? 0,
   };
 }

@@ -93,12 +93,9 @@ its previous attempt.
   characters, and a finish names at most 100 artifacts of 1 to 1 000 characters each. Input that does
   not fit is rejected with `WORKFLOW_INPUT_INVALID` before anything changes. The limits live in
   `workflow/limits.ts`, the single source for these checks and for the codec.
-- **History size.** The codec bounds a run to 1 000 attempts and 1 000 return records. That is a plain
-  size bound checked by write-side validation, not a workflow rule; no run is expected to reach it.
-  A record file is also bounded to 256 KiB (see [workflow storage budgets](workflow-storage-and-recovery.md#state-and-storage)). Known limit: a
-  history that grows over that byte budget is refused only when the change is serialized
-  (`WORKFLOW_INPUT_INVALID`, nothing is stored); no operation checks it earlier, and bounding the run
-  history is not automatically compacted.
+- **History size.** A run holds any number of attempts and return records; no operation is refused
+  because of the length of the history. See
+  [workflow storage budgets](workflow-storage-and-recovery.md#storage-budgets).
 
 ## Returns ("back to the table")
 

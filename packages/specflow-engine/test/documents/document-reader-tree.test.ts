@@ -296,16 +296,16 @@ describe('limits', () => {
     expect(over.truncated).toBe(true);
   }, 240000);
 
-  it('reports archive-limit for a file above 32 MiB and names it', async () => {
+  it('reports archive-limit for a file above 64 MiB and names it', async () => {
     const fixture = await project();
     const hand = await handBuilt(fixture);
     const handle = await open(join(hand.dir, 'huge.bin'), 'w');
-    await handle.truncate(32 * 1024 * 1024 + 1);
+    await handle.truncate(64 * 1024 * 1024 + 1);
     await handle.close();
     const tree = await readSpecificationDocumentTree(fixture.engine, hand.specId);
     expect(tree.issues).toContainEqual({ code: 'archive-limit', path: 'huge.bin' });
     const huge = tree.documents.find((document) => document.path === 'huge.bin')!;
-    expect(huge.revision).toMatch(/^stat:33554433-\d+$/u);
+    expect(huge.revision).toMatch(/^stat:67108865-\d+$/u);
     expect(huge.kind).toBe('binary');
   }, 240000);
 

@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type { ResolvedProjectHome } from '../../../project/home/home';
 import { MAX_MANAGED_WORKSPACE_SPECIFICATIONS } from '../../../project/workspace/registry/registry';
 import { validateSpecificationSlug } from '../../model';
+import { isAgentNotePathOf } from '../../execution-paths';
 import { ARCHIVE_FILES_MAX } from '../limits';
 import { fingerprintCloseIntent, resourcesForClosePlan, type CloseJournal } from '../model';
 
@@ -504,13 +505,24 @@ function isArchiveMove(
     typeof value.sourcePath !== 'string' ||
     typeof value.destinationPath !== 'string' ||
     !Array.isArray(value.files) ||
-    value.files.length === 0 ||
-    value.files.length > ARCHIVE_FILES_MAX
+    value.files.length === 0
   ) {
     return false;
   }
 
   const files: readonly unknown[] = value.files;
+  const counted = files.filter(
+    (file) =>
+      !(
+        isRecord(file) &&
+        typeof file.relativePath === 'string' &&
+        isAgentNotePathOf(String(value.sourcePath), file.relativePath)
+      ),
+  );
+  if (counted.length > ARCHIVE_FILES_MAX) {
+    return false;
+  }
+
   const sourcePath = String(value.sourcePath);
   const manifestPath = sourcePath + '/specification.yaml';
   const valid = files.every((file, index) => {

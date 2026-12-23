@@ -223,6 +223,25 @@ describe('deriveHandoff, every state of the hand-off record', () => {
     expect(handoffStates.find((entry) => entry.id === '16')?.input).toBeUndefined();
   });
 
+  it('17b: an attempt left out of a long history is older than it, not missing from it', () => {
+    const input = handoffStates.find((entry) => entry.id === '17b')!.input!;
+    if (input.history.state !== 'read') {
+      throw new Error('17b reads the history');
+    }
+
+    const { history } = input.history;
+    const secondaryOf = (items: typeof history.items) =>
+      deriveHandoff(t, {
+        ...input,
+        history: { state: 'read', history: { ...history, items, truncated: true } },
+      }).secondary;
+
+    expect(secondaryOf(history.items)).toBe('This attempt is older than the history shown');
+    // An earlier attempt of the step is shown, so this one was not left out for its age.
+    const earlier = { ...history.items[0]!, step: input.attempt.stepId, attempt: 1 };
+    expect(secondaryOf([...history.items, earlier])).toBe('This attempt is not in the history');
+  });
+
   it('9: a result waiting for confirmation is proposed, never accepted-looking', () => {
     const model = state('9');
 

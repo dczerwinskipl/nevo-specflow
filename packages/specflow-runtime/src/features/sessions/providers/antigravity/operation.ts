@@ -1,10 +1,19 @@
 import {
   NATIVE_RESUME_REFUSED_REASON,
   type RespondInteraction,
+  type TurnStop,
 } from '@nevo/specflow-contracts/sessions';
 import type { DriverFact } from '../../persistence/protocol';
 import { SessionError } from '../../errors';
-import { stoppedOutcome } from '../stop';
+import {
+  abortedStop,
+  isFrameTooLarge,
+  nativeName,
+  outputEndedStop,
+  stopDetails,
+  stoppedOutcome,
+  turnStop,
+} from '../stop';
 import {
   ProviderTimeouts,
   type EmitFact,
@@ -22,7 +31,7 @@ import {
 
 export type AntigravityProcess = Pick<
   Awaited<ReturnType<typeof launchOwnedProcess>>,
-  'write' | 'endInput' | 'lines' | 'dispose' | 'done'
+  'write' | 'endInput' | 'lines' | 'endedMidLine' | 'dispose' | 'done'
 >;
 export interface AntigravityInteractions {
   activate(): void;
@@ -36,6 +45,24 @@ export interface AntigravityInteractions {
   done: Promise<void>;
 }
 
+/** A dispatched operation that ended in a way whose author is known: the message says how. */
+class AntigravityStopped extends SessionError {
+  readonly by: TurnStop['by'];
+  constructor(by: TurnStop['by'], code: SessionError['code'], message: string) {
+    super(code, message);
+    this.by = by;
+  }
+}
+
+const details = stopDetails('Antigravity');
+
+/** The output ended before a result: how the process exited says who ended it (`outputEndedStop`). */
+class AntigravityOutputEnded extends SessionError {
+  constructor() {
+    super('PROVIDER_UNAVAILABLE', details.outputEnded);
+  }
+}
+
 const settlementMs = 5000;
 const shutdownOutputBytes = 4 * 1024 * 1024;
 
@@ -47,6 +74,8 @@ export interface AntigravityOperationOptions {
   beforeDispatch?(signal: AbortSignal): Promise<void>;
   onRejected?: (reason: string) => void;
   ignoredUnknownFrames?: ReadonlySet<string>;
+  /** The version of the launched Antigravity, once known. */
+  cliVersion?(): string | undefined;
 }
 
 /** One native invocation. CLI outcomes and stopped-tree receipts remain separate;
@@ -68,6 +97,9 @@ export function createAntigravityOperation(
   let reader: AsyncIterator<string> | undefined;
   let dispatched = false;
   let closed = false;
+  /** The last frame Antigravity sent, by its identifiers, and the one being handled now. */
+  let lastFrame: string | undefined;
+  let reading: string | undefined;
   let pendingOutcome: Extract<DriverFact, { kind: 'outcome' }> | undefined;
   const stopped = Promise.withResolvers<Awaited<NonNullable<ProviderOperation['settlement']>>>();
   const aborted = Promise.withResolvers<never>();
@@ -105,11 +137,12 @@ export function createAntigravityOperation(
       deadline = setTimeout(() => {
         controller.abort(phase + '-timeout');
         aborted.reject(
-          new SessionError(
+          new AntigravityStopped(
+            'specflow',
             'PROVIDER_UNAVAILABLE',
             phase === 'initialize'
               ? 'Antigravity initialization timed out.'
-              : 'Antigravity graceful settlement timed out.',
+              : `Antigravity did not finish within ${String(settlementMs / 1000)} s after its result, so SpecFlow stopped it.`,
           ),
         );
         void owner?.dispose().catch(() => undefined);
@@ -174,9 +207,10 @@ export function createAntigravityOperation(
       clearTimeout(deadline);
       const bridgeFailure = interactions
         ? interactions.done.then(() => {
-            throw new SessionError(
+            throw new AntigravityStopped(
+              'specflow',
               'INTERACTION_EXPIRED',
-              'Antigravity question transport stopped.',
+              'The question transport between SpecFlow and Antigravity stopped.',
             );
           })
         : undefined;
@@ -188,10 +222,28 @@ export function createAntigravityOperation(
           ...(bridgeFailure ? [bridgeFailure] : []),
         ]);
         if (next.done) {
-          throw new AntigravityProtocolError();
+          throw new AntigravityOutputEnded();
         }
 
-        await protocol.frame(parseAntigravityFrame(next.value));
+        reading = undefined;
+        let frame: Record<string, unknown>;
+        try {
+          frame = parseAntigravityFrame(next.value);
+        } catch (error) {
+          if (!owner.endedMidLine()) {
+            throw error;
+          }
+
+          // A last line cut off by the end of the output is no frame. Ending the reader waits for
+          // the process while a stop request can still end that wait.
+          await Promise.race([reader.return?.(), aborted.promise]);
+
+          throw new AntigravityOutputEnded();
+        }
+
+        reading = frameName(frame);
+        lastFrame = reading;
+        await protocol.frame(frame);
       }
 
       // A result can precede the native Stop hook and durable continuation writes.
@@ -232,9 +284,11 @@ export function createAntigravityOperation(
               exit.code === null ||
               (pendingOutcome?.outcome === 'completed' && exit.code !== 0)
             ) {
-              throw new SessionError(
+              // Neither a signal nor an error code proves who ended it (`outputEndedStop`).
+              throw new AntigravityStopped(
+                'unknown',
                 'PROVIDER_UNAVAILABLE',
-                'Antigravity did not finish the native operation cleanly.',
+                'The Antigravity process reported a result but did not exit cleanly.',
               );
             }
           }),
@@ -271,7 +325,22 @@ export function createAntigravityOperation(
           failure.cleanup.some((issue) => issue.code === 'PROCESS_NOT_STOPPED'));
       const forcedStop =
         disposition?.process.state === 'stopped' && disposition.process.reason === 'tree-killed';
+      const evidence = {
+        lastMethod: lastFrame,
+        cliVersion: options.cliVersion?.(),
+        exit: disposition?.exit,
+      };
+      // SpecFlow refused Antigravity's output and stopped the process itself, and the tree is
+      // proven ended: the outcome is known (interrupted, by SpecFlow), not an uncertain one.
+      const refused =
+        !unknown &&
+        dispatched &&
+        !signal.aborted &&
+        !pendingOutcome &&
+        bridgeClosed !== false &&
+        (failure instanceof AntigravityProtocolError || isFrameTooLarge(failure));
       let result: Extract<DriverFact, { kind: 'outcome' }> | undefined;
+      let stop: TurnStop | undefined;
       if (
         !unknown &&
         !failure &&
@@ -281,7 +350,27 @@ export function createAntigravityOperation(
         bridgeClosed !== false
       ) {
         result = pendingOutcome;
-      } else if (!unknown && !dispatched) {
+      } else if (dispatched) {
+        const cause = unknown
+          ? { by: 'unknown' as const, detail: undefined }
+          : signal.aborted
+            ? abortedStop(signal.reason, 'Antigravity')
+            : failure === undefined && forcedStop
+              ? {
+                  by: 'specflow' as const,
+                  detail:
+                    'Antigravity reported a result but left processes running, so SpecFlow stopped them.',
+                }
+              : antigravityStopCause(failure, reading, disposition);
+        stop = turnStop(cause.by, cause.detail, evidence);
+        if (refused) {
+          result = {
+            kind: 'outcome',
+            outcome: 'interrupted',
+            error: { code: 'INTERRUPTED', message: stop.detail ?? details.rejected, stop },
+          };
+        }
+      } else if (!unknown) {
         result = signal.aborted
           ? { kind: 'outcome', ...stoppedOutcome(signal.reason) }
           : {
@@ -308,6 +397,8 @@ export function createAntigravityOperation(
         source = 'unverified';
       } else if (pendingOutcome && result) {
         source = 'native-result';
+      } else if (refused) {
+        source = 'host-stopped';
       } else if (!dispatched) {
         source = 'not-started';
       } else if (signal.aborted || (pendingOutcome && forcedStop)) {
@@ -320,6 +411,7 @@ export function createAntigravityOperation(
         process: unknown ? 'unknown' : 'stopped',
         source,
         ...(result ? { result } : {}),
+        ...(stop ? { stop } : {}),
       });
       if (result) {
         await emit(result);
@@ -329,6 +421,7 @@ export function createAntigravityOperation(
           message: unknown
             ? 'Antigravity process-tree settlement is unknown.'
             : 'Antigravity stopped without a confirmed native outcome.',
+          ...(stop ? { stop } : {}),
         });
       }
     }
@@ -347,6 +440,52 @@ export function createAntigravityOperation(
       return interactions.respond(key, response);
     },
   };
+}
+
+/** A frame by its identifiers only: its event, and the step type of a step update. */
+function frameName(frame: Record<string, unknown>): string | undefined {
+  const event = nativeName(frame.event);
+  const step = frame.step_update;
+  const type =
+    typeof step === 'object' && step !== null
+      ? nativeName((step as Record<string, unknown>).step_type)
+      : undefined;
+
+  return event && type ? `${event}/${type}` : event;
+}
+
+/** Who ended a dispatched operation that no stop request ended, from why it failed. */
+function antigravityStopCause(
+  failure: unknown,
+  reading: string | undefined,
+  disposition: Parameters<typeof outputEndedStop>[1],
+): { readonly by: TurnStop['by']; readonly detail: string } {
+  if (failure instanceof AntigravityOutputEnded) {
+    return outputEndedStop('Antigravity', disposition);
+  }
+
+  if (failure instanceof AntigravityStopped) {
+    return { by: failure.by, detail: failure.message };
+  }
+
+  if (failure instanceof AntigravityProtocolError) {
+    return {
+      by: 'specflow',
+      detail: reading
+        ? `${details.rejected} SpecFlow could not accept its ${reading} frame.`
+        : details.rejected,
+    };
+  }
+
+  if (isFrameTooLarge(failure)) {
+    return { by: 'specflow', detail: details.tooLarge };
+  }
+
+  if (failure instanceof ProviderProcessError) {
+    return { by: 'unknown', detail: details.connection };
+  }
+
+  return { by: 'specflow', detail: details.internal };
 }
 
 function resumeRefused() {

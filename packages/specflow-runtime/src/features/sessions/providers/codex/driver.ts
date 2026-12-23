@@ -38,6 +38,10 @@ export function createCodexDriver(
     compatibility?: ProviderCompatibilityOverrides;
     managedWrites?: boolean;
     defaultModeId?: string;
+    /** The Runtime log: why a dispatched Turn ended without an outcome from Codex. */
+    logStop?: (reason: string) => void;
+    /** The Runtime log: a notification or item type SpecFlow does not know was ignored. */
+    logIgnored?: (name: string) => void;
   },
   dependencies: {
     inspect?: (
@@ -475,6 +479,7 @@ export function createCodexDriver(
       let fingerprint: string | undefined;
       let launchAuthentication: string | undefined;
       let nativeHome: string | undefined;
+      let cliVersion: string | undefined;
       let checkProductCli: (() => Promise<ProductCliTrust>) | undefined;
       let dispatched = false;
       const beforeDispatch = invocation.beforeDispatch;
@@ -532,9 +537,9 @@ export function createCodexDriver(
           // Codex's shell is POSIX sh on Linux/macOS; on Windows Codex does not confirm whether
           // `commandExecution/requestApproval` runs under PowerShell, cmd.exe or bash, so fail closed.
           ...(process.platform === 'win32' ? {} : { commandShell: 'posix' as const }),
-          ...(options.compatibility?.ignoreUnknownFrames?.length
-            ? { ignoredUnknownFrames: new Set(options.compatibility.ignoreUnknownFrames) }
-            : {}),
+          cliVersion: () => cliVersion,
+          ...(options.logStop ? { onStopped: options.logStop } : {}),
+          ...(options.logIgnored ? { onIgnored: options.logIgnored } : {}),
           productCli: () =>
             checkProductCli
               ? checkProductCli()
@@ -587,6 +592,7 @@ export function createCodexDriver(
             fingerprint = installation.fingerprint;
             launchAuthentication = installation.authenticationFingerprint;
             nativeHome = installation.home;
+            cliVersion = installation.version;
             const temporary = await createInvocationScope(
               options.temporaryRoot,
               invocation.invocationId,

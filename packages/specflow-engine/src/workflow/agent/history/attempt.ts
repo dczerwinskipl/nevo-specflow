@@ -1,4 +1,4 @@
-import type { AttemptRecord } from '@nevo/workflow';
+import { isReturnRecord, type AttemptRecord, type ReturnRecord } from '@nevo/workflow';
 
 import { runReadRequest } from '../../../project/request-verification-memo';
 import type { LedgerEntry } from '../../../specs/durable/ledger/model';
@@ -126,10 +126,18 @@ export interface AgentAttemptHistory {
   readonly work: AgentAttemptWork;
 }
 
+type RunRecord = AttemptRecord | ReturnRecord;
+
 /** What the agent detail of a run's attempts is read from. */
 export interface AgentHistoryInput {
   readonly subject: WorkflowSubject;
+  /** The attempts to read. */
   readonly attempts: readonly AttemptRecord[];
+  /**
+   * The whole history of the run, oldest first (`historyOf`): what came before an attempt is looked
+   * up here, so it does not depend on which attempts are read.
+   */
+  readonly history: readonly RunRecord[];
   /** The Specification's Task manifests (the drafts a producing attempt made). */
   readonly manifests: readonly TaskManifest[];
 }
@@ -158,7 +166,7 @@ const keyOf = (record: { readonly step: string; readonly attempt: number }) =>
   `${record.step}#${String(record.attempt)}`;
 
 /**
- * The agent detail of every agent attempt of a run, by `step#attempt`; an attempt without its
+ * The agent detail of every given agent attempt of a run, by `step#attempt`; an attempt without its
  * journal (removed by hand) has none. Lock-free reads.
  */
 export async function readAgentAttemptHistory(
@@ -168,7 +176,13 @@ export async function readAgentAttemptHistory(
   const found = new Map<string, AgentAttemptHistory>();
   const ledgers = new Map<string, Promise<readonly LedgerEntry[]>>();
   const specifications = new Map<string, Promise<AttemptSpecification | undefined>>();
-  for (const [index, record] of input.attempts.entries()) {
+  const recorded = new Map(
+    input.history.flatMap((record) => (isReturnRecord(record) ? [] : [[keyOf(record), record]])),
+  );
+  const before = new Map(
+    input.history.map((record, index) => [record.sequence, input.history[index - 1]]),
+  );
+  for (const record of input.attempts) {
     const binding = agentAttemptBindingOf(record as AttemptRecord<WorkflowActor>);
     const journal = binding ? await sources.journal(binding.attemptId) : undefined;
     if (!binding || !journal) {
@@ -188,15 +202,13 @@ export async function readAgentAttemptHistory(
     }
 
     // The owner's attempt before it ended taken over by this one: the owner handed the step over.
-    const previous = input.attempts.find(
-      (candidate) => candidate.step === record.step && candidate.attempt === record.attempt - 1,
-    );
+    const previous = recorded.get(keyOf({ step: record.step, attempt: record.attempt - 1 }));
     const handedOverFrom =
       previous?.outcome?.kind === 'taken-over' &&
       (previous.actor as WorkflowActor | undefined)?.class === 'human'
         ? previous.attempt
         : undefined;
-    const continued = continuesOf(input.attempts, index);
+    const continued = continuesOf(before.get(record.sequence), record);
     found.set(
       keyOf(record),
       agentAttemptHistoryOf(record, journal, await ledger, {
@@ -212,17 +224,20 @@ export async function readAgentAttemptHistory(
 }
 
 /**
- * The interrupted attempt the record at `index` continues (ADR 0036): the record just before it, when
- * that is an attempt of the same step that ended `interrupted`. A Return or another step between them
- * breaks the link (that handoff supersedes it). Pure.
+ * The interrupted attempt `record` continues (ADR 0036): `previous`, the record just before it in the
+ * run's whole history (not only the shown part), when that is an attempt of the same step that ended `interrupted`. A Return
+ * or another step between them breaks the link (that handoff supersedes it). Pure.
  */
 export function continuesOf(
-  attempts: readonly AttemptRecord[],
-  index: number,
+  previous: RunRecord | undefined,
+  record: AttemptRecord,
 ): AgentAttemptHistory['continues'] {
-  const record = attempts[index];
-  const previous = index > 0 ? attempts[index - 1] : undefined;
-  if (!record || previous?.step !== record.step || previous.outcome?.kind !== 'interrupted') {
+  if (
+    previous === undefined ||
+    isReturnRecord(previous) ||
+    previous.step !== record.step ||
+    previous.outcome?.kind !== 'interrupted'
+  ) {
     return undefined;
   }
 

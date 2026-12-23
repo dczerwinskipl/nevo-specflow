@@ -27,6 +27,7 @@ export {
   assertPositionJustified,
   handoffOf,
   handoffRecordOf,
+  handoffRecordsOf,
   isPositionJustified,
   lastArrival,
   type Handoff,

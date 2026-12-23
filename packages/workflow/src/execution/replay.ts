@@ -393,16 +393,7 @@ export function handoffRecordOf<TActor extends ActorRecord>(
   run: WorkflowRun<TActor>,
 ):
   { readonly record: AttemptRecord<TActor> | ReturnRecord; readonly handoff: Handoff } | undefined {
-  const last = historyOf(run)
-    .filter(
-      (record) =>
-        isReturnRecord(record) ||
-        (record.outcome !== undefined &&
-          record.outcome.kind !== 'taken-over' &&
-          record.outcome.kind !== 'interrupted' &&
-          record.confirmation?.state !== 'pending'),
-    )
-    .at(-1);
+  const last = historyOf(run).filter(handsOn).at(-1);
   if (!last) {
     return undefined;
   }
@@ -410,6 +401,32 @@ export function handoffRecordOf<TActor extends ActorRecord>(
   const handoff = handoffOfRecord(last);
 
   return handoff ? { record: last, handoff } : undefined;
+}
+
+/**
+ * Every handoff of a run with the record it comes from, in the order they were made: what a record
+ * received is the entry before its own. One pass, so a host can follow the handoffs of a long
+ * history without reading it again for each of them.
+ */
+export function handoffRecordsOf<TActor extends ActorRecord>(
+  run: WorkflowRun<TActor>,
+): { readonly record: AttemptRecord<TActor> | ReturnRecord; readonly handoff: Handoff }[] {
+  return historyOf(run).flatMap((record) => {
+    const handoff = handsOn(record) ? handoffOfRecord(record) : undefined;
+
+    return handoff ? [{ record, handoff }] : [];
+  });
+}
+
+/** Whether a record decides the handoff: not one still open, awaiting its confirmation, taken over or interrupted. */
+function handsOn(record: AttemptRecord<ActorRecord> | ReturnRecord): boolean {
+  return (
+    isReturnRecord(record) ||
+    (record.outcome !== undefined &&
+      record.outcome.kind !== 'taken-over' &&
+      record.outcome.kind !== 'interrupted' &&
+      record.confirmation?.state !== 'pending')
+  );
 }
 
 function handoffOfRecord(last: AttemptRecord<ActorRecord> | ReturnRecord): Handoff | undefined {

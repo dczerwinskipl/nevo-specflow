@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -22,7 +22,8 @@ describe('readTaskDocumentPrefix', () => {
   });
 
   function setupTaskDir(content: string) {
-    const dir = mkdtempSync(join(tmpdir(), 'nevo-task-prefix-'));
+    // The reader refuses a redirected root; the temp directory is one on macOS and (as an 8.3 name) Windows.
+    const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'nevo-task-prefix-')));
     dirs.push(dir);
     writeFileSync(join(dir, 'task.md'), content, 'utf8');
 

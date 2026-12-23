@@ -68,7 +68,8 @@ tell open observations from handled ones.
 
    A reason is required for resolve, reject and reopen and optional for retarget (D7). The note
    file is never rewritten, so every stored note reads unchanged, with no migration: a note without
-   events is open about its own target. A note takes at most 50 events.
+   events is open about its own target. A note takes any number of
+   events. (Amended 2026-12-23: the first version refused a change past 50 events.)
 
 2. **Stored and effective status (P2).** A pure fold (`workflow/state/note-fold.ts`) gives a note's
    state: the target (the latest retarget, else the note's), the **stored** status (`resolve` →
@@ -118,7 +119,7 @@ task-cancelled, taskId, taskTitle?}`, the title the Task has now while it is reg
    `WORKFLOW_NOTE_EXISTS`. The workflow store journal is version 4 (target `note-event`); a pending
    version 3 journal still reads, and one naming a note event is corrupt.
 8. **Reads.** `GET /api/specs/:specId/notes` returns entries `{note, state, events}` (oldest first,
-   at most 500, `total`), filtered by effective `status` (default all), `targetTaskId` or
+   every matching note; amended 2026-12-23: the list was cut at 500), filtered by effective `status` (default all), `targetTaskId` or
    `scope=specification` (effective target), with `counts` of every note by effective status;
    `GET .../notes/:noteId` returns one entry. CLI: `notes list [--status] [--target-task |
 --specification]`, `notes read` (status with its reason, history, a fork), `notes resolve --as …

@@ -93,7 +93,9 @@ A record holds provider, platform, architecture, version, SHA-256, protocol prof
 Workstation-local `.nevo/local/config.yaml` MAY declare explicit `sessions.providers.<id>.compatibility`
 overrides (`additionalBuiltinPlugins` for Claude, now deprecated and a no-op at runtime because
 genuine built-in plugins are admitted by origin, while remaining accepted in configuration for
-backward compatibility; and `ignoreUnknownFrames` for native providers). Active overrides are
+backward compatibility; and `ignoreUnknownFrames` for native providers, also accepted but a no-op at
+runtime for Codex, which
+[ignores and logs unknown notifications by itself](codex-provider.md#unknown-output)). Active overrides are
 surfaced in `ProviderDescriptor.compatibility.overrides` and in the UI provider status.
 
 **Trust boundary:** These overrides are explicit workstation-local operator configuration, not a

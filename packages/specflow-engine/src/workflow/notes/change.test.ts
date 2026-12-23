@@ -160,32 +160,37 @@ describe('changeAgentNote', () => {
     expect((await readAgentNote(workflow, SPEC, NOTE)).events).toEqual([]);
   });
 
-  it('refuses an unknown note, an ended Specification, and a note past its change limit', async () => {
+  it('refuses an unknown note and an ended Specification', async () => {
     const { workflow } = await withNote();
     await expect(
       changeAgentNote(workflow, { by: byOwner, noteId: id(99), eventId: id(1), change: reopen }),
     ).rejects.toMatchObject({ code: 'WORKFLOW_SUBJECT_NOT_FOUND' });
-
-    // 50 events (a chain of retargets back and forth) fill the note.
-    const events = Array.from({ length: 50 }, (_, index) =>
-      agentNoteEvent(
-        id(100 + index),
-        NOTE,
-        `2026-12-10T09:${String(index).padStart(2, '0')}:00.000Z`,
-        { kind: 'retarget', targetTaskId: null },
-        index === 0 ? null : id(99 + index),
-      ),
-    );
-    await workflow.store.apply(SPEC, { noteEvents: events });
-    await expect(change(workflow, id(1), implemented)).rejects.toMatchObject({
-      code: 'WORKFLOW_INPUT_INVALID',
-    });
 
     const ended = await withNote();
     await abandonSpecification(ended.workflow, { specId: SPEC, reason: 'Dropped.', actor: owner });
     await expect(change(ended.workflow, id(1), implemented)).rejects.toMatchObject({
       code: 'WORKFLOW_SPECIFICATION_ENDED',
     });
+  });
+
+  it('changes a note that changed over 50 times, and lists its whole history', async () => {
+    const { workflow } = await withNote();
+    const events = Array.from({ length: 60 }, (_, index) =>
+      agentNoteEvent(
+        id(100 + index),
+        NOTE,
+        new Date(Date.UTC(2026, 11, 10, 9, index)).toISOString(),
+        index % 2 === 0 ? { kind: 'reject', reason: 'No.' } : reopen,
+        index === 0 ? null : id(99 + index),
+      ),
+    );
+    await workflow.store.apply(SPEC, { noteEvents: events });
+
+    await change(workflow, id(1), implemented);
+
+    const { notes } = await listAgentNotes(workflow, SPEC);
+    expect(notes[0]?.events).toHaveLength(61);
+    expect(notes[0]?.state).toMatchObject({ status: 'done', statusEventId: id(1) });
   });
 
   it('reads a Task resolution open again once its Task is cancelled, and resolves it again without a reopen', async () => {

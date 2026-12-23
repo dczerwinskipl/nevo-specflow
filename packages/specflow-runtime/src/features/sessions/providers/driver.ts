@@ -4,10 +4,11 @@ import type {
   ProviderDescriptor,
   RespondInteraction,
   TelemetryGroup,
+  TurnStop,
 } from '@nevo/specflow-contracts/sessions';
 import type { DriverFact, MeasurementFact } from '../persistence/protocol';
 import type { NativeProcessIdentity } from './process/process-identity';
-import { PROVIDER_DISCOVERY_BUDGET_MS } from '@nevo/specflow-contracts/sessions';
+import { PROVIDER_DISCOVERY_BUDGET_MS, SessionLimits } from '@nevo/specflow-contracts/sessions';
 
 export interface ProviderTelemetryBinding {
   accountScope: string;
@@ -100,6 +101,11 @@ export interface Invocation {
    */
   recordProcess?: (identity: NativeProcessIdentity) => Promise<void>;
 }
+/**
+ * The largest message a driver sends: the admitted message (checked at the start of the Turn) and
+ * room for the note SpecFlow may put ahead of it (`lifecycle/read-only-fallback.ts`).
+ */
+export const providerMessageBytes = SessionLimits.messageBytes + 1024;
 export type EmitFact = (fact: DriverFact) => Promise<void>;
 /** Discovery may initialize several bounded native mode profiles on a cold machine. */
 export const ProviderTimeouts = {
@@ -117,6 +123,8 @@ export interface ProviderOperation {
     process: 'stopped' | 'unknown';
     source: 'native-result' | 'not-started' | 'forced-stop' | 'host-stopped' | 'unverified';
     result?: Extract<DriverFact, { kind: 'outcome' }>;
+    /** Who ended the process and why, when a dispatched operation has no native result. */
+    stop?: TurnStop;
   }>;
   /**
    * Writes an owner message into the running Turn (`SessionDriver.supportsTurnInput`): the agent

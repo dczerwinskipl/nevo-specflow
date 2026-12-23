@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentOption, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import { createSpecFlowI18n } from '../../../../i18n';
-import { EARLIER_SESSION_ID, SESSION_ID, agentOptions } from './agentStart.stories-support';
+import {
+  EARLIER_SESSION_ID,
+  SESSION_ID,
+  agentOptions,
+  checkoutHeldBySession,
+} from './agentStart.stories-support';
 import {
   compactAgentLabel,
   primaryExecutionLabel,
@@ -89,6 +94,32 @@ describe('resolveExecutionTarget & primaryExecutionLabel', () => {
       expect(target?.canStartFreshAlternative).toBe(true);
     },
   );
+
+  it('keeps the agent as the main action while a working agent holds the checkout, not while its outcome is unknown', () => {
+    const { reuse, fresh } = agentOptions;
+    const continued = resolveExecutionTarget(readyProjection(checkoutHeldBySession(reuse, 0)));
+    expect(continued).toMatchObject({
+      primary: 'continue-with-agent',
+      canExecutePrimary: true,
+      agentAvailable: false,
+      canExecuteManually: true,
+    });
+    expect(continued?.fallbackReason).toBeUndefined();
+
+    const held = { kind: 'unavailable', reason: 'checkout-busy', launch: fresh.launch! } as const;
+    expect(resolveExecutionTarget(readyProjection(held))?.primary).toBe('run-with-agent');
+    expect(resolveExecutionTarget(readyProjection(held, false))?.canExecutePrimary).toBe(true);
+
+    for (const unknown of [
+      checkoutHeldBySession(reuse, 0, 'unknown'),
+      { ...held, holder: { kind: 'agent-outcome-unknown', redacted: true } } as const,
+    ]) {
+      expect(resolveExecutionTarget(readyProjection(unknown))?.primary).toBe('execute-manually');
+      expect(resolveExecutionTarget(readyProjection(unknown, false))?.canExecutePrimary).toBe(
+        false,
+      );
+    }
+  });
 
   it('names only the latest and the preferred session in the menu, of all the run lists', () => {
     const option = agentOptions['three-options'];

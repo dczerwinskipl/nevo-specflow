@@ -747,7 +747,7 @@ describe('ResolveWithAgentDialog: the chosen Session', () => {
     [
       'a turn starts in it',
       [{ ...chosen, status: 'active' }, other],
-      /An agent is working in this session\. Wait or choose another/u,
+      /An agent is working in this session\.$/u,
     ],
     ['it is removed', [other], /This session no longer exists/u],
     ['it was the only one and is removed', [], /This session no longer exists/u],

@@ -139,7 +139,7 @@ export const ThreeSessionChoices: Story = {
   },
 };
 
-/** The role's Session is busy: it stays selected, with why, and the start waits for it. */
+/** The role's Session is busy and holds the checkout: it stays selected, and the start waits. */
 export const PreferredSessionBusy: Story = {
   args: { scenario: 'agent-reuse-busy' },
   play: async ({ canvasElement }) => {
@@ -148,7 +148,9 @@ export const PreferredSessionBusy: Story = {
       within(dialog).getByRole('radio', { name: 'Implementation · attempt 2' }),
     ).toBeChecked();
     await expect(
-      within(dialog).getByText('An agent is working in this session. Wait or choose another.'),
+      within(dialog).getByText(
+        'An agent is working in this checkout. You can start once it finishes.',
+      ),
     ).toBeVisible();
     await expectFooter(dialog, false);
   },
@@ -237,14 +239,13 @@ export const CheckoutBusy: Story = {
   args: { scenario: 'agent-checkout-busy' },
   play: async ({ canvasElement }) => {
     const dialog = await openDialog(canvasElement);
-    await expect(within(dialog).getByText('Another agent works in this checkout')).toBeVisible();
-    // Named by the Task it works on and its Session (the step), never by a Session id (D8).
+    // The dialog follows it, so there is nothing to check again.
     await expect(
-      within(dialog).getByRole('link', { name: 'Rate-limit session refresh' }),
+      within(dialog).getByText(
+        'An agent is working in this checkout. You can start once it finishes.',
+      ),
     ).toBeVisible();
-    await expect(
-      within(dialog).getByRole('link', { name: 'Implement session refresh limits' }),
-    ).toBeVisible();
+    await expect(within(dialog).queryByRole('button', { name: 'Check again' })).toBeNull();
     await expect(within(dialog).queryByText(/Session s-/)).toBeNull();
     await expectFooter(dialog, false);
   },

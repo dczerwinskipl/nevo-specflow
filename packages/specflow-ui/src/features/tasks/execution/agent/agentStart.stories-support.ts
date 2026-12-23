@@ -60,6 +60,50 @@ export const onlyFresh: SessionOptions = {
   reuse: [],
 };
 
+/**
+ * What the Runtime answers for `option` while the listed Session at `index` holds the checkout with a
+ * Turn of its own, or with one whose outcome is unknown. The shape is the real one, asserted by the
+ * Runtime's `agent-step-execution.integration.test.ts`: the whole option is unavailable, its holder is
+ * not named (such a Turn has no agent attempt), and the Session says that it is busy.
+ */
+export function checkoutHeldBySession(
+  option: AgentOption,
+  index: number,
+  outcome: 'working' | 'unknown' = 'working',
+): AgentOption {
+  const { launch, session, providerRequired, modelRequired } = option;
+  const unknown = outcome === 'unknown';
+  const reuse = session!.reuse.map((entry, position) =>
+    position === index
+      ? {
+          ...entry,
+          available: false,
+          reason: unknown ? ('session-outcome-unknown' as const) : ('session-busy' as const),
+          detail: unknown
+            ? 'SpecFlow cannot tell whether the last Turn of this Session still runs; check its outcome first.'
+            : 'A Turn is running in this Session now; it can be continued once it ends.',
+        }
+      : entry,
+  );
+
+  return {
+    kind: 'unavailable',
+    reason: 'checkout-busy',
+    detail: unknown
+      ? 'SpecFlow cannot tell whether an agent is still running; nothing can be saved in this checkout until that is known.'
+      : "An agent is working in this checkout; wait until it stops. Agents in other Specifications' worktrees do not block this one.",
+    ...(unknown ? { cause: 'holder-outcome-unknown' as const } : {}),
+    ...(launch ? { launch } : {}),
+    session: {
+      ...session!,
+      canReuseCurrent: reuse.some((entry) => entry.source === 'current' && entry.available),
+      reuse,
+    },
+    ...(providerRequired ? { providerRequired } : {}),
+    ...(modelRequired ? { modelRequired } : {}),
+  };
+}
+
 /** The step each case is about: a review's cases are a Review, the others are Implementation. */
 export function stepOfAgentCase(agentCase: AgentCase): { id: string; title: string } {
   return agentCase === 'review' ||
@@ -186,24 +230,20 @@ export const agentOptions: Record<AgentCase, AgentOption> = {
     },
     baseline: 'unchecked',
   },
-  // The role's Session is preferred but a Turn runs in it now: no silent new Session.
-  'reuse-busy': {
-    kind: 'available',
-    launch: fresh,
-    session: {
-      preferred: { kind: 'reuse', sessionId: EARLIER_SESSION_ID },
-      canStartFresh: true,
-      canReuseCurrent: false,
-      reuse: [
-        reuseOption(EARLIER_SESSION_ID, 'earlier', {
-          available: false,
-          reason: 'session-busy',
-          detail: 'A Turn is running in this Session now; it can be continued once it ends.',
-        }),
-      ],
+  // The role's Session is preferred but a Turn runs in it now, which holds the checkout.
+  'reuse-busy': checkoutHeldBySession(
+    {
+      kind: 'available',
+      launch: fresh,
+      session: {
+        preferred: { kind: 'reuse', sessionId: EARLIER_SESSION_ID },
+        canStartFresh: true,
+        canReuseCurrent: false,
+        reuse: [reuseOption(EARLIER_SESSION_ID, 'earlier')],
+      },
     },
-    baseline: 'unchecked',
-  },
+    0,
+  ),
   // The reviewer (`own`): the author's Session is not its own, so a new one is the only choice.
   review: {
     kind: 'available',

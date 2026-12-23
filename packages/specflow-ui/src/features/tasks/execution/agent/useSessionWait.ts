@@ -12,9 +12,10 @@ import { usePolling } from './usePolling';
 export const SESSION_WAIT_REFRESH_MS = 10_000;
 
 /**
- * While the selected Session cannot be continued only for now, finds out when it can: `read` runs
- * when a Turn of that Session ends (`turnOf`: the Session whose event stream is followed), when the
- * owner comes back to the window, and every {@link SESSION_WAIT_REFRESH_MS} while it is visible.
+ * While a start only has to wait (a busy checkout or Session), finds out when it can run: `read` runs
+ * when a Turn of the Session it waits for ends (`turnOf`: the Session whose event stream is followed,
+ * when it is known), once when that stream opens (the Turn may have ended before it), when the owner
+ * comes back to the window, and every {@link SESSION_WAIT_REFRESH_MS} while it is visible.
  */
 export function useSessionWait({
   waiting,
@@ -63,13 +64,13 @@ async function followTurnEnds(
   sessionId: string,
   api: Pick<ManagedSessionsApi, 'watch'>,
   signal: AbortSignal,
-  ended: () => void,
+  read: () => void,
 ) {
   try {
     let behind = true;
     while (behind && !signal.aborted) {
       behind = false;
-      for await (const event of api.watch(sessionId, undefined, signal, () => undefined)) {
+      for await (const event of api.watch(sessionId, undefined, signal, () => undefined, read)) {
         if (signal.aborted) {
           return;
         }
@@ -77,9 +78,9 @@ async function followTurnEnds(
         if (event === undefined) {
           // The stream skipped changes and starts again from now: the end may be among them.
           behind = true;
-          ended();
+          read();
         } else if ('projection' in event.changes && event.changes.projection?.activeTurn === null) {
-          ended();
+          read();
         }
       }
     }

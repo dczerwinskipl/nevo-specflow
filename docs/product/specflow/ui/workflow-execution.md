@@ -698,7 +698,10 @@ when the catalogue cannot be read.
 
 - One split button: the recommended way to run the step, with the other ways in its menu. An agent's
   step leads with **Run with agent…** or **Continue with agent…**; when the agent cannot start now
-  and a person may do the step, **Execute manually** leads and the agent moves to the menu. A step
+  and a person may do the step, **Execute manually** leads and the agent moves to the menu. An agent
+  working in the checkout is no such case: the start only waits, so the agent's action stays the main
+  one and its dialog waits (below). While nobody can tell whether that agent still runs, checking its
+  outcome comes first and the agent's action does not lead. A step
   the agent does not do shows **Execute manually** alone. Run with agent only starts an attempt: it
   is never offered during a person's active attempt.
 - Run with agent stays enabled when the agent is unavailable (no agent chosen, not ready, a dirty
@@ -733,7 +736,7 @@ action order. Then, in order:
 1. **What blocks the start**, only when something does: one attention alert per precondition with
    what, why and what to do, and **Check again** at the bottom of the alert. The footer stays
    **Cancel** and **Run with agent** (primary, disabled while anything blocks; "Starting…" while it
-   is sent; in the secondary look while it only waits for the selected session, below). A refusal of the start that names the agent or the dirty checkout is shown as the same
+   is sent; in the secondary look while it only waits, for the checkout or the selected session, below). A refusal of the start that names the agent or the dirty checkout is shown as the same
    blocker (announced as an alert); any other refusal is explained in its own words and code.
    - **Commit or undo these changes first** (uncommitted changes): the files changed outside
      SpecFlow and are not committed; the agent starts from a committed checkout so that everything
@@ -770,6 +773,16 @@ action order. Then, in order:
      this role may continue): SpecFlow does not start another one in its place on its own. This is no
      alert: the session's card says why (below). A start the Runtime refused for it adds the alert
      "The agent did not start", and the list is read again.
+   - **The checkout is busy**: no alert but one note for the whole dialog, the same whatever is
+     selected, because an agent holds its whole checkout: "An agent is working in this checkout. You
+     can start once it finishes." The card of the session that agent works in does not repeat it. The
+     sessions, **New session** and its agent can be chosen meanwhile, and the start becomes available
+     by itself for whatever is selected then. When nobody can tell whether that agent still runs, the
+     note says so and points at **Check outcome** in its session, with a link to it when the session
+     is known. There is no **Check again**, because the dialog follows the state itself; it stays
+     where nothing does: Switch agent…, Resume agent and the progress page of Create. A start refused
+     because an agent took the checkout first says "The agent did not start" with the same sentence,
+     and waits the same way.
    - **The project is busy**: another change is being saved; wait, then check again.
    - **Agents do not run in the demo**: do the step yourself with **Start step** (no Check again).
    - **An agent cannot run this step now**: the step changed since it was opened, or no agent does
@@ -783,8 +796,9 @@ action order. Then, in order:
    A session that cannot be continued **only for now** (an agent works in it, nobody can tell whether
    its last turn still runs, its agent is not ready) stays a choice and stays the default. While it
    is selected the start is disabled in the secondary look, and it becomes available by itself, with
-   the choice kept and the change announced: the dialog follows the events of that session and reads
-   the check again when its turn ends. It also reads the check when the owner comes back to the
+   the choice kept and the change announced: the dialog follows the events of that session (of the
+   one whose agent holds the checkout, when that is what it waits for and it is known) and reads the
+   check when they are connected and again when its turn ends. It also reads the check when the owner comes back to the
    window and every 10 s while the window is visible, for what sends no event (an agent that became
    ready, the commit after an attempt's turn, a lost connection). The Runtime still judges the
    session at the start.
@@ -804,7 +818,8 @@ action order. Then, in order:
      assistive technology only. The selected card has the frame, with no radio mark; the list is one
      radio group with the arrow keys. A card says why its session cannot be continued: "An agent is
      working in this session.", and on the selected one also what to do: "Wait or choose another.".
-     "Wait" is said only where waiting helps. One that can never be continued (archived, gone) is
+     That is the case of a session busy in another checkout, where another choice can start now; one
+     that holds this checkout is the note's (above). One that can never be continued (archived, gone) is
      greyed out and cannot be selected.
      The five newest and the selected one show first, then **Show N more** (the Runtime lists at most
      20, and the dialog says how many older ones it left out). The list scrolls inside the dialog

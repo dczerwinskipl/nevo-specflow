@@ -13,6 +13,7 @@ import { managedProviders } from '../../../sessions/start/catalogue/providerDesc
 import { refusal } from '../ProjectWorkflowExecution.stories-support';
 import { workspaceResponse } from '../../pages/ProjectTaskAuthoring.stories-support';
 import { AgentStartDialog } from './AgentStartDialog';
+import { checkoutHeldBySession } from './agentStart.stories-support';
 
 /*
  * "Review the breakdown" after the Specification went back to add Tasks: the reviewer worked in
@@ -101,25 +102,35 @@ const optionOf = (session: SessionOptions) =>
     session,
   }) satisfies AgentOption;
 
-/** A play function dispatches it on `window`: the Turn of the busy Session ends. */
+/** A play function dispatches it on `window`: the Turn that holds the checkout ends. */
 export const TURN_ENDED = 'nevo-story-turn-ended';
 
+/** The listed Session (by position) whose Turn holds the checkout, and whether it surely runs. */
+export interface Held {
+  readonly index: number;
+  readonly outcome?: 'working' | 'unknown';
+}
+
+const offeredWith = (options: SessionOptions, held: Held | undefined): AgentOption =>
+  held ? checkoutHeldBySession(optionOf(options), held.index, held.outcome) : optionOf(options);
+
 /**
- * The start dialog of "Review the breakdown" over a Runtime that offers `options`; `later` is what
- * it offers once the busy Session's Turn ended (`TURN_ENDED`) or once it refused the start.
+ * The start dialog of "Review the breakdown" over a Runtime that offers `options`. `held`: a Session
+ * holds the checkout until `TURN_ENDED`; `takenBy`: one takes it just before the start, which is
+ * refused.
  */
 export function SessionChoiceFixture({
   options,
-  later,
-  refuses = false,
+  held,
+  takenBy,
 }: {
   readonly options: SessionOptions;
-  readonly later?: SessionOptions;
-  readonly refuses?: boolean;
+  readonly held?: Held;
+  readonly takenBy?: Held;
 }) {
   const [{ client, services }] = useState(() => {
     const defaults = createSpecFlowAppServices();
-    let offered = options;
+    let offered = offeredWith(options, held);
 
     return {
       client: new QueryClient(),
@@ -140,6 +151,21 @@ export function SessionChoiceFixture({
                     attention: [],
                   },
                 },
+                sessions: {
+                  state: 'available' as const,
+                  data: {
+                    items: options.reuse.map(({ sessionId, origin, launch }) => ({
+                      id: sessionId,
+                      title: `${origin.stepTitle} · attempt ${String(origin.attempt)}`,
+                      status: 'quiet' as const,
+                      taskIds: [],
+                      providerId: launch.provider,
+                      updatedAt: origin.at,
+                      lastActivityAt: origin.at,
+                    })),
+                    attention: [],
+                  },
+                },
               },
             };
           },
@@ -154,7 +180,7 @@ export function SessionChoiceFixture({
               signal.addEventListener('abort', () => resolve(), { once: true });
             });
             if (!signal.aborted) {
-              offered = later ?? offered;
+              offered = optionOf(options);
               yield {
                 sessionId,
                 eventSeq: 1,
@@ -167,24 +193,16 @@ export function SessionChoiceFixture({
         workflowExecutionApi: {
           ...defaults.workflowExecutionApi,
           checkAgentExecution: () =>
-            Promise.resolve({ position: { step: 'breakdown-review' }, agent: optionOf(offered) }),
+            Promise.resolve({ position: { step: 'breakdown-review' }, agent: offered }),
           startAgentExecution: () => {
-            if (!refuses) {
+            if (!takenBy) {
               return new Promise<never>(() => undefined);
             }
 
-            offered = later ?? offered;
+            offered = offeredWith(options, takenBy);
 
             return Promise.reject(
-              refusal('WORKFLOW_AGENT_UNAVAILABLE', {
-                details: {
-                  agent: {
-                    ...optionOf(offered),
-                    kind: 'unavailable',
-                    reason: 'session-unavailable',
-                  },
-                },
-              }),
+              refusal('WORKFLOW_AGENT_UNAVAILABLE', { details: { agent: offered } }),
             );
           },
         },

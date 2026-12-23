@@ -28,8 +28,10 @@ import { ApiError } from '../../../../api';
 import { SESSION_WAIT_REFRESH_MS } from './useSessionWait';
 import {
   EARLIER_SESSION_ID,
+  HOLDER_SESSION_ID,
   SESSION_ID,
   agentOptions,
+  checkoutHeldBySession,
   ownerWorkOption,
   reuseOption,
 } from './agentStart.stories-support';
@@ -206,6 +208,11 @@ const sessionsOf = (dialog: HTMLElement) =>
     within(dialog).getByRole('radiogroup', { name: 'Existing session' }),
   ).getAllByRole<HTMLInputElement>('radio');
 const submitOf = (dialog: HTMLElement) => footerOf(dialog)[1] as HTMLButtonElement;
+const CHECKOUT_BUSY = 'An agent is working in this checkout. You can start once it finishes.';
+const sessionKind = (dialog: HTMLElement) =>
+  within(within(dialog).getByRole('radiogroup', { name: 'Session' }))
+    .getAllByRole('radio')
+    .find((radio) => radio.getAttribute('aria-checked') === 'true')?.textContent;
 const chooseNewSession = (dialog: HTMLElement) =>
   fireEvent.click(within(dialog).getByRole('radio', { name: 'New session' }));
 
@@ -226,18 +233,27 @@ const withUnavailable = (
 /** The Session's event stream, as the test drives it: `end()` says that no Turn runs any more. */
 function sessionStream() {
   let push: ((event: SessionChange) => void) | undefined;
-  const watch = vi.fn<ManagedSessionsApi['watch']>(async function* (_id, _after, signal) {
-    while (!signal.aborted) {
-      yield await new Promise<SessionChange>((resolve) => (push = resolve));
-    }
-  });
+  let connect: (() => void) | undefined;
+  const watch = vi.fn<ManagedSessionsApi['watch']>(
+    async function* (_id, _after, signal, _again, connected) {
+      connect = connected;
+      while (!signal.aborted) {
+        yield await new Promise<SessionChange>((resolve) => (push = resolve));
+      }
+    },
+  );
   const event = (activeTurn: object | null) =>
     act(async () => {
       push?.({ kind: 'turn', changes: { projection: { activeTurn } } } as unknown as SessionChange);
       await Promise.resolve();
     });
 
-  return { watch, goesOn: () => event({ turnId: 't' }), end: () => event(null) };
+  return {
+    watch,
+    connected: () => act(async () => Promise.resolve(connect?.())),
+    goesOn: () => event({ turnId: 't' }),
+    end: () => event(null),
+  };
 }
 
 /** The start dialog as the Session's notice opens it: with the Session choice the click stands for. */
@@ -316,16 +332,22 @@ describe('Run with agent entry', () => {
     expect(await screen.findByRole('menuitem', { name: 'Run with agent…' })).toBeTruthy();
   });
 
+  it('keeps Continue with agent as the main action while an agent holds the checkout', async () => {
+    const held = checkoutHeldBySession(agentOptions.reuse, 0);
+    renderNow(held, {
+      checkAgentExecution: () => Promise.resolve(checkOf(held)),
+      startAgentExecution: never,
+    });
+
+    expect(screen.queryByRole('button', { name: 'Execute manually' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Continue with agent…' }));
+    expect(await within(await screen.findByRole('dialog')).findByText(CHECKOUT_BUSY)).toBeTruthy();
+  });
+
   it('names the menu action after the Session it continues while the agent cannot run now', async () => {
-    const reuse = agentOptions.reuse as Extract<AgentOption, { kind: 'available' }>;
+    const { launch, session } = agentOptions.reuse;
     renderNow(
-      {
-        kind: 'unavailable',
-        reason: 'checkout-busy',
-        detail: 'Another agent works in this checkout.',
-        launch: reuse.launch,
-        ...(reuse.session ? { session: reuse.session } : {}),
-      },
+      { kind: 'unavailable', reason: 'agent-limit', launch: launch!, session: session! },
       { checkAgentExecution: never, startAgentExecution: never },
     );
 
@@ -583,16 +605,13 @@ describe('Run with agent dialog', () => {
 
     const dialog = await openDialog();
     expect(sessionsOf(dialog)[0]!.checked).toBe(true);
-    expect(
-      within(dialog).getByText('An agent is working in this session. Wait or choose another.'),
-    ).toBeTruthy();
+    expect(within(dialog).getByText(CHECKOUT_BUSY)).toBeTruthy();
     // Not a dead main action in the main action's colour.
     expect(submitOf(dialog).disabled).toBe(true);
     expect(submitOf(dialog).className).not.toContain('bg-action-primary');
     // Starting a new Session is the owner's own choice.
     chooseNewSession(dialog);
-    await waitFor(() => expect(submitOf(dialog).disabled).toBe(false));
-    expect(submitOf(dialog).className).toContain('bg-action-primary');
+    expect(sessionKind(dialog)).toBe('New session');
   });
 
   it('shows the Session a refused start chose as it is now: busy since the dialog opened', async () => {
@@ -760,6 +779,30 @@ describe('Run with agent dialog', () => {
     expect(described(without!)).not.toContain('context');
     expect(described(without!)).toMatch(/^Claude · /);
     expect(within(without!.closest('label')!).getByText(/^Claude/).className).toContain('sr-only');
+  });
+
+  it('keeps focus in the list when none of the Sessions it reveals can be chosen', async () => {
+    const reuse = Array.from({ length: 7 }, (_, index) =>
+      reuseOption(`s-${String(index)}`, 'earlier', {
+        ...(index >= 5 ? { available: false, reason: 'session-archived' as const } : {}),
+      }),
+    );
+    const option: AgentOption = {
+      ...agentOptions.reuse,
+      session: {
+        preferred: { kind: 'reuse', sessionId: 's-1' },
+        canStartFresh: true,
+        canReuseCurrent: false,
+        reuse,
+      },
+    };
+    renderNow(option, {
+      checkAgentExecution: () => Promise.resolve(checkOf(option)),
+      startAgentExecution: never,
+    });
+    const dialog = await openDialog();
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Show 2 more/ }));
+    expect(document.activeElement).toBe(sessionsOf(dialog)[1]);
   });
 
   it('does not let a Session that can never be continued be chosen, and says why', async () => {
@@ -1457,6 +1500,138 @@ describe('waiting for the selected Session', () => {
       vi.useRealTimers();
     }
   });
+});
+
+describe('waiting for the checkout', () => {
+  const option = agentOptions['three-options'];
+  // The preferred Session (the second) works; the first is free but shares the checkout.
+  const held = checkoutHeldBySession(option, 1);
+  const noticesOf = (dialog: HTMLElement) =>
+    within(dialog).queryAllByText(/An agent is working|cannot tell whether/);
+  const opened = async (
+    check: WorkflowExecutionApi['checkAgentExecution'],
+    stream = sessionStream(),
+    startAgentExecution: WorkflowExecutionApi['startAgentExecution'] = never,
+  ) => {
+    renderNoticeDialog(
+      undefined,
+      { checkAgentExecution: check, startAgentExecution },
+      undefined,
+      stream.watch,
+    );
+    const dialog = await screen.findByRole('dialog');
+    await waitFor(() => expect(sessionsOf(dialog)[1]!.checked).toBe(true));
+
+    return dialog;
+  };
+
+  const checking = (agent: AgentOption) =>
+    vi.fn<WorkflowExecutionApi['checkAgentExecution']>().mockResolvedValue(checkOf(agent));
+  const expectWaiting = (dialog: HTMLElement) => {
+    expect(noticesOf(dialog)).toHaveLength(1);
+    expect(submitOf(dialog).disabled).toBe(true);
+    expect(submitOf(dialog).className).not.toContain('bg-action-primary');
+    expect(within(dialog).queryByRole('button', { name: 'Check again' })).toBeNull();
+  };
+
+  it('says it once for the whole dialog, whatever is selected, and starts none of it', async () => {
+    const dialog = await opened(checking(held));
+
+    expect(noticesOf(dialog)[0]!.textContent).toBe(CHECKOUT_BUSY);
+    expectWaiting(dialog);
+    fireEvent.click(sessionsOf(dialog)[0]!);
+    expect(sessionsOf(dialog)[0]!.checked).toBe(true);
+    expectWaiting(dialog);
+    chooseNewSession(dialog);
+    const codex = await within(dialog).findByRole<HTMLInputElement>('radio', { name: /Codex/ });
+    fireEvent.click(codex);
+    expect(codex.checked).toBe(true);
+    expectWaiting(dialog);
+  });
+
+  it.each([
+    ['the other Session', (dialog: HTMLElement) => fireEvent.click(sessionsOf(dialog)[0]!)],
+    ['a new Session', chooseNewSession],
+  ])('follows the holder while %s is selected, and unlocks that', async (_name, choose) => {
+    const stream = sessionStream();
+    const check = checking(held);
+    const dialog = await opened(check, stream);
+    choose(dialog);
+    const chosen = sessionKind(dialog);
+    expect(stream.watch.mock.calls.map(([sessionId]) => sessionId)).toEqual([EARLIER_SESSION_ID]);
+
+    check.mockResolvedValue(checkOf(option));
+    await stream.end();
+    await waitFor(() => expect(submitOf(dialog).disabled).toBe(false));
+    expect(submitOf(dialog).className).toContain('bg-action-primary');
+    expect(noticesOf(dialog)).toHaveLength(0);
+    expect(sessionKind(dialog)).toBe(chosen);
+    expect(dialog.querySelector('[data-session-availability]')?.textContent).not.toBe('');
+  });
+
+  it('reads once more when the stream opens: the Turn may have ended before it', async () => {
+    const stream = sessionStream();
+    const check = checking(held);
+    const dialog = await opened(check, stream);
+    check.mockResolvedValue(checkOf(option));
+    await stream.connected();
+    await waitFor(() => expect(submitOf(dialog).disabled).toBe(false));
+    expect(check).toHaveBeenCalledTimes(2);
+  });
+
+  it('follows the Session of the holder the Runtime names, although the list has none busy', async () => {
+    const stream = sessionStream();
+    const other: AgentOption = {
+      ...(agentOptions['checkout-busy'] as Extract<AgentOption, { kind: 'unavailable' }>),
+      session: option.session!,
+    };
+    const dialog = await opened(checking(other), stream);
+    expectWaiting(dialog);
+    await waitFor(() => expect(stream.watch.mock.calls[0]?.[0]).toBe(HOLDER_SESSION_ID));
+  });
+
+  it('points at Check outcome in the Session of the holder, also while another one is selected', async () => {
+    const dialog = await opened(checking(checkoutHeldBySession(option, 1, 'unknown')));
+    const expectWay = () => {
+      expectWaiting(dialog);
+      const notice = noticesOf(dialog)[0]!;
+      expect(notice.textContent).toContain('Check outcome');
+      expect(within(notice).getByRole('link').getAttribute('href')).toContain(EARLIER_SESSION_ID);
+    };
+
+    expectWay();
+    fireEvent.click(sessionsOf(dialog)[0]!);
+    expectWay();
+  });
+
+  it.each([
+    ['with the options', held],
+    // The Session's own admission refuses the Turn (`TURN_CONFLICT`): only the reason is known.
+    ['with the reason alone', { kind: 'unavailable', reason: 'checkout-busy', detail: 'Busy.' }],
+  ])(
+    'waits after a start the checkout refused %s, and lets a later check replace it',
+    async (_name, agent) => {
+      const stream = sessionStream();
+      const check = checking(option);
+      const dialog = await opened(check, stream, () =>
+        Promise.reject(refusal('WORKFLOW_AGENT_UNAVAILABLE', { details: { agent } })),
+      );
+      await waitFor(() => expect(submitOf(dialog).disabled).toBe(false));
+      check.mockResolvedValue(checkOf(held));
+      fireEvent.click(submitOf(dialog));
+      const alert = await within(dialog).findByRole('alert');
+      expect(alert.textContent).toContain('The agent did not start');
+      expect(alert.textContent).toContain(CHECKOUT_BUSY);
+      await waitFor(() => expect(check).toHaveBeenCalledTimes(2));
+      expectWaiting(dialog);
+      expect(sessionsOf(dialog)[1]!.checked).toBe(true);
+
+      check.mockResolvedValue(checkOf(option));
+      await stream.end();
+      await waitFor(() => expect(submitOf(dialog).disabled).toBe(false));
+      expect(within(dialog).getByRole('alert').textContent).toContain('It has finished');
+    },
+  );
 });
 
 /** Switch agent… (ADR 0036): the dialog over a stopped attempt 2, its work of two files. */

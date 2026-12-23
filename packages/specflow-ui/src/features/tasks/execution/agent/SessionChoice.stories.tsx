@@ -77,19 +77,37 @@ export const Keyboard: Story = {
   },
 };
 
-/** One Session is busy and may be chosen to wait for; an archived one may not. */
+/** One Session is busy in another checkout and may be chosen to wait for; an archived one may not. */
 export const OneCannotContinue: Story = {
   args: {
     options: unavailableSessions(severalSessions, { 1: 'session-busy', 2: 'session-archived' }),
   },
 };
 
-/** The default is busy: it stays selected, and the owner may wait or choose another. */
-export const DefaultBusy: Story = {
+/** The default is busy in another checkout: the owner may wait, or start another one now. */
+export const BusyInAnotherCheckout: Story = {
   args: { options: unavailableSessions(severalSessions, { 0: 'session-busy' }) },
   play: async () => {
     const dialog = await openedDialog();
+    await expect(
+      within(dialog).getByText('An agent is working in this session. Wait or choose another.'),
+    ).toBeVisible();
+    await expect(submitOf(dialog)).toBeDisabled();
+    await userEvent.click(listOf(dialog).getAllByRole('radio')[1]!);
+    await expect(submitOf(dialog)).toBeEnabled();
+  },
+};
+
+const waitNotes = (dialog: HTMLElement) =>
+  within(dialog).getAllByText(/^(An agent is working|Agent pracuje)/);
+
+/** The default's agent holds the checkout: said once for the dialog, and the start waits. */
+export const DefaultBusy: Story = {
+  args: { held: { index: 0 } },
+  play: async () => {
+    const dialog = await openedDialog();
     await expect(listOf(dialog).getAllByRole('radio')[0]).toBeChecked();
+    await expect(waitNotes(dialog)).toHaveLength(1);
     await expect(submitOf(dialog)).toBeDisabled();
     await expect(submitOf(dialog).className).not.toContain('bg-action-primary');
   },
@@ -97,9 +115,33 @@ export const DefaultBusy: Story = {
 
 export const DefaultBusyPolish: Story = { ...DefaultBusy, decorators: [withLocale('pl')] };
 
-/** The busy Session's Turn ended while the dialog was open: the same choice can start now. */
+/** A new Session waits for the checkout too; its agent can be chosen meanwhile. */
+export const NewSessionWhileBusy: Story = {
+  args: DefaultBusy.args!,
+  play: async () => {
+    const dialog = await openedDialog();
+    await userEvent.click(
+      within(dialog).getByRole('radio', { name: /^(New session|Nowa sesja)$/ }),
+    );
+    await userEvent.click(await within(dialog).findByRole('radio', { name: /Codex/ }, wait));
+    await expect(within(dialog).getByRole('radio', { name: /Codex/ })).toBeChecked();
+    await expect(waitNotes(dialog)).toHaveLength(1);
+    const submit = within(dialog).getByRole('button', {
+      name: /^(Run with agent|Uruchom agenta)$/,
+    });
+    await expect(submit).toBeDisabled();
+    await expect(submit.className).not.toContain('bg-action-primary');
+  },
+};
+
+export const NewSessionWhileBusyPolish: Story = {
+  ...NewSessionWhileBusy,
+  decorators: [withLocale('pl')],
+};
+
+/** The Turn ended while the dialog was open: the same choice can start now. */
 export const BecameAvailable: Story = {
-  args: { ...DefaultBusy.args, later: severalSessions },
+  args: DefaultBusy.args!,
   play: async () => {
     const dialog = await openedDialog();
     await expect(submitOf(dialog)).toBeDisabled();
@@ -110,15 +152,30 @@ export const BecameAvailable: Story = {
     }, wait);
     await expect(listOf(dialog).getAllByRole('radio')[0]).toBeChecked();
     await expect(
-      within(dialog).getByText('The selected session can be continued now.'),
+      within(dialog).getByText(
+        /^(The selected session can be continued now|Wybraną sesję można już kontynuować)\.$/,
+      ),
     ).toBeInTheDocument();
   },
 };
 
-/** Nobody can tell whether the default's last Turn still runs: waiting does not help. */
+export const BecameAvailablePolish: Story = { ...BecameAvailable, decorators: [withLocale('pl')] };
+
+/** Nobody can tell whether the holder still runs: waiting does not help, its Session does. */
 export const OutcomeUnknown: Story = {
-  args: { options: unavailableSessions(severalSessions, { 0: 'session-outcome-unknown' }) },
+  args: { held: { index: 0, outcome: 'unknown' } },
+  play: async () => {
+    const dialog = await openedDialog();
+    await userEvent.click(listOf(dialog).getAllByRole('radio')[1]!);
+    // Another Session is selected: the way to the holder's stays.
+    await expect(
+      await within(dialog).findByRole('link', { name: 'Review the solution · attempt 3' }, wait),
+    ).toHaveAttribute('href', expect.stringContaining('s-1'));
+    await expect(submitOf(dialog)).toBeDisabled();
+  },
 };
+
+export const OutcomeUnknownPolish: Story = { ...OutcomeUnknown, decorators: [withLocale('pl')] };
 
 /** The default's agent cannot run now; the Runtime says why. */
 export const AgentNotReady: Story = {
@@ -131,20 +188,23 @@ export const AgentNotReady: Story = {
   },
 };
 
-/** The Session became busy between the check and the start: said, and the list is read again. */
+/** An agent took the checkout between the check and the start: said, and waited for. */
 export const Refused: Story = {
-  args: { refuses: true, later: DefaultBusy.args!.options! },
+  args: { takenBy: { index: 0 } },
   play: async () => {
     const dialog = await openedDialog();
     await userEvent.click(submitOf(dialog));
     const alert = await within(dialog).findByRole('alert', {}, wait);
-    await expect(within(alert).getByText('The agent did not start')).toBeVisible();
     await expect(
-      listOf(dialog).getByRole('radio', { name: 'Review the solution · attempt 3' }),
-    ).toBeChecked();
+      within(alert).getByText(/^(The agent did not start|Agent nie wystartował)$/),
+    ).toBeVisible();
+    await expect(waitNotes(dialog)).toHaveLength(1);
+    await expect(listOf(dialog).getAllByRole('radio')[0]).toBeChecked();
     await expect(submitOf(dialog)).toBeDisabled();
   },
 };
+
+export const RefusedPolish: Story = { ...Refused, decorators: [withLocale('pl')] };
 
 /** The role has no Session in the run yet: no choice is shown. */
 export const OnlyNewSession: Story = {

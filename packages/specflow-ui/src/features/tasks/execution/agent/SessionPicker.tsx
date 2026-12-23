@@ -31,8 +31,11 @@ export function SessionPicker({
   /** How many older Sessions of the run the Runtime left out of the list. */
   readonly omitted: number | undefined;
   readonly catalogue: AgentCatalogue;
-  /** Why the Session cannot be continued; the selected one also says what to do. */
-  readonly unavailableWhy: (entry: SessionReuseOption, selected: boolean) => string;
+  /**
+   * Why the Session cannot be continued; the selected one also says what to do. `undefined` when
+   * the dialog says it (the Session's agent holds the checkout).
+   */
+  readonly unavailableWhy: (entry: SessionReuseOption, selected: boolean) => string | undefined;
   readonly onSelect: (sessionId: string) => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -46,13 +49,17 @@ export function SessionPicker({
   const hidden = sessions.length - shown.length;
   const selected = sessions.find((entry) => entry.sessionId === selectedId);
 
-  // "Show N more" goes away with its click: focus goes on to the first Session it revealed.
+  // "Show N more" goes away with its click: focus goes on to the first Session it revealed that is a
+  // choice, else back to the selected one.
   useEffect(() => {
     if (all) {
-      [...(listRef.current?.querySelectorAll<HTMLInputElement>('input') ?? [])]
-        .slice(SHOWN)
-        .find((radio) => !radio.disabled && !radio.checked)
-        ?.focus();
+      const radios = [...(listRef.current?.querySelectorAll<HTMLInputElement>('input') ?? [])];
+      const enabled = radios.filter((radio) => !radio.disabled);
+      (
+        enabled.find((radio) => !radio.checked && radios.indexOf(radio) >= SHOWN) ??
+        enabled.find((radio) => radio.checked) ??
+        enabled[0]
+      )?.focus();
     }
   }, [all]);
 
@@ -84,6 +91,7 @@ export function SessionPicker({
         >
           {shown.map((entry) => {
             const isSelected = entry.sessionId === selectedId;
+            const why = entry.available ? undefined : unavailableWhy(entry, isSelected);
 
             return (
               <ChoiceTile
@@ -108,9 +116,7 @@ export function SessionPicker({
                         <span className="whitespace-nowrap">{fact}</span>
                       </Fragment>
                     ))}
-                    {entry.available ? null : (
-                      <span className="mt-0.5 block">{unavailableWhy(entry, isSelected)}</span>
-                    )}
+                    {why ? <span className="mt-0.5 block">{why}</span> : null}
                   </>
                 }
               />

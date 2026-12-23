@@ -2910,6 +2910,12 @@
         "availableNow": "The selected session can be continued now.",
         "refusedTitle": "The agent did not start",
         "refusedBody": "The selected session could not be continued. The list shows how the sessions are now.",
+        "checkout": {
+          "busy": "An agent is working in this checkout. You can start once it finishes.",
+          "checkOutcome": "Open its session and use Check outcome there.",
+          "freed": "An agent was working in this checkout. It has finished, so you can start now.",
+          "availableNow": "The agent can start now."
+        },
         "earlier": "Earlier session",
         "gone": "This session no longer exists.",
         "notChosen": "Agent and model not chosen",

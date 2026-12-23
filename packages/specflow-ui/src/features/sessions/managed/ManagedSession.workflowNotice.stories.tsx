@@ -31,7 +31,11 @@ import {
   storyUsageLimit,
   type AttemptCase,
 } from '../../tasks/execution/agent/agentAttempt.stories-support';
-import { SESSION_ID, agentOptions } from '../../tasks/execution/agent/agentStart.stories-support';
+import {
+  SESSION_ID,
+  agentOptions,
+  checkoutHeldBySession,
+} from '../../tasks/execution/agent/agentStart.stories-support';
 import {
   RESULT_ARTIFACTS,
   resultAttemptHistory,
@@ -372,7 +376,7 @@ function projectionAfter(next: Next): WorkflowActionProjection {
       // The check no longer lists the Frontend group's Session.
       return nextAs(FRONTEND_STEP, frontendNext('implementer-ui', 'gone'));
     case 'session-busy':
-      return nextWith(reReviewNext({ available: false, reason: 'session-busy' }));
+      return nextWith(checkoutHeldBySession(reReviewNext(), 0));
     case 'session-not-own':
       return nextWith(notOwnNext);
     case 'session-long-names':
@@ -2192,7 +2196,9 @@ export const SessionUnavailableDialog: Story = {
     await userEvent.click(within(notice).getByRole('button', { name: 'Kontynuuj z agentem…' }));
     const dialog = await within(document.body).findByRole('dialog');
     await expect(
-      await within(dialog).findByText('Agent pracuje w tej sesji. Poczekaj lub wybierz inną.'),
+      await within(dialog).findByText(
+        'Agent pracuje w tym katalogu. Uruchomienie będzie możliwe po zakończeniu jego pracy.',
+      ),
     ).toBeVisible();
     const list = within(dialog).getByRole('radiogroup', { name: 'Istniejąca sesja' });
     await expect(within(list).getByRole('radio')).toBeChecked();

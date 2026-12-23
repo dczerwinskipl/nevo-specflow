@@ -63,12 +63,15 @@ export function AttemptSessionLine({
   );
 }
 
-function HoldSessionLine({
+/** The same line inside a sentence's paragraph. */
+export function HoldSessionLine({
   specId,
   sessionId,
+  linkClassName,
 }: {
   readonly specId: string;
   readonly sessionId: string;
+  readonly linkClassName?: string;
 }) {
   const { t } = useTranslation();
   const { title } = useSessionFacts(specId, sessionId);
@@ -77,7 +80,11 @@ function HoldSessionLine({
     <>
       {' '}
       {t('workflowExecution.checkoutHold.session')}{' '}
-      <SessionLink sessionId={sessionId} title={title} />
+      <SessionLink
+        sessionId={sessionId}
+        title={title}
+        {...(linkClassName ? { className: linkClassName } : {})}
+      />
     </>
   );
 }

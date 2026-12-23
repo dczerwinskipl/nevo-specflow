@@ -126,6 +126,8 @@ export interface ManagedSessionsApi {
     after: number | undefined,
     signal: AbortSignal,
     onReconnect: () => void,
+    /** The stream is open (again): what changes from here on arrives on it. */
+    onConnected?: () => void,
   ): AsyncIterable<SessionChange | undefined>;
 }
 /**
@@ -260,11 +262,12 @@ export function createManagedSessionsApi(http: HttpRequestClient): ManagedSessio
     async delete(id) {
       await read.delete(path(id));
     },
-    async *watch(id, after, signal, onReconnect) {
+    async *watch(id, after, signal, onReconnect, onConnected) {
       const stream = http.sse(path(id) + '/events', {
         signal,
         ...(after !== undefined ? { lastEventId: String(after) } : {}),
         onReconnecting: onReconnect,
+        ...(onConnected ? { onConnected } : {}),
       });
       try {
         for await (const frame of stream) {

@@ -82,7 +82,9 @@ choice, and the default is the newest one of the same role, not only of the same
    - the default cannot be continued **now** (a Turn runs in it or may still run, its provider is not
      ready): it stays the default and says why; no other Session takes its place;
    - the definitions refuse every Session of the role that still exists: the newest is listed with
-     the reason and is never replaced by a new one on its own;
+     the reason and nothing starts in a new one on its own. The start dialog may preselect "New
+     session" then, since the default can never be continued (decision 8); starting it is the owner's
+     act;
    - the owner deliberately chooses a new Session, or another listed one: valid.
 
    A `fresh` archetype and a continuation of an interrupted attempt always start new, with no list.
@@ -122,17 +124,28 @@ launch, workMode?, context?}`; `source` is `current` (the run's latest agent att
 7. **Automatic continuation.** An `auto` transition continues in the preferred Session when it can be
    continued. The Engine's own decision knows only the definitions and the run's history; whoever
    carries it out takes the default of decision 4, so an archived or deleted Session never stops it.
-   A preferred Session that cannot be continued now waits for the owner; a preferred Session the policy refuses gives attention `session-unavailable` (after an
+   A preferred Session that cannot be continued now waits for the owner (the start dialog waits for a
+   busy one and unlocks by itself, decision 8; nothing starts without the owner); a preferred Session the policy refuses gives attention `session-unavailable` (after an
    agent's attempt) or an owner action (after a person's), never a new Session in its place.
 8. **UI** (amended 2026-12-23). The start dialog lists every Session of `reuse` beside "New session",
    with the preferred choice selected. A preferred Session that cannot be continued only for now
    (busy, its outcome unknown, its provider not ready) stays selected in the dialog and stays the
-   main action of the Session's notice, the next step's preview and the Now block: its card says why,
-   and the start waits for it and becomes available by itself. Nothing falls back to a new Session;
+   main action of the Session's notice, the next step's preview and the Now block: the dialog says why,
+   and the start waits for it and becomes available by itself.
+
+   An agent holds its whole checkout: while one works, no other Session of that checkout can start,
+   nor a new one. So the message follows the cause and not the selection: a busy checkout is said once
+   for the whole dialog, every choice stays open meanwhile, and the start unlocks for whatever is
+   selected then. A card says that its Session is busy only when another choice could start (a Session
+   busy in another checkout). While nobody can tell whether the holder still runs, the dialog points at
+   Check outcome in its Session, and the agent's action is not the main one: that is resolved first.
+
+   Nothing falls back to a new Session;
    that is the owner's explicit choice, one click away. A Session that can never be continued (policy,
    provider not allowed, archived, gone) is listed with its reason and cannot be selected; when the
-   preferred one is such, "New session" is selected, and with no Session that could be continued now
-   or later the choice is not shown. The menus beside a main action name at most the
+   preferred one is such, "New session" is selected. The one exception to listing them: with no
+   Session that could be continued now or later, the choice is hidden and only a new Session is
+   offered. The menus beside a main action name at most the
    `current` and the `preferred` Session, only while they are available. A Session the owner chose
    explicitly is never replaced: when it is no longer offered or can no longer be continued, it stays
    selected with its reason, and the owner changes the choice deliberately. The info line is the

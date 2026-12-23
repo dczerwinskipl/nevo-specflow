@@ -156,14 +156,12 @@ export function ResolveWithAgentDialog({
     continued && !newest.some(({ option }) => option.id === continued.option.id)
       ? [...newest, continued]
       : newest;
-  const unavailableWhy = ({ reason }: SessionReuseOption, chosen = false) =>
+  // The dialog reads the Sessions when it opens and on focus only, so it promises no wait.
+  const unavailableWhy = ({ reason }: SessionReuseOption) =>
     reason === 'session-missing'
       ? t('workflowExecution.agent.session.gone')
       : reason === 'session-busy'
-        ? [
-            t('workflowExecution.agent.session.unavailable.sessionBusy'),
-            ...(chosen ? [t('workflowExecution.agent.session.unavailable.waitOrChoose')] : []),
-          ].join(' ')
+        ? t('workflowExecution.agent.session.unavailable.sessionBusy')
         : t('workflowExecution.agent.session.unavailable.providerNotReady');
   const [choice, setChoice] = useState<FreshChoice>({ providerId: '', modelId: '' });
   const providers = useQuery({
@@ -296,9 +294,7 @@ export function ResolveWithAgentDialog({
             catalogue={catalogue}
             // While this dialog's own start is sent, its Turn is not a reason against it.
             unavailable={
-              continued.reuse.available || pending
-                ? undefined
-                : unavailableWhy(continued.reuse, true)
+              continued.reuse.available || pending ? undefined : unavailableWhy(continued.reuse)
             }
             labelled={false}
           />

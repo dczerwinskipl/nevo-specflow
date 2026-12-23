@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
-import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
+import type { FindingSignal, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import type { SpecFlowServicesOptions } from '../../../../services';
 import { agentAttemptProjection } from '../agent/agentAttempt.stories-support';
 import {
@@ -10,6 +10,7 @@ import {
 } from '../ProjectWorkflowExecution.stories-support';
 import { taskWorkflowProjection } from '../projections.stories-support';
 import {
+  disputed,
   endedWithFindings,
   findingList,
   findingsHistory,
@@ -17,6 +18,7 @@ import {
   reportedFixed,
   reviewWithFindings,
   runFindings,
+  unanswered,
 } from './findings.stories-support';
 import { RoutedSpecificationApp } from '../../overview/ControlCenterApp.stories-support';
 import {
@@ -41,6 +43,7 @@ type Variant =
   | 'ended'
   | 'long'
   | 'closed-only'
+  | 'ended-closed'
   | 'closed-failed';
 
 function projectionOf(variant: Variant): WorkflowActionProjection {
@@ -70,7 +73,9 @@ function projectionOf(variant: Variant): WorkflowActionProjection {
         }),
       };
     case 'ended':
-      return endedWithFindings();
+      return endedWithFindings(runFindings([disputed, unanswered]));
+    case 'ended-closed':
+      return endedWithFindings(runFindings([]));
     case 'closed-only':
       return reviewWithFindings(runFindings([]));
     default:
@@ -212,6 +217,7 @@ export const Ended: Story = {
   play: async ({ canvasElement }) => {
     const view = await openFindings(canvasElement);
     await expect(within(view).queryByRole('button', { name: /^Actions for/ })).toBeNull();
+    await expect(within(view).getAllByText('Left open when the workflow ended')).toHaveLength(2);
   },
 };
 
@@ -225,13 +231,31 @@ export const LongText: Story = {
   },
 };
 
-/** Only closed findings: Now has no row. */
+/** Only closed findings: Now counts them and keeps the way to them. */
 export const OnlyClosed: Story = {
-  tags: ['contract'],
+  tags: ['visual'],
   args: { variant: 'closed-only' },
   play: async ({ canvasElement }) => {
-    await within(canvasElement).findByRole('button', { name: 'Finish step' }, wait);
-    await expect(within(canvasElement).queryByRole('button', { name: 'View findings' })).toBeNull();
+    await expect(
+      await within(canvasElement).findByText('3 closed review findings', undefined, wait),
+    ).toBeInTheDocument();
+  },
+};
+
+/** The same row after the workflow ended. */
+export const EndedOnlyClosed: Story = {
+  tags: ['visual'],
+  args: { variant: 'ended-closed' },
+  play: OnlyClosed.play!,
+};
+
+/** Its screen: the closed ones are open at once, an accepted risk with its reason. */
+export const OnlyClosedOpen: Story = {
+  tags: ['visual'],
+  args: { variant: 'ended-closed' },
+  play: async ({ canvasElement }) => {
+    const view = await openFindings(canvasElement);
+    await expect(await within(view).findByText('F4 · Owner decision')).toBeInTheDocument();
   },
 };
 
@@ -324,6 +348,15 @@ export const Polish: Story = {
   },
 };
 
+/** A result that waits for confirmation, in Polish. */
+export const PolishConfirmation: Story = {
+  tags: ['visual'],
+  args: { variant: 'confirmation', locale: 'pl' },
+  play: async ({ canvasElement }) => {
+    await openFindings(canvasElement, 'Pokaż uwagi z review');
+  },
+};
+
 export const PolishWaiting: Story = {
   tags: ['visual'],
   args: { variant: 'agent-working', locale: 'pl' },
@@ -332,8 +365,22 @@ export const PolishWaiting: Story = {
   },
 };
 
+const stillOpen: FindingSignal = {
+  kind: 'still-open-after-fixes',
+  step: 'review',
+  findings: ['F2'],
+  rounds: 2,
+};
+const samePlace: FindingSignal = {
+  kind: 'same-place',
+  step: 'review',
+  findings: ['F1', 'F2', 'F9'],
+  rounds: 3,
+  place: 'src/session/refresh.ts',
+};
+
 /** The Overview of a Specification with a Task whose findings repeat. */
-async function repeatedFindingWorkspace() {
+async function repeatedFindingWorkspace(signal: FindingSignal = stillOpen) {
   const workspace = await controlCenterWorkspace('waiting');
   const { tasks } = workspace.sections;
 
@@ -359,14 +406,7 @@ async function repeatedFindingWorkspace() {
                   stepTitle: 'Review',
                   actor: 'owner' as const,
                   action: 'review-findings' as const,
-                  findingSignals: [
-                    {
-                      kind: 'still-open-after-fixes' as const,
-                      step: 'review',
-                      findings: ['F2'],
-                      rounds: 2,
-                    },
-                  ],
+                  findingSignals: [signal],
                 },
               ],
             },
@@ -377,7 +417,7 @@ async function repeatedFindingWorkspace() {
 }
 
 const repeatedFinding = {
-  workspace: repeatedFindingWorkspace,
+  workspace: () => repeatedFindingWorkspace(),
   projection: () => controlCenterProjection('waiting'),
   taskList: (query: Parameters<typeof controlCenterTaskList>[1]) =>
     controlCenterTaskList('waiting', query),
@@ -390,6 +430,13 @@ const repeatedFinding = {
 export const RepeatedFinding: Story = {
   tags: ['visual'],
   render: () => <RoutedSpecificationApp source={repeatedFinding} />,
+};
+
+/** Another pattern, in Polish: blocking findings at one place in three rounds. */
+const repeatedPlace = { ...repeatedFinding, workspace: () => repeatedFindingWorkspace(samePlace) };
+export const PolishRepeatedPlace: Story = {
+  tags: ['visual'],
+  render: () => <RoutedSpecificationApp source={repeatedPlace} locale="pl" />,
 };
 
 export const RepeatedFindingOpen: Story = {

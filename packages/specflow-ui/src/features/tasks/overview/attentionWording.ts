@@ -141,12 +141,14 @@ function findingSignalReason({ kind, findings, rounds, place }: FindingSignal): 
       return message('taskOverview.attention.reason.findingStillOpen', { findings, count: rounds });
     case 'same-place':
       return message('taskOverview.attention.reason.findingsSamePlace', {
-        findings,
         count: rounds,
         place: place ?? '',
       });
     case 'no-progress':
-      return message('taskOverview.attention.reason.findingsNoProgress', { findings });
+      return message('taskOverview.attention.reason.findingsNoProgress', {
+        findings,
+        count: rounds,
+      });
   }
 }
 

@@ -63,13 +63,40 @@ export function FindingLine({
   );
 }
 
-/** Where an open finding stands now, in one line: who said what last. */
+/**
+ * Where an open finding stands: who said what last. Once the workflow ended nobody answers any more:
+ * it was left open, and what was said last follows.
+ */
 export function FindingStanding({
+  finding,
+  ended = false,
+  history,
+}: {
+  readonly finding: Finding;
+  readonly ended?: boolean;
+  /** Says who answered; until it is read, a dispute names nobody. */
+  readonly history: WorkflowHistory | undefined;
+}) {
+  const { t } = useTranslation();
+  if (!ended) {
+    return <LastWord finding={finding} history={history} />;
+  }
+
+  return (
+    <>
+      <FindingLine lead={t('workflowExecution.findings.state.ended')} />
+      {findingStandingOf(finding).kind === 'waiting' ? null : (
+        <LastWord finding={finding} history={history} />
+      )}
+    </>
+  );
+}
+
+function LastWord({
   finding,
   history,
 }: {
   readonly finding: Finding;
-  /** Says who answered; until it is read, a dispute names nobody. */
   readonly history: WorkflowHistory | undefined;
 }) {
   const { t } = useTranslation();

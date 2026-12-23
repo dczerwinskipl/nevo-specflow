@@ -6,6 +6,8 @@ import {
   subscribeTaskAttention,
   type TaskAttentionRequest,
 } from '../../overview/attentionRequests';
+import { createSpecFlowI18n } from '../../../../i18n';
+import { translateMessage } from '../../../../i18n/message';
 import { taskAttentionEntry } from './attentionEntries';
 import { takePreparedSessionMessage } from '../../../sessions';
 
@@ -267,13 +269,52 @@ describe('findings that repeat', () => {
 
     expect(entry.reason).toMatchObject({
       key: `taskOverview.attention.reason.${key}`,
-      values: { findings: signal.findings },
+      values: { count: signal.rounds },
     });
     expect(entry.action?.label).toMatchObject({
       key: 'taskOverview.attention.action.review-findings',
     });
     entry.action!.onClick();
     expect(actions.openFindings).toHaveBeenCalledWith(entry.item.targetId);
+  });
+
+  it.each([
+    [
+      { kind: 'still-open-after-fixes', findings: ['F2'], rounds: 2 },
+      'F2 is still open after 2 reported fixes',
+      'F2 nadal otwarta po 2 zgłoszonych poprawkach',
+    ],
+    [
+      { kind: 'still-open-after-fixes', findings: ['F2'], rounds: 1 },
+      'F2 is still open after 1 reported fix',
+      'F2 nadal otwarta po 1 zgłoszonej poprawce',
+    ],
+    [
+      { kind: 'same-place', findings: ['F1', 'F4', 'F7'], rounds: 3, place: 'a.ts' },
+      '3 rounds raised blocking findings in a.ts',
+      'Blokujące uwagi do a.ts w 3 rundach',
+    ],
+    [
+      { kind: 'no-progress', findings: ['F2', 'F5'], rounds: 1 },
+      'No progress on F2 and F5 in the last round',
+      'Bez postępu w ostatniej rundzie: F2 i F5',
+    ],
+    [
+      { kind: 'no-progress', findings: ['F2'], rounds: 5 },
+      'No progress on F2 in the last 5 rounds',
+      'Bez postępu w ostatnich 5 rundach: F2',
+    ],
+  ] as const)('say it in one plain sentence: %o', (signal, en, pl) => {
+    const { entry } = entryOf({
+      code: 'findings-repeat',
+      action: 'review-findings',
+      findingSignals: [{ ...signal, step: 'review', findings: [...signal.findings] }],
+    });
+
+    const read = (locale: 'en' | 'pl') =>
+      translateMessage(createSpecFlowI18n(locale).t, entry.reason!, locale);
+    expect(read('en')).toBe(en);
+    expect(read('pl')).toBe(pl);
   });
 
   it('open the Specification’s own findings without a Task', () => {

@@ -209,7 +209,7 @@ export function FindingsView({
               )
             }
           >
-            <FindingStanding finding={finding} history={history} />
+            <FindingStanding finding={finding} ended={hold === 'ended'} history={history} />
             {change ? (
               <FindingLine
                 lead={t(`workflowExecution.findings.pending.${change.change}`)}
@@ -271,7 +271,12 @@ export function FindingsView({
           ))}
         </Rows>
       </FindingGroup>
-      <FindingGroup group="closed" count={groups.closed} initiallyOpen={false}>
+      {/* Alone on the screen, the closed ones are what it was opened for. */}
+      <FindingGroup
+        group="closed"
+        count={groups.closed}
+        initiallyOpen={groups.blocking.length + groups.minor.length + groups.pending.length === 0}
+      >
         {closed.kind === 'ready' ? (
           <Rows>
             {closed.findings.map((finding) =>

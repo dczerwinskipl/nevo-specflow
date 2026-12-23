@@ -159,6 +159,22 @@ describe('the Review findings screen', () => {
     expect(screen.getByText('Must be solved')).toBeTruthy();
   });
 
+  it('opens the closed ones at once when nothing else is listed', async () => {
+    show('screen', endedWithFindings(runFindings([])));
+
+    expect(await screen.findByText('F4 · Owner decision')).toBeTruthy();
+    expect(screen.getByText(/^Risk accepted/)).toBeTruthy();
+  });
+
+  it('says of every open finding that it was left open once the workflow ended', async () => {
+    show('screen', endedWithFindings(runFindings()));
+
+    expect(await screen.findAllByText('Left open when the workflow ended')).toHaveLength(3);
+    expect(screen.queryByText('Waiting for an answer')).toBeNull();
+    // What was said last stays readable.
+    expect(screen.getByText(/^Not fixed yet/)).toBeTruthy();
+  });
+
   it('tells what a result waiting for confirmation says as not decided yet', async () => {
     show('screen', {
       ...reviewWithFindings(
@@ -177,7 +193,9 @@ describe('the Review findings screen', () => {
     expect(within(raised).queryByRole('button', { name: /^Actions for/ })).toBeNull();
     // F2 stays where it is until the owner confirms.
     const mustSolve = screen.getByText('Must be solved').closest('section')!;
-    expect(within(mustSolve).getByText(/^If you confirm the result: closed as fixed/)).toBeTruthy();
+    expect(
+      within(mustSolve).getByText(/^If you confirm the result, it is closed as fixed:/),
+    ).toBeTruthy();
     expect(within(mustSolve).getAllByRole('listitem')).toHaveLength(2);
   });
 });
@@ -266,17 +284,33 @@ describe('Now', () => {
     expect(execution.findings).not.toHaveBeenCalled();
   });
 
+  it('says minor ones can stay open', async () => {
+    show('now', {
+      ...taskWorkflowProjection('review'),
+      findings: runFindings([unanswered]),
+    });
+
+    expect(await screen.findByText('1 open review finding')).toBeTruthy();
+    expect(screen.getByText('Can stay open')).toBeTruthy();
+  });
+
   it.each([
-    ['only minor ones', runFindings([unanswered]), 'Can stay open'],
-    ['none', runFindings([]), undefined],
-  ])('%s', async (_name, findings, facts) => {
-    show('now', { ...taskWorkflowProjection('review'), findings });
+    ['while the workflow runs', reviewWithFindings(runFindings([]))],
+    ['after it ended', endedWithFindings(runFindings([]))],
+  ])('keeps the closed ones reachable %s', async (_name, projection) => {
+    show('now', projection);
+
+    const row = (await screen.findByText('3 closed review findings')).closest('li')!;
+    expect(row.textContent).toBe('3 closed review findingsView findings');
+    fireEvent.click(within(row).getByRole('button', { name: 'View findings' }));
+    expect(onOpenFindings).toHaveBeenCalled();
+  });
+
+  it('has no row when the run never had a finding', async () => {
+    show('now', taskWorkflowProjection('review'));
 
     await screen.findByRole('button', { name: 'Finish step' });
-    expect(screen.queryByText('Can stay open') !== null).toBe(facts !== undefined);
-    expect(screen.queryByRole('button', { name: 'View findings' }) !== null).toBe(
-      facts !== undefined,
-    );
+    expect(screen.queryByRole('button', { name: 'View findings' })).toBeNull();
   });
 });
 

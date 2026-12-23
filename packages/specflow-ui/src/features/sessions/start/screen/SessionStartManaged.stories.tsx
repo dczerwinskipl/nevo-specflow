@@ -131,10 +131,24 @@ export const ComposerOnlyWhenTheFormFits: Story = {
  * omitted, with no reason line (full-session.md "Composer"). */
 export const NativeModesWithUnavailableOne: Story = {
   args: {
+    providers: [
+      {
+        ...claudeDescriptor,
+        providerModes: claudeDescriptor.providerModes?.map((mode) =>
+          mode.modeId === 'auto'
+            ? {
+                ...mode,
+                readiness: 'unavailable' as const,
+                reason: 'Wymaga zgody administratora.',
+              }
+            : mode,
+        ),
+      },
+    ],
     defaults: {
       agent: {
         providerId: 'claude',
-        modelId: 'claude-sonnet',
+        modelId: 'sonnet',
         effort: 'high',
         mode: 'acceptEdits',
       },
@@ -159,8 +173,9 @@ export const NativeModesWithUnavailableOne: Story = {
 /** A provider that lists no models: Model is the fact "Provider default", and there is no Effort. */
 export const ProviderWithoutModels: Story = {
   args: {
+    providers: [claudeDescriptor, { ...codexDescriptor, models: [] }],
     defaults: {
-      agent: { providerId: 'codex', modelId: '', effort: 'provider-default', mode: 'agent' },
+      agent: { providerId: 'codex', modelId: '', effort: 'provider-default', mode: 'default' },
     },
   },
   play: async ({ canvas }) => {
@@ -175,26 +190,37 @@ export const ProviderWithoutModels: Story = {
   },
 };
 
-/** Thirteen models: the compact Menu scrolls and uses native keyboard typeahead without a search field. */
+/** A long list (Antigravity's own, with one title repeated): the compact Menu scrolls and uses native keyboard typeahead without a search field. */
 export const ManagedAntigravityLongModelList: Story = {
-  args: { providers: [antigravityDescriptor, codexDescriptor] },
+  args: {
+    providers: [
+      {
+        ...antigravityDescriptor,
+        models: [
+          ...antigravityDescriptor.models,
+          { modelId: 'gemini-neon-low-preview', title: 'Gemini Neon (Low)', efforts: [] },
+        ],
+      },
+      codexDescriptor,
+    ],
+  },
   play: async ({ canvas }) => {
     await settle();
     await expect(await canvas.findByRole('radio', { name: /Antigravity/ })).toBeChecked();
     const model = canvas.getByRole('button', { name: /^Wybrany model:/ });
     await expect(model.tagName).toBe('BUTTON');
     await userEvent.click(model);
-    await expect(await body().findAllByRole('menuitemradio')).toHaveLength(13);
+    await expect(await body().findAllByRole('menuitemradio')).toHaveLength(24);
     // The repeated title is told apart by its id.
-    await expect(body().getAllByText('agy-12')).toHaveLength(1);
-    await expect(body().getAllByText('agy-13')).toHaveLength(1);
+    await expect(body().getAllByText('gemini-4-neon-low')).toHaveLength(1);
+    await expect(body().getAllByText('gemini-neon-low-preview')).toHaveLength(1);
     await userEvent.click(
       await within(await body().findByRole('menu')).findByRole('menuitemradio', {
-        name: /Gemini 2 Pro/,
+        name: /Gemini Carbon \(High\)/,
       }),
     );
     await waitFor(() => expect(body().queryByRole('menu')).toBeNull());
-    await expect(canvas.getByRole('button', { name: 'Tryb pracy: Planowanie' })).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'Tryb pracy: Agent' })).toBeVisible();
     await expect(startButton(canvas)).toBeEnabled();
   },
 };
@@ -473,7 +499,7 @@ export const ManagedStarting: Story = {
     defaults: {
       agent: {
         providerId: 'claude',
-        modelId: 'claude-sonnet',
+        modelId: 'sonnet',
         effort: 'provider-default',
         mode: 'plan',
       },
@@ -495,7 +521,7 @@ export const ManagedStartFailed: Story = {
     defaults: {
       agent: {
         providerId: 'claude',
-        modelId: 'claude-haiku',
+        modelId: 'claude-haiku-4-5-20251001',
         effort: 'provider-default',
         mode: 'plan',
       },
@@ -509,7 +535,7 @@ export const ManagedStartFailed: Story = {
     );
     await expect(canvas.getByRole('radio', { name: /Claude/ })).toBeChecked();
     await expect(canvas.getByRole('button', { name: /^Wybrany model:/ })).toHaveTextContent(
-      'Claude Haiku',
+      'Haiku 4.5',
     );
     await expect(startButton(canvas)).toBeEnabled();
   },
@@ -524,7 +550,7 @@ export const ManagedStartFlow: Story = {
   play: async ({ canvas }) => {
     await settle();
     await userEvent.click(await canvas.findByRole('radio', { name: /Claude/ }));
-    await pick(canvas, 'Model', 'Claude Sonnet');
+    await pick(canvas, 'Model', 'Sonnet 5.6');
     await pick(canvas, 'Effort', 'high');
     await pick(canvas, 'Tryb pracy', 'Plan');
     // Nothing blocks Start, so no note restates the form.
@@ -535,7 +561,7 @@ export const ManagedStartFlow: Story = {
       expect(creates).toEqual([
         expect.objectContaining({
           providerId: 'claude',
-          modelId: 'claude-sonnet',
+          modelId: 'sonnet',
           effort: 'high',
           mode: 'read-only',
           providerModeId: 'plan',
@@ -550,7 +576,7 @@ export const ManagedStartFlow: Story = {
     await expect(canvas.getByRole('heading', { level: 1, name: 'Przegląd SSO' })).toBeVisible();
     await waitFor(() => expect(composer(canvas)).toHaveFocus());
     await expect(composer(canvas)).toBeEnabled();
-    await expect(canvas.getByRole('button', { name: /Claude Sonnet/ })).toBeVisible();
+    await expect(canvas.getByRole('button', { name: /Sonnet 5.6/ })).toBeVisible();
     await expect(canvas.getByRole('button', { name: /Plan/ })).toBeVisible();
     // The composed create's association seeded the Session's Context: the Specification stays.
     await expect(canvas.getByRole('button', { name: /Logowanie SSO/ })).toBeVisible();
@@ -656,7 +682,7 @@ export const ManagedLongNameAndStatusEn: Story = {
       },
     ],
     defaults: {
-      agent: { providerId: 'claude', modelId: 'claude-sonnet', effort: 'high', mode: 'plan' },
+      agent: { providerId: 'claude', modelId: 'sonnet', effort: 'high', mode: 'plan' },
       name: { mode: 'custom', value: longName },
     },
   },
@@ -699,7 +725,7 @@ export const ColdLimitsHostProbe: Story = {
     defaults: {
       agent: {
         providerId: 'claude',
-        modelId: 'claude-sonnet',
+        modelId: 'sonnet',
         effort: 'high',
         mode: 'acceptEdits',
       },

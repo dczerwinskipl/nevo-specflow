@@ -1142,6 +1142,7 @@
       },
       "agentUnavailable": {
         "none": "No agent can start: {{reasons}}.",
+        "undetermined": "Could not determine whether an agent can start: {{reasons}}.",
         "empty": "No agent can start: this server lists no agents.",
         "failed": "Could not check which agents can start."
       }

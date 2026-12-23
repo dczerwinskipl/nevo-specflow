@@ -2,7 +2,12 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { textMeasurer } from '../../../../shared/text-measure/measureText';
 import { useMessage } from '../../../../i18n/message';
 import { agentStatusLabels } from '../diagnostics/agentStatus';
-import { agentIdentityBudget, agentPickerFit, type AgentPickerLayout } from './agentPickerFit';
+import {
+  agentIdentityBudget,
+  agentPickerFit,
+  agentStatusBudget,
+  type AgentPickerLayout,
+} from './agentPickerFit';
 export type { AgentPickerLayout } from './agentPickerFit';
 
 /** Local content fit: a dialog and a wide Create form use the same presentation owner. */
@@ -13,6 +18,7 @@ export function useAgentPickerLayout(revision: unknown, demo: boolean, sideBySid
     beside: false,
     row: false,
     identityWidth: 0,
+    statusWidth: 0,
     columns: 1,
     metadataBelow: false,
   });
@@ -49,6 +55,7 @@ export function useAgentPickerLayout(revision: unknown, demo: boolean, sideBySid
         Number.parseFloat(labelStyle.paddingLeft) + Number.parseFloat(labelStyle.paddingRight);
       const identityGap = Number.parseFloat(labelStyle.columnGap) || 0;
       let identityWidth = 0;
+      let statusWidth = 0;
       for (const header of element.querySelectorAll<HTMLElement>('[data-choice-header]')) {
         const parts = [...header.querySelectorAll<HTMLElement>('[id]')];
         const identity = parts[0]?.parentElement;
@@ -67,6 +74,17 @@ export function useAgentPickerLayout(revision: unknown, demo: boolean, sideBySid
             .querySelector<HTMLElement>('[data-agent-status-glyph-measure]')
             ?.getBoundingClientRect().width ?? 0;
         const glyphGap = status ? Number.parseFloat(getComputedStyle(status).columnGap) || 0 : 0;
+        if (status) {
+          statusWidth = Math.max(
+            statusWidth,
+            agentStatusBudget({
+              statusLabelWidths,
+              statusGlyphWidth: glyphWidth,
+              statusGlyphGap: glyphGap,
+            }),
+          );
+        }
+
         identityWidth = Math.max(
           identityWidth,
           agentIdentityBudget({
@@ -131,6 +149,7 @@ export function useAgentPickerLayout(revision: unknown, demo: boolean, sideBySid
         cardCount: cards.length,
         cardGap: group ? Number.parseFloat(getComputedStyle(group).columnGap) || 0 : 0,
         identityWidth,
+        statusWidth,
         identityGap,
         barMeasure,
         quotaCount,

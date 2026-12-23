@@ -310,9 +310,7 @@ describe('Run with agent dialog', () => {
     await within(dialog).findByRole('button', { name: 'Effort: high' });
     fireEvent.click(within(dialog).getByRole('radio', { name: 'Antigravity' }));
     fireEvent.click(within(dialog).getByRole('radio', { name: 'Claude' }));
-    expect(
-      await within(dialog).findByRole('button', { name: 'Model: Claude Sonnet' }),
-    ).toBeDefined();
+    expect(await within(dialog).findByRole('button', { name: 'Model: Sonnet 5.6' })).toBeDefined();
     expect(within(dialog).getByRole('button', { name: 'Effort: high' })).toBeDefined();
     fireEvent.keyDown(within(dialog).getByRole('button', { name: 'Effort: high' }), {
       key: 'Enter',
@@ -331,7 +329,7 @@ describe('Run with agent dialog', () => {
         { specId: SPEC, taskId: TASK },
         expect.objectContaining({
           provider: 'claude',
-          model: 'claude-sonnet',
+          model: 'sonnet',
           effort: 'medium',
           session: { kind: 'fresh' },
         }),
@@ -381,7 +379,7 @@ describe('Run with agent dialog', () => {
     expect(body).toMatchObject({
       expected: { step: 'implement' },
       provider: 'claude',
-      model: 'claude-sonnet',
+      model: 'sonnet',
       effort: 'high',
     });
     expect(typeof body.requestId).toBe('string');
@@ -723,7 +721,7 @@ describe('Run with agent dialog', () => {
     expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(true);
     fireEvent.pointerDown(trigger, { button: 0, pointerType: 'mouse' });
     fireEvent.click(trigger);
-    fireEvent.click(await screen.findByRole('menuitemradio', { name: /Claude Sonnet/ }));
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: /Sonnet 5.6/ }));
     expect(screen.queryByRole('menu')).toBeNull();
     await waitFor(() => expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(false));
     // The owner chose the model: nothing in the dialog calls it preselected from the settings.
@@ -733,7 +731,7 @@ describe('Run with agent dialog', () => {
       expect(startAgent).toHaveBeenCalledWith(
         { specId: SPEC, taskId: TASK },
         // The agent settings' effort stays for the picked model, never the list's first (low).
-        expect.objectContaining({ provider: 'claude', model: 'claude-sonnet', effort: 'high' }),
+        expect.objectContaining({ provider: 'claude', model: 'sonnet', effort: 'high' }),
       ),
     );
   });
@@ -762,14 +760,14 @@ describe('Run with agent dialog', () => {
     expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(true);
     fireEvent.pointerDown(trigger, { button: 0, pointerType: 'mouse' });
     fireEvent.click(trigger);
-    fireEvent.click(await screen.findByRole('menuitemradio', { name: /Claude Sonnet/ }));
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: /Sonnet 5.6/ }));
     expect(screen.queryByRole('menu')).toBeNull();
     await waitFor(() => expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(footerOf(dialog)[1]!);
     await waitFor(() =>
       expect(startAgent).toHaveBeenCalledWith(
         { specId: SPEC, taskId: TASK },
-        expect.objectContaining({ provider: 'claude', model: 'claude-sonnet' }),
+        expect.objectContaining({ provider: 'claude', model: 'sonnet' }),
       ),
     );
   });

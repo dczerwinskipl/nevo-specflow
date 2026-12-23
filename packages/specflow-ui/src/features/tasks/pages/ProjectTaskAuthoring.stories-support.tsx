@@ -591,7 +591,7 @@ export function taskAgentSessions(scenario: AuthoringScenario): readonly Session
       title: 'Implementation · attempt 1 · Return users to where they were',
       providerId: 'claude',
       providerTitle: 'Claude',
-      modelId: 'claude-sonnet',
+      modelId: 'sonnet',
       modelTitle: 'Sonnet 5',
       readiness: scenario === 'agent-working' ? 'busy' : 'ready',
       createdAt: minutesAgo(scenario === 'agent-working' ? 25 : 100),
@@ -860,7 +860,7 @@ function activeWorksOf(scenario: AuthoringScenario): ActiveWorks {
           actor: {
             provider: 'claude',
             providerTitle: 'Claude',
-            model: 'claude-sonnet',
+            model: 'sonnet',
             modelTitle: 'Sonnet 5',
           },
           activityAt: minutesAgo(6),

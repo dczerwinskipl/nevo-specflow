@@ -7,6 +7,7 @@ const host = {
   cardCount: 3,
   cardGap: 12,
   identityWidth: 210,
+  statusWidth: 100,
   identityGap: 10,
   barMeasure: 160,
   quotaGap: 16,
@@ -81,8 +82,9 @@ describe('content-fit provider composition', () => {
       beside: true,
       columns: 1,
     });
-    expect(agentPickerFit({ ...wide, width: 800 })).toMatchObject({ beside: true, columns: 1 });
-    expect(agentPickerFit({ ...wide, width: 700 })).toMatchObject({ beside: false, row: true });
+    expect(agentPickerFit({ ...wide, width: 900 })).toMatchObject({ beside: true, columns: 1 });
+    // A tablet keeps rows: three narrow cards there would be tall and mostly empty.
+    expect(agentPickerFit({ ...wide, width: 790 })).toMatchObject({ beside: false, row: true });
     // New Session keeps rows at every width, with two agents too.
     for (const width of [1060, 800, 700]) {
       expect(agentPickerFit({ ...wide, sideBySide: false, cardCount: 2, width })).toMatchObject({

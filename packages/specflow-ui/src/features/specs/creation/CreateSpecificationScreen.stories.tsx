@@ -521,6 +521,8 @@ export const ZeroProviders: Story = {
     await expect(canvas.queryByText(reason)).toBeNull();
     await userEvent.click(canvas.getByRole('radio', { name: 'Z agentem' }));
     await expect(canvas.getByText(reason)).toBeVisible();
+    // The switch says it once: no agent field asks for a choice that cannot be made.
+    await expect(canvas.queryByText('Wybierz dostępnego agenta.')).toBeNull();
     for (const width of [390, 1440]) {
       await expectNoOverflow(width);
     }

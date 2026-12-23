@@ -24,8 +24,11 @@ import { StoryLocalization } from '../../../i18n/StoryLocalization';
 import { createSpecFlowAppServices } from '../../../services';
 import type { SessionSnapshot } from '@nevo/specflow-contracts/sessions';
 import { sessionFixture } from '../../sessions/managed/managedSession.stories-support';
-import { managedProviders } from '../../sessions/start/catalogue/providerDescriptors.stories-support';
-import { providerDescriptor } from '../../sessions/start/catalogue/startCatalogue.stories-support';
+import {
+  claudeDescriptor,
+  managedProviders,
+} from '../../sessions/start/catalogue/providerDescriptors.stories-support';
+import type { ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
 import type { RepoContext } from '../../specs/read-model';
 import { RepositoryView } from '../views/RepositoryView';
 import type { BranchCommit, BranchUpdateAbortReport, BranchUpdateApi } from './api';
@@ -739,15 +742,18 @@ export function fakeBranchUpdateApi(
 }
 
 /** The agent the fixture commits and the resolver ran with, as the catalogue names it. */
-const CLAUDE_CODE = providerDescriptor({
-  providerId: 'claude',
+const CLAUDE_CODE: ProviderDescriptor = {
+  ...claudeDescriptor,
   title: 'Claude Code',
   models: [
-    { modelId: 'claude-opus-4-7', title: 'Opus 4.7', efforts: ['low', 'medium', 'high'] },
-    { modelId: 'claude-sonnet', title: 'Sonnet', efforts: [] },
+    ...claudeDescriptor.models,
+    {
+      modelId: 'claude-opus-4-7',
+      title: 'Opus 4.7',
+      efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+    },
   ],
-  modes: ['read-only', 'workspace-write'],
-});
+};
 /** The provider catalogue the stories' agents are named from ("Claude Code · Opus 4.7"). */
 export const PROVIDERS = [
   CLAUDE_CODE,

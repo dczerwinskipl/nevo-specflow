@@ -266,8 +266,7 @@ The Narrow header names the screen by its icon: a peer area with the Specificati
 Specification's information could not be read) in full under the title, wrapping to a second line,
 since a peer area has no line in its body.
 
-**Body backs exist only in flows**: Create steps (back to the Specifications list, or a step back
-such as "Change method"), a new Session (back to Sessions) and the way back to a Session from a
+**Body backs exist only in flows**: Create (back to the Specifications list), a new Session (back to Sessions) and the way back to a Session from a
 document or the documentation tree. They use one component (`FlowBack`) with one look and no
 per-call-site spacing.
 

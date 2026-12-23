@@ -1142,6 +1142,7 @@
       },
       "agentUnavailable": {
         "none": "Żaden agent nie może wystartować: {{reasons}}.",
+        "undetermined": "Nie udało się ustalić, czy agent może wystartować: {{reasons}}.",
         "empty": "Żaden agent nie może wystartować: ten serwer nie ma żadnych agentów.",
         "failed": "Nie udało się sprawdzić, którzy agenci mogą wystartować."
       }

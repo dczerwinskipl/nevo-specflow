@@ -11,7 +11,11 @@ import type { StartModel } from '../catalogue/startCatalogue';
 
 /** The work mode of the Session: the owner's choice (New Session), or what the Runtime will use. */
 export type AgentModeSetting =
-  | { readonly kind: 'fixed'; readonly title: string }
+  | {
+      readonly kind: 'fixed';
+      /** Undefined while no model decides it. */
+      readonly title: string | undefined;
+    }
   | {
       readonly kind: 'choice';
       readonly modes: readonly ModeSettingSource[];
@@ -26,7 +30,8 @@ export interface AgentSettingsProps {
   modelId: string;
   /** Omitted means provider default, never the first listed effort. */
   effort?: string;
-  mode?: AgentModeSetting | undefined;
+  /** Required: every place that configures an agent says its work mode, chosen or decided. */
+  mode: AgentModeSetting;
   disabled?: boolean;
   placeholder?: string;
   /** Optional focus targets for the owner's validation guidance. */
@@ -64,8 +69,12 @@ export function AgentSettings({
   const hasEfforts = models.some((model) => model.efforts.length > 0);
   const modeLabel = t('managedSession.intent.sectionLabel');
   const chosenMode =
-    mode?.kind === 'choice' ? mode.modes.find((item) => item.id === mode.modeId) : undefined;
+    mode.kind === 'choice' ? mode.modes.find((item) => item.id === mode.modeId) : undefined;
   const modeValue = chosenMode?.title ?? defaultLabel;
+  const fixedMode =
+    mode.kind === 'fixed'
+      ? (mode.title ?? (!selected && models.length > 0 ? defaultLabel : undefined))
+      : undefined;
 
   return (
     <>
@@ -109,9 +118,8 @@ export function AgentSettings({
             onSelect={(value) => onEffortChange(value === providerDefault ? undefined : value)}
           />
         )}
-        {mode?.kind === 'fixed' ? (
-          <AgentSettingFact label={modeLabel} value={mode.title} />
-        ) : mode && mode.modes.length > 0 ? (
+        {fixedMode ? <AgentSettingFact label={modeLabel} value={fixedMode} /> : null}
+        {mode.kind === 'choice' && mode.modes.length > 0 ? (
           <AgentSettingMenu
             label={modeLabel}
             name={t('managedSession.intent.triggerLabel', { value: modeValue })}

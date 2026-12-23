@@ -274,7 +274,7 @@ export function AgentSession({
                         effort: choice.effort,
                         // No start command carries a mode: the Runtime decides it, so it is said,
                         // not offered.
-                        mode: modeTitle ? { kind: 'fixed', title: modeTitle } : undefined,
+                        mode: { kind: 'fixed', title: modeTitle },
                         ...(modelUnassigned
                           ? { placeholder: t('workflowExecution.agent.session.chooseModel') }
                           : {}),

@@ -73,8 +73,17 @@ export interface ChoiceTileProps {
   readonly limitsDescriptionId?: string;
   /** `compact` only: controls in a separate region inside the card, outside its radio label. */
   readonly configuration?: ReactNode;
-  /** Compact choices may put their facts beside a measured identity rail when the host fits. */
-  readonly compactIdentityWidth?: number;
+  /**
+   * `compact` only: one full-width row. The name, the status and the facts each start at one edge
+   * down the list. `configurationBeside` puts the controls on the first line, when no facts take it.
+   */
+  readonly compactRow?:
+    | {
+        readonly identityWidth: number;
+        readonly statusWidth: number;
+        readonly configurationBeside: boolean;
+      }
+    | undefined;
 }
 
 export function ChoiceTile({
@@ -95,7 +104,7 @@ export function ChoiceTile({
   limits,
   limitsDescriptionId,
   configuration,
-  compactIdentityWidth,
+  compactRow,
 }: ChoiceTileProps) {
   const id = useId();
   const titleId = `${id}-title`;
@@ -125,23 +134,28 @@ export function ChoiceTile({
   );
 
   if (size === 'compact') {
+    const beside = Boolean(compactRow?.configurationBeside && configuration);
+
     return (
       <div
         aria-disabled={blocked || undefined}
         data-choice-card=""
         style={
-          compactIdentityWidth
-            ? ({ '--choice-identity-width': `${compactIdentityWidth}px` } as CSSProperties)
+          compactRow
+            ? ({
+                '--choice-identity-width': `${compactRow.identityWidth}px`,
+                '--choice-status-width': `${compactRow.statusWidth}px`,
+              } as CSSProperties)
             : undefined
         }
-        className={cn(choiceSurfaceClassName, 'grid content-start p-0')}
+        className={cn(choiceSurfaceClassName, 'grid grid-cols-1 content-start p-0')}
       >
         <label
           data-choice-summary=""
           className={cn(
-            'grid min-w-0 cursor-inherit content-start gap-2.5 p-3.5',
-            configuration && 'pb-1',
-            compactIdentityWidth && 'grid-cols-[var(--choice-identity-width)_minmax(0,1fr)]',
+            'grid min-w-0 cursor-inherit content-start gap-x-6 gap-y-2.5 p-3.5',
+            beside ? 'col-start-1 row-start-1' : configuration && 'pb-1',
+            compactRow && 'grid-cols-[var(--choice-identity-width)_minmax(0,1fr)]',
           )}
         >
           {radio}
@@ -157,7 +171,14 @@ export function ChoiceTile({
             >
               {icon}
             </span>
-            <span className="flex min-h-7 min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+            <span
+              className={cn(
+                'min-h-7 min-w-0 items-center gap-x-3 gap-y-1',
+                compactRow
+                  ? 'grid grid-cols-[minmax(0,1fr)_var(--choice-status-width)]'
+                  : 'flex flex-wrap justify-between',
+              )}
+            >
               <span
                 id={titleId}
                 className={cn(
@@ -185,8 +206,14 @@ export function ChoiceTile({
             data-choice-configuration=""
             aria-labelledby={titleId}
             className={cn(
-              'min-w-0 px-3.5 pb-1',
-              compactIdentityWidth && 'pl-[calc(var(--choice-identity-width)+1.5rem)]',
+              'min-w-0 px-3.5',
+              // On the first line: the facts' edge. Under it: the status's edge, so a long model name,
+              // an effort and a mode still share one line.
+              compactRow &&
+                (beside
+                  ? 'ml-[calc(var(--choice-identity-width)+2.375rem)] pl-0'
+                  : 'ml-[calc(var(--choice-identity-width)-var(--choice-status-width)+0.875rem)] pl-0'),
+              beside ? 'col-start-1 row-start-1 self-center py-1' : 'pb-1',
             )}
           >
             {configuration}

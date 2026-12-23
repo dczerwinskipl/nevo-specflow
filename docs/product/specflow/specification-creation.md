@@ -284,7 +284,7 @@ A Runtime started with `--demo` serves Create through the bounded in-memory
 [demo creation API](../../reference/api/specification-creation-demo.md): no real Git, worktree or
 provider execution. The project Runtime never receives these capabilities. The demo Create keeps the
 layout rules here and the linked [admission/error](specification-create-admission-and-errors.md) and
-[submission/progress](specification-create-progress.md) contracts, and adds a method choice and a first Session.
+[submission/progress](specification-create-progress.md) contracts, and adds a first Session.
 
 The demo uses the same switch and the same agent picker, over its own catalogue. Its
 Create with an agent still allocates an idle first Session instead of starting a workflow step (the

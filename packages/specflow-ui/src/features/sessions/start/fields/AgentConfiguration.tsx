@@ -6,7 +6,10 @@ import type { LimitsReading } from '../../limits/limitWindows';
 import { usePickerLayoutAnchor } from '../../limits/usePickerLayoutAnchor';
 import { PickerLimitsFeedback } from '../../limits/PickerLimitsFeedback';
 
-type ConfigurationFieldsProps = Omit<ComponentProps<typeof AgentPicker>, 'readings'> & {
+type ConfigurationFieldsProps = Omit<
+  ComponentProps<typeof AgentPicker>,
+  'readings' | 'limitsPending'
+> & {
   /** Model, Effort and Work mode of the chosen agent, shown on its card. */
   settings?: AgentSettingsProps;
   onInteractionActiveChange?: (active: boolean) => void;
@@ -37,6 +40,7 @@ function ConfigurationWithLimits({
       {...fields}
       rootRef={root}
       readings={state.readings}
+      limitsPending={state.status === 'pending'}
       feedback={<PickerLimitsFeedback state={state} />}
     />
   );
@@ -47,11 +51,13 @@ function ConfigurationFields({
   settings,
   rootRef,
   readings,
+  limitsPending,
   feedback,
   ...picker
 }: ConfigurationFieldsProps & {
   rootRef?: Ref<HTMLDivElement>;
   readings?: ReadonlyMap<string, LimitsReading>;
+  limitsPending?: boolean;
   feedback?: ReactNode;
 }) {
   return (
@@ -59,6 +65,7 @@ function ConfigurationFields({
       <AgentPicker
         {...picker}
         readings={readings}
+        limitsPending={limitsPending}
         selectedConfiguration={settings ? <AgentSettings {...settings} /> : undefined}
       />
       {feedback}

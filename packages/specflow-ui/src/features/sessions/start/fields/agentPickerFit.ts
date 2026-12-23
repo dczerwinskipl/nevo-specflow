@@ -3,8 +3,21 @@ export interface AgentPickerLayout {
   beside: boolean;
   row: boolean;
   identityWidth: number;
+  /** The status column of a row: every status starts at one edge. */
+  statusWidth: number;
   columns: 1 | 2;
   metadataBelow: boolean;
+}
+
+/** The widest status this catalogue can show, with its glyph. */
+export function agentStatusBudget(measure: {
+  statusLabelWidths: readonly number[];
+  statusGlyphWidth: number;
+  statusGlyphGap: number;
+}): number {
+  return Math.ceil(
+    Math.max(0, ...measure.statusLabelWidths) + measure.statusGlyphWidth + measure.statusGlyphGap,
+  );
 }
 
 /** Use the complete known vocabulary/glyph measure, rather than the live availability state. */
@@ -22,9 +35,7 @@ export function agentIdentityBudget(measure: {
       measure.logoGap +
       measure.nameWidth +
       measure.nameStatusGap +
-      Math.max(0, ...measure.statusLabelWidths) +
-      measure.statusGlyphWidth +
-      measure.statusGlyphGap,
+      agentStatusBudget(measure),
   );
 }
 
@@ -39,6 +50,7 @@ export function agentPickerFit(measure: {
   cardCount: number;
   cardGap: number;
   identityWidth: number;
+  statusWidth: number;
   identityGap: number;
   barMeasure: number;
   quotaCount: number;
@@ -66,7 +78,7 @@ export function agentPickerFit(measure: {
   // would be tall, narrow and mostly empty. Then only the width and the number of agents decide, as
   // soon as each card keeps a readable measure: a long status goes under the name.
   const besideAvailable = (width - (cardCount - 1) * cardGap) / Math.max(cardCount, 1) - inset;
-  const beside = sideBySide && cardCount > 1 && besideAvailable >= barMeasure * 1.35;
+  const beside = sideBySide && cardCount > 1 && besideAvailable >= barMeasure * 1.6;
   const available = beside ? besideAvailable : width - inset;
   const row =
     !beside && available >= identityWidth + identityGap + barMeasure * 2 + barMeasure / 10;
@@ -78,6 +90,7 @@ export function agentPickerFit(measure: {
     beside,
     row,
     identityWidth,
+    statusWidth: measure.statusWidth,
     columns,
     metadataBelow:
       captionWidth + metadataWidth + captionGap > (quotaWidth - (columns - 1) * quotaGap) / columns,

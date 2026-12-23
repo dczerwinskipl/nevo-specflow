@@ -442,12 +442,17 @@ initialization or launch policy. The Composer uses the same setting menus for th
 but never offers provider selection.
 
 **Responsive provider composition (#288; owner decision 2026-12-23).** The component is shared, its
-layout is not the same everywhere. New Session uses one full-width row per agent: identity and
-availability, with the limits and settings to the right, also beside an open Context. The Create
+layout is not the same everywhere. New Session uses one full-width row per agent, also beside an open Context: the
+names, the statuses and the limits (or the reason an agent is unavailable) each start at one edge
+down the list. The settings of the selected agent take the first line when it has no limits, else
+the line under them from the status's edge. The Create
 form is wide and has other sections above, so there the cards stand side by side in one row at one
 height, as soon as each keeps a readable measure; only the form's width and the number of agents
 decide it, and a narrower form uses the rows. Dialogs and phones stack the same cards with their facts below the
-header. A long status goes under the name when both do not fit on one line. Identity and selected Model/Effort keep their horizontal track before telemetry arrives;
+header. On a card a long status goes under the name when both do not fit on one line.
+Every place that configures an agent says its work mode: New Session offers it, Create, Run and
+Resolve show the one the Runtime will use. Effort appears only for an agent that has efforts;
+Antigravity's are part of its model names. Identity and selected Model/Effort keep their horizontal track before telemetry arrives;
 loading or stale/reset metadata never selects another structural composition. Name and status
 have a predictable gap, without a trailing selection-check gutter.
 The identity rail budgets the finite localized availability vocabulary and its largest status

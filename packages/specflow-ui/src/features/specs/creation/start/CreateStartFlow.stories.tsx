@@ -319,7 +319,7 @@ export const ProviderDraftsSurviveTheSwitch: Story = {
     await expect(canvas.queryByRole('heading', { name: 'Agent' })).toBeNull();
     await userEvent.click(await canvas.findByRole('radio', { name: /^Z agentem/ }));
     await userEvent.click(await canvas.findByRole('radio', { name: 'Claude' }));
-    const model = canvas.getByRole('button', { name: 'Wybrany model: Claude Sonnet' });
+    const model = canvas.getByRole('button', { name: 'Wybrany model: Domyślny (zalecany)' });
     await expect(canvas.getByRole('button', { name: 'Effort: high' })).toBeVisible();
     await userEvent.click(model);
     await waitFor(() => expect(within(document.body).getByRole('menu')).toBeVisible());

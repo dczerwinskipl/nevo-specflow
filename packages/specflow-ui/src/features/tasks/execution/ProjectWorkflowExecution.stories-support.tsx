@@ -738,7 +738,7 @@ function interruptedProjection(
       step: 'implement',
       attempt: 2,
       provider: 'claude',
-      model: 'claude-sonnet',
+      model: 'sonnet',
       at: '2026-12-15T11:40:00Z',
       work: secured ?? 'commit',
       commit: failed

@@ -161,6 +161,7 @@ it('keeps Demo provider drafts through the other way to start and revalidates a 
   fireEvent.click(screen.getByRole('radio', { name: 'Claude' }));
   fireEvent.keyDown(screen.getByRole('button', { name: /^Model:/ }), { key: 'Enter' });
   fireEvent.click(await screen.findByRole('menuitemradio', { name: 'claude model B' }));
+  fireEvent.click(await screen.findByRole('radio', { name: /Manually/ }));
   fireEvent.click(await screen.findByRole('radio', { name: /With an agent/ }));
   expect(await screen.findByRole('button', { name: 'Model: claude model B' })).toBeDefined();
   fireEvent.click(screen.getByRole('radio', { name: 'Codex' }));
@@ -211,15 +212,51 @@ it('keeps Project provider history while the way to start changes', async () => 
   fireEvent.click(await screen.findByRole('radio', { name: /Manually/ }));
   expect(screen.queryByRole('heading', { name: 'Agent' })).toBeNull();
   fireEvent.click(await screen.findByRole('radio', { name: /With an agent/ }));
-  expect(await screen.findByRole('button', { name: 'Model: Gemini 1 Pro' })).toBeDefined();
+  expect(await screen.findByRole('button', { name: 'Model: Gemini Neon (High)' })).toBeDefined();
   fireEvent.click(screen.getByRole('radio', { name: 'Claude' }));
-  expect(screen.getByRole('button', { name: 'Model: Claude Sonnet' })).toBeDefined();
+  expect(screen.getByRole('button', { name: 'Model: Default (recommended)' })).toBeDefined();
   fireEvent.keyDown(screen.getByRole('button', { name: /^Effort:/ }), { key: 'Enter' });
   fireEvent.click(await screen.findByRole('menuitemradio', { name: 'high' }));
   fireEvent.click(screen.getByRole('radio', { name: 'Antigravity' }));
+  fireEvent.click(await screen.findByRole('radio', { name: /Manually/ }));
   fireEvent.click(await screen.findByRole('radio', { name: /With an agent/ }));
   fireEvent.click(await screen.findByRole('radio', { name: 'Claude' }));
   expect(screen.getByRole('button', { name: 'Effort: high' })).toBeDefined();
+});
+it('moves focus to the way to start when a check finds an agent and its explanation goes away', async () => {
+  const defaults = createSpecFlowAppServices();
+  let items: typeof managedProviders = managedProviders.map((provider) => ({
+    ...provider,
+    readiness: 'authenticationRequired' as const,
+  }));
+  mount(
+    createSpecFlowAppServices({
+      runtimeInfoApi: { getInfo: () => Promise.resolve({ dataMode: 'project' }) },
+      projectCreationApi: {
+        ...defaults.projectCreationApi,
+        archetypes: () => Promise.resolve(catalogue),
+        createOptions: () => Promise.resolve(createOptionsWireFixture('default')),
+        agentAdmission: () => Promise.resolve({}),
+      },
+      managedSessionsApi: {
+        ...defaults.managedSessionsApi,
+        providers: () => Promise.resolve({ items }),
+        providerLimits: () => Promise.resolve({ items: [] }),
+      },
+      workspaceApi: workspaceApiFixture(),
+      operationsApi: operations,
+    }),
+    vi.fn(),
+  );
+  const agentWay = await screen.findByRole('radio', { name: /With an agent/ });
+  fireEvent.click(agentWay);
+  await screen.findByText(/^No agent can start:/);
+  const again = screen.getByRole('button', { name: 'Check again' });
+  again.focus();
+  items = managedProviders;
+  fireEvent.click(again);
+  await waitFor(() => expect(screen.queryByText(/^No agent can start:/)).toBeNull());
+  expect(document.activeElement).toBe(agentWay);
 });
 afterEach(() => {
   cleanup();

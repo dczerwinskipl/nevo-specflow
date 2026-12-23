@@ -17,7 +17,7 @@ function Harness({
   onSubmit?: () => void;
 }) {
   const [providerId, setProviderId] = useState('claude');
-  const [modelId, setModelId] = useState('claude-sonnet');
+  const [modelId, setModelId] = useState('sonnet');
   const provider = catalogue.providers.find((item) => item.id === providerId)!;
 
   return (
@@ -41,6 +41,7 @@ function Harness({
           settings={{
             models: provider.models,
             modelId,
+            mode: { kind: 'fixed', title: 'Auto' },
             onModelChange: setModelId,
             onEffortChange: vi.fn(),
           }}
@@ -61,7 +62,7 @@ describe('selected provider configuration', () => {
     const firstFrame = card('Claude');
     expect(within(firstFrame).getByRole('group', { name: 'Claude' })).toBeTruthy();
     expect(
-      within(firstFrame).getByRole('button', { name: 'Model: Claude Sonnet' }).closest('label'),
+      within(firstFrame).getByRole('button', { name: 'Model: Sonnet 5.6' }).closest('label'),
     ).toBeNull();
     expect(within(card('Codex')).queryByRole('button')).toBeNull();
     codex.focus();
@@ -79,14 +80,12 @@ describe('selected provider configuration', () => {
     const selected = vi.fn();
     const submitted = vi.fn();
     render(<Harness onSelect={selected} onSubmit={submitted} />);
-    fireEvent.keyDown(screen.getByRole('button', { name: 'Model: Claude Sonnet' }), {
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Model: Sonnet 5.6' }), {
       key: 'Enter',
     });
-    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Claude Haiku' }));
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Haiku 4.5' }));
     expect(screen.queryByRole('menu')).toBeNull();
-    expect(
-      within(card('Claude')).getByRole('button', { name: 'Model: Claude Haiku' }),
-    ).toBeTruthy();
+    expect(within(card('Claude')).getByRole('button', { name: 'Model: Haiku 4.5' })).toBeTruthy();
     expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Claude' }).checked).toBe(true);
     expect(selected).not.toHaveBeenCalled();
     expect(submitted).not.toHaveBeenCalled();

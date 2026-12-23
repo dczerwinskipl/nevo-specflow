@@ -485,11 +485,12 @@ export function CreateProjectForm({
                 onChange={start.choose}
                 disabled={locked}
                 notice={
-                  agentPath && noAgentCanStart(agents) ? (
+                  agentPath && agents.status === 'ready' && noAgentCanStart(agents) ? (
                     <AgentEntryUnavailable
                       agents={agents}
                       refreshing={createAgents.refreshing}
                       onRefresh={createAgents.refresh}
+                      focusFallback={() => firstChoiceControl(switchRef.current)}
                     />
                   ) : undefined
                 }

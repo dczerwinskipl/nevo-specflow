@@ -2,6 +2,8 @@ import { useId, useMemo, useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
+import { workModeFor } from '@nevo/specflow-contracts/sessions';
+import { useMessage } from '../../../../i18n/message';
 import { withLocale } from '../../../../i18n/StoryLocalization';
 import { browserPage } from '../../../../test-support/browserPage';
 import { settleViewport } from '../../../../test-support/viewportSettle.stories-support';
@@ -15,6 +17,7 @@ import {
   providerLimitsSource,
 } from '../../limits/providerLimits.stories-support';
 import { AgentConfiguration } from './AgentConfiguration';
+import type { AgentModeSetting } from './AgentSettings';
 import { Button } from '@nevo/ui';
 
 function Configuration({
@@ -22,11 +25,14 @@ function Configuration({
   initialModel,
   unavailable,
   uneven,
+  modeChoice,
 }: {
   initialProvider: string;
   initialModel: string;
   unavailable: boolean;
   uneven: boolean;
+  /** New Session: the owner picks the work mode. Create, Run and Resolve: the Runtime decides it. */
+  modeChoice: boolean;
 }) {
   const [client] = useState(
     () => new QueryClient({ defaultOptions: { queries: { retry: false } } }),
@@ -84,8 +90,23 @@ function Configuration({
 
     return providerLimitsSource(reading);
   }, [uneven]);
+  const text = useMessage();
   const id = useId();
+  const [modeId, setModeId] = useState<string>();
   const provider = catalogue.providers.find((item) => item.id === choice.providerId)!;
+  const decided = workModeFor(
+    managedProviders.find((item) => item.providerId === choice.providerId),
+    choice.modelId,
+  );
+  const mode: AgentModeSetting = modeChoice
+    ? {
+        kind: 'choice',
+        modes: provider.modes.map((item) => ({ ...item, title: text(item.title) })),
+        modeId: modeId ?? decided?.providerModeId ?? '',
+        disabled: false,
+        onChange: setModeId,
+      }
+    : { kind: 'fixed', title: decided?.title };
 
   return (
     <QueryClientProvider client={client}>
@@ -100,17 +121,19 @@ function Configuration({
             providerId={choice.providerId}
             labelledBy={id}
             limits={source}
-            onSelect={(providerId) =>
+            onSelect={(providerId) => {
+              setModeId(undefined);
               setChoice({
                 providerId,
                 modelId:
                   catalogue.providers.find((item) => item.id === providerId)?.models[0]?.id ?? '',
-              })
-            }
+              });
+            }}
             settings={{
               models: provider.models,
               modelId: choice.modelId,
               effort: choice.effort,
+              mode,
               onModelChange: (modelId) =>
                 setChoice((previous) => ({ ...previous, modelId, effort: undefined })),
               onEffortChange: (effort) => setChoice((previous) => ({ ...previous, effort })),
@@ -129,14 +152,18 @@ const meta = {
   parameters: { layout: 'fullscreen' },
   args: {
     initialProvider: 'claude',
-    initialModel: 'claude-sonnet',
+    initialModel: 'sonnet',
     unavailable: false,
     uneven: false,
+    modeChoice: false,
   },
 } satisfies Meta<typeof Configuration>;
 export default meta;
 type Story = StoryObj<typeof meta>;
+/** Create, Run and Resolve: the card says the mode the Runtime will use. */
 export const Default: Story = {};
+/** New Session: the same card, the work mode is a third choice. */
+export const WorkModeChoice: Story = { args: { modeChoice: true } };
 export const Unavailable: Story = { args: { unavailable: true } };
 export const UnevenQuotaWindows: Story = { args: { uneven: true } };
 
@@ -234,7 +261,7 @@ export const ResponsiveRowsAndLocalQuota: Story = {
         const picker = group.parentElement!;
         await waitFor(() =>
           expect(picker.getAttribute('data-agent-picker-layout')).toBe(
-            width >= 700 ? 'rows' : 'cards',
+            width >= 844 ? 'rows' : 'cards',
           ),
         );
         const cards = canvas
@@ -263,7 +290,7 @@ export const ResponsiveRowsAndLocalQuota: Story = {
         };
 
         await expect(Math.abs(textBottom(short) - textBottom(value))).toBeLessThanOrEqual(1);
-        const model = canvas.getByRole('button', { name: 'Wybrany model: Claude Sonnet' });
+        const model = canvas.getByRole('button', { name: 'Wybrany model: Sonnet 5.6' });
         await userEvent.click(model);
         await waitFor(() => expect(within(document.body).getByRole('menu')).toBeVisible());
         await userEvent.keyboard('{Escape}');
@@ -277,7 +304,7 @@ export const ResponsiveRowsAndLocalQuota: Story = {
 };
 export const KeyboardAndShortViewport: Story = {
   tags: ['contract'],
-  args: { initialProvider: 'antigravity', initialModel: 'agy-3' },
+  args: { initialProvider: 'codex', initialModel: 'gpt-6.2-sol' },
   play: async ({ canvas }) => {
     const original = { width: window.innerWidth, height: window.innerHeight };
     let resized = false;
@@ -290,10 +317,10 @@ export const KeyboardAndShortViewport: Story = {
     }
 
     try {
-      const provider = canvas.getByRole('radio', { name: 'Antigravity' });
+      const provider = canvas.getByRole('radio', { name: 'Codex' });
       const selectedCard = provider.closest<HTMLElement>('[data-choice-card]')!;
       const model = await within(selectedCard).findByRole('button', {
-        name: 'Wybrany model: Gemini 2 Pro',
+        name: 'Wybrany model: GPT-6.2-Sol',
       });
       await expect(model.closest('label')).toBeNull();
       const cards = canvas
@@ -315,9 +342,9 @@ export const KeyboardAndShortViewport: Story = {
       await userEvent.click(model);
       const menu = await within(document.body).findByRole('menu', { name: 'Model' });
       await expect(within(menu).queryByRole('textbox')).toBeNull();
-      await expect(within(menu).getAllByRole('menuitemradio')).toHaveLength(13);
-      await userEvent.keyboard('Gemini 4');
-      await expect(document.activeElement).toHaveTextContent('Gemini 4');
+      await expect(within(menu).getAllByRole('menuitemradio')).toHaveLength(9);
+      await userEvent.keyboard('GPT-5');
+      await expect(document.activeElement).toHaveTextContent('GPT-5.6-Luna');
       await userEvent.keyboard('{Escape}');
       await expect(model).toHaveFocus();
       await userEvent.click(canvas.getByRole('button', { name: 'Effort: Domyślny' }));
@@ -325,17 +352,17 @@ export const KeyboardAndShortViewport: Story = {
         await within(document.body).findByRole('menuitemradio', { name: 'high' }),
       );
       await expect(canvas.getByRole('button', { name: 'Effort: high' })).toBeVisible();
-      await expect(model).toHaveTextContent('Gemini 2 Pro');
+      await expect(model).toHaveTextContent('GPT-6.2-Sol');
       await expect(provider).toBeChecked();
       provider.focus();
       await userEvent.keyboard('{ArrowUp}');
-      const codex = canvas.getByRole('radio', { name: 'Codex' });
-      await expect(codex).toBeChecked();
-      await expect(codex).toHaveFocus();
+      const claude = canvas.getByRole('radio', { name: 'Claude' });
+      await expect(claude).toBeChecked();
+      await expect(claude).toHaveFocus();
       await expect(within(selectedCard).queryByRole('button')).toBeNull();
       await expect(
-        within(codex.closest<HTMLElement>('[data-choice-card]')!).getByRole('group', {
-          name: 'Codex',
+        within(claude.closest<HTMLElement>('[data-choice-card]')!).getByRole('group', {
+          name: 'Claude',
         }),
       ).toBeVisible();
       if (resized) {

@@ -80,7 +80,6 @@ export function CreateDemoForm({
   const { t } = useTranslation();
   const text = useMessage();
   const { demoCreationApi } = useAppServices();
-  const { supportsSplit } = useWorkspaceCapabilities();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const submitRef = useRef<HTMLButtonElement>(null);
   const gitHeadingId = useId();
@@ -96,6 +95,7 @@ export function CreateDemoForm({
   const { options: workspaceOptions } = createOptions;
   const place = useWorkspacePlace(createOptions, announce);
 
+  const { supportsSplit } = useWorkspaceCapabilities();
   const { way: method, choose: chooseMethod } = useStartWay();
   const [title, setTitle] = useState(''),
     [archetypeChoice, setArchetypeChoice] = useState<ArchetypeChoice>(initialArchetypeChoice),
@@ -164,6 +164,7 @@ export function CreateDemoForm({
   });
 
   // A blocked Create leads to the first faulty field in the form's order (`createReadiness`).
+  const switchRef = useRef<HTMLDivElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
   const archetypeRef = useRef<HTMLDivElement>(null);
   const providersRef = useRef<HTMLDivElement>(null);
@@ -198,10 +199,15 @@ export function CreateDemoForm({
   // The agent's own problem is said under the picker once Create was tried.
   const agentIssue = tried && method === 'agent' ? agentProblem(catalogue, agent) : undefined;
 
+  // Focus starts at the heading. A change between the wide and the narrow shell moves the form in
+  // the page and drops focus: only then it returns there, never out of a field in use.
+  const shown = useRef(false);
   useEffect(() => {
-    if (!supportsSplit) {
+    if (!shown.current || document.activeElement === document.body) {
       headingRef.current?.focus();
     }
+
+    shown.current = true;
   }, [supportsSplit]);
 
   const refreshOptions = () =>
@@ -321,7 +327,7 @@ export function CreateDemoForm({
             effortTriggerRef={effortTriggerRef}
           />
         </div>
-        {agentIssue && (
+        {agentIssue?.field && (
           <p role="alert" className="m-0 text-body-sm text-content-error">
             {text(agentIssue.message)}
           </p>
@@ -419,16 +425,20 @@ export function CreateDemoForm({
             <>
               <FlowParentBack view="new-specification" />
               <CreateStartSwitch
+                switchRef={switchRef}
                 entryPoints={demoEntryPoints}
                 value={method}
                 onChange={chooseMethod}
                 disabled={locked}
                 notice={
-                  method === 'agent' && noAgentCanStart(agentCatalogue) ? (
+                  method === 'agent' &&
+                  agentCatalogue.status === 'ready' &&
+                  noAgentCanStart(agentCatalogue) ? (
                     <AgentEntryUnavailable
                       agents={agentCatalogue}
                       refreshing={false}
                       onRefresh={onRefresh}
+                      focusFallback={() => firstChoiceControl(switchRef.current)}
                     />
                   ) : undefined
                 }

@@ -48,7 +48,7 @@ export interface CreateDraftAgent {
   readonly providerId: string;
   readonly modelId: string;
   readonly effort?: string;
-  /** Display only: the agent and model as the form showed them ("Claude · Claude Sonnet"). */
+  /** Display only: the agent and model as the form showed them ("Claude · Sonnet 5.6"). */
   readonly label?: string;
   /** Display only: the first step the agent starts. */
   readonly firstStepTitle?: string;

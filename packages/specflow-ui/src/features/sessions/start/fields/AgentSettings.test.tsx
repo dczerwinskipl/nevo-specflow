@@ -17,6 +17,7 @@ function show(overrides: Partial<AgentSettingsProps> = {}) {
     models,
     modelId: 'reasoning',
     effort: 'high',
+    mode: { kind: 'fixed', title: 'Auto' },
     onModelChange: vi.fn(),
     onEffortChange: vi.fn(),
     ...overrides,
@@ -94,6 +95,12 @@ describe('paired model and effort controls', () => {
       'Work mode: Auto',
     );
     expect(screen.queryByRole('button', { name: /Work mode/ })).toBeNull();
+    cleanup();
+    // No model decides it yet: the default, as where the mode can be chosen.
+    show({ modelId: '', mode: { kind: 'fixed', title: undefined } });
+    expect(document.querySelector('[data-agent-setting-fact]')?.textContent).toBe(
+      'Work mode: Default',
+    );
   });
   it('does not submit its owner form when a configuration trigger is opened', () => {
     const submit = vi.fn<SubmitEventHandler<HTMLFormElement>>((event) => event.preventDefault());
@@ -104,6 +111,7 @@ describe('paired model and effort controls', () => {
           <AgentSettings
             models={models}
             modelId="reasoning"
+            mode={{ kind: 'fixed', title: 'Auto' }}
             onModelChange={vi.fn()}
             onEffortChange={vi.fn()}
           />

@@ -41,7 +41,12 @@ export function AgentStatusGlyph({
   demo?: boolean;
 }) {
   if (provider.available) {
-    return <StatusIndicator tone={demo ? 'info' : 'success'} />;
+    // The box of the icons below, so every status text starts at one edge.
+    return (
+      <span className="flex size-icon-sm shrink-0 items-center justify-center">
+        <StatusIndicator tone={demo ? 'info' : 'success'} />
+      </span>
+    );
   }
 
   return (

@@ -228,11 +228,17 @@ describe('setTaskStatus', () => {
     const before = await inspectExecution(dependencies, SPEC);
 
     await expect(review(undefined)).rejects.toMatchObject({
-      code: 'WORKFLOW_INPUT_INVALID',
-      message: 'Cannot enter the wait step "implementation": Tasks still draft: api, screen.',
+      code: 'WORKFLOW_TASKS_UNDECIDED',
+      message: expect.stringMatching(
+        /^Cannot enter the wait step "implementation": Tasks still draft: api, screen\. Approve or cancel each draft\. The owner decides/u,
+      ) as unknown,
+      undecidedTasks: [
+        { taskId: 'api', cause: 'draft' },
+        { taskId: 'screen', cause: 'draft' },
+      ],
     });
     await expect(review([{ taskId: 'api', status: 'ready' }])).rejects.toMatchObject({
-      code: 'WORKFLOW_INPUT_INVALID',
+      code: 'WORKFLOW_TASKS_UNDECIDED',
       message: expect.stringContaining('Tasks still draft: screen.') as unknown,
     });
     // Nothing was written: the review attempt stays active and the Tasks stay draft.
@@ -518,9 +524,10 @@ describe('escalation to the Specification', () => {
         actor: owner,
       }),
     ).rejects.toMatchObject({
-      code: 'WORKFLOW_INPUT_INVALID',
-      message:
-        'Cannot enter the wait step "implementation": Tasks still draft: extra; Tasks escalated: api.',
+      code: 'WORKFLOW_TASKS_UNDECIDED',
+      message: expect.stringContaining(
+        'Tasks still draft: extra; Tasks escalated: api. Approve or cancel each draft. Resume or cancel each escalated Task.',
+      ) as unknown,
     });
     expect(await inspectExecution(dependencies, SPEC)).toEqual(before);
   });
@@ -661,8 +668,8 @@ describe('escalation to the Specification', () => {
     await expect(
       work(dependencies, specification, { result: 'pass' }, owner),
     ).rejects.toMatchObject({
-      code: 'WORKFLOW_INPUT_INVALID',
-      message: 'Cannot enter the wait step "implementation": Tasks escalated: api.',
+      code: 'WORKFLOW_TASKS_UNDECIDED',
+      message: expect.stringContaining('Tasks escalated: api. Resume or cancel') as unknown,
     });
   });
 });

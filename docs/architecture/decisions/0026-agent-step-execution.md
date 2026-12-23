@@ -261,9 +261,10 @@ The brief also says, in no technology of its own, that the agent works in a chec
 Git that may not have the project environment prepared (dependencies, generated or build output)
 and should prepare it as the repository instructions say before running checks (#254).
 
-Inside a Turn the CLI runs `docs check` in its read-only form (#254): any option that may write
-(`--write` regenerates the index, or an option added later and not listed as read-only) refuses it
-(`READ_ONLY_FORMS` in the CLI routing).
+Inside a Turn the CLI runs `docs check` in its read-only form (#254), and an option not listed as
+read-only refuses it (`READ_ONLY_FORMS` in the CLI routing). `--write`, which regenerates the index,
+runs in an agent attempt that ends with a finish (`ATTEMPT_OPTIONS`): the index is an ordinary file
+the finish attributes and commits. It stays refused in every other Turn.
 
 The brief lists the bound step's results exactly (each `--result` value with its label, target and
 whether feedback is required; a single-exit step finishes without `--result`), and a finish with
@@ -297,7 +298,9 @@ With Git on, the Engine judges the checkout (`git status`, ignored files never c
   (`WORKFLOW_BASELINE_CHANGED`);
 - a finish is refused while the Specification directory holds an uncommitted file without a
   document type (`WORKFLOW_UNREGISTERED_DOCUMENTS`), a SpecFlow file differs from its last Engine
-  post-image (`WORKFLOW_ENGINE_FILE_EDITED`), the declared paths differ from the dirty set outside
+  post-image (`WORKFLOW_ENGINE_FILE_EDITED`), a project file that controls agents (instructions,
+  profiles, definitions, configuration) changed (`WORKFLOW_PROJECT_CONFIG_EDITED`: restore it, or the
+  owner commits it), the declared paths differ from the dirty set outside
   the Specification directories and the Engine namespace (`WORKFLOW_UNDECLARED_CHANGES`), or an
   untracked Git repository sits inside the checkout (`WORKFLOW_NESTED_REPOSITORY`).
 

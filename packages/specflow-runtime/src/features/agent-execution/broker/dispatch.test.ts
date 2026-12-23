@@ -681,6 +681,63 @@ describe('agent broker dispatch', () => {
       expect(f.changeNote).not.toHaveBeenCalled();
     });
 
+    // #468: `task` instead of `taskId` in a Task decision was answered with an innocent field.
+    it.each<[string, object, string]>([
+      [
+        'an unknown key of a Task decision',
+        {
+          feedback: 'Not needed.',
+          tasks: [],
+          taskDecisions: [{ task: 'api', status: 'cancelled' }],
+        },
+        '/taskDecisions/0: missing "taskId"; /taskDecisions/0: unknown field "task"; allowed: taskId, status, reason',
+      ],
+      [
+        'a wrong status',
+        { taskDecisions: [{ taskId: 'api', status: 'done' }] },
+        '/taskDecisions/0/status: must be one of "ready", "on-hold", "cancelled"',
+      ],
+      ['a wrapped list', { taskDecisions: { decisions: [] } }, '/taskDecisions: must be array'],
+      ['a wrong type', { feedback: 42 }, '/feedback: must be string'],
+    ])('names the real field of an invalid finish: %s', async (_case, input, problems) => {
+      const f = attemptFixture();
+      const response = await f.dispatcher.handle(
+        f.request({
+          name: 'workflow.finish',
+          specId: 'S1',
+          step: 'breakdown',
+          stepAttempt: 2,
+          ...input,
+        }),
+      );
+      expect(response).toEqual({
+        ok: false,
+        error: {
+          code: 'AGENT_REQUEST_INVALID',
+          message: `The workflow.finish request is not valid: ${problems}.`,
+        },
+      });
+    });
+
+    it('bounds the problems and the field names it repeats, and names unknown fields of the operation', async () => {
+      const f = attemptFixture();
+      const long = 'x'.repeat(5_000);
+      const response = await f.dispatcher.handle(
+        f.request({
+          name: 'workflow.finish',
+          specId: 'S1',
+          step: 'breakdown',
+          stepAttempt: 2,
+          [long]: 1,
+          taskDecisions: Array.from({ length: 50 }, () => ({ taskId: 'api' })),
+        }),
+      );
+      const message = response.ok ? '' : response.error.message;
+      expect(message).toMatch(/; and \d+ more\.$/u);
+      expect(message.length).toBeLessThan(1_000);
+      expect(message).not.toContain(long);
+    });
+
     it('refuses notes.decide: only the owner decides, never through the broker (#328 S2)', async () => {
       const f = attemptFixture();
       const decide = {

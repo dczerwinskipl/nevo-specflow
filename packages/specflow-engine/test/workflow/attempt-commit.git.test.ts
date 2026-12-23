@@ -282,3 +282,28 @@ it('refuses a file the attempt changed together with someone else, naming it', a
   });
   expect(git(root, 'rev-parse', 'HEAD')).toBe(head);
 }, 600_000);
+
+it("reports and records Git's own message when Git refuses the commit", async () => {
+  const attemptId = '917c4dda-e2cb-4fdd-8a1a-9df205a5a510';
+  const invocation = 'a28d5eeb-f3dc-4aee-9b2b-ae0316b6b611';
+  // A required clean filter that fails: Git refuses the content on every platform.
+  git(root, 'config', 'filter.broken.clean', 'echo token=abc123 >&2; false');
+  git(root, 'config', 'filter.broken.required', 'true');
+  await writeFile(join(root, '.git/info/attributes'), 'src/refused.ts filter=broken\n');
+  const sha256 = await put('src/refused.ts', 'export const refused = 1;\n');
+  await finishedAttempt(attemptId, invocation, 'refused', [{ path: 'src/refused.ts', sha256 }]);
+  const head = git(root, 'rev-parse', 'HEAD');
+
+  const [refused] = await runAgentPostActions(dependencies, attemptId);
+
+  expect(git(root, 'rev-parse', 'HEAD')).toBe(head);
+  expect(refused).toMatchObject({
+    status: 'failed',
+    code: 'COMMIT_BLOCKED',
+    gitMessage: expect.stringContaining("clean filter 'broken' failed") as string,
+  });
+  const recorded = (await dependencies.journal.read(attemptId))?.postActions?.[0]?.outcomes?.[0];
+  expect(recorded?.gitMessage).toContain("clean filter 'broken' failed");
+  // Never what the filter printed, nor the checkout's folder.
+  expect(JSON.stringify([refused, recorded])).not.toMatch(/abc123|specflow-attempt-commit-/u);
+}, 600_000);

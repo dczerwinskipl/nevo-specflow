@@ -555,6 +555,7 @@ function workOf(
                 ? 'failed'
                 : 'pending',
           ...(failed?.code !== undefined ? { code: failed.code } : {}),
+          ...(failed?.gitMessage !== undefined ? { gitMessage: failed.gitMessage } : {}),
           ...(commit.runs !== undefined ? { runs: commit.runs } : {}),
           ...(made && counts
             ? { ...(made.sha !== undefined ? { sha: made.sha } : {}), ...counts }

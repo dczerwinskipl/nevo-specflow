@@ -3052,8 +3052,11 @@
       "rowOperations": "More for {{title}}",
       "finishAfterGate": "Finish step becomes available once this is met.",
       "finishAfterTasks": "Finish step becomes available once every task is done or cancelled.",
+      "finishAfterTaskDecisions": "Finish step becomes available once every task is approved, resumed or cancelled.",
       "tasksOpen": "To finish with {{result}}, every task must be done or cancelled. Open: {{tasks}}.",
       "tasksOpenDrafts": "To finish with {{result}}, leave out the open drafts of this step: untick {{tasks}} when you finish.",
+      "tasksUndecided": "To finish with {{result}}, every task must be decided, because the next step only waits for tasks. Undecided: {{tasks}}. Approve or resume each one, or cancel it.",
+      "tasksUndecidedDrafts": "To finish with {{result}}, every draft must be decided: approve {{tasks}} in Tasks, or untick them when you finish.",
       "openDocument": "Open {{name}}",
       "openNotes": "Open notes",
       "notesToFinishSpecification": "To finish, resolve or reject each open note, or move it to a task that will handle it.",
@@ -3209,6 +3212,9 @@
       "cancelToClose": "Cancel {{tasks}} in Tasks first.",
       "tasksClosedByFinish": "Finishing cancels the drafts you unticked, so no task stays open and the specification completes.",
       "tasksDocumentPending": "A document change of {{tasks}} is still being saved; this finish can close them once it is saved.",
+      "tasksUndecided": "This result leads to a step that only waits for tasks, so every task must be decided first. Undecided: {{tasks}}. Approve or resume each one in Tasks, or cancel it.",
+      "tasksDecidedByFinish": "Finishing cancels the drafts you unticked, so every task is decided.",
+      "tasksDecideAfterSave": "A document change of {{tasks}} is still being saved; decide them once it is saved.",
       "feedbackRequired": "Feedback (required)",
       "feedbackOptional": "Feedback (optional)",
       "feedbackNeeded": "This result needs feedback for the next step.",
@@ -3551,6 +3557,7 @@
       "busy": "The specification is busy with another change. Try again in a moment.",
       "draftConflict": "A draft you keep depends on a draft you unticked. Keep both, or untick both.",
       "tasksOpen": "The specification cannot complete while tasks are open: {{tasks}}. Finish or cancel them first.",
+      "tasksUndecided": "The next step only waits for tasks, and these are undecided: {{tasks}}. Approve or resume each one, or cancel it, then try again.",
       "confirmationChanged": "What Confirm would apply changed since you opened this. Read the summary again, then confirm.",
       "attemptCommitRequired": "The agent’s work in this specification is not committed yet, so nothing in its workflow can change. Retry its commit (shown above), then try again.",
       "agentUnavailable": "The agent cannot continue now. Refresh the page to see why.",
@@ -3597,10 +3604,12 @@
         "title": "The agent proposed {{result}}, and SpecFlow did not accept it:",
         "undeclared": "<code>{{path}}</code> does not match what the agent listed as its changes.",
         "unregistered": "<code>{{path}}</code> has no document type. Give it a type or delete it.",
-        "engineFile": "<code>{{path}}</code> is a file SpecFlow wrote, and it was edited outside SpecFlow.",
+        "engineFile": "<code>{{path}}</code> is a file SpecFlow wrote, and it was edited outside SpecFlow. Restore it, or save the change through SpecFlow.",
+        "projectConfig": "<code>{{path}}</code> is a project file that controls agents (instructions, profiles, definitions or configuration), so an agent’s step cannot change it. Restore it, or commit the change yourself in Repository → Commit.",
         "nested": "<code>{{path}}</code> is a Git repository inside this checkout.",
         "gate": "A condition for this result is not met.",
         "tasksOpen": "Tasks are still open.",
+        "tasksUndecided": "Tasks are still undecided: a draft is not approved, or an escalated task waits for a decision.",
         "other": "SpecFlow did not accept it"
       },
       "changed": {
@@ -3795,6 +3804,7 @@
     },
     "confirmation": {
       "line": "Waiting for your confirmation · the agent finished {{at}}",
+      "tasksUndecided": "This result cannot be confirmed yet: it leads to a step that only waits for tasks, and these are undecided: {{tasks}}. Approve or resume each one in Tasks, or cancel it, then confirm. Or reject the result.",
       "applies": "Confirming {{what}}.",
       "movesTo": "moves to {{step}}",
       "ends": {
@@ -3842,7 +3852,8 @@
       "failed": "<strong>{{step}} is finished, but its commit failed: {{reason}} (<code>{{code}}</code>).</strong>",
       "reason": {
         "branchProtected": "the branch is protected",
-        "blocked": "a Git hook or rule in this repository refused it",
+        "blocked": "Git cannot do this in the checkout now",
+        "git": "Git reported “{{message}}”",
         "other": "Git could not complete it"
       },
       "staysOn_one": "This file stays uncommitted on <code>{{branch}}</code>, and Close lists it until it is committed.",
@@ -4346,6 +4357,7 @@
       "after": "and no other task is open.",
       "cause": {
         "draft": "is a draft",
+        "escalated": "was escalated and waits for a decision",
         "on-hold": "is on hold",
         "broken": "is broken",
         "dependency-unsatisfiable": "depends on a cancelled or ended task",

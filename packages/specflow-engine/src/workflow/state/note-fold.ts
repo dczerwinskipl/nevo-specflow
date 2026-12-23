@@ -6,6 +6,7 @@ import {
   type AgentNote,
   type AgentNoteEvent,
   type AgentNoteStatus,
+  isAttemptNoteSource,
 } from '@nevo/specflow-contracts/documents';
 import type {
   AgentNoteDecisionState,
@@ -15,6 +16,7 @@ import type {
 
 import type { TaskStatus } from '../../tasks/resource/model';
 import { WorkflowError } from '../errors';
+import { isTaskEscalated } from '../tasks/tasks';
 import { taskPosition, type ExecutionTask } from './model';
 import type { ExecutionSnapshot } from './store';
 
@@ -52,6 +54,8 @@ export type AgentNoteTasks = ReadonlyMap<
     readonly title: string;
     /** The Task's run ended (`terminal`): it takes no more work. */
     readonly finished: boolean;
+    /** The Task is on hold after an escalation (`isTaskEscalated`). */
+    readonly escalated?: boolean;
   }
 >;
 
@@ -270,16 +274,23 @@ export function isDecisionRequest(events: readonly AgentNoteEvent[]): boolean {
 
 /**
  * The decision-request part of a note's state: the latest `escalate`, the decision in force, a
- * conflict of decisions and the escalation recorded with the note (`raisedWith`); `phase` from the
- * effective status.
+ * conflict of decisions, the escalation recorded with the note (`raisedWith`) and the escalated Tasks
+ * it concerns (`heldTasks`); `phase` from the effective status.
  */
 function decisionStateOf(
-  noteId: string,
+  note: AgentNote,
   own: readonly AgentNoteEvent[],
   recorded: RecordedState,
   status: AgentNoteStatus,
+  tasks: AgentNoteTasks | undefined,
 ): AgentNoteDecisionState {
+  const noteId = note.id;
   const raisedWith = escalationEventId(noteId);
+  const heldTasks = concernedTaskIds(note).flatMap((taskId) => {
+    const task = tasks?.get(taskId);
+
+    return task?.escalated === true ? [{ taskId, taskTitle: task.title }] : [];
+  });
   const escalation = own.filter((event) => event.change.kind === 'escalate').at(-1);
   const decided = own.find((event) => event.id === recorded.decision);
   const current =
@@ -329,16 +340,26 @@ function decisionStateOf(
     ...(own.some((event) => event.id === raisedWith && event.change.kind === 'escalate')
       ? { raisedWith }
       : {}),
+    ...(heldTasks.length > 0 ? { heldTasks } : {}),
   };
+}
+
+/** The Tasks a note concerns: the one whose attempt wrote it and the one it was first about. */
+function concernedTaskIds(note: AgentNote): string[] {
+  const source = isAttemptNoteSource(note.source) ? note.source.taskId : undefined;
+
+  return [...new Set([source, note.target.taskId])].filter((taskId) => taskId !== undefined);
 }
 
 /**
  * Whether a note's effective state depends on its Specification's Tasks: it has a resolution naming
- * a Task (derived reopen) or it is, or was, about a Task (effective target fallback).
+ * a Task (derived reopen), it is, or was, about a Task (effective target fallback), or it is a
+ * decision request that concerns one (`heldTasks`).
  */
 export function needsTaskStatuses(note: AgentNote, events: readonly AgentNoteEvent[]): boolean {
   return (
     note.target.taskId !== undefined ||
+    (isDecisionRequest(events) && concernedTaskIds(note).length > 0) ||
     events.some(
       (event) =>
         (event.change.kind === 'resolve' &&
@@ -462,7 +483,7 @@ export function foldAgentNote(
           },
         }
       : {}),
-    ...(decisionRequest ? { decision: decisionStateOf(note.id, own, recorded, status) } : {}),
+    ...(decisionRequest ? { decision: decisionStateOf(note, own, recorded, status, tasks) } : {}),
   };
 
   return { note, state, events: own };
@@ -492,7 +513,12 @@ export function noteTasksOf(
         : [
             [
               id,
-              { status: manifest.status, title: manifest.title, finished: ended.has(id) },
+              {
+                status: manifest.status,
+                title: manifest.title,
+                finished: ended.has(id),
+                escalated: isTaskEscalated(manifest),
+              },
             ] as const,
           ];
     }),
@@ -502,6 +528,7 @@ export function noteTasksOf(
       status: task.status,
       title: task.title,
       finished: taskPosition(task).state === 'terminal',
+      escalated: isTaskEscalated(task),
     });
   }
 

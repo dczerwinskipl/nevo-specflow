@@ -444,7 +444,7 @@ export function applyTaskEffects(
 }
 
 /** The Task is on hold because one of its steps escalated to the Specification. */
-export function isTaskEscalated(task: ExecutionTask): boolean {
+export function isTaskEscalated(task: Pick<ExecutionTask, 'status' | 'statusChange'>): boolean {
   return task.status === 'on-hold' && task.statusChange?.source === 'escalation';
 }
 
@@ -710,6 +710,93 @@ export class TasksOpenError extends WorkflowError {
         .join(', ')}. Finish or cancel them first; restore a broken Task from Git.`,
     );
     this.openTasks = open;
+  }
+}
+
+/** Why a Task keeps the Specification out of a wait step: a draft, or on hold by its escalation. */
+export const UNDECIDED_TASK_CAUSES = ['draft', 'escalated'] as const;
+export type UndecidedTaskCause = (typeof UNDECIDED_TASK_CAUSES)[number];
+
+/**
+ * What decides an undecided Task: the owner approves or cancels a draft, and resumes or cancels an
+ * escalated Task; a finish of the step that drafted it may leave it out (cancelled).
+ */
+export const TASK_SETTLEMENTS = ['approve', 'resume', 'cancel', 'leave-out'] as const;
+export type TaskSettlement = (typeof TASK_SETTLEMENTS)[number];
+
+export interface UndecidedTask {
+  readonly taskId: string;
+  readonly cause: UndecidedTaskCause;
+  /** What decides it now; empty while a pending change of its documents keeps it as it is. */
+  readonly settledBy: readonly TaskSettlement[];
+}
+
+/**
+ * The Tasks that refuse the entry of a wait step, in id order: every Task has to be approved or
+ * cancelled, and every escalation resolved, before its work is waited for. Asked on the Tasks as the
+ * change leaves them (its Task list, decisions and effects) by `advance`, the finish and the action
+ * projection. Pure.
+ */
+export function undecidedTasks(
+  tasks: readonly ExecutionTask[],
+  context: {
+    /** The finished step when it produces Tasks (its owned drafts can be left out). */
+    readonly producingStep?: string;
+    /** The Tasks with a pending document change (D03): nothing can write their folder now. */
+    readonly documentChangePending?: ReadonlySet<string>;
+  } = {},
+): UndecidedTask[] {
+  return tasks
+    .flatMap((task): UndecidedTask[] => {
+      const cause =
+        task.status === 'draft' ? 'draft' : isTaskEscalated(task) ? 'escalated' : undefined;
+      if (cause === undefined) {
+        return [];
+      }
+
+      const settledBy: TaskSettlement[] = context.documentChangePending?.has(task.taskId)
+        ? []
+        : [
+            ...(taskDecisionRefusal(task, 'ready') === undefined
+              ? [cause === 'draft' ? ('approve' as const) : ('resume' as const)]
+              : []),
+            ...(taskDecisionRefusal(task, 'cancelled') === undefined ? ['cancel' as const] : []),
+            ...(context.producingStep !== undefined &&
+            ownsDraft({ step: context.producingStep }, task)
+              ? ['leave-out' as const]
+              : []),
+          ];
+
+      return [{ taskId: task.taskId, cause, settledBy }];
+    })
+    .sort(byTaskId);
+}
+
+/**
+ * `WORKFLOW_TASKS_UNDECIDED`: a Specification change that would enter a wait step while a Task is a
+ * draft or escalated ({@link undecidedTasks}), refused before anything is written.
+ */
+export class TasksUndecidedError extends WorkflowError {
+  readonly undecidedTasks: readonly UndecidedTask[];
+
+  constructor(step: string, undecided: readonly UndecidedTask[]) {
+    const ids = (cause: UndecidedTaskCause) =>
+      undecided.filter((task) => task.cause === cause).map((task) => task.taskId);
+    const drafts = ids('draft');
+    const escalated = ids('escalated');
+    super(
+      'WORKFLOW_TASKS_UNDECIDED',
+      `Cannot enter the wait step "${step}": ${[
+        ...(drafts.length > 0 ? [`Tasks still draft: ${drafts.join(', ')}`] : []),
+        ...(escalated.length > 0 ? [`Tasks escalated: ${escalated.join(', ')}`] : []),
+      ].join('; ')}. ${[
+        ...(drafts.length > 0 ? ['Approve or cancel each draft.'] : []),
+        ...(escalated.length > 0 ? ['Resume or cancel each escalated Task.'] : []),
+      ].join(
+        ' ',
+      )} The owner decides it on the Task; a finish of a Specification step may carry the same Task decisions (status "ready" or "cancelled"), which wait for the owner's Confirm when an agent proposes them.`,
+    );
+    this.undecidedTasks = undecided;
   }
 }
 

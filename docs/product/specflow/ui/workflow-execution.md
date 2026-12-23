@@ -285,6 +285,11 @@ opened by the header's history toggle.
   to untick those drafts instead of naming them as open. A refused finish (the Tasks changed after
   the projection was read) shows the same explanation. Abandon remains the way to end a
   Specification with open Tasks.
+- **Undecided Tasks.** A result that leads to a step that only waits for Tasks is unavailable while a
+  Task is a draft or escalated (`tasks-undecided`). The dialog and the Now block name those Tasks and
+  say to approve, resume or cancel each one, or, for drafts of this step, to untick them. A waiting
+  agent result that leads there says the same above Confirm, which is disabled; Reject stays
+  available.
 - **Return to an earlier step.** Opened from the Workflow inspector (and from a NOW attention row
   that asks for it): the projection's allowed steps and the reason, required when the return
   requires it.
@@ -1273,9 +1278,9 @@ id>` on `<branch>`: N documents and N files." Without an id (every path already 
   says "Its work is committed on `<branch>`". There is no "Show commit" action. Now moves on and the
   hand-off is the agent's (result, feedback, "<provider> · <model>").
 - **Commit failed**: the step is finished, so Now moves on. An attention note (alert) says it in
-  plain words with the code after it ("<step> is finished, but its commit failed: a Git hook or rule
-  in this repository refused it (`COMMIT_BLOCKED`)"; or "the branch is protected"; or "Git could not
-  complete it"), that the files stay uncommitted on `<branch>` and Close lists them until
+  plain words with the code after it ("<step> is finished, but its commit failed: Git cannot do
+  this in the checkout now (`COMMIT_BLOCKED`)"; or "the branch is protected"; or "Git could not
+  complete it") and Git's own message when there is one ("Git reported “…”"), that the files stay uncommitted on `<branch>` and Close lists them until
   committed, and, before any click, that until it is committed nothing in the specification's
   workflow can change: Start, Finish step, Return and Run with agent wait for it (fix the cause,
   then Retry commit). Then the attempt's files (five, then "and N more") and **Retry commit**

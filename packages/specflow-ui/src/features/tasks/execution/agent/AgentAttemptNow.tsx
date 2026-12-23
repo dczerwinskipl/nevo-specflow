@@ -187,6 +187,7 @@ function RefusalReasons({
       WORKFLOW_UNDECLARED_CHANGES: 'undeclared',
       WORKFLOW_UNREGISTERED_DOCUMENTS: 'unregistered',
       WORKFLOW_ENGINE_FILE_EDITED: 'engineFile',
+      WORKFLOW_PROJECT_CONFIG_EDITED: 'projectConfig',
       WORKFLOW_NESTED_REPOSITORY: 'nested',
     } as const
   )[refusal.code as 'WORKFLOW_UNDECLARED_CHANGES'];
@@ -194,6 +195,7 @@ function RefusalReasons({
     {
       WORKFLOW_GATE_UNSATISFIED: 'gate',
       WORKFLOW_TASKS_OPEN: 'tasksOpen',
+      WORKFLOW_TASKS_UNDECIDED: 'tasksUndecided',
     } as const
   )[refusal.code as 'WORKFLOW_GATE_UNSATISFIED'];
 
@@ -523,6 +525,9 @@ function useAgentAttemptNowParts({
                 commands.retryCommit.mutate({ step: position.step.id, attempt: attempt.number })
               }
             />
+          ) : null}
+          {confirmation.undecided ? (
+            <InlineNote tone="attention">{confirmation.undecided}</InlineNote>
           ) : null}
           {failed ? <WorkflowRefusalAlert error={failed} /> : null}
         </div>

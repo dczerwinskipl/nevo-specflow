@@ -27,6 +27,8 @@ import { foldPathKey } from '../document-rules/document-paths';
 export interface AttemptCommitWait {
   readonly reason: 'attempt-commit-pending' | 'attempt-commit-failed' | 'held-suspension';
   readonly code?: string;
+  /** `attempt-commit-failed`: what Git itself said (cleaned and bounded) when it refused. */
+  readonly gitMessage?: string;
   /**
    * The post action that waits (pending or failed): the snapshot of a set-aside or a discard (ADR
    * 0037; its retry secures the work again) before the `attempt-commit`. Absent for

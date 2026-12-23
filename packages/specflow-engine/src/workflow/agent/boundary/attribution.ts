@@ -19,12 +19,15 @@ import {
 /**
  * Where a dirty path lies: `specification` inside a Specification directory (`<root>/<location>/
  * <slug>/` of the Specification root; `registered` whether its container's registry lists it),
- * `engine` in the Engine's own namespace (derived from the Project Home), `nested-repository` an
+ * `engine` in the Engine's local state, `project-config` in the project's SpecFlow folder (agent
+ * instructions, agent profiles, definitions, configuration: files of the project that control
+ * agents), both derived from the Project Home, `nested-repository` an
  * untracked Git repository inside the checkout (Git names its folder, `dir/`), `code` anywhere else.
  */
 export type AttributionArea =
   | { readonly kind: 'code' }
   | { readonly kind: 'engine' }
+  | { readonly kind: 'project-config' }
   | { readonly kind: 'nested-repository' }
   | { readonly kind: 'specification'; readonly registered: boolean };
 
@@ -77,6 +80,7 @@ type AttributionCode = Extract<
   | 'WORKFLOW_BASELINE_CHANGED'
   | 'WORKFLOW_UNREGISTERED_DOCUMENTS'
   | 'WORKFLOW_ENGINE_FILE_EDITED'
+  | 'WORKFLOW_PROJECT_CONFIG_EDITED'
   | 'WORKFLOW_UNDECLARED_CHANGES'
   | 'WORKFLOW_NESTED_REPOSITORY'
   | 'WORKFLOW_OWNER_WORK_UNCOMMITTED'
@@ -327,9 +331,10 @@ export function detectedChangedPaths(facts: AttributionFacts): readonly string[]
  * 1. a file of a Specification directory that its registry does not list
  *    (`WORKFLOW_UNREGISTERED_DOCUMENTS`, D14: a new one is classified with a type or deleted, an
  *    edited tracked one classified or restored);
- * 2. a dirty file of a Specification directory or of the Engine's namespace whose bytes are none of
- *    the Engine's post-images: a document, Task or execution file written past the Engine
- *    (`WORKFLOW_ENGINE_FILE_EDITED`);
+ * 2. a dirty file of a Specification directory or of the Engine's state whose bytes are none of the
+ *    Engine's post-images: a document, Task or execution file written past the Engine
+ *    (`WORKFLOW_ENGINE_FILE_EDITED`), then a changed project file that controls agents
+ *    (`WORKFLOW_PROJECT_CONFIG_EDITED`: restore it, or the owner commits it);
  * 3. the declared `changes.paths` must equal the dirty paths outside both: an undeclared changed file
  *    or a declared file that is not changed refuses (`WORKFLOW_UNDECLARED_CHANGES`).
  *
@@ -398,6 +403,20 @@ export function assertFinishAttribution(
         'Save documents and Tasks through SpecFlow (nevo-specflow documents, nevo-specflow tasks) ' +
         'or restore them, then finish again.',
       details(edited),
+    );
+  }
+
+  const config = unattributed
+    .filter((fact) => fact.area.kind === 'project-config')
+    .map((fact) => fact.path);
+  if (config.length > 0) {
+    throw new AttributionRefusalError(
+      'WORKFLOW_PROJECT_CONFIG_EDITED',
+      `${String(config.length)} project file(s) that control agents were changed: ${listed(config)}. ` +
+        "An agent's attempt never commits a change of the project's agent instructions, agent " +
+        'profiles, definitions or configuration. Restore them, or ask the owner to commit the ' +
+        'change, then finish again.',
+      details(config),
     );
   }
 

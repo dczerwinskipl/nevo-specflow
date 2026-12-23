@@ -1,6 +1,6 @@
 import type { TFunction } from 'i18next';
 import { openTasksText } from '../presentation';
-import { workflowRefusalKey, workflowRefusalOf } from '../refusal';
+import { refusedTasks, workflowRefusalKey, workflowRefusalOf } from '../refusal';
 
 /**
  * A cancelled Task's stashed work that its Drop refused (the Task stays cancelled): the refusal,
@@ -15,6 +15,6 @@ export function stashDropFailedText(t: TFunction, failure: StashDropFailed) {
   const refusal = workflowRefusalOf(failure.cause);
 
   return t('workflowExecution.work.cancelDrop.failed', {
-    reason: t(workflowRefusalKey(refusal), { tasks: openTasksText(t, refusal.openTasks) }),
+    reason: t(workflowRefusalKey(refusal), { tasks: openTasksText(t, refusedTasks(refusal)) }),
   });
 }

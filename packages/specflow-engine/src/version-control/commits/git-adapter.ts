@@ -24,6 +24,7 @@ import {
   type DocumentPathInspection,
 } from './document-change';
 import { blocked, failed, inspectionFailed } from './commit-errors';
+import { gitMessageOf } from './git-message';
 import { COMMIT_SUBJECT_MAX, commitBodyForGit, commitSubjectForGit } from './commit-message';
 import { prepareDocumentIndex } from './document-index';
 import {
@@ -450,7 +451,7 @@ export function createGitCommitPort(
         return await readPathFacts(factsDeps, root, paths, at);
       } catch (error) {
         if (error instanceof PathFactsError) {
-          throw inspectionFailed(error.reason);
+          throw inspectionFailed(error.reason, gitMessageOf(error.stderr ?? '', root));
         }
 
         throw error;
@@ -648,6 +649,7 @@ export function createGitCommitPort(
           indexEntries: (paths) => reads.indexEntries(root, paths),
           ignoreCase: () => (testHooks?.ignoreCase ?? readIgnoreCase)(root, reads.run),
           mutatePaths,
+          gitMessage: (stderr) => gitMessageOf(stderr, root),
           takeBack: (paths) => resetPaths(root, paths, runMutation),
           // Ownership is recorded before the add: an add that gets killed may have added some paths.
           owned: (paths) => {
@@ -675,7 +677,7 @@ export function createGitCommitPort(
       // their content; nothing else in the index is touched.
       const added = await mutate([...EXACT_BYTES, 'add', '--intent-to-add', '--', ...literals]);
       if (added.exitCode !== 0) {
-        throw failed('intent-to-add');
+        throw failed('intent-to-add', gitMessageOf(added.stderr, root));
       }
     }
 
@@ -786,7 +788,10 @@ export function createGitCommitPort(
 
     await takeBack();
     if (committed.exitCode !== 0) {
-      throw failed('commit-exit-' + String(committed.exitCode));
+      throw failed(
+        'commit-exit-' + String(committed.exitCode),
+        gitMessageOf(committed.stderr, root),
+      );
     }
 
     throw new GitCapabilityError(

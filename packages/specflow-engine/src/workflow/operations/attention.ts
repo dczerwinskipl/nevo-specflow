@@ -22,7 +22,11 @@ import {
 import type { ExecutionTask, WorkflowRun, WorkflowSubject } from '../state/model';
 import type { ExecutionSnapshot } from '../state/store';
 import type { SpecificationAttemptCommitWait } from '../../specs/uncommitted/attempts';
-import { openDecisionsOf, type OpenDecision } from '../state/decision-requests';
+import {
+  heldTasksAnsweredAt,
+  openDecisionsOf,
+  type OpenDecision,
+} from '../state/decision-requests';
 import {
   continuationOf,
   waitCompletionTransition,
@@ -101,7 +105,7 @@ export function deriveAttention(
 
   // Tasks run without a Specification run, so only a started Specification adds its own item.
   let finish: HeldTaskInput['finish'];
-  let decidingStep: string | undefined;
+  let decidingStep: HeldTaskInput['decidingStep'];
   let decisionItem: AttentionItem | undefined;
   if (specification) {
     const subject: WorkflowSubject = { kind: 'specification', specId: specification.specId };
@@ -120,7 +124,13 @@ export function deriveAttention(
       (position.state === 'ready' || position.state === 'active') &&
       findStep(definition, position.step)?.kind === 'work'
     ) {
-      decidingStep = position.step;
+      const attempt =
+        position.state === 'active'
+          ? run.attempts.find(
+              (record) => record.step === position.step && record.attempt === position.attempt,
+            )
+          : undefined;
+      decidingStep = { agentActive: attempt?.actor?.class === 'agent' };
     }
 
     if (!definition) {
@@ -180,6 +190,7 @@ export function deriveAttention(
       tasks,
       named,
       ...(decidingStep !== undefined ? { decidingStep } : {}),
+      answeredAt: heldTasksAnsweredAt(decisions ?? []),
       ...(finish ? { finish } : {}),
     }).map((entry) => [entry.subject.taskId, entry] as const),
   );
@@ -302,9 +313,12 @@ export interface HeldTaskInput {
   readonly named: ReadonlySet<string>;
   /**
    * The Specification work step it is at (ready or active), which decides the escalated Tasks
-   * itself (its context lists them, its finish takes `taskDecisions`): no Task item for them.
+   * itself (its context lists them, its finish takes `taskDecisions`): no Task item for them, except
+   * one whose decision request the owner answered while no agent works on the step (`agentActive`).
    */
-  readonly decidingStep?: string;
+  readonly decidingStep?: { readonly agentActive: boolean };
+  /** When the owner answered the decision requests about a Task (`heldTasksAnsweredAt`). */
+  readonly answeredAt?: ReadonlyMap<string, string>;
   /**
    * The Specification's active work step when its finish to `completed` is refused now
    * (`tasksOpenAtCompletion`): the step, its title and the open Tasks that refuse it.
@@ -324,7 +338,10 @@ export interface HeldTaskInput {
  *
  * - escalated (`statusChange.source: escalation`): `task-escalated` on the Task, unless the
  *   Specification is at a work step (`decidingStep`), which decides it: the agent or the step's
- *   owner acts there, and a second item would invite a race (resumed while the step decides);
+ *   owner acts there, and a second item would invite a race (resumed while the step decides). Once
+ *   the owner has answered the Task's decision request, given after this escalation, the item is
+ *   there at a work step too, because the answer does not resume the Task; not while an agent works
+ *   on the step, which may still propose the Task decision;
  * - otherwise `on-hold-blocking` with what it holds up now (`blocks`): the open Tasks that wait on it
  *   directly (`taskReadiness` names it in `waitingFor`), and the Specification's active step whose
  *   finish to `completed` it refuses (`finish`, which Close needs);
@@ -342,12 +359,18 @@ export function heldTaskAttention(input: HeldTaskInput): HeldTaskItem[] {
     const subject = { kind: 'task', specId: input.specId, taskId: task.taskId } as const;
     const resume = { action: 'resume-task', secondaryAction: 'cancel-task' } as const;
     if (isTaskEscalated(task)) {
-      if (input.decidingStep === undefined) {
+      const answeredAt = input.answeredAt?.get(task.taskId);
+      // An answer older than this escalation was about an earlier one.
+      const answered =
+        answeredAt !== undefined &&
+        Date.parse(answeredAt) >= Date.parse(task.statusChange?.at ?? answeredAt);
+      if (input.decidingStep === undefined || (answered && !input.decidingStep.agentActive)) {
         items.push({
           ...item(subject, 'task-escalated', {
             ...resume,
-            message:
-              'It escalated to the specification and is on hold (its hold reason is the feedback): resume it, or cancel it.',
+            message: answered
+              ? 'Its decision request is decided, but the task is still on hold: resume it, or cancel it.'
+              : 'It escalated to the specification and is on hold (its hold reason is the feedback): resume it, or cancel it.',
           }),
           subject,
         });

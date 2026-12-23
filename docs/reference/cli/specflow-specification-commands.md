@@ -352,7 +352,8 @@ run. Every command accepts `--project-root <path>` and `--json`.
   `@nevo/specflow-contracts/documents`). Reads (`specs list`, `specs documents list|read|validate|status`,
   `tasks list|inspect`, `workflow actions|context`, `project inspect`, `definitions list|show|validate`,
   `commit status`, `docs list|get|find|context|search`) run locally and never open the Engine for
-  writing. Brokered writes (`specs documents add|save|classify`, `tasks create|edit|remove`,
+  writing. `docs check` runs without options; `docs check --write` only in an agent attempt that ends with a
+  finish, which commits the regenerated index. Brokered writes (`specs documents add|save|classify`, `tasks create|edit|remove`,
   `workflow finish`) are sent to the Runtime's agent broker, which admits only the Turn's scope;
   so is the one brokered read, `workflow previous`, which only the Runtime can serve;
   the request id of a document write is `--operation-id` when given, else (and for Task drafts and the
@@ -399,6 +400,14 @@ notes list --status open [--specification])`, and its refusal names the notes wi
   (`WORKFLOW_TASKS_OPEN`) and prints `open task <id>: <cause>` for each, with a hint to finish or cancel
   them (or abandon); `--json` adds `error.openTasks [{taskId, cause}]`. `workflow actions` shows such a
   transition as `unavailable: tasks-open`.
+- **Undecided Tasks.** A finish or Confirm that enters a wait step while a Task is a draft or escalated is
+  refused (`WORKFLOW_TASKS_UNDECIDED`). `workflow actions` shows such a transition as `unavailable:
+tasks-undecided`, with `undecided task <id>: <cause> (<what decides it>)` for each and whether the finish may
+  carry the decisions (`--task-decisions-file`).
+- **Who acts and why not.** `workflow actions` starts with who takes the listed actions. Inside an agent Turn it
+  says that the owner does, and what the agent may do itself: propose the result of its own attempt and, in a
+  Specification step, Task decisions. Actions that are not available are printed as `unavailable` with the reason
+  and, where there is one, what to do first.
 - **Decision requests (#328 S2,
   [ADR 0034](../../architecture/decisions/0034-decision-requests-are-escalated-agent-notes.md)).**
   - `notes add <spec-id> --kind <issue|idea> --title <text> (--body <text> | --body-file <file>) --decision

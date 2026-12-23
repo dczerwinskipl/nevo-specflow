@@ -547,6 +547,61 @@ describe('decision requests (#328 S2)', () => {
     });
   });
 
+  it('offers to resume an escalated Task once its request is answered, unless an agent works on the step', async () => {
+    const { workflow } = await workflowAt('implementation');
+    await work(workflow, task('api'));
+    const note = agentNote(NOTE, '2026-12-10T08:00:00.000Z');
+    // Written by an attempt of the Task, about the whole Specification.
+    await workflow.store.apply(SPEC, {
+      notes: [
+        {
+          ...note,
+          target: {},
+          source: { step: 'review', attempt: 1, attemptId: 'a-1', sessionId: 's-1', taskId: 'api' },
+        },
+      ],
+    });
+    await change(workflow, id(1), { kind: 'escalate', reason: 'Which API?' });
+    await work(workflow, task('api'), { result: 'needs-spec-change', feedback: 'Which API?' });
+    const taskItems = async () =>
+      (await inspectExecution(workflow, SPEC)).attention.filter(
+        (item) => item.subject.kind === 'task',
+      );
+    const heldTasks = async () =>
+      (await listAgentNotes(workflow, SPEC)).notes[0]?.state.decision?.heldTasks;
+
+    expect(await positionOf(workflow, specification)).toMatchObject({ step: 'breakdown' });
+    expect(await heldTasks()).toEqual([{ taskId: 'api', taskTitle: expect.any(String) as string }]);
+    expect(await taskItems()).toEqual([]);
+
+    await change(workflow, id(2), decideInPlace);
+    const resumeOrCancel = [
+      expect.objectContaining({
+        subject: task('api'),
+        reason: 'task-escalated',
+        action: 'resume-task',
+        secondaryAction: 'cancel-task',
+      }),
+    ];
+    expect(await taskItems()).toEqual(resumeOrCancel);
+    // A declined request answers it as well.
+    await change(workflow, id(3), { kind: 'reject', reason: 'Keep the API.' });
+    expect(await taskItems()).toEqual(resumeOrCancel);
+
+    // The breakdown agent may still propose the Task decision.
+    await startSpecification(workflow, claude);
+    expect(await taskItems()).toEqual([]);
+
+    await setTaskStatus(workflow, {
+      actor: owner,
+      specId: SPEC,
+      taskId: 'api',
+      status: 'ready',
+      reason: 'Decided.',
+    });
+    expect(await heldTasks()).toBeUndefined();
+  });
+
   it('lets an attempt escalate only the notes in its scope, and a Task attempt never settle a request', async () => {
     const ATTEMPT = '2a1d7b63-7b54-4d66-8e4f-2c8b6e3a9d02';
     const turn = { invocationId: '3b2e8c74-8c65-4e77-9f5a-3d9c7f4bae03', turnId: 'turn-1' };

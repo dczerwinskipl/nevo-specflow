@@ -538,6 +538,9 @@ const DecisionFactSchema = Type.Object(
  *   or the owner's own request), known by its id derived from the note id, never by time. A client
  *   shows the note's creation and that escalation as one History entry; a later escalation of an
  *   ordinary note has no `raisedWith` and stays its own entry. The stored events are unchanged.
+ * - `heldTasks`: the Tasks the request concerns (the Task whose attempt raised it, and the Task the
+ *   note was first about) that are on hold after an escalation now. Deciding the request does not
+ *   resume them. Absent when there are none.
  */
 export const AgentNoteDecisionStateSchema = Type.Object(
   {
@@ -568,6 +571,15 @@ export const AgentNoteDecisionStateSchema = Type.Object(
       ),
     ),
     raisedWith: Type.Optional(AgentNoteEventIdSchema),
+    heldTasks: Type.Optional(
+      Type.Array(
+        Type.Object(
+          { taskId: TaskIdSchema, taskTitle: TaskTitleSnapshotSchema },
+          { additionalProperties: false },
+        ),
+        { minItems: 1 },
+      ),
+    ),
   },
   { additionalProperties: false },
 );

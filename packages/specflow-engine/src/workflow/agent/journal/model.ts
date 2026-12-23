@@ -7,6 +7,7 @@ import { ERROR_DETAIL_PATHS_MAX } from '@nevo/specflow-contracts/documents';
 import { AGENT_OWNER_NOTE_MAX_LENGTH } from '@nevo/specflow-contracts/documents';
 import type { AttemptWaitAction } from '@nevo/specflow-contracts/documents';
 
+import { GIT_MESSAGE_MAX } from '../../../version-control/commits/git-message';
 import type { JournalKind } from '../../../specs/durable';
 import type { AttemptCommitWait } from '../../../specs/uncommitted/attempts';
 import { WorkflowError } from '../../errors';
@@ -258,6 +259,8 @@ export interface AgentPostActionOutcome {
   readonly action: string;
   readonly status: 'completed' | 'skipped' | 'failed';
   readonly code?: string;
+  /** What Git itself said (cleaned and bounded) when it refused the commit. */
+  readonly gitMessage?: string;
   /** The commit a completed `attempt-commit` made. */
   readonly commit?: AgentCommitSummary;
   /** The snapshot a completed `work-snapshot` made: its commit, base and file count. */
@@ -580,11 +583,12 @@ export function attemptCommitWaitOf(journal: AgentAttemptJournal): AttemptCommit
     return { reason: 'attempt-commit-pending', action: waitActionOf(action) };
   }
 
-  const code = action.outcomes?.find((outcome) => outcome.status === 'failed')?.code;
+  const failed = action.outcomes?.find((outcome) => outcome.status === 'failed');
 
   return {
     reason: 'attempt-commit-failed',
-    ...(code !== undefined ? { code } : {}),
+    ...(failed?.code !== undefined ? { code: failed.code } : {}),
+    ...(failed?.gitMessage !== undefined ? { gitMessage: failed.gitMessage } : {}),
     action: waitActionOf(action),
   };
 }
@@ -925,6 +929,7 @@ const JournalSchema = Type.Object(
                       Type.Literal('failed'),
                     ]),
                     code: Type.Optional(text(100)),
+                    gitMessage: Type.Optional(text(GIT_MESSAGE_MAX)),
                     commit: Type.Optional(
                       Type.Object(
                         {

@@ -506,6 +506,8 @@ export const AgentAttemptWorkSchema = Type.Object({
   commit: Type.Object({
     state: literals(['none', 'pending', 'committed', 'failed'] as const),
     code: Type.Optional(Type.String()),
+    /** What Git itself said, cleaned and bounded, when it refused the commit. */
+    gitMessage: Type.Optional(Type.String()),
     runs: Type.Optional(Type.Integer({ minimum: 1 })),
     sha: Type.Optional(Type.String({ pattern: '^[0-9a-f]{40}(?:[0-9a-f]{24})?$' })),
     documents: Type.Optional(Type.Integer({ minimum: 0 })),
@@ -1081,11 +1083,30 @@ export const ClosableTaskSchema = Type.Object({
 export type ClosableTask = Static<typeof ClosableTaskSchema>;
 
 /**
+ * A Task that keeps the Specification out of a wait step: a `draft`, or `escalated` (on hold by its
+ * own escalation), after the transition's own effects. `settledBy` is what decides it: the owner
+ * approves or cancels a draft and resumes or cancels an escalated Task (a Specification step's
+ * finish may carry the same decisions as `taskDecisions`), and `leave-out` is a draft of the
+ * finished step its Task list leaves out. Empty while a change of the Task's documents is pending.
+ * Mirrors the Engine's lists.
+ */
+export const UNDECIDED_TASK_CAUSES = ['draft', 'escalated'] as const;
+export const TASK_SETTLEMENTS = ['approve', 'resume', 'cancel', 'leave-out'] as const;
+export const UndecidedTaskSchema = Type.Object({
+  taskId: TaskIdSchema,
+  cause: literals(UNDECIDED_TASK_CAUSES),
+  settledBy: array(literals(TASK_SETTLEMENTS)),
+});
+export type UndecidedTask = Static<typeof UndecidedTaskSchema>;
+
+/**
  * Why a subject needs a person: the continuation reasons, then `task-broken`,
  * `definition-changed`, `on-hold-blocking` (a Task on hold that holds up progress now: `blocks`)
  * and the start blockers of an approved Task that has not started that a person fixes.
  * `task-escalated` is on the Specification (its wait step) or, when no Specification item names
- * the escalated Task and no Specification work step decides it, on the Task itself. Never inferred from a status name.
+ * the escalated Task and no Specification work step decides it, on the Task itself. It is on the Task
+ * at such a step too once the owner answered the Task's decision request and no agent works on the
+ * step. Never inferred from a status name.
  */
 export const ATTENTION_ITEM_REASONS = [
   ...ATTENTION_REASONS,
@@ -1354,6 +1375,8 @@ export const AttemptCommitHoldSchema = Type.Object(
   {
     reason: ATTEMPT_COMMIT_WAIT_REASON,
     code: Type.Optional(Type.String()),
+    /** What Git itself said, cleaned and bounded, when it refused the commit. */
+    gitMessage: Type.Optional(Type.String()),
     attemptId: Type.String(),
     /** The attempt's subject: Retry commit is its `.../workflow/attempt-commit/retry`. */
     subject: Type.Object(
@@ -1413,11 +1436,36 @@ export type HeldSuspension = Static<typeof HeldSuspensionSchema>;
  * (Git on): an agent attempt's commit waits (the decision is refused
  * `WORKFLOW_ATTEMPT_COMMIT_REQUIRED` until it ran).
  */
-const AgentResultDecisionSchema = Type.Object(
+const AgentResultRejectSchema = Type.Object(
   {
     step: StepIdSchema,
     attempt: Type.Integer({ minimum: 1 }),
     unavailable: Type.Optional(AttemptCommitWaitSchema),
+  },
+  { additionalProperties: false },
+);
+
+/**
+ * As {@link AgentResultRejectSchema}; Confirm alone also waits (`tasks-undecided`) when the result
+ * enters a wait step and Tasks would stay undecided there: refused `WORKFLOW_TASKS_UNDECIDED` until
+ * the owner decided them. Reject stays possible.
+ */
+const AgentResultConfirmSchema = Type.Object(
+  {
+    step: StepIdSchema,
+    attempt: Type.Integer({ minimum: 1 }),
+    unavailable: Type.Optional(
+      Type.Union([
+        AttemptCommitWaitSchema,
+        Type.Object(
+          {
+            reason: Type.Literal('tasks-undecided'),
+            undecidedTasks: array(UndecidedTaskSchema),
+          },
+          { additionalProperties: false },
+        ),
+      ]),
+    ),
   },
   { additionalProperties: false },
 );
@@ -1443,14 +1491,16 @@ export const WorkflowActionsSchema = Type.Object({
           Type.Object({
             /**
              * Refused now: a Task document change is pending, Tasks are open (`tasks-open`: a
-             * Specification transition to `terminal completed`, `openTasks` names them), or an
-             * exit gate does not hold.
+             * Specification transition to `terminal completed`, `openTasks` names them), Tasks are
+             * undecided (`tasks-undecided`: a Specification transition into a wait step,
+             * `undecidedTasks` names them), or an exit gate does not hold.
              */
             unavailable: Type.Optional(
               Type.Union([
                 Type.Literal('task-document-change'),
                 Type.Literal('tasks-open'),
                 Type.Literal('decisions-open'),
+                Type.Literal('tasks-undecided'),
                 Type.Literal('gate-unsatisfied'),
               ]),
             ),
@@ -1462,17 +1512,19 @@ export const WorkflowActionsSchema = Type.Object({
              * first). Set with `unavailable: decisions-open` (or with `tasks-open`, which wins).
              */
             openDecisions: Type.Optional(Type.Array(OpenDecisionSchema)),
+            /** For `tasks-undecided`: every undecided Task and what decides it, in id order. */
+            undecidedTasks: Type.Optional(array(UndecidedTaskSchema)),
             /**
-             * For `tasks-open`: the finish's own input (its Task list, `taskDecisions`, effects)
-             * can close every open Task, so it may still be accepted; absent when a Task stays open
-             * whatever the finish sends.
+             * For `tasks-open` and `tasks-undecided`: the finish's own input (its Task list,
+             * `taskDecisions`, effects) can close every open Task, or decide every undecided one, so
+             * it may still be accepted; absent when a Task stays so whatever the finish sends.
              */
             resolvableByFinish: Type.Optional(Type.Literal(true)),
-            /** With `resolvableByFinish`: how the finish closes each open Task, in id order. */
+            /** With `tasks-open` and `resolvableByFinish`: how the finish closes each open Task. */
             closableTasks: Type.Optional(array(ClosableTaskSchema)),
             /**
-             * For `tasks-open`: the open Tasks with a pending document change, in id order. No
-             * finish closes them until the change is saved (`WORKFLOW_TASK_BUSY`).
+             * For `tasks-open` and `tasks-undecided`: those Tasks with a pending document change, in
+             * id order. No finish closes or decides them until the change is saved (`WORKFLOW_TASK_BUSY`).
              */
             documentChangePending: Type.Optional(array(TaskIdSchema)),
             /** The exit gates that apply to the transition; absent when none do. */
@@ -1506,12 +1558,12 @@ export const WorkflowActionsSchema = Type.Object({
    * failed (`attempt-commit-failed`, with its `code`; retry the commit first); Confirm is refused
    * `WORKFLOW_ATTEMPT_COMMIT_REQUIRED` until it ran.
    */
-  confirm: Type.Optional(AgentResultDecisionSchema),
+  confirm: Type.Optional(AgentResultConfirmSchema),
   /**
    * Reject returns the run to that step with the owner's feedback as its handoff; `unavailable`
    * exactly as for `confirm` (Reject is refused `WORKFLOW_ATTEMPT_COMMIT_REQUIRED` meanwhile).
    */
-  reject: Type.Optional(AgentResultDecisionSchema),
+  reject: Type.Optional(AgentResultRejectSchema),
   /**
    * Hand to agent: the active attempt is the owner's and the step's executors include an agent.
    * `POST .../workflow/agent-execution` with `expected: { step, attempt, handOver: true }` ends the
@@ -1763,6 +1815,8 @@ export const InterruptedAttemptSchema = Type.Object(
       sha: Type.Optional(Type.String({ pattern: '^[0-9a-f]{40}(?:[0-9a-f]{24})?$' })),
       files: Type.Optional(Type.Integer({ minimum: 0 })),
       code: Type.Optional(Type.String()),
+      /** What Git itself said, cleaned and bounded, when it refused the commit. */
+      gitMessage: Type.Optional(Type.String()),
       by: Type.Optional(Type.Literal('owner')),
       /**
        * `pending` or `failed`: the post action that waits: a discard's `work-snapshot` (its retry

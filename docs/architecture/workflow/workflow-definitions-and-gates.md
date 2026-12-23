@@ -342,8 +342,8 @@ specification` on `breakdown` (it applies to every breakdown result: its `propos
   existing workflows.
 - **Inspection.** The action projection reports each gate as a `GateStatus` (`satisfied` or
   `unsatisfied`, with `scope` as link data): every finish transition lists the exit gates that apply to
-  it and is `unavailable: gate-unsatisfied` while one does not hold (unless it is `tasks-open`, see
-  "Completion requires closed Tasks"); a startable step lists its
+  it and is `unavailable: gate-unsatisfied` while one does not hold (unless a rule before it
+  applies, see [action projections](workflow-action-projections.md#decision-requests-328-s2)); a startable step lists its
   `entryGates`, and unsatisfied ones are the start blocker `gates-unsatisfied`. The inspection writes
   nothing.
 - **Authoritative check.** `finishStep` evaluates the exit gates of the taken transition inside the

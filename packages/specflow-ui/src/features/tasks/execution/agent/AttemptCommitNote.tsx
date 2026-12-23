@@ -98,6 +98,8 @@ export type AttemptCommitView =
       /** The step that cannot be run with an agent until the commit is made. */
       readonly nextTitle?: string;
       readonly code: string;
+      /** What Git itself said when it refused the commit; it says more than the code. */
+      readonly gitMessage?: string;
       readonly branch?: string;
       readonly paths: readonly string[];
       readonly count?: number;
@@ -117,8 +119,17 @@ const REASONS: Readonly<Record<string, 'branchProtected' | 'blocked'>> = {
   COMMIT_BLOCKED: 'blocked',
 };
 
-/** Why a commit failed, in plain words (the Close dialog and the history say it the same way). */
-export function commitReason(t: TFunction, code: string): string {
+/**
+ * Why a commit failed: Git's own message when there is one, else the code in plain words (the Close
+ * dialog and the history say it the same way).
+ */
+export function commitReason(t: TFunction, code: string, gitMessage?: string): string {
+  if (gitMessage !== undefined) {
+    return t('workflowExecution.attemptCommit.reason.git', {
+      message: gitMessage.replaceAll('\n', '; '),
+    });
+  }
+
   return t(`workflowExecution.attemptCommit.reason.${REASONS[code] ?? 'other'}`);
 }
 
@@ -231,7 +242,7 @@ function Failed({
   const shown = commit.paths.slice(0, PATHS_SHOWN);
   const count = commit.count ?? commit.paths.length;
   const more = count - shown.length;
-  const reason = commitReason(t, commit.code);
+  const reason = commitReason(t, commit.code, commit.gitMessage);
   const paths = (
     <ul className="mt-1 grid list-disc gap-0.5 pl-5 text-body-sm marker:text-content-muted">
       {shown.map((path) => (

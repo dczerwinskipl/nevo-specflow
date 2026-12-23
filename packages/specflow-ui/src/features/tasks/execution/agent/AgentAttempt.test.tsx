@@ -616,6 +616,33 @@ describe('a result that waits for the owner', () => {
     );
   });
 
+  it('says why Confirm cannot enter a wait step while Tasks are undecided, and keeps Reject', () => {
+    const base = confirmationWithCommit('committed');
+    renderNow(
+      'confirmation',
+      {},
+      {
+        projection: {
+          ...base,
+          actions: {
+            ...base.actions,
+            confirm: {
+              ...base.actions.confirm!,
+              unavailable: {
+                reason: 'tasks-undecided',
+                undecidedTasks: [{ taskId: 't-06', cause: 'draft', settledBy: ['approve'] }],
+              },
+            },
+          },
+        },
+      },
+    );
+
+    expect(screen.getByText(/these are undecided: t-06 is a draft/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Confirm' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Reject' }).hasAttribute('disabled')).toBe(false);
+  });
+
   it('answers a Confirm refused for the commit by reading again, not with an alert', async () => {
     const confirmResult = vi.fn(() => Promise.reject(refusal('WORKFLOW_ATTEMPT_COMMIT_REQUIRED')));
     const history = vi.fn(() => Promise.resolve(confirmationAttemptHistory('committed')));
@@ -954,14 +981,21 @@ describe('discarded work', () => {
 });
 
 describe('the commit of a finished attempt', () => {
-  const history = (commit: { state: 'committed' | 'failed' | 'pending'; code?: string }) =>
+  const history = (commit: Parameters<typeof finishedAttemptHistory>[0]) =>
     vi.fn(() => Promise.resolve(finishedAttemptHistory(commit) as never));
 
   it('keeps Retry commit inside the one notice, and disables every workflow action until it ran', async () => {
     const retry = vi.fn(never);
     const { container } = renderNow(
       'working',
-      { retryAttemptCommit: retry, history: history({ state: 'failed', code: 'COMMIT_BLOCKED' }) },
+      {
+        retryAttemptCommit: retry,
+        history: history({
+          state: 'failed',
+          code: 'COMMIT_BLOCKED',
+          gitMessage: 'error: open("src/a.ts"): Filename too long\nfatal: updating files failed',
+        }),
+      },
       {
         projection: finishedAttemptProjection({
           reason: 'attempt-commit-failed',
@@ -980,6 +1014,10 @@ describe('the commit of a finished attempt', () => {
     }
 
     expect(await within(note).findByText('src/auth/state.ts')).toBeTruthy();
+    // Git's own message, never a guess about a hook (SpecFlow's commits run none).
+    expect(note.textContent).toContain(
+      'Git reported “error: open("src/a.ts"): Filename too long; fatal: updating files failed”',
+    );
     fireEvent.click(within(note).getByRole('button', { name: 'Retry commit' }));
 
     await waitFor(() =>

@@ -23,11 +23,15 @@ import type {
   StartResult,
   StartableStep,
   StepContext,
+  TaskActionUnavailableReason,
+  UndecidedTask,
   WorkflowSubject,
   TakeOverAgentAttemptResult,
 } from '@nevo/specflow-engine';
 import { draftGateLines } from '@nevo/specflow-engine';
-import type { AgentBrokerResult } from '@nevo/specflow-contracts/runtime';
+import type { AgentBrokerResult, AgentBrokerScope } from '@nevo/specflow-contracts/runtime';
+
+import { TASK_DECISIONS_IN_FINISH, mayProposeTaskDecisions } from '../agent-broker/turn-scope';
 
 /** A step as a person reads it: `Title (id)`, or the id alone when there is no title. */
 export function named(step: { readonly id: string; readonly title?: string }): string {
@@ -190,8 +194,108 @@ export function attentionLine(item: AttentionItem): string {
   return `Attention (${item.reason}; ${item.actor}: ${actions}): ${item.message}`;
 }
 
-/** The action projection as the owner reads it; only what is allowed is listed as an action. */
-export function actionLines(projection: ActionProjection): string[] {
+/** Git's message is at most three lines; a sentence takes them as one. */
+const oneLine = (text: string): string => text.replaceAll('\n', '; ');
+
+const SETTLEMENT_WORDS: Readonly<Record<UndecidedTask['settledBy'][number], string>> = {
+  approve: 'approve it',
+  resume: 'resume it',
+  cancel: 'cancel it',
+  'leave-out': 'leave it out of the Task list',
+};
+
+/** A Task that keeps the Specification out of a wait step, and what decides it. */
+export function undecidedTaskLine(task: UndecidedTask): string {
+  return `undecided task ${task.taskId}: ${task.cause} (${
+    task.settledBy.length > 0
+      ? task.settledBy.map((settlement) => SETTLEMENT_WORDS[settlement]).join(', ')
+      : 'a change of its documents is pending: flush it first with "specs documents flush"'
+  })`;
+}
+
+/** Who reads the actions: the owner, or an agent in its Turn (its scope, when the broker told it). */
+export interface AgentReader {
+  readonly kind: 'agent';
+  readonly scope: AgentBrokerScope | undefined;
+}
+
+/** Who may take the listed actions, and what an agent that reads them may do itself. */
+function whoActsLines(reader: AgentReader | undefined): string[] {
+  if (!reader) {
+    return [
+      'Who acts: the owner takes the actions below; an agent only proposes the result of its own attempt.',
+    ];
+  }
+
+  const { scope } = reader;
+  const own = scope?.attempt;
+
+  return [
+    'Who acts: the owner takes the actions below; you cannot run them in this Turn.',
+    ...(own
+      ? [
+          `You may propose the result of your own attempt: workflow finish ${scope.specId}${scope.taskId !== undefined ? ` --task ${scope.taskId}` : ''} --step ${own.step} --attempt ${String(own.attempt)}.`,
+        ]
+      : []),
+    ...(mayProposeTaskDecisions(scope) ? [`You may also ${TASK_DECISIONS_IN_FINISH}`] : []),
+  ];
+}
+
+const TASK_ACTIONS = ['approve', 'hold', 'resume', 'cancel', 'remove'] as const;
+
+/** Why a Task action is refused now, and what to do first where something helps. */
+function taskReason(reason: TaskActionUnavailableReason, projection: ActionProjection): string {
+  switch (reason) {
+    case 'status':
+      return 'the status of the Task does not allow it';
+    case 'ended':
+      return 'the run of the Task has ended';
+    case 'cancelled':
+      return 'the Task is cancelled';
+    case 'active-attempt':
+      return projection.heldSuspension
+        ? "the agent's suspension waits: confirm or reject it first"
+        : projection.position.kind === 'awaiting-confirmation'
+          ? 'the result of its step waits: confirm or reject it first'
+          : 'an attempt is active: finish or return its step first';
+    case 'started':
+      return 'the Task has started: cancel it instead';
+    case 'has-dependents':
+      return 'other Tasks depend on it';
+    case 'task-document-change':
+      return 'a change of its documents is pending: flush it first with "specs documents flush"';
+    case 'unregistered-files':
+      return 'its folder holds files that are not registered: register or move them first';
+    case 'broken':
+      return 'its files are broken: restore them from Git';
+    case 'specification-ended':
+      return 'the workflow of the Specification has ended';
+    case 'attempt-commit':
+      return "the commit of an agent's work has not run: retry it first";
+  }
+}
+
+/** Whether and why not the owner can have an agent start the next step. */
+function agentStartLines(projection: ActionProjection): string[] {
+  const { position } = projection;
+  const agent =
+    position.kind === 'not-started' || position.kind === 'ready' ? position.next.agent : undefined;
+  if (agent === undefined || (agent.kind === 'unavailable' && projection.attemptCommit)) {
+    return [];
+  }
+
+  return [
+    agent.kind === 'available'
+      ? 'Start with an agent: Run with agent in the app (the provider and uncommitted files are checked then, not here)'
+      : `Start with an agent, unavailable: ${agent.reason}${agent.detail !== undefined ? ` (${agent.detail})` : ''}`,
+  ];
+}
+
+/**
+ * The action projection as a person or an agent (`reader`) reads it: who takes the actions, each one
+ * allowed now, and each unavailable one with its reason.
+ */
+export function actionLines(projection: ActionProjection, reader?: AgentReader): string[] {
   const lines = [`${subjectLabel(projection.subject)}`];
   if (projection.workflow) {
     lines.push(
@@ -210,7 +314,37 @@ export function actionLines(projection: ActionProjection): string[] {
     }
   }
 
+  if (projection.position.kind !== 'terminal') {
+    lines.push(...whoActsLines(reader));
+  }
+
   const { start, finish, return: back } = projection.actions;
+  const heldElsewhere =
+    "an agent's suspension waits for the owner (held-suspension): confirm or reject it first";
+  if (start?.unavailable && !projection.attemptCommit) {
+    lines.push(`Unavailable: start "${start.step}": ${heldElsewhere}`);
+  }
+
+  if (
+    !start &&
+    (projection.position.kind === 'ready' || projection.position.kind === 'not-started')
+  ) {
+    lines.push(
+      `Unavailable: start "${projection.position.next.step.id}" by a person: only an agent does this step`,
+    );
+  }
+
+  lines.push(...agentStartLines(projection));
+
+  if (
+    projection.position.kind === 'active' &&
+    projection.position.attempt.actor.class === 'agent'
+  ) {
+    lines.push(
+      'Unavailable: finish by the owner: an agent works on this attempt and proposes its result',
+    );
+  }
+
   if (start && !start.unavailable) {
     lines.push(
       `Action: start "${start.step}"` +
@@ -251,6 +385,17 @@ export function actionLines(projection: ActionProjection): string[] {
       if (transition.unavailable === 'decisions-open') {
         lines.push(
           '  hint: decide each one (notes decide), and let an agent carry it out and resolve it, or resolve or reject it yourself',
+        );
+      }
+
+      lines.push(
+        ...(transition.undecidedTasks ?? []).map((task) => `  ${undecidedTaskLine(task)}`),
+      );
+      if (transition.unavailable === 'tasks-undecided') {
+        lines.push(
+          transition.resolvableByFinish
+            ? '  hint: decide these Tasks first (tasks status), or finish with --task-decisions-file carrying the decisions'
+            : '  hint: decide these Tasks first (tasks status)',
         );
       }
 
@@ -308,7 +453,7 @@ export function actionLines(projection: ActionProjection): string[] {
         `${step}#${String(attempt)}${subject.taskId !== undefined ? ` of Task ${subject.taskId}` : ''} ` +
         `ran (${waiting.reason}${waiting.code !== undefined ? `, ${waiting.code}` : ''}): ` +
         (waiting.reason === 'attempt-commit-failed'
-          ? 'it failed; fix the cause, then retry it. '
+          ? `it failed${waiting.gitMessage !== undefined ? `, Git reported "${oneLine(waiting.gitMessage)}"` : ''}; fix the cause, then retry it. `
           : 'it has not run (an interruption); retry it if it does not end by itself. ') +
         `Action: retry-${operation} ${subject.specId}${subject.taskId !== undefined ? ` --task ${subject.taskId}` : ''} ` +
         `--step ${step} --attempt ${String(attempt)}`,
@@ -345,8 +490,19 @@ export function actionLines(projection: ActionProjection): string[] {
     lines.push(`Action: confirm "${confirm.step}" attempt ${confirm.attempt}${digest}`);
   }
 
+  if (confirm?.unavailable?.reason === 'tasks-undecided') {
+    lines.push(
+      `Unavailable: confirm "${confirm.step}" attempt ${confirm.attempt}: Tasks are undecided at the wait step it enters; decide them first (tasks status), or reject the result`,
+      ...confirm.unavailable.undecidedTasks.map((task) => `  ${undecidedTaskLine(task)}`),
+    );
+  }
+
   if (reject && !reject.unavailable && !held) {
     lines.push(`Action: reject "${reject.step}" attempt ${reject.attempt} --feedback <text>`);
+  }
+
+  if (back?.unavailable && !waiting && !held) {
+    lines.push(`Unavailable: return: ${heldElsewhere}`);
   }
 
   for (const target of back?.unavailable ? [] : (back?.targets ?? [])) {
@@ -355,11 +511,16 @@ export function actionLines(projection: ActionProjection): string[] {
     );
   }
 
-  if (projection.task) {
-    const open = (['approve', 'hold', 'resume', 'cancel', 'remove'] as const).filter(
-      (action) => projection.task?.[action].kind === 'allowed',
-    );
+  const task = projection.task;
+  if (task) {
+    const open = TASK_ACTIONS.filter((action) => task[action].kind === 'allowed');
     lines.push(`Task actions: ${open.length > 0 ? open.join(', ') : 'none'}`);
+    for (const action of TASK_ACTIONS) {
+      const availability = task[action];
+      if (availability.kind === 'unavailable') {
+        lines.push(`  ${action} unavailable: ${taskReason(availability.reason, projection)}`);
+      }
+    }
   }
 
   const exit = projection.specification?.exit;
@@ -786,7 +947,7 @@ export function interruptFactLines(subject: WorkflowSubject, facts: AgentInterru
       commit.state === 'committed'
         ? `its work in progress is committed as ${commit.sha ?? '?'}${commit.by === 'owner' ? ' (by you, after its own commit failed)' : ''}`
         : commit.state === 'failed'
-          ? `the commit of its work failed (${commit.code ?? 'FAILED'}): retry-commit ${subject.specId}${task} --step ${interrupted.step} --attempt ${String(interrupted.attempt)}`
+          ? `the commit of its work failed (${commit.code ?? 'FAILED'}${commit.gitMessage !== undefined ? `, Git reported "${oneLine(commit.gitMessage)}"` : ''}): retry-commit ${subject.specId}${task} --step ${interrupted.step} --attempt ${String(interrupted.attempt)}`
           : commit.state === 'pending'
             ? 'the commit of its work has not run yet'
             : interrupted.work === 'none'

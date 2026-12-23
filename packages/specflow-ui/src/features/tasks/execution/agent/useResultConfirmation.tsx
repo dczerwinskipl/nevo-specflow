@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@nevo/ui';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
-import { transitionLabel } from '../presentation';
+import { openTasksText, transitionLabel } from '../presentation';
 import { workflowRefusalOf } from '../refusal';
 import { RejectResultDialog } from './ConfirmationParts';
 import { useNowStale, useStaleReason } from '../now/nowStale';
@@ -17,6 +17,11 @@ export interface ResultConfirmation {
    * disabled, and the place that offers them says why.
    */
   readonly commitWaits: boolean;
+  /**
+   * Why only Confirm is disabled: the result enters a wait step while Tasks are undecided. Reject
+   * stays; the place that offers them shows this text.
+   */
+  readonly undecided?: string;
   /** A Confirm or Reject that was refused, for the place's alert (absent while Reject is open). */
   readonly failed: unknown;
   /** Absent when the projection does not offer it. */
@@ -59,8 +64,16 @@ export function useResultConfirmation({
 
   const { attempt, proposal } = position;
   const result = transitionLabel(proposal.transition);
+  const refusedConfirm = actions.confirm?.unavailable;
+  const undecided =
+    refusedConfirm?.reason === 'tasks-undecided'
+      ? t('workflowExecution.confirmation.tasksUndecided', {
+          tasks: openTasksText(t, refusedConfirm.undecidedTasks),
+        })
+      : undefined;
   const commitWaits =
-    actions.confirm?.unavailable !== undefined || actions.reject?.unavailable !== undefined;
+    (refusedConfirm !== undefined && undecided === undefined) ||
+    actions.reject?.unavailable !== undefined;
   // A Confirm refused because the commit is not made yet is answered by the re-read, not an alert.
   const confirmError =
     commands.confirm.isError &&
@@ -79,6 +92,7 @@ export function useResultConfirmation({
   return {
     result,
     commitWaits,
+    ...(undecided !== undefined ? { undecided } : {}),
     failed: rejecting ? undefined : failed,
     ...(actions.confirm
       ? {
@@ -93,7 +107,9 @@ export function useResultConfirmation({
                 })
               }
               {...(stale ? { variant: 'secondary' as const } : {})}
-              disabled={commands.confirm.isPending || commitWaits || stale}
+              disabled={
+                commands.confirm.isPending || commitWaits || undecided !== undefined || stale
+              }
               {...staleReason}
               aria-busy={commands.confirm.isPending}
             >

@@ -32,6 +32,7 @@ import type {
 } from '../state/model';
 import type { ExecutionSnapshot } from '../state/store';
 import {
+  applyTaskEffects,
   finishClosingOpenTasks,
   isTaskClosed,
   isTaskTypeAllowed,
@@ -39,11 +40,13 @@ import {
   resolveTaskType,
   taskReadiness,
   tasksOpenAtCompletion,
+  undecidedTasks,
   unsatisfiableDependencies,
   type ClosableTask,
   type OpenTask,
+  type UndecidedTask,
 } from '../tasks/tasks';
-import { waitDecision } from './advance';
+import { enteredWaitStep, waitDecision } from './advance';
 import { confirmsDigestOf, resultConfirmsOf } from './confirms';
 import {
   decisionFactsOf,
@@ -319,6 +322,8 @@ export interface AgentAttemptWork {
   readonly commit: {
     readonly state: 'none' | 'pending' | 'committed' | 'failed';
     readonly code?: string;
+    /** `failed`: what Git itself said (cleaned and bounded) when it refused the commit. */
+    readonly gitMessage?: string;
     /** How many times it ran (a retry is a run). */
     readonly runs?: number;
     /**
@@ -520,6 +525,7 @@ export interface InterruptedAttempt {
     readonly sha?: string;
     readonly files?: number;
     readonly code?: string;
+    readonly gitMessage?: string;
     readonly by?: 'owner';
   };
 }
@@ -650,6 +656,12 @@ export type PresentedHandoff =
 /** A result of the active step with the exit gates it needs (absent when it needs none). */
 export type StepExit = TransitionDescription & { readonly gates?: readonly GateStatus[] };
 
+/** Confirm waits for the owner's decision on Tasks (`undecidedTasks`). */
+export interface TasksUndecided {
+  readonly reason: 'tasks-undecided';
+  readonly undecidedTasks: readonly UndecidedTask[];
+}
+
 export interface WorkflowActions {
   readonly start?: {
     readonly step: string;
@@ -674,11 +686,23 @@ export interface WorkflowActions {
        * Taking it now is refused: an escalating Task transition writes the Task's `task.yaml`
        * while one of its documents has a pending change (`WORKFLOW_TASK_BUSY`), a Specification
        * transition to `terminal completed` while Tasks are open (`tasks-open`, `WORKFLOW_TASKS_OPEN`)
-       * or decision requests are (`decisions-open`, `WORKFLOW_DECISIONS_OPEN`, #328 S2), or one of
-       * its exit gates does not hold (`WORKFLOW_GATE_UNSATISFIED`). In that order of precedence.
+       * or decision requests are (`decisions-open`, `WORKFLOW_DECISIONS_OPEN`, #328 S2), a
+       * Specification transition into a wait step while a Task is a draft or escalated
+       * (`tasks-undecided`, `WORKFLOW_TASKS_UNDECIDED`), or one of its exit gates does not hold
+       * (`WORKFLOW_GATE_UNSATISFIED`). In that order of precedence.
        */
       readonly unavailable?:
-        'task-document-change' | 'tasks-open' | 'decisions-open' | 'gate-unsatisfied';
+        | 'task-document-change'
+        | 'tasks-open'
+        | 'decisions-open'
+        | 'tasks-undecided'
+        | 'gate-unsatisfied';
+      /**
+       * For `tasks-undecided`: the Tasks that stay undecided after the transition's own effects,
+       * with what decides each, in id order. With `resolvableByFinish` the finish's own Task list
+       * and `taskDecisions` can decide all of them.
+       */
+      readonly undecidedTasks?: readonly UndecidedTask[];
       /** For `tasks-open`: every open Task and why it is open, in id order. */
       readonly openTasks?: readonly OpenTask[];
       /**
@@ -723,8 +747,10 @@ export interface WorkflowActions {
     /**
      * With Git on, the attempt's own commit (D15) still waits: not run yet, or failed (`code`;
      * retry the commit first). Confirm is refused `WORKFLOW_ATTEMPT_COMMIT_REQUIRED` meanwhile.
+     * Or the result enters a wait step and Tasks stay undecided after its decisions and effects
+     * (`WORKFLOW_TASKS_UNDECIDED`): the owner decides them first, or rejects the result.
      */
-    readonly unavailable?: AttemptCommitWait;
+    readonly unavailable?: AttemptCommitWait | TasksUndecided;
   };
   /** As `confirm`: Reject is refused `WORKFLOW_ATTEMPT_COMMIT_REQUIRED` while the commit waits. */
   readonly reject?: {
@@ -1559,9 +1585,10 @@ async function finishTransitions(
   exits: readonly StepExit[],
 ): Promise<NonNullable<WorkflowActions['finish']>['transitions']> {
   // The open Tasks whose document change is pending (D03): a finish cannot close them, since that
-  // writes their folder. Asked once, only when a transition waits for open Tasks.
+  // writes their folder. Asked once, only when a transition waits for open or undecided Tasks.
   const anyOpen = describeTransitions(input.definition, step).some(
     (transition) =>
+      enteredWaitStep(input.definition, input.gates.subject, transition.target) !== undefined ||
       tasksOpenAtCompletion(
         input.gates.subject,
         transition.target,
@@ -1615,7 +1642,18 @@ async function finishTransitions(
             documentChangePending: busy,
           })
         : undefined;
-    const pendingOpen = open.filter((task) => busy.has(task.taskId)).map((task) => task.taskId);
+    const undecided = enteredWaitStep(input.definition, input.gates.subject, transition.target)
+      ? undecidedTasks(afterEffects(input.tasks.tasks, declared?.annotations.effects ?? []), {
+          ...(step.annotations.produces === 'tasks' ? { producingStep: step.id } : {}),
+          documentChangePending: busy,
+        })
+      : [];
+    const resolvable =
+      closable !== undefined ||
+      (undecided.length > 0 && undecided.every((task) => task.settledBy.length > 0));
+    const pendingOpen = [...open, ...undecided]
+      .filter((task) => busy.has(task.taskId))
+      .map((task) => task.taskId);
     const unavailable =
       input.documentChangePending && declared?.annotations.escalate
         ? ('task-document-change' as const)
@@ -1623,19 +1661,67 @@ async function finishTransitions(
           ? ('tasks-open' as const)
           : openDecisions.length > 0
             ? ('decisions-open' as const)
-            : gates.some((gate) => gate.status === 'unsatisfied')
-              ? ('gate-unsatisfied' as const)
-              : undefined;
+            : undecided.length > 0
+              ? ('tasks-undecided' as const)
+              : gates.some((gate) => gate.status === 'unsatisfied')
+                ? ('gate-unsatisfied' as const)
+                : undefined;
 
     return {
       ...transition,
       ...(unavailable ? { unavailable } : {}),
       ...(open.length > 0 ? { openTasks: open } : {}),
       ...(openDecisions.length > 0 ? { openDecisions } : {}),
-      ...(closable ? { resolvableByFinish: true as const, closableTasks: closable } : {}),
+      ...(undecided.length > 0 ? { undecidedTasks: undecided } : {}),
+      ...(resolvable ? { resolvableByFinish: true as const } : {}),
+      ...(closable ? { closableTasks: closable } : {}),
       ...(pendingOpen.length > 0 ? { documentChangePending: pendingOpen } : {}),
     };
   });
+}
+
+/** The Tasks as a transition's declared effects leave them. */
+function afterEffects(
+  tasks: readonly ExecutionTask[],
+  effects: Parameters<typeof applyTaskEffects>[1],
+): ExecutionTask[] {
+  const changed = new Map(applyTaskEffects(tasks, effects).map((task) => [task.taskId, task]));
+
+  return tasks.map((task) => changed.get(task.taskId) ?? task);
+}
+
+/**
+ * The Tasks a Confirm would leave undecided at the wait step its result enters, after the result's
+ * Task decisions and effects; none when it enters no wait step.
+ */
+async function undecidedAtConfirm(
+  input: RunInput,
+  declared: { readonly annotations: { readonly effects: Parameters<typeof applyTaskEffects>[1] } },
+  target: StepExit['target'],
+  decisions: readonly { readonly taskId: string; readonly status: ExecutionTask['status'] }[],
+): Promise<UndecidedTask[]> {
+  const { subject } = input.gates;
+  if (enteredWaitStep(input.definition, subject, target) === undefined) {
+    return [];
+  }
+
+  const statuses = new Map(decisions.map((entry) => [entry.taskId, entry.status] as const));
+  const planned = afterEffects(
+    input.tasks.tasks.map((task) => ({
+      ...task,
+      status: statuses.get(task.taskId) ?? task.status,
+    })),
+    declared.annotations.effects,
+  );
+  const undecided = undecidedTasks(planned);
+  const pending = new Set<string>();
+  for (const { taskId } of undecided) {
+    if (await input.taskDocumentChangePending(subject.specId, taskId)) {
+      pending.add(taskId);
+    }
+  }
+
+  return undecidedTasks(planned, { documentChangePending: pending });
 }
 
 /** The position and the workflow actions of a run whose pinned definition is loaded. */
@@ -1832,6 +1918,12 @@ async function awaitingProjection(
     input.references,
   );
   const ref = { step: record.step, attempt: record.attempt };
+  const undecided = await undecidedAtConfirm(
+    input,
+    declared,
+    transition.target,
+    confirms.taskDecisions,
+  );
 
   return {
     position: {
@@ -1857,7 +1949,15 @@ async function awaitingProjection(
       confirmsDigest: confirmsDigestOf(confirms),
     },
     // While an attempt commit waits, both are `unavailable` (`withAttemptCommitWait`).
-    actions: { confirm: ref, reject: ref },
+    actions: {
+      confirm: {
+        ...ref,
+        ...(undecided.length > 0
+          ? { unavailable: { reason: 'tasks-undecided' as const, undecidedTasks: undecided } }
+          : {}),
+      },
+      reject: ref,
+    },
   };
 }
 

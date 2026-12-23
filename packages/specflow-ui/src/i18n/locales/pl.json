@@ -3052,8 +3052,11 @@
       "rowOperations": "Więcej dla zadania {{title}}",
       "finishAfterGate": "Zakończenie kroku będzie dostępne, gdy ten warunek zostanie spełniony.",
       "finishAfterTasks": "Zakończenie kroku będzie dostępne, gdy każde zadanie zostanie ukończone lub anulowane.",
+      "finishAfterTaskDecisions": "Zakończenie kroku będzie dostępne, gdy każde zadanie zostanie zatwierdzone, wznowione lub anulowane.",
       "tasksOpen": "Aby zakończyć z wynikiem {{result}}, każde zadanie musi być ukończone lub anulowane. Otwarte: {{tasks}}.",
       "tasksOpenDrafts": "Aby zakończyć z wynikiem {{result}}, pomiń otwarte szkice tego kroku: odznacz {{tasks}} przy kończeniu.",
+      "tasksUndecided": "Aby zakończyć z wynikiem {{result}}, każde zadanie musi być rozstrzygnięte, bo następny krok tylko czeka na zadania. Nierozstrzygnięte: {{tasks}}. Zatwierdź lub wznów każde z nich albo je anuluj.",
+      "tasksUndecidedDrafts": "Aby zakończyć z wynikiem {{result}}, każdy szkic musi być rozstrzygnięty: zatwierdź {{tasks}} w Zadaniach albo odznacz je przy kończeniu.",
       "openDocument": "Otwórz {{name}}",
       "openNotes": "Otwórz notatki",
       "notesToFinishSpecification": "Aby zakończyć, rozwiąż lub odrzuć każdą otwartą notatkę albo przenieś ją do zadania, które się nią zajmie.",
@@ -3209,6 +3212,9 @@
       "cancelToClose": "Najpierw anuluj {{tasks}} w Zadaniach.",
       "tasksClosedByFinish": "Zakończenie anuluje odznaczone szkice, więc żadne zadanie nie zostanie otwarte i specyfikacja się zakończy.",
       "tasksDocumentPending": "Zmiana dokumentu zadania {{tasks}} jest jeszcze zapisywana; to zakończenie może je zamknąć, gdy zostanie zapisana.",
+      "tasksUndecided": "Ten wynik prowadzi do kroku, który tylko czeka na zadania, więc najpierw każde zadanie musi być rozstrzygnięte. Nierozstrzygnięte: {{tasks}}. Zatwierdź lub wznów każde z nich w Zadaniach albo je anuluj.",
+      "tasksDecidedByFinish": "Zakończenie anuluje odznaczone szkice, więc każde zadanie jest rozstrzygnięte.",
+      "tasksDecideAfterSave": "Zmiana dokumentu zadania {{tasks}} jest jeszcze zapisywana; rozstrzygnij je, gdy zostanie zapisana.",
       "feedbackRequired": "Uwagi (wymagane)",
       "feedbackOptional": "Uwagi (opcjonalne)",
       "feedbackNeeded": "Ten wynik wymaga uwag dla następnego kroku.",
@@ -3551,6 +3557,7 @@
       "busy": "Specyfikacja jest zajęta inną zmianą. Spróbuj za chwilę.",
       "draftConflict": "Zachowany szkic zależy od szkicu, który odznaczono. Zachowaj oba albo odznacz oba.",
       "tasksOpen": "Specyfikacja nie może się zakończyć, dopóki zadania są otwarte: {{tasks}}. Najpierw je ukończ lub anuluj.",
+      "tasksUndecided": "Następny krok tylko czeka na zadania, a te są nierozstrzygnięte: {{tasks}}. Zatwierdź lub wznów każde z nich albo je anuluj, a potem spróbuj ponownie.",
       "confirmationChanged": "To, co zastosowałoby potwierdzenie, zmieniło się od otwarcia tego widoku. Przeczytaj podsumowanie jeszcze raz i potwierdź.",
       "attemptCommitRequired": "Praca agenta w tej specyfikacji nie jest jeszcze zatwierdzona, więc w jej przepływie nic nie może się zmienić. Ponów jej commit (powyżej), a potem spróbuj ponownie.",
       "agentUnavailable": "Agent nie może teraz kontynuować. Odśwież stronę, aby zobaczyć dlaczego.",
@@ -3597,10 +3604,12 @@
         "title": "Agent zaproponował wynik „{{result}}”, a SpecFlow go nie przyjął:",
         "undeclared": "<code>{{path}}</code> nie zgadza się z tym, co agent podał jako swoje zmiany.",
         "unregistered": "<code>{{path}}</code> nie ma typu dokumentu. Nadaj mu typ albo go usuń.",
-        "engineFile": "<code>{{path}}</code> to plik zapisany przez SpecFlow, edytowany poza SpecFlow.",
+        "engineFile": "<code>{{path}}</code> to plik zapisany przez SpecFlow, edytowany poza SpecFlow. Przywróć go albo zapisz zmianę przez SpecFlow.",
+        "projectConfig": "<code>{{path}}</code> to plik projektu, który steruje agentami (instrukcje, profile, definicje lub konfiguracja), więc krok agenta nie może go zmienić. Przywróć go albo zacommituj zmianę w Repozytorium → Commit.",
         "nested": "<code>{{path}}</code> to repozytorium Git wewnątrz tego katalogu roboczego.",
         "gate": "Warunek tego wyniku nie jest spełniony.",
         "tasksOpen": "Zadania są nadal otwarte.",
+        "tasksUndecided": "Zadania są nadal nierozstrzygnięte: szkic nie jest zatwierdzony albo eskalowane zadanie czeka na decyzję.",
         "other": "SpecFlow go nie przyjął"
       },
       "changed": {
@@ -3795,6 +3804,7 @@
     },
     "confirmation": {
       "line": "Czeka na Twoje potwierdzenie · agent skończył {{at}}",
+      "tasksUndecided": "Tego wyniku nie można jeszcze potwierdzić: prowadzi do kroku, który tylko czeka na zadania, a te są nierozstrzygnięte: {{tasks}}. Zatwierdź lub wznów każde z nich w Zadaniach albo je anuluj, a potem potwierdź. Możesz też odrzucić wynik.",
       "applies": "Potwierdzenie {{what}}.",
       "movesTo": "przechodzi do: {{step}}",
       "ends": {
@@ -3842,7 +3852,8 @@
       "failed": "<strong>Krok {{step}} jest skończony, ale jego commit się nie udał: {{reason}} (<code>{{code}}</code>).</strong>",
       "reason": {
         "branchProtected": "gałąź jest chroniona",
-        "blocked": "hak Git lub reguła tego repozytorium go odrzuciły",
+        "blocked": "Git nie może teraz tego zrobić w checkoucie",
+        "git": "Git zgłosił „{{message}}”",
         "other": "Git nie mógł go dokończyć"
       },
       "staysOn_one": "Ten plik pozostaje niezatwierdzony na <code>{{branch}}</code>, a Zamknięcie wymienia go, dopóki nie zostanie zatwierdzony.",
@@ -4346,6 +4357,7 @@
       "after": "i żadne inne zadanie nie jest otwarte.",
       "cause": {
         "draft": "jest szkicem",
+        "escalated": "zostało eskalowane i czeka na decyzję",
         "on-hold": "jest wstrzymane",
         "broken": "jest uszkodzone",
         "dependency-unsatisfiable": "zależy od anulowanego lub zakończonego zadania",

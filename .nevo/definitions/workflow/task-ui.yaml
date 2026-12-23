@@ -37,10 +37,12 @@ steps:
       - id: approved
         label: Approved
         result: pass
+        verdict: passes
         to: { terminal: completed }
       - id: changes-requested
         label: Changes requested
         result: fail
+        verdict: returns
         to: { step: implement }
         feedback: required
         continuation: auto

@@ -538,7 +538,7 @@ function createStore(
       const files = new Map(history);
       for (const write of writes) {
         if (write.target === 'run-entry' && write.taskId === taskId) {
-          files.set(write.sequence, write.text ?? '');
+          files.set(write.sequence, '');
         }
       }
 
@@ -546,8 +546,7 @@ function createStore(
       requireEntries(lastEntry, new Set(files.keys()), historySegments(taskId).join('/'));
       const entries = Array.from({ length: lastEntry }, (_, index) => {
         const sequence = index + 1;
-        const text = files.get(sequence) ?? '';
-        texts.set(targetKey(entryTarget(taskId, sequence)), text);
+        const text = current(entryTarget(taskId, sequence), history.get(sequence)) ?? '';
 
         return parseRunEntry(text, owner, sequence);
       });

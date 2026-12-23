@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -269,6 +269,12 @@ describe('the files of a run history', () => {
     expect(targets).toEqual(['task-run', 'run-entry']);
 
     expect(stateOfSnapshot(await store().read(SPEC)).runs).toEqual([next]);
+    // Another writer's file in the place of an entry is never overwritten.
+    const foreign = entryPath(directory, 1, 'api');
+    await mkdir(dirname(foreign), { recursive: true });
+    await writeFile(foreign, 'foreign');
+    await expect(store().read(SPEC)).rejects.toMatchObject({ code: 'WORKFLOW_STATE_CONFLICT' });
+    await rm(foreign);
     await store().apply(SPEC, {});
     expect(await readdir(join(directory, '.execution/history/tasks/api'))).toEqual([
       '000001.yaml',

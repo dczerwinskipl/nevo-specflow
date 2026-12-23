@@ -316,6 +316,7 @@ async function invocationFixture(
             cleanup,
           };
         },
+        endedMidLine: () => false,
         async *lines() {
           order.push('init');
           yield JSON.stringify({
@@ -774,6 +775,7 @@ describe('Antigravity separate Specification worktrees', () => {
             cleanup,
           };
         },
+        endedMidLine: () => false,
         async *lines() {
           try {
             yield JSON.stringify({

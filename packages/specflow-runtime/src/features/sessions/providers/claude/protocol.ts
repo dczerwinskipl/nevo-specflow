@@ -60,6 +60,13 @@ export function claudeRejectedLimit(info: ObjectValue): ProviderLimit {
     : { kind };
 }
 
+/** Claude's own answer to a call of a tool it does not have (recorded, see its test). */
+function isMissingToolError(output: string, name: string): boolean {
+  const refusal = `<tool_use_error>Error: No such tool available: ${name}`;
+
+  return output.startsWith(refusal) && !/^[\w-]/u.test(output.slice(refusal.length));
+}
+
 export class ClaudeProtocolError extends Error {
   /**
    * What was refused, as a sentence naming only identifiers (frame type, subtype, field, tool),
@@ -157,11 +164,13 @@ const HARMLESS_FRAME_TYPES: ReadonlySet<string> = new Set(['command_lifecycle'])
 /**
  * `system` subtypes known to carry nothing SpecFlow acts on (Claude's own VCS/publishing
  * bookkeeping), ignored without a warning: `vcs_state_changed` and `code_change_published`
- * (seen 2026-12-09 with Claude 2.1.337 during Git operations).
+ * (seen 2026-12-09 with Claude 2.1.337 during Git operations), and `ui_invalidate`, a redraw hint
+ * for Claude's own interface (seen 2026-12-23 with 2.1.355 before the answer to `initialize`).
  */
 const HARMLESS_SYSTEM_SUBTYPES: ReadonlySet<string> = new Set([
   'vcs_state_changed',
   'code_change_published',
+  'ui_invalidate',
 ]);
 
 /**
@@ -200,6 +209,37 @@ export function ignoredClaudeFrame(
   return undefined;
 }
 
+/**
+ * Reads the answers to the control requests of a process without a Turn (the probe, the usage
+ * read), one line at a time. Claude may write other frames before an answer: they are skipped, an
+ * unknown one is logged once by its kind. Malformed output and an answer to any request but the
+ * one being waited for are refused.
+ */
+export function claudeAnswers(onIgnored?: (kind: string) => void) {
+  const seen = new Set<string>();
+
+  /** The answer to `requestId` (success or error); undefined when the line is another frame. */
+  return (line: string, requestId: string): ObjectValue | undefined => {
+    const frame = object(JSON.parse(line));
+    if (string(frame.type) !== 'control_response') {
+      const ignored = ignoredClaudeFrame(frame);
+      if (ignored && !ignored.harmless && !seen.has(ignored.kind)) {
+        seen.add(ignored.kind);
+        onIgnored?.(ignored.kind);
+      }
+
+      return undefined;
+    }
+
+    const response = object(frame.response);
+    if (response.request_id !== requestId) {
+      throw new ClaudeProtocolError('It answered a control request SpecFlow did not send.');
+    }
+
+    return response;
+  };
+}
+
 /** A frame type or subtype as it is shown: only a short identifier, never content. */
 const boundedKind = (value: string): string =>
   /^[A-Za-z0-9_.:-]{1,64}$/u.test(value) ? value : 'an unreadable name';
@@ -224,7 +264,14 @@ export function createClaudeProtocol(
   /** The kinds of unknown frames this Turn ignored (each said once). */
   const ignored = new Set<string>();
   const seen = new Map<string, string>();
-  const tools = new Map<string, { parent: string; key: string; name: string }>();
+  /**
+   * `refused`: a tool this Turn does not have, whose call Claude itself must refuse. `denied`: Claude
+   * reported that refusal of the call (`permission_denied`).
+   */
+  const tools = new Map<
+    string,
+    { parent: string; key: string; name: string; refused: boolean; denied?: true }
+  >();
   const groups = new Map<string, { remaining: number; failed: boolean }>();
   let correlated = false;
   let terminal = false;
@@ -317,9 +364,12 @@ export function createClaudeProtocol(
       if (frame.subtype === 'permission_denied') {
         // Claude refused one open call of this Turn itself (for example a file tool outside the
         // working directory under --restricted); that call's error tool_result follows.
-        if (tools.get(identifier(frame.tool_use_id))?.name !== identifier(frame.tool_name)) {
+        const open = tools.get(identifier(frame.tool_use_id));
+        if (open?.name !== identifier(frame.tool_name)) {
           throw new ClaudeProtocolError();
         }
+
+        open.denied = true;
 
         return;
       }
@@ -540,14 +590,13 @@ export function createClaudeProtocol(
           const toolId = identifier(block.id);
           const key = 'tool:' + toolId;
           const name = identifier(block.name);
-          if (!allowedTools.includes(name)) {
-            throw new ClaudeProtocolError(
-              `It called the tool ${name}, which this Turn does not allow.`,
-            );
-          }
-
+          // Claude has only the Turn's own tools (`--tools`, checked in system/init) and refuses a
+          // call to any other itself. The agent reads the refusal and works on; the call is shown as
+          // failed. Only the refusal itself proves that the tool did not run (see its result below).
+          const refused = !allowedTools.includes(name);
           const input = object(block.input);
           if (
+            !refused &&
             name === 'Bash' &&
             (input.run_in_background === true || input.dangerouslyDisableSandbox === true)
           ) {
@@ -560,7 +609,7 @@ export function createClaudeProtocol(
             throw new ClaudeProtocolError('It opened the same tool call twice.');
           }
 
-          tools.set(toolId, { parent, key, name });
+          tools.set(toolId, { parent, key, name, refused });
           const subject = claudeToolSubject(name, input, workspace);
           await emit({
             kind: 'action-open',
@@ -595,6 +644,16 @@ export function createClaudeProtocol(
 
         const output =
           typeof block.content === 'string' ? block.content : JSON.stringify(block.content ?? []);
+        // An error alone proves nothing: a command that ran and failed is an error result too.
+        if (
+          tool.refused &&
+          !(block.is_error === true && (tool.denied || isMissingToolError(output, tool.name)))
+        ) {
+          throw new ClaudeProtocolError(
+            `The tool ${tool.name}, which this Turn does not allow, returned a result that is not Claude's refusal of the call.`,
+          );
+        }
+
         await text(tool.key, 'tool-output', output);
         await emit({
           kind: 'action-update',
@@ -998,15 +1057,19 @@ export function createClaudeProtocol(
         throw new ClaudeProtocolError();
       }
 
-      await flushCommentary();
-      if (reason) {
-        await text('provider-error', 'commentary', reason, 'error');
+      try {
+        await flushCommentary();
+        if (reason) {
+          await text('provider-error', 'commentary', reason, 'error');
+        }
+      } finally {
+        // Why the operation ended is recorded even when a text before it cannot be stored.
+        await emit({
+          kind: 'lost',
+          message: reason ?? 'Claude ended without an authoritative result.',
+        });
       }
 
-      await emit({
-        kind: 'lost',
-        message: reason ?? 'Claude ended without an authoritative result.',
-      });
       tools.clear();
       groups.clear();
       seen.clear();

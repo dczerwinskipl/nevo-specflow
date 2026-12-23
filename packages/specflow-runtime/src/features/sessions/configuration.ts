@@ -21,6 +21,7 @@ export interface WithheldSessionProvider {
 export interface ProviderCompatibilityOverrides {
   /** @deprecated No-op at runtime; genuine Claude built-in plugins are admitted by origin. */
   readonly additionalBuiltinPlugins?: string[];
+  /** No-op at runtime for Codex, which ignores and logs every unknown notification by itself. */
   readonly ignoreUnknownFrames?: string[];
 }
 

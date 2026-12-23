@@ -82,6 +82,7 @@ async function fixture() {
 
       return Promise.resolve();
     }),
+    endedMidLine: () => false,
     async *lines() {
       while (!ended || frames.length) {
         if (!frames.length) {

@@ -12,10 +12,55 @@ afterEach(async () => {
   }
 });
 
-it.each(['compatible', 'malformed', 'uncertain-settlement'] as const)(
+const answer = (requestId: unknown, fields: Record<string, unknown> = {}) => ({
+  type: 'control_response',
+  response: {
+    subtype: 'success',
+    request_id: requestId,
+    response: {
+      claude_code_version: '9.0.0',
+      models: [{ value: 'default', displayName: 'Native default' }],
+    },
+    ...fields,
+  },
+});
+/** Claude 2.1.355 writes this before its answer with a fresh profile. */
+const redraw = { type: 'system', subtype: 'ui_invalidate' };
+const scenarios: Record<
+  string,
+  { frames: (requestId: unknown) => unknown[]; reasonCode?: string; ignored?: string[] }
+> = {
+  compatible: { frames: (id) => [answer(id)] },
+  'other frames before the answer': {
+    frames: (id) => [redraw, { type: 'future_frame' }, { type: 'future_frame' }, answer(id)],
+    ignored: ['future_frame'],
+  },
+  'no answer': { frames: () => [redraw], reasonCode: 'PROBE_FAILED' },
+  'a frame without a type': {
+    frames: (id) => [{ subtype: 'x' }, answer(id)],
+    reasonCode: 'PROTOCOL_UNSUPPORTED',
+  },
+  'output that is no JSON': { frames: () => ['{'], reasonCode: 'PROTOCOL_UNSUPPORTED' },
+  'an error answer': {
+    frames: (id) => [answer(id, { subtype: 'error' })],
+    reasonCode: 'PROTOCOL_UNSUPPORTED',
+  },
+  'an answer to another request': {
+    frames: (id) => [answer('other'), answer(id)],
+    reasonCode: 'PROTOCOL_UNSUPPORTED',
+  },
+  'uncertain-settlement': {
+    frames: (id) => [answer(id)],
+    reasonCode: 'PROCESS_SETTLEMENT_UNVERIFIED',
+  },
+};
+
+it.each(Object.keys(scenarios))(
   'bounds unpaid discovery and disposes its process: %s',
   async (scenario) => {
     root = await mkdtemp(join(tmpdir(), 'claude-probe-'));
+    const { frames, reasonCode, ignored = [] } = scenarios[scenario]!;
+    const seen: string[] = [];
     const writes: Record<string, unknown>[] = [];
     const dispose = vi.fn(() =>
       Promise.resolve({
@@ -36,22 +81,12 @@ it.each(['compatible', 'malformed', 'uncertain-settlement'] as const)(
 
           return Promise.resolve();
         },
+        endedMidLine: () => false,
         async *lines() {
-          yield JSON.stringify(
-            scenario === 'malformed'
-              ? { type: 'unsupported' }
-              : {
-                  type: 'control_response',
-                  response: {
-                    subtype: 'success',
-                    request_id: writes[0]!.request_id,
-                    response: {
-                      claude_code_version: '9.0.0',
-                      models: [{ value: 'default', displayName: 'Native default' }],
-                    },
-                  },
-                },
-          );
+          for (const frame of frames(writes[0]!.request_id)) {
+            yield typeof frame === 'string' ? frame : JSON.stringify(frame);
+          }
+
           await options.scope.close();
         },
       });
@@ -63,17 +98,17 @@ it.each(['compatible', 'malformed', 'uncertain-settlement'] as const)(
         environment: { values: {}, sources: {} },
         secrets: [],
         signal: new AbortController().signal,
+        onIgnored: (kind) => seen.push(kind),
       },
       launch,
     );
-    if (scenario === 'compatible') {
+    if (!reasonCode) {
       expect(await request).toMatchObject({ version: '9.0.0' });
     } else {
-      await expect(request).rejects.toMatchObject({
-        reasonCode:
-          scenario === 'malformed' ? 'PROTOCOL_UNSUPPORTED' : 'PROCESS_SETTLEMENT_UNVERIFIED',
-      });
+      await expect(request).rejects.toMatchObject({ reasonCode });
     }
+
+    expect(seen).toEqual(ignored);
 
     expect(writes).toHaveLength(1);
     expect(writes[0]).toMatchObject({

@@ -34,6 +34,24 @@ async function waitFor(predicate: () => boolean, ms: number) {
   return predicate();
 }
 
+/**
+ * Waits for the process to exit by itself, at most `ms`; an abort ends the wait at once. Never
+ * rejects: whether the process exited is read from the process.
+ */
+export async function waitForOwnExit(exit: Promise<void>, ms: number, signal: AbortSignal) {
+  if (signal.aborted) {
+    return;
+  }
+
+  const ended = Promise.withResolvers<void>();
+  const timeout = setTimeout(ended.resolve, ms);
+  const onAbort = () => ended.resolve();
+  signal.addEventListener('abort', onAbort, { once: true });
+  await Promise.race([exit, ended.promise]);
+  clearTimeout(timeout);
+  signal.removeEventListener('abort', onAbort);
+}
+
 /** Only OS liveness evidence; no provider outcome and no proof of arbitrary tool effects. */
 export async function terminateOwnedProcess(
   child: ChildProcess,

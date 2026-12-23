@@ -396,6 +396,17 @@ export async function runSessionWorker(): Promise<void> {
     }
   }
 
+  /** The native conversation the provider confirmed for the Session, by its own id. */
+  function correlatedContext(s: StoredSession): string | undefined {
+    const { sessionId, providerId } = s.snapshot.session;
+    const native = get('SELECT native FROM sessions WHERE id=?', sessionId)?.native;
+    const prefix = providerId + '\u0000';
+
+    return typeof native === 'string' && native.startsWith(prefix)
+      ? native.slice(prefix.length)
+      : undefined;
+  }
+
   function settle(
     s: StoredSession,
     t: StoredTurn,
@@ -410,6 +421,12 @@ export async function runSessionWorker(): Promise<void> {
     t.summary = terminalizeTurn(t.summary, outcome, completedAt, t.cancelRequested, error);
     if (t.summary.state === 'terminal') {
       outcome = t.summary.outcome;
+    }
+
+    // A completed writing Turn proves the agent read that writing is available again. Any other end
+    // may have come before the provider took the input: the next writing Turn says it again.
+    if (outcome === 'completed' && t.effectBinding) {
+      delete s.toldReadOnly;
     }
 
     run(
@@ -596,8 +613,11 @@ export async function runSessionWorker(): Promise<void> {
         // only publish an unchanged telemetry revision on every restart.
         const settledBefore = t.summary.state === 'unknown';
         t.summary.state = 'unknown';
+        // What the driver recorded about the end of the process outlives this restart.
+        const stop = t.summary.error?.stop;
         t.summary.error = {
           code: 'OPERATION_UNKNOWN',
+          ...(stop ? { stop } : {}),
           message: t.effectBinding
             ? 'Agent execution requires verified Engine settlement.'
             : context
@@ -1133,13 +1153,12 @@ export async function runSessionWorker(): Promise<void> {
           const reservation = previous?.confirmed ? String(previous.native) : randomUUID();
           let nativeSessionId = reservation;
           if (previous?.confirmed) {
-            const correlated = get('SELECT native FROM sessions WHERE id=?', c.sessionId)?.native;
-            const prefix = s.snapshot.session.providerId + '\u0000';
-            if (typeof correlated !== 'string' || !correlated.startsWith(prefix)) {
+            const correlated = correlatedContext(s);
+            if (correlated === undefined) {
               fail('SESSION_RECOVERY_REQUIRED', 'Confirmed provider context is unavailable.');
             }
 
-            nativeSessionId = correlated.slice(prefix.length);
+            nativeSessionId = correlated;
           }
 
           providerContext = {
@@ -1178,6 +1197,7 @@ export async function runSessionWorker(): Promise<void> {
           invocationId,
           ...(c.effectBinding ? { effectBinding: c.effectBinding } : {}),
           cancelRequested: false,
+          ...(c.readOnlyFallback ? { readOnlyFallback: true } : {}),
           work: emptyWorkAggregate(),
           summary: {
             turnId: tid,
@@ -1226,6 +1246,9 @@ export async function runSessionWorker(): Promise<void> {
           turnId: tid,
           invocationId,
           ...(providerContext ? { providerContext } : {}),
+          ...(writing && providerContext && s.toldReadOnly === providerContext.nativeSessionId
+            ? { writingRestored: true as const }
+            : {}),
         };
         remember(c.actor, 'start', c.sessionId, c.input.requestId, c.input, result);
 
@@ -1262,6 +1285,14 @@ export async function runSessionWorker(): Promise<void> {
         }
 
         run('UPDATE provider_contexts SET dispatched=1 WHERE session=?', c.sessionId);
+        // The input is about to be sent: from here on the conversation may hold its note. Only a
+        // completed writing Turn takes that back (`settle`).
+        if (t.readOnlyFallback) {
+          const s = session(c.sessionId);
+          // A provider-assigned conversation is correlated by now; a reserved one is its own id.
+          s.toldReadOnly = correlatedContext(s) ?? String(context.native);
+          saveSession(s);
+        }
 
         return true;
       });

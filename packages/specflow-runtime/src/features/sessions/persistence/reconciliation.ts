@@ -110,10 +110,16 @@ export function createEffectReconciliation(db: Dependencies) {
       return { turnId: c.turnId, outcome: turn.summary.outcome, reconciled: false };
     }
 
+    // Native-stop evidence proves only that the process is gone. Who ended it is what the driver
+    // recorded when it lost the operation; nothing recorded (a Runtime crash) stays unknown.
+    const error =
+      c.error && c.source === 'native-stopped'
+        ? { ...c.error, stop: turn.summary.error?.stop ?? { by: 'unknown' as const } }
+        : c.error;
     const outcome = {
       kind: 'outcome' as const,
       outcome: c.outcome,
-      ...(c.error ? { error: c.error } : {}),
+      ...(error ? { error } : {}),
     };
     validateDriverFact(outcome);
     let seq = Number(

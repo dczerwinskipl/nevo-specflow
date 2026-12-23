@@ -23,6 +23,7 @@ function fixture() {
 
         return Promise.resolve();
       },
+      endedMidLine: () => false,
       async *lines() {
         while (!ended) {
           if (!incoming.length) {

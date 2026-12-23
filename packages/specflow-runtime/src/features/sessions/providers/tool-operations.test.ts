@@ -43,7 +43,14 @@ describe('native tool operation classification', () => {
     }
 
     // Accepted Codex items that are not tool items open no ToolAction.
-    const nonTool = ['userMessage', 'agentMessage', 'reasoning', 'plan', 'contextCompaction'];
+    const nonTool = [
+      'userMessage',
+      'agentMessage',
+      'reasoning',
+      'plan',
+      'contextCompaction',
+      'sleep',
+    ];
     expect(codexItemTypes.filter((type) => !nonTool.includes(type))).toEqual(
       Object.keys(codexToolOperations),
     );

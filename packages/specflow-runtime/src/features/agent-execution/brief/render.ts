@@ -892,6 +892,14 @@ function turnEndSentence(turn: InterruptedTurnEnding | undefined): string {
   }
 
   const phrase = ((): string => {
+    if (end.stoppedBy === 'specflow') {
+      return 'SpecFlow stopped its process before the Turn finished';
+    }
+
+    if (end.stoppedBy === 'provider') {
+      return 'its process ended on its own before it reported a result';
+    }
+
     switch (end.cause) {
       case 'owner-stopped':
         return 'stopped by the owner';

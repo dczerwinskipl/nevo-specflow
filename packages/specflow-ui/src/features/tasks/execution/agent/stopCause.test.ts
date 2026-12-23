@@ -29,6 +29,20 @@ describe('stopCauseText', () => {
       }
     }
   });
+  it('says who ended the process when that is recorded, in both languages', () => {
+    const said = (language: 'en' | 'pl', stoppedBy: 'specflow' | 'provider') =>
+      stopCauseText(
+        createSpecFlowI18n(language).t,
+        { cause: 'interrupted', stoppedBy },
+        language,
+        now,
+        'Codex',
+      ).text;
+    expect(said('en', 'specflow')).toBe("SpecFlow stopped the agent's process.");
+    expect(said('en', 'provider')).toBe("The agent's process ended before it reported a result.");
+    expect(said('pl', 'specflow')).toBe('SpecFlow zatrzymał proces agenta.');
+    expect(said('pl', 'provider')).toBe('Proces agenta zakończył się, zanim zgłosił wynik.');
+  });
   it('says a refused resume as the provider refusing, never as a lost conversation', () => {
     const en = createSpecFlowI18n('en').t;
     const pl = createSpecFlowI18n('pl').t;

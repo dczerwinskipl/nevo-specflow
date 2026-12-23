@@ -2251,6 +2251,10 @@
       "actionsAtLeast_many": "at least {{count}} tool actions"
     },
     "outcomeReason": {
+      "stoppedBy": {
+        "specflow": "SpecFlow stopped the agent's process.",
+        "provider": "The agent's process ended before it reported a result."
+      },
       "claude-policy-check-failed": "SpecFlow could not check Claude's settings on this computer. Try again; if it keeps failing, restart the Runtime.",
       "project-busy": "The agent did not start: another SpecFlow operation was changing the project at that moment. Nothing was written. Try again.",
       "execution-workspace-unavailable": "The agent did not start: the workspace it was started for was not available (moved, removed or no longer bound to this specification). Nothing was written. Check the workspace, then try again.",

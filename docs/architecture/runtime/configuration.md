@@ -186,7 +186,7 @@ By default, **local configuration overrides project configuration** per key (whi
 - **Local-only (rejected in committed `.nevo/config.yaml`):**
   - `runtime.server.tls.certFile` and `keyFile`.
   - `runtime.authentication.localUserId`, `providers.password.accounts`, and `providers.oidc.instances.<id>.clientSecret`.
-  - `sessions.providers.<id>.executable` and `sessions.providers.<id>.compatibility` (`additionalBuiltinPlugins` for `claude`, `ignoreUnknownFrames` for native providers).
+  - `sessions.providers.<id>.executable` and `sessions.providers.<id>.compatibility` (`additionalBuiltinPlugins` for `claude`, `ignoreUnknownFrames` for native providers; both the former and `ignoreUnknownFrames` for `codex` are accepted without effect).
   - `git.worktreesRoot`.
   - Secrets in `ai.embeddings` / `ai.reranking` (only `apiKeyEnv` naming an environment variable is permitted).
 - **Overridable locally (`Local > Project > Product default`):**

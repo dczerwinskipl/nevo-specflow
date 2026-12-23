@@ -147,6 +147,7 @@ describe('probeCodex', () => {
 
           return Promise.resolve();
         },
+        endedMidLine: () => false,
         async *lines() {
           while (!closed || queue.length > 0) {
             if (queue.length > 0) {

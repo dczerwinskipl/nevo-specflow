@@ -283,6 +283,7 @@ export function createClaudeDriver(
             temporaryRoot: options.temporaryRoot,
             environment,
             signal: boundedSignal,
+            ...(options.logIgnored ? { onIgnored: options.logIgnored } : {}),
           });
           const available = new Map<string, ProviderDescriptor['models']>([
             ['plan', result.models],
@@ -310,6 +311,7 @@ export function createClaudeDriver(
                         temporaryRoot: options.temporaryRoot,
                         environment,
                         signal: boundedSignal,
+                        ...(options.logIgnored ? { onIgnored: options.logIgnored } : {}),
                         selection: {
                           providerId: 'claude',
                           mode: mode.mode,
@@ -587,6 +589,7 @@ export function createClaudeDriver(
         temporaryRoot: options.temporaryRoot,
         environment,
         signal,
+        ...(options.logIgnored ? { onIgnored: options.logIgnored } : {}),
       });
 
       return [
@@ -873,6 +876,7 @@ export function createClaudeDriver(
           ...(options.compatibility?.ignoreUnknownFrames?.length
             ? { ignoredUnknownFrames: new Set(options.compatibility.ignoreUnknownFrames) }
             : {}),
+          cliVersion: () => expectedVersion,
           productCli: productCliGuard({
             pathValue: Object.entries(environment.values).find(
               ([name]) => name.toUpperCase() === 'PATH',

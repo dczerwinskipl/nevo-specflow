@@ -4,6 +4,7 @@ import {
   WorkKindSchema,
   WorkStateSchema,
   TurnOutcomeSchema,
+  TurnStopSchema,
   utf8Bytes,
   TelemetryContextUsageSchema,
   TelemetryLimitWindowSchema,
@@ -179,6 +180,7 @@ const schema = Type.Union([
             message: text(2048),
             reason: Type.Optional(text(128)),
             limit: Type.Optional(ProviderLimitSchema),
+            stop: Type.Optional(TurnStopSchema),
           },
           closed,
         ),
@@ -186,7 +188,10 @@ const schema = Type.Union([
     },
     closed,
   ),
-  Type.Object({ kind: Type.Literal('lost'), message: text(2048) }, closed),
+  Type.Object(
+    { kind: Type.Literal('lost'), message: text(2048), stop: Type.Optional(TurnStopSchema) },
+    closed,
+  ),
   Type.Object(
     { kind: Type.Literal('owner-message'), key, text: text(AGENT_OWNER_NOTE_MAX_LENGTH) },
     closed,

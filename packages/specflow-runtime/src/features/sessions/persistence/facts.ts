@@ -177,7 +177,13 @@ export function createProviderFacts({
 
     if (f.kind === 'lost') {
       t.summary.state = 'unknown';
-      t.summary.error = { code: 'OPERATION_UNKNOWN', message: f.message };
+      // A later report of the same loss does not know more about the process than the driver did.
+      const stop = f.stop ?? t.summary.error?.stop;
+      t.summary.error = {
+        code: 'OPERATION_UNKNOWN',
+        message: f.message,
+        ...(stop ? { stop } : {}),
+      };
       run(
         "UPDATE interactions SET state='expired' WHERE turn=? AND state IN ('pending','admitted')",
         c.turnId,

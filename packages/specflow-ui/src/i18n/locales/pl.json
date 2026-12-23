@@ -3537,7 +3537,7 @@
       "generic": "Przepływ się nie zmienił. Spróbuj ponownie.",
       "outcomeUnknown": "Odpowiedź zaginęła; zmiana mogła zostać wprowadzona. Odśwież przed ponowną próbą.",
       "outcomeUnknownRetrySafe": "Odpowiedź zaginęła; krok mógł się zakończyć. Ponowne zakończenie z tymi samymi danymi jest bezpieczne: nic nie zostanie zapisane dwa razy.",
-      "definitionChanged": "Przepływ zmienił się od otwarcia. Przejrzyj nową wersję i potwierdź ponownie.",
+      "definitionChanged": "Definicja przepływu się zmieniła. Rozpoczęta praca potrzebuje przywrócenia poprzedniej definicji. Jeśli nic jeszcze nie ruszyło, przejrzyj nową i potwierdź ponownie.",
       "stateChanged": "W międzyczasie przepływ poszedł dalej. Widać, co można zrobić teraz.",
       "gateUnsatisfied": "Wymagany element nie jest jeszcze spełniony.",
       "typeNotAllowed": "Ten typ zadania nie jest już dozwolony dla specyfikacji.",

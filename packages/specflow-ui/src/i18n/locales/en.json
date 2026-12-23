@@ -3537,7 +3537,7 @@
       "generic": "The workflow did not change. Try again.",
       "outcomeUnknown": "The answer was lost; the change may have been made. Reload before trying again.",
       "outcomeUnknownRetrySafe": "The answer was lost; the step may have finished. Finishing again with the same input is safe: nothing is recorded twice.",
-      "definitionChanged": "The workflow changed since you opened it. Review the new revision and confirm again.",
+      "definitionChanged": "The workflow definition changed. A run that already started continues only with its previous definition restored. If nothing started yet, review the new one and confirm again.",
       "stateChanged": "The workflow moved on in the meantime. What you can do now is shown.",
       "gateUnsatisfied": "A required item is not met yet.",
       "typeNotAllowed": "This task type is no longer allowed for the specification.",

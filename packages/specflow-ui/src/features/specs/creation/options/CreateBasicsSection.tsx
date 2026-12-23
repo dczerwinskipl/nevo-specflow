@@ -1,7 +1,6 @@
 import { useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Field, TextInput } from '@nevo/ui';
-import { createControlWidth } from '../createFormLayout';
 
 /**
  * The name of a new specification (the archetype is its own section, `ArchetypeSection`). An empty
@@ -28,7 +27,7 @@ export function CreateBasicsSection({
 
   return (
     <div className="grid gap-4">
-      <Field invalid={missing} className={createControlWidth}>
+      <Field invalid={missing}>
         <Field.Label>{t('create.nameLabel')}</Field.Label>
         <TextInput
           ref={inputRef}

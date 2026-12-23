@@ -54,6 +54,8 @@ const newSummary = (variant: Parameters<typeof createOptionsFixture>[0], title =
         slug: { current: null },
       }}
       onRequestFocus={vi.fn()}
+      open
+      onOpenChange={vi.fn()}
     />,
   );
 };

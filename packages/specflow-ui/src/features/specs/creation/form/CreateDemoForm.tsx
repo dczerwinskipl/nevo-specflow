@@ -1,17 +1,19 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { isHttpClientError } from '@nevo/http-client';
 import { useTranslation } from 'react-i18next';
-import { Separator, Typography, cn, useWorkspaceCapabilities } from '@nevo/ui';
+import { Typography, cn, useWorkspaceCapabilities } from '@nevo/ui';
 import type { DemoCatalogue } from '@nevo/specflow-contracts/demo';
-import { FlowBack } from '../../../../app/navigation/ApplicationLocation';
+import { FlowParentBack } from '../../../../app/navigation/ApplicationLocation';
 import { useAppServices } from '../../../../app/useAppServices';
 import { useMessage } from '../../../../i18n/message';
 import { useAnnouncer } from '../../../../shared/a11y/useAnnouncer';
 import { AgentSession, type FreshChoice } from '../../../sessions';
 import { restoreProviderDraft, useProviderDrafts } from '../../../sessions';
 import { demoAgentCatalogue, demoWorkMode, initialDemoAgent } from '../start/demoAgents';
-import { demoEntryPoints, type CreateEntryPointId } from '../start/entryPoints';
-import { AgentEntryUnavailable, agentEntryUnavailable } from '../start/AgentEntryUnavailable';
+import { demoEntryPoints } from '../start/entryPoints';
+import { AgentEntryUnavailable, noAgentCanStart } from '../start/AgentEntryUnavailable';
+import { CreateStartSwitch } from '../start/CreateStartSwitch';
+import { useStartWay } from '../start/useStartWay';
 import { CreateBasicsSection } from '../options/CreateBasicsSection';
 import { ArchetypeSection } from '../options/ArchetypeSection';
 import {
@@ -26,7 +28,6 @@ import { CreateFailurePanel } from '../errors/CreateFailurePanel';
 import { CreateFooter } from './CreateFooter';
 import { CreateFormHeader } from './CreateFormHeader';
 import { CreateLeaveDialog } from './CreateLeaveDialog';
-import { CreateMethodChoice } from '../options/CreateMethodChoice';
 import { CreateShell } from '../CreateShell';
 import { agentProblem, createReadiness } from './createReadiness';
 import { demoCreationKeys } from '../api/api.demo';
@@ -38,12 +39,7 @@ import {
 } from '../operation/useCreateDemoSpecification';
 import { useRevealFailure } from '../errors/useRevealFailure';
 import { CreateWorkspaceSection } from './CreateWorkspaceSection';
-import {
-  createControlWidth,
-  createFormColumn,
-  createFormColumns,
-  createFormWidth,
-} from '../createFormLayout';
+import { createFormColumn, createFormColumns, createFormWidth } from '../createFormLayout';
 import { firstChoiceControl } from './createGuide';
 import { revealControl, useCreateGuide } from './useCreateGuide';
 import {
@@ -79,10 +75,10 @@ export function CreateDemoForm({
   const { t } = useTranslation();
   const text = useMessage();
   const { demoCreationApi } = useAppServices();
-  const { supportsSplit } = useWorkspaceCapabilities();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const submitRef = useRef<HTMLButtonElement>(null);
   const gitHeadingId = useId();
+  const agentHeadingId = useId();
   const { announce, region } = useAnnouncer();
 
   const createOptions = useCreateOptions({
@@ -94,8 +90,9 @@ export function CreateDemoForm({
   const { options: workspaceOptions } = createOptions;
   const place = useWorkspacePlace(createOptions, announce);
 
-  const [method, setMethod] = useState<CreateEntryPointId | ''>(''),
-    [title, setTitle] = useState(''),
+  const { supportsSplit } = useWorkspaceCapabilities();
+  const { way: method, choose: chooseMethod } = useStartWay();
+  const [title, setTitle] = useState(''),
     [archetypeChoice, setArchetypeChoice] = useState<ArchetypeChoice>(initialArchetypeChoice),
     [agent, setAgent] = useState<FreshChoice>(() => initialDemoAgent(catalogue));
   // The same agent picker as Run with agent, over the demo catalogue.
@@ -162,6 +159,7 @@ export function CreateDemoForm({
   });
 
   // A blocked Create leads to the first faulty field in the form's order (`createReadiness`).
+  const switchRef = useRef<HTMLDivElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
   const archetypeRef = useRef<HTMLDivElement>(null);
   const providersRef = useRef<HTMLDivElement>(null);
@@ -196,11 +194,16 @@ export function CreateDemoForm({
   // The agent's own problem is said under the picker once Create was tried.
   const agentIssue = tried && method === 'agent' ? agentProblem(catalogue, agent) : undefined;
 
+  // Focus starts at the heading. A change between the wide and the narrow shell moves the form in
+  // the page and drops focus: only then it returns there, never out of a field in use.
+  const shown = useRef(false);
   useEffect(() => {
-    if (method && !supportsSplit) {
+    if (!shown.current || document.activeElement === document.body) {
       headingRef.current?.focus();
     }
-  }, [method, supportsSplit]);
+
+    shown.current = true;
+  }, [supportsSplit]);
 
   const refreshOptions = () =>
     void place.refresh({
@@ -235,32 +238,6 @@ export function CreateDemoForm({
       onFailed: (next) => place.reportFailure(next, { slug }),
     };
   };
-
-  const leaveDialog = <CreateLeaveDialog guard={leaveGuard} />;
-  if (!method) {
-    return (
-      <CreateShell>
-        <CreateMethodChoice
-          entryPoints={demoEntryPoints}
-          onChoose={setMethod}
-          unavailable={
-            agentEntryUnavailable(agentCatalogue)
-              ? {
-                  agent: (
-                    <AgentEntryUnavailable
-                      agents={agentCatalogue}
-                      refreshing={false}
-                      onRefresh={onRefresh}
-                    />
-                  ),
-                }
-              : {}
-          }
-        />
-        {leaveDialog}
-      </CreateShell>
-    );
-  }
 
   const working = busy || state.checking;
   // Only the form's own values block Create in place (focusable, `aria-disabled`); an operation in
@@ -316,29 +293,33 @@ export function CreateDemoForm({
       showRequired={tried}
     />,
     method === 'agent' && (
-      <fieldset key="agent" disabled={locked} className={cn('grid gap-4', createControlWidth)}>
+      <fieldset
+        key="agent"
+        disabled={locked}
+        aria-labelledby={agentHeadingId}
+        className="m-0 grid min-w-0 gap-4 border-0 p-0"
+      >
         <div className="grid gap-1">
-          <Typography as="legend" variant="title-md" className="p-0">
+          <Typography as="h2" id={agentHeadingId} variant="title-md">
             {t('create.agent.initialTitle')}
-          </Typography>
-          <Typography as="p" variant="body-md" className="text-content-secondary">
-            {t('create.agent.introInitial')}
           </Typography>
         </div>
         <div ref={providersRef} className="min-w-0">
           <AgentSession
             mode="fresh"
+            sideBySide
             role={t('workflowExecution.agent.roleFallback')}
             launch={undefined}
             catalogue={agentCatalogue}
             choice={agent}
+            labelledBy={agentHeadingId}
             workMode={workMode?.title}
             onChoice={(next) => setAgent(providerDrafts.select(agent, next))}
             modelTriggerRef={modelTriggerRef}
             effortTriggerRef={effortTriggerRef}
           />
         </div>
-        {agentIssue && (
+        {agentIssue?.field && (
           <p role="alert" className="m-0 text-body-sm text-content-error">
             {text(agentIssue.message)}
           </p>
@@ -346,11 +327,6 @@ export function CreateDemoForm({
       </fieldset>
     ),
   ].filter(Boolean);
-  const separated = (sections: ReactNode[], column: string) =>
-    sections.flatMap((section, index) => [
-      index > 0 ? <Separator key={`separator-${column}-${index}`} /> : null,
-      section,
-    ]);
   // Under the last section, in the scrolling form: what went wrong and how to go on. The pinned
   // footer stays one line; a failure is revealed here (`useRevealFailure`).
   const failureRegion = (
@@ -438,23 +414,39 @@ export function CreateDemoForm({
         <CreateFormHeader
           headingRef={headingRef}
           lead={
-            <FlowBack
-              label={t('create.start.backToStart')}
-              disabled={locked}
-              onBack={() => setMethod('')}
-            />
+            <>
+              <FlowParentBack view="new-specification" />
+              <CreateStartSwitch
+                switchRef={switchRef}
+                entryPoints={demoEntryPoints}
+                value={method}
+                onChange={chooseMethod}
+                disabled={locked}
+                notice={
+                  method === 'agent' &&
+                  agentCatalogue.status === 'ready' &&
+                  noAgentCanStart(agentCatalogue) ? (
+                    <AgentEntryUnavailable
+                      agents={agentCatalogue}
+                      refreshing={false}
+                      onRefresh={onRefresh}
+                      focusFallback={() => firstChoiceControl(switchRef.current)}
+                    />
+                  ) : undefined
+                }
+              />
+            </>
           }
           heading={t('create.heading.specification')}
         />
         <div className={createFormColumns}>
-          <div className={createFormColumn}>{separated(whatSections, 'what')}</div>
-          <Separator />
-          <div className={createFormColumn}>{separated(whoAndWhereSections, 'who')}</div>
+          <div className={createFormColumn}>{whatSections}</div>
+          <div className={createFormColumn}>{whoAndWhereSections}</div>
         </div>
         {failureRegion}
         {region}
       </div>
-      {leaveDialog}
+      <CreateLeaveDialog guard={leaveGuard} />
     </CreateShell>
   );
 }

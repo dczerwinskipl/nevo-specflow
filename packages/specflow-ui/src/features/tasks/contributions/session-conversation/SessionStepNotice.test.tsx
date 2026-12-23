@@ -1953,7 +1953,7 @@ describe('an attempt’s record, wherever the workflow is now', () => {
       const entry = history()[0]!;
       expect(await within(entry).findByText(wholeText('Handed off to Review'))).toBeTruthy();
       expect(entry.textContent?.replace(/\s+/g, ' ')).toBe(
-        'Implementation · DoneHanded off to Review Claude · opus',
+        'Implementation · DoneHanded off to Review Claude · Opus 5.6',
       );
       expect(screen.queryByText(/Saving|not saved|moved on|in progress|waits/)).toBeNull();
       fireEvent.click(within(entry).getByRole('button', { name: /^Handed off to Review Claude/ }));

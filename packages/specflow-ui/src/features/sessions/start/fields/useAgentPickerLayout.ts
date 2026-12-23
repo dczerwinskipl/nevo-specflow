@@ -2,18 +2,31 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { textMeasurer } from '../../../../shared/text-measure/measureText';
 import { useMessage } from '../../../../i18n/message';
 import { agentStatusLabels } from '../diagnostics/agentStatus';
-import { agentIdentityBudget, agentPickerFit, type AgentPickerLayout } from './agentPickerFit';
+import {
+  agentIdentityBudget,
+  agentPickerFit,
+  agentStatusBudget,
+  type AgentPickerLayout,
+} from './agentPickerFit';
 export type { AgentPickerLayout } from './agentPickerFit';
 
 /** Local content fit: a dialog and a wide Create form use the same presentation owner. */
-export function useAgentPickerLayout(revision: unknown, demo: boolean) {
+export function useAgentPickerLayout(
+  revision: unknown,
+  demo: boolean,
+  sideBySide: boolean,
+  dense: boolean,
+) {
   const text = useMessage();
   const root = useRef<HTMLDivElement>(null);
   const [layout, setLayout] = useState<AgentPickerLayout>({
+    beside: false,
     row: false,
     identityWidth: 0,
+    statusWidth: 0,
     columns: 1,
     metadataBelow: false,
+    dense,
   });
 
   useLayoutEffect(() => {
@@ -48,6 +61,7 @@ export function useAgentPickerLayout(revision: unknown, demo: boolean) {
         Number.parseFloat(labelStyle.paddingLeft) + Number.parseFloat(labelStyle.paddingRight);
       const identityGap = Number.parseFloat(labelStyle.columnGap) || 0;
       let identityWidth = 0;
+      let statusWidth = 0;
       for (const header of element.querySelectorAll<HTMLElement>('[data-choice-header]')) {
         const parts = [...header.querySelectorAll<HTMLElement>('[id]')];
         const identity = parts[0]?.parentElement;
@@ -66,6 +80,17 @@ export function useAgentPickerLayout(revision: unknown, demo: boolean) {
             .querySelector<HTMLElement>('[data-agent-status-glyph-measure]')
             ?.getBoundingClientRect().width ?? 0;
         const glyphGap = status ? Number.parseFloat(getComputedStyle(status).columnGap) || 0 : 0;
+        if (status) {
+          statusWidth = Math.max(
+            statusWidth,
+            agentStatusBudget({
+              statusLabelWidths,
+              statusGlyphWidth: glyphWidth,
+              statusGlyphGap: glyphGap,
+            }),
+          );
+        }
+
         identityWidth = Math.max(
           identityWidth,
           agentIdentityBudget({
@@ -121,10 +146,17 @@ export function useAgentPickerLayout(revision: unknown, demo: boolean) {
       // when longer. This is measured in the component; no viewport breakpoint decides its layout.
       const barMeasure =
         Number.parseFloat(getComputedStyle(document.documentElement).fontSize) * 10;
-      const available = element.getBoundingClientRect().width - inset;
+      const cards = element.querySelectorAll<HTMLElement>('[data-choice-card]');
+      const group = cards[0]?.parentElement;
       const next = agentPickerFit({
-        available,
+        sideBySide,
+        dense,
+        width: element.getBoundingClientRect().width,
+        inset,
+        cardCount: cards.length,
+        cardGap: group ? Number.parseFloat(getComputedStyle(group).columnGap) || 0 : 0,
         identityWidth,
+        statusWidth,
         identityGap,
         barMeasure,
         quotaCount,
@@ -162,7 +194,7 @@ export function useAgentPickerLayout(revision: unknown, demo: boolean) {
       cancelAnimationFrame(frame);
       observer.disconnect();
     };
-  }, [revision, demo, text]);
+  }, [revision, demo, sideBySide, dense, text]);
 
   return { root, layout };
 }

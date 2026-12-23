@@ -50,10 +50,12 @@ export function useRevealFailure(
       // concurrent scroll elsewhere in the workspace): the whole alert ends at the bottom of the
       // view, or one taller than the view starts at its top so it is read from the beginning.
       const box = region.getBoundingClientRect(),
-        view = scroller.getBoundingClientRect();
+        view = scroller.getBoundingClientRect(),
+        // What the fixed footer of a phone covers (`CreateShell`).
+        covered = parseFloat(getComputedStyle(scroller).scrollPaddingBottom) || 0;
       scroller.scrollTop +=
-        region.offsetHeight <= scroller.clientHeight
-          ? Math.max(0, box.bottom - view.bottom)
+        region.offsetHeight <= scroller.clientHeight - covered
+          ? Math.max(0, box.bottom - (view.bottom - covered))
           : box.top - view.top;
     });
 
@@ -69,20 +71,21 @@ export function useRevealFailure(
         event.nativeEvent instanceof SubmitEvent ? event.nativeEvent.submitter : null;
       const rect = submitter?.getBoundingClientRect(),
         viewport = scroller?.getBoundingClientRect();
-      // A submit button outside the scroller is in the pinned footer, always in view: what counts
-      // then is whether the end of the form, where the alert appears, was in view.
+      // A submit button in the pinned footer (outside the scroller, or fixed over it on a phone) is
+      // always in view: what counts then is whether the end of the form, where the alert appears, was in view.
+      const pinned =
+        !scroller?.contains(submitter) ||
+        Boolean(submitter?.closest('[data-create-pinned-footer]'));
       const atEnd =
         Boolean(submitter) &&
-        (scroller?.contains(submitter)
+        (!pinned
           ? Boolean(rect && viewport && rect.top >= viewport.top && rect.bottom <= viewport.bottom)
           : Boolean(
               scroller &&
               scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - endSlackPx,
             ));
       submitted.current =
-        scroller && atEnd
-          ? { scroller, top: scroller.scrollTop, atEnd: !scroller.contains(submitter) }
-          : null;
+        scroller && atEnd ? { scroller, top: scroller.scrollTop, atEnd: pinned } : null;
     },
   };
 }

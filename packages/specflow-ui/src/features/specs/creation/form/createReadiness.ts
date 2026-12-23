@@ -83,7 +83,12 @@ export function createReadiness(input: {
 export function agentProblem(
   catalogue: DemoCatalogue,
   agent: FreshChoice,
-): { message: Message; field: 'provider' | 'model' | 'effort' } | undefined {
+): { message: Message; field?: 'provider' | 'model' | 'effort' } | undefined {
+  if (!catalogue.providers.some((provider) => provider.available)) {
+    // The start switch says why; no field here would fix it.
+    return { message: message('create.agentStep.prerequisite.noAgent') };
+  }
+
   const provider = catalogue.providers.find((p) => p.id === agent.providerId);
   const model = provider?.models.find((m) => m.id === agent.modelId);
   if (!provider || !agentCanStart(startCatalogueFromDemo(catalogue), agent.providerId)) {

@@ -877,11 +877,11 @@ export const ShortCreateAndBranch: Story = {
   args: { path: '/specs/new?collection=archive' },
   play: async ({ canvas, userEvent, canvasElement }) => {
     await viewport(1440, 900);
-    await canvas.findByRole('button', { name: /^Ręcznie/ });
+    await canvas.findByRole('radio', { name: /^Ręcznie/ });
     await settleViewport();
     await viewport(390, 430);
-    await userEvent.click(await canvas.findByRole('button', { name: /^Ręcznie/ }));
     await expect(canvas.getByRole('heading', { name: 'Nowa specyfikacja' })).toHaveFocus();
+    await userEvent.click(await canvas.findByRole('radio', { name: /^Ręcznie/ }));
     const input = canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' });
     await userEvent.click(input);
     await userEvent.type(input, 'Logowanie SSO');
@@ -903,11 +903,10 @@ export const ShortCreateAndBranch: Story = {
     await settleViewport(390, 844, () =>
       canvas.getByRole('button', { name: 'Utwórz specyfikację' }),
     );
-    await userEvent.click(canvas.getByRole('button', { name: 'Wróć do sposobów rozpoczęcia' }));
     await userEvent.click(canvas.getByRole('link', { name: 'Wróć do: Specyfikacje' }));
     await expect(within(document.body).getByRole('alertdialog')).toBeVisible();
     await userEvent.click(within(document.body).getByRole('button', { name: 'Kontynuuj' }));
-    await userEvent.click(canvas.getByRole('button', { name: /^Ręcznie/ }));
+    await userEvent.click(canvas.getByRole('radio', { name: /^Ręcznie/ }));
     await expect(canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' })).toHaveValue(
       'Logowanie SSO',
     );
@@ -943,19 +942,20 @@ export const FailedCreateAtTheBottomStaysVisible: Story = {
   args: { path: '/specs/new?collection=archive', createOutcome: 'failure' },
   play: async ({ canvas, userEvent }) => {
     await viewport(390, 844);
-    await userEvent.click(await canvas.findByRole('button', { name: /^Ręcznie/ }));
+    await userEvent.click(await canvas.findByRole('radio', { name: /^Ręcznie/ }));
     await userEvent.type(
       await canvas.findByRole('textbox', { name: 'Nazwa specyfikacji' }),
       'Logowanie SSO',
     );
     const submit = await canvas.findByRole('button', { name: 'Utwórz specyfikację' });
-    // The primary button is pinned under the form; the form itself scrolls.
+    // The primary button is in the bar pinned over the end of the page; the page itself scrolls.
     const scroller = scrollerOf(canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' }));
     if (!scroller) {
       throw new Error('The create form has no scroller at 390x844');
     }
 
-    await expect(scroller.contains(submit)).toBe(false);
+    const footer = submit.closest<HTMLElement>('[data-create-pinned-footer]')!;
+    await expect(footer).toBeVisible();
     // The user is at the very bottom of the form.
     scroller.scrollTop = scroller.scrollHeight;
     await waitFor(() =>
@@ -967,18 +967,18 @@ export const FailedCreateAtTheBottomStaysVisible: Story = {
     const alert = await canvas.findByRole('alert', {}, { timeout: 5000 });
     await expect(alert).toHaveTextContent('Nie udało się utworzyć specyfikacji');
     // The reveal runs on an animation frame after the alert appears: wait for the settled
-    // geometry. The alert is inside the form's scroll view, the retry in the pinned footer.
+    // geometry. The alert is above the pinned footer, the retry in it.
     const retry = canvas.getByRole('button', { name: 'Utwórz specyfikację' });
     await waitFor(
       () => {
         const view = scroller.getBoundingClientRect(),
           box = alert.getBoundingClientRect(),
           button = retry.getBoundingClientRect();
-        if (box.top < view.top - 1 || box.bottom > view.bottom + 1) {
+        if (box.top < view.top - 1 || box.bottom > footer.getBoundingClientRect().top + 1) {
           throw new Error('Alert not revealed ' + JSON.stringify({ box, view }));
         }
 
-        if (button.top < view.bottom - 1 || button.bottom > window.innerHeight + 1) {
+        if (button.bottom > window.innerHeight + 1) {
           throw new Error('Retry not visible ' + JSON.stringify({ button, view }));
         }
       },
@@ -994,7 +994,7 @@ export const CreateCtaWrapsAt320: Story = {
   args: { path: '/specs/new?collection=archive' },
   play: async ({ canvas, userEvent }) => {
     await viewport(320, 640);
-    await userEvent.click(await canvas.findByRole('button', { name: /^Ręcznie/ }));
+    await userEvent.click(await canvas.findByRole('radio', { name: /^Ręcznie/ }));
     const submit = await canvas.findByRole('button', { name: 'Utwórz specyfikację' });
     const standard = submit.getBoundingClientRect().height;
     await expect(submit.getBoundingClientRect().right).toBeLessThanOrEqual(320);
@@ -1126,7 +1126,7 @@ export const ErrorShell: Story = {
 export const NewWorkspaceUnavailableByConfiguration: Story = {
   args: { path: '/specs/new?collection=current', optionsVariant: 'git-disabled' },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /^Ręcznie/ }));
+    await userEvent.click(await canvas.findByRole('radio', { name: /^Ręcznie/ }));
     // Unavailable but reachable: aria-disabled with the reason as its description.
     const tile = await canvas.findByRole('radio', { name: 'Nowe środowisko pracy' });
     await expect(tile).toHaveAttribute('aria-disabled', 'true');
@@ -1293,7 +1293,7 @@ export const HistoryPopPreservesConfiguration: Story = {
   args: { path: '/specs/new?collection=archive', historyFromOverview: true },
   play: async ({ canvas, userEvent }) => {
     await viewport(390, 844);
-    await userEvent.click(await canvas.findByRole('button', { name: /^Ręcznie/ }));
+    await userEvent.click(await canvas.findByRole('radio', { name: /^Ręcznie/ }));
     await userEvent.type(
       canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' }),
       'Historia konfiguracji',

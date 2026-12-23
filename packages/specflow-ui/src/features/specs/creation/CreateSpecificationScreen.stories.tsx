@@ -335,21 +335,11 @@ export const Default: Story = {
 };
 export const ChoiceAndConfiguration: Story = {
   play: async ({ canvas, userEvent }) => {
-    await canvas.findByRole('button', { name: /Z agentem/ });
+    // One form from the first visit: the way to start is its first line, Manually by default.
+    await expect(await canvas.findByRole('radio', { name: 'Ręcznie' })).toBeChecked();
     await settleViewport();
-    const cards = [
-      canvas.getByRole('button', { name: /Z agentem/ }),
-      canvas.getByRole('button', { name: /^Ręcznie/ }),
-    ];
-    await expect(
-      Math.abs(cards[0]!.getBoundingClientRect().width - cards[1]!.getBoundingClientRect().width),
-    ).toBeLessThan(1);
-    for (const card of cards) {
-      await expect(card.scrollHeight).toBeLessThanOrEqual(card.clientHeight);
-    }
-
     await settleViewport(390, 844);
-    await userEvent.click(canvas.getByRole('button', { name: /^Ręcznie/ }));
+    await userEvent.click(canvas.getByRole('radio', { name: /^Ręcznie/ }));
     await userEvent.type(
       canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' }),
       'Logowanie SSO',
@@ -366,12 +356,13 @@ export const ChoiceAndConfiguration: Story = {
     await settleViewport(390, 844, () =>
       canvas.getByRole('button', { name: 'Utwórz specyfikację' }),
     );
-    await userEvent.click(canvas.getByRole('button', { name: /Wróć do sposobów rozpoczęcia/ }));
-    await userEvent.click(canvas.getByRole('button', { name: /Z agentem/ }));
+    await userEvent.click(canvas.getByRole('radio', { name: /Z agentem/ }));
     await expect(canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' })).toHaveValue(
       'Logowanie SSO',
     );
-    await expect(canvas.getByText('Nowa sesja')).toBeVisible();
+    await expect(document.querySelector('[data-agent-setting-fact]')).toHaveTextContent(
+      /^Tryb pracy: \S/,
+    );
     await settleViewport();
     await settleViewport(390, 844);
     await settleViewport(390, 844, () =>
@@ -382,9 +373,11 @@ export const ChoiceAndConfiguration: Story = {
 /** The agent picker of Run with agent over the demo catalogue: the first agent that can start, its first model and the work mode it runs in. */
 export const ExplicitModelCapabilities: Story = {
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /Z agentem/ }));
+    await userEvent.click(await canvas.findByRole('radio', { name: /Z agentem/ }));
     await expect(await canvas.findByRole('radio', { name: /Codex/ })).toBeChecked();
-    await expect(canvas.getByText(/Agent pracuje w trybie/)).toBeVisible();
+    await expect(document.querySelector('[data-agent-setting-fact]')).toHaveTextContent(
+      /^Tryb pracy: \S/,
+    );
     await userEvent.click(canvas.getByRole('radio', { name: /Claude/ }));
     await expect(canvas.getByRole('radio', { name: /Claude/ })).toBeChecked();
     // Never "Preselected from the settings": nothing preselects a Create's agent.
@@ -395,7 +388,7 @@ export const ExplicitModelCapabilities: Story = {
 export const LostCreateAcknowledgement: Story = {
   render: () => <Fixture loseCreateAck />,
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /Z agentem/ }));
+    await userEvent.click(await canvas.findByRole('radio', { name: /Z agentem/ }));
     await userEvent.type(
       canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' }),
       'SSO recovery',
@@ -411,7 +404,7 @@ export const LostCreateAcknowledgement: Story = {
 export const CatalogueFailureKeepsDraft: Story = {
   render: () => <Fixture catalogueFailure />,
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /^Ręcznie/ }));
+    await userEvent.click(await canvas.findByRole('radio', { name: /^Ręcznie/ }));
     await userEvent.type(
       canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' }),
       'Zachowany szkic',
@@ -459,7 +452,7 @@ type Canvas = PlayContext['canvas'];
 type UserEvent = PlayContext['userEvent'];
 /** Opens the agent form; widths are then varied by the assertions below. */
 async function openAgentForm(canvas: Canvas, userEvent: UserEvent) {
-  await userEvent.click(await canvas.findByRole('button', { name: /Z agentem/ }));
+  await userEvent.click(await canvas.findByRole('radio', { name: /Z agentem/ }));
   await canvas.findByRole('heading', { name: 'Nowa specyfikacja' });
 }
 
@@ -501,15 +494,15 @@ const providerCards = (canvas: Canvas) =>
     .queryAllByRole('radio')
     .filter((element: HTMLElement) => element.getAttribute('name') === 'provider')
     .map((element: HTMLElement) => element.closest<HTMLElement>('[data-choice-card]')!);
-async function expectProviderRows(canvas: Canvas) {
+async function expectSeparateProviderCards(canvas: Canvas) {
   const cards = providerCards(canvas);
   for (let index = 0; index < cards.length; index += 1) {
     const rect = cards[index]!.getBoundingClientRect();
     await expect(rect.height).toBeGreaterThanOrEqual(44);
     if (index > 0) {
-      await expect(rect.top).toBeGreaterThanOrEqual(
-        cards[index - 1]!.getBoundingClientRect().bottom,
-      );
+      const previous = cards[index - 1]!.getBoundingClientRect();
+      const beside = rect.left >= previous.right && Math.abs(rect.top - previous.top) < 1;
+      await expect(beside || rect.top >= previous.bottom).toBe(true);
     }
 
     const selected = cards[index]!.querySelector<HTMLInputElement>('input')?.checked;
@@ -522,14 +515,14 @@ async function expectProviderRows(canvas: Canvas) {
 export const ZeroProviders: Story = {
   render: () => <Fixture catalogue={withProviders([])} />,
   play: async ({ canvas, userEvent }) => {
-    // No agent can start: the tile is disabled, with why under it (owner, 2026-11-26).
-    const tile = await canvas.findByRole('button', { name: /Z agentem/ });
-    await expect(tile).toHaveAttribute('aria-disabled', 'true');
-    await expect(
-      canvas.getByText('Żaden agent nie może wystartować: ten serwer nie ma żadnych agentów.'),
-    ).toBeVisible();
-    await userEvent.click(tile);
-    await expect(canvas.queryByRole('heading', { name: 'Nowa specyfikacja' })).toBeNull();
+    // No agent can start: said under the choice of an agent, before anything is filled in.
+    const reason = 'Żaden agent nie może wystartować: ten serwer nie ma żadnych agentów.';
+    await expect(await canvas.findByRole('radio', { name: 'Ręcznie' })).toBeChecked();
+    await expect(canvas.queryByText(reason)).toBeNull();
+    await userEvent.click(canvas.getByRole('radio', { name: 'Z agentem' }));
+    await expect(canvas.getByText(reason)).toBeVisible();
+    // The switch says it once: no agent field asks for a choice that cannot be made.
+    await expect(canvas.queryByText('Wybierz dostępnego agenta.')).toBeNull();
     for (const width of [390, 1440]) {
       await expectNoOverflow(width);
     }
@@ -553,8 +546,9 @@ export const TwoProviders: Story = {
     const [first, second] = providerCards(canvas).map((card: HTMLElement) =>
       card.getBoundingClientRect(),
     );
-    await expect(second!.top).toBeGreaterThanOrEqual(first!.bottom);
-    await expectProviderRows(canvas);
+    await expect(second!.left).toBeGreaterThanOrEqual(first!.right);
+    await expect(second!.top).toBeCloseTo(first!.top, 0);
+    await expectSeparateProviderCards(canvas);
     await settle(390);
     const stacked = providerCards(canvas).map((card: HTMLElement) => card.getBoundingClientRect());
     await expect(stacked[1]!.top).toBeGreaterThan(stacked[0]!.bottom - 1);
@@ -571,10 +565,10 @@ export const ThreeProvidersNoOrphan: Story = {
         Math.round(card.getBoundingClientRect().top),
       ),
     );
-    // Every provider owns its own row, including on desktop.
-    await expect(tops.size).toBe(3);
+    // One row of cards on desktop, without an orphan below.
+    await expect(tops.size).toBe(1);
     await expect(canvas.getByText('Adapter nie jest skonfigurowany.')).toBeVisible();
-    await expectProviderRows(canvas);
+    await expectSeparateProviderCards(canvas);
     await expectNoOverflow(390);
   },
 };
@@ -584,7 +578,7 @@ export const FiveProvidersLongNames: Story = {
     await openAgentForm(canvas, userEvent);
     for (const width of [320, 390, 768, 1440]) {
       await expectNoOverflow(width);
-      await expectProviderRows(canvas);
+      await expectSeparateProviderCards(canvas);
     }
 
     await userEvent.click(canvas.getByRole('radio', { name: /Zewnętrzny wykonawca/ }));
@@ -608,7 +602,7 @@ export const UnavailableProviderIsReadable: Story = {
   },
 };
 /**
- * The Archetype section: the archetypes as a radio list, the default selected, its documents with
+ * The Archetype section: the archetypes as choice tiles, the default selected, its documents with
  * the preselected suggestions ticked; ticks are kept per archetype and sent with Create.
  */
 export const ArchetypeChoiceAndDocuments: Story = {
@@ -633,9 +627,8 @@ export const ArchetypeChoiceAndDocuments: Story = {
     }
 
     const documents = canvas.getByRole('group', { name: 'Dokumenty do utworzenia' });
-    await expect(
-      within(documents).getByText('Overview (overview.md) jest tworzony zawsze.'),
-    ).toBeVisible();
+    await expect(within(documents).getByText('overview.md')).toBeVisible();
+    await expect(within(documents).getByText('Wymagany')).toBeVisible();
     const decisions = within(documents).getByRole('checkbox', { name: /Decisions/ });
     await expect(decisions).toBeChecked();
     await expect(within(documents).getByRole('checkbox', { name: /Research/ })).not.toBeChecked();
@@ -685,20 +678,20 @@ export const SingleModeModel: Story = {
   ),
   play: async ({ canvas, userEvent }) => {
     await openAgentForm(canvas, userEvent);
-    // The only mode the model runs is the one its Session starts in: a sentence, not a setting.
-    await expect(canvas.queryByRole('radiogroup', { name: 'Tryb pracy' })).toBeNull();
-    await expect(canvas.getByText(/Agent pracuje w trybie/)).toBeVisible();
+    // The only mode the model runs is the one its Session starts in: a fact, not a setting.
+    await expect(canvas.queryByRole('button', { name: /^Tryb pracy/ })).toBeNull();
+    await expect(document.querySelector('[data-agent-setting-fact]')).toHaveTextContent(
+      /^Tryb pracy: \S/,
+    );
   },
 };
-export const SeparatorsOnlyBetweenRenderedSections: Story = {
+/** Headings and space divide the sections: the only rule is the pinned footer's. */
+export const NoRulesBetweenSections: Story = {
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /^Ręcznie/ }));
-    // Manual mode has no agent section: basics | archetype | git, then the divider above the pinned
-    // footer.
-    await expect(canvas.getAllByRole('separator')).toHaveLength(3);
-    await userEvent.click(canvas.getByRole('button', { name: /Wróć do sposobów rozpoczęcia/ }));
-    await userEvent.click(canvas.getByRole('button', { name: /Z agentem/ }));
-    await expect(canvas.getAllByRole('separator')).toHaveLength(4);
+    await userEvent.click(await canvas.findByRole('radio', { name: /^Ręcznie/ }));
+    await expect(canvas.getAllByRole('separator')).toHaveLength(1);
+    await userEvent.click(canvas.getByRole('radio', { name: /Z agentem/ }));
+    await expect(canvas.getAllByRole('separator')).toHaveLength(1);
   },
 };
 
@@ -708,7 +701,7 @@ async function openManualForm(
   userEvent: UserEvent,
   name = 'Nowa obsługa płatności',
 ) {
-  await userEvent.click(await canvas.findByRole('button', { name: /^Ręcznie/ }));
+  await userEvent.click(await canvas.findByRole('radio', { name: /^Ręcznie/ }));
   await userEvent.type(await canvas.findByRole('textbox', { name: 'Nazwa specyfikacji' }), name);
   await canvas.findByRole('radio', { name: 'Nowe środowisko pracy' });
 }
@@ -722,7 +715,14 @@ async function changeRow(
   name: 'Zacznij od' | 'Scal do' | 'Nazwa gałęzi',
   label: 'Zmień' | 'Przywróć domyślne' = 'Zmień',
 ) {
-  // Workspace choices render before the asynchronous Git options finish loading.
+  // Workspace choices render before the asynchronous Git options finish loading. In one column the
+  // rows start as a summary and are opened first.
+  await canvas.findByText(/^(Ustawienia domyślne|Zmienione ustawienia)/);
+  const open = canvas.queryByRole('button', { name: 'Zmień ustawienia' });
+  if (open) {
+    await userEvent.click(open);
+  }
+
   const row = await canvas.findByRole('group', { name });
   await userEvent.click(within(row).getByRole('button', { name: `${label}: ${name}` }));
 }
@@ -814,7 +814,7 @@ export const AgentPathKeepsAcceptedSectionOrderAndCta: Story = {
 export const OptionsLoadingBlocksCreateButNotTheName: Story = {
   render: () => <Fixture optionsBehavior="loading" />,
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /^Ręcznie/ }));
+    await userEvent.click(await canvas.findByRole('radio', { name: /^Ręcznie/ }));
     const name = await canvas.findByRole('textbox', { name: 'Nazwa specyfikacji' });
     await userEvent.type(name, 'Szkic');
     await expect(name).toHaveValue('Szkic');
@@ -830,7 +830,7 @@ export const OptionsLoadingBlocksCreateButNotTheName: Story = {
 export const OptionsErrorKeepsTheDraft: Story = {
   render: () => <Fixture optionsBehavior="error" />,
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /^Ręcznie/ }));
+    await userEvent.click(await canvas.findByRole('radio', { name: /^Ręcznie/ }));
     await userEvent.type(
       await canvas.findByRole('textbox', { name: 'Nazwa specyfikacji' }),
       'Szkic',
@@ -845,7 +845,7 @@ export const OptionsErrorKeepsTheDraft: Story = {
 export const OptionsForbiddenMakesTheFormReadOnly: Story = {
   render: () => <Fixture optionsBehavior="forbidden" />,
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /^Ręcznie/ }));
+    await userEvent.click(await canvas.findByRole('radio', { name: /^Ręcznie/ }));
     await canvas.findByText('Nie masz uprawnień do tworzenia specyfikacji', { selector: 'div' });
     await expect(canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' })).toBeDisabled();
     await expect(submit(canvas)).toBeDisabled();
@@ -1121,17 +1121,34 @@ export const CreateActionStaysVisibleWhileTheFormScrolls: Story = {
       const scroller = canvas
         .getByRole('textbox', { name: 'Nazwa specyfikacji' })
         .closest<HTMLElement>('.scroll-area-viewport')!;
-      await expect(scroller.contains(footer)).toBe(false);
-      await expect(footer.closest('form')).toBe(scroller.closest('form'));
+      // On a phone the page scrolls and the footer is fixed over its end; else the form scrolls above it.
+      const pageScrolls = width < 840;
+      await expect(scroller.contains(footer)).toBe(pageScrolls);
+      await expect(submit.closest('form')).not.toBeNull();
       const before = submit.getBoundingClientRect();
       scroller.scrollTop = scroller.scrollHeight;
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       const after = submit.getBoundingClientRect();
       await expect(Math.abs(after.top - before.top)).toBeLessThan(1);
       await expect(after.bottom).toBeLessThanOrEqual(height + 1);
-      await expect(footer.getBoundingClientRect().top).toBeGreaterThanOrEqual(
-        scroller.getBoundingClientRect().bottom - 1,
-      );
+      if (pageScrolls) {
+        // The header left with the page and the shared floating navigation took its place.
+        await waitFor(() =>
+          expect(scroller.closest('[data-header-covered]')).toHaveAttribute(
+            'data-header-covered',
+            'true',
+          ),
+        );
+        const last = canvas.getByRole('heading', { name: 'Miejsce pracy' }).closest('section')!;
+        await expect(last.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+          footer.getBoundingClientRect().top + 1,
+        );
+      } else {
+        await expect(footer.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+          scroller.getBoundingClientRect().bottom - 1,
+        );
+      }
+
       scroller.scrollTop = 0;
     }
 
@@ -1558,7 +1575,10 @@ export const IndependentSectionsWithLocalSplits: Story = {
         ),
       ).toBeLessThan(1.5);
       await expect(form.scrollWidth).toBeLessThanOrEqual(form.clientWidth + 1);
-      await expect(name.getBoundingClientRect().width).toBeLessThanOrEqual(960.5);
+      // The fields end on the form's edge, as every other section does.
+      await expect(
+        Math.abs(surface.getBoundingClientRect().right - name.getBoundingClientRect().right),
+      ).toBeLessThan(1.5);
     }
 
     await settleViewport();
@@ -1605,7 +1625,7 @@ export const BlockedCreateLeadsToTheFirstFaultyFieldAndSendsNothing: Story = {
   render: () => <Fixture />,
   parameters: { a11y: { test: 'off' } },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /^Ręcznie/ }));
+    await userEvent.click(await canvas.findByRole('radio', { name: /^Ręcznie/ }));
     await canvas.findByRole('radio', { name: 'Nowe środowisko pracy' });
     const name = canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' });
     await expect(name).not.toHaveAttribute('aria-invalid');
@@ -1652,22 +1672,19 @@ export const LedFieldStaysClearOfThePinnedFooterOnMobile: Story = {
     await userEvent.clear(branch);
     const scroller = branch.closest<HTMLElement>('.scroll-area-viewport')!;
     const footer = canvas.getByRole('group', { name: 'Utworzenie specyfikacji' });
-    // The footer is not inside the scroll viewport: it sits under it and can never cover a field.
-    await expect(scroller.contains(footer)).toBe(false);
-    await expect(footer.getBoundingClientRect().top).toBeGreaterThanOrEqual(
-      scroller.getBoundingClientRect().bottom - 1,
-    );
     scroller.scrollTop = 0;
     await userEvent.click(
       canvas.getByRole('button', { name: 'Wpisz nazwę gałęzi albo użyj „Przywróć domyślne”.' }),
     );
     await waitFor(() => expect(branch).toHaveFocus());
     const error = canvas.getByText(/^Wpisz nazwę gałęzi/, { selector: '.field-error' });
-    // The led field and its message are brought into the scroll viewport, which ends above the footer.
+    // The led field and its message are brought into view above the fixed footer.
     await waitFor(async () => {
       const viewport = scroller.getBoundingClientRect();
       await expect(branch.getBoundingClientRect().top).toBeGreaterThanOrEqual(viewport.top - 1);
-      await expect(error.getBoundingClientRect().bottom).toBeLessThanOrEqual(viewport.bottom + 1);
+      await expect(error.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+        footer.getBoundingClientRect().top + 1,
+      );
     });
     await settleViewport();
   },

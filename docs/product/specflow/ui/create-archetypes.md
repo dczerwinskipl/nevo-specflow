@@ -80,9 +80,10 @@ You can add, remove or classify documents later.             body-md secondary
   new defaults, announcing the change. `ARCHETYPE_UNKNOWN`: same Alert text, the selection falls back to
   the initial rule above (the default, the only archetype, or none).
 
-### Method choice and progress
+### Way to start and progress
 
-- The manual method card reads "Create the documents of an archetype and edit them yourself." Other method choices remain available.
+- The way to start is the switch at the top of the form
+  ([Specification creation](../specification-creation.md)); it does not change the archetype choice.
 - The progress page **Configuration** list shows two rows after the name: **Archetype** (title, primary
   emphasis like other user choices) and **Documents** (the file names that will be created, comma
   separated, wrapping). Both come from the retained request/draft; a row whose value is unknown is not

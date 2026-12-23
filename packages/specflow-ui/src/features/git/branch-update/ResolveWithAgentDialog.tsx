@@ -1,6 +1,6 @@
-import { useEffect, useId, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { Button, SegmentedControl, Typography } from '@nevo/ui';
+import { useEffect, useState } from 'react';
+import { focusManager, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Button, RadioGroup, RadioGroupOption, SegmentedControl, Typography } from '@nevo/ui';
 import type { SessionReuseOption, SessionSelection } from '@nevo/specflow-contracts/workflow';
 import { useTranslation } from 'react-i18next';
 import { useAppServices } from '../../../app/useAppServices';
@@ -8,10 +8,13 @@ import { productIcons } from '../../../shared/product-icons';
 import {
   AgentSession,
   ContinuedSession,
+  restoreProviderDraft,
   startCatalogueFromProviders,
+  useProviderDrafts,
   type AgentCatalogue,
   type FreshChoice,
 } from '../../sessions';
+import { invalidateSpecificationWorkspace } from '../../specs/read-model';
 import { LongDialog } from './BranchUpdateDialogs';
 
 /** A Session of the Specification the agent may continue in, as the workspace lists it. */
@@ -61,6 +64,12 @@ function reuseOption(session: ResolverSessionOption): SessionReuseOption | undef
   };
 }
 
+/** A Session to continue, with whether it can be continued now. */
+interface OfferedSession {
+  readonly option: ResolverSessionOption;
+  readonly reuse: SessionReuseOption;
+}
+
 export interface ResolveWithAgentInput {
   readonly session: SessionSelection;
   readonly provider?: string;
@@ -97,15 +106,32 @@ export function ResolveWithAgentDialog({
 }) {
   const { t } = useTranslation();
   const { managedSessionsApi } = useAppServices();
-  const sessionLabel = useId();
-  const [session, setSession] = useState<string>('fresh');
+  // The Session chosen to continue, as it was when chosen; none: a new Session.
+  const [picked, setPicked] = useState<OfferedSession>();
   useEffect(() => {
     if (!open) {
-      setSession('fresh');
+      setPicked(undefined);
     }
   }, [open]);
+  // Whether a Session can be continued changes elsewhere (a Turn started in another tab): read when
+  // the dialog opens and when the owner comes back to it. The Runtime decides at the start itself.
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+
+    const read = () => void invalidateSpecificationWorkspace(queryClient, specId);
+    read();
+
+    return focusManager.subscribe((focused) => {
+      if (focused) {
+        read();
+      }
+    });
+  }, [open, queryClient, specId]);
   // The current resolver first (it keeps the conversation of this update), then the newest.
-  const offered = [...sessions]
+  const known = [...sessions]
     .sort((a, b) =>
       a.id === current
         ? -1
@@ -114,16 +140,28 @@ export function ResolveWithAgentDialog({
           : (b.lastActivityAt ?? '').localeCompare(a.lastActivityAt ?? ''),
     )
     .map((option) => ({ option, reuse: reuseOption(option) }))
-    .filter(
-      (entry): entry is { option: ResolverSessionOption; reuse: SessionReuseOption } =>
-        entry.reuse !== undefined,
-    )
-    .slice(0, OFFERED);
-  const continued = offered.find((entry) => entry.option.id === session);
-  const unavailableWhy = (reuse: SessionReuseOption) =>
-    reuse.reason === 'session-busy'
-      ? t('workflowExecution.agent.session.unavailable.sessionBusy')
-      : t('workflowExecution.agent.session.unavailable.providerNotReady');
+    .filter((entry): entry is OfferedSession => entry.reuse !== undefined);
+  const newest = known.slice(0, OFFERED);
+  const continuable = newest.filter(({ reuse }) => reuse.available);
+  // The owner's choice stays the choice: when that Session can no longer be continued, or is gone,
+  // the dialog says so and cannot start; it never moves to another Session or to a new one.
+  const continued: OfferedSession | undefined =
+    picked &&
+    (known.find(({ option }) => option.id === picked.option.id) ?? {
+      option: picked.option,
+      reuse: { ...picked.reuse, available: false, reason: 'session-missing' },
+    });
+  // The choice stays in the list also when newer Sessions would take its place.
+  const offered =
+    continued && !newest.some(({ option }) => option.id === continued.option.id)
+      ? [...newest, continued]
+      : newest;
+  const unavailableWhy = ({ reason }: SessionReuseOption) =>
+    reason === 'session-missing'
+      ? t('workflowExecution.agent.session.gone')
+      : reason === 'session-busy'
+        ? t('workflowExecution.agent.session.unavailable.sessionBusy')
+        : t('workflowExecution.agent.session.unavailable.providerNotReady');
   const [choice, setChoice] = useState<FreshChoice>({ providerId: '', modelId: '' });
   const providers = useQuery({
     queryKey: ['workflow', 'agent-providers', specId],
@@ -136,11 +174,25 @@ export function ResolveWithAgentDialog({
         status: 'ready',
         catalogue: startCatalogueFromProviders(providers.data.items),
         providers: providers.data.items,
+        limits: {
+          queryKey: [{ specId }],
+          read: (signal) => managedSessionsApi.providerLimits({ specId }, signal),
+        },
       }
     : providers.isError
       ? { status: 'error' }
       : { status: 'loading' };
-  const fresh = session === 'fresh' || continued === undefined;
+  // Each provider keeps the model and effort picked for it while the dialog is open.
+  const providerDrafts = useProviderDrafts<FreshChoice>((remembered) =>
+    catalogue.status === 'ready'
+      ? restoreProviderDraft(
+          remembered,
+          catalogue.catalogue.providers.find((item) => item.id === remembered.providerId),
+          undefined,
+        )
+      : remembered,
+  );
+  const fresh = continued === undefined;
   const ready = fresh
     ? choice.providerId !== '' && choice.modelId !== ''
     : continued.reuse.available;
@@ -178,68 +230,92 @@ export function ResolveWithAgentDialog({
         </>
       }
     >
-      {offered.length > 0 ? (
-        <div className="grid min-w-0 gap-2" data-branch-update-session-choice="">
-          <Typography as="p" variant="label-sm" id={sessionLabel}>
-            {t('workflowExecution.agent.session.label')}
-          </Typography>
-          <SegmentedControl
-            className="w-full max-w-full"
-            aria-labelledby={sessionLabel}
-            value={fresh ? 'fresh' : session}
-            onValueChange={setSession}
-          >
-            <SegmentedControl.Item value="fresh">
-              {t('workflowExecution.agent.session.option.fresh')}
-            </SegmentedControl.Item>
-            {offered.map(({ option, reuse }) => (
-              // One that cannot be continued now stays in view with why, but is not a choice.
-              <SegmentedControl.Item key={option.id} value={option.id} disabled={!reuse.available}>
-                {option.title}
+      <div className="grid min-w-0 gap-4">
+        {offered.length > 0 ? (
+          <div className="grid min-w-0 gap-2" data-branch-update-session-choice="">
+            {/* Which kind of Session; the names of the existing ones are said under it. */}
+            <SegmentedControl
+              className="w-full max-w-full"
+              aria-label={t('workflowExecution.agent.session.label')}
+              value={fresh ? 'fresh' : 'existing'}
+              onValueChange={(value) =>
+                setPicked(value === 'existing' ? (continued ?? continuable[0]) : undefined)
+              }
+            >
+              <SegmentedControl.Item value="fresh">
+                {t('workflowExecution.agent.session.option.fresh')}
               </SegmentedControl.Item>
-            ))}
-          </SegmentedControl>
-          {offered
-            .filter(({ reuse }) => !reuse.available)
-            .map(({ option, reuse }) => (
-              <Typography
+              <SegmentedControl.Item value="existing" disabled={fresh && continuable.length === 0}>
+                {t('workflowExecution.agent.session.option.existing')}
+              </SegmentedControl.Item>
+            </SegmentedControl>
+            {fresh && continuable.length === 0
+              ? offered.map(({ option, reuse }) => (
+                  <Typography
+                    key={option.id}
+                    as="p"
+                    variant="body-sm"
+                    className="text-content-secondary"
+                  >
+                    {t('workflowExecution.agent.session.unavailable.segment', {
+                      session: option.title,
+                      why: unavailableWhy(reuse),
+                    })}
+                  </Typography>
+                ))
+              : null}
+          </div>
+        ) : null}
+        {!fresh && offered.length > 1 ? (
+          <RadioGroup
+            aria-label={t('workflowExecution.agent.session.option.existing')}
+            value={continued.option.id}
+            onValueChange={(id) => setPicked(offered.find(({ option }) => option.id === id))}
+          >
+            {offered.map(({ option, reuse }) => (
+              // One that cannot be continued now stays in view with why (the chosen one says it below).
+              <RadioGroupOption
                 key={option.id}
-                as="p"
-                variant="body-sm"
-                className="text-content-secondary"
-              >
-                {t('workflowExecution.agent.session.unavailable.segment', {
-                  session: option.title,
-                  why: unavailableWhy(reuse),
-                })}
-              </Typography>
+                value={option.id}
+                disabled={!reuse.available}
+                label={option.title}
+                {...(reuse.available || option.id === continued.option.id
+                  ? {}
+                  : { description: unavailableWhy(reuse) })}
+              />
             ))}
-        </div>
-      ) : null}
-      {!fresh ? (
-        <ContinuedSession
-          option={continued.reuse}
-          sessionTitle={continued.option.title}
-          catalogue={catalogue}
-          unavailable={continued.reuse.available ? undefined : unavailableWhy(continued.reuse)}
-          labelled={false}
-        />
-      ) : (
-        <AgentSession
-          mode="fresh"
-          role={t('git.branchUpdate.agentLegend')}
-          launch={undefined}
-          catalogue={catalogue}
-          choice={choice}
-          agentUnassigned={choice.providerId === ''}
-          onChoice={setChoice}
-        />
-      )}
-      {refusal ? (
-        <p className="text-status-danger" role="alert">
-          {refusal}
-        </p>
-      ) : null}
+          </RadioGroup>
+        ) : null}
+        {!fresh ? (
+          <ContinuedSession
+            option={continued.reuse}
+            sessionTitle={continued.option.title}
+            catalogue={catalogue}
+            // While this dialog's own start is sent, its Turn is not a reason against it.
+            unavailable={
+              continued.reuse.available || pending ? undefined : unavailableWhy(continued.reuse)
+            }
+            labelled={false}
+          />
+        ) : (
+          <AgentSession
+            mode="fresh"
+            dense
+            heading={t('workflowExecution.agent.session.agent')}
+            role={t('git.branchUpdate.agentLegend')}
+            launch={undefined}
+            catalogue={catalogue}
+            choice={choice}
+            agentUnassigned={choice.providerId === ''}
+            onChoice={(next) => setChoice(providerDrafts.select(choice, next))}
+          />
+        )}
+        {refusal ? (
+          <p className="text-status-danger" role="alert">
+            {refusal}
+          </p>
+        ) : null}
+      </div>
     </LongDialog>
   );
 }

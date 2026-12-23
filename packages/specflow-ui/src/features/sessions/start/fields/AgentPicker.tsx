@@ -1,5 +1,5 @@
-import { useId, useMemo, type Ref, type ReactNode } from 'react';
-import { Icon } from '@nevo/ui';
+import { useId, useMemo, type CSSProperties, type Ref, type ReactNode } from 'react';
+import { Icon, cn } from '@nevo/ui';
 import { useMessage } from '../../../../i18n/message';
 import { ChoiceTile, ChoiceTileGroup } from '../../../../shared/controls/ChoiceTile';
 import { useNow } from '../../../../shared/operations/panel/relativeTime';
@@ -22,11 +22,15 @@ import { AgentStatusGlyph, agentStatusText } from '../diagnostics/agentStatus';
  *
  * The owning AgentConfiguration reads account limits; this pure picker matches its readings to
  * catalogue providers and presents each available agent's actual windows (AgentTileLimits).
- * Identity and quota facts share a compact row when their actual content fits the picker. Narrow
- * hosts keep cards; each card's quota group chooses one or two columns from its available measure.
+ * A wide form (`sideBySide`) puts the cards in one row, at one height. Otherwise, down to a phone,
+ * identity and quota facts share a compact row when their actual content fits. Narrow
+ * hosts keep stacked cards; each card's quota group chooses one or two columns from its available measure.
  */
 export function AgentPicker(
-  picker: AgentTilesProps & { readings?: ReadonlyMap<string, LimitsReading> },
+  picker: AgentTilesProps & {
+    readings?: ReadonlyMap<string, LimitsReading>;
+    limitsPending?: boolean;
+  },
 ) {
   return <AgentTiles {...picker} />;
 }
@@ -36,6 +40,10 @@ interface AgentTilesProps {
   providerId: string;
   /** The legend that names the group. */
   labelledBy: string;
+  /** A wide form (Create): the cards may share one row. Absent: full-width rows, stacked cards. */
+  sideBySide?: boolean | undefined;
+  /** A dialog: the same cards and content with less space. */
+  dense?: boolean | undefined;
   /** The line under the cards about the agents that cannot start. */
   describedBy?: string;
   onSelect: (providerId: string) => void;
@@ -49,16 +57,23 @@ function AgentTiles({
   catalogue,
   providerId,
   labelledBy,
+  sideBySide = false,
+  dense = false,
   describedBy,
   onSelect,
   groupRef,
   selectedConfiguration,
   readings,
-}: AgentTilesProps & { readings?: ReadonlyMap<string, LimitsReading> | undefined }) {
+  limitsPending = false,
+}: AgentTilesProps & {
+  readings?: ReadonlyMap<string, LimitsReading> | undefined;
+  /** The limits are still being read: their line stays free, so the settings do not move. */
+  limitsPending?: boolean;
+}) {
   const now = useNow();
   const { providers } = catalogue;
   const revision = useMemo(() => ({ providers, readings, now }), [providers, readings, now]);
-  const { root, layout } = useAgentPickerLayout(revision, catalogue.demo);
+  const { root, layout } = useAgentPickerLayout(revision, catalogue.demo, sideBySide, dense);
   const selections = providers.map((provider) => {
     const reading = readings?.get(provider.id);
 
@@ -74,12 +89,20 @@ function AgentTiles({
       <div
         ref={root}
         className="@container relative min-w-0"
-        data-agent-picker-layout={layout.row ? 'rows' : 'cards'}
+        data-agent-picker-layout={layout.beside ? 'beside' : layout.row ? 'rows' : 'cards'}
+        style={{ '--agent-count': providers.length } as CSSProperties}
       >
         <span aria-hidden="true" inert className="pointer-events-none invisible absolute -z-10">
           <Icon name="circle-alert" size="sm" data-agent-status-glyph-measure="" />
         </span>
-        <ChoiceTileGroup aria-labelledby={labelledBy} describedBy={describedBy}>
+        <ChoiceTileGroup
+          aria-labelledby={labelledBy}
+          describedBy={describedBy}
+          {...(dense ? { className: 'gap-2' } : {})}
+          columns={
+            layout.beside ? 'grid-cols-[repeat(var(--agent-count),minmax(0,1fr))]' : undefined
+          }
+        >
           {providers.map((provider, index) => (
             <AgentTile
               key={provider.id}
@@ -89,6 +112,7 @@ function AgentTiles({
               onSelect={() => onSelect(provider.id)}
               selection={selections[index]}
               layout={layout}
+              limitsPending={limitsPending}
               now={now}
               configuration={providerId === provider.id ? selectedConfiguration : undefined}
             />
@@ -106,6 +130,7 @@ function AgentTile({
   onSelect,
   selection,
   layout,
+  limitsPending,
   now,
   configuration,
 }: {
@@ -115,6 +140,7 @@ function AgentTile({
   onSelect: () => void;
   selection: LimitWindowSelection | undefined;
   layout: AgentPickerLayout;
+  limitsPending: boolean;
   now: number;
   configuration?: ReactNode;
 }) {
@@ -125,6 +151,7 @@ function AgentTile({
   return (
     <ChoiceTile
       size="compact"
+      dense={layout.dense}
       name="provider"
       value={provider.id}
       checked={checked}
@@ -139,7 +166,15 @@ function AgentTile({
         </>
       }
       configuration={configuration}
-      compactIdentityWidth={layout.row ? layout.identityWidth : undefined}
+      compactRow={
+        layout.row
+          ? {
+              identityWidth: layout.identityWidth,
+              statusWidth: layout.statusWidth,
+              configurationBeside: !selection && !limitsPending,
+            }
+          : undefined
+      }
       limits={
         selection ? (
           <AgentTileLimits
@@ -151,7 +186,11 @@ function AgentTile({
         ) : !provider.available && provider.diagnosis?.detail ? (
           <span
             id={limitsId}
-            className="block min-w-0 text-body-sm text-content-secondary wrap-anywhere"
+            className={cn(
+              'min-w-0 text-body-sm text-content-secondary wrap-anywhere',
+              // One line with the name and the status beside it.
+              layout.row ? 'flex min-h-7 items-center' : 'block',
+            )}
           >
             {provider.diagnosis.detail}
           </span>

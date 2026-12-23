@@ -530,7 +530,6 @@
     "specificationCreated": "Specification created",
     "nameLabel": "Specification name",
     "namePlaceholder": "E.g. SSO sign-in",
-    "providerDefault": "Executor default",
     "formRegion": "Specification creation",
     "method": {
       "aiText": "Start a Spec Writer session. Later stages can use other agents."
@@ -539,9 +538,7 @@
       "specification": "New specification"
     },
     "agent": {
-      "initialTitle": "Initial agent session",
-      "introInitial": "Choose the executor of the first Spec Writer session. Later sessions can use other agents.",
-      "noProviders": "No agents are available."
+      "initialTitle": "Initial agent session"
     },
     "provider": {
       "accessApi": "API",
@@ -621,12 +618,11 @@
     },
     "archetype": {
       "title": "Archetype",
-      "intro": "The shape of the work: which documents the specification starts with and which are expected. You can add, remove or classify documents later.",
       "guidance": "How to work with a {{archetype}} specification",
       "documents": "Documents to create",
       "choosePrompt": "Choose an archetype to see the documents Create makes.",
       "refresh": "Refresh archetypes",
-      "always": "{{type}} ({{file}}) is always created.",
+      "required": "Required",
       "expectedUnticked": "{{archetype}} expects a {{type}} document. Without it the specification lists it as missing until you add one.",
       "loading": "Archetypes are loading",
       "loadFailed": "The archetypes could not be loaded. Retry loading them.",
@@ -831,6 +827,10 @@
         "body": "We are showing the most recently loaded options. The form is kept."
       },
       "baseHead": "Current commit of the current folder",
+      "compact": {
+        "show": "Change settings",
+        "hide": "Hide settings"
+      },
       "fact": {
         "base": "Start from",
         "target": "Merge into",
@@ -912,7 +912,7 @@
         "useDefault": "Restore default",
         "actionLabel": "{{action}}: {{row}}",
         "commit": "The specification files will be committed to this branch.",
-        "folder": "Worktree folder:",
+        "folder": "Worktree folder",
         "pending": {
           "key": "key",
           "id": "id",
@@ -990,7 +990,7 @@
     "project": {
       "goalLabel": "Goal (optional)",
       "goalPlaceholder": "What should this specification achieve?",
-      "goalHelp": "Saved in the specification overview and shown shortened on the progress page."
+      "goalHelp": "Added to the specification overview."
     },
     "monitoring": {
       "reportedTitle": "The server reported a problem",
@@ -1130,30 +1130,29 @@
       "enterName": "Enter the name"
     },
     "start": {
-      "title": "How do you want to start?",
+      "label": "How to start",
       "agent": {
         "title": "With an agent",
-        "text": "Fill in the basics. An agent then starts the first step and works on it in a session."
+        "text": "The agent starts the first step in a new session."
       },
       "manual": {
         "title": "Manually",
-        "text": "Create the documents from an archetype and write them yourself."
+        "text": "The specification opens with its documents ready to write."
       },
       "agentUnavailable": {
         "none": "No agent can start: {{reasons}}.",
+        "undetermined": "Could not determine whether an agent can start: {{reasons}}.",
         "empty": "No agent can start: this server lists no agents.",
         "failed": "Could not check which agents can start."
-      },
-      "backToStart": "Back to ways to start"
+      }
     },
     "agentStep": {
       "title": "Agent",
-      "intro": "Right after the specification is created, an agent starts its first step. You review the result before anything moves on.",
-      "firstStep": "First step: <step>{{step}}</step>",
+      "firstStep": "First step",
       "ownerFirst": "The first step is yours.",
       "noWorkflow": "This archetype starts no workflow, so an agent has no step to start.",
       "useManual": "Use Manually",
-      "goalHelp": "Saved in the specification overview. The agent reads it first.",
+      "goalHelp": "The agent works from it.",
       "submit": "Create and run with agent",
       "admissionFailed": "Could not check the project’s limit of agents at once. Create is not blocked: the start checks it again, and the page after Create says if the agent could not start.",
       "prerequisite": {
@@ -1161,7 +1160,7 @@
         "noWorkflow": "No agent can start this archetype. Use Manually.",
         "agentsLoading": "Checking which agents can start…",
         "agentsFailed": "Could not check which agents can start. Check again in the Agent section.",
-        "noAgent": "No agent can start right now. Fix one above, or go back and create it manually.",
+        "noAgent": "No agent can start right now. Fix one above, or choose Manually.",
         "agentLimit": "As many agents as the project allows are working. Wait until one of them stops, then check again in the Agent section."
       }
     }
@@ -1991,16 +1990,13 @@
       "description": "Write a message below to start the conversation."
     },
     "model": {
-      "label": "Model and effort for the next message",
       "placeholder": "Select model",
       "default": "Default model",
       "triggerLabel": "Model: {{value}}",
       "sectionLabel": "Model",
-      "effortSectionLabel": "Reasoning effort",
       "modeUnsupported": "Not in the selected work mode"
     },
     "intent": {
-      "label": "Work mode — next Turn",
       "placeholder": "Select work mode",
       "triggerLabel": "Work mode: {{value}}",
       "sectionLabel": "Work mode",
@@ -2400,6 +2396,7 @@
     "fields": {
       "effort": "Effort",
       "effortDefault": "Default",
+      "defaultModelRecommended": "Default (recommended)",
       "settings": "Agent settings",
       "providerDefaultModel": "Provider default"
     },
@@ -2917,9 +2914,10 @@
         "agentUnassigned": "The {{role}} settings name no agent. Choose one and its model for this start.",
         "modelUnassigned": "No model {{provider}} offers is set for the {{role}}. Choose one for this start.",
         "workMode": "The agent works in the {{mode}} mode.",
-        "agentAndModel": "Agent and model",
+        "agent": "Agent",
         "option": {
           "fresh": "New session",
+          "existing": "Existing session",
           "here": "Continue here",
           "latest": "Latest session",
           "earlier": "Earlier session"

@@ -1,14 +1,7 @@
 import { useTranslation } from 'react-i18next';
-import { ChevronDown, LockKeyhole } from 'lucide-react';
-import {
-  Button,
-  Menu,
-  MenuContent,
-  MenuLabel,
-  MenuRadioGroup,
-  MenuRadioItem,
-  MenuTrigger,
-} from '@nevo/ui';
+import { LockKeyhole } from 'lucide-react';
+import { AgentSettingMenu } from '../shared/agent-settings/AgentSettingMenu';
+import { modeSettingOptions } from '../shared/agent-settings/settingOptions';
 import type { WorkModeOption } from './workModes';
 
 /**
@@ -25,10 +18,7 @@ import type { WorkModeOption } from './workModes';
  * which mode is selected). `compact` only narrows the truncation cap,
  * and `title` carries the full label when it is truncated.
  *
- * Same `Menu`/`MenuRadioGroup` shape — and same `MenuTrigger asChild` requirement that its direct
- * child forward a ref (the `Button` itself, not an extra wrapping component) — as
- * `ModelEffortPicker`. The trigger is not also wrapped in a `Tooltip`/`TooltipTrigger`: two nested
- * Radix `asChild` triggers silently swallow the open-on-tap interaction on touch devices.
+ * The same setting menu as Model and Effort beside it and on an agent's card (`AgentSettingMenu`).
  */
 export function ComposerModePicker({
   options,
@@ -61,51 +51,19 @@ export function ComposerModePicker({
     t('managedSession.intent.placeholder');
 
   return (
-    <Menu>
-      <MenuTrigger asChild>
-        {/* Inline `maxWidth`, not a `max-w-*` class: `cn` is plain `clsx`, so a class would not
-            reliably win over `truncate`'s own `max-w-full` (see `ModelEffortPicker`). */}
-        <Button
-          style={{ maxWidth: compact ? '9rem' : '14rem' }}
-          disabled={disabled}
-          id="managed-intent"
-          aria-label={t('managedSession.intent.triggerLabel', { value: triggerLabel })}
-          labelOverflow="truncate"
-          leadingIcon={temporarilyLocked ? LockKeyhole : undefined}
-          trailingIcon={ChevronDown}
-          size="sm"
-          title={triggerLabel}
-          variant="ghost"
-        >
-          {triggerLabel}
-        </Button>
-      </MenuTrigger>
-      <MenuContent align="start" aria-label={t('managedSession.intent.label')}>
-        <MenuLabel>{t('managedSession.intent.sectionLabel')}</MenuLabel>
-        <MenuRadioGroup value={value ?? ''} onValueChange={onChange}>
-          {options.map((option) => (
-            <MenuRadioItem
-              key={option.id}
-              value={option.id}
-              disabled={option.disabled}
-              // Only a disabled mode gets a second line: the catalogue's reason, else the
-              // generic "unavailable" wording. Ready modes have no description — no catalogue
-              // provides one, and this component does not invent copy per provider mode.
-              description={
-                option.modelUnsupported
-                  ? t('managedSession.intent.modelUnsupported')
-                  : option.disabled
-                    ? (option.reason ?? t('managedSession.intent.unavailable'))
-                    : option.unrestricted
-                      ? t('managedSession.intent.unrestrictedWarning')
-                      : undefined
-              }
-            >
-              {option.title}
-            </MenuRadioItem>
-          ))}
-        </MenuRadioGroup>
-      </MenuContent>
-    </Menu>
+    <AgentSettingMenu
+      appearance="toolbar"
+      id="managed-intent"
+      maxWidth={compact ? '9rem' : '14rem'}
+      dense={compact}
+      label={t('managedSession.intent.sectionLabel')}
+      name={t('managedSession.intent.triggerLabel', { value: triggerLabel })}
+      value={triggerLabel}
+      leadingIcon={temporarilyLocked ? LockKeyhole : undefined}
+      disabled={disabled}
+      options={modeSettingOptions(options, t)}
+      selectedId={value ?? ''}
+      onSelect={onChange}
+    />
   );
 }

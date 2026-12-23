@@ -35,8 +35,7 @@ export function providersForCreateWorkspace(
 }
 
 /**
- * The agents a Create with an agent can start, read once for the start screen and the agent form
- * (one cache entry): the project's provider catalogue for a standalone start
+ * The agents a Create with an agent can start: the project's provider catalogue for a standalone start
  * (`GET /api/session-providers`), the same data Run with agent reads for a Specification.
  */
 export function useCreateAgents(

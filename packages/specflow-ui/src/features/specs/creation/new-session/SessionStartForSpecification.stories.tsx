@@ -106,18 +106,19 @@ async function expectActionRowClear(canvas: Canvas) {
   }
 }
 
-/** Picks an option of a picker field, whichever control (Select or Combobox) it is. */
-async function pick(canvas: Canvas, field: string, option: string | RegExp) {
-  const paired = field === 'Model' || field === 'Effort';
+/** Picks a value of one of the agent's settings on its card. */
+async function pick(
+  canvas: Canvas,
+  field: 'Model' | 'Effort' | 'Tryb pracy',
+  option: string | RegExp,
+) {
   await userEvent.click(
-    await canvas.findByRole(paired ? 'button' : 'combobox', {
-      name: paired ? new RegExp(`^${field === 'Model' ? 'Wybrany model' : field}:`) : field,
+    await canvas.findByRole('button', {
+      name: new RegExp(`^${field === 'Model' ? 'Wybrany model' : field}:`),
     }),
   );
-  await userEvent.click(
-    await body().findByRole(paired ? 'menuitemradio' : 'option', { name: option }),
-  );
-  await waitFor(() => expect(body().queryByRole(paired ? 'menu' : 'listbox')).toBeNull());
+  await userEvent.click(await body().findByRole('menuitemradio', { name: option }));
+  await waitFor(() => expect(body().queryByRole('menu')).toBeNull());
 }
 
 const claudeModelA = {
@@ -139,15 +140,11 @@ export const Open: Story = {
     // One title: the form repeats none.
     await expect(await canvas.findByRole('form', { name: 'Rozpocznij sesję' })).toBeVisible();
     await expect(canvas.queryByRole('heading', { name: 'Rozpocznij sesję' })).toBeNull();
-    // The three field rows exist before a model is chosen; Effort and Work mode wait for it.
+    // The three settings exist before a model is chosen; Effort and Work mode wait for it.
     await expect(canvas.getByRole('button', { name: /^Wybrany model:/ })).toBeEnabled();
     await expect(canvas.getByRole('button', { name: /^Effort:/ })).toBeDisabled();
     await expect(canvas.getByRole('button', { name: /^Effort:/ })).toHaveTextContent('Domyślny');
-    const modes = canvas.getByRole('radiogroup', { name: 'Tryb pracy' });
-    await expect(modes).toBeVisible();
-    for (const mode of within(modes).getAllByRole('radio')) {
-      await expect(mode).toBeDisabled();
-    }
+    await expect(canvas.getByRole('button', { name: /^Tryb pracy:/ })).toBeDisabled();
 
     await expect(startButton(canvas)).toBeDisabled();
     await expect(canvas.getByText('Wybierz model.')).toBeVisible();
@@ -175,7 +172,7 @@ export const ClaudeModelChosen: Story = {
     await expect(canvas.getByRole('button', { name: /^Effort:/ })).toBeEnabled();
     await expect(canvas.getByRole('button', { name: /^Effort:/ })).toHaveTextContent('Domyślny');
     // The provider's default mode is preselected.
-    await expect(canvas.getByRole('radio', { name: 'Accept edits' })).toBeChecked();
+    await expect(canvas.getByRole('button', { name: 'Tryb pracy: Accept edits' })).toBeEnabled();
     await expect(startButton(canvas)).toBeEnabled();
     await expect(canvas.queryByText(/bez wiadomości/)).toBeNull();
     // Context mirrors the choice (field value and executor row); the Composer stays inactive.
@@ -210,7 +207,7 @@ export const AntigravityLongModelList: Story = {
     const options = within(await body().findByRole('menu'));
     await userEvent.click(await options.findByRole('menuitemradio', { name: /Gemini 2 Pro/ }));
     await waitFor(() => expect(body().queryByRole('menu')).toBeNull());
-    await expect(canvas.getByRole('radio', { name: 'Planowanie' })).toBeChecked();
+    await expect(canvas.getByRole('button', { name: 'Tryb pracy: Planowanie' })).toBeEnabled();
     await expect(startButton(canvas)).toBeEnabled();
   },
 };
@@ -387,7 +384,7 @@ export const UnnamedSession: Story = {
     await expect(startButton(canvas)).toBeDisabled();
     await expect(canvas.getByText('Wybierz model.')).toBeVisible();
     await pick(canvas, 'Model', 'codex model A');
-    await expect(canvas.getByRole('radio', { name: 'Agent' })).toBeChecked();
+    await expect(canvas.getByRole('button', { name: 'Tryb pracy: Agent' })).toBeEnabled();
     await expect(startButton(canvas)).toBeEnabled();
     await userEvent.click(startButton(canvas));
     await waitFor(() =>
@@ -465,8 +462,8 @@ export const EffortAndMode: Story = {
     await pick(canvas, 'Effort', 'high');
     await expect(canvas.getByRole('button', { name: /^Effort:/ })).toHaveTextContent('high');
     // Only the modes the chosen model runs are listed.
-    await userEvent.click(canvas.getByRole('radio', { name: 'Ask' }));
-    await expect(canvas.getByRole('radio', { name: 'Ask' })).toBeChecked();
+    await pick(canvas, 'Tryb pracy', 'Ask');
+    await expect(canvas.getByRole('button', { name: 'Tryb pracy: Ask' })).toBeVisible();
     await userEvent.click(startButton(canvas));
     await waitFor(() =>
       expect(allocations).toEqual([
@@ -491,7 +488,7 @@ export const AllocationFails: Story = {
     );
     await expect(canvas.queryByText('Nadawanie nazwy…')).toBeNull();
     // Editing the choices retires the alert of that attempt.
-    await userEvent.click(canvas.getByRole('radio', { name: 'Ask' }));
+    await pick(canvas, 'Tryb pracy', 'Ask');
     await waitFor(() => expect(canvas.queryByRole('alert')).toBeNull());
   },
 };
@@ -540,7 +537,9 @@ export const NarrowModelChosen: Story = {
   args: claudeModelA,
   play: async ({ canvas }) => {
     await settle(375, 812);
-    await expect(await canvas.findByRole('radio', { name: 'Accept edits' })).toBeEnabled();
+    await expect(
+      await canvas.findByRole('button', { name: 'Tryb pracy: Accept edits' }),
+    ).toBeEnabled();
     await expect(canvas.queryByRole('textbox', { name: 'Wiadomość' })).toBeNull();
     await expect(startButton(canvas)).toBeEnabled();
     await expectNoHorizontalScroll();
@@ -557,7 +556,7 @@ export const NarrowStartFlow: Story = {
     // The model and the work mode fields fit the 375 px column.
     const model = canvas.getByRole('button', { name: /^Wybrany model:/ });
     await expect(model.getBoundingClientRect().right).toBeLessThanOrEqual(375);
-    const modes = canvas.getByRole('radiogroup', { name: 'Tryb pracy' });
+    const modes = canvas.getByRole('button', { name: /^Tryb pracy:/ });
     await expect(modes.getBoundingClientRect().right).toBeLessThanOrEqual(375);
     await expectNoHorizontalScroll();
     await userEvent.click(startButton(canvas));

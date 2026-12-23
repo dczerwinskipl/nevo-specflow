@@ -60,7 +60,7 @@ export const agentActor: AgentActor = {
 const launch: AgentLaunch = {
   archetype: 'implementer',
   provider: 'claude',
-  model: 'claude-sonnet',
+  model: 'sonnet',
 };
 
 const ended = { state: 'ended' as const, endedAt: '2026-11-13T12:10:00Z' };
@@ -192,7 +192,7 @@ function view(c: Exclude<AttemptCase, 'confirmation'>): AgentAttemptView {
     // Codex and Antigravity report a refused resume, Claude never: the story shows Codex.
     ...(c === 'resume-refused' || c === 'resume-refused-no-switch'
       ? { provider: 'codex', model: 'gpt-5-codex' }
-      : { provider: 'claude', model: 'claude-sonnet' }),
+      : { provider: 'claude', model: 'sonnet' }),
     turn,
     turns: 1,
     ...(c === 'suspension-held'

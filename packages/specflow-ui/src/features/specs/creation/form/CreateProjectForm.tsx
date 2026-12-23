@@ -1,9 +1,10 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
-import { Alert, Button, Field, Separator, TextArea, TextInput, cn } from '@nevo/ui';
+import { Alert, Button, Field, TextArea, TextInput, cn } from '@nevo/ui';
 import { isApiError } from '../../../../api';
-import { FlowBack } from '../../../../app/navigation/ApplicationLocation';
+import { FlowParentBack } from '../../../../app/navigation/ApplicationLocation';
 import { useAppServices } from '../../../../app/useAppServices';
 import { useMessage } from '../../../../i18n/message';
 import { useAnnouncer } from '../../../../shared/a11y/useAnnouncer';
@@ -40,12 +41,7 @@ import {
   type ArchetypeChoice,
 } from '../options/archetypeChoice';
 import { CreateWorkspaceSection } from './CreateWorkspaceSection';
-import {
-  createControlWidth,
-  createFormColumn,
-  createFormColumns,
-  createFormWidth,
-} from '../createFormLayout';
+import { createFormColumn, createFormColumns, createFormWidth } from '../createFormLayout';
 import { firstChoiceControl } from './createGuide';
 import { revealControl, useCreateGuide } from './useCreateGuide';
 import { buildCreateFacts } from '../workspace/model/createFacts';
@@ -58,7 +54,11 @@ import type { WorkspaceChoice } from '../workspace/model/workspaceChoice';
 import { activeTile } from '../workspace/model/workspaceTiles';
 import { useWorkspacePlace } from '../workspace/useWorkspacePlace';
 import type { FreshChoice } from '../../../sessions';
+import { AgentEntryUnavailable, noAgentCanStart } from '../start/AgentEntryUnavailable';
+import { CreateStartSwitch } from '../start/CreateStartSwitch';
+import { projectEntryPoints } from '../start/entryPoints';
 import { useCreateAgents } from '../start/useCreateAgents';
+import { useStartWay } from '../start/useStartWay';
 import {
   agentCanStart,
   restoreProviderDraft,
@@ -70,7 +70,8 @@ import { CreateAgentStepSection } from './CreateAgentStepSection';
 
 /**
  * The Create form of a project Runtime: the specification name, an optional goal and where it
- * lives (new worktree, main workspace or an existing one). The agent path (`agentPath`) is the same
+ * lives (new worktree, main workspace or an existing one). Its first line chooses the way to start
+ * (`CreateStartSwitch`); switching keeps every entry. The agent path (`agentPath`) is the same
  * form with one extension: the independent Agent section after the workspace, its readiness rule, its submit
  * label and note, and the "then run the first step with this agent" intent in the request. Submitting only prepares the request
  * (`startCreate`: retained operation id, stored request and draft) and hands over to the progress
@@ -78,29 +79,17 @@ import { CreateAgentStepSection } from './CreateAgentStepSection';
  * (`useCreateOptions`), the place choice (`useWorkspacePlace`) and the operation (the page); this
  * component wires the first two to the form fields.
  *
- * The fields start from `initialDraft` when the start flow carries one (Back from the other form,
- * "Back to form" of an operation's page); otherwise the form is empty.
+ * The fields start from `initialDraft` when the start flow carries one ("Back to form" of an
+ * operation's page); otherwise the form is empty.
  */
 export function CreateProjectForm({
   onStarted,
   initialDraft,
-  draftEdited = false,
-  agentPath = false,
-  onBack,
-  onUseManual,
 }: {
   /** The request is stored: continue on the page of this operation. */
   onStarted: (operationId: string) => void;
   /** The values the fields start from; absent: an empty form. */
   initialDraft?: CreateFormDraft | undefined;
-  /** The draft holds the owner's own entries (from the other form): leaving Create asks first. */
-  draftEdited?: boolean;
-  /** Create with an agent: the Agent section, its rule, label and note, and the intent. */
-  agentPath?: boolean;
-  /** Back to the ways to start, with the draft as it is now. */
-  onBack: (draft: CreateFormDraft) => void;
-  /** The agent path's **Use Manually**: the manual form with the draft as it is now. */
-  onUseManual?: (draft: CreateFormDraft) => void;
 }) {
   const { t } = useTranslation();
   const text = useMessage();
@@ -115,6 +104,9 @@ export function CreateProjectForm({
   const [unprepared, setUnprepared] = useState(false);
 
   const draft = initialDraft;
+  const start = useStartWay(draft && (draft.agent ? 'agent' : 'manual'));
+  const agentPath = start.way === 'agent';
+  const switchRef = useRef<HTMLDivElement>(null);
   const [title, setTitle] = useState(draft?.title ?? '');
   const [goal, setGoal] = useState(draft?.goal ?? '');
   // Back to form after the archetypes changed: the choice is kept (if it still exists) with the
@@ -182,11 +174,10 @@ export function CreateProjectForm({
   }
 
   const edited =
-    draftEdited ||
     fieldsSnapshot !== initialFields ||
     (initialChoice !== undefined && choiceSnapshot !== initialChoice);
 
-  // The agent path: the agents that can start (one read, shared with the start screen) and the one
+  // The agent path: the agents that can start and the one
   // the Specification's first step runs with, by default the first that can start. When a separate
   // worktree is selected, checkout-bound providers are marked unavailable before Create runs.
   const tile = workspaceOptions ? activeTile(place.choice, workspaceOptions) : null;
@@ -201,16 +192,14 @@ export function CreateProjectForm({
       readyAgents?.providers.find((provider) => provider.providerId === defaultAgent?.id)?.models[0]
         ?.modelId ?? '',
   };
-  const providerDrafts = useProviderDrafts<FreshChoice>(
-    (remembered) =>
-      readyAgents
-        ? restoreProviderDraft(
-            remembered,
-            readyAgents.catalogue.providers.find((item) => item.id === remembered.providerId),
-            undefined,
-          )
-        : remembered,
-    draft?.providerDrafts,
+  const providerDrafts = useProviderDrafts<FreshChoice>((remembered) =>
+    readyAgents
+      ? restoreProviderDraft(
+          remembered,
+          readyAgents.catalogue.providers.find((item) => item.id === remembered.providerId),
+          undefined,
+        )
+      : remembered,
   );
   const chosenProvider = readyAgents?.providers.find(
     (item) => item.providerId === agent.providerId,
@@ -359,15 +348,12 @@ export function CreateProjectForm({
       fallbackFocus: () => submitRef.current?.focus(),
     });
 
-  /** The draft as it is now: what Back and Use Manually carry to the next screen. */
-  const currentDraft = (): CreateFormDraft => ({
-    title,
-    goal,
-    choice: place.choice,
-    archetype: archetypeChoice,
-    ...(agentPath || agentChoice || draft?.agent ? { agent } : {}),
-    providerDrafts: providerDrafts.drafts,
-  });
+  /** An archetype whose first step no agent starts: this form goes on without one. */
+  const useManually = () => {
+    flushSync(() => start.setWay('manual'));
+    // The pressed action is gone with the agent path: focus says what is chosen now.
+    firstChoiceControl(switchRef.current)?.focus();
+  };
 
   /** The agent as the progress page names it: the agent and model the form showed, and the step. */
   const agentDraft = (): CreateDraftAgent => {
@@ -485,7 +471,26 @@ export function CreateProjectForm({
         <CreateFormHeader
           headingRef={headingRef}
           lead={
-            <FlowBack label={t('create.start.backToStart')} onBack={() => onBack(currentDraft())} />
+            <>
+              <FlowParentBack view="new-specification" />
+              <CreateStartSwitch
+                switchRef={switchRef}
+                entryPoints={projectEntryPoints}
+                value={start.way}
+                onChange={start.choose}
+                disabled={locked}
+                notice={
+                  agentPath && agents.status === 'ready' && noAgentCanStart(agents) ? (
+                    <AgentEntryUnavailable
+                      agents={agents}
+                      refreshing={createAgents.refreshing}
+                      onRefresh={createAgents.refresh}
+                      focusFallback={() => firstChoiceControl(switchRef.current)}
+                    />
+                  ) : undefined
+                }
+              />
+            </>
           }
           heading={t('create.heading.specification')}
         />
@@ -493,7 +498,7 @@ export function CreateProjectForm({
         <div className={createFormColumns}>
           <div className={createFormColumn}>
             <div className="grid gap-4">
-              <Field invalid={nameRefused || nameMissing} className={createControlWidth}>
+              <Field invalid={nameRefused || nameMissing}>
                 <Field.Label>{t('create.nameLabel')}</Field.Label>
                 <TextInput
                   ref={nameRef}
@@ -520,7 +525,7 @@ export function CreateProjectForm({
                   <Field.Error>{t('create.prerequisite.title')}</Field.Error>
                 ) : null}
               </Field>
-              <Field className={createControlWidth}>
+              <Field>
                 <Field.Label>{t('create.project.goalLabel')}</Field.Label>
                 <TextArea
                   minRows={3}
@@ -537,15 +542,11 @@ export function CreateProjectForm({
                 </Field.Description>
               </Field>
             </div>
-            <Separator />
             <div ref={archetypeRef} className="min-w-0">
               <ArchetypeSection
                 firstStepNotice={
                   agentPath && archetype ? (
-                    <CreateFirstStepNotice
-                      firstStep={firstStep}
-                      onUseManual={() => onUseManual?.(currentDraft())}
-                    />
+                    <CreateFirstStepNotice firstStep={firstStep} onUseManual={useManually} />
                   ) : undefined
                 }
                 state={archetypeState}
@@ -580,7 +581,6 @@ export function CreateProjectForm({
               )}
             </div>
           </div>
-          <Separator />
           <div className={createFormColumn}>
             <CreateWorkspaceSection
               headingId={gitHeadingId}
@@ -593,24 +593,21 @@ export function CreateProjectForm({
               showRequired={tried}
             />
             {agentPath && (
-              <>
-                <Separator />
-                <CreateAgentStepSection
-                  firstStep={firstStep}
-                  agents={agents}
-                  refreshing={createAgents.refreshing}
-                  onRefresh={createAgents.refresh}
-                  choice={agent}
-                  onChoice={(next) => setAgentChoice(providerDrafts.select(agent, next))}
-                  providersRef={providersRef}
-                  modelTriggerRef={modelTriggerRef}
-                  effortTriggerRef={effortTriggerRef}
-                  blocker={agentBlocker}
-                  blockerCheckFailed={admission.isError}
-                  checkingBlocker={admission.isFetching}
-                  onCheckBlocker={() => void admission.refetch()}
-                />
-              </>
+              <CreateAgentStepSection
+                firstStep={firstStep}
+                agents={agents}
+                refreshing={createAgents.refreshing}
+                onRefresh={createAgents.refresh}
+                choice={agent}
+                onChoice={(next) => setAgentChoice(providerDrafts.select(agent, next))}
+                providersRef={providersRef}
+                modelTriggerRef={modelTriggerRef}
+                effortTriggerRef={effortTriggerRef}
+                blocker={agentBlocker}
+                blockerCheckFailed={admission.isError}
+                checkingBlocker={admission.isFetching}
+                onCheckBlocker={() => void admission.refetch()}
+              />
             )}
           </div>
         </div>

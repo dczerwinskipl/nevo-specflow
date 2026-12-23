@@ -44,6 +44,8 @@ export interface ChoiceTileProps {
   readonly onSelect: () => void;
   readonly icon: ReactNode;
   readonly title: ReactNode;
+  /** `default` only: a badge on the title's line; it is not part of the choice's name. */
+  readonly titleMeta?: ReactNode;
   /** The explanation under the title; it describes the radio for assistive technology. */
   readonly description?: ReactNode;
   /** A row of facts (availability, badges) below the description. */
@@ -62,6 +64,8 @@ export interface ChoiceTileProps {
    * `meta` and `note` are not shown. Interactive configuration is a sibling of the label.
    */
   readonly size?: 'default' | 'compact';
+  /** Less space inside the card: a short option of a form, or an agent in a dialog. */
+  readonly dense?: boolean;
   /**
    * `compact` only: facts below the header across the tile's width (the agent picker's provider
    * limits). The header keeps one position with or without them.
@@ -71,8 +75,33 @@ export interface ChoiceTileProps {
   readonly limitsDescriptionId?: string;
   /** `compact` only: controls in a separate region inside the card, outside its radio label. */
   readonly configuration?: ReactNode;
-  /** Compact choices may put their facts beside a measured identity rail when the host fits. */
-  readonly compactIdentityWidth?: number;
+  /**
+   * `compact` only: one full-width row. The name, the status and the facts each start at one edge
+   * down the list. `configurationBeside` puts the controls on the first line, when no facts take it.
+   */
+  readonly compactRow?:
+    | {
+        readonly identityWidth: number;
+        readonly statusWidth: number;
+        readonly configurationBeside: boolean;
+      }
+    | undefined;
+}
+
+/** The mark of a tile without an icon of its own: the design system's radio, drawn by the tile. */
+export function ChoiceTileRadioMark({ checked }: { readonly checked: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        // Centred on the title's first line.
+        'mt-0.5 flex size-4 items-center justify-center rounded-full border bg-surface-control',
+        checked ? 'border-action-primary' : 'border-border-control',
+      )}
+    >
+      {checked ? <span className="size-2 rounded-full bg-action-primary" /> : null}
+    </span>
+  );
 }
 
 export function ChoiceTile({
@@ -82,6 +111,7 @@ export function ChoiceTile({
   onSelect,
   icon,
   title,
+  titleMeta,
   description,
   meta,
   note,
@@ -89,10 +119,11 @@ export function ChoiceTile({
   blocked = false,
   iconClassName,
   size = 'default',
+  dense = false,
   limits,
   limitsDescriptionId,
   configuration,
-  compactIdentityWidth,
+  compactRow,
 }: ChoiceTileProps) {
   const id = useId();
   const titleId = `${id}-title`;
@@ -122,23 +153,29 @@ export function ChoiceTile({
   );
 
   if (size === 'compact') {
+    const beside = Boolean(compactRow?.configurationBeside && configuration);
+
     return (
       <div
         aria-disabled={blocked || undefined}
         data-choice-card=""
         style={
-          compactIdentityWidth
-            ? ({ '--choice-identity-width': `${compactIdentityWidth}px` } as CSSProperties)
+          compactRow
+            ? ({
+                '--choice-identity-width': `${compactRow.identityWidth}px`,
+                '--choice-status-width': `${compactRow.statusWidth}px`,
+              } as CSSProperties)
             : undefined
         }
-        className={cn(choiceSurfaceClassName, 'grid content-start p-0')}
+        className={cn(choiceSurfaceClassName, 'grid grid-cols-1 content-start p-0')}
       >
         <label
           data-choice-summary=""
           className={cn(
-            'grid min-w-0 cursor-inherit content-start gap-2.5 p-3.5',
-            configuration && 'pb-1',
-            compactIdentityWidth && 'grid-cols-[var(--choice-identity-width)_minmax(0,1fr)]',
+            'grid min-w-0 cursor-inherit content-start gap-x-6',
+            dense ? 'gap-y-1.5 px-3.5 py-2.5' : 'gap-y-2.5 p-3.5',
+            beside ? 'col-start-1 row-start-1' : configuration && 'pb-1',
+            compactRow && 'grid-cols-[var(--choice-identity-width)_minmax(0,1fr)]',
           )}
         >
           {radio}
@@ -155,12 +192,18 @@ export function ChoiceTile({
               {icon}
             </span>
             <span
-              className={cn('flex min-h-7 min-w-0 items-center justify-between gap-x-3 gap-y-1')}
+              className={cn(
+                'min-h-7 min-w-0 items-center gap-x-3 gap-y-1',
+                compactRow
+                  ? 'grid grid-cols-[minmax(0,1fr)_var(--choice-status-width)]'
+                  : 'flex flex-wrap justify-between',
+              )}
             >
               <span
                 id={titleId}
                 className={cn(
-                  'min-w-0 max-w-full truncate text-title-md',
+                  // A long name wraps: a cut one cannot be read on a touch screen.
+                  'min-w-0 max-w-full wrap-anywhere text-title-md',
                   unavailable ? 'text-content-secondary' : 'text-content-primary',
                 )}
               >
@@ -184,8 +227,14 @@ export function ChoiceTile({
             data-choice-configuration=""
             aria-labelledby={titleId}
             className={cn(
-              'min-w-0 px-3.5 pb-1',
-              compactIdentityWidth && 'pl-[calc(var(--choice-identity-width)+1.5rem)]',
+              'min-w-0 px-3.5',
+              // The facts' edge, on the first line or under them: a row has one start edge per part.
+              compactRow && 'ml-[calc(var(--choice-identity-width)+2.375rem)] pl-0',
+              beside
+                ? cn('col-start-1 row-start-1', dense ? 'py-2.5' : 'py-3.5')
+                : dense
+                  ? 'pb-1'
+                  : 'pb-2',
             )}
           >
             {configuration}
@@ -201,22 +250,29 @@ export function ChoiceTile({
       className={cn(
         choiceSurfaceClassName,
         'grid grid-cols-[var(--spacing-icon-md)_minmax(0,1fr)] items-start gap-3',
+        dense && 'py-2.5',
       )}
     >
       {radio}
       <span className={cn(unavailable ? 'text-content-muted' : iconClassName)}>{icon}</span>
       <span className="min-w-0 break-words">
-        <strong
-          id={titleId}
-          className={cn(
-            'block text-title-sm',
-            unavailable ? 'text-content-secondary' : 'text-content-primary',
-          )}
-        >
-          {title}
-        </strong>
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <strong
+            id={titleId}
+            className={cn(
+              'block text-title-sm',
+              unavailable ? 'text-content-secondary' : 'text-content-primary',
+            )}
+          >
+            {title}
+          </strong>
+          {titleMeta}
+        </span>
         {description ? (
-          <span id={descriptionId} className="mt-1 block text-body-sm text-content-secondary">
+          <span
+            id={descriptionId}
+            className={cn('block text-body-sm text-content-secondary', dense ? 'mt-0.5' : 'mt-1')}
+          >
             {description}
           </span>
         ) : null}

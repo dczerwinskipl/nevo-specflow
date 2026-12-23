@@ -272,9 +272,7 @@ it('defaults to the provider native writable mode and retains it on a lost respo
     ],
   });
   view(f.api);
-  expect((await screen.findByRole('radio', { name: 'Agent' })).getAttribute('aria-checked')).toBe(
-    'true',
-  );
+  expect(await screen.findByRole('button', { name: 'Work mode: Agent' })).toBeDefined();
   await clickStart();
   await waitFor(() => expect(f.create).toHaveBeenCalledOnce());
   expect(f.create.mock.calls[0]?.[0]).toMatchObject({
@@ -329,10 +327,12 @@ it.each(['unavailable', 'unauthorized'] as const)(
       ],
     });
     view(f.api);
-    const planRadio = await screen.findByRole('radio', { name: 'Plan' });
-    expect(screen.queryByRole('radio', { name: 'Agent' })).toBeNull();
+    const mode = await screen.findByRole('button', { name: 'Work mode: Plan' });
+    fireEvent.keyDown(mode, { key: 'Enter' });
+    expect(await screen.findByRole('menuitemradio', { name: 'Plan' })).toBeDefined();
+    expect(screen.queryByRole('menuitemradio', { name: 'Agent' })).toBeNull();
     expect(screen.queryByText(/Needs approval/)).toBeNull();
-    expect(planRadio.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Plan' }));
     await clickStart();
     await waitFor(() => expect(f.create).toHaveBeenCalledOnce());
     expect(f.create.mock.calls[0]?.[0]).toMatchObject({

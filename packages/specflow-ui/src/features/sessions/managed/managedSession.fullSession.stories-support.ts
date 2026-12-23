@@ -602,10 +602,10 @@ const liveTurnId = workInspectorTurnId;
 function richDefaultFixture(): { snapshot: SessionSnapshot; turns: TurnFixture[] } {
   const snapshot = longConversationSnapshot();
   // A real pre-selected model + effort, not the empty "Wybierz model" placeholder (owner
-  // feedback, reference screenshots). `mock-standard`/`high` are `providerFixture`'s own entries.
+  // feedback, reference screenshots). `sonnet`/`high` are `providerFixture`'s own entries.
   snapshot.session = {
     ...snapshot.session,
-    modelId: 'mock-standard',
+    modelId: 'sonnet',
     effort: 'high',
     readiness: 'busy',
   };

@@ -371,7 +371,7 @@ export const RunWithAgentFromNext: Story = {
       await within(dialog).findByRole('button', { name: /Choose a model/ }, wait),
     );
     await userEvent.click(
-      await within(document.body).findByRole('menuitemradio', { name: /Claude Sonnet/ }, wait),
+      await within(document.body).findByRole('menuitemradio', { name: /Sonnet 5.6/ }, wait),
     );
     await waitFor(() => expect(within(document.body).queryByRole('menu')).toBeNull(), wait);
     await expect(dialog).toBeVisible();

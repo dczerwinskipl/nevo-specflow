@@ -81,7 +81,7 @@ function attemptWork(): ActiveWork {
     actor: {
       provider: 'claude',
       providerTitle: 'Claude',
-      model: 'claude-sonnet',
+      model: 'sonnet',
       modelTitle: 'Sonnet 5',
       effort: 'high',
     },
@@ -98,7 +98,7 @@ function attemptSession(work: ActiveWork): WorkspaceSession {
     status: 'active',
     providerId: 'claude',
     providerTitle: 'Claude',
-    modelId: 'claude-sonnet',
+    modelId: 'sonnet',
     modelTitle: 'Sonnet 5',
     updatedAt: work.activityAt,
     lastActivityAt: work.activityAt,

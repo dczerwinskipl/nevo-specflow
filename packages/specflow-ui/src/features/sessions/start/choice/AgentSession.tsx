@@ -2,11 +2,11 @@ import { useId, type Ref } from 'react';
 import { Link, useRouter } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { Icon, Typography, cn } from '@nevo/ui';
-import type { ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
+import { workModeFor, type ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
 import type { AgentLaunch, SessionReuseOption } from '@nevo/specflow-contracts/workflow';
 import { SessionProviderIcon } from '../../shared/SessionProviderIcon';
 import type { ProviderLimitsSource } from '../../limits/useProviderLimits';
-import type { StartCatalogue } from '../catalogue/startCatalogue';
+import { agentCanStart, type StartCatalogue } from '../catalogue/startCatalogue';
 import { AgentConfiguration } from '../fields/AgentConfiguration';
 import { offeredEffort } from './providerDraft';
 import { agentDisplayName } from '../../../../shared/agents/agentDisplayName';
@@ -159,6 +159,9 @@ export function ContinuedSession({
 export function AgentSession({
   mode,
   heading,
+  labelledBy,
+  sideBySide,
+  dense,
   role,
   launch,
   catalogue,
@@ -175,6 +178,12 @@ export function AgentSession({
   readonly onInteractionActiveChange?: (active: boolean) => void;
   /** The section's name; "New session" by default (the dialog's Session choice names it). */
   readonly heading?: string;
+  /** The id of a heading the caller already shows; the section then adds none of its own. */
+  readonly labelledBy?: string;
+  /** A wide form (Create) may put the agents side by side. */
+  readonly sideBySide?: boolean;
+  /** A dialog: the agent cards take less space. */
+  readonly dense?: boolean;
   readonly role: string;
   readonly launch: AgentLaunch | undefined;
   readonly catalogue: AgentCatalogue;
@@ -189,7 +198,10 @@ export function AgentSession({
    * its model for this start.
    */
   readonly agentUnassigned?: boolean;
-  /** The work mode the Session of this choice runs in (the Runtime's `workMode` title). */
+  /**
+   * The work mode the Runtime named for this choice. Absent: the one it will use (`workModeFor`, the
+   * rule the start itself applies), so the card names the mode of every choice.
+   */
   readonly workMode?: string | undefined;
   readonly onChoice: (choice: FreshChoice) => void;
   /** Optional targets for caller-owned validation guidance. */
@@ -197,10 +209,19 @@ export function AgentSession({
   readonly effortTriggerRef?: Ref<HTMLButtonElement>;
 }) {
   const { t } = useTranslation();
-  const labelId = useId();
+  const ownLabelId = useId();
+  const labelId = labelledBy ?? ownLabelId;
 
   const ready = catalogue.status === 'ready' ? catalogue : undefined;
   const provider = ready?.providers.find((candidate) => candidate.providerId === choice.providerId);
+  const modeTitle =
+    workMode ??
+    (ready &&
+    provider &&
+    agentCanStart(ready.catalogue, choice.providerId) &&
+    (choice.modelId || provider.models.length === 0)
+      ? workModeFor(provider, choice.modelId)?.title
+      : undefined);
   // The catalogue could not be read: the ids as recorded, through the shared formatter.
   const agentLine = agentDisplayName({
     provider: launch?.provider,
@@ -209,17 +230,19 @@ export function AgentSession({
   });
 
   return (
-    <div className="grid gap-3">
-      <Typography as="p" variant="label-sm" id={labelId}>
-        {heading ?? t('workflowExecution.agent.session.newSession')}
-      </Typography>
+    <div className="grid gap-2">
+      {labelledBy ? null : (
+        <Typography as="p" variant="label-sm" id={labelId}>
+          {heading ?? t('workflowExecution.agent.session.newSession')}
+        </Typography>
+      )}
       {mode === 'not-chosen' ? (
         <p className="flex items-center gap-2 text-body-md text-content-muted">
           <span className="inline-flex size-4 rounded-full border border-dashed border-border-strong" />
           {t('workflowExecution.agent.session.notChosen')}
         </p>
       ) : (
-        <>
+        <div className="grid min-w-0 gap-3">
           {ready ? (
             <>
               <AgentConfiguration
@@ -227,6 +250,8 @@ export function AgentSession({
                 catalogue={ready.catalogue}
                 providerId={choice.providerId}
                 labelledBy={labelId}
+                sideBySide={sideBySide}
+                dense={dense}
                 limits={ready.limits}
                 onSelect={(providerId) => {
                   const next = ready.providers.find(
@@ -244,6 +269,9 @@ export function AgentSession({
                             ?.models ?? [],
                         modelId: choice.modelId,
                         effort: choice.effort,
+                        // No start command carries a mode: the Runtime decides it, so it is said,
+                        // not offered.
+                        mode: { kind: 'fixed', title: modeTitle },
                         ...(modelUnassigned
                           ? { placeholder: t('workflowExecution.agent.session.chooseModel') }
                           : {}),
@@ -267,13 +295,6 @@ export function AgentSession({
                         },
                       }
                     : undefined
-                }
-                workMode={
-                  workMode ? (
-                    <Typography as="p" variant="body-sm" className="text-content-secondary">
-                      {t('workflowExecution.agent.session.workMode', { mode: workMode })}
-                    </Typography>
-                  ) : undefined
                 }
               />
             </>
@@ -301,7 +322,7 @@ export function AgentSession({
               })}
             </Typography>
           ) : null}
-        </>
+        </div>
       )}
     </div>
   );

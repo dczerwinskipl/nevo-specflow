@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
-import { BackLink, flowBackClassName, LocationLink } from './LocationLink';
+import { BackLink, LocationLink } from './LocationLink';
 import {
   Breadcrumbs,
   BreadcrumbItem,
@@ -408,36 +408,25 @@ function FlowBackContent({ children }: { children: ReactNode }) {
 }
 
 /**
- * The one body Back control. Body backs exist only in flows (Create steps, a new Session, the
+ * The one body Back control. Body backs exist only in flows (Create, a new Session, the
  * return to a Session from a document or the documentation); every other way back is the header
  * Back of a stacked screen or the location trail. It owns its look and has no outer spacing: it is
  * the first row of its region and takes that region's gap. Its label names the target
- * ("Back to <parent>") unless it is a flow step ("Change method").
+ * ("Back to <parent>").
  */
-export function FlowBack<TLink>({
+function FlowBack<TLink>({
   label,
   link,
-  onBack,
-  disabled,
 }: {
   label: string;
   /** The target's router link options (a link: it can be opened in a new tab), type-checked. */
-  link?: ValidateLinkOptions<RegisteredRouter, TLink>;
-  /** A local flow step without an address (a button). */
-  onBack?: () => void;
-  disabled?: boolean;
+  link: ValidateLinkOptions<RegisteredRouter, TLink>;
 }) {
   return (
     <Typography as="div" variant="body-sm" data-flow-back="">
-      {link ? (
-        <BackLink {...link}>
-          <FlowBackContent>{label}</FlowBackContent>
-        </BackLink>
-      ) : (
-        <button type="button" className={flowBackClassName} disabled={disabled} onClick={onBack}>
-          <FlowBackContent>{label}</FlowBackContent>
-        </button>
-      )}
+      <BackLink {...link}>
+        <FlowBackContent>{label}</FlowBackContent>
+      </BackLink>
     </Typography>
   );
 }

@@ -46,8 +46,8 @@ function show(choice: FreshChoice) {
 
 describe('Create/Run controlled agent configuration', () => {
   it('preserves an offered effort on model edit and uses provider default when it is no longer offered', async () => {
-    const changed = show({ providerId: 'claude', modelId: 'claude-sonnet', effort: 'high' });
-    fireEvent.keyDown(screen.getByRole('button', { name: 'Model: Claude Sonnet' }), {
+    const changed = show({ providerId: 'claude', modelId: 'sonnet', effort: 'high' });
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Model: Sonnet 5.6' }), {
       key: 'Enter',
     });
     fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Other reasoning' }));
@@ -56,23 +56,29 @@ describe('Create/Run controlled agent configuration', () => {
       modelId: 'other-reasoning',
       effort: 'high',
     });
-    fireEvent.keyDown(screen.getByRole('button', { name: 'Model: Claude Sonnet' }), {
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Model: Sonnet 5.6' }), {
       key: 'Enter',
     });
-    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Claude Haiku' }));
-    expect(changed).toHaveBeenLastCalledWith({ providerId: 'claude', modelId: 'claude-haiku' });
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Haiku 4.5' }));
+    expect(changed).toHaveBeenLastCalledWith({
+      providerId: 'claude',
+      modelId: 'claude-haiku-4-5-20251001',
+    });
   });
   it('keeps omitted effort as provider default instead of assigning the first listed effort', async () => {
-    const changed = show({ providerId: 'claude', modelId: 'claude-sonnet' });
-    fireEvent.keyDown(screen.getByRole('button', { name: 'Model: Claude Sonnet' }), {
+    const changed = show({ providerId: 'claude', modelId: 'sonnet' });
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Model: Sonnet 5.6' }), {
       key: 'Enter',
     });
     fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Other reasoning' }));
     expect(changed).toHaveBeenLastCalledWith({ providerId: 'claude', modelId: 'other-reasoning' });
   });
   it('resets to the new provider first model with omitted effort', () => {
-    const changed = show({ providerId: 'claude', modelId: 'claude-sonnet', effort: 'high' });
+    const changed = show({ providerId: 'claude', modelId: 'sonnet', effort: 'high' });
     fireEvent.click(screen.getByRole('radio', { name: 'Antigravity' }));
-    expect(changed).toHaveBeenLastCalledWith({ providerId: 'antigravity', modelId: 'agy-1' });
+    expect(changed).toHaveBeenLastCalledWith({
+      providerId: 'antigravity',
+      modelId: 'gemini-4-neon-high',
+    });
   });
 });

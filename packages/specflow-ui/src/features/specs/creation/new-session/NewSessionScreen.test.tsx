@@ -251,7 +251,8 @@ describe('NewSessionScreen', () => {
     await chooseModel('codex model A');
     fireEvent.keyDown(screen.getByRole('button', { name: /^Effort:/ }), { key: 'Enter' });
     fireEvent.click(await screen.findByRole('menuitemradio', { name: 'high' }));
-    fireEvent.click(screen.getByRole('radio', { name: 'Ask' }));
+    fireEvent.keyDown(screen.getByRole('button', { name: /^Work mode:/ }), { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Ask' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Start session' }));
     await waitFor(() => expect(open).toHaveBeenCalledWith('session-1'));
     expect(allocations).toEqual([

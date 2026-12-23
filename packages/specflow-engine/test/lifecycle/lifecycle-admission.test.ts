@@ -530,6 +530,25 @@ describe('E2.T10 — read-only lifecycle admission and durable shared Git resour
     expect(await listCloseJournals(engine.context)).toEqual([]);
   }, 90000);
 
+  it('ignores a stale REBASE_HEAD when no rebase state is present', async () => {
+    const { engine, root } = await fixture();
+    const spec = await specification(engine, 'Stale rebase pseudo-ref');
+    // REBASE_HEAD is a pseudo-ref that can outlive a rebase. Its presence by
+    // itself is not evidence that Git still has a rebase operation in progress.
+    await writeFile(
+      join(root, '.git', 'REBASE_HEAD'),
+      'c6cf27b1f7238db39e23e6a34eafb7096ae72ad9\n',
+    );
+
+    await expect(
+      previewCloseOperation(engine, {
+        kind: 'specification-close',
+        operationId: randomUUID(),
+        specId: spec.specId,
+      }),
+    ).resolves.toMatchObject({ kind: 'specification-close', specId: spec.specId });
+  }, 90000);
+
   it('rejects tampered or redirected journal resources and never overwrites them', async () => {
     const { engine } = await fixture();
     const created = await specification(engine, 'Immutable claims');

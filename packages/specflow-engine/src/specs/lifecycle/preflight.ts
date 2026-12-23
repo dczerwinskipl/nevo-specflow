@@ -133,7 +133,11 @@ async function requireNoGitOperation(root: string, role?: CloseCheckoutRole): Pr
       message,
       role ? { repository: [{ kind: 'git-operation-in-progress', checkout: role }] } : {},
     );
-  for (const name of ['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'REBASE_HEAD']) {
+  // REBASE_HEAD is a pseudo-ref and may outlive the rebase (or point to an
+  // object that has since been pruned). An active rebase is identified by its
+  // rebase-merge/rebase-apply state directory below; treating the pseudo-ref
+  // alone as active can permanently block Close on an otherwise clean checkout.
+  for (const name of ['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD']) {
     const result = await executeGit(root, ['rev-parse', '--verify', '--quiet', name]);
     if (result.exitCode === 0) {
       throw unfinished('Checkout has an unfinished Git operation: ' + name + '.');

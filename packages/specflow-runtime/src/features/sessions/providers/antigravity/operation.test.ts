@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { DriverFact } from '../../persistence/protocol';
 import type { Invocation } from '../driver';
 import { validateDriverFact } from '../facts';
+import { ProviderProcessError } from '../process';
 import { createAntigravityOperation, type AntigravityProcess } from './operation';
 
 function fixture(
@@ -16,6 +17,10 @@ function fixture(
     nativeExitCode?: number;
     forcedSettlement?: boolean;
     discoveryUnverified?: boolean;
+    /** After its output ended the process runs on until the operation is aborted. */
+    runsOn?: boolean;
+    /** How the process ended, when it did so before SpecFlow stopped it. */
+    exitedItself?: { code: number | null; signal: NodeJS.Signals | null };
   } = {},
 ) {
   const facts: DriverFact[] = [];
@@ -23,10 +28,26 @@ function fixture(
   const frames: string[] = [];
   let ended = false;
   let naturalExit = false;
+  let endedMidLine = false;
+  let broken: Error | undefined;
   let wake: (() => void) | undefined;
+  const launchAborted = Promise.withResolvers<void>();
+  const closing = vi.fn();
   const exit = Promise.withResolvers<{ code: number | null; signal: NodeJS.Signals | null }>();
   const push = (frame: unknown) => {
     frames.push(JSON.stringify(frame));
+    wake?.();
+  };
+
+  /** Antigravity's output ends inside this line, or reading it fails. */
+  const cutOutput = (end: string | Error) => {
+    if (typeof end === 'string') {
+      endedMidLine = true;
+      frames.push(end);
+    } else {
+      broken = end;
+    }
+
     wake?.();
   };
 
@@ -57,6 +78,7 @@ function fixture(
     beforeDispatch,
   };
   const owner: AntigravityProcess = {
+    endedMidLine: () => endedMidLine,
     done: exit.promise,
     write(line) {
       writes.push(JSON.parse(line));
@@ -72,17 +94,28 @@ function fixture(
       return Promise.resolve();
     }),
     async *lines() {
-      while (!ended || frames.length) {
-        if (!frames.length) {
-          await new Promise<void>((resolve) => {
-            wake = resolve;
-          });
-        }
+      try {
+        while (!ended || frames.length) {
+          if (!frames.length) {
+            await new Promise<void>((resolve) => {
+              wake = resolve;
+            });
+          }
 
-        wake = undefined;
-        const frame = frames.shift();
-        if (frame !== undefined) {
-          yield frame;
+          wake = undefined;
+          if (broken) {
+            throw broken;
+          }
+
+          const frame = frames.shift();
+          if (frame !== undefined) {
+            yield frame;
+          }
+        }
+      } finally {
+        if (options.runsOn) {
+          closing();
+          await launchAborted.promise;
         }
       }
     },
@@ -102,6 +135,9 @@ function fixture(
                 : ('tree-killed' as const),
         },
         cleanup: [],
+        ...(options.exitedItself
+          ? { exit: options.exitedItself, exitedItself: true as const }
+          : {}),
       });
     }),
   };
@@ -131,13 +167,17 @@ function fixture(
     },
     controller.signal,
     {
-      launch: () =>
-        Promise.resolve({
+      launch: (signal) => {
+        signal.addEventListener('abort', () => launchAborted.resolve(), { once: true });
+
+        return Promise.resolve({
           owner,
           ...(!options.withoutInteractions ? { interactions: bridge } : {}),
-        }),
+        });
+      },
       beforeInput,
       beforeDispatch: options.dispatchValidation,
+      cliVersion: () => '1.5.25',
     },
   );
   const init = (id = nativeId) =>
@@ -158,6 +198,7 @@ function fixture(
     facts,
     writes,
     push,
+    cutOutput,
     init,
     result,
     ready,
@@ -167,6 +208,7 @@ function fixture(
     bridge,
     owner,
     controller,
+    closing,
   };
 }
 
@@ -279,7 +321,10 @@ describe('Antigravity operation lifecycle', () => {
     await f.ready();
     f.result();
     await f.operation.done;
-    expect(await f.operation.settlement).toEqual({ process: 'stopped', source: 'unverified' });
+    expect(await f.operation.settlement).toMatchObject({
+      process: 'stopped',
+      source: 'unverified',
+    });
     expect(f.facts.at(-1)).toMatchObject({ kind: 'lost' });
     expect(f.facts.some((fact) => fact.kind === 'outcome')).toBe(false);
   });
@@ -322,7 +367,13 @@ describe('Antigravity operation lifecycle', () => {
     await f.ready();
     f.result();
     await f.operation.done;
-    expect(f.facts.at(-1)).toMatchObject({ kind: 'lost' });
+    expect(f.facts.at(-1)).toMatchObject({
+      kind: 'lost',
+      stop: {
+        by: 'unknown',
+        detail: 'The Antigravity process reported a result but did not exit cleanly.',
+      },
+    });
     expect(f.facts.some((fact) => fact.kind === 'outcome')).toBe(false);
   });
 
@@ -336,7 +387,10 @@ describe('Antigravity operation lifecycle', () => {
     f.controller.abort('user-cancel');
     await f.operation.done;
     idle.resolve();
-    expect(await f.operation.settlement).toEqual({ process: 'stopped', source: 'forced-stop' });
+    expect(await f.operation.settlement).toMatchObject({
+      process: 'stopped',
+      source: 'forced-stop',
+    });
     expect(f.facts.at(-1)).toMatchObject({ kind: 'lost' });
     expect(f.facts.some((fact) => fact.kind === 'outcome')).toBe(false);
   });
@@ -352,8 +406,17 @@ describe('Antigravity operation lifecycle', () => {
       await vi.waitFor(() => expect(f.bridge.awaitNativeIdle).toHaveBeenCalledOnce());
       await vi.advanceTimersByTimeAsync(5000);
       await f.operation.done;
-      expect(await f.operation.settlement).toEqual({ process: 'stopped', source: 'forced-stop' });
-      expect(f.facts.at(-1)).toMatchObject({ kind: 'lost' });
+      expect(await f.operation.settlement).toMatchObject({
+        process: 'stopped',
+        source: 'forced-stop',
+      });
+      expect(f.facts.at(-1)).toMatchObject({
+        kind: 'lost',
+        stop: {
+          by: 'specflow',
+          detail: 'Antigravity did not finish within 5 s after its result, so SpecFlow stopped it.',
+        },
+      });
       expect(f.facts.some((fact) => fact.kind === 'outcome')).toBe(false);
     } finally {
       vi.useRealTimers();
@@ -383,8 +446,18 @@ describe('Antigravity operation lifecycle', () => {
     await f.ready();
     f.result();
     await f.operation.done;
-    expect(await f.operation.settlement).toEqual({ process: 'stopped', source: 'forced-stop' });
-    expect(f.facts.at(-1)).toMatchObject({ kind: 'lost' });
+    expect(await f.operation.settlement).toMatchObject({
+      process: 'stopped',
+      source: 'forced-stop',
+    });
+    expect(f.facts.at(-1)).toMatchObject({
+      kind: 'lost',
+      stop: {
+        by: 'specflow',
+        detail:
+          'Antigravity reported a result but left processes running, so SpecFlow stopped them.',
+      },
+    });
     expect(f.facts.some((fact) => fact.kind === 'outcome')).toBe(false);
   });
 
@@ -509,9 +582,12 @@ describe('Antigravity operation lifecycle', () => {
     await f.ready();
     f.result();
     await f.operation.done;
-    expect(await f.operation.settlement).toEqual({ process: 'unknown', source: 'unverified' });
+    expect(await f.operation.settlement).toMatchObject({
+      process: 'unknown',
+      source: 'unverified',
+    });
     expect(f.bridge.releaseFileAccess).not.toHaveBeenCalled();
-    expect(f.facts.at(-1)).toMatchObject({ kind: 'lost' });
+    expect(f.facts.at(-1)).toMatchObject({ kind: 'lost', stop: { by: 'unknown' } });
     expect(f.facts.some((fact) => fact.kind === 'outcome')).toBe(false);
   });
 
@@ -521,8 +597,11 @@ describe('Antigravity operation lifecycle', () => {
     await f.ready();
     f.controller.abort('user-cancel');
     await f.operation.done;
-    expect(await f.operation.settlement).toEqual({ process: 'stopped', source: 'forced-stop' });
-    expect(f.facts.at(-1)).toMatchObject({ kind: 'lost' });
+    expect(await f.operation.settlement).toMatchObject({
+      process: 'stopped',
+      source: 'forced-stop',
+    });
+    expect(f.facts.at(-1)).toMatchObject({ kind: 'lost', stop: { by: 'owner' } });
     expect(f.facts.some((fact) => fact.kind === 'outcome')).toBe(false);
   });
 
@@ -531,12 +610,15 @@ describe('Antigravity operation lifecycle', () => {
     vi.spyOn(f.owner, 'write').mockRejectedValue(new Error('stdin failed'));
     f.init();
     await f.operation.done;
-    expect(await f.operation.settlement).toEqual({ process: 'stopped', source: 'unverified' });
+    expect(await f.operation.settlement).toMatchObject({
+      process: 'stopped',
+      source: 'unverified',
+    });
     expect(f.facts.at(-1)).toMatchObject({ kind: 'lost' });
     expect(f.facts.some((fact) => fact.kind === 'outcome')).toBe(false);
   });
 
-  it('disables continuation before process cleanup on protocol failure without inventing a result', async () => {
+  it('disables continuation before process cleanup on protocol failure and says SpecFlow stopped it', async () => {
     const f = fixture();
     f.init();
     await f.ready();
@@ -546,8 +628,69 @@ describe('Antigravity operation lifecycle', () => {
     expect(f.bridge.disableContinuation.mock.invocationCallOrder[0]).toBeLessThan(
       vi.mocked(f.owner.dispose).mock.invocationCallOrder[0]!,
     );
-    expect(await f.operation.settlement).toEqual({ process: 'stopped', source: 'unverified' });
-    expect(f.facts.some((fact) => fact.kind === 'outcome')).toBe(false);
+    const detail =
+      'SpecFlow stopped the Antigravity process because it sent output that SpecFlow does not support. SpecFlow could not accept its result frame.';
+    const stop = { by: 'specflow', detail, lastMethod: 'result', cliVersion: '1.5.25' };
+    const interrupted = {
+      kind: 'outcome',
+      outcome: 'interrupted',
+      error: { code: 'INTERRUPTED', message: detail, stop },
+    };
+    expect(await f.operation.settlement).toEqual({
+      process: 'stopped',
+      source: 'host-stopped',
+      result: interrupted,
+      stop,
+    });
+    expect(f.facts.at(-1)).toEqual(interrupted);
+  });
+
+  it('records that Antigravity ended by itself when its output stops inside a frame', async () => {
+    const f = fixture({ exitedItself: { code: 0, signal: null } });
+    f.init();
+    await f.ready();
+    f.cutOutput('{"event":"step_up');
+    await f.operation.done;
+    const settled = await f.operation.settlement;
+    expect(settled).toMatchObject({
+      process: 'stopped',
+      source: 'unverified',
+      stop: {
+        by: 'provider',
+        detail: 'The Antigravity process ended before it reported a result.',
+      },
+    });
+    expect(settled?.result).toBeUndefined();
+  });
+
+  it('still takes a stop while it waits for a process that ended its output inside a frame', async () => {
+    const f = fixture({ runsOn: true });
+    f.init();
+    await f.ready();
+    f.cutOutput('{"event":"step_up');
+    await vi.waitFor(() => expect(f.closing).toHaveBeenCalled());
+    f.controller.abort('shutdown');
+    await f.operation.done;
+    expect(await f.operation.settlement).toMatchObject({
+      source: 'forced-stop',
+      stop: { by: 'specflow', detail: 'The Runtime shut down while the agent worked.' },
+    });
+  });
+
+  it('names a frame over the limit as refused output', async () => {
+    const f = fixture();
+    f.init();
+    await f.ready();
+    f.cutOutput(new ProviderProcessError('FRAME_TOO_LARGE', 'Too large.'));
+    await f.operation.done;
+    expect(await f.operation.settlement).toMatchObject({
+      source: 'host-stopped',
+      stop: {
+        by: 'specflow',
+        detail:
+          'SpecFlow stopped the Antigravity process because it sent output that SpecFlow does not support. It sent a message over 1 MiB.',
+      },
+    });
   });
 
   it('does not infer a terminal result from EOF or process exit alone', async () => {
@@ -556,8 +699,17 @@ describe('Antigravity operation lifecycle', () => {
     await f.ready();
     await f.owner.dispose();
     await f.operation.done;
-    expect(await f.operation.settlement).toEqual({ process: 'stopped', source: 'unverified' });
-    expect(f.facts.at(-1)).toMatchObject({ kind: 'lost' });
+    expect(await f.operation.settlement).toMatchObject({
+      process: 'stopped',
+      source: 'unverified',
+    });
+    expect(f.facts.at(-1)).toMatchObject({
+      kind: 'lost',
+      stop: {
+        by: 'unknown',
+        detail: 'The output of the Antigravity process ended before it reported a result.',
+      },
+    });
   });
 
   it('does not dispatch if cancellation races the durable dispatch barrier', async () => {
@@ -590,7 +742,10 @@ describe('Antigravity operation lifecycle', () => {
       }
 
       await f.operation.done;
-      expect(await f.operation.settlement).toEqual({ process: 'unknown', source: 'unverified' });
+      expect(await f.operation.settlement).toMatchObject({
+        process: 'unknown',
+        source: 'unverified',
+      });
       expect(f.facts.some((fact) => fact.kind === 'outcome')).toBe(false);
       expect(f.facts.at(-1)).toMatchObject({ kind: 'lost' });
     },

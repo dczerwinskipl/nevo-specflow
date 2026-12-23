@@ -1,7 +1,19 @@
-/** Pull-based UTF-8 line framing. No async event queue and no transcript-sized residual string. */
+/** A line over the frame limit: the reader stops there instead of keeping it in memory. */
+export class ProviderFrameLimitError extends Error {
+  constructor() {
+    super('Provider protocol frame exceeds its byte budget.');
+    this.name = 'ProviderFrameLimitError';
+  }
+}
+
+/**
+ * Pull-based UTF-8 line framing. No async event queue and no transcript-sized residual string.
+ * Output that ends in the middle of a line still yields that rest, after `onUnterminated`.
+ */
 export async function* readProviderLines(
   source: AsyncIterable<Uint8Array> | Iterable<Uint8Array>,
   maxFrameBytes = 1024 * 1024,
+  onUnterminated?: () => void,
 ): AsyncGenerator<string> {
   if (
     !Number.isSafeInteger(maxFrameBytes) ||
@@ -16,7 +28,7 @@ export async function* readProviderLines(
   function append(piece: Uint8Array) {
     size += piece.length;
     if (size > maxFrameBytes) {
-      throw new Error('Provider protocol frame exceeds its byte budget.');
+      throw new ProviderFrameLimitError();
     }
 
     if (piece.length) {
@@ -28,7 +40,7 @@ export async function* readProviderLines(
     }
   }
 
-  function take() {
+  function take(unterminated = false) {
     let bytes = Buffer.concat(pieces, size);
     pieces = [];
     size = 0;
@@ -37,7 +49,8 @@ export async function* readProviderLines(
     }
 
     try {
-      return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      // `stream`: output cut inside a character is a cut line, not malformed text.
+      return new TextDecoder('utf-8', { fatal: true }).decode(bytes, { stream: unterminated });
     } catch {
       throw new Error('Provider protocol frame contains invalid UTF-8.');
     }
@@ -60,6 +73,7 @@ export async function* readProviderLines(
   }
 
   if (size) {
-    yield take();
+    onUnterminated?.();
+    yield take(true);
   }
 }

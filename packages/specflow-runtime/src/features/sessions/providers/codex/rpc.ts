@@ -1,6 +1,9 @@
 import type { launchOwnedProcess } from '../process';
 
-type Process = Pick<Awaited<ReturnType<typeof launchOwnedProcess>>, 'write' | 'lines' | 'dispose'>;
+type Process = Pick<
+  Awaited<ReturnType<typeof launchOwnedProcess>>,
+  'write' | 'lines' | 'endedMidLine' | 'dispose'
+>;
 export type RpcId = number | string;
 export interface RpcMessage {
   method: string;
@@ -15,11 +18,14 @@ export interface RpcMessage {
 export class CodexRpcError extends Error {
   readonly kind: 'protocol' | 'transport' | 'timeout' | 'cancelled' | 'capacity' | 'remote';
   readonly remoteCode?: number;
-  constructor(kind: CodexRpcError['kind'], remoteCode?: number) {
+  /** What was refused, as a sentence naming only identifiers and never native text. */
+  readonly detail?: string;
+  constructor(kind: CodexRpcError['kind'], remoteCode?: number, detail?: string) {
     super('Codex transport could not complete the requested operation.');
     this.name = 'CodexRpcError';
     this.kind = kind;
     this.remoteCode = remoteCode;
+    this.detail = detail;
   }
 }
 export function rpcObject(value: unknown): Record<string, unknown> {
@@ -55,6 +61,7 @@ export function createCodexRpc(
   >();
   let nextId = 0;
   let closed = false;
+  let ended: { readonly error?: unknown } | undefined;
   let writes = Promise.resolve();
   let queued = 0;
   let queuedBytes = 0;
@@ -101,10 +108,6 @@ export function createCodexRpc(
   const done = (async () => {
     try {
       for await (const line of process.lines()) {
-        if (Buffer.byteLength(line) > 1024 * 1024) {
-          throw new CodexRpcError('protocol');
-        }
-
         const frame = rpcObject(JSON.parse(line));
         if (typeof frame.method === 'string') {
           if (frame.method.length > 128) {
@@ -148,9 +151,16 @@ export function createCodexRpc(
       }
 
       if (!closed) {
+        ended = {};
+
         throw new CodexRpcError('transport');
       }
     } catch (error) {
+      if (!closed) {
+        // A last line cut off by the end of the output is no message.
+        ended ??= error instanceof SyntaxError && process.endedMidLine() ? {} : { error };
+      }
+
       throw error instanceof CodexRpcError ? error : new CodexRpcError('protocol');
     } finally {
       closed = true;
@@ -162,6 +172,13 @@ export function createCodexRpc(
 
   return {
     done,
+    /**
+     * Why reading Codex's output ended before {@link close}: the original error, or none when Codex
+     * closed its output. Undefined while it is read, or once this side closed the connection.
+     */
+    get ended() {
+      return ended;
+    },
     request(
       method: string,
       params: Record<string, unknown>,

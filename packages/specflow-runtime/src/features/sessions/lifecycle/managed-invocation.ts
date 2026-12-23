@@ -1,4 +1,5 @@
 import { AGENT_GIT_ENVIRONMENT } from './agent-git-environment';
+import type { TurnStop } from '@nevo/specflow-contracts/sessions';
 import type { DriverFact } from '../persistence/protocol';
 import type { Invocation, SessionDriver, ProviderOperation, EmitFact } from '../providers/driver';
 import { validateDriverFact } from '../providers/facts';
@@ -98,13 +99,14 @@ export function createManagedInvocation(options: {
     turnId: options.invocation.turnId,
     invocationId: options.invocation.invocationId,
   });
-  async function unknown(message: string, error?: unknown) {
+  async function unknown(message: string, error?: unknown, stop?: TurnStop) {
     options.log?.warn(
       {
         ...(error !== undefined ? failureDetails(error) : {}),
         ...identity(),
         driverInvoked,
         dispatchAttempted,
+        ...(stop ? { stop } : {}),
       },
       'An agent Turn ended with an unknown outcome: ' + message,
     );
@@ -116,7 +118,7 @@ export function createManagedInvocation(options: {
       await claim?.unknown().catch(() => undefined);
     }
 
-    await options.persist({ kind: 'lost', message });
+    await options.persist({ kind: 'lost', message, ...(stop ? { stop } : {}) });
   }
 
   const recordProcess = options.invocation.recordProcess;
@@ -321,7 +323,11 @@ export function createManagedInvocation(options: {
         evidence.source === 'forced-stop' ||
         evidence.source === 'unverified'
       ) {
-        await unknown('Agent process or execution outcome cannot be verified.');
+        await unknown(
+          'Agent process or execution outcome cannot be verified.',
+          undefined,
+          evidence?.stop,
+        );
 
         return;
       }

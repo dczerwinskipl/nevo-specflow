@@ -349,7 +349,8 @@ describe('crash windows of a write Turn', () => {
       expect(turn.outcomes).toHaveLength(1);
       expect(turn.outcomes[0]).toMatchObject({
         text: { text: 'interrupted' },
-        error: { code: 'PROCESS_STOPPED' },
+        // The crash left no record of who ended the process, so no one is named.
+        error: { code: 'PROCESS_STOPPED', stop: { by: 'unknown' } },
       });
       expect(f.journal.settlement()).toEqual({ kind: 'native-result', outcome: 'interrupted' });
 

@@ -291,7 +291,21 @@ describe('verification split between reads and mutations', () => {
   it('keeps full Git verification on the non-read (mutation) registry path', async () => {
     const { engine } = await project(false);
     const { spawns } = await countGit(() => engine.readRegistry());
-    expect(spawns.length).toBeGreaterThanOrEqual(5);
+    // The checkout's top level and common directory, the worktrees, the ignored local namespace.
+    expect(spawns.map((args) => args.slice(0, 3))).toEqual([
+      ['rev-parse', '--show-toplevel', '--git-common-dir'],
+      ['worktree', 'list', '--porcelain'],
+      ['check-ignore', '--', '.nevo/local/'],
+    ]);
+  }, 240000);
+
+  it('proves the Project Home once when an Engine opens, and again at each open', async () => {
+    const { engine } = await project(false);
+    const open = () => openSpecFlowEngine({ cwd: engine.workspace.root });
+    const first = await countGit(open);
+    const second = await countGit(open);
+    expect(first.spawns).toHaveLength(3);
+    expect(second.spawns).toEqual(first.spawns);
   }, 240000);
 
   it('refuses a read of a linked checkout whose Git link was redirected, without Git', async () => {

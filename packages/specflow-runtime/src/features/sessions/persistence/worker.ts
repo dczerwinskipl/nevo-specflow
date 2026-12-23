@@ -396,6 +396,17 @@ export async function runSessionWorker(): Promise<void> {
     }
   }
 
+  /** The native conversation the provider confirmed for the Session, by its own id. */
+  function correlatedContext(s: StoredSession): string | undefined {
+    const { sessionId, providerId } = s.snapshot.session;
+    const native = get('SELECT native FROM sessions WHERE id=?', sessionId)?.native;
+    const prefix = providerId + '\u0000';
+
+    return typeof native === 'string' && native.startsWith(prefix)
+      ? native.slice(prefix.length)
+      : undefined;
+  }
+
   function settle(
     s: StoredSession,
     t: StoredTurn,
@@ -1142,13 +1153,12 @@ export async function runSessionWorker(): Promise<void> {
           const reservation = previous?.confirmed ? String(previous.native) : randomUUID();
           let nativeSessionId = reservation;
           if (previous?.confirmed) {
-            const correlated = get('SELECT native FROM sessions WHERE id=?', c.sessionId)?.native;
-            const prefix = s.snapshot.session.providerId + '\u0000';
-            if (typeof correlated !== 'string' || !correlated.startsWith(prefix)) {
+            const correlated = correlatedContext(s);
+            if (correlated === undefined) {
               fail('SESSION_RECOVERY_REQUIRED', 'Confirmed provider context is unavailable.');
             }
 
-            nativeSessionId = correlated.slice(prefix.length);
+            nativeSessionId = correlated;
           }
 
           providerContext = {
@@ -1236,7 +1246,7 @@ export async function runSessionWorker(): Promise<void> {
           turnId: tid,
           invocationId,
           ...(providerContext ? { providerContext } : {}),
-          ...(writing && s.toldReadOnly && providerContext?.resume
+          ...(writing && providerContext && s.toldReadOnly === providerContext.nativeSessionId
             ? { writingRestored: true as const }
             : {}),
         };
@@ -1279,7 +1289,8 @@ export async function runSessionWorker(): Promise<void> {
         // completed writing Turn takes that back (`settle`).
         if (t.readOnlyFallback) {
           const s = session(c.sessionId);
-          s.toldReadOnly = true;
+          // A provider-assigned conversation is correlated by now; a reserved one is its own id.
+          s.toldReadOnly = correlatedContext(s) ?? String(context.native);
           saveSession(s);
         }
 

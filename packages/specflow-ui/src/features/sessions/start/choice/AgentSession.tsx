@@ -167,6 +167,7 @@ export function AgentSession({
   mode,
   heading,
   labelledBy,
+  sideBySide,
   role,
   launch,
   catalogue,
@@ -185,6 +186,8 @@ export function AgentSession({
   readonly heading?: string;
   /** The id of a heading the caller already shows; the section then adds none of its own. */
   readonly labelledBy?: string;
+  /** A wide form (Create) may put the agents side by side. */
+  readonly sideBySide?: boolean;
   readonly role: string;
   readonly launch: AgentLaunch | undefined;
   readonly catalogue: AgentCatalogue;
@@ -251,6 +254,7 @@ export function AgentSession({
                 catalogue={ready.catalogue}
                 providerId={choice.providerId}
                 labelledBy={labelId}
+                sideBySide={sideBySide}
                 limits={ready.limits}
                 onSelect={(providerId) => {
                   const next = ready.providers.find(

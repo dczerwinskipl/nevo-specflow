@@ -7,7 +7,7 @@ import {
   type SetStateAction,
 } from 'react';
 import { Button, Typography, cn } from '@nevo/ui';
-import { createControlWidth } from '../createFormLayout';
+import { createControlWidth, quietActionAtEnd } from '../createFormLayout';
 import { Trans, useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { refDisplayName } from '@nevo/specflow-contracts/specs';
@@ -167,7 +167,14 @@ function DecisionRow({
       <span id={labelId} className="row-start-1 text-body-sm text-content-secondary">
         {label}
       </span>
-      <div className="col-start-2 row-start-1 justify-self-end @md/git:col-start-3">{action}</div>
+      <div
+        className={cn(
+          'col-start-2 row-start-1 justify-self-end @md/git:col-start-3',
+          quietActionAtEnd,
+        )}
+      >
+        {action}
+      </div>
       <div className="col-span-2 col-start-1 row-start-2 min-w-0 text-body-sm text-content-primary @md/git:col-span-1 @md/git:col-start-2 @md/git:row-start-1">
         {value}
       </div>
@@ -440,7 +447,7 @@ export function NewWorkspaceSettings({
       </div>
       <div className="grid min-w-0 gap-1 text-body-sm text-content-secondary">
         {options.commits ? <p className="m-0">{t('create.workspace.rows.commit')}</p> : null}
-        <p className="m-0 flex min-w-0 gap-1">
+        <p className="m-0 flex min-w-0 items-baseline gap-1">
           <span className="shrink-0">{t('create.workspace.rows.folder')}</span>
           <Typography
             as="span"

@@ -26,6 +26,7 @@ import {
   sharedUseNote,
   specCountLabel,
 } from './model/workspaceCopy';
+import { quietActionAtEnd } from '../createFormLayout';
 import { newWorkspaceProblem, type revalidate } from './model/workspaceValidation';
 import type { WorkspaceChoice } from './model/workspaceChoice';
 import type { WorkspaceConflicts } from './model/workspaceConflicts';
@@ -121,7 +122,7 @@ export function NewSummary({
           <Button
             variant="ghost"
             size="sm"
-            className="shrink-0 @min-[56rem]:hidden"
+            className={cn('-my-1.5 shrink-0 @min-[56rem]:hidden', quietActionAtEnd)}
             aria-expanded={expanded}
             aria-controls={rowsId}
             onClick={() => onOpenChange(!expanded)}

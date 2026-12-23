@@ -30,6 +30,8 @@ export function agentIdentityBudget(measure: {
 
 /** Identity/settings tracks depend on the host and identity, never on a telemetry result. */
 export function agentPickerFit(measure: {
+  /** The host is a wide form that may put the cards side by side; others keep full-width rows. */
+  sideBySide: boolean;
   /** The picker's width. */
   width: number;
   /** The card's own horizontal padding. */
@@ -46,6 +48,7 @@ export function agentPickerFit(measure: {
   captionGap: number;
 }): AgentPickerLayout {
   const {
+    sideBySide,
     width,
     inset,
     cardCount,
@@ -59,11 +62,11 @@ export function agentPickerFit(measure: {
     captionGap,
   } = measure;
   const identityWidth = Math.ceil(measure.identityWidth);
-  // A wide host: a full-width row would stretch a few short facts across it, so the cards share it
-  // instead, as soon as each keeps a readable measure. A long status goes under the name, so the
-  // choice depends on the host and the number of agents alone.
+  // The host says whether its cards may share one row (Create); New Session keeps rows, where cards
+  // would be tall, narrow and mostly empty. Then only the width and the number of agents decide, as
+  // soon as each card keeps a readable measure: a long status goes under the name.
   const besideAvailable = (width - (cardCount - 1) * cardGap) / Math.max(cardCount, 1) - inset;
-  const beside = cardCount > 1 && besideAvailable >= barMeasure * 1.35;
+  const beside = sideBySide && cardCount > 1 && besideAvailable >= barMeasure * 1.35;
   const available = beside ? besideAvailable : width - inset;
   const row =
     !beside && available >= identityWidth + identityGap + barMeasure * 2 + barMeasure / 10;

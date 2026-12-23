@@ -148,7 +148,7 @@ export const CreateBottomFailure: Story = {
   args: { path: '/specs/new?collection=current', createOutcome: 'failure' },
   play: async ({ canvas, userEvent }) => {
     await settle(390, 844);
-    await userEvent.click(await canvas.findByRole('button', { name: /^Ręcznie/ }));
+    await userEvent.click(await canvas.findByRole('radio', { name: /^Ręcznie/ }));
     await userEvent.type(
       canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' }),
       'Eksport CSV',
@@ -197,7 +197,7 @@ export const CreateUnknown: Story = {
   args: { path: '/specs/new?collection=current', createOutcome: 'unknown' },
   play: async ({ canvas, userEvent }) => {
     await settle(390, 844);
-    await userEvent.click(await canvas.findByRole('button', { name: /^Ręcznie/ }));
+    await userEvent.click(await canvas.findByRole('radio', { name: /^Ręcznie/ }));
     await userEvent.type(
       canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' }),
       'Eksport CSV',
@@ -213,7 +213,7 @@ export const CreatePending: Story = {
   args: { path: '/specs/new?collection=current', createOutcome: 'pending' },
   play: async ({ canvas, userEvent }) => {
     await settle(390, 844);
-    await userEvent.click(await canvas.findByRole('button', { name: /^Ręcznie/ }));
+    await userEvent.click(await canvas.findByRole('radio', { name: /^Ręcznie/ }));
     await userEvent.type(
       canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' }),
       'Eksport CSV',
@@ -293,7 +293,7 @@ export const ProviderAndCapabilities: Story = {
   args: { path: '/specs/new?collection=current' },
   play: async ({ canvas, userEvent }) => {
     await settle(1440, 900);
-    await userEvent.click(await canvas.findByRole('button', { name: /Z agentem/ }));
+    await userEvent.click(await canvas.findByRole('radio', { name: /Z agentem/ }));
     await userEvent.type(
       canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' }),
       'Eksport CSV',
@@ -307,7 +307,7 @@ export const GuardFromDrawer: Story = {
   args: { path: '/specs/new?collection=current' },
   play: async ({ canvas, userEvent }) => {
     await settle(390, 844);
-    await userEvent.click(await canvas.findByRole('button', { name: /^Ręcznie/ }));
+    await userEvent.click(await canvas.findByRole('radio', { name: /^Ręcznie/ }));
     await userEvent.type(
       canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' }),
       'Eksport CSV',
@@ -413,7 +413,7 @@ export const ResponsiveModeFocus: Story = {
 export const ExplicitModeFallback: Story = {
   args: { path: '/specs/new?collection=current' },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /Z agentem/ }));
+    await userEvent.click(await canvas.findByRole('radio', { name: /Z agentem/ }));
     await expect(canvas.queryByRole('button', { name: /^Tryb pracy/ })).toBeNull();
     await userEvent.click(await canvas.findByRole('radio', { name: /Claude/ }));
     await expect(document.querySelector('[data-agent-setting-fact]')).toHaveTextContent(
@@ -426,7 +426,7 @@ export const DeferredFailureKeepsReadingPosition: Story = {
   args: { path: '/specs/new?collection=current', createOutcome: 'deferred-failure' },
   play: async ({ canvas, userEvent }) => {
     await settle(390, 844);
-    await userEvent.click(await canvas.findByRole('button', { name: /^Ręcznie/ }));
+    await userEvent.click(await canvas.findByRole('radio', { name: /^Ręcznie/ }));
     const title = canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' });
     await userEvent.type(title, 'Eksport CSV');
     const submit = canvas.getByRole('button', { name: 'Utwórz specyfikację' });
@@ -452,7 +452,7 @@ export const OversizeFeedbackInShortViewport: Story = {
   play: async ({ canvas, userEvent }) => {
     // Short enough that the feedback is taller than the form's view above the 56px pinned footer.
     await settle(390, 180);
-    await userEvent.click(await canvas.findByRole('button', { name: /^Ręcznie/ }));
+    await userEvent.click(await canvas.findByRole('radio', { name: /^Ręcznie/ }));
     await userEvent.type(
       canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' }),
       'Eksport CSV',

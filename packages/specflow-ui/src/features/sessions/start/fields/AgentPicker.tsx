@@ -22,8 +22,8 @@ import { AgentStatusGlyph, agentStatusText } from '../diagnostics/agentStatus';
  *
  * The owning AgentConfiguration reads account limits; this pure picker matches its readings to
  * catalogue providers and presents each available agent's actual windows (AgentTileLimits).
- * A wide host puts the cards side by side, at one height: another choice moves nothing. Between that
- * and a phone, identity and quota facts share a compact row when their actual content fits. Narrow
+ * A wide form (`sideBySide`) puts the cards in one row, at one height. Otherwise, down to a phone,
+ * identity and quota facts share a compact row when their actual content fits. Narrow
  * hosts keep stacked cards; each card's quota group chooses one or two columns from its available measure.
  */
 export function AgentPicker(
@@ -37,6 +37,8 @@ interface AgentTilesProps {
   providerId: string;
   /** The legend that names the group. */
   labelledBy: string;
+  /** A wide form (Create): the cards may share one row. Absent: full-width rows, stacked cards. */
+  sideBySide?: boolean | undefined;
   /** The line under the cards about the agents that cannot start. */
   describedBy?: string;
   onSelect: (providerId: string) => void;
@@ -50,6 +52,7 @@ function AgentTiles({
   catalogue,
   providerId,
   labelledBy,
+  sideBySide = false,
   describedBy,
   onSelect,
   groupRef,
@@ -59,7 +62,7 @@ function AgentTiles({
   const now = useNow();
   const { providers } = catalogue;
   const revision = useMemo(() => ({ providers, readings, now }), [providers, readings, now]);
-  const { root, layout } = useAgentPickerLayout(revision, catalogue.demo);
+  const { root, layout } = useAgentPickerLayout(revision, catalogue.demo, sideBySide);
   const selections = providers.map((provider) => {
     const reading = readings?.get(provider.id);
 

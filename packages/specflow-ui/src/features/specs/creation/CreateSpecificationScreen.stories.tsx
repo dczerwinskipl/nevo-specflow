@@ -335,21 +335,11 @@ export const Default: Story = {
 };
 export const ChoiceAndConfiguration: Story = {
   play: async ({ canvas, userEvent }) => {
-    await canvas.findByRole('button', { name: /Z agentem/ });
+    // One form from the first visit: the way to start is its first line, Manually by default.
+    await expect(await canvas.findByRole('radio', { name: 'Ręcznie' })).toBeChecked();
     await settleViewport();
-    const cards = [
-      canvas.getByRole('button', { name: /Z agentem/ }),
-      canvas.getByRole('button', { name: /^Ręcznie/ }),
-    ];
-    await expect(
-      Math.abs(cards[0]!.getBoundingClientRect().width - cards[1]!.getBoundingClientRect().width),
-    ).toBeLessThan(1);
-    for (const card of cards) {
-      await expect(card.scrollHeight).toBeLessThanOrEqual(card.clientHeight);
-    }
-
     await settleViewport(390, 844);
-    await userEvent.click(canvas.getByRole('button', { name: /^Ręcznie/ }));
+    await userEvent.click(canvas.getByRole('radio', { name: /^Ręcznie/ }));
     await userEvent.type(
       canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' }),
       'Logowanie SSO',
@@ -366,8 +356,7 @@ export const ChoiceAndConfiguration: Story = {
     await settleViewport(390, 844, () =>
       canvas.getByRole('button', { name: 'Utwórz specyfikację' }),
     );
-    await userEvent.click(canvas.getByRole('button', { name: /Wróć do sposobów rozpoczęcia/ }));
-    await userEvent.click(canvas.getByRole('button', { name: /Z agentem/ }));
+    await userEvent.click(canvas.getByRole('radio', { name: /Z agentem/ }));
     await expect(canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' })).toHaveValue(
       'Logowanie SSO',
     );
@@ -384,7 +373,7 @@ export const ChoiceAndConfiguration: Story = {
 /** The agent picker of Run with agent over the demo catalogue: the first agent that can start, its first model and the work mode it runs in. */
 export const ExplicitModelCapabilities: Story = {
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /Z agentem/ }));
+    await userEvent.click(await canvas.findByRole('radio', { name: /Z agentem/ }));
     await expect(await canvas.findByRole('radio', { name: /Codex/ })).toBeChecked();
     await expect(document.querySelector('[data-agent-setting-fact]')).toHaveTextContent(
       /^Tryb pracy: \S/,
@@ -399,7 +388,7 @@ export const ExplicitModelCapabilities: Story = {
 export const LostCreateAcknowledgement: Story = {
   render: () => <Fixture loseCreateAck />,
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /Z agentem/ }));
+    await userEvent.click(await canvas.findByRole('radio', { name: /Z agentem/ }));
     await userEvent.type(
       canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' }),
       'SSO recovery',
@@ -415,7 +404,7 @@ export const LostCreateAcknowledgement: Story = {
 export const CatalogueFailureKeepsDraft: Story = {
   render: () => <Fixture catalogueFailure />,
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /^Ręcznie/ }));
+    await userEvent.click(await canvas.findByRole('radio', { name: /^Ręcznie/ }));
     await userEvent.type(
       canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' }),
       'Zachowany szkic',
@@ -463,7 +452,7 @@ type Canvas = PlayContext['canvas'];
 type UserEvent = PlayContext['userEvent'];
 /** Opens the agent form; widths are then varied by the assertions below. */
 async function openAgentForm(canvas: Canvas, userEvent: UserEvent) {
-  await userEvent.click(await canvas.findByRole('button', { name: /Z agentem/ }));
+  await userEvent.click(await canvas.findByRole('radio', { name: /Z agentem/ }));
   await canvas.findByRole('heading', { name: 'Nowa specyfikacja' });
 }
 
@@ -526,14 +515,12 @@ async function expectSeparateProviderCards(canvas: Canvas) {
 export const ZeroProviders: Story = {
   render: () => <Fixture catalogue={withProviders([])} />,
   play: async ({ canvas, userEvent }) => {
-    // No agent can start: the tile is disabled, with why under it (owner, 2026-11-26).
-    const tile = await canvas.findByRole('button', { name: /Z agentem/ });
-    await expect(tile).toHaveAttribute('aria-disabled', 'true');
-    await expect(
-      canvas.getByText('Żaden agent nie może wystartować: ten serwer nie ma żadnych agentów.'),
-    ).toBeVisible();
-    await userEvent.click(tile);
-    await expect(canvas.queryByRole('heading', { name: 'Nowa specyfikacja' })).toBeNull();
+    // No agent can start: said under the choice of an agent, before anything is filled in.
+    const reason = 'Żaden agent nie może wystartować: ten serwer nie ma żadnych agentów.';
+    await expect(await canvas.findByRole('radio', { name: 'Ręcznie' })).toBeChecked();
+    await expect(canvas.queryByText(reason)).toBeNull();
+    await userEvent.click(canvas.getByRole('radio', { name: 'Z agentem' }));
+    await expect(canvas.getByText(reason)).toBeVisible();
     for (const width of [390, 1440]) {
       await expectNoOverflow(width);
     }
@@ -700,10 +687,9 @@ export const SingleModeModel: Story = {
 /** Headings and space divide the sections: the only rule is the pinned footer's. */
 export const NoRulesBetweenSections: Story = {
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /^Ręcznie/ }));
+    await userEvent.click(await canvas.findByRole('radio', { name: /^Ręcznie/ }));
     await expect(canvas.getAllByRole('separator')).toHaveLength(1);
-    await userEvent.click(canvas.getByRole('button', { name: /Wróć do sposobów rozpoczęcia/ }));
-    await userEvent.click(canvas.getByRole('button', { name: /Z agentem/ }));
+    await userEvent.click(canvas.getByRole('radio', { name: /Z agentem/ }));
     await expect(canvas.getAllByRole('separator')).toHaveLength(1);
   },
 };
@@ -714,7 +700,7 @@ async function openManualForm(
   userEvent: UserEvent,
   name = 'Nowa obsługa płatności',
 ) {
-  await userEvent.click(await canvas.findByRole('button', { name: /^Ręcznie/ }));
+  await userEvent.click(await canvas.findByRole('radio', { name: /^Ręcznie/ }));
   await userEvent.type(await canvas.findByRole('textbox', { name: 'Nazwa specyfikacji' }), name);
   await canvas.findByRole('radio', { name: 'Nowe środowisko pracy' });
 }
@@ -827,7 +813,7 @@ export const AgentPathKeepsAcceptedSectionOrderAndCta: Story = {
 export const OptionsLoadingBlocksCreateButNotTheName: Story = {
   render: () => <Fixture optionsBehavior="loading" />,
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /^Ręcznie/ }));
+    await userEvent.click(await canvas.findByRole('radio', { name: /^Ręcznie/ }));
     const name = await canvas.findByRole('textbox', { name: 'Nazwa specyfikacji' });
     await userEvent.type(name, 'Szkic');
     await expect(name).toHaveValue('Szkic');
@@ -843,7 +829,7 @@ export const OptionsLoadingBlocksCreateButNotTheName: Story = {
 export const OptionsErrorKeepsTheDraft: Story = {
   render: () => <Fixture optionsBehavior="error" />,
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /^Ręcznie/ }));
+    await userEvent.click(await canvas.findByRole('radio', { name: /^Ręcznie/ }));
     await userEvent.type(
       await canvas.findByRole('textbox', { name: 'Nazwa specyfikacji' }),
       'Szkic',
@@ -858,7 +844,7 @@ export const OptionsErrorKeepsTheDraft: Story = {
 export const OptionsForbiddenMakesTheFormReadOnly: Story = {
   render: () => <Fixture optionsBehavior="forbidden" />,
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /^Ręcznie/ }));
+    await userEvent.click(await canvas.findByRole('radio', { name: /^Ręcznie/ }));
     await canvas.findByText('Nie masz uprawnień do tworzenia specyfikacji', { selector: 'div' });
     await expect(canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' })).toBeDisabled();
     await expect(submit(canvas)).toBeDisabled();
@@ -1618,7 +1604,7 @@ export const BlockedCreateLeadsToTheFirstFaultyFieldAndSendsNothing: Story = {
   render: () => <Fixture />,
   parameters: { a11y: { test: 'off' } },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /^Ręcznie/ }));
+    await userEvent.click(await canvas.findByRole('radio', { name: /^Ręcznie/ }));
     await canvas.findByRole('radio', { name: 'Nowe środowisko pracy' });
     const name = canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' });
     await expect(name).not.toHaveAttribute('aria-invalid');

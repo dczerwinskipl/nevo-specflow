@@ -234,7 +234,7 @@ export const ResponsiveRowsAndLocalQuota: Story = {
         const picker = group.parentElement!;
         await waitFor(() =>
           expect(picker.getAttribute('data-agent-picker-layout')).toBe(
-            width >= 844 ? 'beside' : width === 700 ? 'rows' : 'cards',
+            width >= 700 ? 'rows' : 'cards',
           ),
         );
         const cards = canvas
@@ -306,13 +306,9 @@ export const KeyboardAndShortViewport: Story = {
       }
 
       for (let index = 1; index < cards.length; index += 1) {
-        // Side by side at one height on a landscape tablet.
-        await expect(cards[index]!.getBoundingClientRect().left).toBeGreaterThanOrEqual(
-          cards[index - 1]!.getBoundingClientRect().right,
-        );
-        await expect(cards[index]!.getBoundingClientRect().height).toBeCloseTo(
-          cards[0]!.getBoundingClientRect().height,
-          0,
+        // One full-width row per agent on a landscape phone or tablet.
+        await expect(cards[index]!.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+          cards[index - 1]!.getBoundingClientRect().bottom,
         );
       }
 

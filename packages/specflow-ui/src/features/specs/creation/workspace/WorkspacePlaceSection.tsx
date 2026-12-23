@@ -456,7 +456,11 @@ export function WorkspacePlaceSection({
           )}
         </div>
         <div
-          className="grid min-w-0 gap-3 border-l border-border-subtle pl-4 empty:hidden @min-[56rem]:border-l-0 @min-[56rem]:pl-0"
+          // One column: closer to its own tile (8 px) than to the next one (24 px).
+          className={cn(
+            '-mt-1 grid min-w-0 gap-3 border-l border-border-subtle pl-4 empty:hidden @min-[56rem]:my-0 @min-[56rem]:border-l-0 @min-[56rem]:pl-0',
+            active !== tiles.at(-1)?.id && 'mb-3',
+          )}
           style={active ? { order: tileOrder(active) + 2 } : undefined}
         >
           {active === 'new' && available.new.ok ? (
@@ -515,6 +519,8 @@ export function WorkspacePlaceSection({
                 aria-label={t('create.workspace.refreshOptions')}
                 icon="refresh"
                 size="sm"
+                // Taller than the heading and padded: neither may move the content or the edge.
+                className="-my-1.5 -mr-1.5"
                 onClick={onRefresh}
               />
             </TooltipTrigger>

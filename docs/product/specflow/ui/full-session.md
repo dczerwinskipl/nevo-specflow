@@ -441,12 +441,12 @@ model-search field; the combined-panel alternative is not selected. This shares 
 initialization or launch policy. The Composer uses the same setting menus for the running Session,
 but never offers provider selection.
 
-**Responsive provider composition (#288; side by side since 2026-12-23).** On a wide host (a desktop
-form, a tablet) the cards stand side by side in one row at one height, as soon as each keeps a
-readable measure: a full-width row would stretch a few short facts across the screen. Only the
-host's width and the number of agents decide it. A narrower host that still fits the known identity
-rail and a readable pair of quota measures uses compact identity/availability rows with limits to
-the right. Dialogs and phones stack the same cards with their facts below the
+**Responsive provider composition (#288; owner decision 2026-12-23).** The component is shared, its
+layout is not the same everywhere. New Session uses one full-width row per agent: identity and
+availability, with the limits and settings to the right, also beside an open Context. The Create
+form is wide and has other sections above, so there the cards stand side by side in one row at one
+height, as soon as each keeps a readable measure; only the form's width and the number of agents
+decide it, and a narrower form uses the rows. Dialogs and phones stack the same cards with their facts below the
 header. A long status goes under the name when both do not fit on one line. Identity and selected Model/Effort keep their horizontal track before telemetry arrives;
 loading or stale/reset metadata never selects another structural composition. Name and status
 have a predictable gap, without a trailing selection-check gutter.

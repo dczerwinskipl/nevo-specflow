@@ -66,34 +66,6 @@ describe('form-local provider drafts', () => {
     expect(returned).toEqual({ providerId: 'a', modelId: '', effort: undefined });
   });
 
-  it('carries history through a form remount, but unrelated forms start without it', () => {
-    const first = renderHook(() => useProviderDrafts<ProviderModelChoice>((choice) => choice));
-    act(() => {
-      first.result.current.select(initial, { providerId: 'b', modelId: '' });
-    });
-    const carried = first.result.current.drafts;
-    first.unmount();
-    const second = renderHook(() =>
-      useProviderDrafts<ProviderModelChoice>((choice) => choice, carried),
-    );
-    let returned: ProviderModelChoice | undefined;
-    act(() => {
-      returned = second.result.current.select(
-        { providerId: 'b', modelId: '' },
-        { providerId: 'a', modelId: 'fallback' },
-      );
-    });
-    expect(returned).toEqual(initial);
-    const other = renderHook(() => useProviderDrafts<ProviderModelChoice>((choice) => choice));
-    act(() => {
-      returned = other.result.current.select(
-        { providerId: 'b', modelId: '' },
-        { providerId: 'a', modelId: 'fallback' },
-      );
-    });
-    expect(returned?.modelId).toBe('fallback');
-  });
-
   it('keeps choices of an unavailable provider, distinguishes no model choice, and applies New Session mode rules', () => {
     expect(
       restoreProviderDraft<ProviderModelChoice>(

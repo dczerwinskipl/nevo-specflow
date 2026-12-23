@@ -108,7 +108,7 @@ export function AgentTileLimits({
             >
               <span
                 className={cn(
-                  'grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-end gap-x-3 text-body-sm',
+                  'grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-baseline-last gap-x-3 text-body-sm',
                   layout.metadataBelow && 'gap-y-1',
                 )}
               >

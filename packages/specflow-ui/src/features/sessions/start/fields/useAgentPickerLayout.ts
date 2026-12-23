@@ -6,7 +6,7 @@ import { agentIdentityBudget, agentPickerFit, type AgentPickerLayout } from './a
 export type { AgentPickerLayout } from './agentPickerFit';
 
 /** Local content fit: a dialog and a wide Create form use the same presentation owner. */
-export function useAgentPickerLayout(revision: unknown, demo: boolean) {
+export function useAgentPickerLayout(revision: unknown, demo: boolean, sideBySide: boolean) {
   const text = useMessage();
   const root = useRef<HTMLDivElement>(null);
   const [layout, setLayout] = useState<AgentPickerLayout>({
@@ -125,6 +125,7 @@ export function useAgentPickerLayout(revision: unknown, demo: boolean) {
       const cards = element.querySelectorAll<HTMLElement>('[data-choice-card]');
       const group = cards[0]?.parentElement;
       const next = agentPickerFit({
+        sideBySide,
         width: element.getBoundingClientRect().width,
         inset,
         cardCount: cards.length,
@@ -167,7 +168,7 @@ export function useAgentPickerLayout(revision: unknown, demo: boolean) {
       cancelAnimationFrame(frame);
       observer.disconnect();
     };
-  }, [revision, demo, text]);
+  }, [revision, demo, sideBySide, text]);
 
   return { root, layout };
 }

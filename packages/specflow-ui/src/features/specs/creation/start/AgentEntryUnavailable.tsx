@@ -17,25 +17,21 @@ function lowerFirst(value: string) {
   return /^.\p{Ll}/u.test(value) ? value.charAt(0).toLowerCase() + value.slice(1) : value;
 }
 
-/**
- * Why no agent can start, under the disabled "With an agent" tile: one short line naming each agent
- * and what stops it, then **How to fix** (the Session start screen's diagnosis panel) and **Check
- * again**. Undefined when an agent can start (or while that is still being read): the tile is usable.
- */
-export function agentEntryUnavailable(agents: AgentCatalogue): 'none' | 'failed' | undefined {
-  if (agents.status === 'error') {
-    return 'failed';
-  }
-
+/** Every agent was checked and none can start. A failed check is said in the Agent section. */
+export function noAgentCanStart(agents: AgentCatalogue): boolean {
   if (agents.status !== 'ready') {
-    return undefined;
+    return false;
   }
 
   const summary = agentAvailability(agents.catalogue);
 
-  return summary.kind === 'all' || summary.kind === 'some' ? undefined : 'none';
+  return summary.kind !== 'all' && summary.kind !== 'some';
 }
 
+/**
+ * Why no agent can start, under the way to start: one short line naming each agent and what stops
+ * it, then **How to fix** (the Session start screen's diagnosis panel) and **Check again**.
+ */
 export function AgentEntryUnavailable({
   agents,
   refreshing,
@@ -54,21 +50,19 @@ export function AgentEntryUnavailable({
     summary && summary.kind !== 'all' && summary.kind !== 'empty' ? summary.unavailable : [];
   const demo = agents.status === 'ready' && agents.catalogue.demo;
   const line =
-    agents.status === 'error'
-      ? t('create.start.agentUnavailable.failed')
-      : summary?.kind === 'empty'
-        ? t('create.start.agentUnavailable.empty')
-        : t('create.start.agentUnavailable.none', {
-            reasons: formatList(
-              unavailable.map((provider) =>
-                t('sessionStart.diagnostics.oneUnavailable', {
-                  provider: provider.title,
-                  status: lowerFirst(agentStatusText(provider, demo, text)),
-                }),
-              ),
-              i18n.resolvedLanguage,
+    summary?.kind === 'empty'
+      ? t('create.start.agentUnavailable.empty')
+      : t('create.start.agentUnavailable.none', {
+          reasons: formatList(
+            unavailable.map((provider) =>
+              t('sessionStart.diagnostics.oneUnavailable', {
+                provider: provider.title,
+                status: lowerFirst(agentStatusText(provider, demo, text)),
+              }),
             ),
-          });
+            i18n.resolvedLanguage,
+          ),
+        });
   const recheck =
     agents.status !== 'ready' || unavailable.length === 0 || unavailable.some(recheckCanHelp);
 

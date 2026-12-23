@@ -29,13 +29,16 @@ export function BranchRef({
 
   return (
     <span
-      className={cn('inline-flex min-w-0 max-w-full items-start gap-1 align-baseline', className)}
+      className={cn(
+        'inline-flex min-w-0 max-w-full items-baseline gap-1 align-baseline',
+        className,
+      )}
       title={pending ? readableBranchName(name) : undefined}
     >
       <Icon
         name={productIcons.repository}
         size="sm"
-        className="mt-0.5 shrink-0 text-content-muted"
+        className="relative top-0.5 shrink-0 text-content-muted"
       />
       <Typography
         as="span"

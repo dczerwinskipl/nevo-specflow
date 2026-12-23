@@ -38,7 +38,7 @@ export type ArchetypeCatalogueState =
  * The Archetype section of Create: the archetypes as a radio list (title and "use when"), then for
  * the selected one its instructions behind a disclosure and the documents Create makes (the
  * `always` ones as a note, the optional suggestions as checkboxes). Catalogue texts are shown as
- * delivered. The details hang under one subtle left rule: no surface, no box.
+ * delivered. The details share one start edge: no surface, no box, no rule.
  */
 export function ArchetypeSection({
   state,
@@ -140,6 +140,8 @@ export function ArchetypeSection({
                 <RadioGroupOption
                   key={item.id}
                   value={item.id}
+                  // Centred on the first line of the label.
+                  className="mt-0"
                   label={item.title}
                   description={item.useWhen}
                 />
@@ -165,17 +167,18 @@ export function ArchetypeSection({
           </div>
           {!archetype ? (
             // A neutral state, not an error: the documents follow from the archetype.
-            <p className="m-0 border-l border-border-subtle pl-4 text-body-sm text-content-muted">
+            <p className="m-0 text-body-sm text-content-muted">
               {t('create.archetype.choosePrompt')}
             </p>
           ) : (
-            <div className="grid gap-3 border-l border-border-subtle pl-4">
+            <div className="grid min-w-0 gap-6">
               <fieldset className="m-0 grid min-w-0 gap-3 border-0 p-0" disabled={locked}>
                 <legend className="mb-2 p-0 text-title-sm text-content-primary">
                   {t('create.archetype.documents')}
                 </legend>
                 {alwaysTemplates(archetype).map((template) => (
-                  <InlineNote key={template.id} icon="check">
+                  // The check takes the checkbox's slot, so every document name starts on one edge.
+                  <InlineNote key={template.id} icon="check" className="gap-3">
                     {t('create.archetype.always', {
                       type: typeTitle(template.type),
                       file: template.filename,
@@ -189,6 +192,7 @@ export function ArchetypeSection({
                   return (
                     <CheckboxField
                       key={`${archetype.id}:${template.id}`}
+                      className="mt-0"
                       checked={checked}
                       disabled={locked}
                       onCheckedChange={(value) =>

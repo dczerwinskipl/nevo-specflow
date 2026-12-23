@@ -133,7 +133,8 @@ export function AgentSettingFact({
   return (
     <span
       data-agent-setting-fact=""
-      className="inline-flex min-h-control-height-compact max-w-full items-center px-control-padding-compact text-label-sm wrap-anywhere"
+      // The menus beside it are bordered buttons: the same border keeps one start edge.
+      className="inline-flex min-h-control-height-compact max-w-full border border-transparent items-center px-control-padding-compact text-label-sm wrap-anywhere"
     >
       <SettingText label={label} value={value} />
     </span>

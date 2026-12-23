@@ -12,6 +12,7 @@ import {
 } from '../../../sessions';
 import { AgentBlocker, type UnavailableAgent } from '../../../tasks';
 import { createControlWidth } from '../createFormLayout';
+import { noAgentCanStart } from '../start/AgentEntryUnavailable';
 
 /** Independent agent configuration; the archetype owns first-step consequences. */
 export function CreateAgentStepSection({
@@ -82,6 +83,7 @@ export function CreateAgentStepSection({
           ) : (
             <AgentSession
               mode="fresh"
+              sideBySide
               role={t('workflowExecution.agent.roleFallback')}
               launch={undefined}
               catalogue={agents}
@@ -93,7 +95,8 @@ export function CreateAgentStepSection({
             />
           )}
         </div>
-        {ready && !chosenCanStart && (
+        {/* When no agent can start, the way to start says so at the top of the form. */}
+        {ready && !chosenCanStart && !noAgentCanStart(ready) && (
           <AgentAvailabilityNote
             id={noteId}
             catalogue={ready.catalogue}

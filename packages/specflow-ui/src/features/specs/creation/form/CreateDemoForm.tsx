@@ -3,15 +3,17 @@ import { isHttpClientError } from '@nevo/http-client';
 import { useTranslation } from 'react-i18next';
 import { Typography, cn, useWorkspaceCapabilities } from '@nevo/ui';
 import type { DemoCatalogue } from '@nevo/specflow-contracts/demo';
-import { FlowBack } from '../../../../app/navigation/ApplicationLocation';
+import { FlowParentBack } from '../../../../app/navigation/ApplicationLocation';
 import { useAppServices } from '../../../../app/useAppServices';
 import { useMessage } from '../../../../i18n/message';
 import { useAnnouncer } from '../../../../shared/a11y/useAnnouncer';
 import { AgentSession, type FreshChoice } from '../../../sessions';
 import { restoreProviderDraft, useProviderDrafts } from '../../../sessions';
 import { demoAgentCatalogue, demoWorkMode, initialDemoAgent } from '../start/demoAgents';
-import { demoEntryPoints, type CreateEntryPointId } from '../start/entryPoints';
-import { AgentEntryUnavailable, agentEntryUnavailable } from '../start/AgentEntryUnavailable';
+import { demoEntryPoints } from '../start/entryPoints';
+import { AgentEntryUnavailable, noAgentCanStart } from '../start/AgentEntryUnavailable';
+import { CreateStartSwitch } from '../start/CreateStartSwitch';
+import { useStartWay } from '../start/useStartWay';
 import { CreateBasicsSection } from '../options/CreateBasicsSection';
 import { ArchetypeSection } from '../options/ArchetypeSection';
 import {
@@ -26,7 +28,6 @@ import { CreateFailurePanel } from '../errors/CreateFailurePanel';
 import { CreateFooter } from './CreateFooter';
 import { CreateFormHeader } from './CreateFormHeader';
 import { CreateLeaveDialog } from './CreateLeaveDialog';
-import { CreateMethodChoice } from '../options/CreateMethodChoice';
 import { CreateShell } from '../CreateShell';
 import { agentProblem, createReadiness } from './createReadiness';
 import { demoCreationKeys } from '../api/api.demo';
@@ -95,8 +96,8 @@ export function CreateDemoForm({
   const { options: workspaceOptions } = createOptions;
   const place = useWorkspacePlace(createOptions, announce);
 
-  const [method, setMethod] = useState<CreateEntryPointId | ''>(''),
-    [title, setTitle] = useState(''),
+  const { way: method, choose: chooseMethod } = useStartWay();
+  const [title, setTitle] = useState(''),
     [archetypeChoice, setArchetypeChoice] = useState<ArchetypeChoice>(initialArchetypeChoice),
     [agent, setAgent] = useState<FreshChoice>(() => initialDemoAgent(catalogue));
   // The same agent picker as Run with agent, over the demo catalogue.
@@ -198,10 +199,10 @@ export function CreateDemoForm({
   const agentIssue = tried && method === 'agent' ? agentProblem(catalogue, agent) : undefined;
 
   useEffect(() => {
-    if (method && !supportsSplit) {
+    if (!supportsSplit) {
       headingRef.current?.focus();
     }
-  }, [method, supportsSplit]);
+  }, [supportsSplit]);
 
   const refreshOptions = () =>
     void place.refresh({
@@ -236,32 +237,6 @@ export function CreateDemoForm({
       onFailed: (next) => place.reportFailure(next, { slug }),
     };
   };
-
-  const leaveDialog = <CreateLeaveDialog guard={leaveGuard} />;
-  if (!method) {
-    return (
-      <CreateShell>
-        <CreateMethodChoice
-          entryPoints={demoEntryPoints}
-          onChoose={setMethod}
-          unavailable={
-            agentEntryUnavailable(agentCatalogue)
-              ? {
-                  agent: (
-                    <AgentEntryUnavailable
-                      agents={agentCatalogue}
-                      refreshing={false}
-                      onRefresh={onRefresh}
-                    />
-                  ),
-                }
-              : {}
-          }
-        />
-        {leaveDialog}
-      </CreateShell>
-    );
-  }
 
   const working = busy || state.checking;
   // Only the form's own values block Create in place (focusable, `aria-disabled`); an operation in
@@ -334,6 +309,7 @@ export function CreateDemoForm({
         <div ref={providersRef} className="min-w-0">
           <AgentSession
             mode="fresh"
+            sideBySide
             role={t('workflowExecution.agent.roleFallback')}
             launch={undefined}
             catalogue={agentCatalogue}
@@ -440,11 +416,24 @@ export function CreateDemoForm({
         <CreateFormHeader
           headingRef={headingRef}
           lead={
-            <FlowBack
-              label={t('create.start.backToStart')}
-              disabled={locked}
-              onBack={() => setMethod('')}
-            />
+            <>
+              <FlowParentBack view="new-specification" />
+              <CreateStartSwitch
+                entryPoints={demoEntryPoints}
+                value={method}
+                onChange={chooseMethod}
+                disabled={locked}
+                notice={
+                  method === 'agent' && noAgentCanStart(agentCatalogue) ? (
+                    <AgentEntryUnavailable
+                      agents={agentCatalogue}
+                      refreshing={false}
+                      onRefresh={onRefresh}
+                    />
+                  ) : undefined
+                }
+              />
+            </>
           }
           heading={t('create.heading.specification')}
         />
@@ -455,7 +444,7 @@ export function CreateDemoForm({
         {failureRegion}
         {region}
       </div>
-      {leaveDialog}
+      <CreateLeaveDialog guard={leaveGuard} />
     </CreateShell>
   );
 }

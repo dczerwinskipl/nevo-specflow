@@ -1131,21 +1131,20 @@
       "enterName": "Enter the name"
     },
     "start": {
-      "title": "How do you want to start?",
+      "label": "How to start",
       "agent": {
         "title": "With an agent",
-        "text": "Fill in the basics. An agent then starts the first step and works on it in a session."
+        "text": "The agent starts the first step in a new session."
       },
       "manual": {
         "title": "Manually",
-        "text": "Create the documents from an archetype and write them yourself."
+        "text": "The specification opens with its documents ready to write."
       },
       "agentUnavailable": {
         "none": "No agent can start: {{reasons}}.",
         "empty": "No agent can start: this server lists no agents.",
         "failed": "Could not check which agents can start."
-      },
-      "backToStart": "Back to ways to start"
+      }
     },
     "agentStep": {
       "title": "Agent",
@@ -1162,7 +1161,7 @@
         "noWorkflow": "No agent can start this archetype. Use Manually.",
         "agentsLoading": "Checking which agents can start…",
         "agentsFailed": "Could not check which agents can start. Check again in the Agent section.",
-        "noAgent": "No agent can start right now. Fix one above, or go back and create it manually.",
+        "noAgent": "No agent can start right now. Fix one above, or choose Manually.",
         "agentLimit": "As many agents as the project allows are working. Wait until one of them stops, then check again in the Agent section."
       }
     }

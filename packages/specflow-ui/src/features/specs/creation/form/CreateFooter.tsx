@@ -1,6 +1,7 @@
 import { useId, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, InlineNote } from '@nevo/ui';
+import { quietActionAtStart } from '../createFormLayout';
 
 /**
  * The pinned footer of the Create form (`CreateShell`'s `footer`, always visible under the
@@ -58,6 +59,7 @@ export function CreateFooter({
               id={prerequisiteId}
               variant="ghost"
               size="sm"
+              className={quietActionAtStart}
               title={guideLabel ?? t('create.guide.goToField')}
               onClick={onGuide}
             >

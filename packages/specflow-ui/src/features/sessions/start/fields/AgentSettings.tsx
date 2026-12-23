@@ -73,8 +73,8 @@ export function AgentSettings({
         role="group"
         aria-label={t('sessionStart.fields.settings')}
         // The embedded row shares the card content edge. Let padded ghost controls bleed into the
-        // host inset, as in SessionTelemetrySection, instead of padding their labels a second time.
-        className="-mx-control-padding-compact flex min-w-0 flex-wrap items-center gap-x-1 gap-y-1"
+        // host inset (padding and border), as in SessionTelemetrySection, instead of padding their labels a second time.
+        className="-mx-[calc(var(--spacing-control-padding-compact)+1px)] flex min-w-0 flex-wrap items-center gap-x-1 gap-y-1"
       >
         {models.length > 0 ? (
           <AgentSettingMenu

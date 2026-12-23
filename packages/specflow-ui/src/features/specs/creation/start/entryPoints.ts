@@ -3,9 +3,8 @@ import { message, type Message } from '../../../../i18n/message';
 import { productIcons } from '../../../../shared/product-icons';
 
 /**
- * The ways to start a new Specification, as data: the start screen renders whatever list it is
- * given, one whole-tile action per entry, in this order. A new way to start ("From an idea") is one
- * more id and entry here plus its own form; the start screen and the existing forms do not change.
+ * The ways to start a new Specification, as data: the switch at the top of the Create form shows
+ * whatever list it is given, in this order, with the text of the chosen entry beside it.
  */
 export type CreateEntryPointId = 'manual' | 'agent';
 

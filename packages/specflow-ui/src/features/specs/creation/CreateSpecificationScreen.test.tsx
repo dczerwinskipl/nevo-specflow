@@ -89,25 +89,14 @@ function renderScreen(
     </QueryClientProvider>,
   );
 
-  if (dataMode === 'project' && !props.restoreDraftOf) {
-    chooseManually();
-  }
-
   return { onProjectStarted };
-}
-
-/** A plain entry opens the ways to start: the manual form is one tap away (`restoreDraftOf` opens a form). */
-function chooseManually() {
-  void screen
-    .findByRole('button', { name: /^Manually/ }, { timeout: 5000 })
-    .then((tile) => fireEvent.click(tile))
-    .catch(() => undefined);
 }
 
 const storage = () => createSessionOperationStorage('unknown', sessionStorage);
 
 beforeEach(() => {
   sessionStorage.clear();
+  localStorage.clear();
   // jsdom lacks the layout observers the application shell subscribes to.
   vi.stubGlobal(
     'ResizeObserver',
@@ -585,12 +574,7 @@ it('keeps independent agent and fields before archetype selection and across wor
           <VisitStateProvider>
             <AppWorkspaceProvider>
               <AppShell navigation={<div>Nav</div>}>
-                <CreateProjectForm
-                  agentPath
-                  onStarted={onStarted}
-                  onBack={vi.fn()}
-                  onUseManual={vi.fn()}
-                />
+                <CreateProjectForm onStarted={onStarted} />
               </AppShell>
             </AppWorkspaceProvider>
           </VisitStateProvider>
@@ -599,6 +583,7 @@ it('keeps independent agent and fields before archetype selection and across wor
     </QueryClientProvider>,
   );
 
+  fireEvent.click(await screen.findByRole('radio', { name: 'With an agent' }));
   const name = await screen.findByLabelText('Specification name');
   fireEvent.change(name, { target: { value: 'Worktree guard test' } });
 

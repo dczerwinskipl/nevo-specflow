@@ -13,6 +13,7 @@ import { providerLimitsScenario } from '../../../sessions/limits/providerLimits.
 import { readControlledLimits } from '../../../sessions/limits/controlledLimits.stories-support';
 import { createSessionOperationStorage } from '../operation/createOperationStorage';
 
+import { startWayKey } from './useStartWay';
 import { CreateStartFixture as Fixture, catalogue } from './createStart.stories-support';
 
 const meta = {
@@ -21,54 +22,57 @@ const meta = {
   component: Fixture,
   tags: ['contract'],
   parameters: { layout: 'fullscreen' },
-  beforeEach: () => sessionStorage.clear(),
+  beforeEach: () => {
+    sessionStorage.clear();
+    localStorage.removeItem(startWayKey);
+  },
 } satisfies Meta<typeof Fixture>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-const tiles = (canvas: { getAllByRole: (role: string) => HTMLElement[] }) =>
-  canvas.getAllByRole('listitem');
-
-/** The ways to start, Manually first; a tap on the whole tile opens its form (no radio, no Continue). */
+/** One form from the first visit: Manually until a way is chosen, then the last way chosen here. */
 export const Choice: Story = {
   play: async ({ canvas, userEvent }) => {
-    await canvas.findByRole('heading', { level: 1, name: 'Jak chcesz zacząć?' });
-    await waitFor(() =>
-      expect(tiles(canvas).map((tile) => tile.textContent)).toEqual([
-        expect.stringMatching(/^Ręcznie/),
-        expect.stringMatching(/^Z agentem/),
-      ]),
-    );
-    await expect(canvas.queryByRole('radio')).toBeNull();
-    await userEvent.click(canvas.getByRole('button', { name: /^Ręcznie/ }));
+    const manual = await canvas.findByRole('radio', { name: 'Ręcznie' });
+    await expect(manual).toBeChecked();
     await expect(
-      await canvas.findByRole('button', { name: 'Wróć do sposobów rozpoczęcia' }),
-    ).toBeInTheDocument();
+      canvas.getByRole('radiogroup', { name: 'Sposób rozpoczęcia' }),
+    ).toHaveAccessibleDescription('Otwiera się specyfikacja z dokumentami gotowymi do pisania.');
     await expect(canvas.queryByRole('heading', { name: 'Agent' })).toBeNull();
+    await userEvent.click(canvas.getByRole('radio', { name: 'Z agentem' }));
+    await expect(await canvas.findByRole('heading', { name: 'Agent' })).toBeVisible();
+    await expect(canvas.getByText('Agent zaczyna pierwszy krok w nowej sesji.')).toBeVisible();
+    await expect(localStorage.getItem(startWayKey)).toBe('"agent"');
   },
 };
 
-/** No agent can start: the tile is disabled and greyed out, with why, How to fix and Check again. */
+/** A later visit opens with the last way chosen in this browser. */
+export const OpensWithTheLastWay: Story = {
+  beforeEach: () => localStorage.setItem(startWayKey, '"agent"'),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('radio', { name: 'Z agentem' })).toBeChecked();
+    await expect(await canvas.findByRole('heading', { name: 'Agent' })).toBeInTheDocument();
+  },
+};
+
+/** No agent can start: said under the switch once an agent is chosen, with How to fix, once. */
 export const ChoiceNoAgent: Story = {
   args: { providers: unavailableProviders },
   play: async ({ canvas, userEvent }) => {
-    const tile = await canvas.findByRole('button', { name: /^Z agentem/ });
-    await waitFor(() => expect(tile).toHaveAttribute('aria-disabled', 'true'));
-    await expect(canvas.getByText(/^Żaden agent nie może wystartować: /)).toBeVisible();
-    await expect(canvas.getByRole('button', { name: 'Jak naprawić' })).toBeVisible();
-    await expect(canvas.getByRole('button', { name: 'Sprawdź ponownie' })).toBeVisible();
-    await userEvent.click(tile);
-    await expect(canvas.getByRole('heading', { name: 'Jak chcesz zacząć?' })).toBeInTheDocument();
-    await expect(canvas.getByRole('button', { name: /^Ręcznie/ })).not.toHaveAttribute(
-      'aria-disabled',
-    );
+    const reason = /^Żaden agent nie może wystartować: /;
+    await userEvent.click(await canvas.findByRole('radio', { name: 'Z agentem' }));
+    await expect(await canvas.findByText(reason)).toBeVisible();
+    await expect(canvas.getAllByRole('button', { name: 'Jak naprawić' })).toHaveLength(1);
+    await expect(canvas.getAllByRole('button', { name: 'Sprawdź ponownie' })).toHaveLength(1);
+    await userEvent.click(canvas.getByRole('radio', { name: 'Ręcznie' }));
+    await expect(canvas.queryByText(reason)).toBeNull();
   },
 };
 
 /** The agent form: today's form plus the Agent section (first step, the Run with agent picker). */
 export const AgentForm: Story = {
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /^Z agentem/ }));
+    await userEvent.click(await canvas.findByRole('radio', { name: /^Z agentem/ }));
     const section = within(
       (await canvas.findByRole('heading', { name: 'Agent' })).closest('section')!,
     );
@@ -89,7 +93,7 @@ export const AgentForm: Story = {
 };
 
 const openAgentForm = async ({ canvas, userEvent }: Parameters<NonNullable<Story['play']>>[0]) => {
-  await userEvent.click(await canvas.findByRole('button', { name: /^Z agentem/ }));
+  await userEvent.click(await canvas.findByRole('radio', { name: /^Z agentem/ }));
   await canvas.findAllByText('5 h');
 };
 
@@ -134,7 +138,7 @@ export const AgentFormLimitsStale: Story = {
 export const AgentFormLimitsHidden: Story = {
   args: { limits: providerLimitsScenario('hidden') },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /^Z agentem/ }));
+    await userEvent.click(await canvas.findByRole('radio', { name: /^Z agentem/ }));
     await canvas.findByRole('radio', { name: 'Claude' });
     await expect(canvas.queryByText('5 h')).toBeNull();
   },
@@ -155,7 +159,7 @@ const claudeWithAuto: ProviderDescriptor = {
 export const AgentFormOtherAgentsUnavailable: Story = {
   args: { providers: [claudeWithAuto, codexNotFound(), antigravityTurnedOff] },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /^Z agentem/ }));
+    await userEvent.click(await canvas.findByRole('radio', { name: /^Z agentem/ }));
     const section = within(
       (await canvas.findByRole('heading', { name: 'Agent' })).closest('section')!,
     );
@@ -188,7 +192,7 @@ export const AgentFormAtTheAgentLimit: Story = {
     },
   },
   play: async ({ canvas, userEvent, args }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /^Z agentem/ }));
+    await userEvent.click(await canvas.findByRole('radio', { name: /^Z agentem/ }));
     const section = within(
       (await canvas.findByRole('heading', { name: 'Agent' })).closest('section')!,
     );
@@ -215,7 +219,7 @@ export const AgentFormAtTheAgentLimit: Story = {
 export const AgentFormAdmissionCheckFailed: Story = {
   args: { onProjectStarted: fn(), admissionFails: true },
   play: async ({ canvas, userEvent, args }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /^Z agentem/ }));
+    await userEvent.click(await canvas.findByRole('radio', { name: /^Z agentem/ }));
     const section = within(
       (await canvas.findByRole('heading', { name: 'Agent' })).closest('section')!,
     );
@@ -231,7 +235,7 @@ export const AgentFormAdmissionCheckFailed: Story = {
 export const AgentFormSendsTheIntent: Story = {
   args: { onProjectStarted: fn() },
   play: async ({ canvas, userEvent, args }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /^Z agentem/ }));
+    await userEvent.click(await canvas.findByRole('radio', { name: /^Z agentem/ }));
     await canvas.findByRole('radio', { name: 'Claude' });
     await canvas.findByRole('radio', { name: 'Nowe środowisko pracy' });
     await userEvent.type(canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' }), 'Limity');
@@ -249,7 +253,7 @@ export const AgentFormSendsTheIntent: Story = {
 /** An owner-first archetype: one line, "Use Manually" switches to the manual form and keeps the draft. */
 export const AgentFormOwnerFirstStep: Story = {
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /^Z agentem/ }));
+    await userEvent.click(await canvas.findByRole('radio', { name: /^Z agentem/ }));
     await userEvent.type(
       await canvas.findByRole('textbox', { name: 'Nazwa specyfikacji' }),
       'Limity płatności',
@@ -264,7 +268,10 @@ export const AgentFormOwnerFirstStep: Story = {
       canvas.getByText('Pierwszy krok należy do Ciebie. Wybierz Ręcznie.'),
     ).toBeInTheDocument();
     await userEvent.click(canvas.getByRole('button', { name: 'Wybierz Ręcznie' }));
-    await expect(await canvas.findByRole('textbox', { name: 'Nazwa specyfikacji' })).toHaveValue(
+    // The pressed action is gone: focus says what is chosen now, and the choice is not remembered.
+    await expect(canvas.getByRole('radio', { name: 'Ręcznie' })).toHaveFocus();
+    await expect(localStorage.getItem(startWayKey)).toBe('"agent"');
+    await expect(canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' })).toHaveValue(
       'Limity płatności',
     );
     await expect(canvas.queryByRole('heading', { name: 'Agent' })).toBeNull();
@@ -274,37 +281,31 @@ export const AgentFormOwnerFirstStep: Story = {
   },
 };
 
-/** Back keeps the draft: the agent form's entries come back on the manual form, without the Agent section. */
-export const BackKeepsTheDraft: Story = {
+/** Switching the way to start keeps the entries, in the same form. */
+export const SwitchKeepsTheDraft: Story = {
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /^Z agentem/ }));
     const title = await canvas.findByRole('heading', { level: 1, name: 'Nowa specyfikacja' });
     await expect(canvas.getAllByRole('heading', { level: 1 })).toHaveLength(1);
     await waitFor(() => expect(title).toHaveFocus());
     await userEvent.tab();
-    await expect(canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' })).toHaveFocus();
-    await userEvent.type(
-      await canvas.findByRole('textbox', { name: 'Nazwa specyfikacji' }),
-      'Limity płatności',
-    );
-    await userEvent.click(canvas.getByRole('button', { name: 'Wróć do sposobów rozpoczęcia' }));
-    const choiceHeading = await canvas.findByRole('heading', {
-      level: 1,
-      name: 'Jak chcesz zacząć?',
-    });
-    await waitFor(() => expect(choiceHeading).toHaveFocus());
-    await userEvent.click(await canvas.findByRole('button', { name: /^Ręcznie/ }));
-    await expect(await canvas.findByRole('textbox', { name: 'Nazwa specyfikacji' })).toHaveValue(
-      'Limity płatności',
-    );
+    await expect(canvas.getByRole('radio', { name: 'Ręcznie' })).toHaveFocus();
+    await userEvent.keyboard('{ArrowRight}');
+    await expect(canvas.getByRole('radio', { name: 'Z agentem' })).toBeChecked();
+    await userEvent.tab();
+    const name = canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' });
+    await expect(name).toHaveFocus();
+    await userEvent.type(name, 'Limity płatności');
+    await userEvent.click(canvas.getByRole('radio', { name: 'Ręcznie' }));
+    await expect(name).toHaveValue('Limity płatności');
+    await expect(name).toBeInTheDocument();
     await expect(canvas.queryByRole('heading', { name: 'Agent' })).toBeNull();
   },
 };
 
-/** Real Project owner: provider settings remain local through menu edits and method Back. */
-export const ProviderDraftsSurviveBack: Story = {
+/** Real Project owner: provider settings remain through menu edits and the other way to start. */
+export const ProviderDraftsSurviveTheSwitch: Story = {
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: /^Z agentem/ }));
+    await userEvent.click(await canvas.findByRole('radio', { name: /^Z agentem/ }));
     await userEvent.type(
       await canvas.findByRole('textbox', { name: 'Nazwa specyfikacji' }),
       'Limity płatności',
@@ -314,11 +315,9 @@ export const ProviderDraftsSurviveBack: Story = {
       await within(document.body).findByRole('menuitemradio', { name: 'high' }),
     );
     await userEvent.click(canvas.getByRole('radio', { name: 'Antigravity' }));
-    await userEvent.click(canvas.getByRole('button', { name: 'Wróć do sposobów rozpoczęcia' }));
-    await userEvent.click(await canvas.findByRole('button', { name: /^Ręcznie/ }));
+    await userEvent.click(await canvas.findByRole('radio', { name: /^Ręcznie/ }));
     await expect(canvas.queryByRole('heading', { name: 'Agent' })).toBeNull();
-    await userEvent.click(canvas.getByRole('button', { name: 'Wróć do sposobów rozpoczęcia' }));
-    await userEvent.click(await canvas.findByRole('button', { name: /^Z agentem/ }));
+    await userEvent.click(await canvas.findByRole('radio', { name: /^Z agentem/ }));
     await userEvent.click(await canvas.findByRole('radio', { name: 'Claude' }));
     const model = canvas.getByRole('button', { name: 'Wybrany model: Claude Sonnet' });
     await expect(canvas.getByRole('button', { name: 'Effort: high' })).toBeVisible();
@@ -333,12 +332,13 @@ export const ProviderDraftsSurviveBack: Story = {
   },
 };
 
-/** For review and screenshots: the start screen with every agent available, nothing played. */
+/** For review and screenshots: the first visit with every agent available, nothing played. */
 export const Screen: Story = { tags: ['!contract'] };
-/** For review and screenshots: the start screen when no agent can start. */
+/** For review and screenshots: an agent chosen while none can start. */
 export const ScreenNoAgent: Story = {
   tags: ['!contract'],
   args: { providers: unavailableProviders },
+  beforeEach: OpensWithTheLastWay.beforeEach,
 };
 
 /** Same production entry and quota data, without automatic interactions, for responsive review. */

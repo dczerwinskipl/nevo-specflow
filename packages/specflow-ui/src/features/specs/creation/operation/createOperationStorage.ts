@@ -54,14 +54,11 @@ export interface CreateDraftAgent {
   readonly firstStepTitle?: string;
 }
 
-/** The part of a draft the Create forms seed their fields from (and carry between them). */
+/** The part of a draft the Create form seeds its fields from. */
 export type CreateFormDraft = Pick<
   CreateDraft,
   'title' | 'goal' | 'choice' | 'archetype' | 'failure' | 'agent'
-> & {
-  /** Visit-only provider choices carried through the method screen, never a submitted request. */
-  readonly providerDrafts?: readonly CreateDraftAgent[];
-};
+>;
 
 /**
  * The ledger of this tab, one entry (and one draft) per operation id: a second operation never

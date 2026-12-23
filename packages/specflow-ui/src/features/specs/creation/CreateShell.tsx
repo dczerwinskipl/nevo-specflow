@@ -13,7 +13,7 @@ import { createFormWidth } from './createFormLayout';
 import { applicationLocationHeader } from '../../../app/navigation/ApplicationLocation';
 
 /**
- * The Primary pane every Create state is shown in (loading, error, the method choice, the form and
+ * The Primary pane every Create state is shown in (loading, error, the form and
  * its progress page alike). It uses the Focused frame (`fit="bounded"`), the same frame as the
  * Specifications list, so moving between them changes nothing. Inside it every state keeps one
  * reading column (`content-form`), left-aligned, so submitting the form never makes the page jump.

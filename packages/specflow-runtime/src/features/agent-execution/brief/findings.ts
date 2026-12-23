@@ -125,14 +125,14 @@ function idsOf(findings: readonly { readonly id: string }[], fullRead: string): 
 
 /** The entries the file may hold for this attempt, as an example. */
 function fileFormat(
-  judges: boolean,
+  mayRaise: boolean,
   own: Finding | undefined,
   others: Finding | undefined,
 ): string[] {
   return [
     'Pass your entries with `--findings-file <file>`: one YAML (or JSON) list, one entry per finding. A finding you have nothing to say about stays as it is. For example:',
     '```yaml',
-    ...(judges
+    ...(mayRaise
       ? [
           '- place: src/export.ts:42',
           '  severity: blocking   # or minor',
@@ -153,6 +153,19 @@ function fileFormat(
 }
 
 /**
+ * The latest change of any open finding, shown or not. An attempt finishes once, so its step and
+ * number name everything it said: the text of the section differs after each change, also of a finding
+ * that did not fit in the list.
+ */
+function lastChange(open: readonly Finding[]): string {
+  const [latest] = open
+    .flatMap((finding) => [finding, ...finding.answers, ...finding.remarks])
+    .sort((left, right) => right.sequence - left.sequence);
+
+  return latest ? ` Last change of an open one: ${attemptOf(latest)}.` : '';
+}
+
+/**
  * The open findings of the run and how many are closed (ADR 0040, `findings`). Nothing for a run
  * without any. What this attempt does about them is {@link renderFindingsHandling}, sent every Turn;
  * this list is sent again only when it changed.
@@ -169,7 +182,7 @@ export function renderFindings(context: StepContext, command: string): string[] 
 
   return [
     '## Findings',
-    `Open in this run: ${String(open.length)} (${String(blocking)} blocking). Closed: ${String(closed.verified)} verified, ${String(closed.rejected)} rejected, ${String(closed['risk-accepted'])} with the risk accepted by the owner. ${fullRead} lists them all.`,
+    `Open in this run: ${String(open.length)} (${String(blocking)} blocking). Closed: ${String(closed.verified)} verified, ${String(closed.rejected)} rejected, ${String(closed['risk-accepted'])} with the risk accepted by the owner.${lastChange(open)} ${fullRead} lists them all.`,
     ...(open.length > 0
       ? [
           untrustedList(
@@ -249,7 +262,7 @@ export function renderFindingsHandling(context: StepContext, command: string): s
           `A finish with ${passing.map((transition) => (transition.result !== undefined ? `\`--result ${oneLine(transition.result)}\`` : 'no `--result`')).join(' or ')} is refused while a blocking finding this step raised is open. Only the owner accepts the risk of a finding.`,
         ]
       : []),
-    ...(judges || own.length + others.length > 0 ? fileFormat(judges, own[0], others[0]) : []),
+    ...fileFormat(judges || rejected.length > 0, own[0], others[0]),
   ];
 }
 

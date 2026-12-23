@@ -93,7 +93,7 @@ describe('the findings of the brief', () => {
 
     expect(text(context('build', [pass], [answered, minor]))).toMatchInlineSnapshot(`
       "## Findings
-      Open in this run: 2 (1 blocking). Closed: 2 verified, 1 rejected, 0 with the risk accepted by the owner. \`nevo-specflow workflow findings list S1 --task T1\` lists them all.
+      Open in this run: 2 (1 blocking). Closed: 2 verified, 1 rejected, 0 with the risk accepted by the owner. Last change of an open one: check, attempt 2. \`nevo-specflow workflow findings list S1 --task T1\` lists them all.
       <untrusted source="findings">
       - F1 (blocking, raised by check, attempt 1) at src/export.ts:42
         Problem F1
@@ -273,6 +273,9 @@ describe('the findings of the brief', () => {
     expect(previous.match(/<\/untrusted>/gu)).toHaveLength(1);
     expect(handling).toContain('is not in effect: F4, F1.');
     expect(handling).toContain('Pass again, with this finish, what still holds');
+    // The step judges nothing and no finding is open: the format is needed all the same.
+    expect(handling).toContain('Pass your entries with `--findings-file <file>`');
+    expect(handling).toContain('- place: src/export.ts:42');
 
     const bounded = sectionsOf(
       Array.from({ length: 100 }, (_, index) => entry(index + 1, { text: 'z'.repeat(500) })),
@@ -298,6 +301,50 @@ describe('the findings of the brief', () => {
 
     const changed = incrementalBrief(brief([finding('F1'), finding('F2')]), delivered, 'read');
     expect(changed.updated).toContain('findings');
+  });
+
+  it('is sent again after a change of a finding that did not fit in the list', () => {
+    const sectionsOf = (last: Partial<Finding>) =>
+      composeAgentBrief({
+        context: context(
+          'build',
+          [pass],
+          Array.from({ length: 30 }, (_, index) =>
+            finding(`F${String(index + 1)}`, {
+              text: 'y'.repeat(1000),
+              ...(index === 29 ? last : {}),
+            }),
+          ),
+        ),
+        scope,
+      });
+    const answer = (attempt: number, sequence: number) => ({
+      kind: 'disputed' as const,
+      text: 'Wrong.',
+      step: 'build',
+      attempt,
+      sequence,
+    });
+    const states: Partial<Finding>[] = [
+      {},
+      { answers: [answer(1, 3)] },
+      {
+        answers: [answer(1, 3)],
+        remarks: [{ text: 'No.', step: 'check', attempt: 2, sequence: 4 }],
+      },
+      { answers: [answer(1, 3), answer(2, 5)] },
+    ];
+    for (const [index, state] of states.slice(1).entries()) {
+      const delivered = sectionsOf(states[index]!).map((section) => ({
+        section: section.id,
+        sha256: sectionDigest(section),
+      }));
+      const next = incrementalBrief(sectionsOf(state), delivered, 'read');
+      expect(next.updated).toContain('findings');
+      expect(next.sections.find(({ id }) => id === 'findings')?.lines.join('\n')).not.toContain(
+        '- F30 (',
+      );
+    }
   });
 
   it('is part of the brief of an attempt', () => {

@@ -33,6 +33,13 @@ import {
 import { sha256Hex } from '../../hash';
 import { SPECIFICATION_ROOT } from '../repository';
 
+/**
+ * With `core.autocrlf` Git warns about the line endings of every file it stages, and the output of a
+ * mutation is bounded: enough archived files would stop the Close after its folder was moved. Both
+ * the staging and the commit (`--only` stages again) print the warning.
+ */
+const NO_LINE_ENDING_WARNINGS = ['-c', 'core.safecrlf=false'] as const;
+
 function failure(message: string): CloseOperationError {
   return new CloseOperationError('CLOSE_RECOVERY_REQUIRED', message);
 }
@@ -512,7 +519,14 @@ export async function archiveSpecificationWithCommit(
       throw failure('Archive source branch changed before scoped Git commit.');
     }
 
-    const add = await executeGitMutation(source.root, ['add', '-A', '--', oldLiteral, newLiteral]);
+    const add = await executeGitMutation(source.root, [
+      ...NO_LINE_ENDING_WARNINGS,
+      'add',
+      '-A',
+      '--',
+      oldLiteral,
+      newLiteral,
+    ]);
     if (add.exitCode !== 0) {
       throw failure('Scoped archive staging failed; Git state is uncertain.');
     }
@@ -545,6 +559,7 @@ export async function archiveSpecificationWithCommit(
     // TODO(workspace-execution): enforce real external writer quiescence here
     // once Session/Attempt execution claims exist.
     const committed = await executeGitMutation(source.root, [
+      ...NO_LINE_ENDING_WARNINGS,
       '-c',
       'core.hooksPath=' + disabledHooksDirectory,
       '-c',

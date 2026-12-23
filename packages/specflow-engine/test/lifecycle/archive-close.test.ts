@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   archiveSpecificationWithCommit,
@@ -22,6 +22,22 @@ import {
   reserveCloseOperation,
 } from '../../src/testing';
 import { createGitTestProject, git, commitStaged } from '../support/git-project';
+
+/** What every mutating Git process of the Engine printed as warnings or errors. */
+const mutationOutput: string[] = [];
+vi.mock('../../src/git/mutation', async (original) => {
+  const actual = await original<typeof import('../../src/git/mutation')>();
+
+  return {
+    ...actual,
+    executeGitMutation: async (...args: Parameters<typeof actual.executeGitMutation>) => {
+      const result = await actual.executeGitMutation(...args);
+      mutationOutput.push(result.stderr);
+
+      return result;
+    },
+  };
+});
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -335,6 +351,19 @@ describe('E2.T14 physical archive and exact scoped Git commit', () => {
     await expect(archiveSpecificationWithCommit(engine, operationId)).rejects.toMatchObject({
       code: 'CLOSE_PREFLIGHT',
     });
+  }, 120000);
+
+  it('prints no line ending warning per archived file with core.autocrlf', async () => {
+    const { root, engine, operationId } = await fixture();
+    git(root, 'config', 'core.autocrlf', 'true');
+    mutationOutput.length = 0;
+
+    expect((await archiveSpecificationWithCommit(engine, operationId)).stage).toBe(
+      'archive-committed',
+    );
+
+    // The staging and the commit; their output is bounded, so it must not grow with the files.
+    expect(mutationOutput).toEqual(['', '']);
   }, 120000);
 
   it('refuses dirty unrelated files before publishing any archive intent', async () => {

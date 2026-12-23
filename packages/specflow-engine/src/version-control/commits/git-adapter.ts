@@ -5,7 +5,12 @@ import { isAbsolute, join } from 'node:path';
 import type { SpecFlowEngine } from '../../application';
 import { GitCapabilityError } from '../../git/errors';
 import { executeGitMutation, MUTATION_TERMINATED } from '../../git/mutation';
-import { executeGit, type GitCommandResult, type GitReadOptions } from '../../git/process';
+import {
+  executeGit,
+  PATH_LIST_MAX_OUTPUT_BYTES,
+  type GitCommandResult,
+  type GitReadOptions,
+} from '../../git/process';
 import { disabledIntegrationHooksDirectory } from '../../specs/lifecycle/git/scratch-directories';
 import { readProjectGitPolicy } from '../worktrees/config';
 import { engineCommitRefusal } from './branch-patterns';
@@ -147,7 +152,7 @@ export function createGitCommitPort(
 ): CommitPort {
   const baseRead = testHooks?.read ?? executeGit;
   const runMutation = testHooks?.mutate ?? executeGitMutation;
-  const plainRead: GitReader = (root, args) => baseRead(root, args);
+  const plainRead: GitReader = (root, args, options) => baseRead(root, args, options);
 
   /** The read-only operations over one Git reader (a commit attempt reads within its budget). */
   const operations = (run: GitReader) => {
@@ -182,7 +187,8 @@ export function createGitCommitPort(
       }
     };
 
-    const preflight = async (request: EngineCommitRequest): Promise<void> => {
+    /** Refuses a checkout that cannot take the commit; returns the HEAD commit it checked. */
+    const preflight = async (request: EngineCommitRequest): Promise<string> => {
       validateRequest(request);
       const { root } = request;
       await assertAttachedToExpected(request);
@@ -203,7 +209,8 @@ export function createGitCommitPort(
         throw blocked('unmerged-paths');
       }
 
-      if (!(await head(root))) {
+      const headCommit = await head(root);
+      if (!headCommit) {
         throw blocked('no-commits');
       }
 
@@ -222,6 +229,8 @@ export function createGitCommitPort(
       if (!(await indexUnlocked(gitPaths.get('index.lock')!))) {
         throw blocked('index-locked');
       }
+
+      return headCommit;
     };
 
     const findByOperation = async (
@@ -284,16 +293,11 @@ export function createGitCommitPort(
       }
 
       const sha = shas[0]!;
-      const changed = await run(root, [
-        'diff-tree',
-        '--no-commit-id',
-        '--name-only',
-        '--no-renames',
-        '-r',
-        '-z',
-        '--root',
-        sha,
-      ]);
+      const changed = await run(
+        root,
+        ['diff-tree', '--no-commit-id', '--name-only', '--no-renames', '-r', '-z', '--root', sha],
+        { maxOutputBytes: PATH_LIST_MAX_OUTPUT_BYTES },
+      );
       if (changed.exitCode !== 0) {
         throw inspectionFailed('diff-tree');
       }
@@ -542,7 +546,7 @@ export function createGitCommitPort(
     // the evidence is never refused. Other kinds keep the per-process defaults.
     const deadline = Date.now() + (request.deadlineMs ?? DOCUMENT_COMMIT_DEADLINE_MS);
     let enforcing = true;
-    const budgeted: GitReader = async (cwd, args) => {
+    const budgeted: GitReader = async (cwd, args, options) => {
       const remaining = deadline - Date.now();
       if (enforcing && remaining < MIN_STEP_BUDGET_MS) {
         throw blocked('deadline-exceeded');
@@ -551,17 +555,14 @@ export function createGitCommitPort(
       const bounded = Math.min(remaining, READ_TIMEOUT_MS);
 
       return baseRead(cwd, args, {
+        ...options,
         timeoutMs: enforcing ? bounded : Math.max(bounded, EVIDENCE_READ_MS),
       });
     };
 
     const reads = isDocument ? operations(budgeted) : ops;
 
-    await reads.preflight(request);
-    const parentHead = await reads.head(root);
-    if (!parentHead) {
-      throw blocked('no-commits');
-    }
+    const parentHead = await reads.preflight(request);
 
     const hooks = await disabledIntegrationHooksDirectory(engine);
     const literals = request.paths.map((path) => ':(literal)' + path);
@@ -706,6 +707,8 @@ export function createGitCommitPort(
         '-c',
         'user.email=' + ENGINE_EMAIL,
         'commit',
+        // Without the summary, which names every new file and would grow with the commit.
+        '--quiet',
         '--only',
         '--no-verify',
         '--no-gpg-sign',
@@ -971,7 +974,9 @@ export function createGitCommitPort(
   };
 
   return {
-    preflight: ops.preflight,
+    preflight: async (request) => {
+      await ops.preflight(request);
+    },
     findByOperation: ops.findByOperation,
     head: ops.head,
     currentBranch: ops.currentBranch,
@@ -1147,16 +1152,16 @@ function mergeMessageArguments(request: ConcludeMergeRequest): string[] {
 
 /** The user's configured identity as `Name <email>`, or undefined (the Engine authors then). */
 async function userAuthor(root: string, run: GitReader): Promise<string | undefined> {
-  const read = async (key: string): Promise<string> => {
-    const result = await run(root, ['config', '--get', key]);
+  // One process for both keys; `-z` separates entries, and the last value of a key wins (`--get`).
+  const result = await run(root, ['config', '-z', '--get-regexp', '^user\\.(name|email)$']);
+  const values = new Map<string, string>();
+  for (const entry of result.exitCode === 0 ? result.stdout.split('\0') : []) {
+    const [key = '', ...value] = entry.split('\n');
+    values.set(key, value.join('\n').replace(CONTROL, ' ').replace(/[<>]/gu, '').trim());
+  }
 
-    return result.exitCode === 0
-      ? result.stdout.replace(CONTROL, ' ').replace(/[<>]/gu, '').trim()
-      : '';
-  };
-
-  const name = await read('user.name');
-  const email = await read('user.email');
+  const name = values.get('user.name');
+  const email = values.get('user.email');
 
   return name && email ? name + ' <' + email + '>' : undefined;
 }

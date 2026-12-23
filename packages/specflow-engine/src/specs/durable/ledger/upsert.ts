@@ -2,9 +2,9 @@ import {
   ledgerAuthorsOf,
   withLedgerAuthor,
   LEDGER_MAX_OPERATION_IDS,
-  LEDGER_MAX_PATHS,
   LEDGER_VERSION,
   LedgerLimitError,
+  exceedsLedgerLimit,
   type LedgerEntry,
   type LedgerOwner,
   type LedgerReason,
@@ -50,7 +50,7 @@ function sortedByPath(entries: readonly LedgerEntry[]): LedgerEntry[] {
  * entry already lists the operation is left as it is, so a re-run after a stop adds nothing twice.
  * Updating a path replaces its post-image and appends the id (the newest 50 are kept, the count is
  * the true number); an entry exists exactly once per path. A write that would add a distinct path
- * beyond {@link LEDGER_MAX_PATHS} throws {@link LedgerLimitError} and changes nothing.
+ * beyond the limit ({@link exceedsLedgerLimit}) throws {@link LedgerLimitError} and changes nothing.
  * Returns the same object when nothing changed.
  */
 export function applyLedgerUpsert(
@@ -59,12 +59,9 @@ export function applyLedgerUpsert(
   upsert: LedgerUpsert,
 ): LedgerRecord {
   const entries = new Map((record?.entries ?? []).map((entry) => [entry.path, entry]));
-  const fresh = upsert.paths.filter(
-    (change, index) =>
-      !entries.has(change.path) &&
-      upsert.paths.findIndex((other) => other.path === change.path) === index,
-  );
-  if (entries.size + fresh.length > LEDGER_MAX_PATHS) {
+  if (
+    exceedsLedgerLimit(new Set([...entries.keys(), ...upsert.paths.map((change) => change.path)]))
+  ) {
     throw new LedgerLimitError();
   }
 

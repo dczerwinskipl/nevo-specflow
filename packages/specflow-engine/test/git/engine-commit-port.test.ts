@@ -99,7 +99,9 @@ describe('Engine commit port (real Git)', () => {
 
   it('authors with the configured user and commits as the Engine; hooks and signing stay off', async () => {
     const { root, engine } = await project();
-    git(root, 'config', 'user.name', 'Ada Lovelace');
+    // The last configured value of a key wins, as in `git config --get`.
+    git(root, 'config', 'user.name', 'Earlier Name');
+    git(root, 'config', '--add', 'user.name', 'Ada Lovelace');
     git(root, 'config', 'user.email', 'ada@example.invalid');
     git(root, 'config', 'commit.gpgsign', 'true');
     git(root, 'config', 'gpg.program', 'definitely-not-a-gpg-program');

@@ -3,7 +3,8 @@
  * the paths of its own operations, closed under shared operation ids, and the shared files only
  * when they hold nothing of another uncommitted operation, and what is held back with them. Pure:
  * the Task index's HEAD consistency reads Git through the `pathFacts` it is given; the edited paths
- * (the working tree) are `commitExecutionState`'s.
+ * (the working tree) are `commitExecutionState`'s. The functions that plan a commit work with one
+ * entry per run (`foldRunRecords`): a run's history entries go wherever its state file goes.
  */
 import { TASK_INDEX_FILE, TASK_MANIFEST_FILE, TASKS_FOLDER } from '../../tasks/resource/model';
 import type { DocumentPathFacts } from '../../version-control/commits/document-change';
@@ -16,6 +17,7 @@ import {
   runRecordPath,
 } from '../execution-paths';
 import { closureOf, closureUnprovableError, type ClosureEntry } from '../manual-commit';
+import { foldRunRecords } from './execution-state-run-records';
 
 /**
  * The files every operation of a kind rewrites whole, which would tie the operations of all Tasks
@@ -30,7 +32,7 @@ export function sharedStateFiles(directory: string): readonly string[] {
 }
 
 export interface OwnerCommitPlanInput {
-  /** The Specification's ledger entries, documents included. */
+  /** The Specification's ledger entries, documents included, one per run (`foldRunRecords`). */
   readonly entries: readonly LedgerEntry[];
   /** The Specification directory, checkout-relative. */
   readonly directory: string;
@@ -250,11 +252,19 @@ export function orphanNoteOperationsOf(
  * holds edited paths and the index's HEAD consistency; a path held that way stays uncommitted and
  * refuses the start after the commit. The agent notes ended attempts left go along
  * (`orphanNoteOperationsOf`), also when the owner has no operation of their own to commit.
+ * `ledger` are the Specification's ledger entries as they are, and `paths` are paths of it.
  */
-export function startCommitPathsOf(input: Omit<OwnerCommitPlanInput, 'operationIds'>): {
+export function startCommitPathsOf({
+  ledger,
+  ...rest
+}: Omit<OwnerCommitPlanInput, 'operationIds' | 'entries'> & {
+  readonly ledger: readonly LedgerEntry[];
+}): {
   readonly operationIds: readonly string[];
   readonly paths: readonly string[];
 } {
+  const { entries, expand } = foldRunRecords(ledger, rest.directory);
+  const input = { ...rest, entries };
   const none = { operationIds: [], paths: [] };
   const operationIds = [
     ...new Set([
@@ -299,7 +309,7 @@ export function startCommitPathsOf(input: Omit<OwnerCommitPlanInput, 'operationI
     return none;
   }
 
-  return { operationIds, paths: kept };
+  return { operationIds, paths: expand(kept) };
 }
 
 /** `plan()`, or `undefined` when it refuses `closure-unprovable` (any other error is thrown). */

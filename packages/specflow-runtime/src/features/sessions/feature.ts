@@ -160,7 +160,9 @@ export function createSessionsFeature(
             ...(codex.compatibility ? { compatibility: codex.compatibility } : {}),
             ...(codex.defaultModeId ? { defaultModeId: codex.defaultModeId } : {}),
             managedWrites: effects !== undefined,
-            logStop: (reason) => app.log.warn({ provider: 'codex' }, reason),
+            ...(codex.logErrorOutput ? { logErrorOutput: true } : {}),
+            logStop: (reason, stderr) =>
+              app.log.warn({ provider: 'codex', ...(stderr ? { stderr } : {}) }, reason),
             logIgnored: (name) =>
               app.log.warn(
                 { provider: 'codex', frame: name },

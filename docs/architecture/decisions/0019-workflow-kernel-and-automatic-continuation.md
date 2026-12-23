@@ -102,6 +102,10 @@ and the execution state is committed); decision 9 below is written in its amende
    - `.execution/specification.yaml` holds the Specification run, and
      `.execution/tasks/<taskId>.yaml` holds the run of one Task, created at its first start. What a Task
      is lives in its resource, `tasks/<taskId>/task.yaml` ([ADR 0024](0024-tasks-are-resources.md)).
+   - (Amended 2026-12-23: these two files hold the current state only, with the attempt in progress. Each
+     ended attempt and each return is a file of its own below `.execution/history/`, so a change no
+     longer rewrites the whole history. See
+     [workflow storage](../workflow/workflow-storage-and-recovery.md#storage-layout-and-revisions).)
    - These files store only position, attempts and returns. They are not named `change.yaml`, and they
      are not a change log.
    - They are committed like the Specification's documents (ADR 0024, decision 11).

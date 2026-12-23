@@ -4,13 +4,18 @@
  * later, tasks and reviews are others. Nothing here knows an operation kind or Git.
  */
 
+import { isHistoryPath } from '../../execution-paths';
+
 /** Directory of the ledger below the Project state root; one sub-directory per checkout. */
 export const LEDGER_RELATIVE_DIR = 'engine/operations/ledger';
 
 /** The only ledger format this Engine writes and interprets. */
 export const LEDGER_VERSION = 1;
 
-/** Distinct paths one record holds. A write that would add one more is refused before it writes. */
+/**
+ * Distinct paths one record holds, history files not counted ({@link exceedsLedgerLimit}). A write
+ * that would add one more is refused before it writes.
+ */
 export const LEDGER_MAX_PATHS = 200;
 /** Operation ids kept per path (the newest); `operationCount` keeps the true number. */
 export const LEDGER_MAX_OPERATION_IDS = 50;
@@ -20,13 +25,12 @@ export const LEDGER_MAX_OPERATION_IDS = 50;
  */
 export const LEDGER_MAX_AUTHORS = 100;
 /**
- * Largest record file, as published (indented JSON, like the text `encodeLedgerRecord` measures). Worst case
- * per entry: a 1024-character path of three-byte characters (3072 bytes), 50 operation ids (about 2300
- * bytes), their 50 executions (about 5500 bytes), 100 authors (about 4300 bytes) and about 400 bytes of
- * keys, hash and times, so 200 entries are about 3.2 MB. The bound is 4 MiB: a record the path-count
- * limit admits is always writable (ADR 0018 names 64 KiB, which cannot hold it).
+ * Largest record file, as published (indented JSON, like the text `encodeLedgerRecord` measures): a
+ * corruption guard, not a limit of the history. The 200 counted paths are at most about 3.2 MB (per
+ * entry a 1024-character path of three-byte characters, 50 operation ids with their executions and
+ * 100 authors); a history file, written by one operation, is about 700 bytes.
  */
-export const LEDGER_MAX_BYTES = 4 * 1024 * 1024;
+export const LEDGER_MAX_BYTES = 64 * 1024 * 1024;
 /** Longest branch name a record pins; a write on a longer one is refused before anything is written. */
 export const LEDGER_BRANCH_MAX_CHARACTERS = 240;
 /** Most checkouts and most records per checkout a listing reads. */
@@ -135,6 +139,19 @@ export interface LedgerRecord {
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly entries: readonly LedgerEntry[];
+}
+
+/**
+ * Whether one record cannot hold `paths` (distinct). The history of the runs and the agent notes have
+ * no total limit, so their files are recorded like every other path but not counted.
+ */
+export function exceedsLedgerLimit(paths: Iterable<string>): boolean {
+  let counted = 0;
+  for (const path of paths) {
+    counted += isHistoryPath(path) ? 0 : 1;
+  }
+
+  return counted > LEDGER_MAX_PATHS;
 }
 
 /** A write that would add more distinct paths than a record holds. */

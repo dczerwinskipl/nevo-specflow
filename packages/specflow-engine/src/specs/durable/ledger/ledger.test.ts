@@ -185,6 +185,37 @@ describe('applyLedgerUpsert', () => {
       image('changed'),
     );
   });
+
+  it('does not count the history of the runs and the agent notes, and still refuses a 201st document', async () => {
+    const context = await fixture();
+    const slug = 'specs/active/x';
+    const history = Array.from({ length: 1000 }, (_, index) => [
+      `${slug}/.execution/history/specification/${String(index + 1).padStart(6, '0')}.yaml`,
+      `${slug}/.execution/history/tasks/api/${String(index + 1).padStart(6, '0')}.yaml`,
+      `${slug}/.execution/notes/note-${String(index)}.yaml`,
+    ]).flat();
+    const documents = Array.from({ length: LEDGER_MAX_PATHS }, (_, index) => `${slug}/${index}.md`);
+    const add = (record: LedgerRecord | undefined, paths: readonly string[]) =>
+      applyLedgerUpsert(
+        record,
+        SUBJECT,
+        upsert({ paths: paths.map((path) => ({ path, postSha256: image(path) })) }),
+      );
+    const full = add(add(undefined, history), documents);
+    await writeLedgerRecord(context, full);
+    expect(await readLedgerRecord(context, WORKSPACE_ID, OWNER)).toEqual(full);
+
+    const more = `${slug}/.execution/history/tasks/api/001001.yaml`;
+    expect(add(full, [more]).entries).toHaveLength(3 * 1000 + LEDGER_MAX_PATHS + 1);
+    // A state file, a file beside the history and a document of the same name are counted.
+    for (const path of [
+      '.execution/tasks/api.yaml',
+      '.execution/history/x.yaml',
+      'history/x.yaml',
+    ]) {
+      expect(() => add(full, [`${slug}/${path}`])).toThrow(LedgerLimitError);
+    }
+  });
 });
 
 describe('ledgerRevisionOf', () => {

@@ -204,6 +204,77 @@ describe('an add that gets killed (real Git)', () => {
   });
 });
 
+describe('a user commit on the same branch after the preflight read HEAD (real Git)', () => {
+  /** Advances HEAD right after its first read; the Engine's `git commit` then ends as `outcome`. */
+  async function raced(outcome: 'completes' | 'killed after it landed' | 'killed before it began') {
+    const { root, engine } = await project();
+    await write(root, 'docs/a.md', 'a changed\n');
+    await write(root, 'docs/b.md', 'b changed by the user\n');
+    const parent = git(root, 'rev-parse', 'HEAD');
+    let userCommit: string | undefined;
+    const commits = createGitCommitPort(engine, {
+      read: async (cwd, args, options) => {
+        const result = await executeGit(cwd, args, options);
+        if (userCommit === undefined && args.includes('HEAD^{commit}')) {
+          git(root, 'add', 'docs/b.md');
+          commitStaged(root, 'user commit');
+          userCommit = git(root, 'rev-parse', 'HEAD');
+        }
+
+        return result;
+      },
+      mutate: async (cwd, args, options) => {
+        const isCommit = args.includes('commit');
+        if (isCommit && outcome === 'killed before it began') {
+          throw new GitCapabilityError('GIT_OPERATION_UNCERTAIN', 'killed', 'terminated');
+        }
+
+        const result = await executeGitMutation(cwd, args, options);
+        if (isCommit && outcome === 'killed after it landed') {
+          throw new GitCapabilityError('GIT_OPERATION_UNCERTAIN', 'killed', 'terminated');
+        }
+
+        return result;
+      },
+    });
+    const input = request(root, ['docs/a.md']);
+
+    return { root, parent, input, commits, userCommit: () => userCommit! };
+  }
+
+  it.each(['completes', 'killed after it landed'] as const)(
+    'attributes only its own commit when the commit %s',
+    async (outcome) => {
+      const { root, parent, input, commits, userCommit } = await raced(outcome);
+
+      const result = await commits.commit(input);
+
+      expect(result.parentHead).toBe(parent);
+      expect(result.sha).toBe(git(root, 'rev-parse', 'HEAD'));
+      expect(git(root, 'rev-parse', 'HEAD~1')).toBe(userCommit());
+      expect(git(root, 'rev-parse', 'HEAD~2')).toBe(parent);
+      await expect(
+        commits.findByOperation(root, input.operationId, result.parentHead),
+      ).resolves.toEqual({ status: 'found', sha: result.sha, paths: ['docs/a.md'] });
+    },
+  );
+
+  it('never claims the user commit when its own commit was killed before it began', async () => {
+    const { root, parent, input, commits, userCommit } = await raced('killed before it began');
+
+    // HEAD moved, so nothing proves what the killed commit did: a person decides.
+    await expect(commits.commit(input)).rejects.toMatchObject({
+      code: 'GIT_OPERATION_UNCERTAIN',
+      reason: 'commit-interrupted',
+    });
+
+    expect(git(root, 'rev-parse', 'HEAD')).toBe(userCommit());
+    await expect(commits.findByOperation(root, input.operationId, parent)).resolves.toEqual({
+      status: 'absent',
+    });
+  });
+});
+
 describe('the budget of one attempt (real Git)', () => {
   it('does not start a Git step with less than the minimum budget left', async () => {
     const { root, engine } = await project();

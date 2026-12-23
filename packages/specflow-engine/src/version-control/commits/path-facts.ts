@@ -1,7 +1,7 @@
 import { lstat } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import type { GitCommandResult } from '../../git/process';
+import type { GitCommandResult, GitReadOptions } from '../../git/process';
 import { nonBlobState, type DocumentPathFacts } from './document-change';
 
 const OBJECT_ID = /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/iu;
@@ -11,7 +11,11 @@ export const READ_CHUNK_PATHS = 100;
 export const READ_CHUNK_CHARS = 12_000;
 
 /** Runs one read-only Git command in a checkout (`executeGit` in production, a fake in unit tests). */
-export type GitReader = (root: string, args: readonly string[]) => Promise<GitCommandResult>;
+export type GitReader = (
+  root: string,
+  args: readonly string[],
+  options?: Pick<GitReadOptions, 'maxOutputBytes'>,
+) => Promise<GitCommandResult>;
 
 /**
  * What a working-tree entry is: nothing, a regular file, a symbolic link (Git would record mode

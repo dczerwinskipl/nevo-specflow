@@ -103,6 +103,8 @@ extends decision 8: the owner's commit of checkout files takes chosen paths, not
      of at most 240 characters. A write that would add a 201st distinct path is refused before writing with
      `DOCUMENT_UNCOMMITTED_LIMIT` (409, "commit the pending changes first"); a write on a longer branch name is refused
      before writing with `COMMIT_BLOCKED` (`blockedBy: branch-name-too-long`).
+     (Amended 2026-12-23: run history entries and agent notes are recorded but not counted, because the history has no
+     total limit; the record file bound is a guard of 64 MiB.)
    - **Git disabled:** a write made while Git is disabled records nothing, but re-images an entry its path already has to
      the new post-image, so enabling Git again does not turn the Engine's own content into a foreign edit.
    - The ledger **is the only source for what a manual commit may include** (decision 8).

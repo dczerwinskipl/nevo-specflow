@@ -70,11 +70,12 @@ export const CONTEXT_PATH_ENTRIES_MAX = 20_000;
  */
 export const RESOURCE_BYTES_MAX = 256 * 1024;
 /**
- * Corruption guard of a run record (`.execution/specification.yaml`, `.execution/tasks/<id>.yaml`):
- * a larger file is damaged or foreign and is not loaded (`WORKFLOW_STATE_CORRUPT`). It is not a
- * budget of the history: a real attempt takes about 3 KB, so a run reaches it after some 20 000. A
- * change that would pass it is refused before anything is stored, since the record could not be read
- * back. Every later reader of the committed file (commit queue, manual commit, Close) accepts it.
+ * Corruption guard of one file of a run: its state (`.execution/specification.yaml`,
+ * `.execution/tasks/<id>.yaml`) or one history entry (`.execution/history/**`). A larger file is damaged
+ * or foreign and is not loaded (`WORKFLOW_STATE_CORRUPT`). It is no budget: a state does not grow with
+ * the history, and a real entry takes about 3 KB. A change that would pass it is refused before anything
+ * is stored, since the file could not be read back. Every later reader of the committed file (commit
+ * queue, manual commit, Close) accepts it.
  */
 export const RUN_RECORD_GUARD_BYTES = 64 * 1024 * 1024;
 /**

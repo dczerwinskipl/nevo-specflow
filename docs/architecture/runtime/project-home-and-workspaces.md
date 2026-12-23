@@ -72,7 +72,7 @@ reuses the request's Project Home answers and decides nothing under the lock.
 Outside an operation (Create's reservation and planning, a mutation preflight), each Specification
 lookup is one verification scope of its own: the registry read, every workspace inspection and the
 final registry re-read prove each checkout once and share the Project Home answers, so another linked
-checkout costs its own `rev-parse` pair and identity-marker ignore check, not a full resolution. The
+checkout costs its own `rev-parse` and identity-marker ignore check, not a full resolution. The
 registry file is read afresh each time, so a binding changed during the scan is still refused, and
 the next lookup or admission verifies everything again.
 

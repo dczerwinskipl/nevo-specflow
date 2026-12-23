@@ -1797,6 +1797,10 @@
     }
   },
   "apiErrors": {
+    "workflowStateCorrupt": {
+      "title": "The stored workflow state cannot be read",
+      "description": "A workflow file of this Specification is probably missing, damaged or from another branch. Compare its .execution folder with Git and restore the state file and its history together."
+    },
     "kind": {
       "network": {
         "title": "No connection to Runtime",

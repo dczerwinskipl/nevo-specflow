@@ -30,7 +30,8 @@ what it is lives in its folder, how far it got in its run record.
 | `tasks/index.yaml`                   | The Task ids in order: the only authority for which Tasks exist.                                                                  |
 | `tasks/<id>/task.yaml`               | The manifest: `title`, `summary?`, `type` (immutable), `status`, `statusChange?`, `dependsOn`, `origin`, `documents`, `context?`. |
 | `tasks/<id>/task.md` and other files | The required `task` document and the Task's other registered documents.                                                           |
-| `.execution/tasks/<id>.yaml`         | `{specId, taskId, run}`, created at the first start.                                                                              |
+| `.execution/tasks/<id>.yaml`         | The state of the run, created at the first start.                                                                                 |
+| `.execution/history/tasks/<id>/`     | One file per ended attempt or return of the run.                                                                                  |
 
 The formats are `@nevo/specflow-contracts/documents` (`task-resource-files.ts`), parsed strictly by
 `tasks/resource/codec.ts`. `tasks/` is reserved: the Specification's document tree and registry exclude

@@ -353,6 +353,7 @@ it('writes the owner’s decision and its Return as one change in one owner comm
       },
     });
   const record = `${spec.directory}/.execution/specification.yaml`;
+  const history = `${spec.directory}/.execution/history/specification/`;
   const eventPath = `${spec.directory}/.execution/notes/${noteId}.${eventId}.yaml`;
   const returnsOf = async () =>
     (await inspectExecution(await openWorkflow(engine), spec.specId)).specification?.record.run;
@@ -365,7 +366,10 @@ it('writes the owner’s decision and its Return as one change in one owner comm
   const [commit, ...others] = commitsSince(head);
   expect(others).toEqual([]);
   // The decision and its Return in one change, one commit, the owner's words.
-  expect(filesOf(commit!).sort()).toEqual([eventPath, record].sort());
+  const files = filesOf(commit!);
+  const entries = files.filter((path) => path.startsWith(history));
+  expect(entries).toHaveLength(1);
+  expect(files.sort()).toEqual([eventPath, record, ...entries].sort());
   expect(subjectOf(commit!)).toContain('decide on an agent note and return to step requirements');
   expect(git(root, 'log', '-1', '--format=%an <%ae>|%cn <%ce>', commit!)).toBe(
     'Ann Owner <ann@example.invalid>|Nevo SpecFlow Engine <engine@nevo.invalid>',

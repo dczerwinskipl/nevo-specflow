@@ -24,6 +24,7 @@ import {
 } from '../../src/testing';
 import {
   agentAttempt,
+  COMMITTED_APP,
   autoCommitDocuments,
   cleanup,
   engine,
@@ -168,7 +169,7 @@ it('runs agents of two Specifications in their own worktrees at once, keeps each
   committedOnItsBranch(left, leftAttempt.attemptId, 'export const app = "left";\n');
   committedOnItsBranch(right, rightAttempt.attemptId, 'export const app = "right";\n');
   // Neither commit landed on the other's branch, nor on the primary checkout's.
-  expect(git(root, 'show', 'feature/work:src/app.ts')).toBe('export const app = 1;');
+  expect(git(root, 'show', 'feature/work:src/app.ts')).toBe(COMMITTED_APP.trim());
   expect(git(root, 'fsck', '--no-progress', '--no-dangling')).toBe('');
   // Released: each checkout takes a new agent again.
   for (const worktree of [left, right]) {
@@ -249,7 +250,7 @@ it('lets a worktree Close wait out a packed-refs lock another Git process holds,
     code: 'CLOSE_CONFLICT',
     message: expect.stringContaining('packed-refs.lock') as string,
   });
-  expect(git(root, 'show', 'feature/work:src/app.ts')).toBe('export const app = 1;');
+  expect(git(root, 'show', 'feature/work:src/app.ts')).toBe(COMMITTED_APP.trim());
 
   // Released a moment after the retry starts: the same Close waits it out and completes.
   const release = setTimeout(() => void rm(packed, { force: true }), 500);

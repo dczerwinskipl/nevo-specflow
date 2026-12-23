@@ -175,8 +175,8 @@ HTTP re-read observes later CLI updates; there is no promise of an atomic multi-
 snapshot or freshness beyond the final validation instant.
 
 Task/Workflow projections remain separate from unvalidated manifest `tasks` entries. The Task set
-and each Task's state are the Engine's execution records (`.execution/specification.yaml` lists the
-`taskIds`, `.execution/tasks/<taskId>.yaml` holds each Task), read through the
+and each Task's state are the Engine's execution records (`tasks/index.yaml` lists the
+Tasks, `.execution/` holds the runs), read through the
 [workflow kernel](../workflow/workflow-kernel.md); Runtime must not synthesize progress, completion
 or execution state from unknown Task payloads.
 

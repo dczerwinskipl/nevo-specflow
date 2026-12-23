@@ -3,7 +3,7 @@ import { isWritingSessionMode, type ProviderDescriptor } from '@nevo/specflow-co
 import { SessionError } from '../../errors';
 import { ProviderTitles } from '../titles';
 import { ProviderTimeouts, type SessionDriver, type Invocation } from '../driver';
-import { createInvocationScope, launchOwnedProcess } from '../process';
+import { createDiagnosticStore, createInvocationScope, launchOwnedProcess } from '../process';
 import {
   classifyProviderInstallation,
   compatibilityForExecution,
@@ -29,6 +29,9 @@ import { createProviderAuthentication } from '../authentication';
 import type { ProviderCompatibilityOverrides } from '../../configuration';
 import { readCodexLimits } from './telemetry';
 
+/** Characters of Codex's error output logged with a stop. */
+const loggedErrorOutput = 8192;
+
 export function createCodexDriver(
   options: {
     workspace: string;
@@ -38,8 +41,16 @@ export function createCodexDriver(
     compatibility?: ProviderCompatibilityOverrides;
     managedWrites?: boolean;
     defaultModeId?: string;
-    /** The Runtime log: why a dispatched Turn ended without an outcome from Codex. */
-    logStop?: (reason: string) => void;
+    /**
+     * The Runtime log: why a dispatched Turn ended without an outcome from Codex; with
+     * `logErrorOutput` also the end of what the process wrote to its error output, if anything.
+     */
+    logStop?: (reason: string, stderr?: string) => void;
+    /**
+     * Capture Codex's error output for `logStop`. Off by default: only known secrets are removed from
+     * it, so it may hold paths, tool errors or parts of API answers.
+     */
+    logErrorOutput?: boolean;
     /** The Runtime log: a notification or item type SpecFlow does not know was ignored. */
     logIgnored?: (name: string) => void;
   },
@@ -99,6 +110,12 @@ export function createCodexDriver(
   /** The installation of the last successful check: what an automatic limits read runs. */
   let checkedInstallation: Awaited<ReturnType<typeof inspect>> | undefined;
   const authentication = createProviderAuthentication();
+  const diagnostics = createDiagnosticStore({
+    enabled: options.logErrorOutput === true,
+    maxInvocationBytes: 64 * 1024,
+    maxTotalBytes: 2 * 1024 * 1024,
+    maxAgeMs: 60 * 60 * 1000,
+  });
   function invalidate(
     error?: unknown,
     authenticationFingerprint?: string,
@@ -538,7 +555,11 @@ export function createCodexDriver(
           // `commandExecution/requestApproval` runs under PowerShell, cmd.exe or bash, so fail closed.
           ...(process.platform === 'win32' ? {} : { commandShell: 'posix' as const }),
           cliVersion: () => cliVersion,
-          ...(options.logStop ? { onStopped: options.logStop } : {}),
+          onStopped: (reason) =>
+            options.logStop?.(
+              reason,
+              diagnostics.read(invocation.invocationId)?.text.slice(-loggedErrorOutput),
+            ),
           ...(options.logIgnored ? { onIgnored: options.logIgnored } : {}),
           productCli: () =>
             checkProductCli
@@ -623,6 +644,8 @@ export function createCodexDriver(
               cwd: workspace,
               args: codexArguments(workspace, false, invocation.selection),
               signal: operationSignal,
+              diagnostics,
+              diagnosticStreams: ['stderr'],
               ...(invocation.recordProcess ? { record: invocation.recordProcess } : {}),
             });
           },

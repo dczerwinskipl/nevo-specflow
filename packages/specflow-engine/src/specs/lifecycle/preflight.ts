@@ -3,7 +3,7 @@ import { lstat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
 import type { SpecFlowEngine } from '../../application';
-import { executeGit } from '../../git/process';
+import { executeGit, PATH_LIST_MAX_OUTPUT_BYTES } from '../../git/process';
 import {
   MAX_MANAGED_WORKSPACE_SPECIFICATIONS,
   inspectRegisteredWorkspace,
@@ -133,7 +133,11 @@ async function requireNoGitOperation(root: string, role?: CloseCheckoutRole): Pr
       message,
       role ? { repository: [{ kind: 'git-operation-in-progress', checkout: role }] } : {},
     );
-  for (const name of ['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'REBASE_HEAD']) {
+  // REBASE_HEAD is a pseudo-ref and may outlive the rebase (or point to an
+  // object that has since been pruned). An active rebase is identified by its
+  // rebase-merge/rebase-apply state directory below; treating the pseudo-ref
+  // alone as active can permanently block Close on an otherwise clean checkout.
+  for (const name of ['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD']) {
     const result = await executeGit(root, ['rev-parse', '--verify', '--quiet', name]);
     if (result.exitCode === 0) {
       throw unfinished('Checkout has an unfinished Git operation: ' + name + '.');
@@ -180,14 +184,11 @@ const UNCLEAN_PATHS_NAMED = REPOSITORY_PATHS_NAMED;
  * paths). Read-only: optional locks are off, so the status does not refresh the index.
  */
 export async function listUncleanPaths(root: string): Promise<readonly UncleanPath[]> {
-  const state = await executeGit(root, [
-    '-c',
-    'core.optionalLocks=false',
-    'status',
-    '--porcelain=v1',
-    '-z',
-    '--untracked-files=all',
-  ]);
+  const state = await executeGit(
+    root,
+    ['-c', 'core.optionalLocks=false', 'status', '--porcelain=v1', '-z', '--untracked-files=all'],
+    { maxOutputBytes: PATH_LIST_MAX_OUTPUT_BYTES },
+  );
   if (state.exitCode !== 0) {
     throw invalid('Git status is unavailable.');
   }

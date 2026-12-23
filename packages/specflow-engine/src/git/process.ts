@@ -9,6 +9,11 @@ import {
 import { GitCapabilityError } from './errors';
 
 const MAX_OUTPUT_BYTES = 1024 * 1024;
+/**
+ * `maxOutputBytes` of a read that lists paths: the uncommitted files of a checkout or the files of a
+ * commit, which may hold the whole history of a Specification.
+ */
+export const PATH_LIST_MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 /** The `GitCapabilityError.reason` of a read whose output passed `maxOutputBytes`. */
 export const OUTPUT_LIMIT_REASON = 'output-limit';
 const TIMEOUT_MS = 10000;

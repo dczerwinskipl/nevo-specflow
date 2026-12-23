@@ -1,6 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -142,6 +151,21 @@ describe('Project Home discovery (real Git worktrees, read-only)', () => {
     expect(fromLinked.workspace.root).toBe(linked);
     expect(fromLinked.workspace.gitCommonDir).toBe(fromPrimary.workspace.gitCommonDir);
     expect(await readFile(fromLinked.project.projectConfigPath, 'utf8')).not.toContain('9999');
+  });
+
+  it('resolves the same identity from a nested directory and through a symlink to it', async () => {
+    const primary = await repository();
+    await designateHome(primary);
+    const nested = join(primary, 'one', 'two');
+    await mkdir(nested, { recursive: true });
+    // Git answers `../../.git` for the physical directory, not for the path of the link.
+    const link = join(await tempRoot(), 'link');
+    await symlink(nested, link, 'junction');
+
+    const expected = await resolveProjectHome({ cwd: primary });
+
+    await expect(resolveProjectHome({ cwd: nested })).resolves.toEqual(expected);
+    await expect(resolveProjectHome({ cwd: link })).resolves.toEqual(expected);
   });
 
   it('fails without designation instead of creating a default local registry', async () => {

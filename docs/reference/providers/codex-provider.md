@@ -214,6 +214,16 @@ proven stopped the Turn settles `interrupted` (`host-stopped`) with the refused 
 Codex's output ends before a result, the outcome stays unknown and the Turn records
 [who ended the process](../protocols/session-provider-driver.md#who-ended-the-process). The Job Object owns processes; it is not a filesystem sandbox.
 
+The Runtime log names the reason of such a stop. To find the cause of repeated stops, set
+`sessions.providers.codex.logErrorOutput: true` in `.nevo/local/config.yaml` and restart the Runtime:
+the log line then also holds the last 8192 characters Codex wrote to its error output. Only known
+secrets are removed from that text, so it may hold paths, tool errors or parts of API answers, and it
+stays in the log as long as the log is kept. Turn the setting off again afterwards.
+
+A resumed conversation runs in a new Codex process. SpecFlow passes a note as additional context of the
+Turn: command sessions of earlier Turns are gone, completed commands remain completed, and the effects of an
+unfinished command are to be checked before it is run again.
+
 ## Telemetry
 
 Cumulative tokens, latest native context occupancy/capacity and read-only account-limit refresh

@@ -242,6 +242,28 @@ describe('Session configuration: product defaults, project config, and local ove
     ).toThrow('sessions.providers.codex.defaultModeId must name a supported mode');
   });
 
+  it('takes the logging of Codex error output from the local config only', () => {
+    const codex = (logErrorOutput: unknown) => ({ providers: { codex: { logErrorOutput } } });
+    const project = { enabled: true, providers: { codex: { enabled: true } } };
+
+    expect(
+      parseSessionsFeatureConfig({ project, local: codex(true) }).providers.codex,
+    ).toMatchObject({ enabled: true, logErrorOutput: true });
+    expect(parseSessionsFeatureConfig({ project }).providers.codex).not.toHaveProperty(
+      'logErrorOutput',
+    );
+    expect(() => parseSessionsFeatureConfig({ project: codex(true) })).toThrow('workstation-local');
+    expect(() => parseSessionsFeatureConfig({ project, local: codex('yes') })).toThrow(
+      'sessions.providers.codex.logErrorOutput',
+    );
+    expect(() =>
+      parseSessionsFeatureConfig({
+        project,
+        local: { providers: { claude: { logErrorOutput: true } } },
+      }),
+    ).toThrow('sessions.providers.claude');
+  });
+
   it('validates local per-provider compatibility overrides and rejects them in project config or on mock', () => {
     const parsed = parseSessionsFeatureConfig({
       project: enableAll,

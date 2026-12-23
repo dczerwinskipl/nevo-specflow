@@ -7437,7 +7437,7 @@
         "changing the Notes page of a Specification at /specs/:specId/notes",
         "changing its rows, filters, details, actions, dialogs or the Overview's Agent notes preview"
       ],
-      "summary": "The Notes page of one Specification: the agent notes from the list read with their effective status, the Open/Done/Rejected/All filter with counts, simplified rows, a note's details with its resolution, banners and history, the owner's Resolve, Reject, Reopen and Change target dialogs, the owner's New note, and decision requests (Decide, Ask for my decision, Carry out in a session, Needs you and the blocked completion), and the Overview preview.",
+      "summary": "The Notes page of one Specification: the views Needs attention, Planned and All, the search, rows that say what happens next with a note and which Task closes it, giving notes to a Task, postponing them, changing several at once, a note's details with its banners and history, the owner's dialogs, the owner's New note, decision requests, the Overview preview and a Task's Notes.",
       "related": [
         "product.specflow.ui.specification-overview",
         "product.specflow.ui.specification-sessions",
@@ -7454,6 +7454,10 @@
         "agent-notes",
         "notes",
         "lifecycle",
+        "needs-attention",
+        "planned",
+        "postpone",
+        "batch",
         "resolve",
         "reject",
         "reopen",

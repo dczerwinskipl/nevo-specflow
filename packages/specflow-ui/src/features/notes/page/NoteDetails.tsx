@@ -18,10 +18,11 @@ import {
   type IconGlyph,
   type StatusTone,
 } from '@nevo/ui';
-import type {
-  AgentNoteEntry,
-  AgentNoteEvent,
-  AgentNoteRef,
+import {
+  isOwnerNoteSource,
+  type AgentNoteEntry,
+  type AgentNoteEvent,
+  type AgentNoteRef,
 } from '@nevo/specflow-contracts/documents';
 import type { DecisionFacts } from '@nevo/specflow-contracts/workflow';
 import { useApplicationCollection } from '../../../app/navigation/ApplicationLocation';
@@ -29,7 +30,9 @@ import { useMarkdownLabels } from '../../../i18n/useMarkdownLabels';
 import { productIcons } from '../../../shared/product-icons';
 import { WorkspaceSection, workspaceSectionDivider } from '../../../shared/workspace-section';
 import { CheckoutBusyNote } from '../decisions/CheckoutBusyNote';
-import { closingEvent, isConflict } from './noteEntries';
+import { NoteActions } from './NoteActions';
+import { NoteTaskLink } from './NoteNextLine';
+import { closingEvent, isConflict, noteNext, type NoteNext } from './noteEntries';
 import { refText, type NoteText } from './useNoteText';
 import type { InterruptedResolution } from '../read-model';
 import { interruptedSentence, interruptedStatus } from './interruptedMark';
@@ -41,7 +44,11 @@ import {
   type DecisionPhase,
 } from '../decisions/decisionRequests';
 
-export type NoteActionKind = 'resolve' | 'reject' | 'reopen' | 'retarget';
+/** The changes of one note with a dialog of their own (`NoteActionDialog`). */
+export type NoteDialogActionKind = 'resolve' | 'reject' | 'reopen' | 'retarget';
+
+/** What the owner can do with a note: those, plan or postpone it, and bring it back to attention. */
+export type NoteActionKind = NoteDialogActionKind | 'plan' | 'postpone' | 'bring-back';
 
 /** A decision request's own actions (#328 S2): Decide / Change decision, Ask for my decision, the repair. */
 export type DecisionActionKind = 'decide' | 'escalate' | 'carry-out';
@@ -51,36 +58,17 @@ type SectionTag = Exclude<HeadingTag, 'h1'>;
 
 const below = (tag: HeadingTag): SectionTag => (tag === 'h1' ? 'h2' : tag === 'h2' ? 'h3' : 'h4');
 
-/** The words of a fallback reason (`agentNotes.fallback.*`). */
-const fallbackKey = {
-  'task-removed': 'removed',
-  'task-cancelled': 'cancelled',
-  'task-finished': 'finished',
-} as const satisfies Record<NonNullable<AgentNoteEntry['state']['fallback']>['reason'], string>;
-
-function statusTone(entry: AgentNoteEntry, phase: DecisionPhase | undefined): StatusTone {
-  if (phase === 'awaiting-owner') {
-    return 'attention';
-  }
-
-  if (phase === 'awaiting-execution') {
-    return 'info';
-  }
-
-  if (phase === 'left-open') {
-    return 'neutral';
-  }
-
-  if (isConflict(entry) || entry.state.reopened) {
-    return 'attention';
-  }
-
-  return entry.state.status === 'done'
-    ? 'success'
-    : entry.state.status === 'open'
-      ? 'info'
-      : 'neutral';
-}
+const nextTone = {
+  decide: 'attention',
+  review: 'neutral',
+  executing: 'info',
+  tasks: 'info',
+  postponed: 'info',
+  'left-open': 'neutral',
+  done: 'success',
+  outside: 'neutral',
+  rejected: 'neutral',
+} as const satisfies Record<NoteNext, StatusTone>;
 
 function Refs({
   refs,
@@ -142,13 +130,12 @@ function Section({
 
 /**
  * A note's details (#350 S2), read top to bottom as an item the owner manages: what it is (kind,
- * status, title); what it is about, where it was recorded (the Session, with the step and attempt)
- * and when; why it needs handling again (its resolving Task went away, derived at read time, so not
- * a history entry) or that it was changed in two places with outcomes that disagree; what the owner
- * can do (on an ended Specification: why nothing can be changed); then, for a done or rejected note,
- * how it was closed before the observation, else the observation first; the places it names; and
- * its history once it has changed since it was recorded (Recorded alone repeats the facts above).
- * The closing reason is shown once, in Resolution; its History entry names who.
+ * what happens next, title); where it was found (the Session, with the Task, step and attempt) and
+ * when; why it came back or that it was changed in two places with outcomes that disagree; what the
+ * owner can do (on an ended Specification: why nothing can be changed); then what will close it, or
+ * how it was postponed or closed, before the observation; the places it names; and its history once
+ * it has changed since it was recorded (Recorded alone repeats the facts above). The closing reason
+ * is shown once, in Resolution; its History entry names who.
  */
 export function NoteDetails({
   entry,
@@ -182,7 +169,7 @@ export function NoteDetails({
   /** Decided by an attempt the owner interrupted (ADR 0036, c1-design §6a): what backs it. */
   readonly interrupted?: InterruptedResolution;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const labels = useMarkdownLabels();
   const collection = useApplicationCollection();
   const filesHeading = useId();
@@ -200,16 +187,15 @@ export function NoteDetails({
   const linkClassName =
     'text-content-link underline-offset-2 hover:underline [overflow-wrap:anywhere]';
   const taskLink = (taskId: string, storedTitle?: string) => (
-    <Link
-      to="/specs/$specId/tasks/$taskId"
-      params={{ specId, taskId }}
-      search={{ collection }}
-      className={linkClassName}
-    >
-      {text.taskName(taskId, storedTitle)}
-    </Link>
+    <NoteTaskLink specId={specId} taskId={taskId} title={text.taskName(taskId, storedTitle)} />
   );
-  const source = text.sourceDetail(note, state.target.taskId);
+  const next = noteNext(entry, specEnded);
+  // A closed note names the Task it is about; an open one says what will close it instead.
+  const about = next === 'done' || next === 'rejected' ? state.target.taskId : undefined;
+  const cameBack = specEnded ? undefined : state.attention?.reason;
+  // The Task that was to close the note and no longer will.
+  const lost = cameBack?.startsWith('task-') ? (state.reopened ?? state.fallback) : undefined;
+  const source = text.sourceDetail(note, about);
   const changeTitle = (event: AgentNoteEvent) => {
     const { change } = event;
     switch (change.kind) {
@@ -221,6 +207,14 @@ export function NoteDetails({
         return t('agentNotes.history.reopened');
       case 'retarget':
         return t('agentNotes.history.retargeted', { target: text.target(change.targetTaskId) });
+      case 'plan':
+        return t('agentNotes.history.planned', {
+          tasks: new Intl.ListFormat(i18n.language).format(
+            change.taskIds.map((id, index) => text.taskName(id, change.taskTitles[index])),
+          ),
+        });
+      case 'postpone':
+        return t(`agentNotes.history.postponed.${change.until}`);
       case 'escalate':
         return t('agentNotes.decision.history.escalated');
       case 'decide':
@@ -230,7 +224,7 @@ export function NoteDetails({
 
   const byLine = (event: AgentNoteEvent) =>
     t('agentNotes.page.byAt', { author: text.author(event.author), time: text.time(event.at) });
-  const closed = state.status !== 'open' && closedBy !== undefined;
+  const closed = (next === 'done' || next === 'rejected') && closedBy !== undefined;
   const decision = state.decision;
   const phase = decisionPhaseOf(entry, specEnded);
   const openDecision = isOpenDecision(phase);
@@ -326,12 +320,12 @@ export function NoteDetails({
                 {t('agentNotes.decision.marker')}
               </span>
             ) : null}
-            <Badge tone={interrupted && !phase ? 'attention' : statusTone(entry, phase)}>
+            <Badge tone={interrupted && !phase ? 'attention' : nextTone[next]}>
               {phase && phase !== 'settled'
                 ? t(`agentNotes.decision.phase.${phase}`)
                 : interrupted
                   ? interruptedStatus(t, text.status(entry), interrupted)
-                  : text.status(entry)}
+                  : text.status(entry, specEnded)}
             </Badge>
             {headerOverflowOnly ? <span className="ml-auto">{decisionOverflowMenu}</span> : null}
           </div>
@@ -345,14 +339,20 @@ export function NoteDetails({
         </header>
 
         <DescriptionList layout="aligned" data-note-context="">
+          {about ? (
+            <DescriptionList.Item>
+              <DescriptionList.Term>{t('agentNotes.page.relatedTo')}</DescriptionList.Term>
+              <DescriptionList.Detail>{taskLink(about)}</DescriptionList.Detail>
+            </DescriptionList.Item>
+          ) : null}
           <DescriptionList.Item>
-            <DescriptionList.Term>{t('agentNotes.page.relatedTo')}</DescriptionList.Term>
-            <DescriptionList.Detail>
-              {state.target.taskId ? taskLink(state.target.taskId) : text.target(undefined)}
-            </DescriptionList.Detail>
-          </DescriptionList.Item>
-          <DescriptionList.Item>
-            <DescriptionList.Term>{t('agentNotes.page.source')}</DescriptionList.Term>
+            <DescriptionList.Term>
+              {t(
+                isOwnerNoteSource(note.source)
+                  ? 'agentNotes.page.recordedBy'
+                  : 'agentNotes.page.foundIn',
+              )}
+            </DescriptionList.Term>
             {/* The Session opens where the Specification lists it; else only what recorded it. */}
             {source.session ? (
               <DescriptionList.Detail note={source.detail}>
@@ -375,39 +375,23 @@ export function NoteDetails({
           </DescriptionList.Item>
         </DescriptionList>
 
-        {state.reopened ? (
-          <Alert role="status" tone="attention" title={t('agentNotes.reopened.title')}>
+        {lost ? (
+          <Alert role="status" tone="info" title={t(`agentNotes.cameBack.${lost.reason}.title`)}>
             <Typography as="p" variant="body-sm">
-              {t(
-                state.reopened.reason === 'task-cancelled'
-                  ? 'agentNotes.reopened.cancelled'
-                  : 'agentNotes.reopened.removed',
-                { task: text.taskName(state.reopened.taskId, state.reopened.taskTitle) },
-              )}
+              {/* A removed Task has no page. */}
+              {lost.reason === 'task-removed'
+                ? text.taskName(lost.taskId, lost.taskTitle)
+                : taskLink(lost.taskId, lost.taskTitle)}
             </Typography>
-            {closedBy?.change.kind === 'resolve' ? (
-              <Typography as="p" variant="body-sm" className="text-content-secondary">
-                {t('agentNotes.reopened.was', {
-                  resolution: text.resolution(closedBy.change.resolution),
-                  by: byLine(closedBy),
-                })}
-              </Typography>
-            ) : null}
+            <Typography as="p" variant="body-sm" className="text-content-secondary">
+              {t(`agentNotes.cameBack.${lost.reason}.body`)}
+            </Typography>
           </Alert>
-        ) : null}
-
-        {state.fallback ? (
-          <Alert role="status" tone="info" title={t('agentNotes.fallback.title')}>
-            <Typography as="p" variant="body-sm">
-              {t(`agentNotes.fallback.${fallbackKey[state.fallback.reason]}`, {
-                task: text.taskName(state.fallback.taskId, state.fallback.taskTitle),
-              })}
+        ) : cameBack === 'postponed-due' ? (
+          <Alert role="status" tone="info" title={t('agentNotes.cameBack.postponed-due.title')}>
+            <Typography as="p" variant="body-sm" className="text-content-secondary">
+              {t('agentNotes.cameBack.postponed-due.body')}
             </Typography>
-            {specEnded ? null : (
-              <Typography as="p" variant="body-sm" className="text-content-secondary">
-                {t('agentNotes.fallback.next')}
-              </Typography>
-            )}
           </Alert>
         ) : null}
 
@@ -495,82 +479,12 @@ export function NoteDetails({
             </div>
           )
         ) : (
-          <div
-            className="flex flex-wrap items-center gap-2"
-            role="group"
-            aria-label={t('agentNotes.actions.label')}
-          >
-            {state.status === 'open' ? (
-              <>
-                <Button
-                  size="sm"
-                  variant={writesHeld ? 'secondary' : 'primary'}
-                  disabled={writesHeld}
-                  onClick={() => onAction('resolve')}
-                >
-                  {t('agentNotes.actions.resolve')}
-                </Button>
-                {onDecisionAction ? (
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    disabled={writesHeld}
-                    onClick={() => onDecisionAction('decide')}
-                  >
-                    {t('agentNotes.decision.decide')}
-                  </Button>
-                ) : null}
-                <Menu modal={false}>
-                  <MenuTrigger asChild>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      disabled={writesHeld}
-                      aria-label={t('agentNotes.decision.moreActions')}
-                    >
-                      <Icon name="ellipsis" size="sm" />
-                    </Button>
-                  </MenuTrigger>
-                  <MenuContent align="start">
-                    {!decision && onDecisionAction ? (
-                      <MenuItem onSelect={() => onDecisionAction('escalate')}>
-                        {t('agentNotes.decision.askDecision')}
-                      </MenuItem>
-                    ) : null}
-                    <MenuItem onSelect={() => onAction('reject')}>
-                      {t('agentNotes.actions.reject')}
-                    </MenuItem>
-                    {!decision ? (
-                      <MenuItem onSelect={() => onAction('retarget')}>
-                        {t('agentNotes.actions.retarget')}
-                      </MenuItem>
-                    ) : null}
-                  </MenuContent>
-                </Menu>
-              </>
-            ) : (
-              <>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  disabled={writesHeld}
-                  onClick={() => onAction('reopen')}
-                >
-                  {t('agentNotes.actions.reopen')}
-                </Button>
-                {decision ? null : (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={writesHeld}
-                    onClick={() => onAction('retarget')}
-                  >
-                    {t('agentNotes.actions.retarget')}
-                  </Button>
-                )}
-              </>
-            )}
-          </div>
+          <NoteActions
+            entry={entry}
+            disabled={writesHeld}
+            onAction={onAction}
+            {...(onDecisionAction ? { onDecisionAction } : {})}
+          />
         )}
 
         {commitNote}
@@ -578,6 +492,36 @@ export function NoteDetails({
 
       {/* A closed note answers "how was it handled" first (owner, 2026-12-10). */}
       {resolution}
+      {next === 'tasks' && state.plan ? (
+        <Section
+          title={t('agentNotes.plan.title', { count: state.plan.tasks.length })}
+          as={sectionAs}
+        >
+          <ul className="grid gap-2 text-body-sm">
+            {state.plan.tasks.map((task) => (
+              <li key={task.taskId} className="grid min-w-0 gap-0.5">
+                <span className="[overflow-wrap:anywhere]">
+                  {taskLink(task.taskId, task.taskTitle)}
+                </span>
+                <span className="text-content-secondary first-letter:uppercase">
+                  {t(`agentNotes.next.progress.${task.handled ? 'handled' : task.progress}`)}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <Typography as="p" variant="body-sm" className="text-content-muted">
+            {t('agentNotes.plan.help', { count: state.plan.tasks.length })}
+          </Typography>
+        </Section>
+      ) : null}
+      {state.postponed && (next === 'postponed' || next === 'outside') ? (
+        <Section title={text.status(entry)} as={sectionAs}>
+          {state.postponed.reason ? <Reason text={state.postponed.reason} /> : null}
+          <Typography as="p" variant="body-sm" className="text-content-muted">
+            {t(`agentNotes.postponedHelp.${state.postponed.until}`)}
+          </Typography>
+        </Section>
+      ) : null}
       {/* What is to be decided, or what was decided, before the observation. */}
       {decision ? (
         <Section title={t('agentNotes.decision.section')} as={sectionAs}>
@@ -652,7 +596,8 @@ export function NoteDetails({
                       {event.change.kind !== 'decide' &&
                       event.change.kind !== 'escalate' &&
                       event.change.reason &&
-                      !(closed && event.id === closedBy?.id) ? (
+                      !(closed && event.id === closedBy?.id) &&
+                      event.id !== state.postponed?.eventId ? (
                         <Reason text={event.change.reason} />
                       ) : null}
                     </div>

@@ -5290,17 +5290,15 @@
       "idea": "Idea"
     },
     "status": {
-      "open": "Open",
-      "openAgain": "Open again",
-      "conflict": "Conflict",
+      "decide": "Awaiting decision",
+      "review": "To review",
+      "executing": "Awaiting execution",
+      "tasks": "Planned",
+      "postponed": "Postponed",
+      "left-open": "Left open",
       "done": "Done",
+      "outside": "Outside this Specification",
       "rejected": "Rejected"
-    },
-    "filter": {
-      "open": "Open",
-      "done": "Done",
-      "rejected": "Rejected",
-      "all": "All"
     },
     "resolution": {
       "implemented": "Implemented",
@@ -5309,7 +5307,7 @@
       "already-addressed": "Already addressed"
     },
     "page": {
-      "filter": "Show notes",
+      "filter": "Filter: {{view}}",
       "specification": "Specification",
       "sourceSessionUntitled": "Agent conversation",
       "sourceStepAttempt": "{{step}} · attempt {{attempt}}",
@@ -5320,11 +5318,6 @@
       "byAt": "{{author}}, {{time}}",
       "emptyAll": "No agent notes yet",
       "emptyAllHelp": "Agents record a note when they notice an issue or have an idea outside their work. Notes appear here.",
-      "emptyFilter": {
-        "open": "No open notes.",
-        "done": "No done notes.",
-        "rejected": "No rejected notes."
-      },
       "showAll_one": "Show all ({{count}})",
       "showAll_few": "Show all ({{count}})",
       "showAll_many": "Show all ({{count}})",
@@ -5334,8 +5327,6 @@
       "noNoteHelp": "Choose a note in the list to see it here.",
       "observation": "Observation",
       "relatedTo": "Related to",
-      "fallbackTarget": "Specification (recorded about {{task}})",
-      "source": "Source",
       "recorded": "Recorded",
       "resolution": "Resolution",
       "history": "History",
@@ -5345,20 +5336,22 @@
       "task": "Task",
       "by": "By",
       "loadFailed": "The notes could not be loaded.",
-      "loading": "Loading notes"
-    },
-    "reopened": {
-      "title": "Needs handling again",
-      "cancelled": "Task “{{task}}” was cancelled, so the resolution that relied on it no longer holds.",
-      "removed": "Task {{task}} was removed, so the resolution that relied on it no longer holds.",
-      "was": "Earlier: {{resolution}} by {{by}}."
-    },
-    "fallback": {
-      "title": "About the whole specification now",
-      "removed": "It was recorded about task {{task}}, which was removed, so no agent of that task will handle it.",
-      "cancelled": "It was recorded about task “{{task}}”, which was cancelled, so no agent of that task will handle it.",
-      "finished": "It was recorded about task “{{task}}”, which has finished, so no agent of that task will handle it.",
-      "next": "Resolve or reject it, or change its target to a task that will handle it."
+      "loading": "Loading notes",
+      "search": "Search all notes",
+      "showAttention": "Show what needs attention",
+      "showPlanned": "Show planned",
+      "noResults": "No matching notes",
+      "noResultsHelp": "The search looks through the titles of all notes.",
+      "nothingNeeded": "Nothing needs you",
+      "nothingNeededPlanned_one": "{{count}} note is planned. A note comes back here when its plan falls away or its agent needs your decision.",
+      "nothingNeededPlanned_few": "{{count}} notes are planned. A note comes back here when its plan falls away or its agent needs your decision.",
+      "nothingNeededPlanned_many": "{{count}} notes are planned. A note comes back here when its plan falls away or its agent needs your decision.",
+      "nothingNeededPlanned_other": "{{count}} notes are planned. A note comes back here when its plan falls away or its agent needs your decision.",
+      "nothingNeededHelp": "A new note appears here, and so does one whose agent needs your decision.",
+      "nothingPlanned": "Nothing is planned",
+      "nothingPlannedHelp": "Notes given to a Task or postponed appear here.",
+      "foundIn": "Found in",
+      "recordedBy": "Recorded by"
     },
     "conflict": {
       "title": "Changed in two places",
@@ -5370,7 +5363,12 @@
       "resolved": "Resolved: {{resolution}}",
       "rejected": "Rejected",
       "reopened": "Reopened",
-      "retargeted": "Moved to {{target}}"
+      "retargeted": "Moved to {{target}}",
+      "planned": "Planned in {{tasks}}",
+      "postponed": {
+        "later": "Postponed for later in this Specification",
+        "outside": "Moved outside this Specification"
+      }
     },
     "actions": {
       "label": "Note actions",
@@ -5378,7 +5376,11 @@
       "reject": "Reject",
       "reopen": "Reopen",
       "retarget": "Change target",
-      "specificationEnded": "The specification has ended; its notes can no longer be changed."
+      "specificationEnded": "The specification has ended; its notes can no longer be changed.",
+      "plan": "Give to Task",
+      "changePlan": "Change plan",
+      "postpone": "Postpone",
+      "bring-back": "Bring back"
     },
     "dialog": {
       "note": "Note: {{title}}",
@@ -5400,7 +5402,6 @@
       "retarget": {
         "title": "Change target",
         "description": {
-          "open": "Moving a note does not close it. It stays open, and agents working on what it is about then see it.",
           "done": "The note stays done. Only what it is about changes.",
           "rejected": "The note stays rejected. Only what it is about changes."
         },
@@ -5441,7 +5442,6 @@
     },
     "decision": {
       "marker": "Decision request",
-      "rowSupporting": "Decision request · {{target}}",
       "phase": {
         "awaiting-owner": "Awaiting decision",
         "awaiting-execution": "Awaiting execution",
@@ -5563,10 +5563,10 @@
       }
     },
     "preview": {
-      "counts_one": "{{count}} open · {{total}} total",
-      "counts_few": "{{count}} open · {{total}} total",
-      "counts_many": "{{count}} open · {{total}} total",
-      "counts_other": "{{count}} open · {{total}} total",
+      "counts_one": "{{count}} needs attention · {{total}} total",
+      "counts_few": "{{count}} need attention · {{total}} total",
+      "counts_many": "{{count}} need attention · {{total}} total",
+      "counts_other": "{{count}} need attention · {{total}} total",
       "all": "All notes"
     },
     "done": {
@@ -5576,7 +5576,9 @@
       "resolve": "The note is resolved.",
       "reject": "The note is rejected.",
       "reopen": "The note is open again.",
-      "retarget": "The note’s target is changed."
+      "retarget": "The note is changed.",
+      "plan": "The note is planned.",
+      "postpone": "The note is postponed."
     },
     "task": {
       "title": "Notes"
@@ -5591,6 +5593,199 @@
       "none": "Resolved by an interrupted attempt that left no work; nothing backs this resolution.",
       "pending": "Resolved by an interrupted attempt whose work is not secured: its commit is still running.",
       "failed": "Resolved by an interrupted attempt whose work is not secured: its commit failed."
+    },
+    "view": {
+      "attention": "Needs attention",
+      "planned": "Planned",
+      "all": "All"
+    },
+    "group": {
+      "decide": "Waiting for your decision",
+      "review": "To review",
+      "executing": "Your decisions, not carried out yet",
+      "tasks": "In Tasks",
+      "postponed": "Postponed",
+      "attention": "Needs attention",
+      "planned": "Planned",
+      "left-open": "Left open",
+      "done": "Done",
+      "outside": "Outside this Specification",
+      "rejected": "Rejected"
+    },
+    "next": {
+      "attention": {
+        "decision-requested": "Waits for your decision",
+        "decisions-conflict": "Two decisions disagree: decide again",
+        "decision-not-carried-out": "No step carries out your decision",
+        "new": "New",
+        "task-cancelled": "Came back: its Task was cancelled",
+        "task-removed": "Came back: its Task was removed",
+        "task-finished": "Came back: its Task ended without it",
+        "conflict": "Changed in two places",
+        "reopened": "Reopened",
+        "postponed-due": "Came back: no Task has work left"
+      },
+      "closedByFirst": "Will be closed by",
+      "closedByNext": "and",
+      "thisTask": "this Task",
+      "moreTasks_one": "and {{count}} more Task",
+      "moreTasks_few": "and {{count}} more Tasks",
+      "moreTasks_many": "and {{count}} more Tasks",
+      "moreTasks_other": "and {{count}} more Tasks",
+      "progress": {
+        "draft": "draft, waits for approval",
+        "waiting": "waiting",
+        "in-progress": "in progress",
+        "on-hold": "on hold",
+        "finished": "finished",
+        "handled": "its part is done"
+      },
+      "executing": "Decided; an agent carries it out",
+      "left-open": "Open when the Specification ended",
+      "postponedReason": "Postponed: {{reason}}",
+      "rejectedReason": "Rejected: {{reason}}",
+      "closedBy": "Closed by"
+    },
+    "plan": {
+      "title_one": "Will be closed by",
+      "title_few": "Will be closed by {{count}} Tasks",
+      "title_many": "Will be closed by {{count}} Tasks",
+      "title_other": "Will be closed by {{count}} Tasks",
+      "help_one": "You do not have to do anything with this note. It is done when the Task has handled it. If the Task is cancelled, ends without handling it or needs your decision, the note comes back to Needs attention.",
+      "help_few": "You do not have to do anything with this note. It is done when all these Tasks have handled it. If a Task is cancelled, ends without handling it or needs your decision, the note comes back to Needs attention.",
+      "help_many": "You do not have to do anything with this note. It is done when all these Tasks have handled it. If a Task is cancelled, ends without handling it or needs your decision, the note comes back to Needs attention.",
+      "help_other": "You do not have to do anything with this note. It is done when all these Tasks have handled it. If a Task is cancelled, ends without handling it or needs your decision, the note comes back to Needs attention."
+    },
+    "postponedHelp": {
+      "later": "It comes back when no Task has work left, before you complete this Specification, or when you bring it back.",
+      "outside": "This Specification can be completed without it. You can bring it back at any time."
+    },
+    "cameBack": {
+      "task-cancelled": {
+        "title": "Its Task was cancelled",
+        "body": "It was planned in this Task, so nothing handles it now. Give it to another Task, postpone it or reject it."
+      },
+      "task-removed": {
+        "title": "Its Task was removed",
+        "body": "It was planned in this Task, so nothing handles it now. Give it to another Task, postpone it or reject it."
+      },
+      "task-finished": {
+        "title": "Its Task ended without handling it",
+        "body": "The Task takes no more work, and its result does not cover this note. Give it to another Task, postpone it or reject it."
+      },
+      "postponed-due": {
+        "title": "No Task has work left",
+        "body": "You postponed this note for later in this Specification. Resolve or reject it, or postpone it outside this Specification."
+      }
+    },
+    "batch": {
+      "select": "Select notes",
+      "selected": "Selected notes",
+      "selectNote": "Select: {{title}}",
+      "count": "{{ticked}} of {{total}} selected",
+      "selectAll": "Select all",
+      "clearAll": "Clear all",
+      "end": "End selection",
+      "more": "More",
+      "limit": "One change takes at most {{max}} notes.",
+      "planned_one": "One of these notes is planned already. A new outcome replaces its plan.",
+      "planned_few": "{{count}} of these notes are planned already. A new outcome replaces their plan.",
+      "planned_many": "{{count}} of these notes are planned already. A new outcome replaces their plan.",
+      "planned_other": "{{count}} of these notes are planned already. A new outcome replaces their plan.",
+      "onlyDecisions_one": "This note waits for your decision. Open it to decide.",
+      "onlyDecisions_few": "These notes wait for your decision. Open each one to decide.",
+      "onlyDecisions_many": "These notes wait for your decision. Open each one to decide.",
+      "onlyDecisions_other": "These notes wait for your decision. Open each one to decide.",
+      "leftOut_one": "1 selected note waits for your decision and is left out.",
+      "leftOut_few": "{{count}} selected notes wait for your decision and are left out.",
+      "leftOut_many": "{{count}} selected notes wait for your decision and are left out.",
+      "leftOut_other": "{{count}} selected notes wait for your decision and are left out.",
+      "plan": {
+        "title_one": "Give note to a Task",
+        "title_few": "Give {{count}} notes to a Task",
+        "title_many": "Give {{count}} notes to a Task",
+        "title_other": "Give {{count}} notes to a Task",
+        "description_one": "The note moves to Planned. The agent of that Task handles it in its work.",
+        "description_few": "The notes move to Planned. The agent of that Task handles them in its work.",
+        "description_many": "The notes move to Planned. The agent of that Task handles them in its work.",
+        "description_other": "The notes move to Planned. The agent of that Task handles them in its work.",
+        "submit_one": "Give to Task",
+        "submit_few": "Give to Task",
+        "submit_many": "Give to Task",
+        "submit_other": "Give to Task",
+        "taskHint": "Cancelled and finished Tasks cannot be chosen.",
+        "noTasks": "This Specification has no Task that can still handle a note. Create a Task first."
+      },
+      "postpone": {
+        "title_one": "Postpone note",
+        "title_few": "Postpone {{count}} notes",
+        "title_many": "Postpone {{count}} notes",
+        "title_other": "Postpone {{count}} notes",
+        "description_one": "It no longer needs your attention.",
+        "description_few": "They no longer need your attention.",
+        "description_many": "They no longer need your attention.",
+        "description_other": "They no longer need your attention.",
+        "submit_one": "Postpone",
+        "submit_few": "Postpone {{count}} notes",
+        "submit_many": "Postpone {{count}} notes",
+        "submit_other": "Postpone {{count}} notes",
+        "until": "Postpone to",
+        "later": "Later in this Specification",
+        "laterHelp_one": "It moves to Planned and comes back before you complete it.",
+        "laterHelp_few": "They move to Planned and come back before you complete it.",
+        "laterHelp_many": "They move to Planned and come back before you complete it.",
+        "laterHelp_other": "They move to Planned and come back before you complete it.",
+        "outside": "Outside this Specification",
+        "outsideHelp_one": "It can be completed without this note. The note stays in All with your reason.",
+        "outsideHelp_few": "It can be completed without them. They stay in All with your reason.",
+        "outsideHelp_many": "It can be completed without them. They stay in All with your reason.",
+        "outsideHelp_other": "It can be completed without them. They stay in All with your reason.",
+        "noWorkLeft_one": "Not available: no Task has work left, so it would come back at once.",
+        "noWorkLeft_few": "Not available: no Task has work left, so they would come back at once.",
+        "noWorkLeft_many": "Not available: no Task has work left, so they would come back at once.",
+        "noWorkLeft_other": "Not available: no Task has work left, so they would come back at once.",
+        "alreadyLater_one": "It is postponed until then already.",
+        "alreadyLater_few": "They are postponed until then already.",
+        "alreadyLater_many": "They are postponed until then already.",
+        "alreadyLater_other": "They are postponed until then already."
+      },
+      "resolve": {
+        "title_one": "Resolve note",
+        "title_few": "Resolve {{count}} notes",
+        "title_many": "Resolve {{count}} notes",
+        "title_other": "Resolve {{count}} notes",
+        "description_one": "The note is done. The reason is stored with it.",
+        "description_few": "The notes are done. The reason is stored with each one.",
+        "description_many": "The notes are done. The reason is stored with each one.",
+        "description_other": "The notes are done. The reason is stored with each one.",
+        "submit_one": "Resolve",
+        "submit_few": "Resolve {{count}} notes",
+        "submit_many": "Resolve {{count}} notes",
+        "submit_other": "Resolve {{count}} notes"
+      },
+      "reject": {
+        "title_one": "Reject note",
+        "title_few": "Reject {{count}} notes",
+        "title_many": "Reject {{count}} notes",
+        "title_other": "Reject {{count}} notes",
+        "description_one": "No agent acts on it. The reason is stored with the note; you can reopen it later.",
+        "description_few": "No agent acts on them. The reason is stored with each note; you can reopen it later.",
+        "description_many": "No agent acts on them. The reason is stored with each note; you can reopen it later.",
+        "description_other": "No agent acts on them. The reason is stored with each note; you can reopen it later.",
+        "submit_one": "Reject",
+        "submit_few": "Reject {{count}} notes",
+        "submit_many": "Reject {{count}} notes",
+        "submit_other": "Reject {{count}} notes"
+      },
+      "refused": {
+        "changed": "Not changed: the note changed in the meantime.",
+        "notAllowed": "Not changed: its state no longer allows it.",
+        "summary_one": "{{count}} of {{total}} notes was not changed.",
+        "summary_few": "{{count}} of {{total}} notes were not changed.",
+        "summary_many": "{{count}} of {{total}} notes were not changed.",
+        "summary_other": "{{count}} of {{total}} notes were not changed."
+      },
+      "done": "The notes are changed."
     }
   },
   "switchAgent": {

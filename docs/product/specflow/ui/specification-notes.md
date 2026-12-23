@@ -5,16 +5,29 @@ title: Specification Notes page
 status: current
 scope: specflow
 areas: [ui, ai]
-tags: [agent-notes, notes, lifecycle, resolve, reject, reopen, retarget, decision-requests]
+tags:
+  [
+    agent-notes,
+    notes,
+    lifecycle,
+    needs-attention,
+    planned,
+    postpone,
+    batch,
+    resolve,
+    reject,
+    reopen,
+    retarget,
+    decision-requests,
+  ]
 read_when:
   - changing the Notes page of a Specification at /specs/:specId/notes
   - changing its rows, filters, details, actions, dialogs or the Overview's Agent notes preview
 summary: >
-  The Notes page of one Specification: the agent notes from the list read with their effective
-  status, the Open/Done/Rejected/All filter with counts, simplified rows, a note's details with its
-  resolution, banners and history, the owner's Resolve, Reject, Reopen and Change target dialogs,
-  the owner's New note, and decision requests (Decide, Ask for my decision, Carry out in a session,
-  Needs you and the blocked completion), and the Overview preview.
+  The Notes page of one Specification: the views Needs attention, Planned and All, the search, rows
+  that say what happens next with a note and which Task closes it, giving notes to a Task, postponing
+  them, changing several at once, a note's details with its banners and history, the owner's dialogs,
+  the owner's New note, decision requests, the Overview preview and a Task's Notes.
 related:
   - product.specflow.ui.specification-overview
   - product.specflow.ui.specification-sessions
@@ -26,7 +39,7 @@ related:
 # Specification Notes page
 
 `/specs/:specId/notes` and `/specs/:specId/notes/:noteId` (page title **Notes**, after Documents in
-the navigation, with no count: notes are not attention items) show the non-blocking observations
+the navigation, with no count) show the non-blocking observations
 agents recorded ([ADR 0031](../../../architecture/decisions/0031-agent-notes.md)) with their
 lifecycle ([ADR 0032](../../../architecture/decisions/0032-agent-note-lifecycle.md)). One list read
 (`GET /api/specs/:specId/notes`) gives every note with its state, history and the counts; it is read
@@ -47,37 +60,51 @@ that fails keeps the notes shown; only a first read that fails shows the error.
   returns to the list with its filter and its scroll position. Its header names the screen by its
   type and the Specification's key (**Note · key**), as a Task page's does; the title is shown once,
   as the body's heading.
-- The filter (`status`, default Open) is the Sessions list's segmented control with counts: **Open**,
-  **Done**, **Rejected**, **All**, in the control's `fit` layout (owner, variant B): equal segments in one row while
-  the widest label with its count fits its segment at its natural size, otherwise two columns (2×2),
-  otherwise one column. The labels are never shortened and the counts never hidden; the arrow keys
-  keep the one linear order in every layout.
-  An empty filter says so with **Show all (N)**. A list that cannot be read shows the Sessions list's
-  alert with **Retry**.
+- **Views.** One filter button beside the search, as in Documents, offers **Needs attention** (the
+  default), **Planned** and **All**, each with its count. A view other than the default shows as a
+  chip that removes it. The address keeps the view in `show`; an old `status` address for closed or
+  all notes opens All. On
+  an ended Specification nothing needs attention, so All is the default.
+- **Search** looks through the titles of all notes, whatever the view is.
+- The list is in titled groups that collapse: under Needs attention **Waiting for your decision** and
+  **To review**; under Planned **Your decisions, not carried out yet**, **In Tasks** and
+  **Postponed**; under All the two views, then **Done**, **Outside this Specification**, **Rejected**
+  and, on an ended Specification, **Left open**. Decision requests are oldest first, other notes
+  latest recorded first.
+- When nothing needs the owner, the list says so with the number of planned notes and **Show
+  planned**. A list that cannot be read shows the Sessions list's alert with **Retry**.
+
+The Runtime decides which notes need the owner (`state.attention`), which Tasks will close them
+(`state.plan`) and how they are postponed (`state.postponed`). The page never judges it again.
 
 ## Rows
 
-The same row on the page, in the Overview preview and in a Task's Notes: the kind's mark (issue or idea, named by its
-tooltip and to assistive technology), the title, `status · relative date of the latest change` and
-what the note is about (a Task's title or **Specification**; an open note whose Task was removed,
-cancelled or finished reads **Specification (recorded about <Task>)**). An **Open again** row has no date: its
-reopen is derived (no stored change), and the stored date is the earlier resolution's. Where the note came from is in the
-details only.
+The same row on the page, in the Overview preview and in a Task's Notes: the kind's mark (issue or
+idea), the title, `kind · date recorded`, and one line that says what happens next:
+
+- needs attention: **Waits for your decision** (attention tone), **New**, **Reopened**, **Changed in
+  two places**, or **Came back** with the reason (its Task was cancelled, was removed or ended without
+  handling it; or the note was postponed and no Task has work left);
+- planned: **Will be closed by** each Task, as a link to it, with the Task's progress (**its part is
+  done** once that Task has handled the note), or **Postponed** with the reason;
+- closed: **Closed by** the Task when one closed it, or the reason of the rejection.
 
 ### Task notes
 
-A Task screen's **Notes** section (Secondary, after Context) lists the notes whose target is that
-Task and the open ones recorded about it that are about the whole Specification now (the Task was
-cancelled or finished; their row says **Specification (recorded about <Task>)**), from the same notes read: at most three on this row, open ones first, with the count, "Raised
-while working on this task" and **All notes**. Its rows leave out what the note is about (the
-screen is that Task's), except for a note that fell back, which says it. In one column it collapses like the Task's Documents and Context. Hidden
-while the Task has no note.
+A Task screen's **Notes** section (Secondary, after Context) lists the notes planned in that Task,
+the notes about it and the open ones that came back from it, from the same notes read: at most three
+in the list's order, with the count and **All notes**. The row names the screen's own Task as **this
+Task**, without a link. In one column the section collapses like the Task's Documents and Context.
+Hidden while the Task has no note.
 
 ## Statuses
 
-Every filter, count and status is the effective status: **Open again** (a Task-created or
-Task-updated resolution whose Task was removed or cancelled) and **Conflict** (changed in two places
-with outcomes that disagree) count as Open. A fork whose outcomes agree keeps that outcome.
+A note is **To review**, **Awaiting decision**, **Awaiting execution** (a step carries out the owner's
+decision), **Planned**, **Postponed**, **Done**, **Outside this Specification**, **Rejected**, or, on an
+ended Specification, **Left open**. A planned note is done when every Task of its plan has handled it.
+A note comes back to Needs attention when a Task of its plan is cancelled, removed or ends without
+handling it. A change made in two places with outcomes that disagree needs attention too; a fork whose
+outcomes agree keeps that outcome.
 
 What a note is about is its effective target too: an open note recorded about a Task that was
 removed, cancelled or whose work finished is about the whole Specification, because no agent of
@@ -89,18 +116,16 @@ that Task will handle it (ADR 0032, amendment of 2026-12-14). It is listed, coun
 Read top to bottom as an item the owner manages, not as a document:
 
 1. Kind and status, then the title.
-2. Its context, directly under the title: **Related to** (a link to the Task, or **Specification**);
-   **Source**, the Session the note was recorded in as a link to it, with what recorded it under
-   it (`step · attempt N`, with the attempt's Task when that is not the note's own Task, or **Agent
-   conversation** for an ad-hoc Turn); **Recorded**. A Session the Specification does not list (so
-   no title to name it by) is not linked: Source then says only what recorded it.
-3. The **Needs handling again** banner (the Task and the earlier resolution), the **About the whole
-   specification now** banner (an information banner: the Task it was recorded about, that it was
-   removed, cancelled or finished, and what to do: resolve, reject, or change its target to a Task
-   that will handle it) or the **Changed in two places** banner (both changes, made independently
-   and later merged), so the reason to act is read before the actions. Related to then reads
-   **Specification**.
-4. The actions.
+2. Its context, directly under the title: **Found in**, the Session the note was recorded in as a link
+   to it, with what recorded it under it (`step · attempt N`, with the attempt's Task when that is not
+   the note's own Task, or **Agent conversation** for an ad-hoc Turn); **Recorded by** for an owner's
+   note; **Recorded**; and **Related to** for a closed note. A Session the Specification does not list
+   is not linked: the line then says only what recorded it.
+3. The banner that says why the note came back (with a link to the Task) or the **Changed in two
+   places** banner (both changes, made independently and later merged), so the reason to act is read
+   before the actions.
+4. The actions. Under them a planned note has **Will be closed by** with its Tasks and what brings the
+   note back, and a postponed one says when it comes back.
 5. For a done or rejected note **Resolution** (outcome, reason, Task, who and when, its source
    files) before **Observation**, otherwise Observation first. The observation is never shortened.
    A note decided (done or rejected) by an agent attempt the owner later interrupted (Switch
@@ -118,15 +143,30 @@ The sections are the Task page's page sections (section title, section divider);
 carries the history icon, in line with the timeline's markers; its entries are 12 px, as the Task
 history's. Reasons are Markdown, rendered as the sibling screens render free text. An agent is
 named by its step and attempt (`step · attempt N`); a person by their id, and the viewer as **You**
-(Polish **Ty**: the author stands alone, unlike the shared "przez ciebie"). A derived reopen is not a stored change, so it is
-told only in the banner and the status, never as a dated history entry. No commit is shown.
+(Polish **Ty**: the author stands alone, unlike the shared "przez ciebie"). A note that came back has no stored change, so it is
+told only in the banner and the row, never as a dated history entry. No commit is shown.
 
 ## Actions
 
-Open note: **Resolve**, **Reject**, **Change target**; done or rejected note: **Reopen**, **Change
-target** (`spec.manage`). Each opens a dialog: a reason is required for Resolve, Reject and Reopen,
-optional for Change target. Change target starts from the recorded Task of a note that is about the
-Specification now, so choosing **Specification** records it there. Resolve asks how the note was handled; Task created and Task updated ask
+Every action needs `spec.manage`. One main action, the rest in the menu beside it:
+
+| Note                       | Main action      | In the menu                                                          |
+| -------------------------- | ---------------- | -------------------------------------------------------------------- |
+| To review                  | **Give to Task** | Postpone, Ask for my decision, Decide, Resolve, Reject               |
+| Planned in Tasks           | **Change plan**  | Bring back, Postpone, Ask for my decision, Decide, Resolve, Reject   |
+| Postponed                  | **Bring back**   | Give to Task, Postpone, Ask for my decision, Decide, Resolve, Reject |
+| Outside this Specification | **Bring back**   |                                                                      |
+| Done or rejected           | **Reopen**       | Change target, as a second button                                    |
+
+- **Give to Task** plans the note in one Task that can still handle it; cancelled and finished Tasks
+  are not offered.
+- **Postpone** asks until when. **Later in this Specification** moves the note to Planned until no Task
+  has work left; it is unavailable, with the reason, when none has. **Outside this Specification**
+  lets the Specification be completed without it. The reason is optional.
+- **Bring back** returns the note to Needs attention at once; from outside the Specification it asks
+  for a reason.
+
+Resolve, Reject and Reopen require a reason; Change target takes an optional one. Resolve asks how the note was handled; Task created and Task updated ask
 for the Task, never a cancelled one (the field says so), and are unavailable, with the reason, when
 the Specification has no Task that is not cancelled. Change target never changes the status. A
 refused change is explained in the dialog by its reason (the note changed, the Task is no longer
@@ -152,26 +192,40 @@ one on Acceptance for every note). The Now block's **Done when**, the Finish ste
 blocker show it with the other gates, in the same list: **No agent note about the whole
 specification is open** (or **No agent note of the specification is open**), `not yet · N notes
 are open:` and the notes it names, each a link to it on the Notes page (as a drafts gate links its
-draft Tasks), with **Open notes** (the Notes page on its Open filter) as its action and the hint "To finish, resolve or reject each open note, or move it to a
+draft Tasks), with **Open notes** as its action and the hint "To finish, resolve or reject each open note, or move it to a
 task that will handle it." No new surface is added.
 
 After a change the note stays shown with its new status, its address naming it (as an open document
-or Session stays open after its own action); the list and counts follow the filter, so a note
-resolved under Open leaves the list but not the details.
+or Session stays open after its own action); the list and counts follow the view, so a note given to
+a Task leaves Needs attention but not the details.
+
+## Changing several notes
+
+**Select notes** in the list's header puts a checkbox on every open note, except a decision a
+step will carry out, and a bar
+under the list with the number selected, **Select all**, **Give to Task** and **More** (Postpone,
+Resolve, Reject). While notes can be selected, **New note** is in the header's menu. Selecting is
+not offered on an ended Specification.
+
+- One request changes all selected notes with one outcome (`POST /api/specs/:specId/notes/changes`).
+- Decision requests can be ticked but are left out of every change, and the dialog says how many: only
+  the owner decides them, one at a time.
+- The bar says when selected notes are planned already, because a new outcome replaces their plan.
+- A note that changed in the meantime is refused alone. It stays ticked with the reason on its row, and
+  the bar says how many were not changed.
+- Resolve offers only the outcomes that name no Task.
 
 ## Decision requests
 
 A decision request ([ADR 0034](../../../architecture/decisions/0034-decision-requests-are-escalated-agent-notes.md))
-is a note only the owner may decide. Its mark is the signpost (`productIcons.decisionRequest`). What
+is a note only the owner may decide. Its details carry the signpost (`productIcons.decisionRequest`). What
 the page shows comes from the list read (`state.decision`: phase, escalation, the decision in force,
 a conflict) and the Specification's projection (`decisions`: the checkpoints and who carries out a
 decision in place; what holds the checkout); the page never reads the workflow graph.
 
-- **List.** Open decision requests come first, waiting for the owner then decided and not carried
-  out, oldest first in each (the Overview preview uses the same order). The row keeps its shape: its
-  status is the phase (**Waits for your decision**, **Not carried out yet**, **Left open when
-  abandoned**), and its supporting line reads **Decision request · Specification** with the signpost,
-  in the attention tone while it waits for the owner.
+- **List.** Requests that wait for the owner are the first group of Needs attention, oldest first. A
+  decided request that a step will carry out is under Planned, in **Your decisions, not carried out
+  yet**. One that no step carries out, or with two decisions that disagree, stays in Needs attention.
 - **Details.** The kind is followed by **Decision request**; the status badge is the phase. A
   **Decision** section before the observation: **To decide** (the escalation's reason), while it waits
   **Recommended** (`Return to <step>`), once decided **Your decision**, **Route** (**In place** or

@@ -13,7 +13,7 @@ import { prepareSessionMessage } from '../../sessions';
 /** How a decision request reads: its phase while open, left open on an abandoned run, or settled. */
 export type DecisionPhase = 'awaiting-owner' | 'awaiting-execution' | 'left-open' | 'settled';
 
-/** The phase of a decision request; undefined for an ordinary note. */
+/** The phase of a decision request; undefined for an ordinary note, and while a Task will close it. */
 export function decisionPhaseOf(
   entry: AgentNoteEntry,
   specEnded = false,
@@ -32,34 +32,16 @@ export function decisionPhaseOf(
     return 'left-open';
   }
 
-  return decision.phase ?? 'awaiting-owner';
+  return decision.phase;
 }
 
 /** Whether the request waits for the owner or for an agent: what completion waits for. */
 export const isOpenDecision = (phase: DecisionPhase | undefined) =>
   phase === 'awaiting-owner' || phase === 'awaiting-execution';
 
-const rankOf = (entry: AgentNoteEntry) => {
-  const phase = decisionPhaseOf(entry);
-
-  return phase === 'awaiting-owner' ? 0 : phase === 'awaiting-execution' ? 1 : 2;
-};
-
-const escalatedAt = (entry: AgentNoteEntry) =>
+/** When a request was raised: open requests are listed oldest first. */
+export const escalatedAt = (entry: AgentNoteEntry) =>
   entry.state.decision?.escalation?.at ?? entry.note.createdAt;
-
-/**
- * Open decision requests first (waiting for the owner, then decided and not carried out; oldest
- * first in each), the other notes after them in their own order: the Notes list, the Overview
- * preview, Needs you and the completion note use this one order.
- */
-export function decisionsFirst(entries: readonly AgentNoteEntry[]): AgentNoteEntry[] {
-  const open = entries
-    .filter((entry) => rankOf(entry) < 2)
-    .sort((a, b) => rankOf(a) - rankOf(b) || escalatedAt(a).localeCompare(escalatedAt(b)));
-
-  return [...open, ...entries.filter((entry) => rankOf(entry) === 2)];
-}
 
 /** The `decide` events of a request, with whether each is in force, replaced or conflicting. */
 export function decisionEvents(

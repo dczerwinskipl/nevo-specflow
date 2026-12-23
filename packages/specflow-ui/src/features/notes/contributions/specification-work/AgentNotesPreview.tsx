@@ -5,16 +5,16 @@ import { useApplicationCollection } from '../../../../app/navigation/Application
 import { productIcons } from '../../../../shared/product-icons';
 import { WorkspaceSection } from '../../../../shared/workspace-section';
 import { NoteRow } from '../../page/NoteRow';
-import { filterCounts, previewNotes } from '../../page/noteEntries';
+import { previewNotes, viewOf } from '../../page/noteEntries';
 import { useNoteText, type NoteNames } from '../../page/useNoteText';
 import { useAgentNotes } from '../../read-model';
 
 /**
- * Agent notes on the Specification Overview (#350 S2): the counts and at most three notes (open ones
- * first, latest change first; with none open, the latest closed ones), each opening its note on the
- * Notes page; All notes opens the page (on Open when a note is open, else on All). No disclosure and
- * no actions here: notes ask for nothing here (no attention item; a workflow `notes` gate is shown
- * in NOW). Without notes (or while they cannot be read) the section renders nothing, so it leaves no
+ * Agent notes on the Specification Overview (#350 S2): how many need the owner's attention, and at
+ * most three notes in the list's order, each opening its note on the Notes page; All notes opens the
+ * page (on Needs attention when a note needs it, else on All). No disclosure and no actions here: a
+ * decision request is the Specification's own attention item, a workflow `notes` gate is shown in
+ * NOW. Without notes (or while they cannot be read) the section renders nothing, so it leaves no
  * band.
  */
 export function AgentNotesPreview({
@@ -34,7 +34,6 @@ export function AgentNotesPreview({
     return null;
   }
 
-  const total = filterCounts(counts).all;
   const title = t('agentNotes.title');
 
   return (
@@ -44,14 +43,17 @@ export function AgentNotesPreview({
         headingTag="h2"
         title={title}
         icon={productIcons.note.collection}
-        count={t('agentNotes.preview.counts', { count: counts.open, total })}
+        count={t('agentNotes.preview.counts', {
+          count: counts.attention,
+          total: entries.length,
+        })}
         viewAll={{
           label: t('agentNotes.preview.all'),
           onPress: () =>
             void navigate({
               to: '/specs/$specId/notes',
               params: { specId },
-              search: { collection, ...(counts.open > 0 ? {} : { status: 'all' as const }) },
+              search: { collection, ...(counts.attention > 0 ? {} : { show: 'all' as const }) },
             }),
         }}
       />
@@ -62,15 +64,13 @@ export function AgentNotesPreview({
               key={entry.note.id}
               entry={entry}
               text={text}
+              specId={specId}
               clampTitle
               onOpen={(noteId) =>
                 void navigate({
                   to: '/specs/$specId/notes/$noteId',
                   params: { specId, noteId },
-                  search: {
-                    collection,
-                    ...(entry.state.status === 'open' ? {} : { status: entry.state.status }),
-                  },
+                  search: { collection, show: viewOf(entry) },
                 })
               }
             />

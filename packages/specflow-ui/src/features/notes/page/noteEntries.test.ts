@@ -1,46 +1,99 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentNoteEntry } from '@nevo/specflow-contracts/documents';
-import { closingEvent, filterCounts, filterNotes, isConflict, previewNotes } from './noteEntries';
+import { selectionOf, allSelectable } from '../batch/noteSelection';
 import {
-  allNoteEntries,
+  closingEvent,
+  groupNotes,
+  isConflict,
+  previewNotes,
+  viewCounts,
+  viewOf,
+  type NoteGroup,
+} from './noteEntries';
+import {
   closedNoteEntries,
   conflictNote,
+  decidedDecisionNote,
+  everyGroupEntries,
   openNote,
+  outsideNote,
+  ownerDecisionNote,
+  plannedNote,
+  postponedNote,
   rejectedNote,
   reopenedNote,
   taskCreatedNote,
+  withAttention,
 } from './noteEntries.stories-support';
 
-const ids = (entries: readonly AgentNoteEntry[]) => entries.map((entry) => entry.note.id);
+const entries = everyGroupEntries.map(withAttention);
+const ids = (listed: readonly AgentNoteEntry[]) => listed.map((entry) => entry.note.id);
+const sizes = (groups: readonly NoteGroup[]) =>
+  groups.map((group) => [group.id, group.entries.length]);
 
 describe('note entries', () => {
-  it('filters by the effective status: open again and conflict count as open', () => {
-    const open = filterNotes(allNoteEntries, 'open');
-    expect(open).toHaveLength(5);
-    expect(ids(open)).toContain(reopenedNote.note.id);
-    expect(ids(open)).toContain(conflictNote.note.id);
-    expect(ids(filterNotes(allNoteEntries, 'rejected'))).toEqual([rejectedNote.note.id]);
+  it('groups each view by what happens next, the owner’s decisions first', () => {
+    expect(sizes(groupNotes(entries, 'attention'))).toEqual([
+      ['decide', 1],
+      ['review', 4],
+    ]);
+    expect(sizes(groupNotes(entries, 'planned'))).toEqual([
+      ['tasks', 2],
+      ['postponed', 1],
+    ]);
+    expect(sizes(groupNotes(entries, 'all'))).toEqual([
+      ['attention', 5],
+      ['planned', 3],
+      ['done', 2],
+      ['outside', 1],
+      ['rejected', 1],
+    ]);
+    expect(viewCounts(entries)).toEqual({ attention: 5, planned: 3, all: 12 });
   });
 
-  it('orders open notes first, then closed ones, the latest change first in each', () => {
-    const all = filterNotes(allNoteEntries, 'all');
-    expect(all.slice(0, 5).every((entry) => entry.state.status === 'open')).toBe(true);
-    expect(all[0]!.note.id).toBe(conflictNote.note.id);
-    expect(all[5]!.note.id).toBe(rejectedNote.note.id);
+  it('keeps a note that came back or is in conflict among those to review', () => {
+    const review = groupNotes(entries, 'attention').find((group) => group.id === 'review')!;
+    expect(ids(review.entries)).toEqual(
+      expect.arrayContaining([reopenedNote.note.id, conflictNote.note.id]),
+    );
   });
 
-  it('previews at most three, the latest closed when none is open', () => {
-    expect(previewNotes(allNoteEntries)).toHaveLength(3);
-    expect(ids(previewNotes(closedNoteEntries))[0]).toBe(rejectedNote.note.id);
+  it('lists a decision a step carries out as planned', () => {
+    expect(viewOf(withAttention(decidedDecisionNote))).toBe('planned');
   });
 
-  it('counts All as the sum of the Runtime counts', () => {
-    expect(filterCounts({ open: 5, done: 2, rejected: 1 })).toEqual({
-      open: 5,
-      done: 2,
-      rejected: 1,
-      all: 8,
-    });
+  it('searches the titles of every note, whatever the view', () => {
+    const found = groupNotes(entries, 'planned', { term: ' TOKENS in local ' });
+    expect(found.map((group) => [group.id, ids(group.entries)])).toEqual([
+      ['rejected', [rejectedNote.note.id]],
+    ]);
+  });
+
+  it('calls the open notes of an ended Specification left open, needing nothing', () => {
+    expect(viewCounts(entries, true)).toMatchObject({ attention: 0, planned: 0 });
+    expect(groupNotes(entries, 'all', { specEnded: true })[0]!.id).toBe('left-open');
+  });
+
+  it('previews at most three: the owner’s part first, the latest recorded in each', () => {
+    expect(ids(previewNotes(entries))[0]).toBe(ownerDecisionNote.note.id);
+    expect(previewNotes(entries)).toHaveLength(3);
+    expect(ids(previewNotes([taskCreatedNote, withAttention(openNote)]))[0]).toBe(openNote.note.id);
+    expect(previewNotes(closedNoteEntries)).toHaveLength(3);
+  });
+
+  it('ticks open notes only, and leaves a decision request out of a change', () => {
+    const ticked = allSelectable([...entries, withAttention(decidedDecisionNote)]);
+    expect(ticked.has(rejectedNote.note.id)).toBe(false);
+    expect(ticked.has(outsideNote.note.id)).toBe(false);
+    expect(ticked.has(decidedDecisionNote.note.id)).toBe(false);
+
+    const selection = selectionOf(entries, ticked);
+    expect(selection.leftOut).toBe(1);
+    expect(ids(selection.notes)).not.toContain(ownerDecisionNote.note.id);
+    expect(ids(selection.notes)).toEqual(
+      expect.arrayContaining([openNote.note.id, plannedNote.note.id, postponedNote.note.id]),
+    );
+    expect(selection.planned).toBe(3);
   });
 
   it('is a conflict only when the forked heads disagree', () => {

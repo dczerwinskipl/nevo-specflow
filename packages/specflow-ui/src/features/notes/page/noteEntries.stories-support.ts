@@ -4,17 +4,20 @@ import type {
   AgentNoteEvent,
   AgentNoteEventAuthor,
   AgentNoteEventChange,
+  AgentNotePlan,
+  AgentNotePlanTaskProgress,
   CommitInfo,
 } from '@nevo/specflow-contracts/documents';
 import type {
   AddOwnerAgentNoteResult,
   AgentNoteListResponse,
   ChangeAgentNoteResult,
+  ChangeAgentNotesResult,
 } from '@nevo/specflow-contracts/notes';
 import { HttpClientError } from '@nevo/http-client';
 import type { PostActionResult } from '@nevo/specflow-contracts/workflow';
 import { ApiError } from '../../../api';
-import type { AgentNotesApi } from '../read-model';
+import type { AgentNoteChangeRequest, AgentNotesApi } from '../read-model';
 
 /*
  * Notes of the control center's "Single sign-on" Specification (`sso`, Tasks T-01 to T-07; T-06 is
@@ -78,7 +81,6 @@ const rateLimit = note({
   kind: 'issue',
   title: 'Session refresh has no rate limit on the token endpoint',
   body: '## What I saw\n\nWhile wiring the session cookie I noticed that `POST /auth/refresh` accepts any number of calls.\n\n- A stolen refresh token can be replayed without limit.\n- This is outside my Task; the rate-limit Task owns it.',
-  target: { taskId: 'T-07' },
   refs: [{ path: 'src/auth/refresh.ts', line: 18, endLine: 31 }, { path: 'docs/auth.md' }],
   createdAt: '2026-12-09T08:40:00.000Z',
 });
@@ -279,7 +281,42 @@ const closedEntryOf = (value: AgentNote, closing: AgentNoteEvent): AgentNoteEntr
   };
 };
 
+/** The Specification's Tasks that still work, as a note planned in them shows them. */
+const fixtureTasks: Readonly<
+  Record<string, { readonly title: string; readonly progress: AgentNotePlanTaskProgress }>
+> = {
+  'T-02': { title: 'Token exchange endpoint and session cookie', progress: 'in-progress' },
+  'T-03': { title: 'Sign-in button and provider redirect', progress: 'waiting' },
+  'T-04': { title: 'Return users to where they were', progress: 'draft' },
+  'T-05': { title: 'Audit log of sign-in events', progress: 'on-hold' },
+  'T-07': { title: 'Rate-limit session refresh', progress: 'waiting' },
+};
+
+/** The plan of a note in these Tasks. */
+const planIn = (
+  by: AgentNotePlan['by'],
+  taskIds: readonly string[],
+  handled: readonly string[] = [],
+): AgentNotePlan => ({
+  by,
+  tasks: taskIds.map((taskId) => ({
+    taskId,
+    taskTitle: fixtureTasks[taskId]!.title,
+    progress: fixtureTasks[taskId]!.progress,
+    ...(handled.includes(taskId) ? { handled: true as const } : {}),
+  })),
+});
+
+/** Recorded about the whole Specification: nobody looked at it yet. */
 export const openNote = openEntryOf(rateLimit);
+
+/** Recorded about a Task that still works: that Task's agent handles it. */
+const aboutTask = (value: AgentNote): AgentNoteEntry => ({
+  ...openEntryOf(value),
+  state: { ...openEntryOf(value).state, plan: planIn('target', [value.target.taskId!]) },
+});
+
+const redirectNote = aboutTask(redirect);
 
 /** Resolved by a Task created for it, which was cancelled since: open again (derived, P2). */
 export const reopenedNote: AgentNoteEntry = {
@@ -416,7 +453,7 @@ const outbox = note({
 });
 
 /** Recorded by an Implementation attempt and never changed: no history beyond Recorded. */
-export const outboxNote = openEntryOf(outbox);
+export const outboxNote = aboutTask(outbox);
 
 const cookieScope = note({
   id: '5d6e7f8a-9b0c-4d1e-8f2a-3b4c5d6e7f8a',
@@ -506,7 +543,7 @@ const retryHeader = note({
 });
 
 /** Recorded in an ad-hoc conversation (a Session source), about a Task. */
-export const retryHeaderNote = openEntryOf(retryHeader);
+export const retryHeaderNote = aboutTask(retryHeader);
 
 /*
  * Decision requests (#328 S2): an agent's escalated note waiting for the owner (with a recommended
@@ -726,18 +763,119 @@ export const realisticNoteEntries: readonly AgentNoteEntry[] = [
 ];
 
 /** A long title and body with a code block (the page must wrap them, also at 320 px). */
-export const longNote = openEntryOf(longBodyNote);
+export const longNote = aboutTask(longBodyNote);
 
-/** Every state: 5 open (one open again, one in conflict), 2 done, 1 rejected. */
+const sessionFixation = note({
+  id: 'c1000000-0000-4000-8000-000000000001',
+  kind: 'issue',
+  title: 'The session id stays the same after sign-in',
+  body: 'The exchange reuses the anonymous session id, so an id fixed before sign-in is valid after it.',
+  createdAt: '2026-12-09T12:10:00.000Z',
+});
+
+const fixationPlan: AgentNoteEvent = {
+  ...event(
+    'c1000000-0000-4000-8000-000000000011',
+    sessionFixation,
+    '2026-12-09T17:00:00.000Z',
+    owner,
+    {
+      kind: 'plan',
+      taskIds: ['T-02', 'T-05'],
+      taskTitles: ['Token exchange endpoint and session cookie', 'Audit log of sign-in events'],
+    },
+  ),
+  schemaVersion: 3,
+};
+
+/** Given by the owner to two Tasks; the first one has done its part. */
+export const plannedNote: AgentNoteEntry = {
+  ...openEntryOf(sessionFixation),
+  state: {
+    ...openEntryOf(sessionFixation).state,
+    target: { taskId: 'T-05' },
+    plan: planIn('plan', ['T-02', 'T-05'], ['T-02']),
+    revision: fixationPlan.id,
+    changedAt: fixationPlan.at,
+    statusEventId: fixationPlan.id,
+  },
+  events: [fixationPlan],
+};
+
+const postponedEntryOf = (
+  value: AgentNote,
+  id: string,
+  until: 'later' | 'outside',
+  reason: string,
+): AgentNoteEntry => {
+  const postponing: AgentNoteEvent = {
+    ...event(id, value, '2026-12-09T17:20:00.000Z', owner, { kind: 'postpone', until, reason }),
+    schemaVersion: 3,
+  };
+  const status = until === 'outside' ? 'outside' : 'open';
+
+  return {
+    note: value,
+    state: {
+      status,
+      storedStatus: status,
+      target: {},
+      postponed: { until, eventId: id, reason },
+      revision: id,
+      changedAt: postponing.at,
+      statusEventId: id,
+    },
+    events: [postponing],
+  };
+};
+
+/** Put off until no Task has work left. */
+export const postponedNote = postponedEntryOf(
+  note({
+    id: 'c2000000-0000-4000-8000-000000000001',
+    kind: 'idea',
+    title: 'Name the provider in the sign-in error',
+    body: 'The error says “Sign-in failed” for every provider. Naming it would help support.',
+    createdAt: '2026-12-09T12:40:00.000Z',
+  }),
+  'c2000000-0000-4000-8000-000000000011',
+  'later',
+  'After the error texts are final.',
+);
+
+/** Left to another piece of work: the Specification can be completed without it. */
+export const outsideNote = postponedEntryOf(
+  note({
+    id: 'c3000000-0000-4000-8000-000000000001',
+    kind: 'idea',
+    title: 'Document the sign-in flow for new tenants',
+    body: 'The onboarding guide still describes the password form.',
+    createdAt: '2026-12-09T13:20:00.000Z',
+  }),
+  'c3000000-0000-4000-8000-000000000011',
+  'outside',
+  'Belongs to the documentation clean-up.',
+);
+
+/** Open notes in every state: new, came back, in conflict, planned; 2 done, 1 rejected. */
 export const allNoteEntries: readonly AgentNoteEntry[] = [
   openNote,
   openEntryOf(sharedHelper),
-  openEntryOf(redirect),
+  redirectNote,
   reopenedNote,
   conflictNote,
   taskCreatedNote,
   implementedNote,
   rejectedNote,
+];
+
+/** Every group of the list, with a decision request, a plan and both postponements. */
+export const everyGroupEntries: readonly AgentNoteEntry[] = [
+  ...allNoteEntries,
+  ownerDecisionNote,
+  plannedNote,
+  postponedNote,
+  outsideNote,
 ];
 
 /** The Overview with one open note and closed ones: the open one first, then the latest closed. */
@@ -755,7 +893,6 @@ export const closedNoteEntries: readonly AgentNoteEntry[] = [
   rejectedNote,
 ];
 
-/** The list read of these entries: all of them, with their counts by effective status. */
 /** `count` copies of `entry`, each its own note (ids and titles numbered). */
 function copiesOf(entry: AgentNoteEntry, count: number, from: number): AgentNoteEntry[] {
   return Array.from({ length: count }, (_, index) => {
@@ -776,12 +913,48 @@ export const manyNoteEntries: readonly AgentNoteEntry[] = [
   ...copiesOf(rejectedNote, 11, 300),
 ];
 
-export function agentNoteListOf(entries: readonly AgentNoteEntry[]): AgentNoteListResponse {
-  const count = (status: string) => entries.filter((entry) => entry.state.status === status).length;
+/** Why a note needs the owner, as the Runtime says it for the states these fixtures hold. */
+function attentionOf({ state }: AgentNoteEntry): AgentNoteEntry['state']['attention'] {
+  if (state.status !== 'open' || state.plan || (state.postponed && !state.postponed.due)) {
+    return undefined;
+  }
+
+  if (state.decision) {
+    return state.decision.phase === 'awaiting-owner'
+      ? { kind: 'decide', reason: 'decision-requested' }
+      : undefined;
+  }
 
   return {
-    notes: [...entries],
-    counts: { open: count('open'), done: count('done'), rejected: count('rejected') },
+    kind: 'review',
+    reason: state.postponed
+      ? 'postponed-due'
+      : ((state.reopened ?? state.fallback)?.reason ?? (state.diverged ? 'conflict' : 'new')),
+  };
+}
+
+export const withAttention = (entry: AgentNoteEntry): AgentNoteEntry => {
+  const attention = attentionOf(entry);
+
+  return attention ? { ...entry, state: { ...entry.state, attention } } : entry;
+};
+
+/** The list read of these entries: all of them with their attention, and their counts. */
+export function agentNoteListOf(entries: readonly AgentNoteEntry[]): AgentNoteListResponse {
+  const notes = entries.map(withAttention);
+  const count = (status: string) => notes.filter((entry) => entry.state.status === status).length;
+  const attention = notes.filter((entry) => entry.state.attention).length;
+
+  return {
+    notes,
+    counts: {
+      open: count('open'),
+      done: count('done'),
+      rejected: count('rejected'),
+      outside: count('outside'),
+      attention,
+      planned: count('open') - attention,
+    },
   };
 }
 
@@ -795,6 +968,8 @@ export interface FixtureAgentNotesOptions {
   readonly failList?: boolean;
   /** Every change is refused with this Runtime code (409). */
   readonly refuseChange?: string;
+  /** One change of several notes leaves these out, as changed since they were read. */
+  readonly refuseNotes?: readonly string[];
   /** What the owner's commit after a change reports (`postActions`). */
   readonly postActions?: readonly PostActionResult[];
   /** The commit state of a change's document operation (`commit`). */
@@ -872,12 +1047,16 @@ export function createFixtureAgentNotesApi(
   {
     failList = false,
     refuseChange,
+    refuseNotes = [],
     postActions,
     commit,
     stepTitles,
   }: FixtureAgentNotesOptions = {},
 ): AgentNotesApi {
   let entries = [...initial];
+  const taskTitle = (taskId: string) => fixtureTasks[taskId]?.title ?? taskId;
+  const revisionOf = (noteId: string) =>
+    entries.find((entry) => entry.note.id === noteId)?.state.revision;
   const refused = (operation: string) =>
     Promise.reject(
       new ApiError({
@@ -891,7 +1070,7 @@ export function createFixtureAgentNotesApi(
       }),
     );
 
-  return {
+  const api: AgentNotesApi = {
     list: () =>
       failList
         ? Promise.reject(new Error('The notes could not be read (story).'))
@@ -914,11 +1093,12 @@ export function createFixtureAgentNotesApi(
       const change = {
         kind: action,
         ...fields,
+        ...(action === 'plan' ? { taskTitles: body.taskIds.map(taskTitle) } : {}),
         ...(titled ? { stepTitle: titled } : {}),
       } as AgentNoteEventChange;
       const decisionEvent = action === 'decide' || action === 'escalate';
       const stored: AgentNoteEvent = {
-        schemaVersion: decisionEvent ? 2 : 1,
+        schemaVersion: decisionEvent ? 2 : action === 'plan' || action === 'postpone' ? 3 : 1,
         id: requestId,
         noteId,
         previous: current.state.revision === noteId ? null : current.state.revision,
@@ -931,23 +1111,29 @@ export function createFixtureAgentNotesApi(
           ? 'done'
           : action === 'reject'
             ? 'rejected'
-            : action === 'reopen'
-              ? 'open'
-              : current.state.storedStatus;
+            : action === 'postpone' && body.until === 'outside'
+              ? 'outside'
+              : action === 'retarget'
+                ? current.state.storedStatus
+                : 'open';
       const decision = decisionAfter(current, stored, status);
       const target =
         action === 'retarget'
           ? body.targetTaskId
             ? { taskId: body.targetTaskId }
             : {}
-          : decisionEvent
-            ? {}
-            : current.state.target;
+          : action === 'plan'
+            ? { taskId: body.taskIds[0]! }
+            : decisionEvent || action === 'postpone'
+              ? {}
+              : current.state.target;
       const {
         reopened: _reopened,
         diverged: _diverged,
         decision: _decision,
         fallback: _fallback,
+        plan: _plan,
+        postponed: _postponed,
         ...kept
       } = current.state;
       const next: AgentNoteEntry = {
@@ -961,7 +1147,32 @@ export function createFixtureAgentNotesApi(
           changedAt: at,
           ...(action === 'retarget' || decisionEvent ? {} : { statusEventId: stored.id }),
           ...(decision ? { decision } : {}),
-          ...(!decisionEvent && current.state.fallback && action !== 'retarget'
+          ...(action === 'plan'
+            ? {
+                plan: {
+                  by: 'plan' as const,
+                  tasks: body.taskIds.map((taskId) => ({
+                    taskId,
+                    taskTitle: taskTitle(taskId),
+                    progress: fixtureTasks[taskId]?.progress ?? ('waiting' as const),
+                  })),
+                },
+              }
+            : {}),
+          ...(action === 'postpone'
+            ? {
+                postponed: {
+                  until: body.until,
+                  eventId: stored.id,
+                  ...(body.reason ? { reason: body.reason } : {}),
+                },
+              }
+            : {}),
+          ...(!decisionEvent &&
+          action !== 'plan' &&
+          action !== 'postpone' &&
+          current.state.fallback &&
+          action !== 'retarget'
             ? { fallback: current.state.fallback }
             : {}),
         },
@@ -978,6 +1189,37 @@ export function createFixtureAgentNotesApi(
       };
 
       return Promise.resolve(result);
+    },
+    changeMany: async (specId, { requestId, notes, change }) => {
+      const { kind, ...fields } = change;
+      const results: ChangeAgentNotesResult['notes'] = [];
+      for (const [index, { noteId, revision }] of notes.entries()) {
+        if (refuseNotes.includes(noteId) || revisionOf(noteId) !== revision) {
+          results.push({
+            noteId,
+            kind: 'refused',
+            code: 'WORKFLOW_NOTE_CHANGED',
+            message: `The agent note "${noteId}" changed since it was read.`,
+          });
+          continue;
+        }
+
+        const { eventId, state } = await api.change(specId, noteId, {
+          action: kind,
+          body: {
+            ...fields,
+            requestId: `${requestId.slice(0, -4)}${String(index).padStart(4, '0')}`,
+          },
+        } as AgentNoteChangeRequest);
+        results.push({ noteId, kind: 'recorded', eventId, state });
+      }
+
+      return {
+        operationId: requestId,
+        notes: results,
+        ...(commit ? { commit } : {}),
+        ...(postActions ? { postActions: [...postActions] } : {}),
+      };
     },
     add: (_specId, { requestId, decision, ...fields }) => {
       if (refuseChange) {
@@ -1040,4 +1282,6 @@ export function createFixtureAgentNotesApi(
       return Promise.resolve(result);
     },
   };
+
+  return api;
 }

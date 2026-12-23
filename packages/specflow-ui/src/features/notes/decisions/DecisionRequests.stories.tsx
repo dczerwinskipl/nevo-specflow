@@ -45,7 +45,7 @@ interface DecisionStoryArgs {
   readonly situation: Situation;
   /** The note shown on the Notes page (empty: the list alone); absent: the Overview. */
   readonly noteId?: string;
-  readonly status?: 'done' | 'all';
+  readonly show?: 'planned' | 'all';
   readonly locale?: AppLocale;
 }
 
@@ -256,7 +256,7 @@ async function workspaceOf(situation: Situation): Promise<SpecificationWorkspace
   };
 }
 
-function DecisionStory({ situation, noteId, status, locale }: DecisionStoryArgs) {
+function DecisionStory({ situation, noteId, show, locale }: DecisionStoryArgs) {
   const source = useMemo(
     () => ({
       workspace: () => workspaceOf(situation),
@@ -270,7 +270,7 @@ function DecisionStory({ situation, noteId, status, locale }: DecisionStoryArgs)
   );
   const path =
     noteId !== undefined
-      ? `/specs/sso/notes${noteId ? `/${noteId}` : ''}?collection=current${status ? `&status=${status}` : ''}`
+      ? `/specs/sso/notes${noteId ? `/${noteId}` : ''}?collection=current${show ? `&show=${show}` : ''}`
       : undefined;
 
   return <RoutedSpecificationApp source={source} path={path} locale={locale} />;
@@ -338,7 +338,7 @@ export const NoteHeldPerson: Story = {
   args: { situation: 'held-person', noteId: decidedDecisionNote.note.id },
 };
 export const NoteSettled: Story = {
-  args: { situation: 'settled', noteId: settledDecisionNote.note.id, status: 'done' },
+  args: { situation: 'settled', noteId: settledDecisionNote.note.id, show: 'all' },
 };
 /** Created by the owner with "Needs my decision": one History entry. */
 export const NoteOwnerCreated: Story = { args: { noteId: ownerDecisionNote.note.id } };

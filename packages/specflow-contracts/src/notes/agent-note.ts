@@ -220,6 +220,8 @@ export const PostponeAgentNoteBodySchema = Type.Object(
   { requestId: RequestIdSchema, ...PostponeAgentNoteInputSchema.properties },
   { additionalProperties: false },
 );
+export type PlanAgentNoteBody = Static<typeof PlanAgentNoteBodySchema>;
+export type PostponeAgentNoteBody = Static<typeof PostponeAgentNoteBodySchema>;
 
 /**
  * The owner's one change of several notes at once, without an agent: `plan` (give them to Tasks),

@@ -6,24 +6,32 @@ import { specificationRoute } from '../specs/routes';
 import { useSpecificationActions } from '../tasks/read-model';
 import type { NoteDialogTask } from './actions/NoteActionDialog';
 import { NotesPage } from './page/NotesPage';
-import type { AgentNoteFilter } from './page/noteEntries';
+import { NOTES_VIEWS, type NotesView } from './page/noteEntries';
 import { useNotesPageRefresh } from './page/useNotesPageRefresh';
 import { useAgentNotes } from './read-model';
 import { checkoutBusyOf, returnBlockOf } from './decisions/decisionRequests';
 
-function parseNotesSearch(search: Record<string, unknown>) {
-  const status = search.status;
+interface NotesSearch {
+  collection: ReturnType<typeof parseSpecificationCollection>;
+  show?: NotesView;
+}
+
+/** `show`; a link of before it named a status, and the closed ones are in All. */
+function parseNotesSearch(search: Record<string, unknown>): NotesSearch {
+  const named =
+    NOTES_VIEWS.find((view) => view === search.show) ??
+    (['done', 'rejected', 'all'].includes(String(search.status)) ? 'all' : undefined);
 
   return {
     collection: parseSpecificationCollection(search),
-    ...(status === 'done' || status === 'rejected' || status === 'all' ? { status } : {}),
-  } as { collection: ReturnType<typeof parseSpecificationCollection>; status?: AgentNoteFilter };
+    ...(named ? { show: named } : {}),
+  };
 }
 
 /**
  * The Notes routes. Like Documents, one pathless layout spans `notes` and `notes/$noteId`, so
  * selecting a note only changes `noteId` and the page keeps its state (an open dialog, the list's
- * scroll). The filter is `status` (absent: Open).
+ * scroll). The list is `show` (absent: Needs attention, or All once the Specification has ended).
  */
 export const notesLayoutRoute = createRoute({
   getParentRoute: () => specificationRoute,
@@ -47,7 +55,7 @@ function NotesLayout() {
     strict: false,
     select: (params) => ({ specId: params.specId ?? '', noteId: params.noteId }),
   });
-  const search: { collection?: string; status?: AgentNoteFilter } = useSearch({ strict: false });
+  const search: { collection?: string; show?: NotesView } = useSearch({ strict: false });
   const navigate = useNavigate();
   const notes = useAgentNotes(specId);
   useNotesPageRefresh(specId);
@@ -61,7 +69,8 @@ function NotesLayout() {
   const decisions = workflow.data?.decisions;
   const busy = checkoutBusyOf(workflow.data);
   const returnBlock = returnBlockOf(workflow.data);
-  const filter = search.status ?? 'open';
+  const defaultView: NotesView = specEnded ? 'all' : 'attention';
+  const view = search.show ?? defaultView;
   const collection: 'archive' | 'current' = search.collection === 'archive' ? 'archive' : 'current';
   const tasks = useMemo<NoteDialogTask[]>(
     () =>
@@ -70,6 +79,7 @@ function NotesLayout() {
           id: task.id,
           title: task.title,
           cancelled: task.statusId === 'cancelled',
+          finished: task.statusId === 'completed' || task.statusId === 'abandoned',
         })),
       ),
     [workspace.data],
@@ -86,17 +96,15 @@ function NotesLayout() {
     }),
     [tasks, workspace.data],
   );
-  const listSearch = (
-    status: AgentNoteFilter,
-  ): { collection: typeof collection; status?: AgentNoteFilter } => ({
+  const listSearch = (next: NotesView): NotesSearch => ({
     collection,
-    ...(status === 'open' ? {} : { status }),
+    ...(next === defaultView ? {} : { show: next }),
   });
   const openNote = (id: string, replace = false) =>
     void navigate({
       to: '/specs/$specId/notes/$noteId',
       params: { specId, noteId: id },
-      search: listSearch(filter),
+      search: listSearch(view),
       replace,
     });
 
@@ -105,10 +113,9 @@ function NotesLayout() {
       key={specId}
       specId={specId}
       entries={notes.entries}
-      counts={notes.counts}
       names={names}
       tasks={tasks}
-      filter={filter}
+      view={view}
       noteId={noteId}
       specEnded={specEnded}
       loading={notes.isPending}
@@ -125,7 +132,7 @@ function NotesLayout() {
           search: { collection } as never,
         })
       }
-      onFilterChange={(next) =>
+      onViewChange={(next) =>
         void navigate({
           to: '/specs/$specId/notes',
           params: { specId },
@@ -143,7 +150,7 @@ function NotesLayout() {
         void navigate({
           to: '/specs/$specId/notes',
           params: { specId },
-          search: listSearch(filter),
+          search: listSearch(view),
         })
       }
     />

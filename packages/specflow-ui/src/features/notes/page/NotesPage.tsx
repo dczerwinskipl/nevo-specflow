@@ -8,18 +8,12 @@ import {
   AppWorkspaceProvider,
   Button,
   EmptyState,
-  InformationList,
-  SegmentedControl,
   TooltipProvider,
   Typography,
   WorkspaceHeader,
   useWorkspaceCapabilities,
 } from '@nevo/ui';
-import type {
-  AgentNoteCounts,
-  AgentNoteEntry,
-  CommitInfo,
-} from '@nevo/specflow-contracts/documents';
+import type { AgentNoteEntry, CommitInfo } from '@nevo/specflow-contracts/documents';
 import type { DecisionFacts } from '@nevo/specflow-contracts/workflow';
 import {
   ApplicationLocationIdentity,
@@ -35,7 +29,7 @@ import {
 import { productIcons } from '../../../shared/product-icons';
 import type { PostAction } from '../../tasks/execution/commitResult';
 import { CommitResultNote } from '../../tasks/execution/CommitResultNote';
-import { NoteActionDialog, type NoteDialogTask } from '../actions/NoteActionDialog';
+import { ChangeFailure, NoteActionDialog, type NoteDialogTask } from '../actions/NoteActionDialog';
 import { NewNoteDialog } from '../actions/NewNoteDialog';
 import { useNoteAdd, type NoteAddInput } from '../actions/useNoteAdd';
 import { useNoteChange, type NoteChangeInput } from '../actions/useNoteChange';
@@ -45,10 +39,15 @@ import {
   type CheckoutBusy,
   type ReturnBlock,
 } from '../decisions/decisionRequests';
+import { NotesDialog } from '../batch/NotesDialog';
+import { SelectionPanel } from '../batch/SelectionPanel';
+import { useNoteSelection } from '../batch/useNoteSelection';
+import type { NotesBatchChange } from '../batch/useNotesBatch';
 import { NoteDetails, type DecisionActionKind, type NoteActionKind } from './NoteDetails';
-import { NoteRow } from './NoteRow';
+import { NotesFilter } from './NotesFilter';
+import { NotesList, NotesListEmpty } from './NotesList';
 import { useInterruptedResolutions } from '../read-model';
-import { NOTE_FILTERS, filterCounts, filterNotes, type AgentNoteFilter } from './noteEntries';
+import { groupNotes, viewCounts, type NotesView } from './noteEntries';
 import { useNoteText, type NoteNames } from './useNoteText';
 
 /**
@@ -60,19 +59,17 @@ const LIST_MAX_PX = 360;
 
 export interface NotesPageProps {
   readonly specId: string;
-  /** Every note of the Specification (the list read); the page filters and orders them. */
+  /** Every note of the Specification (the list read); the page groups and searches them. */
   readonly entries: readonly AgentNoteEntry[];
-  /** The Runtime's counts by effective status (the whole Specification). */
-  readonly counts: AgentNoteCounts;
   readonly names: NoteNames;
-  readonly filter: AgentNoteFilter;
+  readonly view: NotesView;
   /** The note in the address (`notes/$noteId`). */
   readonly noteId?: string;
-  readonly onFilterChange: (filter: AgentNoteFilter) => void;
+  readonly onViewChange: (view: NotesView) => void;
   readonly onOpenNote: (noteId: string) => void;
-  /** After a change: the address names the changed note, so it stays shown whatever the filter. */
+  /** After a change: the address names the changed note, so it stays shown whatever the view. */
   readonly onKeepNote: (noteId: string) => void;
-  /** Back from a note's stacked screen to the list (its filter kept). */
+  /** Back from a note's stacked screen to the list (its view kept). */
   readonly onBackToList: () => void;
   /** The Specification's Tasks the action dialogs may name. */
   readonly tasks: readonly NoteDialogTask[];
@@ -97,8 +94,8 @@ export interface NotesPageProps {
 }
 
 /**
- * The Specification's Notes (#350 S2): the Documents page's two panes. The list (filter with counts,
- * rows) in Primary, capped like the Documents tree; the selected note in Secondary. Stacked layouts
+ * The Specification's Notes (#350 S2): the Documents page's two panes. The list (search, one
+ * filter button, groups, direct changes of several notes) in Primary, capped like the Documents tree; the selected note in Secondary. Stacked layouts
  * show the list, and a note as its own stacked screen with the header's Back.
  */
 export function NotesPage(props: NotesPageProps) {
@@ -114,11 +111,10 @@ export function NotesPage(props: NotesPageProps) {
 function NotesWorkspace({
   specId,
   entries,
-  counts,
   names,
-  filter,
+  view,
   noteId,
-  onFilterChange,
+  onViewChange,
   onOpenNote,
   onKeepNote,
   onBackToList,
@@ -137,11 +133,13 @@ function NotesWorkspace({
   const workspaceLabels = useWorkspaceLabels(title);
   const { supportsSplit, measured } = useWorkspaceCapabilities();
   const text = useNoteText(names);
-  const count = filterCounts(counts);
-  const listed = filterNotes(entries, filter);
-  // Split layouts always show a note: the one in the address (whatever the filter, so a note just
-  // resolved under Open stays shown), else the list's first (as Documents opens its start
-  // document). Stacked layouts show one only when the address names it.
+  const [term, setTerm] = useState('');
+  const counts = viewCounts(entries, specEnded);
+  const groups = groupNotes(entries, view, { term, specEnded });
+  const listed = groups.flatMap((group) => group.entries);
+  // Split layouts always show a note: the one in the address (whatever the view, so a note just
+  // planned stays shown), else the list's first (as Documents opens its start document). Stacked
+  // layouts show one only when the address names it.
   const shown = loadFailed
     ? undefined
     : (entries.find((entry) => entry.note.id === noteId) ??
@@ -149,30 +147,37 @@ function NotesWorkspace({
   // Decided by an attempt the owner interrupted (ADR 0036): rows and details say what backs it.
   const interrupted = useInterruptedResolutions(specId, entries);
   const [request, setRequest] = useState<{
-    kind: NoteActionKind | 'decide' | 'escalate';
+    kind: Exclude<NoteActionKind, 'plan' | 'postpone' | 'bring-back'> | 'decide' | 'escalate';
     noteId: string;
   }>();
+  // Give to Task or Postpone, for the note of the details.
+  const [planning, setPlanning] = useState<{
+    kind: 'plan' | 'postpone';
+    entry: AgentNoteEntry;
+  }>();
+  // Several listed notes ticked and changed at once.
+  const several = useNoteSelection(specId, listed);
   const [adding, setAdding] = useState(false);
   // Stacked: the list's scroll while a note is open over it, so Back returns to where it was
-  // (with the same filter). Kept by this page for its lifetime; not UI state.
+  // (with the same view). Kept by this page for its lifetime; not UI state.
   const [listScroll] = useState(() => ({
-    filter: undefined as AgentNoteFilter | undefined,
+    view: undefined as NotesView | undefined,
     top: 0,
   }));
   const listViewport = useRef<HTMLDivElement | null>(null);
   const viewportRef = useCallback(
     (element: HTMLDivElement | null) => {
       listViewport.current = element;
-      if (element && listScroll.filter === filter) {
+      if (element && listScroll.view === view) {
         element.scrollTop = listScroll.top;
-        listScroll.filter = undefined;
+        listScroll.view = undefined;
       }
     },
-    [listScroll, filter],
+    [listScroll, view],
   );
   const openNote = (id: string) => {
     if (!supportsSplit && listViewport.current) {
-      listScroll.filter = filter;
+      listScroll.view = view;
       listScroll.top = listViewport.current.scrollTop;
     }
 
@@ -191,6 +196,20 @@ function NotesWorkspace({
     /** The change's document operation (its id is the note event's) and its commit. */
     operationCommit?: { operationId: string; commit: CommitInfo };
   }>();
+  /**
+   * Back to Needs attention: at once from a plan or a postponement, which keep no outcome; with a
+   * reason from a closed outcome (outside this Specification, or resolved by creating a Task).
+   */
+  const bringBack = (entry: AgentNoteEntry) => {
+    if (entry.state.status === 'outside' || entry.state.plan?.by === 'resolution') {
+      setRequest({ kind: 'reopen', noteId: entry.note.id });
+
+      return;
+    }
+
+    submit({ noteId: entry.note.id, action: 'retarget', fields: { targetTaskId: null } });
+  };
+
   const openAction = (kind: NoteActionKind | 'decide' | 'escalate') => {
     if (!shown) {
       return;
@@ -198,7 +217,13 @@ function NotesWorkspace({
 
     change.reset();
     setCommitted(undefined);
-    setRequest({ kind, noteId: shown.note.id });
+    if (kind === 'plan' || kind === 'postpone') {
+      setPlanning({ kind, entry: shown });
+    } else if (kind === 'bring-back') {
+      bringBack(shown);
+    } else {
+      setRequest({ kind, noteId: shown.note.id });
+    }
   };
 
   const openDecisionAction = (kind: DecisionActionKind) => {
@@ -247,6 +272,7 @@ function NotesWorkspace({
     change.mutate(input, {
       onSuccess: (result) => {
         setRequest(undefined);
+        setPlanning(undefined);
         setCommitted({
           noteId: input.noteId,
           action: input.action,
@@ -258,10 +284,28 @@ function NotesWorkspace({
         onKeepNote(input.noteId);
       },
     });
+
+  const changeView = (next: NotesView) => {
+    if (next !== view) {
+      several.end();
+    }
+
+    onViewChange(next);
+  };
+
+  const submitPlan = (input: NotesBatchChange) => {
+    if (planning && (input.kind === 'plan' || input.kind === 'postpone')) {
+      const { kind: action, ...fields } = input;
+      submit({ noteId: planning.entry.note.id, action, fields } as NoteChangeInput);
+    }
+  };
+
   const requested = entries.find((entry) => entry.note.id === request?.noteId);
   const closeRequest = (open: boolean) => {
     if (!open) {
+      change.reset();
       setRequest(undefined);
+      setPlanning(undefined);
     }
   };
 
@@ -277,6 +321,15 @@ function NotesWorkspace({
         pending={change.isPending}
         error={change.error}
         onSubmit={submit}
+        onOpenChange={closeRequest}
+      />
+      <NotesDialog
+        kind={planning?.kind ?? null}
+        notes={planning ? [planning.entry] : []}
+        tasks={tasks}
+        pending={change.isPending}
+        error={change.error}
+        onSubmit={submitPlan}
         onOpenChange={closeRequest}
       />
       <DecideDialog
@@ -324,7 +377,13 @@ function NotesWorkspace({
             {...(busy ? { busy } : {})}
             onDecisionAction={openDecisionAction}
             commitNote={
-              committed?.noteId === shown.note.id ? (
+              // Brought back at once, without a dialog: a failure is said by the actions.
+              change.error &&
+              !request &&
+              !planning &&
+              change.variables?.noteId === shown.note.id ? (
+                <ChangeFailure error={change.error} />
+              ) : committed?.noteId === shown.note.id ? (
                 <CommitResultNote
                   postActions={committed.postActions}
                   done={t(`agentNotes.done.${committed.action}`)}
@@ -387,6 +446,19 @@ function NotesWorkspace({
               ? {}
               : {
                   actions: [
+                    ...(several.total > 0 || several.active
+                      ? [
+                          {
+                            id: 'select-notes',
+                            label: t('agentNotes.batch.select'),
+                            icon: productIcons.selectSeveral,
+                            presentation: 'icon' as const,
+                            direct: 'always' as const,
+                            pressed: several.active,
+                            onPress: several.active ? several.end : several.start,
+                          },
+                        ]
+                      : []),
                     {
                       id: 'new-note',
                       label: t('agentNotes.decision.newNote.action'),
@@ -407,22 +479,13 @@ function NotesWorkspace({
               viewportRef={viewportRef}
               header={
                 ready && entries.length > 0 ? (
-                  <div className={`${treePaneBlockClassName} pt-2 pb-1`}>
-                    <SegmentedControl
-                      aria-label={t('agentNotes.page.filter')}
-                      // One row while the labels with their counts fit the pane, else 2×2.
-                      layout="fit"
-                      value={filter}
-                      onValueChange={(value) => onFilterChange(value as AgentNoteFilter)}
-                    >
-                      {NOTE_FILTERS.map((value) => (
-                        <SegmentedControl.Item key={value} value={value}>
-                          <span>{t(`agentNotes.filter.${value}`)}</span>
-                          <span className="ml-1 text-content-muted">{count[value]}</span>
-                        </SegmentedControl.Item>
-                      ))}
-                    </SegmentedControl>
-                  </div>
+                  <NotesFilter
+                    view={view}
+                    counts={counts}
+                    term={term}
+                    onViewChange={changeView}
+                    onTermChange={setTerm}
+                  />
                 ) : undefined
               }
             >
@@ -448,37 +511,30 @@ function NotesWorkspace({
                   </Typography>
                 </div>
               ) : listed.length === 0 ? (
-                <div className={`${treePaneTextClassName} grid justify-items-start gap-2 py-2`}>
-                  <Typography variant="body-md" className="text-content-secondary">
-                    {t(`agentNotes.page.emptyFilter.${filter === 'all' ? 'open' : filter}`)}
-                  </Typography>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="-ml-2"
-                    onClick={() => onFilterChange('all')}
-                  >
-                    {t('agentNotes.page.showAll', { count: count.all })}
-                  </Button>
-                </div>
+                <NotesListEmpty
+                  view={view}
+                  counts={counts}
+                  searching={term.trim() !== ''}
+                  onViewChange={changeView}
+                  onClearSearch={() => setTerm('')}
+                />
               ) : (
-                <div className={treePaneBlockClassName}>
-                  <InformationList aria-label={t(`agentNotes.filter.${filter}`)}>
-                    {listed.map((entry) => (
-                      <NoteRow
-                        key={entry.note.id}
-                        entry={entry}
-                        text={text}
-                        selected={supportsSplit && entry.note.id === shown?.note.id}
-                        specEnded={specEnded}
-                        interrupted={interrupted.get(entry.note.id)}
-                        onOpen={openNote}
-                      />
-                    ))}
-                  </InformationList>
-                </div>
+                <NotesList
+                  groups={groups}
+                  text={text}
+                  specId={specId}
+                  specEnded={specEnded}
+                  {...(supportsSplit && shown ? { shownId: shown.note.id } : {})}
+                  interrupted={interrupted}
+                  {...(several.active ? { selection: several } : {})}
+                  refusals={several.refusals}
+                  onOpen={openNote}
+                />
               )}
             </TreePane>
+            {specEnded ? null : (
+              <SelectionPanel state={several} tasks={tasks} {...(busy ? { busy } : {})} />
+            )}
           </AppContent>
         </AppWorkspace.Primary>
         {supportsSplit && ready && entries.length > 0 ? (

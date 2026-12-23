@@ -6,6 +6,7 @@ import {
   implementedNote,
   openNote,
   ownerDecisionNote,
+  withAttention,
 } from '../page/noteEntries.stories-support';
 import { orderNotes } from '../page/noteEntries';
 import { checkoutBusyOf, decisionEvents, decisionPhaseOf, returnBlockOf } from './decisionRequests';
@@ -20,13 +21,15 @@ describe('decision requests', () => {
     expect(decisionPhaseOf(awaitingDecisionNote, true)).toBe('left-open');
   });
 
-  it('lists open decision requests first: waiting for the owner, then decided, oldest first', () => {
-    const ordered = orderNotes([implementedNote, openNote, decidedDecisionNote, ownerDecisionNote]);
+  it('lists a request waiting for the owner first, a decided one after the notes to review', () => {
+    const ordered = orderNotes(
+      [implementedNote, openNote, decidedDecisionNote, ownerDecisionNote].map(withAttention),
+    );
 
     expect(ordered.map((entry) => entry.note.id)).toEqual([
       ownerDecisionNote.note.id,
-      decidedDecisionNote.note.id,
       openNote.note.id,
+      decidedDecisionNote.note.id,
       implementedNote.note.id,
     ]);
   });

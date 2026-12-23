@@ -1,0 +1,53 @@
+import { AGENT_NOTE_BATCH_MAX, type AgentNoteEntry } from '@nevo/specflow-contracts/documents';
+import { noteNext } from '../page/noteEntries';
+
+/**
+ * Whether a note can be ticked: an open one, except a decision request the owner answered already
+ * (its step or Task carries it out). A request still waiting for the owner can be ticked with the
+ * rest of its list; the change then leaves it out and says so.
+ */
+export function isSelectable(entry: AgentNoteEntry): boolean {
+  switch (noteNext(entry)) {
+    case 'decide':
+    case 'review':
+    case 'postponed':
+      return true;
+    case 'tasks':
+      return entry.state.decision === undefined;
+    default:
+      return false;
+  }
+}
+
+/** Every note of the list that can be ticked, up to the size of one change. */
+export const allSelectable = (listed: readonly AgentNoteEntry[]): ReadonlySet<string> =>
+  new Set(
+    listed
+      .filter(isSelectable)
+      .slice(0, AGENT_NOTE_BATCH_MAX)
+      .map((entry) => entry.note.id),
+  );
+
+export interface NoteSelection {
+  /** The ticked notes a change is made of. */
+  readonly notes: readonly AgentNoteEntry[];
+  /** How many ticked notes wait for the owner's decision and are left out. */
+  readonly leftOut: number;
+  /** How many of `notes` are planned or postponed already. */
+  readonly planned: number;
+}
+
+/** What the ticked notes among the listed ones mean for a change. */
+export function selectionOf(
+  listed: readonly AgentNoteEntry[],
+  ticked: ReadonlySet<string>,
+): NoteSelection {
+  const chosen = listed.filter((entry) => ticked.has(entry.note.id) && isSelectable(entry));
+  const notes = chosen.filter((entry) => entry.state.decision === undefined);
+
+  return {
+    notes,
+    leftOut: chosen.length - notes.length,
+    planned: notes.filter((entry) => entry.state.attention === undefined).length,
+  };
+}

@@ -22,6 +22,7 @@ import {
   Library,
   ListChecks,
   ListOrdered,
+  ListTodo,
   Lightbulb,
   LocateFixed,
   MessageSquare,
@@ -86,6 +87,8 @@ export const productIcons = {
    * Its marker next to the note's kind, on its Needs you row and on its list row.
    */
   decisionRequest: Signpost,
+  /** The toggle that selects several rows of a list to change them at once. */
+  selectSeveral: ListTodo,
   /** The action that starts a conversation ("New session", "Create with AI"). */
   startConversation: MessageSquarePlus,
   /** The repository's documentation (the reader). */

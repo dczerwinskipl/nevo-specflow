@@ -34,14 +34,16 @@ import { useApplicationCollection } from '../../../app/navigation/ApplicationLoc
 import { apiErrorCode, writeOutcomeUnknown } from '../../../shared/http/apiErrorCode';
 import { refusalMessageKey, taskRefusalOf } from '../../tasks/authoring/refusal';
 import { focusInitial } from '../../tasks/execution/focusInitial';
-import type { NoteActionKind } from '../page/NoteDetails';
+import type { NoteDialogActionKind } from '../page/NoteDetails';
 import type { NoteChangeInput } from './useNoteChange';
 
-/** A Task the dialog may name: the Specification's Tasks with whether they are cancelled. */
+/** A Task a dialog may name: the Specification's Tasks with what they can still take. */
 export interface NoteDialogTask {
   readonly id: string;
   readonly title: string;
   readonly cancelled: boolean;
+  /** Its workflow has ended: no agent of it will handle another note. */
+  readonly finished: boolean;
 }
 
 const SPECIFICATION = '-specification';
@@ -64,6 +66,7 @@ const focusableIn = (field: string) =>
  */
 const noteRefusalKeys = {
   WORKFLOW_NOTE_STATE_INVALID: 'agentNotes.dialog.failed.stateChanged',
+  WORKFLOW_NOTE_CHANGED: 'agentNotes.dialog.failed.stateChanged',
   WORKFLOW_STATE_CONFLICT: 'agentNotes.dialog.failed.stateChanged',
   WORKFLOW_SPECIFICATION_ENDED: 'agentNotes.actions.specificationEnded',
   WORKFLOW_SUBJECT_NOT_FOUND: 'agentNotes.dialog.failed.notFound',
@@ -87,7 +90,7 @@ const refusalKeyOf = (error: Error) => {
 };
 
 export interface NoteActionDialogProps {
-  readonly action: NoteActionKind | null;
+  readonly action: NoteDialogActionKind | null;
   readonly entry: AgentNoteEntry | undefined;
   readonly tasks: readonly NoteDialogTask[];
   /** The Specification has ended: its notes cannot be changed. */
@@ -163,7 +166,7 @@ function EndedBody({
   action,
   onDone,
 }: {
-  readonly action: NoteActionKind;
+  readonly action: NoteDialogActionKind;
   readonly onDone: () => void;
 }) {
   const { t } = useTranslation();
@@ -232,7 +235,7 @@ function ActionBody({
   onSubmit,
   onCancel,
 }: {
-  readonly action: NoteActionKind;
+  readonly action: NoteDialogActionKind;
   readonly entry: AgentNoteEntry;
   readonly tasks: readonly NoteDialogTask[];
   readonly pending: boolean;
@@ -343,7 +346,9 @@ function ActionBody({
           {decisionText
             ? decisionText.description
             : action === 'retarget'
-              ? t(`agentNotes.dialog.retarget.description.${entry.state.status}`)
+              ? t(
+                  `agentNotes.dialog.retarget.description.${entry.state.status === 'rejected' ? 'rejected' : 'done'}`,
+                )
               : t(`agentNotes.dialog.${action}.description`)}
         </DialogDescription>
       </DialogHeader>

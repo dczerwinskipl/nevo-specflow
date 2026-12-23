@@ -27,14 +27,19 @@ export function decidingAttemptOf(
     : undefined;
 }
 
-/** The notes an attempt resolved (done, decided by it), oldest first, by title. */
+/**
+ * The notes an attempt resolved (done, or planned in the Task its resolution names), oldest first,
+ * by title.
+ */
 export function notesResolvedBy(
   entries: readonly AgentNoteEntry[],
   attemptId: string,
 ): readonly string[] {
   return entries
     .filter(
-      (entry) => entry.state.status === 'done' && decidingAttemptOf(entry)?.attemptId === attemptId,
+      (entry) =>
+        (entry.state.status === 'done' || entry.state.plan?.by === 'resolution') &&
+        decidingAttemptOf(entry)?.attemptId === attemptId,
     )
     .map((entry) => entry.note.title);
 }

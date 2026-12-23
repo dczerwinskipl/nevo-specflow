@@ -5,7 +5,14 @@ import { useAppServices } from '../../../app/useAppServices';
 export const agentNotesKey = (specId: string) => ['notes', 'list', specId] as const;
 
 const NO_ENTRIES: readonly AgentNoteEntry[] = [];
-const NO_COUNTS: AgentNoteCounts = { open: 0, done: 0, rejected: 0 };
+const NO_COUNTS: AgentNoteCounts = {
+  open: 0,
+  done: 0,
+  rejected: 0,
+  outside: 0,
+  attention: 0,
+  planned: 0,
+};
 
 /**
  * Reads a Specification's notes again where they are shown: the open Overview's and the open Notes

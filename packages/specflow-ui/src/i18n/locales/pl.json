@@ -5290,17 +5290,15 @@
       "idea": "Pomysł"
     },
     "status": {
-      "open": "Otwarta",
-      "openAgain": "Znowu otwarta",
-      "conflict": "Konflikt",
+      "decide": "Czeka na decyzję",
+      "review": "Do przejrzenia",
+      "executing": "Czeka na wykonanie",
+      "tasks": "Zaplanowana",
+      "postponed": "Odłożona",
+      "left-open": "Pozostała otwarta",
       "done": "Rozwiązana",
+      "outside": "Poza tą specyfikacją",
       "rejected": "Odrzucona"
-    },
-    "filter": {
-      "open": "Otwarte",
-      "done": "Rozwiązane",
-      "rejected": "Odrzucone",
-      "all": "Wszystkie"
     },
     "resolution": {
       "implemented": "Zaimplementowano",
@@ -5309,7 +5307,7 @@
       "already-addressed": "Już rozwiązane"
     },
     "page": {
-      "filter": "Pokaż notatki",
+      "filter": "Filtr: {{view}}",
       "specification": "Specyfikacja",
       "sourceSessionUntitled": "Rozmowa z agentem",
       "sourceStepAttempt": "{{step}} · próba {{attempt}}",
@@ -5320,11 +5318,6 @@
       "byAt": "{{author}}, {{time}}",
       "emptyAll": "Nie ma jeszcze notatek agentów",
       "emptyAllHelp": "Agent zapisuje notatkę, gdy zauważy problem albo ma pomysł spoza swojej pracy. Notatki pojawią się tutaj.",
-      "emptyFilter": {
-        "open": "Brak otwartych notatek.",
-        "done": "Brak rozwiązanych notatek.",
-        "rejected": "Brak odrzuconych notatek."
-      },
       "showAll_one": "Pokaż wszystkie ({{count}})",
       "showAll_few": "Pokaż wszystkie ({{count}})",
       "showAll_many": "Pokaż wszystkie ({{count}})",
@@ -5334,8 +5327,6 @@
       "noNoteHelp": "Wybierz notatkę z listy, aby ją tu zobaczyć.",
       "observation": "Obserwacja",
       "relatedTo": "Dotyczy",
-      "fallbackTarget": "Specyfikacja (notatka dotyczyła zadania {{task}})",
-      "source": "Źródło",
       "recorded": "Zapisana",
       "resolution": "Rozstrzygnięcie",
       "history": "Historia",
@@ -5345,20 +5336,22 @@
       "task": "Zadanie",
       "by": "Kto",
       "loadFailed": "Nie udało się wczytać notatek.",
-      "loading": "Wczytywanie notatek"
-    },
-    "reopened": {
-      "title": "Wymaga ponownego zajęcia się",
-      "cancelled": "Zadanie „{{task}}” zostało anulowane, więc rozstrzygnięcie, które na nim polegało, już nie obowiązuje.",
-      "removed": "Zadanie {{task}} zostało usunięte, więc rozstrzygnięcie, które na nim polegało, już nie obowiązuje.",
-      "was": "Wcześniej: {{resolution}}, {{by}}."
-    },
-    "fallback": {
-      "title": "Teraz dotyczy całej specyfikacji",
-      "removed": "Zapisano ją dla zadania {{task}}, które zostało usunięte, więc żaden agent tego zadania się nią nie zajmie.",
-      "cancelled": "Zapisano ją dla zadania „{{task}}”, które zostało anulowane, więc żaden agent tego zadania się nią nie zajmie.",
-      "finished": "Zapisano ją dla zadania „{{task}}”, które zostało zakończone, więc żaden agent tego zadania się nią nie zajmie.",
-      "next": "Rozwiąż ją lub odrzuć albo zmień jej cel na zadanie, które się nią zajmie."
+      "loading": "Wczytywanie notatek",
+      "search": "Szukaj w notatkach",
+      "showAttention": "Pokaż to, co wymaga uwagi",
+      "showPlanned": "Pokaż zaplanowane",
+      "noResults": "Brak pasujących notatek",
+      "noResultsHelp": "Wyszukiwanie sprawdza tytuły wszystkich notatek.",
+      "nothingNeeded": "Nic nie wymaga Twojej uwagi",
+      "nothingNeededPlanned_one": "{{count}} notatka jest zaplanowana. Notatka wraca tutaj, gdy jej plan upadnie albo jej agent potrzebuje Twojej decyzji.",
+      "nothingNeededPlanned_few": "{{count}} notatki są zaplanowane. Notatka wraca tutaj, gdy jej plan upadnie albo jej agent potrzebuje Twojej decyzji.",
+      "nothingNeededPlanned_many": "{{count}} notatek jest zaplanowanych. Notatka wraca tutaj, gdy jej plan upadnie albo jej agent potrzebuje Twojej decyzji.",
+      "nothingNeededPlanned_other": "{{count}} notatki są zaplanowane. Notatka wraca tutaj, gdy jej plan upadnie albo jej agent potrzebuje Twojej decyzji.",
+      "nothingNeededHelp": "Pojawi się tu nowa notatka oraz taka, której agent potrzebuje Twojej decyzji.",
+      "nothingPlanned": "Nic nie jest zaplanowane",
+      "nothingPlannedHelp": "Pojawią się tu notatki przekazane do zadania lub odłożone.",
+      "foundIn": "Znaleziona w",
+      "recordedBy": "Zapisana przez"
     },
     "conflict": {
       "title": "Zmieniona w dwóch miejscach",
@@ -5370,7 +5363,12 @@
       "resolved": "Rozwiązana: {{resolution}}",
       "rejected": "Odrzucona",
       "reopened": "Otwarta ponownie",
-      "retargeted": "Przeniesiona: {{target}}"
+      "retargeted": "Przeniesiona: {{target}}",
+      "planned": "Zaplanowana w: {{tasks}}",
+      "postponed": {
+        "later": "Odłożona na później w tej specyfikacji",
+        "outside": "Przeniesiona poza tę specyfikację"
+      }
     },
     "actions": {
       "label": "Działania na notatce",
@@ -5378,7 +5376,11 @@
       "reject": "Odrzuć",
       "reopen": "Otwórz ponownie",
       "retarget": "Zmień, czego dotyczy",
-      "specificationEnded": "Specyfikacja się zakończyła; jej notatek nie można już zmieniać."
+      "specificationEnded": "Specyfikacja się zakończyła; jej notatek nie można już zmieniać.",
+      "plan": "Przekaż do zadania",
+      "changePlan": "Zmień plan",
+      "postpone": "Odłóż",
+      "bring-back": "Przywróć"
     },
     "dialog": {
       "note": "Notatka: {{title}}",
@@ -5400,7 +5402,6 @@
       "retarget": {
         "title": "Zmień, czego dotyczy",
         "description": {
-          "open": "Przeniesienie nie zamyka notatki. Zostaje otwarta i widzą ją agenci pracujący nad tym, czego wtedy dotyczy.",
           "done": "Notatka pozostaje rozwiązana. Zmienia się tylko to, czego dotyczy.",
           "rejected": "Notatka pozostaje odrzucona. Zmienia się tylko to, czego dotyczy."
         },
@@ -5441,7 +5442,6 @@
     },
     "decision": {
       "marker": "Prośba o decyzję",
-      "rowSupporting": "Prośba o decyzję · {{target}}",
       "phase": {
         "awaiting-owner": "Czeka na decyzję",
         "awaiting-execution": "Czeka na wykonanie",
@@ -5563,10 +5563,10 @@
       }
     },
     "preview": {
-      "counts_one": "{{count}} otwarta · łącznie {{total}}",
-      "counts_few": "{{count}} otwarte · łącznie {{total}}",
-      "counts_many": "{{count}} otwartych · łącznie {{total}}",
-      "counts_other": "{{count}} otwartej · łącznie {{total}}",
+      "counts_one": "{{count}} wymaga uwagi · łącznie {{total}}",
+      "counts_few": "{{count}} wymagają uwagi · łącznie {{total}}",
+      "counts_many": "{{count}} wymaga uwagi · łącznie {{total}}",
+      "counts_other": "{{count}} wymaga uwagi · łącznie {{total}}",
       "all": "Wszystkie notatki"
     },
     "done": {
@@ -5576,7 +5576,9 @@
       "resolve": "Notatka jest rozwiązana.",
       "reject": "Notatka jest odrzucona.",
       "reopen": "Notatka jest znowu otwarta.",
-      "retarget": "Zmieniono, czego dotyczy notatka."
+      "retarget": "Notatka jest zmieniona.",
+      "plan": "Notatka jest zaplanowana.",
+      "postpone": "Notatka jest odłożona."
     },
     "task": {
       "title": "Notatki"
@@ -5591,6 +5593,199 @@
       "none": "Rozwiązana przez przerwaną próbę, która nie zostawiła pracy; nic nie potwierdza tego rozwiązania.",
       "pending": "Rozwiązana przez przerwaną próbę, której praca nie jest zabezpieczona: jej commit wciąż trwa.",
       "failed": "Rozwiązana przez przerwaną próbę, której praca nie jest zabezpieczona: jej commit się nie powiódł."
+    },
+    "view": {
+      "attention": "Wymagają uwagi",
+      "planned": "Zaplanowane",
+      "all": "Wszystkie"
+    },
+    "group": {
+      "decide": "Czekają na Twoją decyzję",
+      "review": "Do przejrzenia",
+      "executing": "Twoje decyzje, jeszcze niewykonane",
+      "tasks": "W zadaniach",
+      "postponed": "Odłożone",
+      "attention": "Wymagają uwagi",
+      "planned": "Zaplanowane",
+      "left-open": "Pozostały otwarte",
+      "done": "Rozwiązane",
+      "outside": "Poza tą specyfikacją",
+      "rejected": "Odrzucone"
+    },
+    "next": {
+      "attention": {
+        "decision-requested": "Czeka na Twoją decyzję",
+        "decisions-conflict": "Dwie decyzje są sprzeczne: zdecyduj ponownie",
+        "decision-not-carried-out": "Żaden krok nie wykona Twojej decyzji",
+        "new": "Nowa",
+        "task-cancelled": "Wróciła: jej zadanie anulowano",
+        "task-removed": "Wróciła: jej zadanie usunięto",
+        "task-finished": "Wróciła: jej zadanie zakończyło się bez niej",
+        "conflict": "Zmieniona w dwóch miejscach",
+        "reopened": "Otwarta ponownie",
+        "postponed-due": "Wróciła: żadne zadanie nie ma już pracy"
+      },
+      "closedByFirst": "Zamknie ją",
+      "closedByNext": "i",
+      "thisTask": "to zadanie",
+      "moreTasks_one": "i jeszcze {{count}} zadanie",
+      "moreTasks_few": "i jeszcze {{count}} zadania",
+      "moreTasks_many": "i jeszcze {{count}} zadań",
+      "moreTasks_other": "i jeszcze {{count}} zadania",
+      "progress": {
+        "draft": "szkic, czeka na zatwierdzenie",
+        "waiting": "czeka",
+        "in-progress": "w toku",
+        "on-hold": "wstrzymane",
+        "finished": "zakończone",
+        "handled": "jego część jest gotowa"
+      },
+      "executing": "Zdecydowana; wykonuje ją agent",
+      "left-open": "Otwarta, gdy specyfikacja się zakończyła",
+      "postponedReason": "Odłożona: {{reason}}",
+      "rejectedReason": "Odrzucona: {{reason}}",
+      "closedBy": "Zamknięcie:"
+    },
+    "plan": {
+      "title_one": "Zamknie ją",
+      "title_few": "Zamkną ją {{count}} zadania",
+      "title_many": "Zamknie ją {{count}} zadań",
+      "title_other": "Zamkną ją {{count}} zadania",
+      "help_one": "Nie musisz nic robić z tą notatką. Będzie rozwiązana, gdy zadanie się nią zajmie. Jeśli zadanie zostanie anulowane, zakończy się bez niej albo będzie potrzebować Twojej decyzji, notatka wróci do widoku Wymagają uwagi.",
+      "help_few": "Nie musisz nic robić z tą notatką. Będzie rozwiązana, gdy wszystkie te zadania się nią zajmą. Jeśli któreś zostanie anulowane, zakończy się bez niej albo będzie potrzebować Twojej decyzji, notatka wróci do widoku Wymagają uwagi.",
+      "help_many": "Nie musisz nic robić z tą notatką. Będzie rozwiązana, gdy wszystkie te zadania się nią zajmą. Jeśli któreś zostanie anulowane, zakończy się bez niej albo będzie potrzebować Twojej decyzji, notatka wróci do widoku Wymagają uwagi.",
+      "help_other": "Nie musisz nic robić z tą notatką. Będzie rozwiązana, gdy wszystkie te zadania się nią zajmą. Jeśli któreś zostanie anulowane, zakończy się bez niej albo będzie potrzebować Twojej decyzji, notatka wróci do widoku Wymagają uwagi."
+    },
+    "postponedHelp": {
+      "later": "Wróci, gdy żadne zadanie nie będzie już miało pracy, zanim ukończysz tę specyfikację, albo gdy ją przywrócisz.",
+      "outside": "Tę specyfikację można ukończyć bez niej. Możesz ją przywrócić w każdej chwili."
+    },
+    "cameBack": {
+      "task-cancelled": {
+        "title": "Jej zadanie anulowano",
+        "body": "Notatka była zaplanowana w tym zadaniu, więc nic się nią teraz nie zajmuje. Przekaż ją do innego zadania, odłóż lub odrzuć."
+      },
+      "task-removed": {
+        "title": "Jej zadanie usunięto",
+        "body": "Notatka była zaplanowana w tym zadaniu, więc nic się nią teraz nie zajmuje. Przekaż ją do innego zadania, odłóż lub odrzuć."
+      },
+      "task-finished": {
+        "title": "Jej zadanie zakończyło się bez niej",
+        "body": "Zadanie nie przyjmuje już pracy, a jego wynik nie obejmuje tej notatki. Przekaż ją do innego zadania, odłóż lub odrzuć."
+      },
+      "postponed-due": {
+        "title": "Żadne zadanie nie ma już pracy",
+        "body": "Notatka była odłożona na później w tej specyfikacji. Rozwiąż ją, odrzuć albo odłóż poza tę specyfikację."
+      }
+    },
+    "batch": {
+      "select": "Zaznacz notatki",
+      "selected": "Zaznaczone notatki",
+      "selectNote": "Zaznacz: {{title}}",
+      "count": "Zaznaczono {{ticked}} z {{total}}",
+      "selectAll": "Zaznacz wszystkie",
+      "clearAll": "Odznacz wszystkie",
+      "end": "Zakończ zaznaczanie",
+      "more": "Więcej",
+      "limit": "Jedna zmiana obejmuje najwyżej {{max}} notatek.",
+      "planned_one": "Jedna z tych notatek jest już zaplanowana. Nowy wynik zastąpi jej plan.",
+      "planned_few": "{{count}} z tych notatek są już zaplanowane. Nowy wynik zastąpi ich plan.",
+      "planned_many": "{{count}} z tych notatek jest już zaplanowanych. Nowy wynik zastąpi ich plan.",
+      "planned_other": "{{count}} z tych notatek są już zaplanowane. Nowy wynik zastąpi ich plan.",
+      "onlyDecisions_one": "Ta notatka czeka na Twoją decyzję. Otwórz ją, aby zdecydować.",
+      "onlyDecisions_few": "Te notatki czekają na Twoją decyzję. Otwórz każdą z nich, aby zdecydować.",
+      "onlyDecisions_many": "Te notatki czekają na Twoją decyzję. Otwórz każdą z nich, aby zdecydować.",
+      "onlyDecisions_other": "Te notatki czekają na Twoją decyzję. Otwórz każdą z nich, aby zdecydować.",
+      "leftOut_one": "1 zaznaczona notatka czeka na Twoją decyzję i zostanie pominięta.",
+      "leftOut_few": "{{count}} zaznaczone notatki czekają na Twoją decyzję i zostaną pominięte.",
+      "leftOut_many": "{{count}} zaznaczonych notatek czeka na Twoją decyzję i zostanie pominiętych.",
+      "leftOut_other": "{{count}} zaznaczone notatki czekają na Twoją decyzję i zostaną pominięte.",
+      "plan": {
+        "title_one": "Przekaż notatkę do zadania",
+        "title_few": "Przekaż {{count}} notatki do zadania",
+        "title_many": "Przekaż {{count}} notatek do zadania",
+        "title_other": "Przekaż {{count}} notatki do zadania",
+        "description_one": "Notatka przejdzie do zaplanowanych. Zajmie się nią agent tego zadania w ramach swojej pracy.",
+        "description_few": "Notatki przejdą do zaplanowanych. Zajmie się nimi agent tego zadania w ramach swojej pracy.",
+        "description_many": "Notatki przejdą do zaplanowanych. Zajmie się nimi agent tego zadania w ramach swojej pracy.",
+        "description_other": "Notatki przejdą do zaplanowanych. Zajmie się nimi agent tego zadania w ramach swojej pracy.",
+        "submit_one": "Przekaż do zadania",
+        "submit_few": "Przekaż do zadania",
+        "submit_many": "Przekaż do zadania",
+        "submit_other": "Przekaż do zadania",
+        "taskHint": "Nie można wybrać anulowanych i zakończonych zadań.",
+        "noTasks": "Ta specyfikacja nie ma zadania, które może jeszcze zająć się notatką. Najpierw utwórz zadanie."
+      },
+      "postpone": {
+        "title_one": "Odłóż notatkę",
+        "title_few": "Odłóż {{count}} notatki",
+        "title_many": "Odłóż {{count}} notatek",
+        "title_other": "Odłóż {{count}} notatki",
+        "description_one": "Nie będzie już wymagać Twojej uwagi.",
+        "description_few": "Nie będą już wymagać Twojej uwagi.",
+        "description_many": "Nie będą już wymagać Twojej uwagi.",
+        "description_other": "Nie będą już wymagać Twojej uwagi.",
+        "submit_one": "Odłóż",
+        "submit_few": "Odłóż {{count}} notatki",
+        "submit_many": "Odłóż {{count}} notatek",
+        "submit_other": "Odłóż {{count}} notatki",
+        "until": "Odłóż na",
+        "later": "Później w tej specyfikacji",
+        "laterHelp_one": "Przejdzie do zaplanowanych i wróci, zanim ukończysz specyfikację.",
+        "laterHelp_few": "Przejdą do zaplanowanych i wrócą, zanim ukończysz specyfikację.",
+        "laterHelp_many": "Przejdą do zaplanowanych i wrócą, zanim ukończysz specyfikację.",
+        "laterHelp_other": "Przejdą do zaplanowanych i wrócą, zanim ukończysz specyfikację.",
+        "outside": "Poza tą specyfikacją",
+        "outsideHelp_one": "Specyfikację można ukończyć bez tej notatki. Zostanie ona w widoku Wszystkie z Twoim powodem.",
+        "outsideHelp_few": "Specyfikację można ukończyć bez nich. Zostaną w widoku Wszystkie z Twoim powodem.",
+        "outsideHelp_many": "Specyfikację można ukończyć bez nich. Zostaną w widoku Wszystkie z Twoim powodem.",
+        "outsideHelp_other": "Specyfikację można ukończyć bez nich. Zostaną w widoku Wszystkie z Twoim powodem.",
+        "noWorkLeft_one": "Niedostępne: żadne zadanie nie ma już pracy, więc wróciłaby od razu.",
+        "noWorkLeft_few": "Niedostępne: żadne zadanie nie ma już pracy, więc wróciłyby od razu.",
+        "noWorkLeft_many": "Niedostępne: żadne zadanie nie ma już pracy, więc wróciłyby od razu.",
+        "noWorkLeft_other": "Niedostępne: żadne zadanie nie ma już pracy, więc wróciłyby od razu.",
+        "alreadyLater_one": "Jest już odłożona do tego czasu.",
+        "alreadyLater_few": "Są już odłożone do tego czasu.",
+        "alreadyLater_many": "Są już odłożone do tego czasu.",
+        "alreadyLater_other": "Są już odłożone do tego czasu."
+      },
+      "resolve": {
+        "title_one": "Rozwiąż notatkę",
+        "title_few": "Rozwiąż {{count}} notatki",
+        "title_many": "Rozwiąż {{count}} notatek",
+        "title_other": "Rozwiąż {{count}} notatki",
+        "description_one": "Notatka będzie rozwiązana. Powód zostanie przy niej zapisany.",
+        "description_few": "Notatki będą rozwiązane. Powód zostanie zapisany przy każdej z nich.",
+        "description_many": "Notatki będą rozwiązane. Powód zostanie zapisany przy każdej z nich.",
+        "description_other": "Notatki będą rozwiązane. Powód zostanie zapisany przy każdej z nich.",
+        "submit_one": "Rozwiąż",
+        "submit_few": "Rozwiąż {{count}} notatki",
+        "submit_many": "Rozwiąż {{count}} notatek",
+        "submit_other": "Rozwiąż {{count}} notatki"
+      },
+      "reject": {
+        "title_one": "Odrzuć notatkę",
+        "title_few": "Odrzuć {{count}} notatki",
+        "title_many": "Odrzuć {{count}} notatek",
+        "title_other": "Odrzuć {{count}} notatki",
+        "description_one": "Żaden agent się nią nie zajmie. Powód zostanie przy niej zapisany; możesz ją później otworzyć ponownie.",
+        "description_few": "Żaden agent się nimi nie zajmie. Powód zostanie zapisany przy każdej notatce; możesz ją później otworzyć ponownie.",
+        "description_many": "Żaden agent się nimi nie zajmie. Powód zostanie zapisany przy każdej notatce; możesz ją później otworzyć ponownie.",
+        "description_other": "Żaden agent się nimi nie zajmie. Powód zostanie zapisany przy każdej notatce; możesz ją później otworzyć ponownie.",
+        "submit_one": "Odrzuć",
+        "submit_few": "Odrzuć {{count}} notatki",
+        "submit_many": "Odrzuć {{count}} notatek",
+        "submit_other": "Odrzuć {{count}} notatki"
+      },
+      "refused": {
+        "changed": "Bez zmian: notatka zmieniła się w międzyczasie.",
+        "notAllowed": "Bez zmian: jej stan już na to nie pozwala.",
+        "summary_one": "Nie zmieniono {{count}} z {{total}} notatek.",
+        "summary_few": "Nie zmieniono {{count}} z {{total}} notatek.",
+        "summary_many": "Nie zmieniono {{count}} z {{total}} notatek.",
+        "summary_other": "Nie zmieniono {{count}} z {{total}} notatek."
+      },
+      "done": "Notatki są zmienione."
     }
   },
   "switchAgent": {

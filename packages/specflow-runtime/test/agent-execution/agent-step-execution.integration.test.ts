@@ -42,7 +42,10 @@ import {
   type SessionCoordinator,
 } from '../../src/features/sessions/lifecycle/coordinator';
 import { openSessionStore } from '../../src/features/sessions/persistence/store';
-import { createWritableTestDriver } from '../../src/features/sessions/providers/mock-write.test-support';
+import {
+  createWritableTestDriver,
+  undecidableProcess,
+} from '../../src/features/sessions/providers/mock-write.test-support';
 import { createSpecificationWorkspaceResolver } from '../../src/features/sessions/workspace/specification-workspace';
 
 let root = '';
@@ -407,20 +410,23 @@ it('a Turn in one of the Sessions of the run holds the checkout: both are said, 
   execFileSync('git', ['commit', '-qam', 'planner'], { cwd: checkout, windowsHide: true });
   const working = Promise.withResolvers<void>();
   let chat: PromiseWithResolvers<'ended' | 'lost'> | undefined;
-  const driver = createWritableTestDriver(async (_invocation, _emit, signal) => {
-    if (chat) {
-      if ((await chat.promise) === 'lost') {
-        throw new Error('The provider was lost.');
+  const driver = createWritableTestDriver(
+    async (_invocation, _emit, signal) => {
+      if (chat) {
+        if ((await chat.promise) === 'lost') {
+          throw new Error('The provider was lost.');
+        }
+
+        return;
       }
 
-      return;
-    }
-
-    working.resolve();
-    await new Promise<void>((resolve) => {
-      signal.addEventListener('abort', () => resolve(), { once: true });
-    });
-  });
+      working.resolve();
+      await new Promise<void>((resolve) => {
+        signal.addEventListener('abort', () => resolve(), { once: true });
+      });
+    },
+    { process: undecidableProcess() },
+  );
   const agentExecution = await runtime(engine, checkout, driver);
   const execution = agentExecution.agentStepExecution;
   const subject = { kind: 'specification', specId } as const;

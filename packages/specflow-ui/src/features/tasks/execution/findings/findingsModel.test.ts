@@ -8,6 +8,7 @@ import {
 } from '../projections.stories-support';
 import {
   disputed,
+  elsewhereHolds,
   endedWithFindings,
   notFixed,
   reportedFixed,
@@ -20,6 +21,7 @@ import {
   MARKED_FIXED,
   decisionHoldOf,
   findingStandingOf,
+  findingsMarkOf,
   findingsTurnOf,
   outcomeEntries,
 } from './findingsModel';
@@ -33,69 +35,116 @@ const agent = (attempt: AttemptCase) => withFindings(agentAttemptProjection(atte
 const review = reviewWithFindings();
 const position = review.position as Extract<typeof review.position, { kind: 'active' }>;
 
-describe('whose turn it is with the findings', () => {
-  it.each<[string, WorkflowActionProjection, string]>([
-    ['an agent works', agent('working'), 'agentWorking'],
-    ['an agent waits for an answer', agent('waiting-for-owner'), 'agentWaiting'],
-    ['an agent is being stopped', agent('stopping'), 'agentStopping'],
-    ['an agent’s outcome is unknown', agent('unknown'), 'agentUnknown'],
-    ['an agent stopped', agent('stopped'), 'agentStopped'],
-    ['an agent’s session is gone', agent('session-missing'), 'agentStopped'],
-    ['an agent’s suspension waits', agent('suspension-held'), 'agentHeld'],
-    ['a result waits for confirmation', agent('confirmation'), 'confirm'],
-    ['the step has not started', withFindings(taskWorkflowProjection('ready-agent')), 'ready'],
-    ['the step cannot start', withFindings(taskWorkflowProjection('dependencies')), 'blocked'],
-    ['tasks run', withFindings(specificationWorkflowProjection('waiting')), 'tasks'],
-    ['the workflow ended', endedWithFindings(), 'ended'],
-    ['the viewer reviews', review, 'youChecking'],
-    ['only minor ones are left', reviewWithFindings(runFindings([unanswered])), 'youCheckingNone'],
-    ['none is open', reviewWithFindings(runFindings([])), 'closed'],
+const ready = withFindings(taskWorkflowProjection('ready-agent'));
+const confirmation = agent('confirmation');
+
+describe('whose turn it is, and why a decision has to wait', () => {
+  it.each<[string, WorkflowActionProjection, string | undefined, string | undefined]>([
+    ['an agent works', agent('working'), 'agentWorking', 'agentWorking'],
+    ['an agent waits for an answer', agent('waiting-for-owner'), 'agentWaiting', 'agentWorking'],
+    ['an agent is being stopped', agent('stopping'), undefined, 'agentStopping'],
+    ['an agent’s outcome is unknown', agent('unknown'), undefined, 'unknown'],
+    ['an agent stopped', agent('stopped'), 'agentStopped', undefined],
+    ['an agent’s session is gone', agent('session-missing'), undefined, undefined],
+    ['an agent’s suspension waits', agent('suspension-held'), undefined, undefined],
+    ['an agent’s result was refused', agent('refused'), undefined, undefined],
+    [
+      'an agent’s result is being applied',
+      {
+        ...agent('stopped'),
+        agentAttempt: {
+          ...agent('stopped').agentAttempt!,
+          proposal: { transition: 'x', state: 'pending', submittedAt: '2026-11-13T12:10:00Z' },
+        },
+      },
+      undefined,
+      undefined,
+    ],
+    [
+      'nothing is known of the agent’s attempt',
+      withFindings({ ...agentAttemptProjection('working'), agentAttempt: undefined }),
+      undefined,
+      undefined,
+    ],
+    ['a result waits for confirmation', confirmation, 'confirm', undefined],
+    ['its commit waits', { ...confirmation, ...elsewhereHolds.commitPending }, undefined, 'commit'],
+    ['the step has not started', ready, 'ready', undefined],
+    ['its commit failed', { ...ready, ...elsewhereHolds.commitFailed }, undefined, 'commit'],
+    ['another agent works', { ...ready, ...elsewhereHolds.otherAgent }, undefined, 'otherAgent'],
+    [
+      'the step cannot start',
+      withFindings(taskWorkflowProjection('dependencies')),
+      'blocked',
+      undefined,
+    ],
+    ['tasks run', withFindings(specificationWorkflowProjection('waiting')), 'tasks', undefined],
+    ['the workflow ended', endedWithFindings(), 'ended', 'ended'],
+    ['the viewer reviews', review, 'youChecking', undefined],
+    [
+      'the viewer reviews beside another agent',
+      { ...review, ...elsewhereHolds.otherAgent },
+      undefined,
+      'otherAgent',
+    ],
+    [
+      'the viewer reviews beside an unknown agent',
+      { ...review, ...elsewhereHolds.unknownAgent },
+      undefined,
+      'unknown',
+    ],
+    [
+      'only minor ones are left',
+      reviewWithFindings(runFindings([unanswered])),
+      'youCheckingNone',
+      undefined,
+    ],
+    ['none is open', reviewWithFindings(runFindings([])), 'closed', undefined],
     [
       'the viewer works on another step',
-      { ...review, position: { ...position, step: { ...position.step, id: 'implement' } } },
+      { ...reviewWithFindings(runFindings([{ ...unanswered, step: 'other' }])) },
       'youWorking',
+      undefined,
     ],
     [
       'someone else works',
       { ...review, position: { ...position, attempt: { ...position.attempt, actor: dominik } } },
       'personWorking',
+      undefined,
     ],
     [
-      'an agent works on the step that raised them',
-      {
-        ...agent('working'),
-        findings: runFindings([{ ...notFixed, step: 'implement' }]),
-      },
-      'agentChecking',
+      'the step has no title',
+      { ...review, position: { ...position, step: { ...position.step, title: '' } } },
+      undefined,
+      undefined,
     ],
-  ])('%s', (_name, projection, key) => {
-    expect(findingsTurnOf(projection, isViewer)?.key).toBe(key);
+  ])('%s', (_name, projection, turn, hold) => {
+    expect(findingsTurnOf(projection, isViewer)?.key).toBe(turn);
+    expect(decisionHoldOf(projection)).toBe(hold);
   });
 });
 
-describe('why a decision has to wait', () => {
-  it.each<[string, WorkflowActionProjection, string | undefined]>([
-    ['the agent works', agent('working'), 'agentWorking'],
-    ['its outcome is unknown', agent('unknown'), 'unknown'],
-    ['the agent stopped', agent('stopped'), undefined],
-    ['the viewer reviews', review, undefined],
-    ['the workflow ended', endedWithFindings(), 'ended'],
-    [
-      'another agent holds the checkout',
-      { ...review, checkoutHold: { kind: 'agent-working' } } as WorkflowActionProjection,
-      'otherAgent',
-    ],
-    [
-      'the attempt is not committed',
-      {
-        ...review,
-        attemptCommit: { reason: 'attempt-commit-pending' },
-      } as WorkflowActionProjection,
-      'commit',
-    ],
-  ])('%s', (_name, projection, hold) => {
-    expect(decisionHoldOf(projection)).toBe(hold);
-  });
+it('marks a newer attempt, answer or closed finding, and nothing else', () => {
+  const mark = findingsMarkOf(review);
+
+  expect(findingsMarkOf({ ...review })).toBe(mark);
+  expect(findingsMarkOf(agent('working'))).not.toBe(mark);
+  expect(findingsMarkOf(reviewWithFindings(runFindings([notFixed])))).toBe(mark);
+  expect(
+    findingsMarkOf(
+      reviewWithFindings(
+        runFindings([
+          { ...notFixed, remarks: [{ step: 'review', attempt: 3, sequence: 6, text: 'No.' }] },
+        ]),
+      ),
+    ),
+  ).not.toBe(mark);
+  expect(
+    findingsMarkOf(
+      reviewWithFindings(
+        runFindings(undefined, { closed: { verified: 2, rejected: 1, 'risk-accepted': 1 } }),
+      ),
+    ),
+  ).not.toBe(mark);
 });
 
 it('reads where a finding stands from what was said last', () => {

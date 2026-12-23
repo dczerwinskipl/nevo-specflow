@@ -291,8 +291,8 @@ describe('findings that repeat', () => {
     ],
     [
       { kind: 'same-place', findings: ['F1', 'F4', 'F7'], rounds: 3, place: 'a.ts' },
-      '3 rounds raised blocking findings in a.ts',
-      'Blokujące uwagi do a.ts w 3 rundach',
+      'In 3 rounds, a.ts got findings that must be solved',
+      'W 3 rundach zgłoszono do a.ts uwagi, które trzeba rozwiązać',
     ],
     [
       { kind: 'no-progress', findings: ['F2', 'F5'], rounds: 1 },

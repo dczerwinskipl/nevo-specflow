@@ -18,7 +18,6 @@ import {
 import { closableInFinishDialog } from './FinishTasksOpen';
 import { outcomeEntries } from './findings/findingsModel';
 import type { GateAction, GateTaskLink } from './GateList';
-import { useWorkflowHistory } from './agent/useWorkflowHistory';
 import { NowBlock, type NowBlockProps } from './NowBlock';
 import { useNowStale, useStaleReason } from './now/nowStale';
 import { AgentStartDialog } from './agent/AgentStartDialog';
@@ -38,6 +37,7 @@ import { ReturnStepDialog } from './ReturnStepDialog';
 import { StartTaskDialog, type PinPreview } from './StartTaskDialog';
 import type { NowLinks } from './StartBlockerLines';
 import { nowActionPlan, personLabel, transitionLabel } from './presentation';
+import { useFindingsHistory } from './findings/useFindingsHistory';
 import { useWorkflowCommands } from './useWorkflowCommands';
 import { CommitResultNote } from './CommitResultNote';
 import { useLatestCommitResult } from './commitResult';
@@ -303,8 +303,9 @@ export function WorkflowNow({
   };
 
   // Who answered the findings a result waits for, read only while the dialog shows them.
-  const findingsHistory = useWorkflowHistory(
+  const findingsHistory = useFindingsHistory(
     subject,
+    projection,
     finishOpen && (finish?.transitions ?? []).some(({ openFindings }) => openFindings?.length),
   );
   const submitFinish = () => {

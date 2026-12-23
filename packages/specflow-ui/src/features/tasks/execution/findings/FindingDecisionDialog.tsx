@@ -14,7 +14,7 @@ import {
   TextArea,
 } from '@nevo/ui';
 import { FINDING_TEXT_MAX_LENGTH } from '@nevo/specflow-contracts/documents';
-import type { Finding } from '@nevo/specflow-contracts/workflow';
+import type { DecideFindingResult, Finding } from '@nevo/specflow-contracts/workflow';
 import { focusInitial } from '../focusInitial';
 import { useWorkflowCommands } from '../useWorkflowCommands';
 import type { WorkflowSubjectRef } from '../api';
@@ -35,14 +35,17 @@ export function FindingDecisionDialog({
   holdReason,
   onClose,
   onDecided,
+  onCloseAutoFocus,
 }: {
   readonly subject: WorkflowSubjectRef;
   readonly finding: Finding;
   readonly kind: FindingDecisionKind;
   readonly holdReason: string | undefined;
   readonly onClose: () => void;
-  /** The decision is recorded; the finding's row leaves its group, so its menu cannot take focus. */
-  readonly onDecided: () => void;
+  /** The decision is recorded, with what its commit did. */
+  readonly onDecided: (result: DecideFindingResult) => void;
+  /** Where focus goes when the dialog closes: the menu that opened it is gone by then. */
+  readonly onCloseAutoFocus?: (event: Event) => void;
 }) {
   const { t } = useTranslation();
   const { decideFinding } = useWorkflowCommands(subject);
@@ -86,7 +89,11 @@ export function FindingDecisionDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && !pending && onClose()}>
-      <DialogContent closeLabel={t('common.close')} onOpenAutoFocus={focusInitial}>
+      <DialogContent
+        closeLabel={t('common.close')}
+        onOpenAutoFocus={focusInitial}
+        onCloseAutoFocus={onCloseAutoFocus}
+      >
         <DialogHeader>
           <DialogTitle data-initial-focus="" tabIndex={-1} className="outline-none">
             {t(`workflowExecution.findings.decision.${kind}.title`, { id: finding.id })}

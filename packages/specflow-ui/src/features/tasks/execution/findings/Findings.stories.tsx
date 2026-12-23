@@ -11,10 +11,13 @@ import {
 import { taskWorkflowProjection } from '../projections.stories-support';
 import {
   disputed,
+  elsewhereHolds,
   endedWithFindings,
   findingList,
   findingsHistory,
   longFinding,
+  notFixed,
+  onlyPendingFindings,
   reportedFixed,
   reviewWithFindings,
   runFindings,
@@ -44,6 +47,9 @@ type Variant =
   | 'long'
   | 'closed-only'
   | 'ended-closed'
+  | 'pending-only'
+  | 'commit-failed'
+  | 'other-agent'
   | 'closed-failed';
 
 function projectionOf(variant: Variant): WorkflowActionProjection {
@@ -74,6 +80,16 @@ function projectionOf(variant: Variant): WorkflowActionProjection {
       };
     case 'ended':
       return endedWithFindings(runFindings([disputed, unanswered]));
+    case 'pending-only':
+      return { ...agentAttemptProjection('confirmation'), findings: onlyPendingFindings };
+    case 'commit-failed':
+      return {
+        ...taskWorkflowProjection('ready-agent'),
+        ...elsewhereHolds.commitFailed,
+        findings: runFindings(),
+      };
+    case 'other-agent':
+      return { ...reviewWithFindings(), ...elsewhereHolds.otherAgent };
     case 'ended-closed':
       return endedWithFindings(runFindings([]));
     case 'closed-only':
@@ -83,6 +99,10 @@ function projectionOf(variant: Variant): WorkflowActionProjection {
   }
 }
 
+/** The specification's own run in the two cases of a result that waits for confirmation. */
+const onSpecification = (variant: Variant) =>
+  variant === 'confirmation' || variant === 'pending-only';
+
 function FindingsFixture({
   variant,
   locale = 'en',
@@ -91,14 +111,24 @@ function FindingsFixture({
   readonly locale?: 'en' | 'pl';
 }) {
   const override = useMemo(() => {
-    const read = () => Promise.resolve(projectionOf(variant));
+    // The owner accepts the risk of F2: it is closed from then on, its commit failed.
+    let decided = false;
+    const read = () => {
+      const projection = projectionOf(variant);
+
+      return Promise.resolve(
+        decided
+          ? { ...projection, findings: runFindings([disputed, unanswered], afterDecision) }
+          : projection,
+      );
+    };
 
     return (options: SpecFlowServicesOptions): SpecFlowServicesOptions => ({
       ...options,
       taskAuthoringApi: {
         ...options.taskAuthoringApi!,
         taskActions: read,
-        ...(variant === 'confirmation' ? { specificationActions: read } : {}),
+        ...(onSpecification(variant) ? { specificationActions: read } : {}),
       },
       workflowExecutionApi: {
         ...options.workflowExecutionApi!,
@@ -107,20 +137,37 @@ function FindingsFixture({
           variant === 'closed-failed'
             ? Promise.reject(new Error('not read'))
             : Promise.resolve(findingList()),
+        decideFinding: () => {
+          decided = true;
+
+          return Promise.resolve({
+            subject: { kind: 'task', specId: 'sso', taskId: 't-04' },
+            finding: { ...notFixed, state: 'risk-accepted' },
+            postActions: [
+              {
+                action: 'commit-execution-state',
+                status: 'failed',
+                code: 'GIT_COMMIT_FAILED',
+                message: 'display only',
+              },
+            ],
+          });
+        },
       },
     });
   }, [variant]);
-  const scenario: WorkflowStoryScenario =
-    variant === 'confirmation'
-      ? 'attempt-confirmation'
-      : variant === 'your-review' || variant === 'long' || variant === 'closed-only'
-        ? 'review'
-        : 'attempt-working';
+  const scenario: WorkflowStoryScenario = onSpecification(variant)
+    ? 'attempt-confirmation'
+    : variant === 'your-review' || variant === 'long' || variant === 'closed-only'
+      ? 'review'
+      : 'attempt-working';
 
   return (
     <WorkflowExecutionFixture scenario={scenario} locale={locale} overrideServices={override} />
   );
 }
+
+const afterDecision = { closed: { verified: 1, rejected: 1, 'risk-accepted': 2 } };
 
 const meta = {
   title: 'SpecFlow/Screens/Review findings',
@@ -207,6 +254,45 @@ export const WaitsForConfirmation: Story = {
   play: async ({ canvasElement }) => {
     const view = await openFindings(canvasElement);
     await expect(within(view).getByText('New, not confirmed yet')).toBeInTheDocument();
+  },
+};
+
+/** The run's first findings, all in a result that waits: Now names them before the owner confirms. */
+export const OnlyPending: Story = {
+  tags: ['visual'],
+  args: { variant: 'pending-only' },
+  play: async ({ canvasElement }) => {
+    await expect(
+      await within(canvasElement).findByText('2 new findings, not confirmed yet', undefined, wait),
+    ).toBeInTheDocument();
+  },
+};
+
+export const OnlyPendingOpen: Story = {
+  tags: ['visual'],
+  args: { variant: 'pending-only' },
+  play: async ({ canvasElement }) => {
+    await openFindings(canvasElement);
+  },
+};
+
+/** The commit before the next step failed: the introduction and the menu give the same reason. */
+export const CommitFailed: Story = {
+  tags: ['visual'],
+  args: { variant: 'commit-failed' },
+  play: async ({ canvasElement }) => {
+    const view = await openFindings(canvasElement);
+    await expect(within(view).getByText(/not committed yet/)).toBeInTheDocument();
+  },
+};
+
+/** The owner reviews while another agent works in the checkout: nothing is asked of them. */
+export const OtherAgent: Story = {
+  tags: ['visual'],
+  args: { variant: 'other-agent' },
+  play: async ({ canvasElement }) => {
+    const view = await openFindings(canvasElement);
+    await expect(within(view).queryByText(/It is your turn/)).toBeNull();
   },
 };
 
@@ -303,6 +389,45 @@ export const RejectWithoutReason: Story = {
   },
 };
 
+/** Cancel and Escape give the focus back to the button of the finding's menu. */
+export const CancelReturnsFocus: Story = {
+  tags: ['contract'],
+  args: { variant: 'your-review' },
+  play: async ({ canvasElement }) => {
+    const dialog = await openDecision(canvasElement, 'Accept the risk');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    const opener = () => within(document.body).getByRole('button', { name: 'Actions for F2' });
+    await waitFor(() => expect(opener()).toHaveFocus());
+
+    await userEvent.keyboard('{Enter}');
+    await userEvent.click(
+      await within(document.body).findByRole('menuitem', { name: 'Reject as unfounded' }),
+    );
+    await within(document.body).findByRole('dialog');
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(opener()).toHaveFocus());
+  },
+};
+
+/** After a decision the finding is closed and the introduction has the focus; its commit failed. */
+export const DecidedNotCommitted: Story = {
+  tags: ['visual'],
+  args: { variant: 'your-review' },
+  play: async ({ canvasElement }) => {
+    const dialog = await openDecision(canvasElement, 'Accept the risk');
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'Preview only.');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Accept the risk' }));
+    await waitFor(
+      () => expect(document.querySelector('[data-findings-intro]')).toHaveFocus(),
+      wait,
+    );
+    await expect(
+      within(document.body).queryByRole('button', { name: 'Actions for F2' }),
+    ).toBeNull();
+    await expect(within(document.body).getByText(/^Your decision is recorded/)).toBeVisible();
+  },
+};
+
 async function openFinish(canvasElement: HTMLElement) {
   await userEvent.click(
     await within(canvasElement).findByRole('button', { name: 'Finish step' }, wait),
@@ -355,6 +480,12 @@ export const PolishConfirmation: Story = {
   play: async ({ canvasElement }) => {
     await openFindings(canvasElement, 'Pokaż uwagi z review');
   },
+};
+
+/** The same pending ones on the specification's Now, in Polish. */
+export const PolishOnlyPending: Story = {
+  tags: ['visual'],
+  args: { variant: 'pending-only', locale: 'pl' },
 };
 
 export const PolishWaiting: Story = {

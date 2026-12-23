@@ -16,10 +16,10 @@ import { useTaskActions } from '../../authoring/useTaskAuthoring';
 import { useSpecificationActions } from '../../read-model';
 import { needsPolling } from '../agent/agentAttempt';
 import { usePolling } from '../agent/usePolling';
-import { useWorkflowHistory } from '../agent/useWorkflowHistory';
 import type { WorkflowSubjectRef } from '../api';
 import { FindingsView, type ClosedFindings } from './FindingsView';
-import { findingGroupsOf } from './findingsModel';
+import { findingGroupsOf, findingsUnreadable } from './findingsModel';
+import { useFindingsHistory } from './useFindingsHistory';
 import { useRunFindings } from './useRunFindings';
 
 /** How often the open screen reads a Task whose agent works: its own page may not be mounted. */
@@ -33,6 +33,8 @@ type FindingsState =
   | { readonly kind: 'loading'; readonly fetching: boolean }
   | { readonly kind: 'failed'; readonly retry: () => void }
   | { readonly kind: 'none' }
+  /** The run cannot be read now (a changed workflow, a broken Task): nothing is known. */
+  | { readonly kind: 'unreadable' }
   | {
       readonly kind: 'ready';
       readonly projection: WorkflowActionProjection;
@@ -60,7 +62,7 @@ function useFindingsData({ specId, taskId }: FindingsRoot): SecondaryData<Findin
     () => task.refetch(),
     REFRESH_MS,
   );
-  const history = useWorkflowHistory(subject);
+  const history = useFindingsHistory(subject, projection);
   const findings = projection?.findings;
   const closedCount = findings ? findingGroupsOf(findings).closed : 0;
   const list = useRunFindings(subject, closedCount, closedCount > 0);
@@ -72,7 +74,7 @@ function useFindingsData({ specId, taskId }: FindingsRoot): SecondaryData<Findin
   const state: FindingsState = projection
     ? findings
       ? { kind: 'ready', projection, history: history.data, closed }
-      : { kind: 'none' }
+      : { kind: findingsUnreadable(projection) ? 'unreadable' : 'none' }
     : read.isError
       ? { kind: 'failed', retry: () => void read.refetch() }
       : { kind: 'loading', fetching: read.fetchStatus === 'fetching' };
@@ -110,11 +112,11 @@ function FindingsScreen({ data }: SecondaryScreenProps<FindingsData, Record<neve
               />
             ) : (
               <Typography as="p" variant="body-md" role="status">
-                {t(
-                  state.kind === 'failed'
-                    ? 'workflowExecution.findings.failed'
-                    : 'workflowExecution.findings.none',
-                )}
+                {t(`workflowExecution.findings.${state.kind}`, {
+                  where: t(
+                    `workflowExecution.findings.where.${subject.taskId === undefined ? 'specification' : 'task'}`,
+                  ),
+                })}
               </Typography>
             )}
             {state.kind === 'failed' ? (

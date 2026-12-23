@@ -4025,6 +4025,7 @@
       "loading": "Wczytywanie uwag z review…",
       "failed": "Nie udało się odczytać uwag z review.",
       "none": "Nie ma tu uwag z review.",
+      "unreadable": "Nie można pokazać uwag z review, dopóki nie da się odczytać przepływu. Powód zobaczysz {{where}}.",
       "now": {
         "title_one": "{{count}} otwarta uwaga z review",
         "title_few": "{{count}} otwarte uwagi z review",
@@ -4038,8 +4039,22 @@
         "closed_few": "{{count}} zamknięte uwagi z review",
         "closed_many": "{{count}} zamkniętych uwag z review",
         "closed_other": "{{count}} zamkniętej uwagi z review",
-        "canStayOpen": "Nie trzeba ich rozwiązywać przed zatwierdzeniem",
-        "ended": "Nierozwiązane, gdy przepływ się zakończył"
+        "canStayOpen_one": "Nie trzeba jej rozwiązywać przed zatwierdzeniem",
+        "canStayOpen_few": "Nie trzeba ich rozwiązywać przed zatwierdzeniem",
+        "canStayOpen_many": "Nie trzeba ich rozwiązywać przed zatwierdzeniem",
+        "canStayOpen_other": "Nie trzeba ich rozwiązywać przed zatwierdzeniem",
+        "ended_one": "Nierozwiązana, gdy przepływ się zakończył",
+        "ended_few": "Nierozwiązane, gdy przepływ się zakończył",
+        "ended_many": "Nierozwiązane, gdy przepływ się zakończył",
+        "ended_other": "Nierozwiązane, gdy przepływ się zakończył",
+        "pending_one": "{{count}} nowa uwaga, jeszcze niepotwierdzona",
+        "pending_few": "{{count}} nowe uwagi, jeszcze niepotwierdzone",
+        "pending_many": "{{count}} nowych uwag, jeszcze niepotwierdzonych",
+        "pending_other": "{{count}} nowej uwagi, jeszcze niepotwierdzonej",
+        "pendingToo_one": "{{count}} nowa, jeszcze niepotwierdzona",
+        "pendingToo_few": "{{count}} nowe, jeszcze niepotwierdzone",
+        "pendingToo_many": "{{count}} nowych, jeszcze niepotwierdzonych",
+        "pendingToo_other": "{{count}} nowej, jeszcze niepotwierdzonej"
       },
       "where": {
         "task": "na stronie zadania",
@@ -4050,12 +4065,8 @@
         "specification": "Problemy, które review znalazło w tej specyfikacji.",
         "turn": {
           "agentWorking": "Agent pracuje teraz nad krokiem {{step}}. Nie musisz nic robić.",
-          "agentChecking": "Agent sprawdza teraz pracę w kroku {{step}}. Nie musisz nic robić.",
           "agentWaiting": "Agent pracujący nad krokiem {{step}} czeka na Twoją odpowiedź. Otwórz jego sesję {{where}}.",
-          "agentStopping": "Agent pracujący nad krokiem {{step}} jest zatrzymywany.",
-          "agentUnknown": "SpecFlow nie wie, czy agent nadal pracuje nad krokiem {{step}}. Sprawdź to {{where}}.",
           "agentStopped": "Agent zatrzymał się, zanim skończył krok {{step}}. Wybierz {{where}}, co dalej.",
-          "agentHeld": "Agent chce wstrzymać krok {{step}} i czeka na Twoją decyzję {{where}}.",
           "personWorking": "Nad krokiem {{step}} pracuje teraz {{actor}}. Nie musisz nic robić.",
           "youWorking": "Twoja kolej: pracujesz nad krokiem {{step}}. Popraw je albo z menu uwagi zaakceptuj ryzyko lub ją odrzuć.",
           "youChecking": "Twoja kolej: pracujesz nad krokiem {{step}}. Aby zatwierdzić, przy zakończeniu kroku powiedz, co stało się z każdą uwagą, którą trzeba rozwiązać.",
@@ -4069,6 +4080,7 @@
         }
       },
       "group": {
+        "open": "Otwarte",
         "blocking": "Trzeba rozwiązać",
         "minor": "Mogą pozostać otwarte",
         "pending": "Nowe, jeszcze niepotwierdzone",
@@ -4108,10 +4120,11 @@
         "reject": "Odrzuć jako bezzasadną"
       },
       "hold": {
-        "agentWorking": "Zdecydujesz, gdy agent przestanie pracować. Aby zrobić to wcześniej, zatrzymaj go {{where}}.",
-        "otherAgent": "W tym samym checkoucie pracuje agent. Zdecydujesz, gdy się zatrzyma.",
-        "unknown": "SpecFlow nie wie, czy agent nadal pracuje w tym checkoucie. Sprawdź to {{where}}; potem możesz zdecydować.",
-        "commit": "Praca agenta nie jest jeszcze zacommitowana. Poczekaj na commit albo ponów go {{where}}; potem możesz zdecydować.",
+        "agentWorking": "O uwadze zdecydujesz, gdy agent przestanie pracować. Aby zrobić to wcześniej, zatrzymaj go {{where}}.",
+        "agentStopping": "Agent jest zatrzymywany. O uwadze zdecydujesz, gdy się zatrzyma.",
+        "otherAgent": "W tym samym checkoucie pracuje agent. O uwadze zdecydujesz, gdy się zatrzyma.",
+        "unknown": "SpecFlow nie wie, czy agent nadal pracuje w tym checkoucie. Sprawdź to {{where}}; potem możesz zdecydować o uwadze.",
+        "commit": "Praca agenta nie jest jeszcze zacommitowana. Poczekaj na commit albo ponów go {{where}}; potem możesz zdecydować o uwadze.",
         "ended": "Przepływ się zakończył, więc jego uwagi już się nie zmienią."
       },
       "decision": {
@@ -4119,6 +4132,7 @@
         "reasonRequired": "Podaj powód.",
         "reasonTooLong": "Powód może mieć maksymalnie {{max}} znaków (obecnie {{current}}).",
         "saving": "Zapisywanie…",
+        "done": "Twoja decyzja jest zapisana.",
         "accept": {
           "title": "Zaakceptuj ryzyko {{id}}",
           "blocking": "Problem istnieje i nie zostanie naprawiony. Uwaga nie wstrzymuje już zatwierdzenia.",
@@ -4422,10 +4436,10 @@
         "findingStillOpen_few": "{{findings}} nadal otwarta po {{count}} zgłoszonych poprawkach",
         "findingStillOpen_many": "{{findings}} nadal otwarta po {{count}} zgłoszonych poprawkach",
         "findingStillOpen_other": "{{findings}} nadal otwarta po {{count}} zgłoszonych poprawkach",
-        "findingsSamePlace_one": "Blokujące uwagi do {{place}} w {{count}} rundzie",
-        "findingsSamePlace_few": "Blokujące uwagi do {{place}} w {{count}} rundach",
-        "findingsSamePlace_many": "Blokujące uwagi do {{place}} w {{count}} rundach",
-        "findingsSamePlace_other": "Blokujące uwagi do {{place}} w {{count}} rundach",
+        "findingsSamePlace_one": "W {{count}} rundzie zgłoszono do {{place}} uwagi, które trzeba rozwiązać",
+        "findingsSamePlace_few": "W {{count}} rundach zgłoszono do {{place}} uwagi, które trzeba rozwiązać",
+        "findingsSamePlace_many": "W {{count}} rundach zgłoszono do {{place}} uwagi, które trzeba rozwiązać",
+        "findingsSamePlace_other": "W {{count}} rundach zgłoszono do {{place}} uwagi, które trzeba rozwiązać",
         "findingsNoProgress_one": "Bez postępu w ostatniej rundzie: {{findings}}",
         "findingsNoProgress_few": "Bez postępu w ostatnich {{count}} rundach: {{findings}}",
         "findingsNoProgress_many": "Bez postępu w ostatnich {{count}} rundach: {{findings}}",

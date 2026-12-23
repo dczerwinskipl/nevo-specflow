@@ -5,7 +5,7 @@ import type {
   WorkflowActionProjection,
   WorkflowHistory,
 } from '@nevo/specflow-contracts/workflow';
-import { agentActor } from '../agent/agentAttempt.stories-support';
+import { ATTEMPT_ID, agentActor } from '../agent/agentAttempt.stories-support';
 import { SPEC, TASK, taskWorkflowProjection } from '../projections.stories-support';
 
 /*
@@ -210,6 +210,64 @@ export function reviewWithFindings(
         ),
       },
     },
+  };
+}
+
+export const raisedPending = [
+  {
+    id: 'F1',
+    change: 'raised' as const,
+    place: 'requirements.md#logout',
+    severity: 'blocking' as const,
+    text: 'Nothing says what happens to the other sessions after a logout.',
+  },
+  {
+    id: 'F2',
+    change: 'raised' as const,
+    place: 'screens.md',
+    severity: 'minor' as const,
+    text: 'The logout confirmation has no text for a keyboard user.',
+  },
+];
+
+/** The first findings of a run, all in a result that waits for confirmation. */
+export const onlyPendingFindings: RunFindings = {
+  open: [],
+  closed: { verified: 0, rejected: 0, 'risk-accepted': 0 },
+  pending: raisedPending,
+};
+
+const commitHold = {
+  attemptId: ATTEMPT_ID,
+  subject: { specId: SPEC, taskId: TASK },
+  step: 'implement',
+  attempt: 2,
+  stepTitle: 'Implementation',
+};
+
+/** What makes the Engine refuse a decision although this subject's own agent is not working. */
+export const elsewhereHolds = {
+  otherAgent: { checkoutHold: { kind: 'agent-working', redacted: true } },
+  unknownAgent: { checkoutHold: { kind: 'agent-outcome-unknown', redacted: true } },
+  commitPending: { attemptCommit: { reason: 'attempt-commit-pending', ...commitHold } },
+  commitFailed: {
+    attemptCommit: { reason: 'attempt-commit-failed', code: 'GIT_COMMIT_FAILED', ...commitHold },
+  },
+} as const satisfies Record<string, Partial<WorkflowActionProjection>>;
+
+/** The run after its workflow definition changed: the Engine says nothing about its findings. */
+export function unreadableRun(): WorkflowActionProjection {
+  const { subject } = taskWorkflowProjection('review');
+
+  return {
+    subject,
+    position: {
+      kind: 'blocked',
+      blockers: [
+        { kind: 'definition-changed', pinned: { id: 'task-ui', version: 1, revision: 'rev-1' } },
+      ],
+    },
+    actions: {},
   };
 }
 

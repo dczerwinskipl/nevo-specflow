@@ -16,13 +16,17 @@ import type { WorkflowExecutionApi } from '../api';
 import { SPEC, TASK, taskWorkflowProjection } from '../projections.stories-support';
 import { WorkflowNow } from '../WorkflowNow';
 import {
+  elsewhereHolds,
   endedWithFindings,
   findingList,
   findingsHistory,
   notFixed,
+  onlyPendingFindings,
+  raisedPending,
   reviewWithFindings,
   runFindings,
   unanswered,
+  unreadableRun,
   you,
 } from './findings.stories-support';
 import { FindingDecisionDialog } from './FindingDecisionDialog';
@@ -74,6 +78,7 @@ function show(
     listSecuredWork: vi.fn(() => Promise.resolve({ items: [] })),
     ...overrides,
   };
+  const client = createSpecFlowQueryClient();
   const services = createSpecFlowAppServices({
     taskAuthoringApi: fakeTaskAuthoringApi({
       taskActions: vi.fn(() => Promise.resolve(typeof read === 'function' ? read() : read)),
@@ -81,7 +86,7 @@ function show(
     workflowExecutionApi: execution,
   });
   render(
-    <QueryClientProvider client={createSpecFlowQueryClient()}>
+    <QueryClientProvider client={client}>
       <TestServicesRouterContext services={services}>
         <LocalizationProvider instance={createSpecFlowI18n('en')}>
           {ui === 'screen' ? <Screen /> : ui === 'now' ? <Now /> : ui}
@@ -90,7 +95,7 @@ function show(
     </QueryClientProvider>,
   );
 
-  return execution;
+  return { ...execution, client };
 }
 
 const openMenu = async (id: string) => {
@@ -159,6 +164,68 @@ describe('the Review findings screen', () => {
     expect(screen.getByText('Must be solved')).toBeTruthy();
   });
 
+  it.each([
+    ['another agent', elsewhereHolds.otherAgent, /in the same checkout/],
+    ['an unknown agent', elsewhereHolds.unknownAgent, /cannot tell whether an agent/],
+    ['a commit that waits', elsewhereHolds.commitPending, /not committed yet/],
+    ['a failed commit', elsewhereHolds.commitFailed, /not committed yet/],
+  ])('gives the reason of the menu in the introduction: %s', async (_name, held, reason) => {
+    show('screen', { ...reviewWithFindings(), ...held });
+
+    const menu = await openMenu('F2');
+    const note = within(menu).getByText(reason).textContent;
+    const intro = document.querySelector('[data-findings-intro]')!.textContent;
+    expect(intro).toBe(`Problems the review found in this Task. ${note}`);
+  });
+
+  it('does not say there are none when the run cannot be read', async () => {
+    show('screen', unreadableRun());
+
+    expect(
+      await screen.findByText(/cannot be shown while the workflow cannot be read/),
+    ).toBeTruthy();
+    expect(screen.queryByText(/There are no review findings/)).toBeNull();
+  });
+
+  it('asks for nothing on an ended workflow: its open ones are one group', async () => {
+    show('screen', endedWithFindings(runFindings()));
+
+    const open = (await screen.findByText('Open')).closest('section')!;
+    expect(within(open).getAllByRole('listitem')).toHaveLength(3);
+    expect(screen.queryByText('Must be solved')).toBeNull();
+  });
+
+  it('reads the history again when the projection shows a newer attempt', async () => {
+    let projection = reviewWithFindings(runFindings([]));
+    const history = vi.fn<WorkflowExecutionApi['history']>(() =>
+      Promise.resolve({ ...findingsHistory(), items: [] }),
+    );
+    const { client } = show('screen', () => projection, { history });
+
+    // The step's title is not known yet: its id is never shown instead.
+    expect(await screen.findByText('F1')).toBeTruthy();
+    expect(screen.queryByText(/review, attempt/)).toBeNull();
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    const reads = history.mock.calls.length;
+
+    history.mockImplementation(() => Promise.resolve(findingsHistory()));
+    await client.invalidateQueries({ queryKey: ['specifications'] });
+    expect(history).toHaveBeenCalledTimes(reads);
+
+    const { position } = projection;
+    if (position.kind !== 'active') {
+      throw new Error('the fixture is active');
+    }
+
+    projection = {
+      ...projection,
+      position: { ...position, attempt: { ...position.attempt, number: 9 } },
+    };
+    await client.invalidateQueries({ queryKey: ['specifications'] });
+    expect(await screen.findByText('F1 · Review, attempt 2')).toBeTruthy();
+    expect(history).toHaveBeenCalledTimes(reads + 1);
+  });
+
   it('opens the closed ones at once when nothing else is listed', async () => {
     show('screen', endedWithFindings(runFindings([])));
 
@@ -225,6 +292,35 @@ describe('the owner’s decision', () => {
     );
   });
 
+  it('says when the decision was recorded but not committed', async () => {
+    show('screen', reviewWithFindings(), {
+      decideFinding: vi.fn(() =>
+        Promise.resolve({
+          subject: { kind: 'task' as const, specId: SPEC, taskId: TASK },
+          finding: { ...notFixed, state: 'risk-accepted' as const },
+          postActions: [
+            {
+              action: 'commit-execution-state' as const,
+              status: 'failed' as const,
+              code: 'GIT_COMMIT_FAILED',
+              message: 'display only',
+            },
+          ],
+        }),
+      ),
+    });
+    const dialog = await decide('F2', 'Accept the risk');
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Reason' }), {
+      target: { value: 'Preview only.' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Accept the risk' }));
+
+    expect(
+      await screen.findByText(/^Your decision is recorded\. .*not committed \(GIT_COMMIT_FAILED\)/),
+    ).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('keeps the dialog and the reason when the Engine refuses', async () => {
     show('screen', reviewWithFindings(), {
       decideFinding: vi.fn(() => Promise.reject(refusal('WORKFLOW_FINDING_STATE_INVALID'))),
@@ -242,7 +338,9 @@ describe('the owner’s decision', () => {
     show('screen', working);
     const menu = await openMenu('F2');
 
-    expect(within(menu).getByText(/^You can decide once the agent stops working/)).toBeTruthy();
+    expect(
+      within(menu).getByText(/^You can decide about a finding once the agent stops working/),
+    ).toBeTruthy();
     expect(
       within(menu).getByRole('menuitem', { name: 'Accept the risk' }).getAttribute('aria-disabled'),
     ).toBe('true');
@@ -283,6 +381,24 @@ describe('Now', () => {
     expect(onOpenFindings).toHaveBeenCalledOnce();
     expect(execution.findings).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['only those', onlyPendingFindings, '2 new findings, not confirmed yet', ''],
+    [
+      'beside open ones',
+      runFindings(undefined, { pending: raisedPending }),
+      '3 open review findings',
+      '2 must be solved before approval · 2 new, not confirmed yet',
+    ],
+  ])(
+    'names what a result waiting for confirmation raises: %s',
+    async (_n, findings, title, facts) => {
+      show('now', { ...agentAttemptProjection('confirmation'), findings });
+
+      const row = (await screen.findByText(title)).closest('li')!;
+      expect(row.textContent).toBe(`${title}${facts}View findings`);
+    },
+  );
 
   it('says minor ones can stay open', async () => {
     show('now', {

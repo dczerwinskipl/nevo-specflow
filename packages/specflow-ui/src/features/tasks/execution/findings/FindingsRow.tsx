@@ -2,13 +2,14 @@ import { useTranslation } from 'react-i18next';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import { TextAction } from '../../../../shared/actions';
 import { productIcons } from '../../../../shared/product-icons';
-import { NowRow, nowToneText } from '../now/NowRows';
+import { NowFacts, NowRow, nowToneText } from '../now/NowRows';
 import { findingGroupsOf } from './findingsModel';
 
 /**
  * Now's one row about the findings of the run, under what was completed last: how many are open, how
- * many of them must be solved, and the way to their list. With none open it counts the closed ones,
- * so what was accepted or rejected stays reachable. A run without a finding has no row.
+ * many of them must be solved, and the way to their list. New ones in a result that waits for the
+ * owner's confirmation are named before they confirm it. With neither it counts the closed ones, so
+ * what was accepted or rejected stays reachable. A run without a finding has no row.
  */
 export function FindingsRow({
   projection,
@@ -25,7 +26,8 @@ export function FindingsRow({
   const { closed, ...groups } = findingGroupsOf(projection.findings);
   const blocking = groups.blocking.length;
   const open = blocking + groups.minor.length;
-  if (open + closed === 0) {
+  const pending = groups.pending.length;
+  if (open + pending + closed === 0) {
     return null;
   }
 
@@ -37,17 +39,22 @@ export function FindingsRow({
         title={
           open > 0
             ? t('workflowExecution.findings.now.title', { count: open })
-            : t('workflowExecution.findings.now.closed', { count: closed })
+            : pending > 0
+              ? t('workflowExecution.findings.now.pending', { count: pending })
+              : t('workflowExecution.findings.now.closed', { count: closed })
         }
         facts={
           open === 0 ? undefined : (
-            <span className="text-content-secondary">
-              {projection.position.kind === 'terminal'
-                ? t('workflowExecution.findings.now.ended')
-                : blocking > 0
-                  ? t('workflowExecution.findings.now.mustSolve', { count: blocking })
-                  : t('workflowExecution.findings.now.canStayOpen')}
-            </span>
+            <NowFacts
+              parts={[
+                projection.position.kind === 'terminal'
+                  ? t('workflowExecution.findings.now.ended', { count: open })
+                  : blocking > 0
+                    ? t('workflowExecution.findings.now.mustSolve', { count: blocking })
+                    : t('workflowExecution.findings.now.canStayOpen', { count: open }),
+                pending > 0 && t('workflowExecution.findings.now.pendingToo', { count: pending }),
+              ]}
+            />
           )
         }
         commands={

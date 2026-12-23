@@ -4025,6 +4025,7 @@
       "loading": "Loading the review findings…",
       "failed": "The review findings could not be read.",
       "none": "There are no review findings here.",
+      "unreadable": "The review findings cannot be shown while the workflow cannot be read. See why {{where}}.",
       "now": {
         "title_one": "{{count}} open review finding",
         "title_few": "{{count}} open review findings",
@@ -4038,8 +4039,22 @@
         "closed_few": "{{count}} closed review findings",
         "closed_many": "{{count}} closed review findings",
         "closed_other": "{{count}} closed review findings",
-        "canStayOpen": "Can stay open",
-        "ended": "Left open when the workflow ended"
+        "canStayOpen_one": "Can stay open",
+        "canStayOpen_few": "Can stay open",
+        "canStayOpen_many": "Can stay open",
+        "canStayOpen_other": "Can stay open",
+        "ended_one": "Left open when the workflow ended",
+        "ended_few": "Left open when the workflow ended",
+        "ended_many": "Left open when the workflow ended",
+        "ended_other": "Left open when the workflow ended",
+        "pending_one": "{{count}} new finding, not confirmed yet",
+        "pending_few": "{{count}} new findings, not confirmed yet",
+        "pending_many": "{{count}} new findings, not confirmed yet",
+        "pending_other": "{{count}} new findings, not confirmed yet",
+        "pendingToo_one": "{{count}} new, not confirmed yet",
+        "pendingToo_few": "{{count}} new, not confirmed yet",
+        "pendingToo_many": "{{count}} new, not confirmed yet",
+        "pendingToo_other": "{{count}} new, not confirmed yet"
       },
       "where": {
         "task": "on the task page",
@@ -4050,12 +4065,8 @@
         "specification": "Problems the review found in this specification.",
         "turn": {
           "agentWorking": "The agent is working on {{step}} now. You do not have to do anything.",
-          "agentChecking": "The agent is checking the work in {{step}} now. You do not have to do anything.",
           "agentWaiting": "The agent working on {{step}} waits for your answer. Open its session {{where}}.",
-          "agentStopping": "The agent working on {{step}} is being stopped.",
-          "agentUnknown": "SpecFlow cannot tell whether the agent still works on {{step}}. Check its outcome {{where}}.",
           "agentStopped": "The agent stopped before it finished {{step}}. Choose {{where}} how to continue.",
-          "agentHeld": "The agent wants to suspend {{step}} and waits for your decision {{where}}.",
           "personWorking": "{{actor}} is working on {{step}} now. You do not have to do anything.",
           "youWorking": "It is your turn: you are working on {{step}}. Fix them, or accept a risk or reject a finding from its menu.",
           "youChecking": "It is your turn: you are working on {{step}}. To approve, say in Finish step what became of each one that must be solved.",
@@ -4069,6 +4080,7 @@
         }
       },
       "group": {
+        "open": "Open",
         "blocking": "Must be solved",
         "minor": "Can stay open",
         "pending": "New, not confirmed yet",
@@ -4108,10 +4120,11 @@
         "reject": "Reject as unfounded"
       },
       "hold": {
-        "agentWorking": "You can decide once the agent stops working. To decide sooner, stop it {{where}} first.",
-        "otherAgent": "An agent is working in the same checkout. You can decide once it stops.",
-        "unknown": "SpecFlow cannot tell whether an agent still works in this checkout. See where to check it {{where}}; then you can decide.",
-        "commit": "The agent’s work is not committed yet. Wait for its commit, or retry it {{where}}; then you can decide.",
+        "agentWorking": "You can decide about a finding once the agent stops working. To decide sooner, stop it {{where}} first.",
+        "agentStopping": "The agent is being stopped. You can decide about a finding once it has stopped.",
+        "otherAgent": "An agent is working in the same checkout. You can decide about a finding once it stops.",
+        "unknown": "SpecFlow cannot tell whether an agent still works in this checkout. See where to check it {{where}}; then you can decide about a finding.",
+        "commit": "The agent’s work is not committed yet. Wait for its commit, or retry it {{where}}; then you can decide about a finding.",
         "ended": "The workflow has ended, so its findings do not change any more."
       },
       "decision": {
@@ -4119,6 +4132,7 @@
         "reasonRequired": "Give a reason.",
         "reasonTooLong": "The reason cannot exceed {{max}} characters (currently {{current}}).",
         "saving": "Saving…",
+        "done": "Your decision is recorded.",
         "accept": {
           "title": "Accept the risk of {{id}}",
           "blocking": "The problem is real and stays unfixed. The finding no longer holds back approval.",
@@ -4422,10 +4436,10 @@
         "findingStillOpen_few": "{{findings}} is still open after {{count}} reported fixes",
         "findingStillOpen_many": "{{findings}} is still open after {{count}} reported fixes",
         "findingStillOpen_other": "{{findings}} is still open after {{count}} reported fixes",
-        "findingsSamePlace_one": "{{count}} round raised blocking findings in {{place}}",
-        "findingsSamePlace_few": "{{count}} rounds raised blocking findings in {{place}}",
-        "findingsSamePlace_many": "{{count}} rounds raised blocking findings in {{place}}",
-        "findingsSamePlace_other": "{{count}} rounds raised blocking findings in {{place}}",
+        "findingsSamePlace_one": "In {{count}} round, {{place}} got findings that must be solved",
+        "findingsSamePlace_few": "In {{count}} rounds, {{place}} got findings that must be solved",
+        "findingsSamePlace_many": "In {{count}} rounds, {{place}} got findings that must be solved",
+        "findingsSamePlace_other": "In {{count}} rounds, {{place}} got findings that must be solved",
         "findingsNoProgress_one": "No progress on {{findings}} in the last round",
         "findingsNoProgress_few": "No progress on {{findings}} in the last {{count}} rounds",
         "findingsNoProgress_many": "No progress on {{findings}} in the last {{count}} rounds",

@@ -19,6 +19,8 @@ import type {
 import { LoadingPresentation } from '../../../../app/loading/LoadingPresentation';
 import { OperationalGroupHeader } from '../../../../shared/operational-list';
 import type { WorkflowSubjectRef } from '../api';
+import type { PostAction } from '../commitResult';
+import { CommitResultNote } from '../CommitResultNote';
 import { personLabel } from '../presentation';
 import { useViewer } from '../useViewer';
 import { FindingDecisionDialog, type FindingDecisionKind } from './FindingDecisionDialog';
@@ -78,16 +80,19 @@ function FindingMenu({
 }: {
   readonly id: string;
   readonly holdReason: string | undefined;
-  readonly onDecide: (kind: FindingDecisionKind) => void;
+  /** `opener`: the menu's own button, which takes the focus back after a cancelled decision. */
+  readonly onDecide: (kind: FindingDecisionKind, opener: HTMLElement | null) => void;
 }) {
   const { t } = useTranslation();
   const noteId = useId();
   const held = holdReason !== undefined;
+  const openerRef = useRef<HTMLButtonElement>(null);
 
   return (
     <Menu modal={false}>
       <MenuTrigger asChild>
         <IconButton
+          ref={openerRef}
           icon="ellipsis"
           size="sm"
           variant="ghost"
@@ -95,10 +100,10 @@ function FindingMenu({
         />
       </MenuTrigger>
       <MenuContent align="end" aria-describedby={held ? noteId : undefined}>
-        <MenuItem disabled={held} onSelect={() => onDecide('accept')}>
+        <MenuItem disabled={held} onSelect={() => onDecide('accept', openerRef.current)}>
           {t('workflowExecution.findings.menu.accept')}
         </MenuItem>
-        <MenuItem disabled={held} onSelect={() => onDecide('reject')}>
+        <MenuItem disabled={held} onSelect={() => onDecide('reject', openerRef.current)}>
           {t('workflowExecution.findings.menu.reject')}
         </MenuItem>
         {held ? (
@@ -118,7 +123,7 @@ function FindingGroup({
   initiallyOpen = true,
   children,
 }: {
-  readonly group: 'blocking' | 'minor' | 'pending' | 'closed';
+  readonly group: 'open' | 'blocking' | 'minor' | 'pending' | 'closed';
   readonly count: number;
   readonly initiallyOpen?: boolean;
   readonly children: ReactNode;
@@ -173,6 +178,9 @@ export function FindingsView({
     readonly finding: Finding;
     readonly kind: FindingDecisionKind;
   }>();
+  // What the commit of the latest decision left to say, until the next decision.
+  const [postActions, setPostActions] = useState<readonly PostAction[]>([]);
+  const returnFocusRef = useRef<HTMLElement | null>(null);
   const findings = projection.findings;
   if (!findings) {
     return null;
@@ -204,7 +212,11 @@ export function FindingsView({
                 <FindingMenu
                   id={finding.id}
                   holdReason={holdReason}
-                  onDecide={(kind) => setDeciding({ finding, kind })}
+                  onDecide={(kind, opener) => {
+                    returnFocusRef.current = opener;
+                    setPostActions([]);
+                    setDeciding({ finding, kind });
+                  }}
                 />
               )
             }
@@ -227,10 +239,12 @@ export function FindingsView({
       return t('workflowExecution.findings.closed.byOwner');
     }
 
-    return t('workflowExecution.findings.closed.byAttempt', {
-      step: attemptIn(history, by)?.stepTitle ?? by.step,
-      attempt: by.attempt,
-    });
+    // Until the history names the step, the id of the finding stands alone.
+    const step = attemptIn(history, by)?.stepTitle;
+
+    return step
+      ? t('workflowExecution.findings.closed.byAttempt', { step, attempt: by.attempt })
+      : undefined;
   };
 
   return (
@@ -241,7 +255,7 @@ export function FindingsView({
         variant="body-sm"
         tabIndex={-1}
         className="text-content-secondary outline-none [overflow-wrap:anywhere]"
-        data-findings-intro={turn?.key}
+        data-findings-intro={turn?.key ?? hold ?? ''}
       >
         {t(`workflowExecution.findings.intro.${scope}`)}
         {turn
@@ -250,14 +264,31 @@ export function FindingsView({
               actor: turn.actorId === undefined ? undefined : person(turn.actorId),
               where,
             })}`
-          : null}
+          : holdReason
+            ? ` ${holdReason}`
+            : null}
       </Typography>
-      <FindingGroup group="blocking" count={groups.blocking.length}>
-        {openRows(groups.blocking)}
-      </FindingGroup>
-      <FindingGroup group="minor" count={groups.minor.length}>
-        {openRows(groups.minor)}
-      </FindingGroup>
+      {postActions.length > 0 ? (
+        <CommitResultNote
+          postActions={postActions}
+          done={t('workflowExecution.findings.decision.done')}
+        />
+      ) : null}
+      {hold === 'ended' ? (
+        // Nothing can be solved any more, so how serious each one was no longer asks for anything.
+        <FindingGroup group="open" count={findings.open.length}>
+          {openRows(findings.open)}
+        </FindingGroup>
+      ) : (
+        <>
+          <FindingGroup group="blocking" count={groups.blocking.length}>
+            {openRows(groups.blocking)}
+          </FindingGroup>
+          <FindingGroup group="minor" count={groups.minor.length}>
+            {openRows(groups.minor)}
+          </FindingGroup>
+        </>
+      )}
       <FindingGroup group="pending" count={groups.pending.length}>
         <Rows>
           {groups.pending.map((finding) => (
@@ -284,7 +315,7 @@ export function FindingsView({
                 <FindingItem
                   key={finding.id}
                   text={finding.text}
-                  meta={`${finding.id} · ${closedBy(finding)}`}
+                  meta={[finding.id, closedBy(finding)].filter(Boolean).join(' · ')}
                 >
                   <FindingLine
                     lead={t(`workflowExecution.findings.closed.${finding.state}`)}
@@ -324,9 +355,16 @@ export function FindingsView({
           kind={deciding.kind}
           holdReason={holdReason}
           onClose={() => setDeciding(undefined)}
-          onDecided={() => {
+          onDecided={(result) => {
+            // The finding left its group, and its menu with it.
+            returnFocusRef.current = null;
+            setPostActions(result.postActions ?? []);
             setDeciding(undefined);
-            introRef.current?.focus();
+          }}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            const opener = returnFocusRef.current;
+            (opener?.isConnected ? opener : introRef.current)?.focus();
           }}
         />
       ) : null}

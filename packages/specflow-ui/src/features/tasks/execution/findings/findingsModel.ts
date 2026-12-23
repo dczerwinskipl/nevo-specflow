@@ -69,12 +69,8 @@ export function pendingChangeOf(findings: RunFindings, id: string): PendingChang
 
 type TurnKey =
   | 'agentWorking'
-  | 'agentChecking'
   | 'agentWaiting'
-  | 'agentStopping'
-  | 'agentUnknown'
   | 'agentStopped'
-  | 'agentHeld'
   | 'personWorking'
   | 'youWorking'
   | 'youChecking'
@@ -95,83 +91,12 @@ export interface FindingsTurn {
   readonly actorId?: string;
 }
 
-const titleOf = (step: { readonly id: string; readonly title: string }) => step.title || step.id;
-
-/**
- * Whose turn it is with the findings now, from the projection alone. `isViewer` tells whether a
- * recorded person is the one who looks.
- */
-export function findingsTurnOf(
-  projection: Pick<
-    WorkflowActionProjection,
-    'position' | 'agentAttempt' | 'heldSuspension' | 'findings'
-  >,
-  isViewer: (actorId: string) => boolean,
-): FindingsTurn | undefined {
-  const { position, agentAttempt, findings } = projection;
-  if (position.kind === 'terminal') {
-    return { key: 'ended' };
-  }
-
-  if (position.kind === 'awaiting-confirmation') {
-    return { key: 'confirm', step: titleOf(position.step) };
-  }
-
-  const open = findings?.open ?? [];
-  if (open.length === 0) {
-    return findings ? { key: 'closed' } : undefined;
-  }
-
-  switch (position.kind) {
-    case 'active': {
-      const step = titleOf(position.step);
-      const own = open.filter((finding) => finding.step === position.step.id);
-      const { actor } = position.attempt;
-      if (actor.class === 'human') {
-        if (!isViewer(actor.details.actorId)) {
-          return { key: 'personWorking', step, actorId: actor.details.actorId };
-        }
-
-        return own.length === 0
-          ? { key: 'youWorking', step }
-          : own.some((finding) => finding.severity === 'blocking')
-            ? { key: 'youChecking', step }
-            : { key: 'youCheckingNone', step };
-      }
-
-      if (projection.heldSuspension) {
-        return { key: 'agentHeld', step };
-      }
-
-      switch (agentAttempt?.turn.state) {
-        case 'stopping':
-          return { key: 'agentStopping', step };
-        case 'unknown':
-          return { key: 'agentUnknown', step };
-        case 'ended':
-        case 'session-missing':
-          return { key: 'agentStopped', step };
-        default:
-          return agentAttempt?.turn.waitingForOwner
-            ? { key: 'agentWaiting', step }
-            : { key: own.length > 0 ? 'agentChecking' : 'agentWorking', step };
-      }
-    }
-
-    case 'ready':
-      return { key: 'ready', step: titleOf(position.next.step) };
-    case 'waiting':
-      return { key: 'tasks' };
-    default:
-      return { key: 'blocked' };
-  }
-}
-
 /**
  * Why the owner cannot decide a finding now, before they try (`workflowExecution.findings.hold.*`):
  * the Engine refuses the decision then. Undefined: they can.
  */
-export type DecisionHold = 'agentWorking' | 'otherAgent' | 'unknown' | 'commit' | 'ended';
+export type DecisionHold =
+  'agentWorking' | 'agentStopping' | 'otherAgent' | 'unknown' | 'commit' | 'ended';
 
 export function decisionHoldOf(
   projection: Pick<
@@ -186,8 +111,9 @@ export function decisionHoldOf(
 
   switch (agentAttempt?.turn.state) {
     case 'working':
-    case 'stopping':
       return 'agentWorking';
+    case 'stopping':
+      return 'agentStopping';
     case 'unknown':
       return 'unknown';
     default:
@@ -199,6 +125,140 @@ export function decisionHoldOf(
   }
 
   return attemptCommit ? 'commit' : undefined;
+}
+
+/**
+ * Whose turn it is with the findings and what to do, only where the projection states it for
+ * certain. In any other state it says nothing: the introduction then gives the hold's reason, which
+ * is also the menu's ({@link decisionHoldOf}), or only what the list is. `isViewer` tells whether a
+ * recorded person is the one who looks.
+ */
+export function findingsTurnOf(
+  projection: WorkflowActionProjection,
+  isViewer: (actorId: string) => boolean,
+): FindingsTurn | undefined {
+  const { position, findings } = projection;
+  if (position.kind === 'terminal') {
+    return { key: 'ended' };
+  }
+
+  if (!findings) {
+    return undefined;
+  }
+
+  if (findings.open.length === 0 && !findings.pending?.length) {
+    return { key: 'closed' };
+  }
+
+  const hold = decisionHoldOf(projection);
+  if (hold !== undefined && hold !== 'agentWorking') {
+    return undefined;
+  }
+
+  switch (position.kind) {
+    case 'awaiting-confirmation':
+      return named('confirm', position.step);
+    case 'active':
+      return position.attempt.actor.class === 'human'
+        ? personTurnOf(projection, position, position.attempt.actor.details.actorId, isViewer)
+        : agentTurnOf(projection, position);
+    case 'ready':
+      return projection.actions.start &&
+        !projection.actions.start.unavailable &&
+        !projection.interrupted
+        ? named('ready', position.next.step)
+        : undefined;
+    case 'waiting':
+      return { key: 'tasks' };
+    case 'blocked':
+      return { key: 'blocked' };
+    default:
+      return undefined;
+  }
+}
+
+/** A sentence that names its step: without a title there is none (an id says nothing to the owner). */
+const named = (
+  key: TurnKey,
+  step: { readonly title: string },
+  rest: Pick<FindingsTurn, 'actorId'> = {},
+): FindingsTurn | undefined => (step.title ? { key, step: step.title, ...rest } : undefined);
+
+type ActivePosition = Extract<WorkflowActionProjection['position'], { kind: 'active' }>;
+
+function personTurnOf(
+  { actions, findings }: WorkflowActionProjection,
+  { step }: ActivePosition,
+  actorId: string,
+  isViewer: (actorId: string) => boolean,
+): FindingsTurn | undefined {
+  if (!isViewer(actorId)) {
+    return named('personWorking', step, { actorId });
+  }
+
+  if (!actions.finish) {
+    return undefined;
+  }
+
+  if (actions.finish.transitions.some((transition) => transition.openFindings?.length)) {
+    return named('youChecking', step);
+  }
+
+  return named(
+    findings?.open.some((finding) => finding.step === step.id) ? 'youCheckingNone' : 'youWorking',
+    step,
+  );
+}
+
+/** A proposal or a held suspension is a result on its way, not an agent that works or stopped. */
+function agentTurnOf(
+  { agentAttempt, heldSuspension }: WorkflowActionProjection,
+  { step }: ActivePosition,
+): FindingsTurn | undefined {
+  if (!agentAttempt || agentAttempt.proposal || heldSuspension) {
+    return undefined;
+  }
+
+  switch (agentAttempt.turn.state) {
+    case 'working':
+      return named(agentAttempt.turn.waitingForOwner ? 'agentWaiting' : 'agentWorking', step);
+    case 'ended':
+      return named('agentStopped', step);
+    default:
+      return undefined;
+  }
+}
+
+/** Whether the projection could not read the run, so it says nothing about its findings. */
+export const findingsUnreadable = ({
+  findings,
+  position,
+}: Pick<WorkflowActionProjection, 'findings' | 'position'>): boolean =>
+  !findings &&
+  position.kind === 'blocked' &&
+  position.blockers.some(({ kind }) => kind === 'definition-changed' || kind === 'broken');
+
+/**
+ * What the projection knows of the run's attempts and findings, as one value: when it changes, the
+ * history (who answered, the titles of the steps) is behind and is read again.
+ */
+export function findingsMarkOf({
+  position,
+  findings,
+}: Pick<WorkflowActionProjection, 'position' | 'findings'>): string {
+  const attempt =
+    position.kind === 'active' || position.kind === 'awaiting-confirmation'
+      ? `${position.step.id}:${position.attempt.number}`
+      : position.kind;
+  const said = (findings?.open ?? []).flatMap((finding) => [
+    finding.sequence,
+    ...finding.answers.map(({ sequence }) => sequence),
+    ...finding.remarks.map(({ sequence }) => sequence),
+  ]);
+
+  return [attempt, Math.max(0, ...said), ...(findings ? Object.values(findings.closed) : [])].join(
+    '|',
+  );
 }
 
 /** The attempts of a run by step and number, as far as the history is read. */

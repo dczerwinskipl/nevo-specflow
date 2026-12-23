@@ -72,6 +72,9 @@ async function put(root: string, files: Record<string, string | Buffer | null>):
 
     await mkdir(dirname(join(root, path)), { recursive: true });
     await writeFile(join(root, path), content);
+    // Out of the index first, so that Git always hashes the new content: after a clock step a rewrite
+    // of the same size can look unchanged, and the commit below would be skipped.
+    git(root, 'rm', '-q', '--cached', '--ignore-unmatch', '--', path);
     git(root, 'add', '--', path);
   }
 

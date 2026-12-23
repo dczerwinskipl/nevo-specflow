@@ -80,6 +80,14 @@ export function runVerifiedMutation<T>(work: () => Promise<T>): Promise<T> {
     return work();
   }
 
+  return runFreshVerification(work);
+}
+
+/**
+ * Full Git-backed verification in a scope of its own, also inside a running read or mutation: `work`
+ * sees nothing they remembered, and they see nothing it proved. Used by the Engine open.
+ */
+export function runFreshVerification<T>(work: () => Promise<T>): Promise<T> {
   const operation: VerificationScope = { memo: new Map(), gitBacked: true, proven: new Map() };
 
   return scope.run(operation, async () => {

@@ -5,6 +5,7 @@ import {
   memoizeVerification,
   provenInOperation,
   rememberProvenInOperation,
+  runFreshVerification,
   runGitFreeMutation,
   runReadRequest,
   runVerifiedMutation,
@@ -20,6 +21,24 @@ describe('verified mutation scope', () => {
     });
 
     expect(compute).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['a mutation', runVerifiedMutation],
+    ['a read', runReadRequest],
+  ])('keeps a fresh verification apart from %s around it', async (_, outer) => {
+    let answer = 'outer';
+    const read = () => memoizeVerification('checkout:a', () => Promise.resolve(answer));
+
+    await outer(async () => {
+      await read();
+      answer = 'fresh';
+
+      await expect(
+        runFreshVerification(async () => [await read(), isReadRequest()]),
+      ).resolves.toEqual(['fresh', false]);
+      await expect(read()).resolves.toBe('outer');
+    });
   });
 
   it('verifies in full in a continuation that outlives the operation', async () => {

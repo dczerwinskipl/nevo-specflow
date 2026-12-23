@@ -18,11 +18,13 @@ import {
   openAgentAttempts,
   readCheckoutGitState,
 } from '../src';
+import { runReadRequest, runVerifiedMutation } from '../src/project/request-verification-memo';
 import { isAttemptCommitOf } from '../src/workflow/checkout-git/commit-changes/provenance';
 import {
   bootstrapProjectHome,
   createSpecificationForTesting,
   installDefinitionsForTesting,
+  resolveProjectHome,
 } from '../src/testing';
 import { createGitTestProject, git } from './support/git-project';
 
@@ -291,8 +293,47 @@ describe('verification split between reads and mutations', () => {
   it('keeps full Git verification on the non-read (mutation) registry path', async () => {
     const { engine } = await project(false);
     const { spawns } = await countGit(() => engine.readRegistry());
-    expect(spawns.length).toBeGreaterThanOrEqual(5);
+    // The checkout's top level and common directory, the worktrees, the ignored local namespace.
+    expect(spawns.map((args) => args.slice(0, 3))).toEqual([
+      ['rev-parse', '--show-toplevel', '--git-common-dir'],
+      ['worktree', 'list', '--porcelain'],
+      ['check-ignore', '--', '.nevo/local/'],
+    ]);
   }, 240000);
+
+  it('proves the Project Home once when an Engine opens, and again at each open', async () => {
+    const { engine } = await project(false);
+    const open = () => openSpecFlowEngine({ cwd: engine.workspace.root });
+    const first = await countGit(open);
+    const second = await countGit(open);
+    expect(first.spawns).toHaveLength(3);
+    expect(second.spawns).toEqual(first.spawns);
+  }, 240000);
+
+  it.each([
+    ['a mutation', runVerifiedMutation],
+    ['a read', runReadRequest],
+  ])(
+    'verifies again when an Engine opens inside %s that verified earlier',
+    async (_, outer) => {
+      const { engine } = await project(false);
+      const cwd = engine.workspace.root;
+
+      await outer(async () => {
+        await resolveProjectHome({ cwd });
+        const opened = await countGit(() => openSpecFlowEngine({ cwd }));
+        expect(opened.spawns).toHaveLength(3);
+
+        // The checkout changes while the outer operation still remembers its earlier answers.
+        await writeFile(join(cwd, '.gitignore'), '');
+        await expect(resolveProjectHome({ cwd })).resolves.toBeDefined();
+        await expect(openSpecFlowEngine({ cwd })).rejects.toMatchObject({
+          code: 'PROJECT_HOME_INVALID',
+        });
+      });
+    },
+    240000,
+  );
 
   it('refuses a read of a linked checkout whose Git link was redirected, without Git', async () => {
     const { engine } = await project(true);

@@ -1,4 +1,4 @@
-import { runReadRequest } from './project/request-verification-memo';
+import { runFreshVerification, runReadRequest } from './project/request-verification-memo';
 import type { CheckoutQuiescence } from './specs/lifecycle/checkout-quiescence-port';
 import type { SpecificationExitGuard } from './specs/lifecycle/exit-guard';
 import type { AttemptCommitHolds } from './specs/uncommitted/attempts';
@@ -95,17 +95,9 @@ export async function openEngineBoundary(
   options: ResolveProjectHomeOptions,
   ports: EnginePorts,
 ): Promise<SpecFlowEngine> {
-  const context = await resolveProjectHome(options);
-  const registry = await readWorkspaceRegistry(context);
-  const current = registry.workspaces.find((item) => item.root === context.workspace.root);
-  if (!current) {
-    throw new WorkspaceRegistryError(
-      'REGISTRY_CONFLICT',
-      'The current Git worktree is not registered with this Project Home.',
-    );
-  }
-
-  await verifyWorkspaceRoot(context, current.root, current);
+  // A verification scope of its own: the membership check reuses the Project Home answers of the
+  // resolution right before it, never those of an operation that opens the Engine.
+  const { context, current } = await runFreshVerification(() => admitCheckout(options));
   const workspace = Object.freeze({ ...current });
 
   const engine: SpecFlowEngine = {
@@ -150,6 +142,25 @@ export async function openEngineBoundary(
   };
 
   return engine;
+}
+
+/** Resolves the Project Home and verifies that the caller's checkout is registered with it. */
+async function admitCheckout(
+  options: ResolveProjectHomeOptions,
+): Promise<{ readonly context: ResolvedProjectHome; readonly current: WorkspaceRegistration }> {
+  const context = await resolveProjectHome(options);
+  const registry = await readWorkspaceRegistry(context);
+  const current = registry.workspaces.find((item) => item.root === context.workspace.root);
+  if (!current) {
+    throw new WorkspaceRegistryError(
+      'REGISTRY_CONFLICT',
+      'The current Git worktree is not registered with this Project Home.',
+    );
+  }
+
+  await verifyWorkspaceRoot(context, current.root, current);
+
+  return { context, current };
 }
 
 /**

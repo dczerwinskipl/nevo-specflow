@@ -117,11 +117,11 @@ describe('workflow mutation Git process budget (per operation)', () => {
     expect(finish.result.postActions).toMatchObject([
       { action: 'commit-execution-state', status: 'completed' },
     ]);
-    expect(start.spawns.length).toBeLessThanOrEqual(10);
-    expect(task.spawns.length).toBeLessThanOrEqual(10);
+    expect(start.spawns.length).toBeLessThanOrEqual(7);
+    expect(task.spawns.length).toBeLessThanOrEqual(7);
     // The manual commit of the execution state is ~30 of these (preflight, commit, evidence),
     // including one `ls-files --eol` per working-blob read for the text=auto CRLF check (#351).
-    expect(finish.spawns.length).toBeLessThanOrEqual(43);
+    expect(finish.spawns.length).toBeLessThanOrEqual(40);
   }, 240_000);
 
   it('proves the repository once per Create journal step, not once per check', async () => {
@@ -139,9 +139,9 @@ describe('workflow mutation Git process budget (per operation)', () => {
     roots.push(dirname(create.result.workspaceRoot));
 
     // Before: each check of a step proved the Project Home again (349 processes, 56 resolutions).
-    // Now 281 / 46 on Linux: what remains is one proof per step and per lock admission, and the
+    // Now 197 / 46: what remains is one proof per step and per lock admission, and the
     // repository reads the steps need.
-    expect(create.spawns.length).toBeLessThanOrEqual(290);
+    expect(create.spawns.length).toBeLessThanOrEqual(205);
     expect(worktreeLists(create.spawns)).toBeLessThanOrEqual(46);
   }, 240_000);
 
@@ -165,9 +165,9 @@ describe('workflow mutation Git process budget (per operation)', () => {
     const twoLinked = await countGit(() => discoverSpecifications(engine));
 
     expect(worktreeLists(twoLinked.spawns)).toBe(1);
-    // One more linked checkout: its own top level, common dir and identity marker ignore rule
+    // One more linked checkout: its own identity (one `rev-parse`) and identity marker ignore rule
     // (before: a full Project Home resolution of its own).
-    expect(twoLinked.spawns.length - oneLinked.spawns.length).toBeLessThanOrEqual(3);
+    expect(twoLinked.spawns.length - oneLinked.spawns.length).toBeLessThanOrEqual(2);
   }, 240_000);
 
   // A checkout that changes between the finish's lock section and its commit's lock sections is

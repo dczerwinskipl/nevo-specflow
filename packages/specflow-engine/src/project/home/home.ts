@@ -1,12 +1,12 @@
 import { lstat, realpath, readFile } from 'node:fs/promises';
-import { isAbsolute, join, resolve } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 
 import {
   areGitIgnored,
   LOCAL_CONFIG_RELATIVE_PATH,
   LOCAL_IGNORE_ENTRY,
   PROJECT_CONFIG_RELATIVE_PATH,
-  resolveGitCheckoutLayout,
+  resolveGitCheckoutIdentity,
   runGit,
 } from '../git-checkout';
 import { READ_GIT_CONCURRENCY, mapBounded } from '../../concurrency';
@@ -133,11 +133,7 @@ export async function resolveProjectHome(
     await mapBounded(roots, READ_GIT_CONCURRENCY, (root) =>
       memoizeVerification(
         HOME_VERIFICATION_KEY + 'designated:' + JSON.stringify([root, caller.commonDir]),
-        // The caller's own checkout was just asked (refreshed) above: reuse that answer.
-        () =>
-          readDesignatedHome(root, caller.commonDir, {
-            refresh: remember.refresh && root !== options.cwd,
-          }),
+        () => readDesignatedHome(root, caller, remember),
         remember,
       ),
     )
@@ -186,17 +182,12 @@ export async function resolveProjectHome(
 }
 
 async function inspectCheckout(cwd: string): Promise<GitCheckout> {
-  const layout = await resolveGitCheckoutLayout(cwd);
-  const root = await realpath(layout.root);
-  const result = await runGit(root, ['rev-parse', '--git-common-dir']);
-  if (result.code !== 0 || !result.stdout.trim()) {
+  const { root, commonDir } = await resolveGitCheckoutIdentity(cwd);
+  if (commonDir === undefined) {
     throw new ProjectHomeError('PROJECT_HOME_INVALID', 'Unable to inspect Git common directory.');
   }
 
-  return {
-    root,
-    commonDir: await realpath(resolve(root, result.stdout.trim())),
-  };
+  return { root, commonDir };
 }
 
 async function worktreeRoots(caller: GitCheckout): Promise<string[]> {
@@ -228,7 +219,7 @@ async function worktreeRoots(caller: GitCheckout): Promise<string[]> {
 
 async function readDesignatedHome(
   root: string,
-  expectedCommonDir: string,
+  caller: GitCheckout,
   remember: { readonly refresh: boolean },
 ): Promise<{ checkout: GitCheckout; marker: HomeMarker } | undefined> {
   const markerPath = join(root, PROJECT_HOME_MARKER_RELATIVE_PATH);
@@ -278,11 +269,14 @@ async function readDesignatedHome(
     PROJECT_STATE_RELATIVE_PATH + '/runtime/sessions/probe.json',
   ];
   const [checkoutResult, ignoredResult] = await Promise.allSettled([
-    memoizeVerification(
-      HOME_VERIFICATION_KEY + 'checkout:' + root,
-      () => inspectCheckout(root),
-      remember,
-    ),
+    // The caller's own checkout was just inspected by this resolution: reuse that answer.
+    root === caller.root
+      ? caller
+      : memoizeVerification(
+          HOME_VERIFICATION_KEY + 'checkout:' + root,
+          () => inspectCheckout(root),
+          remember,
+        ),
     areGitIgnored(root, localPaths),
   ]);
   if (checkoutResult.status === 'rejected') {
@@ -292,8 +286,8 @@ async function readDesignatedHome(
   const checkout = checkoutResult.value;
   if (
     checkout.root !== root ||
-    checkout.commonDir !== expectedCommonDir ||
-    parsed.gitCommonDir !== expectedCommonDir ||
+    checkout.commonDir !== caller.commonDir ||
+    parsed.gitCommonDir !== caller.commonDir ||
     parsed.homeRoot !== root
   ) {
     throw new ProjectHomeError(

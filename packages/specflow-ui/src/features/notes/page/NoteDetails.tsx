@@ -228,6 +228,8 @@ export function NoteDetails({
   const decision = state.decision;
   const phase = decisionPhaseOf(entry, specEnded);
   const openDecision = isOpenDecision(phase);
+  // What the badge says of it: nothing on a note the Specification ended with.
+  const unsure = phase || next === 'left-open' ? undefined : interrupted;
   const decided = decisionEvents(entry);
   // Decided, and no Specification step comes to carry it out: the cause and the repair.
   const lacksExecutor = phase === 'awaiting-execution' && decisions?.executor.kind === 'none';
@@ -253,18 +255,19 @@ export function NoteDetails({
       </div>
     </Section>
   );
+  const unverified = interrupted ? (
+    <Typography
+      as="p"
+      variant="body-sm"
+      className="text-status-attention"
+      data-note-interrupted={interrupted.work}
+    >
+      {interruptedSentence(t, interrupted)}
+    </Typography>
+  ) : null;
   const resolution = closed ? (
     <Section title={t('agentNotes.page.resolution')} as={sectionAs}>
-      {interrupted ? (
-        <Typography
-          as="p"
-          variant="body-sm"
-          className="text-status-attention"
-          data-note-interrupted={interrupted.work}
-        >
-          {interruptedSentence(t, interrupted)}
-        </Typography>
-      ) : null}
+      {unverified}
       <ResolutionDetails event={closedBy} text={text} taskLink={taskLink} byLine={byLine} />
     </Section>
   ) : null;
@@ -320,11 +323,11 @@ export function NoteDetails({
                 {t('agentNotes.decision.marker')}
               </span>
             ) : null}
-            <Badge tone={interrupted && !phase ? 'attention' : nextTone[next]}>
+            <Badge tone={unsure ? 'attention' : nextTone[next]}>
               {phase && phase !== 'settled'
                 ? t(`agentNotes.decision.phase.${phase}`)
-                : interrupted
-                  ? interruptedStatus(t, text.status(entry), interrupted)
+                : unsure
+                  ? interruptedStatus(t, text.status(entry, specEnded), unsure)
                   : text.status(entry, specEnded)}
             </Badge>
             {headerOverflowOnly ? <span className="ml-auto">{decisionOverflowMenu}</span> : null}
@@ -497,6 +500,7 @@ export function NoteDetails({
           title={t('agentNotes.plan.title', { count: state.plan.tasks.length })}
           as={sectionAs}
         >
+          {unverified}
           <ul className="grid gap-2 text-body-sm">
             {state.plan.tasks.map((task) => (
               <li key={task.taskId} className="grid min-w-0 gap-0.5">
@@ -515,7 +519,7 @@ export function NoteDetails({
         </Section>
       ) : null}
       {state.postponed && (next === 'postponed' || next === 'outside') ? (
-        <Section title={text.status(entry)} as={sectionAs}>
+        <Section title={text.status(entry, specEnded)} as={sectionAs}>
           {state.postponed.reason ? <Reason text={state.postponed.reason} /> : null}
           <Typography as="p" variant="body-sm" className="text-content-muted">
             {t(`agentNotes.postponedHelp.${state.postponed.until}`)}

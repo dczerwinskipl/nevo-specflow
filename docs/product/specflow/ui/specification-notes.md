@@ -134,7 +134,8 @@ Read top to bottom as an item the owner manages, not as a document:
    verified", "…that left no work; nothing backs this resolution", "…you committed its work during
    recovery", or, while its commit is pending or failed, "…whose work is not secured". Its status,
    on the row and the details' badge, never says Done alone: "Done · not verified", or "Work not
-   secured" while the commit is pending or failed.
+   secured" while the commit is pending or failed. A note such an attempt resolved into a Task is Planned
+   and carries the same mark on its row and badge, with the sentence above its Tasks.
 6. **Source files**: the places the note names, as their own section.
 7. **History** (Recorded with its time, and every stored change with its author, time and reason),
    only once the note has a stored change: Recorded alone repeats the context above.
@@ -214,6 +215,7 @@ not offered on an ended Specification.
 - A note that changed in the meantime is refused alone. It stays ticked with the reason on its row, and
   the bar says how many were not changed.
 - Resolve offers only the outcomes that name no Task.
+- One change takes at most 100 notes. At the limit no further note can be ticked, and the bar says why.
 
 ## Decision requests
 

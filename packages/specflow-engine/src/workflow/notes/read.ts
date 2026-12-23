@@ -22,7 +22,10 @@ export interface AgentNoteFilter {
    * `awaiting-execution`), or every decision request in any status (`any`).
    */
   readonly decision?: 'awaiting-owner' | 'awaiting-execution' | 'any';
-  /** Open notes that need the owner's attention (`noteAttention`), or the open ones that do not. */
+  /**
+   * Open notes that need the owner's attention (`noteAttention`), or the open ones that do not. An
+   * ended Specification has neither: what it left open is not planned.
+   */
   readonly view?: 'attention' | 'planned';
 }
 
@@ -63,7 +66,7 @@ type AgentNoteReader = Pick<WorkflowDependencies, 'store' | 'serialize' | 'catal
 async function entriesWithAttention(
   dependencies: AgentNoteReader,
   specId: string,
-): Promise<readonly AgentNoteEntry[]> {
+): Promise<{ readonly entries: readonly AgentNoteEntry[]; readonly ended: boolean }> {
   const { store, catalogue } = dependencies;
   const files = await store.readNotes(specId);
   const grouped = eventsByNote(files.events);
@@ -86,9 +89,12 @@ async function entriesWithAttention(
   const tasks = needsTasks && snapshot !== undefined ? noteTasksOf(snapshot) : undefined;
   const context = attentionContextOf(catalogue, snapshot);
 
-  return files.notes.map((note) =>
-    withAttention(foldAgentNote(note, eventsOf(note.id), tasks), context),
-  );
+  return {
+    entries: files.notes.map((note) =>
+      withAttention(foldAgentNote(note, eventsOf(note.id), tasks), context),
+    ),
+    ended: context.ended,
+  };
 }
 
 function invalidFilter(): never {
@@ -98,16 +104,26 @@ function invalidFilter(): never {
   );
 }
 
+/** The view an open note is in; none once the Specification ended. */
+const viewOf = (entry: AgentNoteEntry, ended: boolean): AgentNoteFilter['view'] =>
+  ended || entry.state.status !== 'open'
+    ? undefined
+    : entry.state.attention !== undefined
+      ? 'attention'
+      : 'planned';
+
 /** Whether an entry matches a filter (effective status, view, target and decision phase). */
-export function matchesAgentNoteFilter(entry: AgentNoteEntry, filter: AgentNoteFilter): boolean {
+function matchesAgentNoteFilter(
+  entry: AgentNoteEntry,
+  filter: AgentNoteFilter,
+  ended: boolean,
+): boolean {
   const status = filter.status ?? 'all';
   const decision = entry.state.decision;
 
   return (
     (status === 'all' || entry.state.status === status) &&
-    (filter.view === undefined ||
-      (entry.state.status === 'open' &&
-        (entry.state.attention !== undefined) === (filter.view === 'attention'))) &&
+    (filter.view === undefined || viewOf(entry, ended) === filter.view) &&
     (filter.decision === undefined ||
       (decision !== undefined &&
         (filter.decision === 'any' || decision.phase === filter.decision))) &&
@@ -132,13 +148,14 @@ export function listAgentNotes(
   }
 
   return dependencies.serialize(async () => {
-    const entries = await entriesWithAttention(dependencies, specId);
+    const { entries, ended } = await entriesWithAttention(dependencies, specId);
     const counts = { open: 0, done: 0, rejected: 0, outside: 0, attention: 0, planned: 0 };
     const decisions = { awaitingOwner: 0, awaitingExecution: 0 };
     for (const entry of entries) {
       counts[entry.state.status] += 1;
-      if (entry.state.status === 'open') {
-        counts[entry.state.attention !== undefined ? 'attention' : 'planned'] += 1;
+      const view = viewOf(entry, ended);
+      if (view !== undefined) {
+        counts[view] += 1;
       }
 
       const phase = entry.state.decision?.phase;
@@ -150,7 +167,7 @@ export function listAgentNotes(
     }
 
     return {
-      notes: entries.filter((entry) => matchesAgentNoteFilter(entry, filter)),
+      notes: entries.filter((entry) => matchesAgentNoteFilter(entry, filter, ended)),
       counts: { ...counts, decisions },
     };
   });

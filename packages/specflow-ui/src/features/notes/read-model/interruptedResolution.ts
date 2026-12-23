@@ -27,6 +27,10 @@ export function decidingAttemptOf(
     : undefined;
 }
 
+/** Closed, or planned in the Task a resolution names: what the deciding change says holds. */
+const isDecided = ({ state }: AgentNoteEntry): boolean =>
+  state.status !== 'open' || state.plan?.by === 'resolution';
+
 /**
  * The notes an attempt resolved (done, or planned in the Task its resolution names), oldest first,
  * by title.
@@ -45,15 +49,15 @@ export function notesResolvedBy(
 }
 
 /**
- * The mark of a decided note (done or rejected) whose deciding attempt ended `interrupted`, read
- * from its run's history; `undefined` for an open note (a derived reopen included) and for any
+ * The mark of a decided note (closed, or planned by its resolution) whose deciding attempt ended `interrupted`, read
+ * from its run's history; `undefined` for any other open note (a derived reopen included) and for any
  * other decider.
  */
 export function interruptedResolutionOf(
   entry: AgentNoteEntry,
   items: WorkflowHistory['items'] | undefined,
 ): InterruptedResolution | undefined {
-  const decider = entry.state.status === 'open' ? undefined : decidingAttemptOf(entry);
+  const decider = isDecided(entry) ? decidingAttemptOf(entry) : undefined;
   const agent =
     decider === undefined
       ? undefined
@@ -93,7 +97,7 @@ export function useInterruptedResolutions(
 ): ReadonlyMap<string, InterruptedResolution> {
   const { workflowExecutionApi } = useAppServices();
   const decided = entries.flatMap((entry) => {
-    const decider = entry.state.status === 'open' ? undefined : decidingAttemptOf(entry);
+    const decider = isDecided(entry) ? decidingAttemptOf(entry) : undefined;
 
     return decider ? [{ entry, taskId: decider.taskId }] : [];
   });

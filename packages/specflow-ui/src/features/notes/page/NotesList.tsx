@@ -13,6 +13,8 @@ import type { NoteText } from './useNoteText';
 export interface ListSelection {
   readonly ticked: ReadonlySet<string>;
   readonly toggle: (noteId: string) => void;
+  /** No further note can be ticked. */
+  readonly atLimit: boolean;
 }
 
 /** The Notes list: its groups with their notes, each group collapsible as in every grouped list. */
@@ -95,7 +97,10 @@ export function NotesList({
                               <Checkbox
                                 aria-label={t('agentNotes.batch.selectNote', { title })}
                                 checked={selection.ticked.has(noteId)}
-                                disabled={!isSelectable(entry)}
+                                disabled={
+                                  !isSelectable(entry) ||
+                                  (selection.atLimit && !selection.ticked.has(noteId))
+                                }
                                 onCheckedChange={() => selection.toggle(noteId)}
                               />
                             ),

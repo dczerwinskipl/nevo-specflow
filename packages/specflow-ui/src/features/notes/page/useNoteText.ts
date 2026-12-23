@@ -48,7 +48,7 @@ export function useNoteText({ taskTitles, sessionTitles }: NoteNames) {
     note.kind === 'issue' ? t('agentNotes.kind.issue') : t('agentNotes.kind.idea');
 
   /** What happens next with the note, in one or two words. */
-  const status = (entry: AgentNoteEntry, specEnded = false) =>
+  const status = (entry: AgentNoteEntry, specEnded: boolean) =>
     t(`agentNotes.status.${noteNext(entry, specEnded)}`);
 
   const target = (taskId: string | null | undefined) =>

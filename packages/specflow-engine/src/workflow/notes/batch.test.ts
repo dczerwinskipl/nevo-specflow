@@ -129,7 +129,10 @@ describe('changeAgentNotes', () => {
     await expect(changeAgentNotes(workflow, request)).rejects.toMatchObject({
       code: 'WORKFLOW_SPECIFICATION_ENDED',
     });
-    // Nothing needs the owner's attention in an ended Specification.
-    expect((await listAgentNotes(workflow, SPEC)).counts.attention).toBe(0);
+    // Nothing needs the owner's attention in an ended Specification,
+    // and what it left open is not planned either.
+    const left = await listAgentNotes(workflow, SPEC, { view: 'planned' });
+    expect(left.notes).toEqual([]);
+    expect(left.counts).toMatchObject({ open: 3, attention: 0, planned: 0 });
   });
 });

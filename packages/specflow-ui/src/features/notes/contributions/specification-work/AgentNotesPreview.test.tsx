@@ -14,14 +14,21 @@ import {
   openNote,
   plannedNote,
 } from '../../page/noteEntries.stories-support';
+import type { TaskAuthoringApi } from '../../../tasks/authoring/api';
 import { AgentNotesPreview } from './AgentNotesPreview';
 
 afterEach(cleanup);
 
-function renderPreview(entries: readonly AgentNoteEntry[]) {
+function renderPreview(entries: readonly AgentNoteEntry[], position: 'step' | 'terminal' = 'step') {
   const api = createFixtureAgentNotesApi(entries);
   const list = vi.fn((specId: string, signal?: AbortSignal) => api.list(specId, signal));
-  const services = createSpecFlowAppServices({ agentNotesApi: { ...api, list } });
+  const services = createSpecFlowAppServices({
+    agentNotesApi: { ...api, list },
+    // Only whether the Specification ended is read of its projection.
+    taskAuthoringApi: {
+      specificationActions: () => Promise.resolve({ position: { kind: position } }),
+    } as unknown as TaskAuthoringApi,
+  });
   const view = render(
     <QueryClientProvider client={createSpecFlowQueryClient()}>
       <TestServicesRouterContext services={services}>
@@ -81,5 +88,11 @@ describe('AgentNotesPreview', () => {
     const [first] = within(row).getAllByRole('link');
     expect(first!.getAttribute('href')).toContain('/specs/spec-1/tasks/T-02');
     expect(row.textContent).not.toContain('attempt');
+  });
+
+  it('says an open note of an ended Specification was left open, not that an agent works on it', async () => {
+    renderPreview([openNote], 'terminal');
+    expect(await screen.findByText('Open when the Specification ended')).toBeTruthy();
+    expect(screen.queryByText('Decided; an agent carries it out')).toBeNull();
   });
 });

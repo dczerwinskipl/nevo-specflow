@@ -1,7 +1,11 @@
 import { useState } from 'react';
-import type { AgentNoteEntry, CommitInfo } from '@nevo/specflow-contracts/documents';
+import {
+  AGENT_NOTE_BATCH_MAX,
+  type AgentNoteEntry,
+  type CommitInfo,
+} from '@nevo/specflow-contracts/documents';
 import type { PostAction } from '../../tasks/execution/commitResult';
-import { allSelectable, isSelectable, selectionOf } from './noteSelection';
+import { allSelectable, isSelectable, selectionOf, toggled } from './noteSelection';
 import type { NotesDialogKind } from './NotesDialog';
 import { useNotesBatch, type NotesBatchChange } from './useNotesBatch';
 
@@ -38,6 +42,8 @@ export function useNoteSelection(specId: string, listed: readonly AgentNoteEntry
     active: ticked !== undefined,
     ticked: ticked ?? NOTHING,
     selection,
+    /** As many listed notes are ticked as one change takes; the bar says so. */
+    atLimit: selection.notes.length + selection.leftOut >= AGENT_NOTE_BATCH_MAX,
     /** How many listed notes can be ticked. */
     total: listed.filter(isSelectable).length,
     dialog,
@@ -55,15 +61,7 @@ export function useNoteSelection(specId: string, listed: readonly AgentNoteEntry
     },
     selectAll: () => setTicked(allSelectable(listed)),
     clear: () => setTicked(NOTHING),
-    toggle: (noteId: string) =>
-      setTicked((current) => {
-        const changed = new Set(current);
-        if (!changed.delete(noteId)) {
-          changed.add(noteId);
-        }
-
-        return changed;
-      }),
+    toggle: (noteId: string) => setTicked((current) => toggled(listed, current ?? NOTHING, noteId)),
     openDialog: (kind: NotesDialogKind) => {
       batch.reset();
       setOutcome(undefined);

@@ -434,7 +434,8 @@ tasks-undecided`, with `undecided task <id>: <cause> (<what decides it>)` for ea
   - `notes edit <spec-id> <note-id> --specification` brings a planned or postponed note back; `notes reopen` with a
     reason does it for one `outside`, or resolved into a Task that still works.
   - `notes list --view attention` lists the open notes that need the owner (`state.attention` in `--json` says why),
-    `--view planned` the other open ones. The last line of `notes list` counts both.
+    `--view planned` the other open ones. The last line of `notes list` counts both. An ended Specification has
+    neither: the notes it left open are only `open`.
 - **Decision requests (#328 S2,
   [ADR 0034](../../architecture/decisions/0034-decision-requests-are-escalated-agent-notes.md)).**
   - `notes add <spec-id> --kind <issue|idea> --title <text> (--body <text> | --body-file <file>) --decision

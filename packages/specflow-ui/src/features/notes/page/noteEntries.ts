@@ -29,9 +29,10 @@ export type NoteNext = (typeof NEXT)[number];
 /**
  * What happens next with a note: the owner decides or reviews it; a step carries out the owner's
  * decision; Tasks will close it; it is postponed; an ended Specification left it open; or it is
- * closed (done, outside this Specification, rejected).
+ * closed (done, outside this Specification, rejected). `specEnded` is never left out: without it the
+ * notes an ended Specification left open would read as work still to come.
  */
-export function noteNext({ state }: AgentNoteEntry, specEnded = false): NoteNext {
+export function noteNext({ state }: AgentNoteEntry, specEnded: boolean): NoteNext {
   if (state.status !== 'open') {
     return state.status;
   }
@@ -44,11 +45,21 @@ export function noteNext({ state }: AgentNoteEntry, specEnded = false): NoteNext
     return state.attention.kind;
   }
 
-  return state.plan ? 'tasks' : state.postponed ? 'postponed' : 'executing';
+  if (state.plan) {
+    return 'tasks';
+  }
+
+  if (state.postponed) {
+    return 'postponed';
+  }
+
+  // Only a decision is carried out by a step. Any other note needs the owner until the Specification
+  // ends, which the caller may not have read yet.
+  return state.decision ? 'executing' : 'left-open';
 }
 
 /** The narrowest view that lists the note. */
-export function viewOf(entry: AgentNoteEntry, specEnded = false): NotesView {
+export function viewOf(entry: AgentNoteEntry, specEnded: boolean): NotesView {
   switch (noteNext(entry, specEnded)) {
     case 'decide':
     case 'review':
@@ -64,7 +75,7 @@ export function viewOf(entry: AgentNoteEntry, specEnded = false): NotesView {
 
 export function viewCounts(
   entries: readonly AgentNoteEntry[],
-  specEnded = false,
+  specEnded: boolean,
 ): Readonly<Record<NotesView, number>> {
   const of = (view: NotesView) =>
     entries.filter((entry) => viewOf(entry, specEnded) === view).length;
@@ -87,7 +98,7 @@ export interface NoteGroup {
 export function groupNotes(
   entries: readonly AgentNoteEntry[],
   view: NotesView,
-  { term = '', specEnded = false }: { readonly term?: string; readonly specEnded?: boolean } = {},
+  { term = '', specEnded }: { readonly term?: string; readonly specEnded: boolean },
 ): readonly NoteGroup[] {
   const wanted = term.trim().toLocaleLowerCase();
   const every = wanted !== '' || view === 'all';
@@ -110,14 +121,17 @@ export function groupNotes(
 }
 
 /**
- * The note was changed in two places with outcomes that disagree (P5): it reads open until a change
- * joins them. A fork whose heads agree keeps that outcome and is no conflict.
+ * The note was changed in two places (P5) and needs the owner for it, or their outcomes disagree: it
+ * reads open until a change joins them. A fork whose heads closed it alike, or planned it alike, keeps
+ * that outcome and is no conflict.
  */
 export function isConflict(entry: AgentNoteEntry): boolean {
-  const { diverged, status } = entry.state;
+  const { attention, diverged, status } = entry.state;
 
   return (
-    diverged !== undefined && status === 'open' && diverged.heads.some((h) => h.status !== 'open')
+    diverged !== undefined &&
+    status === 'open' &&
+    (attention?.reason === 'conflict' || diverged.heads.some((head) => head.status !== 'open'))
   );
 }
 
@@ -157,7 +171,7 @@ export function closingTask(
  */
 export function orderNotes(
   entries: readonly AgentNoteEntry[],
-  specEnded = false,
+  specEnded: boolean,
 ): AgentNoteEntry[] {
   return [...entries].sort((a, b) => {
     const next = noteNext(a, specEnded);
@@ -173,6 +187,9 @@ export function orderNotes(
 }
 
 /** The Overview preview: at most three, in the list's order. */
-export function previewNotes(entries: readonly AgentNoteEntry[]): AgentNoteEntry[] {
-  return orderNotes(entries).slice(0, 3);
+export function previewNotes(
+  entries: readonly AgentNoteEntry[],
+  specEnded: boolean,
+): AgentNoteEntry[] {
+  return orderNotes(entries, specEnded).slice(0, 3);
 }

@@ -7,7 +7,7 @@ import { noteNext } from '../page/noteEntries';
  * rest of its list; the change then leaves it out and says so.
  */
 export function isSelectable(entry: AgentNoteEntry): boolean {
-  switch (noteNext(entry)) {
+  switch (noteNext(entry, false)) {
     case 'decide':
     case 'review':
     case 'postponed':
@@ -27,6 +27,31 @@ export const allSelectable = (listed: readonly AgentNoteEntry[]): ReadonlySet<st
       .slice(0, AGENT_NOTE_BATCH_MAX)
       .map((entry) => entry.note.id),
   );
+
+/**
+ * `ticked` with `noteId` ticked or unticked. Never more than one change takes: at the limit another
+ * listed note is not ticked, and ticks a search hides give way first.
+ */
+export function toggled(
+  listed: readonly AgentNoteEntry[],
+  ticked: ReadonlySet<string>,
+  noteId: string,
+): ReadonlySet<string> {
+  const changed = new Set(ticked);
+  if (changed.delete(noteId)) {
+    return changed;
+  }
+
+  if (changed.size < AGENT_NOTE_BATCH_MAX) {
+    return changed.add(noteId);
+  }
+
+  const shown = listed.filter((entry) => ticked.has(entry.note.id) && isSelectable(entry));
+
+  return shown.length < AGENT_NOTE_BATCH_MAX
+    ? new Set([...shown.map((entry) => entry.note.id), noteId])
+    : ticked;
+}
 
 export interface NoteSelection {
   /** The ticked notes a change is made of. */

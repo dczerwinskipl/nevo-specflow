@@ -8,6 +8,7 @@ import { NoteRow } from '../../page/NoteRow';
 import { previewNotes, viewOf } from '../../page/noteEntries';
 import { useNoteText, type NoteNames } from '../../page/useNoteText';
 import { useAgentNotes } from '../../read-model';
+import { useSpecificationActions } from '../../../tasks/read-model';
 
 /**
  * Agent notes on the Specification Overview (#350 S2): how many need the owner's attention, and at
@@ -30,6 +31,7 @@ export function AgentNotesPreview({
   const collection = useApplicationCollection();
   const text = useNoteText(names);
   const { entries, counts } = useAgentNotes(specId);
+  const specEnded = useSpecificationActions(specId).data?.position.kind === 'terminal';
   if (entries.length === 0) {
     return null;
   }
@@ -59,18 +61,19 @@ export function AgentNotesPreview({
       />
       <TooltipProvider delayDuration={300}>
         <InformationList aria-labelledby="agent-notes-heading">
-          {previewNotes(entries).map((entry) => (
+          {previewNotes(entries, specEnded).map((entry) => (
             <NoteRow
               key={entry.note.id}
               entry={entry}
               text={text}
               specId={specId}
+              specEnded={specEnded}
               clampTitle
               onOpen={(noteId) =>
                 void navigate({
                   to: '/specs/$specId/notes/$noteId',
                   params: { specId, noteId },
-                  search: { collection, show: viewOf(entry) },
+                  search: { collection, show: viewOf(entry, specEnded) },
                 })
               }
             />

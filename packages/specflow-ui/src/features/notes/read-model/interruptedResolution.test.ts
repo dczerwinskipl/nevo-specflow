@@ -36,6 +36,15 @@ describe('interruptedResolutionOf', () => {
     ).toEqual({ work: 'failed' });
   });
 
+  it('marks a note its resolution planned in a Task: it reads open, and is decided', () => {
+    const planned = entry('open');
+    Object.assign(planned.state, { plan: { by: 'resolution', tasks: [] } });
+    const items = historyWith('interrupted', { state: 'none' });
+    expect(interruptedResolutionOf(planned, items)).toEqual({ work: 'none' });
+    Object.assign(planned.state, { plan: { by: 'plan', tasks: [] } });
+    expect(interruptedResolutionOf(planned, items)).toBeUndefined();
+  });
+
   it('leaves open notes and other attempts’ decisions unmarked', () => {
     const items = historyWith('interrupted', { state: 'pending' });
     expect(interruptedResolutionOf(entry('open'), items)).toBeUndefined();

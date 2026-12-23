@@ -410,6 +410,16 @@ describe('changeAgentNote', () => {
     await expect(
       change(workflow, id(3), { kind: 'retarget', targetTaskId: null }, bySession),
     ).rejects.toMatchObject({ code: 'WORKFLOW_OWNER_DECISION_REQUIRED' });
+    const agentsTry: AgentNoteChange[] = [
+      { kind: 'resolve', resolution: 'task-created', taskId: 'api', reason: 'In api.' },
+      { kind: 'escalate', reason: 'Which way?' },
+    ];
+    for (const given of agentsTry) {
+      await expect(change(workflow, id(3), given, bySession)).rejects.toMatchObject({
+        code: 'WORKFLOW_OWNER_DECISION_REQUIRED',
+      });
+    }
+
     const back = await change(workflow, id(3), { kind: 'retarget', targetTaskId: null });
     expect(back.entry.state.attention).toEqual({ kind: 'review', reason: 'new' });
 
@@ -425,6 +435,18 @@ describe('changeAgentNote', () => {
       kind: 'review',
       reason: 'reopened',
     });
+  });
+
+  it('lets the owner give a postponed note to a Task, or ask for their own decision on it', async () => {
+    const owners: AgentNoteChange[] = [
+      { kind: 'resolve', resolution: 'task-created', taskId: 'api', reason: 'In api.' },
+      { kind: 'escalate', reason: 'Which way?' },
+    ];
+    for (const given of owners) {
+      const { workflow } = await withNote({ tasks: true });
+      await change(workflow, id(1), { kind: 'postpone', until: 'later' });
+      expect((await change(workflow, id(2), given)).entry.state.postponed).toBeUndefined();
+    }
   });
 
   it('refuses to postpone for later when no Task has work left', async () => {

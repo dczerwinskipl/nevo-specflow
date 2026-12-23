@@ -8,6 +8,7 @@ import { NoteRow } from '../../page/NoteRow';
 import { previewNotes, viewOf } from '../../page/noteEntries';
 import { useNoteText } from '../../page/useNoteText';
 import { useAgentNotes } from '../../read-model';
+import { useSpecificationActions } from '../../../tasks/read-model';
 import { OPEN_UP_TO, SupportSection, type TaskWorkSectionContext } from '../../../tasks';
 
 /**
@@ -37,6 +38,7 @@ export function TaskNotesSection({ specId, taskId, workspace }: TaskWorkSectionC
   );
   const text = useNoteText(names);
   const { entries } = useAgentNotes(specId);
+  const specEnded = useSpecificationActions(specId).data?.position.kind === 'terminal';
   const own = entries.filter(
     ({ state }) =>
       state.target.taskId === taskId ||
@@ -49,7 +51,7 @@ export function TaskNotesSection({ specId, taskId, workspace }: TaskWorkSectionC
 
   const needed = own.some((entry) => entry.state.attention !== undefined);
 
-  const shown = previewNotes(own);
+  const shown = previewNotes(own, specEnded);
 
   return (
     // A supporting section like Documents and Context: in one column it collapses like them.
@@ -84,6 +86,7 @@ export function TaskNotesSection({ specId, taskId, workspace }: TaskWorkSectionC
               key={entry.note.id}
               entry={entry}
               text={text}
+              specEnded={specEnded}
               clampTitle
               specId={specId}
               // The screen is the Task's own: its notes do not link to it.
@@ -92,7 +95,7 @@ export function TaskNotesSection({ specId, taskId, workspace }: TaskWorkSectionC
                 void navigate({
                   to: '/specs/$specId/notes/$noteId',
                   params: { specId, noteId },
-                  search: { collection, show: viewOf(entry) },
+                  search: { collection, show: viewOf(entry, specEnded) },
                 })
               }
             />

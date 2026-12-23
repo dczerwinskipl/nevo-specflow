@@ -97,6 +97,11 @@ export function NoteNextLine({
 
       return (
         <span className="grid gap-0.5">
+          {interrupted ? (
+            <span className="text-status-attention">
+              {interruptedStatus(t, text.status(entry, specEnded), interrupted)}
+            </span>
+          ) : null}
           {tasks.slice(0, ROW_TASKS).map((task, index) => (
             <span key={task.taskId}>
               {t(index === 0 ? 'agentNotes.next.closedByFirst' : 'agentNotes.next.closedByNext')}{' '}
@@ -126,7 +131,7 @@ export function NoteNextLine({
       if (interrupted) {
         return (
           <span className="text-status-attention">
-            {interruptedStatus(t, text.status(entry), interrupted)}
+            {interruptedStatus(t, text.status(entry, specEnded), interrupted)}
           </span>
         );
       }
@@ -144,7 +149,7 @@ export function NoteNextLine({
           {task ? taskName(task.taskId, task.taskTitle) : text.author(closing.author)}
         </span>
       ) : (
-        text.status(entry)
+        text.status(entry, specEnded)
       );
     }
   }

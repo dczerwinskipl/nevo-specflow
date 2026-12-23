@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { AgentNoteEntry } from '@nevo/specflow-contracts/documents';
-import { selectionOf, allSelectable } from '../batch/noteSelection';
+import { AGENT_NOTE_BATCH_MAX, type AgentNoteEntry } from '@nevo/specflow-contracts/documents';
+import { allSelectable, selectionOf, toggled } from '../batch/noteSelection';
 import {
   closingEvent,
   groupNotes,
@@ -33,37 +33,39 @@ const sizes = (groups: readonly NoteGroup[]) =>
 
 describe('note entries', () => {
   it('groups each view by what happens next, the owner’s decisions first', () => {
-    expect(sizes(groupNotes(entries, 'attention'))).toEqual([
+    expect(sizes(groupNotes(entries, 'attention', { specEnded: false }))).toEqual([
       ['decide', 1],
       ['review', 4],
     ]);
-    expect(sizes(groupNotes(entries, 'planned'))).toEqual([
+    expect(sizes(groupNotes(entries, 'planned', { specEnded: false }))).toEqual([
       ['tasks', 2],
       ['postponed', 1],
     ]);
-    expect(sizes(groupNotes(entries, 'all'))).toEqual([
+    expect(sizes(groupNotes(entries, 'all', { specEnded: false }))).toEqual([
       ['attention', 5],
       ['planned', 3],
       ['done', 2],
       ['outside', 1],
       ['rejected', 1],
     ]);
-    expect(viewCounts(entries)).toEqual({ attention: 5, planned: 3, all: 12 });
+    expect(viewCounts(entries, false)).toEqual({ attention: 5, planned: 3, all: 12 });
   });
 
   it('keeps a note that came back or is in conflict among those to review', () => {
-    const review = groupNotes(entries, 'attention').find((group) => group.id === 'review')!;
+    const review = groupNotes(entries, 'attention', { specEnded: false }).find(
+      (group) => group.id === 'review',
+    )!;
     expect(ids(review.entries)).toEqual(
       expect.arrayContaining([reopenedNote.note.id, conflictNote.note.id]),
     );
   });
 
   it('lists a decision a step carries out as planned', () => {
-    expect(viewOf(withAttention(decidedDecisionNote))).toBe('planned');
+    expect(viewOf(withAttention(decidedDecisionNote), false)).toBe('planned');
   });
 
   it('searches the titles of every note, whatever the view', () => {
-    const found = groupNotes(entries, 'planned', { term: ' TOKENS in local ' });
+    const found = groupNotes(entries, 'planned', { term: ' TOKENS in local ', specEnded: false });
     expect(found.map((group) => [group.id, ids(group.entries)])).toEqual([
       ['rejected', [rejectedNote.note.id]],
     ]);
@@ -75,10 +77,12 @@ describe('note entries', () => {
   });
 
   it('previews at most three: the owner’s part first, the latest recorded in each', () => {
-    expect(ids(previewNotes(entries))[0]).toBe(ownerDecisionNote.note.id);
-    expect(previewNotes(entries)).toHaveLength(3);
-    expect(ids(previewNotes([taskCreatedNote, withAttention(openNote)]))[0]).toBe(openNote.note.id);
-    expect(previewNotes(closedNoteEntries)).toHaveLength(3);
+    expect(ids(previewNotes(entries, false))[0]).toBe(ownerDecisionNote.note.id);
+    expect(previewNotes(entries, false)).toHaveLength(3);
+    expect(ids(previewNotes([taskCreatedNote, withAttention(openNote)], false))[0]).toBe(
+      openNote.note.id,
+    );
+    expect(previewNotes(closedNoteEntries, false)).toHaveLength(3);
   });
 
   it('ticks open notes only, and leaves a decision request out of a change', () => {
@@ -94,6 +98,33 @@ describe('note entries', () => {
       expect.arrayContaining([openNote.note.id, plannedNote.note.id, postponedNote.note.id]),
     );
     expect(selection.planned).toBe(3);
+  });
+
+  it('never ticks more notes than one change takes', () => {
+    const many = Array.from({ length: AGENT_NOTE_BATCH_MAX + 1 }, (_, index) => {
+      const entry = withAttention(openNote);
+
+      return { ...entry, note: { ...entry.note, id: `note-${String(index)}` } };
+    });
+    const last = many.at(-1)!.note.id;
+    const full = allSelectable(many);
+    expect(full.size).toBe(AGENT_NOTE_BATCH_MAX);
+    expect(toggled(many, full, last)).toBe(full);
+    // Ticks a search hides give way to one the owner can see.
+    expect([...toggled(many.slice(-1), full, last)]).toEqual([last]);
+    expect(toggled(many, toggled(many, full, 'note-0'), last).has(last)).toBe(true);
+  });
+
+  it('is a conflict when two places planned the note in different Tasks', () => {
+    const { diverged } = conflictNote.state;
+    const planned: AgentNoteEntry = {
+      ...conflictNote,
+      state: {
+        ...conflictNote.state,
+        diverged: { heads: diverged!.heads.map((head) => ({ ...head, status: 'open' })) },
+      },
+    };
+    expect(isConflict(withAttention(planned))).toBe(true);
   });
 
   it('is a conflict only when the forked heads disagree', () => {

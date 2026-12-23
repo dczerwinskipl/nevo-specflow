@@ -298,7 +298,8 @@ const statusWords = {
  *   the whole Specification (it keeps its status); `WORKFLOW_NOTE_STATE_INVALID` otherwise. A
  *   planned or postponed note is open; "reopen" also takes back its plan or postponement.
  * - `plan` and `postpone` are the owner's only, on an open note that is no decision request; only
- *   the owner brings a postponed note back, and moves or rejects one several Tasks have a part of.
+ *   the owner brings a postponed note back (an agent cannot resolve it into a Task or escalate it
+ *   until it is due), and moves or rejects one several Tasks have a part of.
  * - `task-created`/`task-updated` name a registered Task that is not cancelled (a draft counts, also
  *   one this attempt drafted).
  * - An attempt's Turn only while its attempt is active (`WORKFLOW_ATTEMPT_MISMATCH`); a Task subject
@@ -493,6 +494,9 @@ export function judgedEvent(
     );
   };
 
+  // One put off for later, and not due yet: the owner's until it comes back.
+  const putOff = state.postponed !== undefined && state.postponed.due !== true;
+
   const ownerOnly = (what: string): never => {
     throw new WorkflowError(
       'WORKFLOW_OWNER_DECISION_REQUIRED',
@@ -525,6 +529,10 @@ export function judgedEvent(
 
       if (change.kind === 'resolve') {
         if (change.taskId !== undefined) {
+          if (!owner && putOff) {
+            ownersPlan('gives a note they postponed to a Task');
+          }
+
           registered(change.taskId, 'name the Task that addresses the note');
         }
 
@@ -609,6 +617,10 @@ export function judgedEvent(
 
       if (decision !== undefined) {
         stateInvalid(`The agent note "${noteId}" is a decision request already.`);
+      }
+
+      if (!owner && putOff) {
+        ownersPlan('brings back a note they postponed to decide on it');
       }
 
       // As for the owner's own decision request (owner decision 2.4): no recommendation from the

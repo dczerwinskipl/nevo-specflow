@@ -565,6 +565,13 @@ export const everyTaskEnded = (tasks: AgentNoteTasks): boolean =>
   tasks.size > 0 &&
   [...tasks.values()].every((task) => task.finished || task.status === 'cancelled');
 
+/**
+ * As {@link everyTaskEnded}, for an agent drafting Tasks after the others ended: its draft has no
+ * work yet, so it must not send the notes that came back into it away again.
+ */
+export const onlyDraftsLeft = (tasks: AgentNoteTasks): boolean =>
+  everyTaskEnded(new Map([...tasks].filter(([, task]) => task.status !== 'draft')));
+
 /** Why an open note about `taskId` is effectively about the whole Specification, if it is. */
 function fallbackOf(taskId: string, tasks: AgentNoteTasks): AgentNoteState['fallback'] {
   const task = tasks.get(taskId);

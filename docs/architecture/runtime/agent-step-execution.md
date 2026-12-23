@@ -319,8 +319,9 @@ its attempt commit, an ad-hoc Turn's by the commit policy (its result carries `c
 Giving a note to Tasks (`plan`) and postponing it (`postpone`) are the owner's only: the broker has no
 operation for them, and the Engine refuses them for an agent (`WORKFLOW_OWNER_DECISION_REQUIRED`). An
 agent of a Task the owner gave a note to resolves its Task's part; it cannot reject or move the note
-while other Tasks have a part left. Until a note postponed for later is due, an agent cannot resolve it
-into a Task, move it, reopen it or escalate it.
+while other Tasks have a part left. An agent never moves or reopens a note the owner postponed. It can
+resolve one into a Task or escalate it only once the note came back, because no Task but drafts has
+work left.
 
 **Decision requests** ([ADR 0034](../decisions/0034-decision-requests-are-escalated-agent-notes.md)).
 `notes.add` with `decision` (`{recommendedReturn?}`) records a decision request: the note and its

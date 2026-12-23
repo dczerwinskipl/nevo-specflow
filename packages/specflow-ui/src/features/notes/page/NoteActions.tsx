@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Icon, Menu, MenuContent, MenuItem, MenuTrigger } from '@nevo/ui';
 import type { AgentNoteEntry } from '@nevo/specflow-contracts/documents';
-import type { DecisionActionKind, NoteActionKind } from './NoteDetails';
+import type { DecisionActionKind, NoteActionKind } from './noteActionKinds';
 import { noteNext } from './noteEntries';
 
 /**

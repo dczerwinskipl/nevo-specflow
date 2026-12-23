@@ -34,7 +34,7 @@ import { useApplicationCollection } from '../../../app/navigation/ApplicationLoc
 import { apiErrorCode, writeOutcomeUnknown } from '../../../shared/http/apiErrorCode';
 import { refusalMessageKey, taskRefusalOf } from '../../tasks/authoring/refusal';
 import { focusInitial } from '../../tasks/execution/focusInitial';
-import type { NoteDialogActionKind } from '../page/NoteDetails';
+import type { NoteDialogActionKind } from '../page/noteActionKinds';
 import type { NoteChangeInput } from './useNoteChange';
 
 /** A Task a dialog may name: the Specification's Tasks with what they can still take. */

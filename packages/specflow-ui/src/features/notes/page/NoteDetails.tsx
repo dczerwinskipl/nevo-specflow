@@ -31,6 +31,7 @@ import { productIcons } from '../../../shared/product-icons';
 import { WorkspaceSection, workspaceSectionDivider } from '../../../shared/workspace-section';
 import { CheckoutBusyNote } from '../decisions/CheckoutBusyNote';
 import { NoteActions } from './NoteActions';
+import type { DecisionActionKind, NoteActionKind } from './noteActionKinds';
 import { NoteTaskLink } from './NoteNextLine';
 import { closingEvent, isConflict, noteNext, type NoteNext } from './noteEntries';
 import { refText, type NoteText } from './useNoteText';
@@ -43,15 +44,6 @@ import {
   type CheckoutBusy,
   type DecisionPhase,
 } from '../decisions/decisionRequests';
-
-/** The changes of one note with a dialog of their own (`NoteActionDialog`). */
-export type NoteDialogActionKind = 'resolve' | 'reject' | 'reopen' | 'retarget';
-
-/** What the owner can do with a note: those, plan or postpone it, and bring it back to attention. */
-export type NoteActionKind = NoteDialogActionKind | 'plan' | 'postpone' | 'bring-back';
-
-/** A decision request's own actions (#328 S2): Decide / Change decision, Ask for my decision, the repair. */
-export type DecisionActionKind = 'decide' | 'escalate' | 'carry-out';
 
 type HeadingTag = 'h1' | 'h2' | 'h3' | 'h4';
 type SectionTag = Exclude<HeadingTag, 'h1'>;

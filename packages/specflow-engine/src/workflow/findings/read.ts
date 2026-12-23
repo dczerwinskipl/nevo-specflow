@@ -19,7 +19,7 @@ export interface RunFindings {
   readonly closed: ClosedFindingCounts;
   /**
    * What a result that waits for the owner's confirmation says about findings; it is in neither
-   * list until the owner confirms the result. Absent when nothing waits.
+   * list until the owner confirms the result. Absent when nothing waits or the run ended.
    */
   readonly pending?: readonly FindingChange[];
   /** Patterns that repeat, for the owner (`./signals`); absent when there are none or the run ended. */
@@ -33,9 +33,10 @@ export function runFindings(
   decisions: readonly FindingDecision[],
 ): RunFindings | undefined {
   const findings = foldFindings(run, decisions);
-  const pending = pendingFindingChanges(run);
-  const signals =
-    run.position.state === 'terminal' ? [] : findingSignals(definition, run, findings);
+  const ended = run.position.state === 'terminal';
+  // An abandoned run keeps a result that waited, and nobody can confirm it any more.
+  const pending = ended ? [] : pendingFindingChanges(run);
+  const signals = ended ? [] : findingSignals(definition, run, findings);
 
   return findings.length === 0 && pending.length === 0
     ? undefined

@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 
+import { abandonRun } from '@nevo/workflow';
 import type { FindingEntry } from '@nevo/specflow-contracts/documents';
 
 import type { ExecutionCatalogue } from '../definitions/catalogue';
@@ -19,9 +20,10 @@ import {
   work,
 } from '../operations/operations.test-support';
 import type { FindingDecision } from '../state/finding-decision';
-import type { AttemptRecord } from '../state/model';
+import type { AttemptRecord, WorkflowActor, WorkflowRun } from '../state/model';
 import { foldFindings } from './fold';
 import type { FindingChange } from './model';
+import { runFindings } from './read';
 import { describeFindingSignal, findingSignals, placeWithoutLine } from './signals';
 
 const AT = '2026-11-05T10:00:00.000Z';
@@ -345,5 +347,24 @@ describe('the signals of a Task run', () => {
 
     expect(await itemsOf()).toEqual([]);
     await work(dependencies, API, { result: 'done' }, claude);
+  });
+});
+
+describe('findings of a result that waits for the owner', () => {
+  it('are pending until the run is abandoned, when nobody can confirm them', () => {
+    const [record] = attempts(['review', raised('F1', 'a.ts:1')]);
+    const waiting = {
+      attempts: [{ ...record, confirmation: { state: 'pending' } }],
+      returns: [],
+      position: { state: 'awaiting-confirmation', step: 'review', attempt: 1 },
+    } as unknown as WorkflowRun;
+    expect(runFindings(definition(), waiting, [])?.pending).toMatchObject([{ id: 'F1' }]);
+
+    const abandoned = abandonRun<WorkflowActor>(waiting, {
+      at: AT,
+      actor: owner,
+      reason: 'Not needed.',
+    });
+    expect(runFindings(definition(), abandoned, [])).toBeUndefined();
   });
 });

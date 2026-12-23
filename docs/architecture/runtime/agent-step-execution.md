@@ -435,7 +435,10 @@ remarks, and counts the closed ones. A text over its budget is cut and says so, 
 fit are counted; `workflow findings list` prints everything. The guidance depends on the step's results and
 on who raised the findings, never on a name:
 
-- **Another step raised them:** fix each one or dispute it with a reason; this step cannot close it.
+- **Another step raised them, and this step does not judge:** fix each one or dispute it with a reason;
+  this step cannot close it.
+- **Another step raised them, and this step judges:** they belong to that step and are shown for
+  information. This step does not fix them and owes no answer; it may dispute one with a reason.
 - **First attempt of a judging step:** review everything, report all findings in one finish and say what
   was not covered.
 - **The step raised findings before:** by default concentrate on the open ones and on what the corrections

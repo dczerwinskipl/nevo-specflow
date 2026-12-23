@@ -214,10 +214,11 @@ dashboard configuration). The Overview renders what the reads deliver.
 
   A run whose **findings repeat** (`findings-repeat`) has its own Needs you row: the Task (or the
   Specification), the step and what repeats, with **View findings**, which opens the run's
-  [Review findings](workflow-execution.md#review-findings) beside the Overview. The Specification's
+  [Review findings](workflow-execution.md#review-findings) beside the Overview at the findings it
+  names. The Specification's
   own findings are the last row of Now. The sentence is one of "F2 is still open after 2 reported
-  fixes", "In 3 rounds, src/session.ts got findings that must be solved" and "No progress on F2 and F5 in the
-  last round".
+  fixes", "In 3 rounds, src/session.ts got blocking findings" and "No progress on F2 and F5 in the last
+  round"; with several patterns, the first one "and 2 more signals in the list".
 
   The Tasks list behind Next is the Tasks page's read: on mount, on focus, and again whenever the
   workspace's Task groups (each Task's group, status and attention mark) or its open attempts'

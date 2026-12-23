@@ -191,8 +191,7 @@ In reading order:
    Feedback view): the definition's `fail` result, never the result's label. The Now of a terminal
    run shows no hand-off.
    **Review findings** follow either of them, last in Now, under a divider: "3 open review
-   findings", "2 must be solved before approval" (else "Can stay open"; "Left open when the
-   workflow ended" once it did) and **View findings ›**, which opens the
+   findings", "2 blocking" (else "Non-blocking"; "Left open when the workflow ended" once it did) and **View findings ›**, which opens the
    [Review findings](#review-findings) screen. With no finding open the same row says
    "3 closed review findings" without a second line, also after the workflow ended, so an accepted
    risk stays reachable. Findings that only a result waiting for confirmation raises are named
@@ -295,12 +294,13 @@ opened by the header's history toggle.
   Specification with open Tasks.
 - **Open findings.** A result that waits for blocking findings of this step (`openFindings`) can be
   chosen, and Finish step stays the main action. The dialog then lists those findings between the
-  gates and the feedback, each with its problem, where it stands and an outcome: Fixed, Unfounded or
-  Risk accepted. Nothing is preselected; Unfounded and Risk accepted need a reason. Finish stays
-  enabled: a submit without an outcome or a reason names it at the finding and focuses the first
+  gates and the feedback as the compact rows of [Review findings](#review-findings), each with an
+  outcome: Verified, Unfounded or Risk accepted. A count says how many are decided ("3 of 12
+  decided"; one that still needs its reason is not). Nothing is preselected; a reason field appears
+  only for Unfounded and Risk accepted, which need one. Finish stays enabled: a submit without an outcome or a reason names it at the finding and focuses the first
   one. The outcomes go with the finish. Another result sends none, and what was chosen stays in the
-  draft. A finding marked Fixed is recorded with the text "Marked as fixed when finishing the step,
-  without a note.", since the dialog asks for none.
+  draft. A finding marked Verified is recorded with the text "Marked as verified when finishing the
+  step, without a note.", since the dialog asks for none.
 - **Undecided Tasks.** A result that leads to a step that only waits for Tasks is unavailable while a
   Task is a draft or escalated (`tasks-undecided`). The dialog and the Now block name those Tasks and
   say to approve, resume or cancel each one, or, for drafts of this step, to untick them. A waiting
@@ -1453,39 +1453,50 @@ The findings of one run ([workflow-findings](../../../architecture/workflow/work
 Task's or the Specification's own, on one Secondary screen (`findingsStack`), as the Feedback view.
 It opens from Now's **View findings ›** and from the Needs you row about findings that repeat.
 
-- **Introduction**: what the list is, then whose turn it is and what the owner has to do, only where
-  the action projection states it for certain (`findingsTurnOf`): an agent works, waits for an answer
-  or stopped without a result; a person or the reader works on the step; a result waits for
-  confirmation; the next step can be started or is blocked; Tasks run; the workflow ended; every
-  finding is closed. In any other state it gives the reason why a decision has to wait
-  (`decisionHoldOf`, the same text as the row's menu), or nothing more. It names the step by its
-  title, never by its id.
-- **Groups**, with the shared group header: "Must be solved", "Can stay open", "New, not confirmed
-  yet" and "Closed" (collapsed, unless it is the only group). An empty group is not shown.
-  Once the workflow ended, the open ones are one group, "Open": nothing can be solved any more.
-- **A row** leads with the problem, then one line that says where it stands: "Not fixed yet: …" (the
-  latest check kept it open), "The agent disagrees: …" (a person who answered is named instead),
-  "Reported as fixed, not checked yet: …" or "Waiting for an answer". Once the workflow
-  ended, every open finding says "Left open when the workflow ended", then the last answer or check
-  when it has one. The id and the place come last. Text is Markdown.
+- **Introduction**: whose turn it is and what the owner has to do, only where the action projection
+  states it for certain (`findingsTurnOf`): an agent works, waits for an answer or stopped without a
+  result; a person or the reader works on the step; a result waits for confirmation; the next step
+  can be started or is blocked; Tasks run; the workflow ended; every finding is closed. In any other
+  state it gives the reason why a decision has to wait (`decisionHoldOf`, the same text as the row's
+  menu), or what the list is. It names the step by its title, never by its id.
+- **The way there.** The sentence says only what is going on. While something is expected of the
+  owner, a text action under it leads there (`introWayOf`, `useFindingsWay`): "Go to the step" and
+  "See why" (Now of the Task or Specification), "Go to the commit" (its Retry), or "Open the agent's
+  session". A target on the same screen is scrolled to and focused; findings that cover the screen
+  close first. Without a known target only the sentence stays. No action means nothing to do.
+- **Groups**, with the shared group header: "Blocking", "Non-blocking", "New, not confirmed yet" and
+  "Closed". The blocking and the unconfirmed ones are open; without a blocking one, the first group
+  that has any is. An empty group is not shown. Once the workflow ended, the open ones are one
+  group, "Open": nothing can be solved any more.
+- **A row** is compact: the problem in at most two lines, its state in one, then the id, the title of
+  the step that raised it (only that step verifies it) and the place. The states are "Not fixed yet"
+  (the latest check kept it open), "Disputed by the agent" (or by the person who answered), "To be
+  verified" (a fix is reported) and "Waiting for an answer"; "Verified" is only said of a closed one.
+  Once the workflow ended, every open finding says "Left open when the workflow ended".
+- **Details** opens in place: the whole problem, the last answer or check in full, and the attempts
+  that raised, answered and checked it. Text is Markdown.
+- **What repeats** (the projection's `signals`) is said on each finding it names, however the screen
+  was opened: "Still open after 3 reported fixes", "src/session.ts got blocking findings in 3 rounds"
+  or "No progress in the last 2 rounds". Opened from the Needs you row, the screen shows the named
+  findings with their groups and details open and focuses the first one.
 - **A result that waits for confirmation** changes nothing yet: a finding it raises is in "New, not
-  confirmed yet", and a finding it changes stays in its group with "If you confirm the result, it is closed as fixed: …"
-  (or what else the result says about it).
+  confirmed yet", and a finding it changes stays in its group with "If you confirm the result, it is
+  closed as verified" (or what else the result says about it).
 - **The row's menu**: Accept the risk and Reject as unfounded, each in a dialog with a required
   reason. While the Engine would refuse the decision (an agent works in the checkout, its outcome is
-  unknown, its work is not committed) the menu says why and what to do, and both are unavailable. An
-  ended workflow offers no menu. A refusal stays in the dialog with the typed reason. Cancel and
-  Escape return the focus to the menu's button, a decision moves it to the introduction. When the
-  commit of the decision failed or held files back, a note under the introduction says so
-  (`CommitResultNote`, as for notes).
+  unknown, its work is not committed) both are unavailable, the menu says why and offers the way
+  there as an item. An ended workflow offers no menu. A refusal stays in the dialog with the typed
+  reason. Cancel and Escape return the focus to the menu's button, a decision moves it to the
+  introduction. When the commit of the decision failed or held files back, a note under the
+  introduction says so (`CommitResultNote`, as for notes).
 - **Closed findings** are read when the screen opens (`GET .../workflow/findings`); the projection
-  only counts them. Each says Fixed, Unfounded or Risk accepted, with the reason of the last two, and
-  the attempt that closed it or "Owner decision". A failed read leaves the open findings in place and
-  offers Retry in the group.
+  only counts them. Each says Verified, Unfounded or Risk accepted; its details give the reason and
+  the attempt that closed it or "Closed by the owner". A failed read leaves the open findings in
+  place and offers Retry in the group.
 - **History**: who answered and the titles of the steps come from the workflow history, read again
   when the polled projection shows a newer attempt, answer or closed finding.
 - A run that cannot be read (a changed workflow, a broken Task) says that its findings cannot be
-  shown, never that there are none.
+  shown, never that there are none, and leads to the reason in Now.
 
 ### Switch agent…
 

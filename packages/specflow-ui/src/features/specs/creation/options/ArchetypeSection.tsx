@@ -188,8 +188,8 @@ export function ArchetypeSection({
             </p>
           ) : (
             // What the choice causes, quieter than the choice: in one column on the line the settings
-            // of the workplace use, beside it a narrow column, so "Required" stays by its document.
-            <div className="grid min-w-0 gap-4 border-l border-border-subtle pl-4 @min-[56rem]:max-w-104 @min-[56rem]:border-l-0 @min-[56rem]:pt-2.5 @min-[56rem]:pl-0">
+            // of the workspace use. A narrow column at every width: "Required" stays by its document.
+            <div className="grid min-w-0 gap-4 border-l border-border-subtle pl-4 max-w-104 @min-[56rem]:border-l-0 @min-[56rem]:pt-2.5 @min-[56rem]:pl-0">
               <fieldset className="m-0 grid min-w-0 gap-2.5 border-0 p-0" disabled={locked}>
                 <legend className="mb-2.5 p-0 text-body-sm text-content-secondary">
                   {t('create.archetype.documents')}

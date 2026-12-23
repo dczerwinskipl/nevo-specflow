@@ -5,7 +5,7 @@ import {
   finishStep,
   rejectAgentResult,
   inspectActionsForRead,
-  listFindings,
+  listFindingsForRead,
   readWorkflowHistory,
   reevaluateWait,
   retryAgentAttemptCommit,
@@ -60,7 +60,7 @@ export function createEngineWorkflowPort(
     },
 
     async findings(subject) {
-      return listFindings(await open(), subject);
+      return listFindingsForRead(await open(), subject);
     },
 
     async decideFinding(input) {

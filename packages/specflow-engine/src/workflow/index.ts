@@ -4,6 +4,7 @@ export {
   openArchetypeEditing,
   inspectActionsForRead,
   listAgentNotesForRead,
+  listFindingsForRead,
   loadExecutionCatalogue,
   openWorkflow,
   readExecutionForRead,

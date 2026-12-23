@@ -24,6 +24,7 @@ import {
   type SpecificationLifecycleActions,
 } from './close/blockers';
 import { inspectActions, type SpecificationExitPort } from './operations/actions';
+import { listFindings } from './operations/decide-finding';
 import {
   assertNoForeignExecutionClaim,
   assertSharedResourcesAvailable,
@@ -379,6 +380,9 @@ export const readSpecificationListingsForRead = asReadRequest(readSpecificationL
 
 /** {@link inspectActions} without Git (the workflow `actions` read). */
 export const inspectActionsForRead = asReadRequest(inspectActions);
+
+/** {@link listFindings} without Git (the findings of a run, ADR 0040). */
+export const listFindingsForRead = asReadRequest(listFindings);
 
 /** A Specification's execution snapshot without Git (a presentation read of its Task manifests). */
 export const readExecutionSnapshotForRead = asReadRequest(

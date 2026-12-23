@@ -16,6 +16,7 @@ import { once } from 'node:events';
 import { captureProcessIdentity } from '../providers/process/native-stop';
 import type { NativeProcessIdentity } from '../providers/process/process-identity';
 
+const lostStop = { by: 'provider' as const, detail: 'The process ended.', lastMethod: 'item/x' };
 let root = '',
   runtime: SessionCoordinator | undefined;
 afterEach(async () => {
@@ -132,7 +133,7 @@ async function fixture(
       const done = (async () => {
         await invocation.recordProcess!(lostProcess);
         await invocation.beforeDispatch!();
-        await emit({ kind: 'lost', message: 'The Runtime lost the agent.' });
+        await emit({ kind: 'lost', message: 'The Runtime lost the agent.', stop: lostStop });
       })();
 
       return {
@@ -140,6 +141,7 @@ async function fixture(
         settlement: done.then(() => ({
           process: 'unknown' as const,
           source: 'unverified' as const,
+          stop: lostStop,
         })),
         respond: () => Promise.resolve({ deliveredKeys: [] }),
       };
@@ -440,6 +442,8 @@ it('settles a lost Turn and its claim as interrupted on native-stop evidence, ne
     expect(snapshot.entries.at(-1)).toMatchObject({
       kind: 'outcome',
       text: { text: 'interrupted' },
+      // What the driver recorded when it lost the agent survives restart and recovery.
+      error: { code: 'PROCESS_STOPPED', stop: lostStop },
     });
     expect(f.phase()).toBe('settled');
     expect(f.start).toHaveBeenCalledTimes(1);
@@ -462,6 +466,7 @@ describe('per-turn read-only conversation while checkout write lock is active', 
       nativeSessionId?: string;
       resume?: boolean;
     }[] = [];
+    const messages: string[] = [];
     const admit = vi.fn(() =>
       Promise.resolve({
         workspace: root,
@@ -516,6 +521,7 @@ describe('per-turn read-only conversation while checkout write lock is active', 
         }
       },
       start(invocation, emit) {
+        messages.push(invocation.request.message);
         observed.push({
           mode: invocation.selection.mode,
           ...(invocation.selection.providerModeId
@@ -536,9 +542,16 @@ describe('per-turn read-only conversation while checkout write lock is active', 
               kind: 'correlation',
               providerSessionId: invocation.providerContext?.nativeSessionId ?? 'native-1',
             });
+            await invocation.recordProcess?.({ platform: 'posix', groupId: 4242 });
+            await invocation.beforeDispatch!();
             await emit({ kind: 'text', key: 'answer', channel: 'answer', text: 'Done' });
             await emit({ kind: 'outcome', outcome: 'completed' });
           })(),
+          settlement: Promise.resolve({
+            process: 'stopped',
+            source: 'native-result',
+            result: { kind: 'outcome', outcome: 'completed' },
+          }),
           respond: () => Promise.resolve({ deliveredKeys: [] }),
         };
       },
@@ -569,7 +582,7 @@ describe('per-turn read-only conversation while checkout write lock is active', 
       providerModeId: 'auto',
     });
 
-    return { sessionId, observed, admit };
+    return { sessionId, observed, messages, admit };
   }
 
   it('falls back to a per-turn read-only Turn for regular conversation while locked, preserves native session id across all 3 turns, and restores writes once released', async () => {
@@ -640,6 +653,50 @@ describe('per-turn read-only conversation while checkout write lock is active', 
       resume: true,
     });
   });
+
+  it('tells the agent, not the owner record, that a fallback Turn is read-only, and once that writing is back', async () => {
+    let locked = true;
+    const { sessionId, messages } = await lockedSetup({
+      modes: ['read-only', 'workspace-write'],
+      locked: () => locked,
+    });
+    const say = async (message: string) => {
+      const { turnId } = await runtime!.start('actor', sessionId, {
+        requestId: randomUUID(),
+        message,
+      });
+      await runtime!.turnEnded(turnId);
+      await vi.waitFor(async () =>
+        expect((await runtime!.snapshot(sessionId, 'actor')).activeTurn).toBeUndefined(),
+      );
+
+      return (await runtime!.snapshot(sessionId, 'actor')).entries.filter(
+        (entry) => entry.turnId === turnId,
+      );
+    };
+
+    const first = await say('Edit the file.');
+    expect(messages[0]).toContain('This Turn is read-only, because another Session is writing');
+    expect(messages[0]).toMatch(/\n\nEdit the file\.$/);
+    // The owner's message is stored as they wrote it; the note is SpecFlow's own entry.
+    expect(
+      first.filter((entry) => entry.kind === 'request').map((entry) => entry.text.text),
+    ).toEqual(['Edit the file.']);
+    expect(
+      first.some(
+        (entry) =>
+          entry.kind === 'commentary' &&
+          entry.text.text.startsWith('SpecFlow told the agent: This Turn is read-only'),
+      ),
+    ).toBe(true);
+
+    locked = false;
+    await say('Now edit it.');
+    expect(messages[1]).toContain('Writing is available again in this Turn.');
+    expect(messages[1]).not.toContain('This Turn is read-only');
+    await say('And another.');
+    expect(messages[2]).toBe('And another.');
+  }, 20000);
 
   it('persists resolved mode without stale workspace-write providerModeId on explicit read-only override', async () => {
     const { sessionId, observed, admit } = await lockedSetup({

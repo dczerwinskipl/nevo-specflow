@@ -596,8 +596,11 @@ export async function runSessionWorker(): Promise<void> {
         // only publish an unchanged telemetry revision on every restart.
         const settledBefore = t.summary.state === 'unknown';
         t.summary.state = 'unknown';
+        // What the driver recorded about the end of the process outlives this restart.
+        const stop = t.summary.error?.stop;
         t.summary.error = {
           code: 'OPERATION_UNKNOWN',
+          ...(stop ? { stop } : {}),
           message: t.effectBinding
             ? 'Agent execution requires verified Engine settlement.'
             : context
@@ -1178,6 +1181,7 @@ export async function runSessionWorker(): Promise<void> {
           invocationId,
           ...(c.effectBinding ? { effectBinding: c.effectBinding } : {}),
           cancelRequested: false,
+          ...(c.readOnlyFallback ? { readOnlyFallback: true } : {}),
           work: emptyWorkAggregate(),
           summary: {
             turnId: tid,
@@ -1226,6 +1230,9 @@ export async function runSessionWorker(): Promise<void> {
           turnId: tid,
           invocationId,
           ...(providerContext ? { providerContext } : {}),
+          ...(writing && s.toldReadOnly && providerContext?.resume
+            ? { writingRestored: true as const }
+            : {}),
         };
         remember(c.actor, 'start', c.sessionId, c.input.requestId, c.input, result);
 
@@ -1262,6 +1269,18 @@ export async function runSessionWorker(): Promise<void> {
         }
 
         run('UPDATE provider_contexts SET dispatched=1 WHERE session=?', c.sessionId);
+        // The input is about to be sent: from here on the conversation holds its note, or a writing
+        // Turn has replaced it. An ordinary read-only Turn changes neither.
+        if (t.readOnlyFallback || (t.effectBinding && session(c.sessionId).toldReadOnly)) {
+          const s = session(c.sessionId);
+          if (t.readOnlyFallback) {
+            s.toldReadOnly = true;
+          } else {
+            delete s.toldReadOnly;
+          }
+
+          saveSession(s);
+        }
 
         return true;
       });

@@ -2,7 +2,7 @@ import type { AgentNote, AgentNoteEvent } from '@nevo/specflow-contracts/documen
 import { describe, expect, it } from 'vitest';
 
 import { TASK_MAIN_DOCUMENT, type TaskManifest } from '../../tasks/resource/model';
-import { FEEDBACK_MAX, RUN_RECORD_GUARD_BYTES } from '../limits';
+import { FEEDBACK_MAX } from '../limits';
 import { decisionEntriesOf } from './decision-requests';
 import type { AttemptRecord, SpecificationExecutionRecord, TaskRunRecord } from './model';
 import type { ExecutionChange, ExecutionSnapshot, WorkflowStore } from './store';
@@ -371,31 +371,30 @@ export function describeWorkflowStoreContract(name: string, create: () => Workfl
       expect(await store.read(SPEC)).toMatchObject({ manifests: [], folders: [], issues: [] });
     });
 
-    it('stores and reads back a history over 256 KiB, and refuses one a read would not load', async () => {
+    it('stores and reads back a long history, and refuses a change that drops a part of it', async () => {
       const store = create();
-      const history = (count: number): ExecutionChange => ({
-        specification: {
-          expected: null,
-          next: {
-            ...record('solution'),
-            run: {
-              ...record('solution').run,
-              attempts: Array.from({ length: count }, (_, index) =>
-                endedAttempt(index + 1, index + 1, 'x'.repeat(FEEDBACK_MAX)),
-              ),
-            },
-          },
+      const next: SpecificationExecutionRecord = {
+        ...record('solution'),
+        run: {
+          ...record('solution').run,
+          attempts: Array.from({ length: 40 }, (_, index) =>
+            endedAttempt(index + 1, index + 1, 'x'.repeat(FEEDBACK_MAX)),
+          ),
         },
-      });
+      };
+      await store.apply(SPEC, { specification: { expected: null, next } });
+      const stored = (await store.read(SPEC)).specification;
+      expect(stored?.value).toEqual(next);
 
       await expect(
-        store.apply(SPEC, history(RUN_RECORD_GUARD_BYTES / FEEDBACK_MAX)),
-      ).rejects.toMatchObject({ code: 'WORKFLOW_INPUT_INVALID' });
-      expect(await store.read(SPEC)).toEqual(EMPTY);
-
-      const change = history(40);
-      await store.apply(SPEC, change);
-      expect((await store.read(SPEC)).specification?.value).toEqual(change.specification?.next);
+        store.apply(SPEC, {
+          specification: {
+            expected: stored?.revision ?? null,
+            next: { ...next, run: { ...next.run, attempts: next.run.attempts.slice(0, 39) } },
+          },
+        }),
+      ).rejects.toMatchObject({ code: 'WORKFLOW_STATE_CORRUPT' });
+      expect((await store.read(SPEC)).specification?.value).toEqual(next);
     });
 
     it('keeps a Task status with its last change, its origin and its context', async () => {

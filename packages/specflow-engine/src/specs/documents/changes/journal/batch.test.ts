@@ -218,6 +218,7 @@ describe('batch paths', () => {
       plan([
         ['.execution/specification.yaml', state('0'), state('1')],
         ['.execution/tasks/build.yaml', null, state('r')],
+        ['.execution/history/tasks/build/000001.yaml', null, state('e')],
         ['tasks/index.yaml', null, state('i')],
         ['tasks/build/task.yaml', null, state('t')],
       ]),

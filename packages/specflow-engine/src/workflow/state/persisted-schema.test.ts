@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  parseSpecificationRecord,
-  parseTaskRunRecord,
-  serializeSpecificationRecord,
-  serializeTaskRunRecord,
+  parseRunEntry,
+  parseSpecificationState,
+  parseTaskRunState,
+  serializeRunRecord,
 } from './codec';
 import type { SpecificationExecutionRecord, TaskRunRecord } from './model';
 
@@ -39,34 +39,68 @@ const taskRunRecord = (): TaskRunRecord => ({
   },
 });
 
+const corrupt = expect.objectContaining({ code: 'WORKFLOW_STATE_CORRUPT' }) as Error;
+/** The state and entry texts a run without attempts gets back from its parsed state. */
+const whole = <T extends { run: object }>(state: T) => ({
+  ...state,
+  run: { ...state.run, attempts: [], returns: [] },
+});
+
 describe('persisted workflow state tolerance (#452)', () => {
-  it('tolerates and preserves top-level and nested unknown properties across read-modify-write while rejecting invalid known fields', () => {
-    const specYaml = `${serializeSpecificationRecord(specRecord())}retiredField: legacy\n`.replace(
+  it('preserves unknown properties of a state across read-modify-write and rejects invalid known ones', () => {
+    const specYaml = `${serializeRunRecord(specRecord()).state}retiredField: legacy\n`.replace(
       'state: not-started\n',
       'state: not-started\n    nestedExtra: keep-spec\n',
     );
-    const parsedSpec = parseSpecificationRecord(specYaml);
+    const parsedSpec = parseSpecificationState(specYaml).value;
     expect(parsedSpec.specId).toBe('spec-1');
-    const rewrittenSpec = serializeSpecificationRecord({ ...parsedSpec, archetype: 'updated' });
+    const rewrittenSpec = serializeRunRecord({ ...whole(parsedSpec), archetype: 'updated' }).state;
     expect(rewrittenSpec).toContain('retiredField: legacy');
     expect(rewrittenSpec).toContain('nestedExtra: keep-spec');
-    expect(parseSpecificationRecord(rewrittenSpec).archetype).toBe('updated');
+    expect(parseSpecificationState(rewrittenSpec).value.archetype).toBe('updated');
     expect(() =>
-      parseSpecificationRecord(specYaml.replace('state: not-started', 'state: bogus')),
-    ).toThrow(expect.objectContaining({ code: 'WORKFLOW_STATE_CORRUPT' }));
+      parseSpecificationState(specYaml.replace('state: not-started', 'state: bogus')),
+    ).toThrow(corrupt);
 
-    const taskYaml = `${serializeTaskRunRecord(taskRunRecord())}retiredField: legacy\n`.replace(
-      'state: not-started\n',
-      'state: not-started\n    nestedExtra: keep-task\n',
-    );
-    const parsedTask = parseTaskRunRecord(taskYaml);
+    const taskYaml = `${serializeRunRecord(taskRunRecord()).state}retiredField: legacy\n`;
+    const parsedTask = parseTaskRunState(taskYaml).value;
     expect(parsedTask.taskId).toBe('local-store');
-    const rewrittenTask = serializeTaskRunRecord({ ...parsedTask, specId: 'spec-2' });
-    expect(rewrittenTask).toContain('retiredField: legacy');
-    expect(rewrittenTask).toContain('nestedExtra: keep-task');
-    expect(parseTaskRunRecord(rewrittenTask).specId).toBe('spec-2');
-    expect(() => parseTaskRunRecord(taskYaml.replace('version: 3', 'version: 99'))).toThrow(
-      expect.objectContaining({ code: 'WORKFLOW_STATE_CORRUPT' }),
+    expect(serializeRunRecord({ ...whole(parsedTask), specId: 'spec-2' }).state).toContain(
+      'retiredField: legacy',
+    );
+    expect(() => parseTaskRunState(taskYaml.replace('version: 4', 'version: 99'))).toThrow(corrupt);
+  });
+
+  it('preserves unknown properties of a history entry', () => {
+    const attempt = {
+      step: 'review',
+      attempt: 1,
+      sequence: 1,
+      startedAt: '2026-11-05T10:00:00.000Z',
+      endedAt: '2026-11-05T10:00:01.000Z',
+      outcome: { kind: 'interrupted' as const },
+    };
+    const text = serializeRunRecord({
+      ...taskRunRecord(),
+      run: { ...taskRunRecord().run, attempts: [attempt] },
+    }).entries[0]!.text;
+    const owner = { specId: 'spec-1', taskId: 'local-store' };
+    const kept = parseRunEntry(`${text}retiredField: legacy\n`, owner, 1).value;
+
+    expect(kept).toEqual({ ...attempt, retiredField: 'legacy' });
+    expect(() => parseRunEntry(text.replace('kind: attempt', 'kind: other'), owner, 1)).toThrow(
+      corrupt,
+    );
+  });
+
+  it('names the migration for a run of the previous format', () => {
+    const previous = serializeRunRecord(specRecord()).state.replace('version: 4', 'version: 3');
+
+    expect(() => parseSpecificationState(previous)).toThrow(
+      expect.objectContaining({
+        code: 'WORKFLOW_STATE_CORRUPT',
+        message: expect.stringContaining('split-run-history.mjs') as string,
+      }) as Error,
     );
   });
 });

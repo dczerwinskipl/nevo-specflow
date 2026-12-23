@@ -49,8 +49,9 @@ import {
   serializeTaskIndex,
   serializeTaskManifest,
 } from '../src/tasks/resource/codec';
-import { parseTaskRunRecord, serializeTaskRunRecord } from '../src/workflow/state/codec';
 import type { AttemptRecord, TaskRunRecord } from '../src/workflow/state/model';
+import { serializeRunRecord } from '../src/workflow/state/codec';
+import { readTaskRun, writeRunFiles } from '../src/workflow/state/run-files.test-support';
 import type { TaskManifest } from '../src/tasks/resource/model';
 import type { WorkflowStore } from '../src/workflow/state/store';
 import {
@@ -92,11 +93,9 @@ vi.mock('../src/workflow/state/codec', async (importOriginal) => {
 
   return {
     ...original,
-    parseSpecificationRecord: timedSync(
-      'parse.specification-run',
-      original.parseSpecificationRecord,
-    ),
-    parseTaskRunRecord: timedSync('parse.task-run', original.parseTaskRunRecord),
+    parseSpecificationState: timedSync('parse.specification-run', original.parseSpecificationState),
+    parseTaskRunState: timedSync('parse.task-run', original.parseTaskRunState),
+    parseRunEntry: timedSync('parse.run-entry', original.parseRunEntry),
   };
 });
 vi.mock('../src/tasks/resource/codec', async (importOriginal) => {
@@ -278,6 +277,7 @@ function runWith(seed: TaskRunRecord, taskId: string, k: number): TaskRunRecord 
 async function writeShape(directory: string, seed: Seed, shape: Shape): Promise<void> {
   await rm(join(directory, 'tasks'), { recursive: true, force: true });
   await rm(join(directory, '.execution', 'tasks'), { recursive: true, force: true });
+  await rm(join(directory, '.execution', 'history', 'tasks'), { recursive: true, force: true });
   const ids = Array.from({ length: shape.tasks }, (_, index) => id(index));
   await mkdir(join(directory, 'tasks'), { recursive: true });
   await mkdir(join(directory, '.execution', 'tasks'), { recursive: true });
@@ -298,10 +298,7 @@ async function writeShape(directory: string, seed: Seed, shape: Shape): Promise<
     );
     await writeFile(join(directory, 'tasks', taskId, 'task.md'), seed.document);
     if (shape.perTask > 0) {
-      await writeFile(
-        join(directory, '.execution', 'tasks', `${taskId}.yaml`),
-        serializeTaskRunRecord(runWith(seed.run, taskId, shape.perTask)),
-      );
+      await writeRunFiles(directory, runWith(seed.run, taskId, shape.perTask));
     }
   }
 }
@@ -669,9 +666,7 @@ describe.skipIf(!enabled)('workflow.store.read profile (#436)', () => {
         seedId,
       ),
       document: await readFile(join(directory, 'tasks', seedId, 'task.md'), 'utf8'),
-      run: parseTaskRunRecord(
-        await readFile(join(directory, '.execution', 'tasks', `${seedId}.yaml`), 'utf8'),
-      ),
+      run: await readTaskRun(directory, seedId),
     };
 
     const workflow = await openWorkflow(engine);
@@ -733,10 +728,11 @@ describe.skipIf(!enabled)('workflow.store.read profile (#436)', () => {
       expect(snapshot.issues).toEqual([]);
       expect(snapshot.runs).toHaveLength(shape.perTask > 0 ? shape.tasks : 0);
       expect(snapshot.manifests).toHaveLength(shape.tasks);
-      const bytesOnDisk = snapshot.runs.reduce(
-        (sum, entry) => sum + Buffer.byteLength(serializeTaskRunRecord(entry.value)),
-        0,
-      );
+      const bytesOnDisk = snapshot.runs.reduce((sum, entry) => {
+        const { state, entries } = serializeRunRecord(entry.value);
+
+        return sum + Buffer.byteLength([state, ...entries.map((stored) => stored.text)].join(''));
+      }, 0);
       const entry: (typeof results)[number] = {
         shape,
         attempts: shape.tasks * shape.perTask,

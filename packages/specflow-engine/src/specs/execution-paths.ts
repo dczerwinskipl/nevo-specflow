@@ -1,18 +1,26 @@
 /**
  * Where a Specification's execution state lives, relative to its directory: `.execution/**` (the
- * Specification run and the Task run records) and `tasks/**` (the Task resources and the Task
+ * Specification run, the Task runs and their history) and `tasks/**` (the Task resources and the Task
  * documents). The Specification execution store writes these paths; their commits go through the
  * document commit policy (`specs/documents/write/execution-state.ts`), and a Specification Close
  * takes the ones still uncommitted into its archive commit. Pure; no filesystem access.
  */
 
-/** The run records, next to the Specification (the leading dot keeps it out of the document tree). */
+/** The runs, next to the Specification (the leading dot keeps it out of the document tree). */
 export const EXECUTION_DIRECTORY = '.execution';
 
-/** The Specification run record in {@link EXECUTION_DIRECTORY}. */
+/** The state of the Specification run in {@link EXECUTION_DIRECTORY}. */
 export const EXECUTION_SPECIFICATION_FILE = 'specification.yaml';
-/** The folder of the Task run records (`<taskId>.yaml`) in {@link EXECUTION_DIRECTORY}. */
+/** The folder of the states of the Task runs (`<taskId>.yaml`) in {@link EXECUTION_DIRECTORY}. */
 export const EXECUTION_RUNS_DIRECTORY = 'tasks';
+/**
+ * The folder of the run histories in {@link EXECUTION_DIRECTORY}, one file per ended attempt or
+ * return: `specification/<sequence>.yaml` for the Specification run and `tasks/<taskId>/<sequence>.yaml`
+ * for a Task run.
+ */
+export const EXECUTION_HISTORY_DIRECTORY = 'history';
+/** The folder of the Specification run's entries in {@link EXECUTION_HISTORY_DIRECTORY}. */
+export const EXECUTION_SPECIFICATION_HISTORY = 'specification';
 
 /**
  * The folder of the agent notes (`<noteId>.yaml`, ADR 0031) in {@link EXECUTION_DIRECTORY}: one
@@ -46,9 +54,33 @@ export function isAgentNotePathOf(directory: string, path: string): boolean {
   );
 }
 
+const RUN_ENTRY = /^\.execution\/history\/(?:specification|tasks\/([^/]+))\/[^/]+\.yaml$/u;
+
 /**
- * The run record of a workflow subject, relative to the Specification directory: the Specification
- * run (`.execution/specification.yaml`) or a Task run (`.execution/tasks/<taskId>.yaml`).
+ * The state file of the run a history entry belongs to ({@link runRecordPath}), checkout-relative as
+ * `path`, or `undefined` for any path that is not a history entry of the Specification in `directory`.
+ */
+export function runRecordOfEntry(directory: string, path: string): string | undefined {
+  const match = path.startsWith(directory + '/')
+    ? RUN_ENTRY.exec(path.slice(directory.length + 1))
+    : null;
+
+  return match === null ? undefined : `${directory}/${runRecordPath({ taskId: match[1] })}`;
+}
+
+/**
+ * Whether a checkout-relative path of the Specification in `directory` is an entry of its history: an
+ * agent note or a change of one, or an ended attempt or return of a run. History has no total limit,
+ * so the file limits of Close do not count these.
+ */
+export function isHistoryPathOf(directory: string, path: string): boolean {
+  return isAgentNotePathOf(directory, path) || runRecordOfEntry(directory, path) !== undefined;
+}
+
+/**
+ * The state file of a workflow subject's run, relative to the Specification directory: the
+ * Specification run (`.execution/specification.yaml`) or a Task run (`.execution/tasks/<taskId>.yaml`).
+ * With its history entries it is one run record ({@link runRecordOfEntry}).
  */
 export function runRecordPath(subject: { readonly taskId?: string | undefined }): string {
   return subject.taskId === undefined

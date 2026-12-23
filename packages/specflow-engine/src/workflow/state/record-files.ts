@@ -2,6 +2,7 @@ import type { BigIntStats } from 'node:fs';
 import { lstat, mkdir, open, readdir, realpath, rmdir, type FileHandle } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { mapBounded } from '../../concurrency';
 import { writeTextAtomically } from '../../project/fs/atomic-json';
 import { removeFileWindowsSafe, retryTransientFs } from '../../project/fs/windows-safe-fs';
 import { errnoCode, isAbsent } from '../../specs/document-rules/errno';
@@ -207,6 +208,9 @@ export async function readRecordFile(
   return (await readRecordFiles(folder, [name], maxBytes)).get(name);
 }
 
+/** Files of one folder read at the same time. */
+const READ_CONCURRENCY = 16;
+
 /** {@link readRecordFile} for several files of one folder, which is checked once. */
 export async function readRecordFiles(
   folder: RecordFolder,
@@ -215,12 +219,15 @@ export async function readRecordFiles(
 ): Promise<Map<string, string>> {
   const texts = new Map<string, string>();
   if ((await inspectFolder(folder)) === 'present') {
-    for (const name of names) {
-      const text = await readCheckedFile(pathOf(folder, name), maxBytes);
+    const read = await mapBounded(names, READ_CONCURRENCY, (name) =>
+      readCheckedFile(pathOf(folder, name), maxBytes),
+    );
+    names.forEach((name, index) => {
+      const text = read[index];
       if (text !== undefined) {
         texts.set(name, text);
       }
-    }
+    });
   }
 
   return texts;

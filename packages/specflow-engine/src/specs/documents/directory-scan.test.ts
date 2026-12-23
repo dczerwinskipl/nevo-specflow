@@ -67,16 +67,19 @@ describe('countArchiveInventory', () => {
   });
 });
 
-describe('countArchiveInventory and agent notes', () => {
-  it('leaves the notes of the Specification out, and counts a folder of that name elsewhere', async () => {
+describe('countArchiveInventory and history files', () => {
+  it('leaves the notes and run entries of the Specification out, and counts such folders elsewhere', async () => {
     const dir = await spec({
       'specification.yaml': 'x',
       '.execution/specification.yaml': 'x',
       '.execution/notes/one.yaml': 'x',
       '.execution/notes/one.two.yaml': 'x',
+      '.execution/history/specification/000001.yaml': 'x',
+      '.execution/history/tasks/api/000001.yaml': 'x',
       'notes/mine.md': 'x',
+      'history/mine.md': 'x',
     });
-    expect((await countArchiveInventory(dir)).files).toBe(3);
+    expect((await countArchiveInventory(dir)).files).toBe(4);
   });
 });
 

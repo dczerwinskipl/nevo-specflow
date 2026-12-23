@@ -7,7 +7,6 @@ import {
   AgentNoteEventIdSchema,
   AgentNoteIdSchema,
   AgentNoteStateSchema,
-  AGENT_NOTES_LIST_MAX,
   DecideAgentNoteInputSchema,
   EscalateAgentNoteInputSchema,
   RejectAgentNoteInputSchema,
@@ -90,14 +89,12 @@ export const AgentNoteParamsSchema = Type.Object(
 );
 
 /**
- * A Specification's notes matching the query, oldest first. At most {@link AGENT_NOTES_LIST_MAX} are
- * returned; `total` counts every matching note, so `total` above the length of `notes` says the list
- * was cut. `counts` cover every note of the Specification, whatever the query.
+ * Every note of a Specification matching the query, oldest first; the list is never cut. `counts`
+ * cover every note of the Specification, whatever the query.
  */
 export const AgentNoteListResponseSchema = Type.Object(
   {
-    notes: Type.Array(AgentNoteEntrySchema, { maxItems: AGENT_NOTES_LIST_MAX }),
-    total: Type.Integer({ minimum: 0 }),
+    notes: Type.Array(AgentNoteEntrySchema),
     counts: AgentNoteCountsSchema,
   },
   { additionalProperties: false },

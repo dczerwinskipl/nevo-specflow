@@ -13,7 +13,7 @@ import { parse, stringify } from 'yaml';
 import { sha256Hex } from '../../hash';
 import { foldPathKey, validateDocumentPath } from '../../specs/document-rules/document-paths';
 import { WorkflowError } from '../../workflow/errors';
-import { RECORD_BYTES_MAX } from '../../workflow/limits';
+import { RESOURCE_BYTES_MAX } from '../../workflow/limits';
 import { openPersistedSchema } from '../../workflow/state/persisted-schema';
 import {
   TASK_MANIFEST_FILE,
@@ -46,7 +46,7 @@ function corrupt(what: string, detail?: string): never {
 }
 
 function parseYaml(source: string, what: string): unknown {
-  if (Buffer.byteLength(source, 'utf8') > RECORD_BYTES_MAX) {
+  if (Buffer.byteLength(source, 'utf8') > RESOURCE_BYTES_MAX) {
     corrupt(what, 'it is larger than allowed');
   }
 
@@ -61,10 +61,10 @@ const yamlOf = (value: unknown) => stringify(value, { lineWidth: 0 });
 
 /** The text to store, checked as a later read checks it. Over the byte budget is a refusal. */
 function checkedText(text: string, read: (source: string) => unknown, what: string): string {
-  if (Buffer.byteLength(text, 'utf8') > RECORD_BYTES_MAX) {
+  if (Buffer.byteLength(text, 'utf8') > RESOURCE_BYTES_MAX) {
     throw new WorkflowError(
       'WORKFLOW_INPUT_INVALID',
-      `The ${what} would exceed its stored size limit of ${String(RECORD_BYTES_MAX)} bytes.`,
+      `The ${what} would exceed its stored size limit of ${String(RESOURCE_BYTES_MAX)} bytes.`,
     );
   }
 

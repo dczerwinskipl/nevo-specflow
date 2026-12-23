@@ -23,7 +23,6 @@ import { activeAttempt } from '@nevo/workflow';
 import { Value } from 'typebox/value';
 
 import { WorkflowError } from '../errors';
-import { AGENT_NOTES_PER_SPECIFICATION_MAX } from '../limits';
 import { assertDecisionReturn } from '../operations/decision-facts';
 import { isoNow, loadSubject, type WorkflowDependencies } from '../operations/loaded-execution';
 import type { PostActionResult } from '../operations/post-actions';
@@ -234,8 +233,8 @@ export function attemptSource(
  * - An attempt's note only from the attempt's agent, while its attempt is active
  *   (`WORKFLOW_ATTEMPT_MISMATCH`); never for a Specification whose workflow ended
  *   (`WORKFLOW_SPECIFICATION_ENDED`).
- * - `targetTaskId` must name a registered Task that is not cancelled; the input is bounded (title, body, refs) and a
- *   Specification holds at most `AGENT_NOTES_PER_SPECIFICATION_MAX` notes (`WORKFLOW_INPUT_INVALID`).
+ * - `targetTaskId` must name a registered Task that is not cancelled; the input is bounded (title, body, refs:
+ *   `WORKFLOW_INPUT_INVALID`). A Specification holds any number of notes.
  * - `source` (step, attempt, attempt id, Session, Task subject; a Session's note: the Session) and
  * - `source` (step, attempt, attempt id, Session, Task subject; a Session's note: the Session; the
  *   owner's: the owner) and `actor` come from the attempt and the trusted Turn, never from the input.
@@ -349,12 +348,6 @@ async function recordNote(
     recommended !== undefined
       ? assertDecisionReturn(dependencies.catalogue, snapshot, recommended).slice(0, 200)
       : undefined;
-
-  if (notes.length >= AGENT_NOTES_PER_SPECIFICATION_MAX) {
-    invalid(
-      `A Specification holds at most ${String(AGENT_NOTES_PER_SPECIFICATION_MAX)} agent notes.`,
-    );
-  }
 
   const at = isoNow(dependencies);
   const actor =

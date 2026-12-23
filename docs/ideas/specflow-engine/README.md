@@ -49,7 +49,7 @@ Open proposals (drafts, not current rules; current documentation and code win):
 | [Ownership and state](ownership-and-state.md)                                                         | Human approval provenance; external claim reconciliation on boot                                     |
 | [Local actor and human gates](local-actor-and-human-gates.md)                                         | Local trust model for human approvals                                                                |
 | [Agent execution (E6, superseded)](reusable-workflow-manual-execution/agent-assisted-execution.md)    | Implemented as agent step execution: ADR 0026 and the Runtime architecture page                      |
-| [Typed transition inputs (E5)](reusable-workflow-manual-execution/typed-transition-inputs.md)         | Definition-driven finish forms; needs bounded run history (F19)                                      |
+| [Typed transition inputs (E5)](reusable-workflow-manual-execution/typed-transition-inputs.md)         | Definition-driven finish forms with bounded inputs                                                   |
 | [Legacy Nevo migration](legacy-nevo-migration.md)                                                     | Legacy modules not yet ported                                                                        |
 | [Decisions](decisions-and-promotion.md)                                                               | Open decision register                                                                               |
 | [Acceptance criteria](acceptance-criteria.md) and [test plan](test-plan.md)                           | Open gates FB01–FB09, SI04–SI08 and their test rows                                                  |

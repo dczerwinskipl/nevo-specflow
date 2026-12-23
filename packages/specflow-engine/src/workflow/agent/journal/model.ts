@@ -11,7 +11,7 @@ import type { JournalKind } from '../../../specs/durable';
 import type { AttemptCommitWait } from '../../../specs/uncommitted/attempts';
 import { WorkflowError } from '../../errors';
 import { assertFinishInputShape } from '../../input-schema';
-import { RECORD_BYTES_MAX } from '../../limits';
+import { RESOURCE_BYTES_MAX } from '../../limits';
 import type { FinishStepInput } from '../../operations/finish';
 import { ActorSchema } from '../../state/codec';
 import type { AgentActor, OwnerActor, WorkflowSubject } from '../../state/model';
@@ -48,7 +48,7 @@ export const AGENT_COMMITTED_PATHS_CHARACTERS_MAX = 64 * 1024;
  * A proposal holds one finish input, whose records fit the stored run record's budget, and the last
  * Turn's dirty set at most {@link AGENT_DIRTY_PATHS_MAX} paths.
  */
-const AGENT_ATTEMPT_JOURNAL_MAX_BYTES = 4 * RECORD_BYTES_MAX;
+const AGENT_ATTEMPT_JOURNAL_MAX_BYTES = 4 * RESOURCE_BYTES_MAX;
 
 /**
  * The trusted binding of one Turn of the attempt, recorded before it is dispatched: the Runtime

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { writeJsonAtomically } from '../../../project/fs/atomic-json';
 import { readFileWindowsSafe } from '../../../project/fs/windows-safe-fs';
 import type { ResolvedProjectHome } from '../../../project/home/home';
+import { CLOSE_JOURNAL_GUARD_BYTES } from '../limits';
 import { CLOSE_UUID, isCloseJournal } from './codec';
 import { CloseOperationError, type CloseJournal } from '../model';
 
@@ -63,7 +64,7 @@ export async function readCloseJournal(
     await requireRealDirectory(join(context.project.stateRoot, 'engine', 'operations'));
     await requireRealDirectory(join(context.project.stateRoot, JOURNAL_DIR));
     const stat = await lstat(path);
-    if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 1024 * 1024) {
+    if (!stat.isFile() || stat.isSymbolicLink() || stat.size > CLOSE_JOURNAL_GUARD_BYTES) {
       throw invalid();
     }
 

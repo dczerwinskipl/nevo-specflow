@@ -233,6 +233,35 @@ describe('the notes gate of the breakdown (scope: specification)', () => {
       step: 'breakdown-review',
     });
   });
+
+  it('judges a note past the first 500', async () => {
+    const dependencies = memoryDependencies(catalogue);
+    await toBreakdown(dependencies);
+    await seedWrittenDrafts(dependencies, ['api']);
+    const handled = Array.from({ length: 550 }, (_, index) => index + 10);
+    await record(
+      dependencies,
+      [
+        ...handled.map((n) => ({ ...note(1), id: noteId(n) })),
+        { ...note(1), id: noteId(9999), createdAt: '2026-11-05T09:59:00.000Z' },
+      ],
+      handled.map((n) =>
+        agentNoteEvent(eventId(n), noteId(n), '2026-11-05T09:30:00.000Z', {
+          kind: 'reject',
+          reason: 'Not worth it.',
+        }),
+      ),
+    );
+
+    const refusal = await refusalOf(finishBreakdown(dependencies, ['api']));
+
+    expect(refusal.gates).toEqual([
+      expect.objectContaining({
+        openCount: 1,
+        notes: [expect.objectContaining({ noteId: noteId(9999) })],
+      }),
+    ]);
+  });
 });
 
 describe('the notes gate of the acceptance (scope: all)', () => {

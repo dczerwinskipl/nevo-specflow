@@ -55,12 +55,15 @@ export interface StepperAttempt {
 export interface StepperStep {
   readonly id: string;
   readonly title: string;
-  /** `done`: before the current step with attempts; `todo`: still to come (maybe ran before). */
+  /** `done`: before the current step and finished before; `todo`: still to come (maybe ran before). */
   readonly state: 'done' | 'current' | 'todo';
   readonly purpose?: string;
   /** Where its results lead; absent when the read does not say (the Specification's steps). */
   readonly results?: readonly StepperResult[];
-  /** Its finished attempts, oldest first (the current step's earlier ones). */
+  /**
+   * Its finished attempts, oldest first (the current step's earlier ones); without those older than
+   * the history read returns.
+   */
   readonly attempts: readonly StepperAttempt[];
 }
 
@@ -332,15 +335,18 @@ export function stepperOf(
       ? { step: position.step.id, attempt: position.attempt.number }
       : undefined;
   const attempts = finishedAttempts(history, nowAttempt, order, titleOf);
+  const finishedEarlier = new Set(history?.finishedEarlier);
   const currentIndex = currentId ? order.indexOf(currentId) : -1;
 
   return {
     steps: declared.map((step, index): StepperStep => {
       const done = attempts.get(step.id) ?? [];
+      // Its attempts may all be older than the records the history read returns.
+      const finished = done.length > 0 || finishedEarlier.has(step.id);
       const current = step.id === currentId && now?.kind === 'step' ? now : undefined;
       const state = current
         ? 'current'
-        : done.length > 0 && (currentIndex < 0 || index < currentIndex)
+        : finished && (currentIndex < 0 || index < currentIndex)
           ? 'done'
           : 'todo';
       const purpose = current?.purpose ?? step.purpose;

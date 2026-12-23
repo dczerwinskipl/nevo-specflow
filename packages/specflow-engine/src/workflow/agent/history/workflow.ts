@@ -108,6 +108,11 @@ export interface WorkflowHistory {
   readonly items: readonly WorkflowHistoryItem[];
   /** Older records were left out ({@link WORKFLOW_HISTORY_LIMIT}). */
   readonly truncated?: true;
+  /**
+   * The steps with a finished attempt among the records left out, in the order they first ran, so a
+   * reader can tell such a step from one that never ran. Absent when nothing was left out.
+   */
+  readonly finishedEarlier?: readonly string[];
 }
 
 /** The newest records a history read returns; the agent detail is read for those only. */
@@ -142,12 +147,14 @@ async function historyOfSubject(
   }
 
   const { run, definition } = loadSubject(workflow.catalogue, snapshot, subject);
-  const records = historyOf(run).reverse();
-  const shown = records.slice(0, WORKFLOW_HISTORY_LIMIT);
+  const history = historyOf(run);
+  const shown = history.slice(-WORKFLOW_HISTORY_LIMIT).reverse();
+  const omitted = history.slice(0, -WORKFLOW_HISTORY_LIMIT);
   const details = agent
     ? await readAgentAttemptHistory(agent, {
         subject,
         attempts: shown.flatMap((record) => (isReturnRecord(record) ? [] : [record])),
+        history,
         manifests: snapshot.manifests.map((entry) => entry.value),
       })
     : new Map<string, AgentAttemptHistory>();
@@ -196,5 +203,17 @@ async function historyOfSubject(
     };
   });
 
-  return { subject, items, ...(records.length > shown.length ? { truncated: true as const } : {}) };
+  if (omitted.length === 0) {
+    return { subject, items };
+  }
+
+  const finishedEarlier = new Set(
+    omitted.flatMap((record) =>
+      !isReturnRecord(record) && (record.endedAt !== undefined || record.outcome !== undefined)
+        ? [record.step]
+        : [],
+    ),
+  );
+
+  return { subject, items, truncated: true, finishedEarlier: [...finishedEarlier] };
 }

@@ -9,14 +9,13 @@ import {
   ABANDON_REASON_MAX,
   ARTIFACTS_MAX,
   ARTIFACT_MAX,
-  ATTEMPTS_MAX,
   FEEDBACK_MAX,
-  RECORD_BYTES_MAX,
-  RETURNS_MAX,
+  RUN_RECORD_GUARD_BYTES,
   TASK_ID_PATTERN_SOURCE,
   TASKS_PER_SPECIFICATION_MAX,
 } from '../limits';
 import type { SpecificationExecutionRecord, TaskRunRecord } from './model';
+import { parsedOnce } from './parsed-texts';
 import { openPersistedSchema } from './persisted-schema';
 
 /**
@@ -26,8 +25,9 @@ import { openPersistedSchema } from './persisted-schema';
  * those checks is `WORKFLOW_STATE_CORRUPT`. On read-modify-write, both top-level and nested unknown
  * keys on untouched objects are preserved when re-serialized (`serializeSpecificationRecord`,
  * `serializeTaskRunRecord`). The limits come from `../limits`, shared with the operations' input
- * checks. A change that would serialize a record over its byte budget is refused as invalid input
- * before anything is stored; a stored file over the budget fails a read as corrupt.
+ * checks. The history has no total limit: any number of attempts and returns is valid. Only a file over
+ * the corruption guard (`RUN_RECORD_GUARD_BYTES`) fails a read as corrupt, and a change that would
+ * serialize such a file is refused before anything is stored.
  */
 
 /** 3: the Task run record holds only the run; the Task itself is its resource (`tasks/resource`). */
@@ -169,7 +169,6 @@ const RunSchema = closed({
       outcome: optional(OutcomeSchema),
       confirmation: optional(ConfirmationSchema),
     }),
-    { maxItems: ATTEMPTS_MAX },
   ),
   returns: Type.Array(
     closed({
@@ -179,7 +178,6 @@ const RunSchema = closed({
       to: id(),
       feedback: optional(text(FEEDBACK_MAX)),
     }),
-    { maxItems: RETURNS_MAX },
   ),
   abandonment: optional(
     closed({
@@ -224,7 +222,7 @@ function decode(schema: TSchema, value: unknown, what: string): unknown {
   return value;
 }
 
-/** The byte bound of a stored file (`../limits`) on read. */
+/** The corruption guard of a stored file (`../limits`) on read. */
 function withinBytes(source: string, max: number, what: string): void {
   if (Buffer.byteLength(source, 'utf8') > max) {
     corrupt(what);
@@ -232,7 +230,7 @@ function withinBytes(source: string, max: number, what: string): void {
 }
 
 function parseYaml(source: string, what: string): unknown {
-  withinBytes(source, RECORD_BYTES_MAX, what);
+  withinBytes(source, RUN_RECORD_GUARD_BYTES, what);
   try {
     return parse(source, { maxAliasCount: 0 }) as unknown;
   } catch {
@@ -250,7 +248,7 @@ const yamlOf = (value: unknown) => stringify(value, { lineWidth: 0 });
 
 /**
  * The text to store, checked exactly as a later read checks it; nothing invalid is ever written. A
- * text over its byte budget is a refusal of the change, not corrupt state.
+ * text over the corruption guard is a refusal of the change, not corrupt state.
  */
 function checkedText(
   text: string,
@@ -284,27 +282,31 @@ const TaskRunReadSchema = openPersistedSchema(TaskRunFileSchema);
 export function serializeSpecificationRecord(record: SpecificationExecutionRecord): string {
   return checkedText(
     yamlOf({ version: EXECUTION_STATE_VERSION, ...record }),
-    RECORD_BYTES_MAX,
+    RUN_RECORD_GUARD_BYTES,
     parseSpecificationRecord,
     'Specification run',
   );
 }
 
 export function parseSpecificationRecord(source: string): SpecificationExecutionRecord {
-  return withoutVersion(
-    decode(SpecificationReadSchema, parseYaml(source, 'Specification run'), 'Specification run'),
+  return parsedOnce('specification', source, (text) =>
+    withoutVersion(
+      decode(SpecificationReadSchema, parseYaml(text, 'Specification run'), 'Specification run'),
+    ),
   );
 }
 
 export function serializeTaskRunRecord(record: TaskRunRecord): string {
   return checkedText(
     yamlOf({ version: EXECUTION_STATE_VERSION, ...record }),
-    RECORD_BYTES_MAX,
+    RUN_RECORD_GUARD_BYTES,
     parseTaskRunRecord,
     'Task run',
   );
 }
 
 export function parseTaskRunRecord(source: string): TaskRunRecord {
-  return withoutVersion(decode(TaskRunReadSchema, parseYaml(source, 'Task run'), 'Task run'));
+  return parsedOnce('task', source, (text) =>
+    withoutVersion(decode(TaskRunReadSchema, parseYaml(text, 'Task run'), 'Task run')),
+  );
 }

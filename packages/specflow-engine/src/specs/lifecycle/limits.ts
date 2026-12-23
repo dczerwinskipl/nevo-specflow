@@ -5,12 +5,20 @@
  * Documented in "Limits" of `docs/architecture/runtime/specification-documents.md`.
  */
 
-const MIB = 1024 * 1024;
+import { COMMITTED_FILE_MAX_BYTES } from '../document-rules/limits';
 
-/** Files Close archives per Specification; it fails above. */
+/**
+ * Files Close archives per Specification; it fails above. Agent notes and their changes
+ * (`.execution/notes/`) are not counted: they are history, which has no total limit.
+ */
 export const ARCHIVE_FILES_MAX = 4096;
 /** Per-file byte limit of the archive inventory. */
-export const ARCHIVE_FILE_MAX_BYTES = 32 * MIB;
+export const ARCHIVE_FILE_MAX_BYTES = COMMITTED_FILE_MAX_BYTES;
 /** The archive count traversal stops at this many files (ARCHIVE_FILES_MAX + 1) or this many entries. */
 export const ARCHIVE_COUNT_TRAVERSAL_FILES_STOP = ARCHIVE_FILES_MAX + 1;
 export const ARCHIVE_COUNT_TRAVERSAL_ENTRIES_MAX = 20000;
+/**
+ * Corruption guard of a stored close journal, which names every archived file with its hash (about
+ * 250 bytes each): a larger file is damaged or foreign.
+ */
+export const CLOSE_JOURNAL_GUARD_BYTES = 64 * 1024 * 1024;

@@ -1,5 +1,5 @@
 import { createAuthorization } from '@nevo/authorization';
-import { AGENT_NOTES_LIST_MAX, type AgentNote } from '@nevo/specflow-contracts/documents';
+import type { AgentNote } from '@nevo/specflow-contracts/documents';
 import type { AgentNoteEntry, ChangeAgentNoteResult } from '@nevo/specflow-contracts/notes';
 import { SpecCapabilities } from '@nevo/specflow-contracts/specs';
 import { WorkflowError } from '@nevo/specflow-engine';
@@ -80,7 +80,7 @@ describe('agent note routes', () => {
     const list = await app.inject(`/api/specs/${SPEC}/notes?targetTaskId=api&status=open`);
     expect(list.statusCode).toBe(200);
     expect(list.headers['cache-control']).toBe('no-store');
-    expect(list.json()).toEqual({ notes: [entry], total: 1, counts });
+    expect(list.json()).toEqual({ notes: [entry], counts });
     await app.inject(`/api/specs/${SPEC}/notes?scope=specification`);
     expect(calls).toEqual([
       [SPEC, { targetTaskId: 'api', status: 'open' }],
@@ -100,13 +100,13 @@ describe('agent note routes', () => {
     await app.close();
   });
 
-  it('returns at most AGENT_NOTES_LIST_MAX notes and counts every one in total', async () => {
+  it('returns every note of a long list, the newest included', async () => {
     const app = routeTestApp();
     registerRuntimeErrorHandler(app);
     app.decorateRequest('authz', {
       getter: () => createRequestAuthorization({ mode: 'subject', subject: viewer }, policy),
     });
-    const many = Array.from({ length: AGENT_NOTES_LIST_MAX + 1 }, (_, index) => ({
+    const many = Array.from({ length: 1001 }, (_, index) => ({
       ...entry,
       note: { ...note, id: `0b9a8c7d-6e5f-4a3b-9c2d-${index.toString(16).padStart(12, '0')}` },
     }));
@@ -119,12 +119,8 @@ describe('agent note routes', () => {
 
     const body = (await app.inject(`/api/specs/${SPEC}/notes`)).json<{
       notes: AgentNoteEntry[];
-      total: number;
     }>();
-    expect(body.total).toBe(AGENT_NOTES_LIST_MAX + 1);
-    expect(body.notes.map((each) => each.note.id)).toEqual(
-      many.slice(0, AGENT_NOTES_LIST_MAX).map((each) => each.note.id),
-    );
+    expect(body.notes.map((each) => each.note.id)).toEqual(many.map((each) => each.note.id));
     await app.close();
   });
 

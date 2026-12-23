@@ -16,7 +16,7 @@ afterEach(() => {
 describe('useSpecificationOverviewRefresh', () => {
   it("reads the Specification's agent notes again with the Overview", async () => {
     vi.useFakeTimers();
-    const notes = vi.fn(() => Promise.resolve({ notes: [], total: 0 }));
+    const notes = vi.fn(() => Promise.resolve({ notes: [] }));
     function Overview() {
       useQuery({ queryKey: agentNotesKey('spec-1'), queryFn: notes });
       useSpecificationOverviewRefresh('spec-1');

@@ -45,7 +45,7 @@ Source: [Workflow Plan 06](specflow-engine/execution-plans/06-workflow-kernel/RE
 | F16       | 1.0 on main → P101 / T100     | Idempotent manual finish and HTTP retry have tests on main; failure/recovery acceptance pending.         |
 | F17       | 1.0 → I101                    | Owner Take over of an agent attempt after a verified stop; shipped in #169.                              |
 | F18       | 1.0 on main → P101 / C004     | Definition kind registration/composition boundary is wired on main; integrated verification pending.     |
-| F19       | Untriaged → L125              | Bounded Run history; required before advanced typed input forms (P110).                                  |
+| F19       | Untriaged → L125              | Run history has no total limit (settled); storing entries one by one is open.                            |
 | F20       | 1.0 on main → P100            | Task Resource, lifecycle, docs and typed context; cross-layer verification pending.                      |
 
 ## Numbered provider follow-ups
@@ -104,7 +104,7 @@ Each ID represents a distinct possible outcome. **Untriaged means no release dec
 | L122 | Workflow definition tooling/caching               | [Plan 06](specflow-engine/execution-plans/06-workflow-kernel/README.md)     |
 | L123 | Ready Task revisions and abandoned-task policy    | [Plan 06 F06](specflow-engine/execution-plans/06-workflow-kernel/README.md) |
 | L124 | Workflow re-pin and definition snapshots          | [Plan 06 F07](specflow-engine/execution-plans/06-workflow-kernel/README.md) |
-| L125 | Bounded Workflow Run history                      | [Plan 06 F19](specflow-engine/execution-plans/06-workflow-kernel/README.md) |
+| L125 | Workflow Run history stored entry by entry        | [Plan 06 F19](specflow-engine/execution-plans/06-workflow-kernel/README.md) |
 | L126 | Active-Turn steering                              | [Provider F03](specflow-runtime/provider-migration-plan.md)                 |
 | L127 | ACP agent transport                               | [Provider F06](specflow-runtime/provider-migration-plan.md)                 |
 | L128 | In-flight provider authentication renewal         | [Provider F09](specflow-runtime/provider-migration-plan.md)                 |

@@ -76,9 +76,9 @@ provider, model?}`. One immutable file per note: `<spec>/.execution/notes/<id>.y
    so a retried request returns `replayed` (first finishing the note's store change if it stopped
    midway, through the store's journal recovery: the note file and its commit record once, under
    the same id) and other content under the same id fails `WORKFLOW_NOTE_EXISTS`. The target must be a registered Task; a terminal Specification refuses
-   (`WORKFLOW_SPECIFICATION_ENDED`); an add is refused once the Specification holds 500 notes. Reads
-   tolerate more (checkouts merged in parallel can hold more): the HTTP list returns at most 500,
-   oldest first, with `total` counting every matching note.
+   (`WORKFLOW_SPECIFICATION_ENDED`); a Specification holds any number of notes, and the HTTP list returns
+   every matching note, oldest first. (Amended 2026-12-23: the first version refused an add past 500
+   notes and cut the list at 500, so the newest notes were the missing ones.)
 3. **A capability of its own.** `notes.add` is a separate operation in the closed list of agent write
    operations. It is in every attempt scope and in the ad-hoc scope of a Turn of a Session associated
    with a Specification (D11b: that Specification's documents and its notes). A Session that is not

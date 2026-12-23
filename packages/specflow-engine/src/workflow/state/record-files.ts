@@ -261,9 +261,18 @@ async function readCheckedFile(path: string, maxBytes: number): Promise<string |
       );
     }
 
-    const bytes = await readAt(handle, 0, maxBytes + 1);
-    if (bytes.length > maxBytes) {
+    if (opened.size > BigInt(maxBytes)) {
       tooLarge();
+    }
+
+    // Only the file's own size is allocated, never the bound; one byte more shows a file that grew.
+    const size = Number(opened.size);
+    const bytes = await readAt(handle, 0, size + 1);
+    if (bytes.length > size) {
+      throw new WorkflowError(
+        'WORKFLOW_STATE_CONFLICT',
+        `The execution state file "${path}" changed while it was read.`,
+      );
     }
 
     return bytes.toString('utf8');

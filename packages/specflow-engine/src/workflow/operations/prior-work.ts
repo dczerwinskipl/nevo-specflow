@@ -1,6 +1,7 @@
 import {
   findStep,
   handoffRecordOf,
+  handoffRecordsOf,
   historyOf,
   isPinnedTo,
   isReturnRecord,
@@ -230,13 +231,6 @@ export interface PriorWorkInput {
 
 type RunRecord = AttemptRecord | ReturnRecord;
 
-/** The run's records before `record` (lower sequence): the history it was made after. */
-const before = (run: WorkflowRun, record: RunRecord): WorkflowRun => ({
-  ...run,
-  attempts: run.attempts.filter((candidate) => candidate.sequence < record.sequence),
-  returns: run.returns.filter((candidate) => candidate.sequence < record.sequence),
-});
-
 /** The run without the attempt `step#attempt` (the active one, which hands nothing on yet). */
 const without = (run: WorkflowRun, step: string, attempt: number): WorkflowRun => ({
   ...run,
@@ -312,9 +306,34 @@ export function interruptedChainBefore(
   run: WorkflowRun,
   record: Pick<AttemptRecord, 'step' | 'sequence'>,
 ): InterruptedChain | undefined {
-  const history = historyOf(run).filter((entry) => entry.sequence < record.sequence);
+  return interruptedChainIn(catalogue, run, historyOf(run), record);
+}
+
+/** How many records of a history (by sequence) come before `sequence`. */
+function countBefore(history: readonly RunRecord[], sequence: number): number {
+  let low = 0;
+  let high = history.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (history[middle]!.sequence < sequence) {
+      low = middle + 1;
+    } else {
+      high = middle;
+    }
+  }
+
+  return low;
+}
+
+/** {@link interruptedChainBefore} over the run's history already in order (`historyOf`). */
+function interruptedChainIn(
+  catalogue: PriorWorkInput['catalogue'],
+  run: WorkflowRun,
+  history: readonly RunRecord[],
+  record: Pick<AttemptRecord, 'step' | 'sequence'>,
+): InterruptedChain | undefined {
   const chain: AttemptRecord[] = [];
-  for (let index = history.length - 1; index >= 0; index -= 1) {
+  for (let index = countBefore(history, record.sequence) - 1; index >= 0; index -= 1) {
     const entry = history[index]!;
     if (isReturnRecord(entry) || entry.step !== record.step) {
       break;
@@ -361,6 +380,7 @@ export function interruptedChainBefore(
 function priorAttemptOf(
   catalogue: PriorWorkInput['catalogue'],
   run: WorkflowRun,
+  history: readonly RunRecord[],
   record: AttemptRecord,
 ): PriorAttempt | undefined {
   const outcome = record.outcome;
@@ -371,7 +391,7 @@ function priorAttemptOf(
   const title = titleOf(catalogue, run, record.step);
   const actor = actorOf(record);
   const agentAttemptId = agentAttemptBindingOf(record)?.attemptId;
-  const interruptedBefore = interruptedChainBefore(catalogue, run, record);
+  const interruptedBefore = interruptedChainIn(catalogue, run, history, record);
 
   return {
     step: record.step,
@@ -391,11 +411,12 @@ function priorAttemptOf(
 function earlierHandoffOf(
   catalogue: PriorWorkInput['catalogue'],
   run: WorkflowRun,
+  history: readonly RunRecord[],
   record: RunRecord,
   handoff: Handoff,
 ): EarlierHandoff {
   if (handoff.kind === 'transition' && !isReturnRecord(record)) {
-    const attempt = priorAttemptOf(catalogue, run, record);
+    const attempt = priorAttemptOf(catalogue, run, history, record);
     if (attempt) {
       return { kind: 'attempt', attempt };
     }
@@ -415,7 +436,7 @@ function earlierHandoffOf(
  *
  * 1. Start at the record the handoff comes from (`handoffRecordOf`, the active attempt left out).
  * 2. While that record passes its handoff through ({@link passThroughOf}), take the handoff it
- *    itself received (`handoffOf` over the records before it) as the next trail entry, labelled
+ *    itself received (the one before it in `handoffRecordsOf`) as the next trail entry, labelled
  *    with why it was passed through; continue from that entry's record.
  * 3. Stop at the first record that supersedes (an agent's attempt, a wait step's attempt with
  *    feedback): it is the last entry. Stop also at the start of the run. The trail is complete; the
@@ -436,29 +457,24 @@ function handoffTrailOf(
   run: WorkflowRun,
   previous: AttemptRecord | undefined,
 ): HandoffTrailEntry[] {
+  const history = historyOf(run);
+  const handoffs = handoffRecordsOf(run);
   const trail: HandoffTrailEntry[] = [];
-  let current = handoffRecordOf(run)?.record;
-  while (current) {
-    const passedThroughBy = passThroughOf(current);
+  for (let index = handoffs.length - 1; index > 0; index -= 1) {
+    const passedThroughBy = passThroughOf(handoffs[index]!.record);
     if (!passedThroughBy) {
       break;
     }
 
-    const history = before(run, current);
-    const earlier = handoffRecordOf(history);
-    if (!earlier) {
-      break;
-    }
+    const earlier = handoffs[index - 1]!;
 
     // The previous attempt's own transition is shown on its own; any other handoff is an entry.
     if (!(earlier.handoff.kind === 'transition' && earlier.record === previous)) {
       trail.push({
         passedThroughBy,
-        handoff: earlierHandoffOf(catalogue, history, earlier.record, earlier.handoff),
+        handoff: earlierHandoffOf(catalogue, run, history, earlier.record, earlier.handoff),
       });
     }
-
-    current = earlier.record;
   }
 
   return trail;
@@ -469,9 +485,10 @@ function lastFinishedPerStep(
   catalogue: PriorWorkInput['catalogue'],
   run: WorkflowRun,
 ): PriorAttempt[] {
+  const history = historyOf(run);
   const order: string[] = [];
   const last = new Map<string, AttemptRecord>();
-  for (const record of historyOf(run)) {
+  for (const record of history) {
     if (isReturnRecord(record)) {
       continue;
     }
@@ -487,7 +504,7 @@ function lastFinishedPerStep(
 
   return order.flatMap((step) => {
     const record = last.get(step);
-    const attempt = record ? priorAttemptOf(catalogue, run, record) : undefined;
+    const attempt = record ? priorAttemptOf(catalogue, run, history, record) : undefined;
 
     return attempt ? [attempt] : [];
   });
@@ -549,10 +566,10 @@ export function compilePriorWork(input: PriorWorkInput): PriorWork {
           .sort((left, right) => left.attempt - right.attempt)
           .at(-1)
       : undefined;
-  const trail = handoffTrailOf(input.catalogue, run, previousRecord);
+  const trail = latest ? handoffTrailOf(input.catalogue, run, previousRecord) : [];
   const previousAttempt =
     previousRecord && !(latest?.handoff.kind === 'transition' && latest.record === previousRecord)
-      ? priorAttemptOf(input.catalogue, run, previousRecord)
+      ? priorAttemptOf(input.catalogue, run, historyOf(run), previousRecord)
       : undefined;
   const dependencies = input.task ? dependenciesOf(input, input.task) : [];
 

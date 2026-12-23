@@ -120,6 +120,11 @@ describe('Q01 pure Close journal codec and durable store boundary', () => {
 
     // Structural CAS only: no archive effect or physical Git operation is
     // simulated by this fixture. Full lifecycle tests verify those effects.
+    const archived = (name: (index: number) => string, count = 6000) =>
+      Array.from({ length: count }, (_, index) => ({
+        relativePath: `specs/active/${journal.plan.slug}/${name(index)}`,
+        sha256: 'a'.repeat(64),
+      }));
     const proposed: CloseJournal = {
       ...journal,
       stage: 'archive-initiated',
@@ -127,16 +132,27 @@ describe('Q01 pure Close journal codec and durable store boundary', () => {
         sourceCommit: (journal.plan as GitClosePlan).source.head,
         sourcePath: 'specs/active/' + journal.plan.slug,
         destinationPath: 'specs/archive/' + journal.plan.slug,
+        // Agent notes have no total limit: more than the archive's file limit, over 1 MiB of journal.
         files: [
-          {
-            relativePath: 'specs/active/' + journal.plan.slug + '/specification.yaml',
-            sha256: 'a'.repeat(64),
-          },
+          ...archived((index) => `.execution/notes/${String(index).padStart(36, '0')}.yaml`),
+          ...archived(() => 'specification.yaml', 1),
         ],
         archivedManifestSha256: 'b'.repeat(64),
       },
     };
     expect(isCloseJournal(context, proposed, operationId)).toBe(true);
+    const documents = [
+      ...archived((index) => `a/${String(index).padStart(36, '0')}.md`),
+      ...archived(() => 'specification.yaml', 1),
+    ];
+    expect(
+      isCloseJournal(
+        context,
+        { ...proposed, archive: { ...proposed.archive, files: documents } },
+        operationId,
+      ),
+      'too many documents',
+    ).toBe(false);
     const commit = () =>
       publishCloseCheckpoint(engine, journal, proposed, {
         onConflict: 'Stale Close journal.',

@@ -22,6 +22,7 @@ import { ProviderLimitSchema } from '../sessions/model';
 const text = (maxLength = 20_000) => Type.String({ maxLength });
 const literals = <const T extends readonly string[]>(values: T) =>
   Type.Unsafe<T[number]>(Type.Union(values.map((value) => Type.Literal(value))));
+/** A list of bounded origin (Tasks, definitions, paths). A list of notes has no bound: use `Type.Array`. */
 const array = <T extends TSchema>(item: T) => Type.Array(item, { maxItems: 1000 });
 
 const StepIdSchema = Type.String({ minLength: 1, maxLength: 200 });
@@ -1186,7 +1187,9 @@ export const WorkflowAttentionItemSchema = Type.Object({
   blocks: Type.Optional(HeldTaskBlocksSchema),
   /** `decision-required`, `decision-unexecuted`: the decision requests, oldest first. */
   notes: Type.Optional(
-    array(Type.Object({ noteId: Type.String({ minLength: 1, maxLength: 64 }), title: text(200) })),
+    Type.Array(
+      Type.Object({ noteId: Type.String({ minLength: 1, maxLength: 64 }), title: text(200) }),
+    ),
   ),
   archetype: Type.Optional(Type.String()),
   provider: Type.Optional(Type.String()),
@@ -1458,7 +1461,7 @@ export const WorkflowActionsSchema = Type.Object({
              * every one of them, in the Notes page's order (waiting for the owner first, oldest
              * first). Set with `unavailable: decisions-open` (or with `tasks-open`, which wins).
              */
-            openDecisions: Type.Optional(array(OpenDecisionSchema)),
+            openDecisions: Type.Optional(Type.Array(OpenDecisionSchema)),
             /**
              * For `tasks-open`: the finish's own input (its Task list, `taskDecisions`, effects)
              * can close every open Task, so it may still be accepted; absent when a Task stays open

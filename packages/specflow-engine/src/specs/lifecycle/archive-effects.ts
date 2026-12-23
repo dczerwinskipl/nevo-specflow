@@ -8,7 +8,7 @@ import type { SpecFlowEngine } from '../../application';
 import { executeGitMutation } from '../../git/mutation';
 import { executeGit } from '../../git/process';
 import { publishCloseCheckpoint } from './close/checkpoint';
-import { ARCHIVE_FILES_MAX, ARCHIVE_FILE_MAX_BYTES } from './limits';
+import { ARCHIVE_FILES_MAX, ARCHIVE_FILE_MAX_BYTES, CLOSE_JOURNAL_GUARD_BYTES } from './limits';
 import {
   inspectRegisteredWorkspace,
   readWorkspaceRegistry,
@@ -20,7 +20,7 @@ import {
   siblingSpecificationDirectories,
 } from './preflight';
 import { readableAttemptCommitHolds } from '../documents/attempt-commit-hold';
-import { isExecutionStatePathOf } from '../execution-paths';
+import { isAgentNotePathOf, isExecutionStatePathOf } from '../execution-paths';
 import { disabledIntegrationHooksDirectory } from './git/scratch';
 import { readCloseJournal } from './journal/store';
 import {
@@ -32,6 +32,13 @@ import {
 } from './model';
 import { sha256Hex } from '../../hash';
 import { SPECIFICATION_ROOT } from '../repository';
+
+/**
+ * With `core.autocrlf` Git warns about the line endings of every file it stages, and the output of a
+ * mutation is bounded: enough archived files would stop the Close after its folder was moved. Both
+ * the staging and the commit (`--only` stages again) print the warning.
+ */
+const NO_LINE_ENDING_WARNINGS = ['-c', 'core.safecrlf=false'] as const;
 
 function failure(message: string): CloseOperationError {
   return new CloseOperationError('CLOSE_RECOVERY_REQUIRED', message);
@@ -62,6 +69,7 @@ async function physicalInventory(root: string, relative: string): Promise<CloseA
   }
 
   const files: CloseArchiveInventory[] = [];
+  let counted = 0;
   async function visit(rel: string): Promise<void> {
     for (const e of await readdir(join(root, rel), { withFileTypes: true })) {
       if (e.isSymbolicLink() || (!e.isDirectory() && !e.isFile())) {
@@ -72,8 +80,11 @@ async function physicalInventory(root: string, relative: string): Promise<CloseA
       if (e.isDirectory()) {
         await visit(path);
       } else {
-        if (files.length >= ARCHIVE_FILES_MAX) {
-          throw invalid('Archive inventory file limit exceeded.');
+        if (!isAgentNotePathOf(relative, path)) {
+          counted += 1;
+          if (counted > ARCHIVE_FILES_MAX) {
+            throw invalid('Archive inventory file limit exceeded.');
+          }
         }
 
         files.push({ relativePath: path, sha256: sha256Hex(await expectedFile(join(root, path))) });
@@ -99,8 +110,9 @@ async function git(root: string, args: readonly string[]): Promise<string> {
   return result.stdout.trim();
 }
 
+/** Reads whose output grows with the archived files, so it has the room the close journal has. */
 async function gitRaw(root: string, args: readonly string[]): Promise<string> {
-  const result = await executeGit(root, args);
+  const result = await executeGit(root, args, { maxOutputBytes: CLOSE_JOURNAL_GUARD_BYTES });
   if (result.exitCode !== 0) {
     throw invalid('Archive Git tracking state is unavailable.');
   }
@@ -507,7 +519,14 @@ export async function archiveSpecificationWithCommit(
       throw failure('Archive source branch changed before scoped Git commit.');
     }
 
-    const add = await executeGitMutation(source.root, ['add', '-A', '--', oldLiteral, newLiteral]);
+    const add = await executeGitMutation(source.root, [
+      ...NO_LINE_ENDING_WARNINGS,
+      'add',
+      '-A',
+      '--',
+      oldLiteral,
+      newLiteral,
+    ]);
     if (add.exitCode !== 0) {
       throw failure('Scoped archive staging failed; Git state is uncertain.');
     }
@@ -540,6 +559,7 @@ export async function archiveSpecificationWithCommit(
     // TODO(workspace-execution): enforce real external writer quiescence here
     // once Session/Attempt execution claims exist.
     const committed = await executeGitMutation(source.root, [
+      ...NO_LINE_ENDING_WARNINGS,
       '-c',
       'core.hooksPath=' + disabledHooksDirectory,
       '-c',
@@ -549,6 +569,8 @@ export async function archiveSpecificationWithCommit(
       '-c',
       'user.email=engine@nevo.invalid',
       'commit',
+      // Without it Git prints a line per archived file, and the output of a mutation is bounded.
+      '--quiet',
       '--only',
       '-m',
       'archive(spec): ' + record.plan.slug + ' [operation:' + operationId + ']',

@@ -67,6 +67,19 @@ describe('countArchiveInventory', () => {
   });
 });
 
+describe('countArchiveInventory and agent notes', () => {
+  it('leaves the notes of the Specification out, and counts a folder of that name elsewhere', async () => {
+    const dir = await spec({
+      'specification.yaml': 'x',
+      '.execution/specification.yaml': 'x',
+      '.execution/notes/one.yaml': 'x',
+      '.execution/notes/one.two.yaml': 'x',
+      'notes/mine.md': 'x',
+    });
+    expect((await countArchiveInventory(dir)).files).toBe(3);
+  });
+});
+
 describe('isUnaddressable', () => {
   const char = (code: number): string => String.fromCodePoint(code);
   it.each([

@@ -5,7 +5,6 @@ import { activeAttempt } from '@nevo/workflow';
 import {
   AGENT_NOTE_DECISION_EVENT_SCHEMA_VERSION,
   AGENT_NOTE_EVENT_SCHEMA_VERSION,
-  AGENT_NOTE_EVENTS_PER_NOTE_MAX,
   AGENT_NOTE_TASK_RESOLUTIONS,
   AgentNoteChangeSchema,
   isAgentNoteRefPath,
@@ -269,7 +268,6 @@ const statusWords = { open: 'open', done: 'resolved', rejected: 'rejected' } as 
  *   only notes whose effective target is its Task (`WORKFLOW_NOTE_OUT_OF_SCOPE`; it may retarget
  *   them away). A note that fell back to the Specification from a removed, cancelled or finished
  *   Task is a Specification-level note here too. Never for a Specification whose workflow ended (`WORKFLOW_SPECIFICATION_ENDED`).
- * - A note takes at most `AGENT_NOTE_EVENTS_PER_NOTE_MAX` events (`WORKFLOW_INPUT_INVALID`).
  * - The author (and an agent's actor) come from the changer, never from the input. A change grants
  *   nothing else: no Task status, approval or document changes with it.
  */
@@ -500,12 +498,6 @@ async function recordChange(
       }
 
       break;
-  }
-
-  if (own.length >= AGENT_NOTE_EVENTS_PER_NOTE_MAX) {
-    invalid(
-      `An agent note takes at most ${String(AGENT_NOTE_EVENTS_PER_NOTE_MAX)} changes; it cannot change any more.`,
-    );
   }
 
   const heads = noteHeads(own);

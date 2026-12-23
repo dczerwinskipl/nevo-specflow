@@ -142,8 +142,19 @@ export function deriveHandoff(t: TFunction, input: HandoffInput): HandoffModel {
       candidate.attempt === attempt.attempt,
   );
 
-  // 17, 18: the history was not read (archived), could not be read, or does not have the attempt.
+  // 17, 18: the history was not read (archived), could not be read, or does not have the attempt,
+  // which may only be older than the records a long history returns.
   if (!item) {
+    const older =
+      input.history.state === 'read' &&
+      input.history.history.truncated === true &&
+      !items.some(
+        (candidate) =>
+          candidate.kind === 'attempt' &&
+          candidate.step === attempt.stepId &&
+          candidate.attempt < attempt.attempt,
+      );
+
     return {
       mark: 'ended',
       step,
@@ -153,7 +164,9 @@ export function deriveHandoff(t: TFunction, input: HandoffInput): HandoffModel {
           ? t('workflowExecution.sessionNotice.history.archived')
           : input.history.state === 'failed'
             ? t('workflowExecution.sessionNotice.history.historyUnread')
-            : t('workflowExecution.sessionNotice.history.notInHistory'),
+            : older
+              ? t('workflowExecution.sessionNotice.history.olderThanHistory')
+              : t('workflowExecution.sessionNotice.history.notInHistory'),
       menu,
     };
   }

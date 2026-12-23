@@ -184,7 +184,8 @@ owner and hold nothing back.
 - **List:** `GET .../workflow/findings` (`listFindings`) returns every finding, the closed ones
   included, and `pending`.
 - **CLI:** `workflow findings list` prints every finding with its answers and how it was closed;
-  `workflow actions` prints a summary.
+  `workflow actions` prints a summary. An agent's `workflow findings list` is a local read, not a broker
+  request, so the 1 MiB bound of a broker answer does not apply to it.
 - **Agent brief:** the section `findings` of an attempt
   ([agent step execution](../runtime/agent-step-execution.md)).
 - **UI:** Now has one row once the run has a finding, open or closed; it opens the Review findings screen, which lists

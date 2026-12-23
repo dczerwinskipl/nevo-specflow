@@ -571,8 +571,8 @@ Session's brief delivery registry (`briefDeliveries`: the last delivered sha256 
 A change of `task.md` (a new revision) changes `task` (its revision), `task-context` (the file's
 digest, and with it the context digest) and `documents`, so the next Turn sends the three again
 marked updated. The registry belongs to the Session's native conversation, not to an attempt or a
-step, so this holds the same for the next Turn of the attempt, a retry and another step that reuses
-the Session (`sessionGroup`).
+step, so this holds the same for the next Turn of the attempt, a retry and any later attempt that
+continues the Session, whichever step it is of (ADR 0030).
 
 The `delivery` notice follows the header: which sections are left out (each still applies) and the
 read that prints them, `nevo-specflow workflow brief <spec> [--task <id>]`; it is absent from a full

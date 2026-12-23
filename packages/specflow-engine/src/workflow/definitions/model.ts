@@ -102,8 +102,9 @@ export interface SpecFlowAnnotations extends core.HostAnnotations {
     readonly interaction: 'interactive' | 'autonomous';
     readonly produces?: 'tasks';
     /**
-     * The step's session group: a new agent attempt prefers the Session of the latest agent attempt
-     * of any step of the group in the same run. Absent: the step prefers a new Session.
+     * The step's session group: a new agent attempt prefers the newest Session of the same run in
+     * which an agent of the step's archetype, or of any step of the group, worked. Absent: the
+     * archetype alone decides it.
      */
     readonly sessionGroup?: string;
     /**

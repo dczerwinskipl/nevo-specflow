@@ -777,14 +777,16 @@ action order. Then, in order:
    more, a `SegmentedControl` labelled "Session" lists **New session** and the sessions to continue:
    **Continue here** (the session in view), otherwise **Earlier session**, or **Latest session** for
    the run's latest one when an earlier one is offered beside it. At most two sessions are offered:
-   the run's latest one and the one the step's session group prefers. The workflow's preferred
+   the run's latest one and the preferred one (the newest session of the step's role). The Runtime
+   lists every session the step may continue; a list of all of them in the dialog waits for its
+   accepted design. The workflow's preferred
    choice is selected when the dialog opens; a notice action preselects its own (**Continue here**
    the session in view). A session the owner chose (in the notice or in the dialog) stays selected:
    when the check no longer offers it, or it becomes busy or gone while the dialog is open, it stays
    as a disabled segment with its reason, the start is disabled, and **New session** is one click
    away; the dialog never switches to another choice by itself. A session the check stops listing
    is shown as it was last seen (its own agent, model and title, never the new session's agent). A session that can never be
-   continued (not the role's own, its agent not allowed, gone) is not listed; with nothing else to
+   continued (not the role's own, its agent not allowed, gone) or is archived is not listed; with nothing else to
    choose there is no switch at all, only the new session. The preferred one is listed while it
    cannot be continued only for now (busy, its agent not ready): then it is a disabled segment with its reason under the control ("Earlier session: …"),
    and **New session** is selected, so the dialog never ends on a disabled start for it. **New

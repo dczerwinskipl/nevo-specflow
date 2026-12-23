@@ -85,7 +85,7 @@ and the execution state is committed); decision 9 below is written in its amende
    - a continued Session runs its own provider and model;
    - a new Session uses the archetype's preferred provider and its model.
 
-   Which Session it is (the step's session group's, or a new one) is ADR 0030's; it replaced the
+   Which Session it is (the newest one of the step's role, or a new one) is ADR 0030's; it replaced the
    transition's `session: fresh | reuse` on 2026-12-08.
 
    This supersedes the "never spawn the next Session automatically" limit of Plan 05 and of the

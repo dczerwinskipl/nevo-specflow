@@ -31,12 +31,12 @@ fresh} | {kind: reuse, sessionId}}`;
 
 How a launch is resolved:
 
-- **The group's Session** (`sessionChoices`, ADR 0030): once an agent attempt of a step of the next
-  step's `sessionGroup` started in the run, the launch continues the latest such attempt's Session,
-  with the provider and model that attempt recorded. When the archetype's `sessionPolicy` refuses
-  it, or the archetype does not list its provider, nothing continues on its own and nothing falls
-  back to a fresh Session.
-- **A new Session** otherwise (no group, or no agent attempt in it yet): the archetype's
+- **The role's Session** (`sessionChoices`, ADR 0030): once an agent attempt of the next step's
+  archetype, or of a step in its `sessionGroup`, started in the run, the launch continues the
+  newest such Session that the archetype's `sessionPolicy` and providers allow, with the provider and
+  model its latest attempt recorded. When they allow none of the role's Sessions, nothing continues
+  on its own and nothing falls back to a fresh Session.
+- **A new Session** otherwise (no agent of the role worked in the run yet): the archetype's
   `preferredProvider`, with its model.
 
 Only an `auto` transition whose launch resolves gives `continue`. Otherwise the result is attention.
@@ -51,7 +51,7 @@ off) agent configuration is not the owner's problem, so it is `owner-action` wit
 | `human-step`          | The next step is done by a person.                                            |
 | `model-missing`       | The provider to use has no model in the archetype.                            |
 | `provider-not-chosen` | A fresh Session is needed and the archetype has no preferred provider.        |
-| `session-unavailable` | The group's Session cannot be continued by the step's archetype (ADR 0030).   |
+| `session-unavailable` | The step's archetype may continue none of its role's Sessions (ADR 0030).     |
 | `archetype-missing`   | The step's archetype is not defined, or its file is invalid.                  |
 | `tasks-stuck`         | The Specification waits, but no open Task can progress without the owner.     |
 | `task-escalated`      | Tasks escalated, no declared transition (`taskIds`). Wins over `tasks-stuck`. |

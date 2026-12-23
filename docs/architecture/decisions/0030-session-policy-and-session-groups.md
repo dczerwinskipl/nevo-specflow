@@ -9,9 +9,9 @@ areas: [workflow, runtime, ui]
 tags: [session, session-policy, session-group, agent-step-execution, archetype, idempotency]
 summary: >
   Which Session a new agent attempt works in is decided by three separate things: the agent
-  archetype's sessionPolicy (any, own or fresh; a constraint), the work step's sessionGroup (a
-  preference read from the run's recorded history) and the start's own selection (a new Session, the
-  run's current Session or the group's). One resolution serves the projection, the explicit check and
+  archetype's sessionPolicy (any, own or fresh; a constraint), the step's role (its archetype or its
+  sessionGroup; a preference read from the run's recorded history) and the start's own selection (a
+  new Session or any Session of the run the policy allows). One resolution serves the projection, the explicit check and
   the start; clients get resolved options, never policy to interpret. The selection is part of the
   start request's digest. Replaces the transition's `session: reuse` and the archetype's
   `independent` facet; amends ADR 0026 D18, ADR 0019 decision 7 and ADR 0023 decision 8.
@@ -33,6 +33,8 @@ annotation `session: fresh | reuse` and the archetype facet `independent`, and *
 D18 (which Session), ADR 0019 decision 7 (how an automatic continuation resolves its Session) and ADR
 0023 decision 8 (no Session to reuse after a manual step). Old definitions are not migrated: a
 definition that still names `session` on a transition or `independent` on an archetype is invalid.
+Decision 3 was amended on 2026-12-23 (owner decision): every compatible Session of the run is a
+choice, and the default is the newest one of the same role, not only of the same group.
 
 ## Context
 
@@ -53,28 +55,45 @@ definition that still names `session` on a transition or `independent` on an arc
    longer satisfies `own`. `fresh`: always a new Session (what `independent: true` meant). The shipped
    `reviewer` is `own`.
 2. **Session group (work step).** `sessionGroup: <local id>` replaces the transition's `session`. A
-   group is a preference only: once an agent attempt of a step of the group started in the run, the
-   group prefers the Session of the **latest** such attempt, read from the run's attempts (ordered by
-   their sequence). No registry is kept: after the owner chose a new Session for a grouped step, later
-   steps of the group prefer that new Session because it is the latest. A step without a group prefers
-   a new Session. Groups are scoped to the run (one subject's workflow instance); nothing crosses runs.
+   group is a preference only: it makes the steps in it one role for decision 3, also when their
+   archetypes differ. The preference reads the **latest** attempt from the run's attempts (ordered by
+   their sequence). No registry is kept: after the owner chose a new Session, later steps of the role
+   prefer that new Session because it is the latest. Groups are scoped to the run (one subject's workflow instance); nothing crosses runs.
    Load rules: a group on a human-only step, a group on a step whose archetype is `fresh`, and an `own`
    archetype in a group shared with other archetypes are refused. The shipped Task workflows give
    every work step its own group; `specification-standard` puts requirements and specification in one.
-3. **Choices.** A new attempt may start in a new Session, or continue one of at most two existing
-   Sessions: the run's **current** Session (its latest agent attempt's) and the step group's Session,
-   deduplicated. No historical search. `preferred` is the group's Session once the group has one,
-   **even when it cannot be continued now**, otherwise a new Session. Three cases stay distinct: no
-   group Session yet (a normal first start, preferred new), an existing group Session that cannot be
-   continued (said, never replaced by a new one on its own), and the owner's deliberate choice of a
-   new Session (valid).
+3. **Choices** (amended 2026-12-23). A new attempt may start in a new Session, or continue any
+   Session of the run that the archetype's `sessionPolicy` and providers allow. They are listed newest
+   first, by the latest attempt in each; one the definitions refuse is not listed, so `own` never
+   offers an author's Session to a reviewer. Each says what it did last and when (`origin`), its
+   agent, and whether it can be continued now or why not.
+
+   `preferred`, the default, is the newest allowed Session of the **same role**: one in which an
+   attempt of the step's archetype, or of a step in its `sessionGroup`, worked, whichever step that
+   was. The role comes from the definitions and the recorded attempts, never from a step's name.
+   Automatic continuation uses the same default. Four cases stay distinct:
+   - the role has no Session in the run yet: a normal first start, preferred new;
+   - the default cannot be continued **now** (busy, archived, gone, its provider not ready): it stays
+     the default and says why; no other Session takes its place;
+   - the role has Sessions but the definitions refuse all of them: the newest is listed with the
+     reason and is never replaced by a new one on its own;
+   - the owner deliberately chooses a new Session, or another listed one: valid.
+
+   A `fresh` archetype and a continuation of an interrupted attempt always start new, with no list.
+   The list holds at most 20 Sessions (`SESSION_CHOICE_LIMIT`), because the Runtime judges each one on
+   every read: the newest ones, with the preferred one always among them; `omitted` counts the older
+   ones left out.
+
 4. **One resolution.** The Engine resolves the choices (`sessionChoices`) and judges the definitions
    (`session-policy`, `provider-not-allowed`); the Runtime adds what only it knows (`session-missing`,
-   `session-busy`, `provider-not-ready`) and the agent the Session really runs (its model, effort and
+   `session-archived`, `session-busy`, `provider-not-ready`) and the agent the Session really runs (its model, effort and
    work mode). The projection, the explicit check and the start use this same resolution. Clients get
-   `SessionOptions {preferred, canStartFresh, canReuseCurrent, reuse: SessionReuseOption[]}` on the
+   `SessionOptions {preferred, canStartFresh, canReuseCurrent, reuse: SessionReuseOption[], omitted?}` on the
    agent option, each reuse option with `{sessionId, source, origin, available, reason?, detail?,
-launch, workMode?}`; there is no `freshOnly` or `independent` flag. `canStartFresh` is the
+launch, workMode?, context?}`; `source` is `current` (the run's latest agent attempt's Session) or
+   `earlier`; `context {occupiedTokens, capacityTokens}` is the Session's last recorded observation, in
+   the explicit check only and only when its provider reported it (no provider is asked for it); there
+   is no `freshOnly` or `independent` flag. `canStartFresh` is the
    definitions' answer (the policy allows a new Session), not the preselected agent's readiness: with
    that agent down, a new Session still starts with another ready agent the role allows.
 5. **The start names its Session.** A new attempt's request carries `session: {kind: 'fresh'} |
@@ -94,7 +113,8 @@ launch, workMode?}`; there is no `freshOnly` or `independent` flag. `canStartFre
 7. **Automatic continuation.** An `auto` transition continues in the preferred Session when it can be
    continued; a preferred Session the policy refuses gives attention `session-unavailable` (after an
    agent's attempt) or an owner action (after a person's), never a new Session in its place.
-8. **UI.** The Session's notice and the next step's preview show at most two starts, only ones that
+8. **UI.** Until the start dialog lists every choice (its design is not accepted yet), the UI offers
+   the `current` and the `preferred` Session of the list. The Session's notice and the next step's preview show at most two starts, only ones that
    are available now: "Run in a new session" when only a new Session can start; otherwise "New
    session" and "Continue here" (the Session in view) or "Earlier session", the preferred one
    primary. When the preferred Session cannot be continued now, "New session" is primary (no other
@@ -130,8 +150,11 @@ launch, workMode?}`; there is no `freshOnly` or `independent` flag. `canStartFre
 
 - **A strategy list or a second grouping mechanism.** Groups alone express the preference; the policy
   alone the constraint.
-- **At most one reuse option.** The current Session and the group's can differ and both be allowed.
-- **A mutable group registry.** The recorded attempts already say which Session a group last used.
+- **At most one reuse option.** The current Session and the role's can differ and both be allowed.
+- **At most two reuse options, the default by session group only** (the first version of decision 3).
+  A review in another step than the earlier ones offered only an older Session of the same step, and
+  not the reviewer's newest one, which knew the context.
+- **A mutable group registry.** The recorded attempts already say which Session a role last used.
 - **Falling back to a new Session when the preferred one cannot be continued.** It would hide that
   the workflow's preference failed.
 - **The selection as part of the idempotency key.** A retry that chose another Session must be a

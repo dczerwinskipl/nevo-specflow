@@ -1471,7 +1471,8 @@ const turnConfiguration = {
 /**
  * What an agent attempt worked with, recorded when it started and never read from the definitions
  * again: the instructions and settings of its agent role as they were then. The provider, the model
- * and the Session are the attempt's `actor`. No secret and no environment value is in it.
+ * and the Session are the attempt's `actor`. SpecFlow puts no secret and no environment
+ * value in it; the texts are those of the archetype and the profile file, as their authors wrote them.
  */
 export const AgentAttemptConfigurationSchema = Type.Object({
   ...turnConfiguration,

@@ -11,7 +11,7 @@ describe('environment foundations', () => {
 
     expect(html).toContain('data-nevo-brand=""');
     expect(html).toContain(
-      'style="--color-brand-primary:#7c3aed;--color-action-primary:#7c3aed;--color-action-primary-hover:#6831c7;--brand-focus-ring-white-dark:34%;--brand-focus-ring-white-light:0%"',
+      'style="--color-brand-primary:#7c3aed;--color-action-primary:#7c3aed;--color-action-primary-hover:#6831c7;--brand-focus-ring-white-dark:34%;--brand-link-dark:#ccb2f8;--brand-link-hover-dark:#decefb;--brand-focus-ring-white-light:0%;--brand-link-light:#7135d8;--brand-link-hover-light:#5c2baf"',
     );
     expect(html).not.toContain('--background-image');
   });

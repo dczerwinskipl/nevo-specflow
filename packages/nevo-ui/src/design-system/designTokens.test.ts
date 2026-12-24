@@ -81,6 +81,8 @@ describe('design tokens', () => {
     for (const token of [
       '--color-focus-ring: color-mix(in srgb, var(--color-action-primary)',
       '--color-surface-primary: color-mix(in srgb, var(--color-action-primary)',
+      '--color-content-link: color-mix(in srgb, var(--brand-link-dark) calc(100% * var(--theme-weight-dark))',
+      '--color-content-link-hover: color-mix(in srgb, var(--brand-link-hover-dark)',
       '--color-progress-fill: var(--color-action-primary)',
       '--drop-shadow-action-glow: 0 0 5px color-mix(',
     ]) {
@@ -98,7 +100,11 @@ describe('design tokens', () => {
       '--color-action-primary': '#7c3aed',
       '--color-action-primary-hover': '#6831c7',
       '--brand-focus-ring-white-dark': '34%',
+      '--brand-link-dark': '#ccb2f8',
+      '--brand-link-hover-dark': '#decefb',
       '--brand-focus-ring-white-light': '0%',
+      '--brand-link-light': '#7135d8',
+      '--brand-link-hover-light': '#5c2baf',
     });
     expect(() => brandScopeStyle('var(--unknown)')).toThrow(/hex value/);
   });
@@ -153,6 +159,8 @@ describe('brand action fills', () => {
       actionPrimary: DEFAULT_BRAND_PRIMARY,
       actionPrimaryHover: '#245ad6',
       focusRingWhite: { dark: 0.34, light: 0 },
+      link: { dark: '#9abfff', light: '#275cae' },
+      linkHover: { dark: '#c0d6ff', light: '#1d4a91' },
     });
   });
 
@@ -169,11 +177,22 @@ describe('brand action fills', () => {
     ['#000080', '#000080', '#292994', 0.38],
     ['#000000', '#000000', '#292929', 0.41],
   ])('derives %s: fill %s, hover %s, dark ring share %s', (brand, action, hover, darkRing) => {
-    expect(deriveBrandActions(brand)).toEqual({
+    expect(deriveBrandActions(brand)).toMatchObject({
       primary: brand,
       actionPrimary: action,
       actionPrimaryHover: hover,
       focusRingWhite: { dark: darkRing, light: 0 },
     });
+  });
+
+  // [brand, dark link, light link]
+  it.each([
+    ['#16a34a', '#84ce9f', '#0f6c31'],
+    ['#ea580c', '#f5af8a', '#a13d08'],
+    ['#eab308', '#ebb714', '#755a04'],
+    ['#7c3aed', '#ccb2f8', '#7135d8'],
+    ['#000080', '#bdbdde', '#000080'],
+  ])('derives the links of %s: %s in dark, %s in light', (brand, dark, light) => {
+    expect(deriveBrandActions(brand).link).toEqual({ dark, light });
   });
 });

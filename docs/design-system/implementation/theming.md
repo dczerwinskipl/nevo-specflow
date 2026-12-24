@@ -51,7 +51,8 @@ The generated file has four parts:
   `surface-primary`, `progress-fill` and the action glow from `--color-action-primary` with
   `color-mix()`. The focus ring takes the current theme's white share: each theme block sets
   `--theme-weight-<theme>` to 1 for itself and 0 for the others, which picks one of the brand's
-  `--brand-focus-ring-white-<theme>` shares.
+  `--brand-focus-ring-white-<theme>` shares. The same weights pick `content-link` and
+  `content-link-hover` out of `--brand-link-<theme>` and `--brand-link-hover-<theme>`.
 - One full, unlayered block per theme, `[data-nevo-theme='dark' | 'light']`. Each declares every
   role and material, including aliases such as `divider` or `content-placeholder`: a `var()` alias
   resolves where it is declared, so a nested scope must re-declare it.
@@ -147,10 +148,15 @@ white (dark 34%, light 0%), raised in 1% steps until the ring reaches 3:1 on tha
 workspace: navy needs 38% in dark, black 41%. `color-mix()` cannot search for a value, so all of
 this runs in TypeScript; the default brand keeps exactly its previous fill, hover and ring.
 
+Links follow the brand too. The default brand has its own link colours (`brandDerivations`). A link
+of any other brand is that brand mixed with white (dark) or black (light) in 1% steps until it
+stands out from the workspace as much as the default link does and reaches 4.5:1 on the brand
+surface. The hover is found the same way against the default hover.
+
 `AppBackground brandPrimary` sets `--color-brand-primary`, `--color-action-primary`,
-`--color-action-primary-hover` and the per-theme focus-ring shares (`brandScopeStyle`) and marks its
-element with `data-nevo-brand`. The brand block re-derives the focus ring, the brand surface, the
-progress fill and the action glow there from the action fill, so a light brand keeps a 3:1 focus
+`--color-action-primary-hover`, the per-theme focus-ring shares and the per-theme links
+(`brandScopeStyle`) and marks its element with `data-nevo-brand`. The brand block re-derives the
+focus ring, the brand surface, the links, the progress fill and the action glow there from the action fill, so a light brand keeps a 3:1 focus
 ring on a light canvas, readable text on its brand surface and a glow of its own button colour. A
 consumer may still override any of these roles inline on the same element; the inline value wins.
 A consumer that overrides `--color-action-primary` inline must override
@@ -177,8 +183,8 @@ polling is needed.
 
 The copied brand inputs are `--color-brand-primary`, `--color-action-primary`,
 `--color-action-primary-hover`, `--color-content-on-primary` and the per-theme
-`--brand-focus-ring-white-*` shares. Ordinary focus-ring, brand-surface, progress and action-glow
-roles are re-derived by the existing CSS on the panel. An effective inline override of one of those
+`--brand-focus-ring-white-*`, `--brand-link-*` and `--brand-link-hover-*` values. Ordinary
+focus-ring, brand-surface, link, progress and action-glow roles are re-derived by the existing CSS on the panel. An effective inline override of one of those
 derived roles is carried as well; an inner theme/brand host that re-declares it ends inheritance of
 an outer override. Explicit attributes and inline styles on the overlay content take precedence over
 the inherited environment, and standard derivations follow an explicitly overridden theme or fill.
@@ -221,6 +227,6 @@ storage key. No stored value means the default preference (Dark).
 - `contrast.test.ts` checks both themes: primary, secondary and muted text are at least 4.5:1 on
   every text background, and each step of the hierarchy is at least 1.2x lower in contrast. Over
   eight brand hues it checks the white label on the action fill and its hover (4.5:1), text on
-  `surface-primary` (4.5:1) and the focus ring on canvas and workspace (3:1).
+  `surface-primary` (4.5:1), links on every text background (4.5:1) and the focus ring on canvas and workspace (3:1).
 - Storybook has a theme toolbar; Chromatic snapshots visual stories in dark and light modes.
   `Nevo UI/Foundations/Themes` shows both themes side by side as nested scopes.

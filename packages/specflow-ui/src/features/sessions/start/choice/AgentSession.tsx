@@ -165,6 +165,7 @@ export function AgentSession({
   dense,
   role,
   launch,
+  roleAgents,
   catalogue,
   choice,
   modelUnassigned = false,
@@ -189,6 +190,11 @@ export function AgentSession({
   readonly dense?: boolean;
   readonly role: string;
   readonly launch: AgentLaunch | undefined;
+  /**
+   * The role's agents: a provider picked by hand starts with the model and effort the role names for
+   * it, when the provider offers them; else with the provider's first model.
+   */
+  readonly roleAgents?: readonly AgentLaunch[] | undefined;
   readonly catalogue: AgentCatalogue;
   readonly choice: FreshChoice;
   /**
@@ -265,7 +271,14 @@ export function AgentSession({
                   const next = ready.providers.find(
                     (candidate) => candidate.providerId === providerId,
                   );
-                  onChoice({ providerId, modelId: next?.models[0]?.modelId ?? '' });
+                  const own = roleAgents?.find((agent) => agent.provider === providerId);
+                  const model = next?.models.find(({ modelId }) => modelId === own?.model);
+                  const effort = model && offeredEffort(own?.effort, model.efforts);
+                  onChoice({
+                    providerId,
+                    modelId: model?.modelId ?? next?.models[0]?.modelId ?? '',
+                    ...(effort ? { effort } : {}),
+                  });
                 }}
                 settings={
                   provider

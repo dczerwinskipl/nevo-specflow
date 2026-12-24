@@ -13,7 +13,9 @@ import {
   claude,
   codex,
   noneAvailable,
+  nonePreferred,
   noneSuitable,
+  onlyAuthorWithinLimit,
   otherProvider,
   recommendedSession,
   repeatedFinding,
@@ -156,6 +158,66 @@ describe('the default of the start dialog', () => {
     expect(within(dialog).queryByText(/still choose/)).toBeNull();
     expect(within(dialog).queryByText('The agent is not ready')).toBeNull();
     expect(submit().disabled).toBe(true);
+  });
+
+  it('says that another than the author can be chosen while one only used its limit', async () => {
+    const { agent, note, submit } = await opened(onlyAuthorWithinLimit);
+    await agent('Codex');
+
+    await waitFor(() =>
+      expect(note()).toBe(
+        "Of the preferred agents, only the author's provider can start now within its limit. You can choose it or another one.",
+      ),
+    );
+    fireEvent.click(await agent('Codex'));
+    expect(submit().disabled).toBe(false);
+  });
+
+  it('says that an agent outside the role can be chosen when none of the role can start', async () => {
+    const { dialog, agent, note, started } = await opened(nonePreferred);
+    const other = await agent('Antigravity');
+    expect(note()).toBe('None of the preferred agents can start now. You can choose another one.');
+    expect(within(dialog).queryByRole('alert')).toBeNull();
+
+    fireEvent.click(other);
+    expect(await started()).toMatchObject({ provider: 'antigravity' });
+  });
+
+  it('starts nothing before it shows which agent would start', async () => {
+    const { dialog, submit } = await opened({ ...otherProvider, cataloguePending: true });
+
+    expect(await within(dialog).findByText(/Loading the agents/)).toBeTruthy();
+    expect(submit().disabled).toBe(true);
+  });
+
+  it("starts an agent picked by hand with the role's model and effort for it", async () => {
+    const { dialog, agent, started } = await opened(otherProvider);
+    fireEvent.click(await agent('Claude'));
+
+    expect(within(dialog).getByText('Opus 5.5')).toBeTruthy();
+    expect(await started()).toMatchObject({
+      provider: claude.provider,
+      model: claude.model,
+      effort: claude.effort,
+    });
+  });
+
+  it('starts an agent the role does not name with its first model and no effort', async () => {
+    const { agent, started } = await opened(otherProvider);
+    fireEvent.click(await agent('Antigravity'));
+
+    expect(await started()).not.toHaveProperty('effort');
+  });
+
+  it('reads the limits again when a recommended agent still shows its renewed limit', async () => {
+    const { cardOf } = await opened({
+      ...otherProvider,
+      limits: 'stalePartial',
+      limitsLater: 'typical',
+    });
+
+    await waitFor(async () => expect(await cardOf('Codex')).toContain('22%'));
+    expect(await cardOf('Codex')).toContain('Recommended');
   });
 
   it('starts the agent it shows when the catalogue could not be read', async () => {

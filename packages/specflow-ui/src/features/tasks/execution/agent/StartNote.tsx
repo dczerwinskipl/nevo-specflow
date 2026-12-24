@@ -29,6 +29,7 @@ function earliestReset(excluded: AgentRecommendation['excluded']): string | unde
 export function StartNote({
   changed,
   none,
+  othersCanStart,
   spentLimit,
   contextLost,
   now,
@@ -38,6 +39,8 @@ export function StartNote({
   readonly changed: ChangedDefault | undefined;
   /** No agent is selected by default, and the owner chose none yet. */
   readonly none: AgentRecommendation | undefined;
+  /** With `none`: an agent the recommendation leaves out (not the author's) can still be chosen. */
+  readonly othersCanStart: boolean;
   /** The selected agent has used its limit; `until` when the choice does not show it. */
   readonly spentLimit: { readonly until?: string | undefined } | undefined;
   /** The selected new Session is the default instead of one with context. */
@@ -52,6 +55,10 @@ export function StartNote({
   const reset = none?.cause === 'limits-used-up' ? earliestReset(none.excluded) : undefined;
   // One the provider itself stopped, or that is not ready, is no choice; a used-up limit alone is.
   const choice = none?.excluded.some(({ reason }) => reason === 'limit-used-up');
+  // Nobody the role prefers can start, but another enabled agent can.
+  const othersOnly =
+    othersCanStart &&
+    (none?.cause === 'none-available' || (none?.cause === 'limits-used-up' && !choice));
   const lines: string[] = [];
 
   if (changed) {
@@ -65,8 +72,14 @@ export function StartNote({
     );
   }
 
-  if (none?.cause === 'none-suitable') {
-    lines.push(t('workflowExecution.agent.recommendation.noneSuitable'));
+  if (othersOnly) {
+    lines.push(t('workflowExecution.agent.recommendation.nonePreferred'));
+  } else if (none?.cause === 'none-suitable') {
+    lines.push(
+      othersCanStart
+        ? t('workflowExecution.agent.recommendation.noneSuitableOthers')
+        : t('workflowExecution.agent.recommendation.noneSuitable'),
+    );
   } else if (none?.cause === 'limits-used-up') {
     lines.push(
       reset
@@ -102,7 +115,7 @@ export function StartNote({
     </span>
   ));
 
-  if (none?.cause === 'none-available') {
+  if (none?.cause === 'none-available' && !othersOnly) {
     return (
       <Alert
         role="alert"

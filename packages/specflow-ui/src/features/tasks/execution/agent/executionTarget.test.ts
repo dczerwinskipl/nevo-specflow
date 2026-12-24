@@ -157,7 +157,6 @@ describe('resolveExecutionTarget & primaryExecutionLabel', () => {
     } as AgentOption;
     const target = resolveExecutionTarget(readyProjection(withoutSession));
     expect(target?.primary).toBe('run-with-agent');
-    expect(target?.sessionSelection).toBeUndefined();
     expect(target?.sessionKind).toBeUndefined();
   });
 

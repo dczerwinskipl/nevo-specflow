@@ -141,6 +141,8 @@ export function SessionChoiceFixture({
   limits = 'typical',
   providers = managedProviders,
   catalogueFails = false,
+  cataloguePending = false,
+  limitsLater,
   changedTo,
   laterAgent,
   switchFrom,
@@ -154,6 +156,10 @@ export function SessionChoiceFixture({
   readonly providers?: readonly ProviderDescriptor[];
   /** The agents' catalogue cannot be read. */
   readonly catalogueFails?: boolean;
+  /** The agents' catalogue is still being read. */
+  readonly cataloguePending?: boolean;
+  /** What every read of the limits after the first one answers. */
+  readonly limitsLater?: Parameters<typeof providerLimitsScenario>[0];
   /** The default changes just before a start that accepts it, which is refused. */
   readonly changedTo?: OfferedAgent;
   /** What every check after the first one answers. */
@@ -166,6 +172,7 @@ export function SessionChoiceFixture({
   const [{ client, services }] = useState(() => {
     const defaults = createSpecFlowAppServices();
     let offered = answering(offeredWith(options, held), agent);
+    let shownLimits = limits;
 
     return {
       client: new QueryClient(),
@@ -208,10 +215,17 @@ export function SessionChoiceFixture({
         managedSessionsApi: {
           ...defaults.managedSessionsApi,
           providers: () =>
-            catalogueFails
-              ? Promise.reject(new Error('unavailable'))
-              : Promise.resolve({ items: [...providers] }),
-          providerLimits: () => Promise.resolve(providerLimitsScenario(limits)),
+            cataloguePending
+              ? new Promise<never>(() => undefined)
+              : catalogueFails
+                ? Promise.reject(new Error('unavailable'))
+                : Promise.resolve({ items: [...providers] }),
+          providerLimits: () => {
+            const answer = providerLimitsScenario(shownLimits);
+            shownLimits = limitsLater ?? shownLimits;
+
+            return Promise.resolve(answer);
+          },
           async *watch(sessionId, _after, signal) {
             await new Promise<void>((resolve) => {
               window.addEventListener(TURN_ENDED, () => resolve(), { once: true, signal });

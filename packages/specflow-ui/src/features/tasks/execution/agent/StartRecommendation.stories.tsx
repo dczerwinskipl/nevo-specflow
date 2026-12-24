@@ -7,7 +7,9 @@ import {
   allUsedUp,
   changed,
   noneAvailable,
+  nonePreferred,
   noneSuitable,
+  onlyAuthorWithinLimit,
   otherProvider,
   recommendedSession,
   repeatedFinding,
@@ -49,6 +51,18 @@ export const OtherProvider: Story = {
 };
 export const OtherProviderPolish: Story = { ...OtherProvider, decorators: pl };
 
+/** Another agent picked by hand: with the model and effort the role names for it. */
+export const PickedByHand: Story = {
+  play: async () => {
+    const dialog = await openedDialog();
+    await userEvent.click(await agentOf(dialog, 'Claude'));
+  },
+};
+export const PickedByHandPolish: Story = { ...PickedByHand, decorators: pl };
+
+export const LoadingAgents: Story = { args: { ...otherProvider, cataloguePending: true } };
+export const LoadingAgentsPolish: Story = { ...LoadingAgents, decorators: pl };
+
 export const SafeDefault: Story = { args: safeDefault };
 export const SafeDefaultPolish: Story = { ...SafeDefault, decorators: pl };
 
@@ -67,6 +81,14 @@ export const AllAgentsStoppedPolish: Story = { ...AllAgentsStopped, decorators: 
 
 export const NoSuitableAgent: Story = { args: noneSuitable };
 export const NoSuitableAgentPolish: Story = { ...NoSuitableAgent, decorators: pl };
+
+/** Another agent used its limit and can still be chosen. */
+export const OnlyAuthorWithinLimit: Story = { args: onlyAuthorWithinLimit };
+export const OnlyAuthorWithinLimitPolish: Story = { ...OnlyAuthorWithinLimit, decorators: pl };
+
+/** Only an agent outside the role can start. */
+export const NoPreferredAgent: Story = { args: nonePreferred };
+export const NoPreferredAgentPolish: Story = { ...NoPreferredAgent, decorators: pl };
 
 export const NoAgentAvailable: Story = { args: noneAvailable };
 export const NoAgentAvailablePolish: Story = { ...NoAgentAvailable, decorators: pl };

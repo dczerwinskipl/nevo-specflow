@@ -123,8 +123,9 @@ export interface AgentStartDialogProps {
    */
   readonly intent?: StartedSessionIntent<AgentStartOutcome> | undefined;
   /**
-   * The Session choice the action that opened the dialog stands for ("Continue here", "New
-   * session"); absent: the workflow's preferred one (ADR 0030).
+   * The Session the owner chose before the dialog opened (another Session or "New session" in the
+   * button's menu): kept as their choice. Absent: the default, which the dialog follows and a start
+   * accepts (ADR 0030); a page never passes the default it shows as a choice.
    */
   readonly initialSession?: SessionSelection | undefined;
   /**
@@ -556,6 +557,18 @@ export function AgentStartDialog({
     fresh &&
     agentUnassigned &&
     (option?.kind === 'available' || option?.reason === 'provider-not-ready');
+  // Another agent than the author's can be chosen: one that used its limit or one outside the role.
+  const othersCanStart =
+    option?.kind === 'available' &&
+    (recommendation?.cause !== 'none-suitable' ||
+      (catalogue.status === 'ready' &&
+        catalogue.catalogue.providers.some(
+          ({ id }) =>
+            agentCanStart(catalogue.catalogue, id) &&
+            !recommendation.excluded.some(
+              ({ provider, reason }) => provider === id && reason === 'author',
+            ),
+        )));
   const modelUnassigned =
     fresh &&
     (chosenProvider === undefined
@@ -610,6 +623,8 @@ export function AgentStartDialog({
   const canStart =
     !start.isPending &&
     refusedOption === undefined &&
+    // The dialog shows no agent of a new Session yet: nothing starts that the owner has not seen.
+    !(fresh && catalogue.status === 'loading') &&
     !keptUnseen &&
     (continued !== undefined
       ? option?.kind === 'available' && continued.available
@@ -668,6 +683,25 @@ export function AgentStartDialog({
       void readCheck();
     }
   }, [resetPassed, mayRead, readCheck]);
+
+  // The mark comes from the check, the bars from the limits: when the bars do not show yet what a
+  // recommendation rests on (a limit that was just renewed), they are read once more per check.
+  const recommendedFresh =
+    recommendation?.state === 'recommended' && option?.session?.preferred.kind !== 'reuse'
+      ? launch?.provider
+      : undefined;
+  const barsBehind =
+    recommendedFresh !== undefined &&
+    limits.readings !== undefined &&
+    ['used-up', 'unknown'].includes(
+      providerLimitState(limits.readings.get(recommendedFresh), now).state,
+    );
+  const checkedAt = switching ? interruptCheck.dataUpdatedAt : check.dataUpdatedAt;
+  useEffect(() => {
+    if (barsBehind && open) {
+      void queryClient.invalidateQueries({ queryKey: ['session-provider-limits'] });
+    }
+  }, [barsBehind, checkedAt, open, queryClient]);
 
   // What the default is worth is said at the agent or the Session it is about.
   const freshDefault = sessionOptions?.preferred.kind !== 'reuse';
@@ -1267,6 +1301,7 @@ export function AgentStartDialog({
                         }
                       }
                       none={noDefault ? recommendation : undefined}
+                      othersCanStart={othersCanStart}
                       // An agent's own limit bars show the reset; a Session's card has none.
                       spentLimit={spent && (continued ? spent : {})}
                       contextLost={fresh && recommendation?.insteadOfSession !== undefined}
@@ -1342,6 +1377,8 @@ export function AgentStartDialog({
                           : {})}
                       role={role}
                       launch={launch}
+                      // A refusal does not repeat them.
+                      roleAgents={option.roleAgents ?? checkedOption?.roleAgents}
                       catalogue={catalogue}
                       choice={pickerChoice}
                       modelUnassigned={modelUnassigned}
@@ -1407,7 +1444,11 @@ export function AgentStartDialog({
               variant={
                 checkoutHold ||
                 (reusingSession && !continued?.available) ||
-                (fresh && (agentUnassigned || modelUnassigned || !chosenReady))
+                (fresh &&
+                  (catalogue.status === 'loading' ||
+                    agentUnassigned ||
+                    modelUnassigned ||
+                    !chosenReady))
                   ? 'secondary'
                   : 'primary'
               }

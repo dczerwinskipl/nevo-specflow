@@ -490,10 +490,8 @@ describe('SpecificationWorkGroups', () => {
     expect(within(item).getByRole('button', { name: 'Other ways to run this step' })).toBeTruthy();
 
     fireEvent.click(within(item).getByRole('button', { name: 'Continue with agent…' }));
-    expect(commands.openAgent).toHaveBeenCalledWith({
-      taskId: 'T-7',
-      session: { kind: 'reuse', sessionId: 's-impl' },
-    });
+    // The default is no choice of the owner: the start judges it again.
+    expect(commands.openAgent).toHaveBeenCalledWith({ taskId: 'T-7' });
   });
 });
 

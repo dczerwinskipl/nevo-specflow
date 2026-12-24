@@ -76,8 +76,6 @@ export interface ExecutionTargetSummary {
   readonly commitWait?: { readonly failed: boolean; readonly step?: string };
   /** Step title from the workflow projection for formatting fallback details. */
   readonly stepTitle?: string | undefined;
-  /** The resolved session selection when mode === 'agent' and sessionOptions are present. */
-  readonly sessionSelection?: SessionSelection | undefined;
   /** Target session kind for compact display (undefined when sessionOptions are absent). */
   readonly sessionKind?: TargetSessionKind | undefined;
   /** Reused session option when sessionKind is 'current-session' or 'existing-session'. */
@@ -234,7 +232,6 @@ export function resolveExecutionTarget(
     ...((fallbackReason || !canExecutePrimary) && next.agent.kind === 'unavailable'
       ? { unavailableAgent: next.agent }
       : {}),
-    ...(sessionSelection ? { sessionSelection } : {}),
     ...(sessionKind ? { sessionKind } : {}),
     ...(reuseOption ? { reuseOption } : {}),
     ...(launch ? { launch } : {}),

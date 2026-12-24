@@ -37,6 +37,9 @@ const nobody: OfferedAgent = {
 /** The same while none of them can run, also not when chosen by hand. */
 const nobodyRuns = { kind: 'unavailable', reason: 'provider-not-ready' } as const;
 
+/** The role's agents in its order, as their providers offer them. */
+const roleAgents: AgentLaunch[] = [codex, claude];
+
 /** The first review: another provider than the one that wrote the work. */
 export const otherProvider: FixtureProps = {
   options: onlyFresh,
@@ -47,6 +50,7 @@ export const otherProvider: FixtureProps = {
       reason: 'other-than-author',
       excluded: [{ provider: 'claude', reason: 'author' }],
     },
+    roleAgents,
   },
 };
 
@@ -107,6 +111,42 @@ export const noneSuitable: FixtureProps = {
         { provider: 'codex', reason: 'not-ready' },
         { provider: 'antigravity', reason: 'not-ready' },
         { provider: 'claude', reason: 'author' },
+      ],
+    },
+  },
+};
+
+/** The same while another one only used its limit: it can still be chosen. */
+export const onlyAuthorWithinLimit: FixtureProps = {
+  options: onlyFresh,
+  limits: 'nearAndAtLimit',
+  providers: signedOut('antigravity'),
+  agent: {
+    ...nobody,
+    recommendation: {
+      state: 'none',
+      cause: 'none-suitable',
+      excluded: [
+        { provider: 'codex', reason: 'limit-used-up', until: ahead(150) },
+        { provider: 'antigravity', reason: 'not-ready' },
+        { provider: 'claude', reason: 'author' },
+      ],
+    },
+  },
+};
+
+/** None of the role's agents can run, an enabled one outside the role can. */
+export const nonePreferred: FixtureProps = {
+  options: onlyFresh,
+  providers: signedOut('claude', 'codex'),
+  agent: {
+    ...nobody,
+    recommendation: {
+      state: 'none',
+      cause: 'none-available',
+      excluded: [
+        { provider: 'claude', reason: 'not-ready' },
+        { provider: 'codex', reason: 'not-ready' },
       ],
     },
   },

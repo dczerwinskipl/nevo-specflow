@@ -852,20 +852,26 @@ action order. Then, in order:
      that provider is disabled the same way. The check is read again by itself when the reset has
      passed. One that was already chosen stays chosen, and the start waits.
    - An agent that is not ready (not signed in, not installed) stays disabled with its own status.
+   - An agent picked by hand starts with the model and effort the role names for it, when its provider
+     offers them, else with the provider's first model; what the card shows is what runs.
+   - The start waits until the dialog has loaded the agents and shows which one will start.
 
    One note above the choice says only what the cards cannot:
 
-   | When                                                     | Note                                                                                                                                       |
-   | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-   | The selected agent or session has used its limit         | "This agent has used its limit. Starting may add cost or fail.", with the reset time when no limit bar shows it                            |
-   | Only the author's provider can run                       | "Only the author's provider is available now. You can still choose it."; nothing is selected                                               |
-   | Every agent has used its limit                           | "All agents have used their limits. You can still choose one, but it may add cost or fail. Earliest reset: 04:49 PM."; nothing is selected |
-   | Every agent that is ready was stopped by its limit       | "No agent can start now. Earliest reset: 04:49 PM."; nothing can be selected                                                               |
-   | No agent is ready                                        | The alert "No agent can start now" with **Check again**                                                                                    |
-   | A new session is the default instead of one with context | "The context of the earlier session is not carried over."                                                                                  |
-   | The default changed while the dialog was open            | "The recommendation changed: earlier ‹default›, now ‹default›."                                                                            |
+   | When                                                     | Note                                                                                                                                         |
+   | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+   | The selected agent or session has used its limit         | "This agent has used its limit. Starting may add cost or fail.", with the reset time when no limit bar shows it                              |
+   | Only the author's provider can run                       | "Only the author's provider is available now. You can still choose it."; nothing is selected                                                 |
+   | The same, but another agent can still be chosen          | "Of the preferred agents, only the author's provider can start now within its limit. You can choose it or another one."; nothing is selected |
+   | None of the role's agents can start, another one can     | "None of the preferred agents can start now. You can choose another one."; nothing is selected                                               |
+   | Every agent has used its limit                           | "All agents have used their limits. You can still choose one, but it may add cost or fail. Earliest reset: 04:49 PM."; nothing is selected   |
+   | Every agent that is ready was stopped by its limit       | "No agent can start now. Earliest reset: 04:49 PM."; nothing can be selected                                                                 |
+   | No agent is ready                                        | The alert "No agent can start now" with **Check again**                                                                                      |
+   | A new session is the default instead of one with context | "The context of the earlier session is not carried over."                                                                                    |
+   | The default changed while the dialog was open            | "The recommendation changed: earlier ‹default›, now ‹default›."                                                                              |
 
-   The check is read again when the window gets the focus and when an agent's limit is used up or
+   The dialog opened from a page follows this default too; only a session the owner picks in the button's
+   menu is a choice of theirs. The check is read again when the window gets the focus and when an agent's limit is used up or
    renewed. While the owner has changed nothing, the dialog follows the new default and says that it
    changed, also for the agent after only "New session" was chosen; a choice the owner made is never replaced. A start of the untouched default is refused
    when the default changed meanwhile: the alert "The agent did not start" names the earlier and the

@@ -63,6 +63,7 @@ import {
   agentCanStart,
   restoreProviderDraft,
   roleChoice,
+  roleProvider,
   startableAgents,
   useProviderDrafts,
 } from '../../../sessions';
@@ -179,18 +180,19 @@ export function CreateProjectForm({
     fieldsSnapshot !== initialFields ||
     (initialChoice !== undefined && choiceSnapshot !== initialChoice);
 
-  // The agent path: the agents that can start and the one
-  // the Specification's first step runs with, by default the first that can start. When a separate
-  // worktree is selected, checkout-bound providers are marked unavailable before Create runs.
+  // The agent path: the agents that can start and the one the Specification's first step runs with, by
+  // default the first its role prefers that can start, else any that can. When a separate worktree is
+  // selected, checkout-bound providers are marked unavailable before Create runs.
   const tile = workspaceOptions ? activeTile(place.choice, workspaceOptions) : null;
   const createAgents = useCreateAgents(agentPath, tile === 'new' || tile === 'existing');
   const { agents } = createAgents;
   const readyAgents = agents.status === 'ready' ? agents : undefined;
   const startable = readyAgents ? startableAgents(readyAgents.catalogue) : [];
-  const defaultProvider = readyAgents?.providers.find(
-    (provider) => provider.providerId === startable[0]?.id,
-  );
   const firstStep = archetype?.firstStep;
+  const defaultId = roleProvider(startable, firstStep?.roleAgents)?.id;
+  const defaultProvider = readyAgents?.providers.find(
+    (provider) => provider.providerId === defaultId,
+  );
   const agent: FreshChoice =
     agentChoice ??
     (defaultProvider

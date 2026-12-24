@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { roleChoice } from './providerDraft';
+import { roleChoice, roleProvider } from './providerDraft';
 
 const provider = {
   providerId: 'claude',
@@ -21,6 +21,22 @@ const chosen = (model?: string, effort?: string) => {
 
   return rest;
 };
+
+describe('roleProvider', () => {
+  const startable = [{ id: 'antigravity' }, { id: 'claude' }, { id: 'codex' }];
+
+  it('takes the first the role prefers that can start, whatever the order of the catalogue', () => {
+    const role = [{ provider: 'gone' }, { provider: 'codex' }, { provider: 'claude' }];
+
+    expect(roleProvider(startable, role)?.id).toBe('codex');
+  });
+
+  it('takes another one that can start only when none the role names can', () => {
+    expect(roleProvider(startable, [{ provider: 'gone' }])?.id).toBe('antigravity');
+    expect(roleProvider(startable, undefined)?.id).toBe('antigravity');
+    expect(roleProvider([], [{ provider: 'codex' }])).toBeUndefined();
+  });
+});
 
 describe('roleChoice', () => {
   it('takes the model and the effort the role names for the provider', () => {

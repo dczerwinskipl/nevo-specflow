@@ -585,7 +585,10 @@ it('keeps independent agent and fields before archetype selection and across wor
               id: 'gather',
               title: 'Gather requirements',
               agent: true,
-              roleAgents: [{ provider: 'claude', effort: 'high' }],
+              roleAgents: [
+                { provider: 'checkout-only', effort: 'high' },
+                { provider: 'claude', effort: 'high' },
+              ],
             },
           }
         : item,
@@ -644,10 +647,20 @@ it('keeps independent agent and fields before archetype selection and across wor
   // Switch to Current folder so Checkout Only is selectable, then pick it.
   const currentFolder = await screen.findByRole('radio', { name: /Current folder/i });
   fireEvent.click(currentFolder);
-  // The effort of the first step's role is preselected while the owner chose no agent.
+  // The agent the first step's role prefers is preselected with its effort while the owner chose
+  // none; it cannot work in a new workspace, so there the role's next one is.
+  const picked = (agentName: RegExp) =>
+    waitFor(() =>
+      expect(screen.getByRole<HTMLInputElement>('radio', { name: agentName }).checked).toBe(true),
+    );
   fireEvent.click(await screen.findByRole('radio', { name: /^Feature/ }));
+  await picked(/Checkout Only/);
+  fireEvent.click(screen.getByRole('radio', { name: /New workspace/i }));
+  await picked(/Claude Code/);
   expect(await screen.findByRole('button', { name: 'Effort: high' })).toBeDefined();
+  fireEvent.click(currentFolder);
   fireEvent.click(screen.getByRole('radio', { name: /^Minimal/ }));
+  await picked(/Claude Code/);
   expect(await screen.findByRole('button', { name: 'Effort: Default' })).toBeDefined();
   const checkoutOnly = await screen.findByRole('radio', { name: /Checkout Only/i });
   await waitFor(() => expect(checkoutOnly.getAttribute('aria-disabled')).not.toBe('true'));

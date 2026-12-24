@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { NevoBrandLogo } from './NevoBrandLogo';
 
 const meta = {
-  title: 'SpecFlow/Brand/Nevo Logo',
+  title: 'Nevo UI/Brand/Nevo Logo',
   component: NevoBrandLogo,
   args: {
     appearance: 'brand',
@@ -49,11 +49,11 @@ export const Compact: Story = {
   parameters: { chromatic: { disableSnapshot: false } },
   render: () => (
     <div className="flex items-center gap-8">
-      <NevoBrandLogo brand="nevo" product="SpecFlow" size="sm" type="horizontal" />
+      <NevoBrandLogo brand="nevo" product="cloud" size="sm" type="horizontal" />
       <NevoBrandLogo
         appearance="monochrome"
         brand="nevo"
-        product="SpecFlow"
+        product="cloud"
         size="sm"
         type="horizontal"
       />

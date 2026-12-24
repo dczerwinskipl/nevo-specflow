@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { ThemeProvider } from '@nevo/ui';
+import type { ComponentProps } from 'react';
 import type { AuthSessionResponse } from '@nevo/specflow-contracts/authentication';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -25,15 +26,17 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function openMenu() {
+function openMenu(props: Partial<ComponentProps<typeof AccountMenu>> = {}) {
   render(
     <LocalizationProvider>
       <ThemeProvider storageKey={THEME_STORAGE_KEY}>
-        <AccountMenu session={session} onSignOut={() => undefined} />
+        <AccountMenu session={session} onSignOut={() => undefined} {...props} />
       </ThemeProvider>
     </LocalizationProvider>,
   );
-  fireEvent.keyDown(screen.getByRole('button', { name: /Demo User/ }), { key: 'Enter' });
+  fireEvent.keyDown(screen.getByRole('button', { name: /Demo User|Local access/ }), {
+    key: 'Enter',
+  });
 
   // Radix names the menu after its trigger (aria-labelledby), so find it by its own label.
   const menu = document.querySelector<HTMLElement>('[role="menu"][aria-label="User menu"]');
@@ -68,5 +71,19 @@ describe('AccountMenu', () => {
 
     expect(document.documentElement.dataset.nevoTheme).toBe('light');
     expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('light');
+  });
+
+  it('offers Sign out only to a signed-in user', () => {
+    const onSignOut = vi.fn();
+    fireEvent.click(within(openMenu({ onSignOut })).getByRole('menuitem', { name: 'Sign out' }));
+    expect(onSignOut).toHaveBeenCalledOnce();
+    cleanup();
+
+    const local: AuthSessionResponse = {
+      authenticationRequired: false,
+      authenticated: false,
+      loginMethods: session.loginMethods,
+    };
+    expect(within(openMenu({ session: local })).queryByRole('menuitem')).toBeNull();
   });
 });

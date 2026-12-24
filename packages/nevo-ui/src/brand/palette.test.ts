@@ -77,14 +77,11 @@ describe('logo palette', () => {
     const css = (
       await Promise.all(
         ['design-system.css', 'design-system/foundations.css'].map((file) =>
-          readFile(new URL(`../../../../../packages/nevo-ui/src/${file}`, import.meta.url), 'utf8'),
+          readFile(new URL(`../${file}`, import.meta.url), 'utf8'),
         ),
       )
     ).join('\n');
-    const theme = await readFile(
-      new URL('../../../../../packages/nevo-ui/src/design-system/theme.ts', import.meta.url),
-      'utf8',
-    );
+    const theme = await readFile(new URL('../design-system/theme.ts', import.meta.url), 'utf8');
 
     expect(css).not.toContain('--nevo-mark-');
     expect(css).not.toContain('--color-logo-');

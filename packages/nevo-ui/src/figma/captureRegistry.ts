@@ -5,6 +5,7 @@ import type {
   ResourceCaptureRegistry,
 } from '@nevo/figma-core/authoring';
 
+import type { NevoMarkAssetRef } from '../brand/resources';
 import type { IconAssetRef, TypographyTextStyleRef } from '../design-system/resources';
 import type { nevoUiDesignSystem } from './designSystem';
 import type { nevoUiResourceRegistry } from './resources';
@@ -18,6 +19,10 @@ type IdentityMetadata = Pick<DesignMetadataCapabilities, 'key'>;
 interface NevoUiCaptureMetadataRegistry {
   Icon: {
     assetRef: IconAssetRef;
+    assetRepresentation: 'svg' | 'svg-mask';
+  };
+  NevoMarkAsset: {
+    assetRef: NevoMarkAssetRef;
     assetRepresentation: 'svg' | 'svg-mask';
   };
   Typography: {

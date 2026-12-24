@@ -5,5 +5,5 @@ export default packageConfig({
   tsconfigRootDir: import.meta.dirname,
   product: true,
   boundaries: [...specflowUiBoundaries, reactHooksBlock(['src/test-support/**'])],
-  registryFiles: ['src/app/figmaRegistry.ts', 'src/brand/nevo/figmaDesignSystem.ts'],
+  registryFiles: ['src/app/figmaRegistry.ts'],
 });

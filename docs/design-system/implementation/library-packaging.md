@@ -6,6 +6,7 @@ status: current
 read_when:
   - changing @nevo/ui, @nevo/figma-core, or @nevo/figma-capture exports, build output, CSS, or peer dependencies
   - preparing reusable UI code for extraction or publication
+  - building another application's navigation, account menu or sign-in page on @nevo/ui
 summary: >
   Build and package contract for reusable UI and neutral Figma infrastructure without
   introducing a release model for the internal monorepo packages.
@@ -49,6 +50,61 @@ Such an application also lists the package as a Tailwind source
 (`@source '<node_modules>/@nevo/ui/dist'`). Otherwise a plain utility it generates for itself, such as
 `flex-col`, lands after the responsive variants compiled into `styles.css` and overrides them inside
 Nevo UI components.
+
+`@nevo/ui/brand` holds the logo and colours of the Nevo product family: `NevoBrandLogo`, `NevoMark`,
+`defaultNevoBrand` and `deriveNevoMarkPalette`. The main entry never loads it, so an application with
+a brand of its own does not get ours; `verify-package.mjs` checks this and that `styles.css` has the
+styles of the brand entry.
+
+## Product shell for an application
+
+These parts of `@nevo/ui` give an application the same shell as SpecFlow. They know no router, i18n
+library or session: the application passes texts, links and data. Texts have English defaults.
+
+| Part                                | The application supplies                                                                                         |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `AppNavigationFrame`                | `brand`, `footer`, `label` (names the landmark); `children` scroll between them. Goes to `AppShell` `navigation` |
+| `NavigationList`, `NavigationRow`   | the items; `renderLink` draws the router's link                                                                  |
+| `AccountMenu`                       | `userName`, `onSignOut` (without it there is no Sign out), `labels`; settings as `children`                      |
+| `ThemeMenuItems`                    | `labels`; the choice belongs to `ThemeProvider`                                                                  |
+| `LanguageMenuItems`, `LanguageMenu` | `languages`, `value`, `onValueChange`, `labels`. `LanguageMenu` is the button for pages without navigation       |
+| `StandaloneScreen`                  | `brand(size)`, `action`, and the props of `StandaloneShell`, for example for a sign-in page                      |
+| `StandaloneScreenHeader`            | `title`, `description`                                                                                           |
+| `useAppNavigationFocus`             | a call of the returned function for each navigation the router has committed                                     |
+
+```tsx
+function Navigation() {
+  const router = useRouter();
+  const focusCommittedPage = useAppNavigationFocus();
+  // Closes the Drawer on a phone and moves the focus to the new page.
+  useEffect(
+    () =>
+      router.subscribe('onResolved', ({ pathChanged, hashChanged }) =>
+        focusCommittedPage({ pathChanged, hashChanged, hash: router.state.location.hash }),
+      ),
+    [router, focusCommittedPage],
+  );
+
+  return (
+    <AppNavigationFrame
+      brand={<NevoBrandLogo brand="nevo" product="cloud" type="horizontal" />}
+      footer={
+        <AccountMenu userName={user.name} onSignOut={signOut}>
+          <LanguageMenuItems languages={languages} value={language} onValueChange={setLanguage} />
+          <MenuSeparator />
+          <ThemeMenuItems />
+        </AccountMenu>
+      }
+      label="Product navigation"
+    >
+      <NavigationList>{/* NavigationRow items */}</NavigationList>
+    </AppNavigationFrame>
+  );
+}
+```
+
+The page title must be an `h1` that can take focus (`tabIndex={-1}`) inside an `AppWorkspace`, and so
+must a section that a `#hash` names.
 
 ## Tarballs for applications outside this repository
 

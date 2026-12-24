@@ -58,10 +58,12 @@ These rules govern reusable components in `packages/nevo-ui/` and product UI com
 
 ## Ownership boundary
 
-- `packages/nevo-ui/` owns domain-agnostic components, design tokens, app-shell mechanics, and
-  workspace/floating behavior that can be reused by another application.
-- `packages/specflow-ui/` owns SpecFlow brand composition, routing, product screens, copy, and
-  product-specific interaction decisions.
+- `packages/nevo-ui/` owns domain-agnostic components, design tokens, app-shell mechanics,
+  workspace/floating behavior that can be reused by another application, and the
+  [product shell parts](../library-packaging.md#product-shell-for-an-application). The logo and
+  colours of the Nevo product family are its separate entry `@nevo/ui/brand`.
+- `packages/specflow-ui/` owns routing, product screens, copy, and product-specific interaction
+  decisions. It gives the shared shell parts its translations, session, links and product name.
 - `examples/` owns independent consumers. Examples MAY use Nevo UI but MUST NOT depend on
   SpecFlow UI.
 - Routing libraries and product data models MUST NOT leak into Nevo UI component APIs.

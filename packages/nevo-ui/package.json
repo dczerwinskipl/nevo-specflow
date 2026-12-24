@@ -18,6 +18,10 @@
     },
     "./styles.css": "./dist/styles.css",
     "./theme.css": "./dist/theme.css",
+    "./brand": {
+      "types": "./dist/brand/index.d.ts",
+      "import": "./dist/brand/index.js"
+    },
     "./figma": {
       "types": "./dist/figma/index.d.ts",
       "import": "./dist/figma/index.js"

@@ -8,3 +8,4 @@ export type {
   NavigationNode,
 } from '../NavigationCore/types';
 export { NavigationRow, type NavigationRowProps } from './NavigationRow';
+export { NavigationList } from './NavigationList';

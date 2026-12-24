@@ -23,18 +23,18 @@ related:
 The repository separates reusable UI, product composition, examples, and projection tooling so
 that each layer can evolve without importing a product back into its dependencies.
 
-| Area                                           | Owner                     | Allowed dependencies                                 |
-| ---------------------------------------------- | ------------------------- | ---------------------------------------------------- |
-| Components, tokens, shell/workspace mechanics  | `packages/nevo-ui/`       | Neutral libraries, Figma contracts, capture metadata |
-| Figma authoring contracts and canonical IR     | `packages/figma-core/`    | No product or rendering package                      |
-| React capture metadata                         | `packages/figma-capture/` | React only; no product or concrete UI owner          |
-| SpecFlow brand, routing, features, and screens | `packages/specflow-ui/`   | Nevo UI, shared contracts, Figma contracts/capture   |
-| CRM consumer example                           | `examples/crm/`           | Nevo UI and neutral Figma contracts                  |
-| Shared component catalog                       | `tools/storybook/`        | Stories discovered from their owner packages         |
-| Project capture composition                    | `tools/figma-project/`    | Owner declarations plus generic export/import tools  |
+| Area                                            | Owner                     | Allowed dependencies                                 |
+| ----------------------------------------------- | ------------------------- | ---------------------------------------------------- |
+| Components, tokens, shell mechanics, Nevo brand | `packages/nevo-ui/`       | Neutral libraries, Figma contracts, capture metadata |
+| Figma authoring contracts and canonical IR      | `packages/figma-core/`    | No product or rendering package                      |
+| React capture metadata                          | `packages/figma-capture/` | React only; no product or concrete UI owner          |
+| SpecFlow routing, features, and screens         | `packages/specflow-ui/`   | Nevo UI, shared contracts, Figma contracts/capture   |
+| CRM consumer example                            | `examples/crm/`           | Nevo UI and neutral Figma contracts                  |
+| Shared component catalog                        | `tools/storybook/`        | Stories discovered from their owner packages         |
+| Project capture composition                     | `tools/figma-project/`    | Owner declarations plus generic export/import tools  |
 
 Dependencies MUST point from product/example composition toward reusable packages. Nevo UI MUST NOT
-import SpecFlow code, and independent examples MUST NOT use SpecFlow components or brand modules.
+import SpecFlow code, and independent examples MUST NOT use SpecFlow components.
 
 Stories and Figma declarations remain beside the code they describe. Tool packages compose or
 transport those declarations; they MUST NOT become a second owner of component behavior.

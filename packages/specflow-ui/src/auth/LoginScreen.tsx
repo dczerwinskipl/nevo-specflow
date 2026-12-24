@@ -12,13 +12,14 @@ import {
   PasswordInput,
   Separator,
   Spinner,
+  StandaloneScreenHeader,
   TextInput,
   Typography,
 } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 
 import { appI18n } from '../i18n';
-import { SpecFlowStandaloneShell, StandaloneScreenHeader } from '../app/StandaloneScreenLayout';
+import { SpecFlowStandaloneShell } from '../app/StandaloneScreenLayout';
 import { authErrorCode } from './api';
 import type { AuthStore } from './store';
 

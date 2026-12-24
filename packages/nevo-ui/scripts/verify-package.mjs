@@ -16,9 +16,39 @@ for (const target of targets) {
   await access(resolve(packageDirectory, target));
 }
 
+// The Nevo brand is its own entry: an application with another brand must not load it with the
+// components, and the entry must still find its styles in the shared stylesheet.
+async function modulesLoadedBy(entry, loaded = new Map()) {
+  const file = resolve(packageDirectory, entry);
+  if (!loaded.has(file)) {
+    const source = await readFile(file, 'utf8');
+    loaded.set(file, source);
+    for (const [, specifier] of source.matchAll(/(?:from|import)\s*["'](\.[^"']+)["']/g)) {
+      await modulesLoadedBy(resolve(dirname(file), specifier), loaded);
+    }
+  }
+
+  return loaded;
+}
+
+const isBrandCode = (source) => source.includes('--nevo-mark-ribbon-start');
+if ([...(await modulesLoadedBy('dist/index.js')).values()].some(isBrandCode)) {
+  throw new Error('The main entry must not load the Nevo brand; it belongs to @nevo/ui/brand.');
+}
+
+const brandEntry = manifest.exports['./brand'].import;
+if (![...(await modulesLoadedBy(brandEntry)).values()].some(isBrandCode)) {
+  throw new Error('@nevo/ui/brand must contain the Nevo mark.');
+}
+
 const styles = await readFile(resolve(packageDirectory, 'dist/styles.css'), 'utf8');
 if (!styles.startsWith("@import './fonts/inter.css';")) {
   throw new Error('dist/styles.css must import the shipped Inter @font-face rules first.');
+}
+
+// The slogan's letter spacing is used by the brand entry alone.
+if (!styles.includes('letter-spacing:.34em')) {
+  throw new Error('dist/styles.css must contain the styles of @nevo/ui/brand.');
 }
 
 if (/data:font\//.test(styles)) {

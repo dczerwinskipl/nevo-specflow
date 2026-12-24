@@ -5,6 +5,8 @@ import {
 } from '@nevo/figma-core/authoring';
 import { designSpecs as appDesignSpecs } from '../app/shell/AppShell.figma';
 import { designSpec as standaloneShellDesignSpec } from '../app/shell/StandaloneShell.figma';
+import { designSpec as nevoBrandLogoDesignSpec } from '../brand/NevoBrandLogo.figma';
+import { designSpec as nevoMarkDesignSpec } from '../brand/NevoMark.figma';
 import { designSpecs as environmentDesignSpecs } from '../components/foundations/Environment/Environment.figma';
 import { designSpec as buttonDesignSpec } from '../components/actions/Button/Button.figma';
 import { designSpec as iconButtonDesignSpec } from '../components/actions/IconButton/IconButton.figma';
@@ -107,6 +109,8 @@ export const nevoUiDesignSystem = defineDesignSystem([
   informationListDesignSpec,
   ...appDesignSpecs,
   standaloneShellDesignSpec,
+  nevoMarkDesignSpec,
+  nevoBrandLogoDesignSpec,
 ] as const);
 
 export const { componentRef, slot, variantProperty } = createComponentAuthoring(nevoUiDesignSystem);

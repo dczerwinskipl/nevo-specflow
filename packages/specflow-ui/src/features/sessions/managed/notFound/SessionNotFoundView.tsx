@@ -1,6 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { AppContent, AppWorkspace, Button } from '@nevo/ui';
-import { StandaloneScreenHeader } from '../../../../app/StandaloneScreenLayout';
+import { AppContent, AppWorkspace, Button, StandaloneScreenHeader } from '@nevo/ui';
 import { useWorkspaceLabels } from '../../../../app/navigation/useWorkspaceLabels';
 
 /**

@@ -201,6 +201,8 @@ floating regions keep their explicit `AppFloatingOutlet` and its own environment
 - `ThemeProvider({ storageKey = 'nevo.theme', defaultPreference })` and `useTheme()`, which returns
   `{ preference, resolvedTheme, setPreference }`. The provider persists the preference, follows
   `prefers-color-scheme` live in System mode and follows changes made in other tabs.
+- `ThemeMenuItems({ labels })`: the choice of Light, Dark and System inside a `MenuContent`, for
+  example in an `AccountMenu`.
 
 An application injects the bootstrap script and wraps its tree in `ThemeProvider` with the same
 storage key. No stored value means the default preference (Dark).

@@ -33,7 +33,13 @@ Nevo UI owns reusable:
 - accessibility behavior;
 - generic state handling;
 - layout mechanics;
+- the parts every product shell has (navigation frame, account menu, theme and language choice,
+  standalone screen), which take texts, links and data from the application;
 - headless behavior whose visual representation may vary by application.
+
+It also holds the logo and colours of the Nevo product family, as the separate entry
+`@nevo/ui/brand`. Components MUST NOT import it: an application with a brand of its own passes its
+own logo and `brandPrimary`.
 
 ## What stays in the product
 

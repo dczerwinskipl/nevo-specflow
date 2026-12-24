@@ -854,6 +854,9 @@ action order. Then, in order:
    - An agent that is not ready (not signed in, not installed) stays disabled with its own status.
    - An agent picked by hand starts with the model and effort the role names for it, when its provider
      offers them, else with the provider's first model; what the card shows is what runs.
+   - Create preselects the first of the role's agents that can start, in the role's order, with the
+     model and effort the role names for it; another agent only when none of them can. An agent picked
+     by hand stays.
    - The start waits until the dialog has loaded the agents and shows which one will start. When they
      cannot be listed, it names the agent that will start, and the role's settings only when it comes from them.
 
@@ -1632,9 +1635,12 @@ Specification's NOW and the Session's workflow notice (no navigation through the
 
 - **Which button leads** (owner, 2026-12-15 round 4): exactly one per stopped attempt, following
   what can run now, never only why it stopped. Resume agent leads; **Switch agent…** leads while
-  resuming is blocked: the provider limit that stopped the attempt is still exhausted (a fresh,
-  non-model window of that provider at 100% in the limits reading the agent picker uses; no other
-  limit system), or Continue was refused. Once the limit resets, Resume agent leads again. After
+  resuming is blocked: the Runtime starts no agent of the attempt's provider because the
+  provider stopped a Turn on its limit (ADR 0030 decision 9), whatever stopped this attempt; or the
+  provider limit that stopped it is still exhausted (a fresh, non-model window of that provider at
+  100% in the limits reading the agent picker uses); or Continue was refused. The Specification's
+  NOW rows read the first from the provider catalogue, the answer every start is judged by. Once the
+  limit resets, Resume agent leads again. After
   a **refused resume** (the provider refused to resume the conversation at the last Turn, ADR
   0036: "Antigravity refused to resume the conversation." / "Antigravity odmówił wznowienia
   rozmowy."), Switch agent… leads on the Task's Now, the Specification's NOW row and the
@@ -1656,7 +1662,8 @@ Specification's NOW and the Session's workflow notice (no navigation through the
   view with its reason on a short second line, quieter than the label (regular weight, muted, as a
   row's meta line): Resume agent "Usage limit · 14:20" (the limit kind, "Rate limit" for a rate
   limit, and when it resets: the reset recorded at the stop while it is still ahead, else the live
-  reading's, so the screen never shows two reset times), Switch agent… "Waits: retry the failed
+  reading's, so the screen never shows two reset times), "Unavailable now" for a person who may not
+  see the provider's limits, Switch agent… "Waits: retry the failed
   commit first." and the other interrupt reasons.
 - **The dialog** "Switch agent · ‹step› · Attempt 2 → Attempt 3", its description the stopped
   agent and why it stopped, in the shared stop-cause sentence ("Claude Code · Claude reached its
@@ -1783,7 +1790,9 @@ Specification's NOW and the Session's workflow notice (no navigation through the
   the line is too short), on one
   line that never wraps, with **Open session** at the end of the same line (the Session is not named by its title: a Session
   continued from an earlier step keeps that step's title, "Gather requirements · attempt 1", which
-  would misname this step); what it changed as compact rows, collapsed by default, each only when it
+  would misname this step); on a quiet line below it "Model used: claude-opus-5-5" ("Użyty model:
+  …") when the provider reported another model id than the configured one, as for an alias like
+  `opus`, whose version changes over time; what it changed as compact rows, collapsed by default, each only when it
   has any: "N changed files" (the registered documents first, as links where they open, then the
   other files, as links to the commit's changes at that file where **View changes** is offered;
   each by file name with its folder relative to the Specification, never the repeated

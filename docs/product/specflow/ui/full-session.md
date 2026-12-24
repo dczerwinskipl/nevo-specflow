@@ -527,7 +527,8 @@ full-form alternatives A/B were rejected and are not an implementation target.
   **New session** is the screen's one title. The action row (the note, **Start session**) is the
   form's last row, inside the form; on a phone too it stays in the form, never a bar fixed to the
   screen.
-- **Agent picker.** One radio card per catalogue provider, the first available one preselected.
+- **Agent picker.** One radio card per catalogue provider, the first available one preselected
+  (in Create the first available one of the role's, [The default](workflow-execution.md#start-step-and-run-with-agent)).
   Keep the provider's actual logo, name and availability state. The header uses two icon/content
   tracks with no check glyph or empty trailing column; the selected fill and border identify the
   choice. The logo is centred against the whole header. The name is primary, with a quieter status

@@ -199,8 +199,8 @@ launch, workMode?, context?}`; `source` is `current` (the run's latest agent att
      has it gets the cause `provider-limit` and `until`, and the option names such providers
      (`stoppedProviders`).
    - Known limitation: the whole provider is held, also by the limit of one model.
-   - Known limitation: bought usage (credits beyond the plan) does not end the hold yet. It would be
-     further evidence for the provider's driver, with a preference whether it counts.
+   - Known limitation: bought usage (credits beyond the plan) does not end the hold yet (#501). It
+     would be further evidence for the provider's driver, with a preference whether it counts.
    - A stop without a reported reset is only a past event and blocks nothing, so no provider is locked
      for good.
    - Known limitation: Codex does not report a reset with the Turn it stops, so its stop blocks nothing.
@@ -214,7 +214,8 @@ launch, workMode?, context?}`; `source` is `current` (the run's latest agent att
      the client took over from earlier work is no choice either: the start names the default's own effort
      beside it, which is compared.
    - The option also carries the archetype's agents as their providers offer them (`roleAgents`), so that
-     an agent picked by hand starts with the model and effort the archetype names for it. A start that
+     an agent picked by hand starts with the model and effort the archetype names for it. Create, which
+     has no run to judge, preselects the first of them that can start. A start that
      names a model and no effort runs with the model's own default.
 
 ## Consequences

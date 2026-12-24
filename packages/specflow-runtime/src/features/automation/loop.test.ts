@@ -1,0 +1,599 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import type { AgentTurnEnd } from '@nevo/specflow-contracts/workflow';
+import type {
+  AgentOption,
+  AutomationDecision,
+  AutomationInput,
+  OpenAgentAttempt,
+  WorkflowSubject,
+} from '@nevo/specflow-engine';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import type { RequestAuthorization } from '../auth';
+import { createAutomationLoop, type AutomationAgents, type AutomationLoop } from './loop';
+import { createFileAutomationStore, type AutomationStore } from './store';
+import type { AutomationView } from './view';
+
+const SPEC = 'spec-1';
+const task = (taskId: string): WorkflowSubject => ({ kind: 'task', specId: SPEC, taskId });
+const available: AgentOption = {
+  kind: 'available',
+  launch: { archetype: 'any', provider: 'p', model: 'm', effort: 'high' },
+};
+
+let directory = '';
+beforeEach(async () => {
+  directory = await mkdtemp(join(tmpdir(), 'automation-'));
+});
+afterEach(() => rm(directory, { recursive: true, force: true }));
+
+interface Attempt {
+  readonly step: string;
+  readonly sequence: number;
+  readonly requestId: string;
+  /** `unsent`: recorded, but its Turn was never sent. */
+  turn: 'working' | 'asks' | 'unsent' | 'finished' | { readonly end: AgentTurnEnd };
+}
+
+/**
+ * One Task with steps that follow each other, its run and its agent. The Task ends when no step is
+ * left. `loop()` is a Runtime over the same files.
+ */
+function world(steps: string[] = ['one', 'two']) {
+  const attempts: Attempt[] = [];
+  const state = {
+    specificationReturn: 0,
+    manage: true,
+    option: available,
+    /** The Task is left to the owner for this reason. */
+    needs: undefined as AutomationDecision['needsYou'][number] | undefined,
+    /** Runs when a start is sent, before the run records it; it may throw. */
+    onSend: undefined as (() => void | Promise<void>) | undefined,
+    /** Runs once the run recorded the attempt; it may throw. */
+    onRecorded: undefined as (() => void) | undefined,
+    onCheck: undefined as (() => void | Promise<void>) | undefined,
+  };
+  const sent: Parameters<AutomationAgents['startAgentStepExecution']>[0][] = [];
+  const failures: unknown[] = [];
+  const last = () => attempts.at(-1);
+  const openAttempt = (): OpenAgentAttempt[] => {
+    const attempt = last();
+
+    return attempt && attempt.turn !== 'finished'
+      ? [
+          {
+            subject: task('a'),
+            step: attempt.step,
+            attempt: 1,
+            sequence: attempt.sequence,
+            attemptId: `attempt-${String(attempt.sequence)}`,
+          },
+        ]
+      : [];
+  };
+
+  const position = () => steps[attempts.filter((entry) => entry.turn === 'finished').length];
+
+  function decide({ turns, leftToOwner }: Omit<AutomationInput, 'reading'>): AutomationDecision {
+    const [open] = openAttempt();
+    const step = position();
+    const base = { needsYou: [], queued: [], missing: [] };
+    if (open) {
+      const turn = turns.get(open.attemptId!) ?? 'unknown';
+
+      return {
+        ...base,
+        standing:
+          turn === 'working'
+            ? { kind: 'running' }
+            : turn === 'asks'
+              ? { kind: 'waiting', cause: 'agent-asks', source: open.attemptId! }
+              : { kind: 'stopped', cause: 'agent-ended', source: open.attemptId! },
+      };
+    }
+
+    if (step === undefined) {
+      return { ...base, standing: { kind: 'finished' } };
+    }
+
+    const left = leftToOwner?.get('a');
+    const needs = state.needs ?? (left ? { taskId: 'a', cause: left } : undefined);
+
+    return needs
+      ? { ...base, needsYou: [needs], standing: { kind: 'waiting', cause: 'tasks-need-you' } }
+      : {
+          ...base,
+          queued: ['a'],
+          standing: { kind: 'running' },
+          next: { subject: task('a'), step, kind: 'continue', after: last()?.sequence ?? 0 },
+        };
+  }
+
+  const view = (): AutomationView => ({
+    ended: false,
+    specificationReturn: state.specificationReturn,
+    open: openAttempt(),
+    attemptSince({ step, after }) {
+      const found = attempts.find((entry) => entry.step === step && entry.sequence > after);
+      const open = openAttempt().find((entry) => entry.sequence === found?.sequence);
+
+      return found && { sequence: found.sequence, ...(open ? { open } : {}) };
+    },
+    decide,
+    completed: () => (position() === undefined ? 1 : 0),
+    tasks: () => [
+      { taskId: 'a', title: 'A', waitsFor: [] },
+      { taskId: 'draft', title: 'Draft', unavailable: 'draft', waitsFor: [] },
+    ],
+  });
+  const agents: AutomationAgents = {
+    async check() {
+      await state.onCheck?.();
+      const step = position();
+
+      return step === undefined
+        ? Promise.reject(new Error('nothing to start'))
+        : { position: { step }, agent: state.option };
+    },
+    async startAgentStepExecution(request) {
+      sent.push(request);
+      await state.onSend?.();
+      const known = last();
+      if (known?.requestId === request.requestId) {
+        known.turn = 'working';
+      } else {
+        const { step } = request.expected;
+        if (openAttempt().length > 0 || step !== position()) {
+          throw new Refusal('WORKFLOW_ATTEMPT_MISMATCH');
+        }
+
+        attempts.push({
+          step,
+          sequence: (known?.sequence ?? 0) + 1,
+          requestId: request.requestId,
+          turn: 'unsent',
+        });
+        state.onRecorded?.();
+        last()!.turn = 'working';
+      }
+
+      return {} as never;
+    },
+    turnActivity() {
+      const attempt = last();
+      const turn = attempt?.turn;
+
+      return Promise.resolve(
+        attempt && {
+          step: attempt.step,
+          attempt: 1,
+          startedAt: 't',
+          ...(turn === 'working'
+            ? { turn: 'working' }
+            : turn === 'asks'
+              ? { turn: 'working', waitingForOwner: true }
+              : turn === 'unsent'
+                ? { turn: 'session-missing' }
+                : { turn: 'ended', endedAt: 't', ...(typeof turn === 'object' ? turn : {}) }),
+        },
+      );
+    },
+    refusal: (error) => (error instanceof Refusal ? { code: error.code } : undefined),
+  };
+
+  return {
+    attempts,
+    state,
+    sent,
+    failures,
+    /** The agent finished its step. */
+    finish: () => {
+      last()!.turn = 'finished';
+    },
+    /** A start the owner makes by hand. */
+    startByHand: () => {
+      attempts.push({
+        step: position()!,
+        sequence: (last()?.sequence ?? 0) + 1,
+        requestId: 'by-hand',
+        turn: 'working',
+      });
+    },
+    loop(store: AutomationStore = files()): AutomationLoop {
+      return createAutomationLoop({
+        store,
+        views: () => Promise.resolve(view()),
+        agents,
+        authorizePrincipal: () => ({ can: () => state.manage }) as unknown as RequestAuthorization,
+        onFailure: (_specId, error) => failures.push(error),
+        now: () => new Date('2026-12-24T12:00:00.000Z'),
+      });
+    },
+  };
+}
+
+class Refusal extends Error {
+  constructor(readonly code: string) {
+    super(code);
+  }
+}
+
+const files = () => createFileAutomationStore(() => directory);
+const record = async () => (await files().read(SPEC))!;
+const switchOn = async (loop: AutomationLoop, expectedRevision = 0) => {
+  await loop.set(SPEC, { state: 'on', tasks: ['a'], expectedRevision }, 'someone');
+  await loop.look(SPEC);
+};
+
+const pause = async (loop: AutomationLoop) =>
+  loop.set(
+    SPEC,
+    { state: 'paused', tasks: ['a'], expectedRevision: (await record()).revision },
+    'someone',
+  );
+
+describe('automation of a Specification', () => {
+  it('starts one step after another with the recommended agent and switches itself off at the end', async () => {
+    const w = world();
+    const loop = w.loop();
+    await switchOn(loop);
+    expect(w.sent).toMatchObject([
+      {
+        subject: task('a'),
+        principal: 'someone',
+        expected: { step: 'one' },
+        session: { kind: 'fresh' },
+        provider: 'p',
+        model: 'm',
+        effort: 'high',
+        asRecommended: true,
+      },
+    ]);
+    expect(await record()).toMatchObject({ state: 'on', standing: { kind: 'running', number: 1 } });
+
+    w.finish();
+    await loop.look(SPEC);
+    expect(w.attempts.map((entry) => entry.step)).toEqual(['one', 'two']);
+
+    w.finish();
+    await loop.look(SPEC);
+    expect(await record()).toMatchObject({
+      state: 'off',
+      standing: { kind: 'finished', number: 2 },
+      progress: { completed: 1, total: 1 },
+      started: [{ sequence: 1 }, { sequence: 2 }],
+    });
+    expect(w.sent).toHaveLength(2);
+  });
+
+  it('continues a Session without naming its agent', async () => {
+    const w = world();
+    w.state.option = {
+      ...available,
+      session: {
+        preferred: { kind: 'reuse', sessionId: 's' },
+        canStartFresh: true,
+        canReuseCurrent: true,
+        reuse: [],
+      },
+    };
+    await switchOn(w.loop());
+    expect(w.sent[0]).toMatchObject({ session: { kind: 'reuse', sessionId: 's' } });
+    expect(w.sent[0]).not.toHaveProperty('provider');
+  });
+
+  it('makes one start for looks at the same time', async () => {
+    const w = world();
+    const loop = w.loop();
+    await loop.set(SPEC, { state: 'on', tasks: ['a'], expectedRevision: 0 }, 'someone');
+    await Promise.all([loop.look(SPEC), loop.lookAtAll(), loop.look(SPEC)]);
+    expect(w.sent).toHaveLength(1);
+  });
+});
+
+describe('no start is made twice', () => {
+  /** The Runtime stopped after the entry was written; what is on disk stays. */
+  async function crashed(w: ReturnType<typeof world>, when: 'onSend' | 'onRecorded') {
+    const loop = w.loop();
+    await loop.set(SPEC, { state: 'on', tasks: ['a'], expectedRevision: 0 }, 'someone');
+    const reached = Promise.withResolvers<void>();
+    if (when === 'onSend') {
+      w.state.onSend = () => {
+        reached.resolve();
+
+        return new Promise(() => undefined);
+      };
+
+      void loop.look(SPEC);
+      await reached.promise;
+      w.state.onSend = undefined;
+    } else {
+      // Recorded and its agent started, and nothing after that was written.
+      const written = (await files().read(SPEC))!;
+      await loop.look(SPEC);
+      await files().write({
+        ...written,
+        pending: {
+          requestId: w.sent[0]!.requestId,
+          subject: task('a'),
+          step: 'one',
+          after: 0,
+          session: { kind: 'fresh' },
+        },
+      });
+    }
+
+    expect((await record()).pending).toBeDefined();
+    w.sent.length = 0;
+  }
+
+  it('starts once after a stop between the entry and the start', async () => {
+    const w = world();
+    await crashed(w, 'onSend');
+    await w.loop().look(SPEC);
+    expect(w.sent).toHaveLength(1);
+    expect(w.attempts).toHaveLength(1);
+    expect((await record()).pending).toBeUndefined();
+  });
+
+  it('starts nothing after a stop when the attempt was made', async () => {
+    const w = world();
+    await crashed(w, 'onRecorded');
+    await w.loop().look(SPEC);
+    expect(w.sent).toHaveLength(0);
+    expect(await record()).toMatchObject({ started: [{ step: 'one', sequence: 1 }] });
+  });
+
+  it('counts a finished attempt as the old start and starts the step again only as a new one', async () => {
+    const w = world(['one', 'one']);
+    await crashed(w, 'onRecorded');
+    w.finish();
+    await w.loop().look(SPEC);
+    expect(w.sent).toHaveLength(1);
+    expect(w.sent[0]!.requestId).not.toBe(w.attempts[0]!.requestId);
+    expect(await record()).toMatchObject({ started: [{ sequence: 1 }, { sequence: 2 }] });
+  });
+
+  it('completes an attempt whose Turn was never sent with the same request, once', async () => {
+    const w = world();
+    const loop = w.loop();
+    w.state.onRecorded = () => {
+      throw new Error('the Session could not be made');
+    };
+
+    await switchOn(loop);
+    expect(w.sent).toHaveLength(2);
+    expect(w.sent[1]!.requestId).toBe(w.sent[0]!.requestId);
+    expect(w.attempts).toMatchObject([{ turn: 'working' }]);
+    expect(await record()).toMatchObject({ standing: { kind: 'running' } });
+  });
+
+  it('gives up after that one time', async () => {
+    const w = world();
+    const loop = w.loop();
+    w.state.onRecorded = () => {
+      w.state.onSend = () => {
+        throw new Error('still not');
+      };
+
+      throw new Error('the Session could not be made');
+    };
+
+    await switchOn(loop);
+    await loop.look(SPEC);
+    expect(w.sent).toHaveLength(2);
+    expect(await record()).toMatchObject({
+      standing: { kind: 'stopped', cause: 'agent-failed', source: 'attempt-1' },
+    });
+  });
+
+  it('lets a start made by hand at the same moment win', async () => {
+    const w = world();
+    const loop = w.loop();
+    w.state.onSend = () => {
+      w.state.onSend = undefined;
+      w.startByHand();
+    };
+
+    await switchOn(loop);
+    expect(w.attempts.map((entry) => entry.requestId)).toEqual(['by-hand']);
+    expect((await record()).pending).toBeUndefined();
+
+    w.finish();
+    await loop.look(SPEC);
+    expect(w.attempts.at(-1)).toMatchObject({ step: 'two' });
+  });
+
+  it('says a start that keeps being refused, instead of repeating it for ever', async () => {
+    const w = world();
+    w.state.onSend = () => {
+      throw new Refusal('WORKFLOW_ATTEMPT_MISMATCH');
+    };
+
+    await switchOn(w.loop());
+    expect(w.sent.length).toBeLessThan(6);
+    expect(await record()).toMatchObject({ standing: { kind: 'stopped', cause: 'start-refused' } });
+    expect(w.attempts).toHaveLength(0);
+  });
+});
+
+describe('Pause', () => {
+  it('lets a working agent finish and starts nothing after it, also after a restart', async () => {
+    const w = world();
+    const loop = w.loop();
+    await switchOn(loop);
+    await pause(loop);
+    expect(w.attempts).toMatchObject([{ turn: 'working' }]);
+
+    w.finish();
+    await loop.look(SPEC);
+    await w.loop().lookAtAll();
+    expect(w.sent).toHaveLength(1);
+    expect(await record()).toMatchObject({ state: 'paused', pausedBy: 'owner' });
+  });
+
+  it('wins between the decision and the start', async () => {
+    const w = world();
+    const loop = w.loop();
+    w.state.onCheck = async () => {
+      await pause(loop);
+    };
+
+    await switchOn(loop);
+    expect(w.sent).toHaveLength(0);
+    expect((await record()).pending).toBeUndefined();
+  });
+
+  it('is ended by the owner alone', async () => {
+    const w = world();
+    const loop = w.loop();
+    await switchOn(loop);
+    await pause(loop);
+    w.finish();
+    await switchOn(loop, 2);
+    expect(w.attempts).toHaveLength(2);
+  });
+
+  it('follows a return of the Specification, and stays when the work is prepared again', async () => {
+    const w = world();
+    const loop = w.loop();
+    await switchOn(loop);
+    w.finish();
+    w.state.specificationReturn = 7;
+    await loop.look(SPEC);
+    await loop.look(SPEC);
+    expect(w.sent).toHaveLength(1);
+    expect(await record()).toMatchObject({
+      state: 'paused',
+      pausedBy: 'specification-returned',
+      standing: { kind: 'stopped', cause: 'specification-returned' },
+    });
+
+    await switchOn(loop, (await record()).revision);
+    expect(w.sent).toHaveLength(2);
+  });
+});
+
+describe('stops', () => {
+  it('goes on by itself after the answer', async () => {
+    const w = world();
+    const loop = w.loop();
+    await switchOn(loop);
+    w.attempts[0]!.turn = 'asks';
+    await loop.look(SPEC);
+    expect(await record()).toMatchObject({ standing: { kind: 'waiting', cause: 'agent-asks' } });
+
+    w.finish();
+    await loop.look(SPEC);
+    expect(w.attempts).toHaveLength(2);
+  });
+
+  it('never resumes an ended attempt, and keeps its cause and number over a restart', async () => {
+    const w = world();
+    await switchOn(w.loop());
+    w.attempts[0]!.turn = { end: { cause: 'runtime-interrupted' } };
+    await w.loop().lookAtAll();
+    const first = await record();
+    expect(first.standing).toMatchObject({
+      number: 2,
+      kind: 'stopped',
+      cause: 'agent-interrupted',
+      source: 'attempt-1',
+    });
+
+    await w.loop().lookAtAll();
+    expect(await record()).toEqual(first);
+    expect(w.sent).toHaveLength(1);
+  });
+
+  it('leaves a Task without a default agent to the owner', async () => {
+    const w = world();
+    w.state.option = {
+      ...available,
+      launch: { archetype: 'any', provider: '', model: '' },
+      providerRequired: true,
+    };
+    await switchOn(w.loop());
+    expect(w.sent).toHaveLength(0);
+    expect(await record()).toMatchObject({
+      standing: { kind: 'waiting', cause: 'tasks-need-you' },
+      needsYou: [{ taskId: 'a', cause: 'agent-not-chosen' }],
+    });
+  });
+
+  it.each([
+    ['checkout-busy', {}, 'waiting', 'checkout-busy'],
+    ['agent-limit', {}, 'waiting', 'agent-limit'],
+    ['provider-not-ready', { checking: true }, 'waiting', 'provider-checking'],
+    ['provider-not-ready', { cause: 'provider-limit' }, 'stopped', 'provider-limit'],
+    ['provider-not-ready', { cause: 'agent-unavailable' }, 'stopped', 'agent-unavailable'],
+    ['dirty-baseline', {}, 'stopped', 'uncommitted-changes'],
+  ])('holds a start for %s %o', async (reason, extra, kind, cause) => {
+    const w = world();
+    const loop = w.loop();
+    w.state.option = { kind: 'unavailable', reason, ...extra } as AgentOption;
+    await switchOn(loop);
+    expect(w.sent).toHaveLength(0);
+    expect(await record()).toMatchObject({ standing: { kind, cause } });
+
+    w.state.option = available;
+    await loop.look(SPEC);
+    expect(w.sent).toHaveLength(1);
+  });
+
+  it('starts nothing for a person who may not run agents any more', async () => {
+    const w = world();
+    w.state.manage = false;
+    await switchOn(w.loop());
+    expect(w.sent).toHaveLength(0);
+    expect(await record()).toMatchObject({ standing: { kind: 'stopped', cause: 'not-allowed' } });
+  });
+
+  it('counts another request as another standing', async () => {
+    const w = world();
+    const loop = w.loop();
+    w.state.needs = { taskId: 'a', cause: 'decision-request', source: 'note-1' };
+    await switchOn(loop);
+    await loop.look(SPEC);
+    expect((await record()).standing?.number).toBe(1);
+
+    w.state.needs = { taskId: 'a', cause: 'decision-request', source: 'note-2' };
+    await loop.look(SPEC);
+    expect((await record()).standing?.number).toBe(2);
+  });
+
+  it('reports a look that failed and does not reject', async () => {
+    const w = world();
+    const store = files();
+    const loop = w.loop({ ...store, read: () => Promise.reject(new Error('disk')) });
+    await loop.look(SPEC);
+    expect(w.failures).toHaveLength(1);
+  });
+});
+
+describe('the choice', () => {
+  it('refuses a Task that is not approved, an unknown one, none, and an old revision', async () => {
+    const loop = world().loop();
+    const set = (tasks: string[], expectedRevision = 0) =>
+      loop.set(SPEC, { state: 'on', tasks, expectedRevision }, 'someone');
+    await expect(set(['draft'])).rejects.toMatchObject({ code: 'WORKFLOW_INPUT_INVALID' });
+    await expect(set(['other'])).rejects.toMatchObject({ code: 'WORKFLOW_INPUT_INVALID' });
+    await expect(set([])).rejects.toMatchObject({ code: 'WORKFLOW_INPUT_INVALID' });
+    await expect(set(['a'], 4)).rejects.toMatchObject({ code: 'WORKFLOW_STATE_CONFLICT' });
+    expect(await files().list()).toEqual([]);
+  });
+
+  it('keeps the person of the last switch-on when another one pauses', async () => {
+    const loop = world().loop();
+    await switchOn(loop);
+    const paused = await loop.set(
+      SPEC,
+      { state: 'paused', tasks: ['a'], expectedRevision: 1 },
+      'another',
+    );
+    expect(paused.principal).toBe('someone');
+  });
+});

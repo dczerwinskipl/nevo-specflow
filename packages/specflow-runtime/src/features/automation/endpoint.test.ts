@@ -1,0 +1,201 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { createAuthorization } from '@nevo/authorization';
+import type { Automation } from '@nevo/specflow-contracts/automation';
+import { SessionCapabilities } from '@nevo/specflow-contracts/sessions';
+import { SpecCapabilities } from '@nevo/specflow-contracts/specs';
+import type { SpecFlowEngine } from '@nevo/specflow-engine';
+import Fastify from 'fastify';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+import { RUNTIME_FASTIFY_OPTIONS } from '../../server/app';
+import { registerRuntimeErrorHandler } from '../../server/error-handler';
+import { registerSharedContracts } from '../../server/shared-contracts';
+import type { AgentStepExecution } from '../agent-execution';
+import { createRequestAuthorization } from '../auth/authorization/request-authorization';
+import { createAutomationFeature } from './feature';
+import type { AutomationView } from './view';
+
+const { ajv, schemaController } = RUNTIME_FASTIFY_OPTIONS;
+
+const SPEC = 'spec-1';
+const URL = `/api/specs/${SPEC}/automation`;
+const manager = { kind: 'user' as const, id: 'manager' };
+const viewer = { kind: 'user' as const, id: 'viewer' };
+const stranger = { kind: 'user' as const, id: 'stranger' };
+const { View, Manage } = SpecCapabilities.capabilities;
+const policy = createAuthorization({
+  resources: [SpecCapabilities, SessionCapabilities],
+  roles: {
+    manager: [View, Manage, SessionCapabilities.capabilities.ViewProviderLimits],
+    viewer: [View],
+  },
+  assignments: [
+    { subject: manager, role: 'manager', scope: { projectId: 'p' } },
+    { subject: viewer, role: 'viewer', scope: { projectId: 'p' } },
+  ],
+});
+
+let directory = '';
+beforeEach(async () => {
+  directory = await mkdtemp(join(tmpdir(), 'automation-routes-'));
+});
+afterEach(() => rm(directory, { recursive: true, force: true }));
+
+/** The feature over a Task whose provider stopped the agent on its limit. */
+function setup() {
+  const calls = { views: 0, ready: 0 };
+  let user = manager;
+  const view: AutomationView = {
+    ended: false,
+    specificationReturn: 0,
+    open: [
+      {
+        subject: { kind: 'task', specId: SPEC, taskId: 'a' },
+        step: 'one',
+        attempt: 1,
+        sequence: 1,
+        attemptId: 'attempt-1',
+      },
+    ],
+    attemptSince: () => undefined,
+    decide: () => ({
+      standing: { kind: 'stopped', cause: 'agent-ended', source: 'attempt-1' },
+      needsYou: [],
+      queued: [],
+      missing: ['b'],
+    }),
+    completed: () => 0,
+    tasks: () => [
+      { taskId: 'a', title: 'A', waitsFor: ['b'], returnsToOwner: 3 },
+      { taskId: 'b', title: 'B', unavailable: 'draft', waitsFor: [] },
+    ],
+  };
+  const app = Fastify({ ajv, schemaController });
+  registerSharedContracts(app);
+  registerRuntimeErrorHandler(app);
+  app.decorateRequest('authz', {
+    getter: () => createRequestAuthorization({ mode: 'subject', subject: user }, policy),
+  });
+  const feature = createAutomationFeature({
+    engine: { context: { project: { stateRoot: directory } } } as unknown as SpecFlowEngine,
+    openWorkflow: () => Promise.reject(new Error('not used')),
+    agentStepExecution: {
+      check: () => Promise.reject(new Error('nothing starts here')),
+      startAgentStepExecution: () => Promise.reject(new Error('nothing starts here')),
+      turnActivity: () =>
+        Promise.resolve({
+          step: 'one',
+          attempt: 1,
+          turn: 'ended',
+          startedAt: 't',
+          endedAt: 't',
+          end: { cause: 'provider-limit' },
+        }),
+    } as unknown as AgentStepExecution,
+    providersReady: () => {
+      calls.ready += 1;
+
+      return Promise.resolve();
+    },
+    authorizePrincipal: () =>
+      createRequestAuthorization({ mode: 'subject', subject: manager }, policy),
+    projectId: () => 'p',
+    views: () => {
+      calls.views += 1;
+
+      return Promise.resolve(view);
+    },
+  });
+  void feature.register!(app);
+  app.post('/changed', () => ({}));
+  app.post('/refused', (_request, reply) => reply.code(409).send({}));
+  app.get('/read', () => ({}));
+
+  return {
+    app,
+    calls,
+    as: (next: typeof manager) => {
+      user = next;
+    },
+    put: (body: object) => app.inject({ method: 'PUT', url: URL, payload: body }),
+    read: async () => (await app.inject(URL)).json<Automation>(),
+  };
+}
+
+const on = { state: 'on', tasks: ['a'], expectedRevision: 0 };
+
+it('lets View read and Manage change', async () => {
+  const { app, as, put, read } = setup();
+  as(viewer);
+  expect(await read()).toEqual({
+    specId: SPEC,
+    revision: 0,
+    state: 'off',
+    tasks: [],
+    needsYou: [],
+    queued: [],
+    missing: [],
+    progress: { completed: 0, total: 0 },
+  });
+  expect((await app.inject(`${URL}/options`)).json()).toEqual({
+    specId: SPEC,
+    tasks: [
+      { taskId: 'a', title: 'A', waitsFor: ['b'], returnsToOwner: 3 },
+      { taskId: 'b', title: 'B', unavailable: 'draft', waitsFor: [] },
+    ],
+  });
+  expect((await put(on)).statusCode).toBe(403);
+
+  as(stranger);
+  expect((await app.inject(URL)).statusCode).toBe(403);
+
+  as(manager);
+  expect((await put({ ...on, tasks: ['b'] })).statusCode).toBe(422);
+  const changed = await put(on);
+  expect(changed.statusCode).toBe(200);
+  expect(changed.json()).toMatchObject({ revision: 1, state: 'on', tasks: ['a'] });
+  expect((await put(on)).statusCode).toBe(409);
+  await app.close();
+});
+
+it('looks at the start and after each successful change, and says a limit only to who may see it', async () => {
+  const { app, as, calls, put, read } = setup();
+  await put(on);
+  // Nothing before the Runtime listens: recovery and the providers come first.
+  const before = calls.views;
+  await app.inject({ method: 'POST', url: '/changed' });
+  expect(calls).toEqual({ views: before, ready: 0 });
+
+  await app.listen({ host: '127.0.0.1', port: 0 });
+  await vi.waitFor(async () => {
+    expect(await read()).toMatchObject({
+      standing: { kind: 'stopped', cause: 'provider-limit', source: 'attempt-1' },
+      missing: ['b'],
+    });
+  });
+  as(viewer);
+  expect(await read()).toMatchObject({ standing: { cause: 'agent-unavailable' } });
+
+  const looked = calls.views;
+  await app.inject('/read');
+  await app.inject({ method: 'POST', url: '/refused' });
+  expect(calls.views).toBe(looked);
+  await app.inject({ method: 'POST', url: '/changed' });
+  await vi.waitFor(() => expect(calls.views).toBeGreaterThan(looked));
+  await app.close();
+});
+
+it('answers 503 without an Engine', async () => {
+  const app = Fastify({ ajv, schemaController });
+  registerSharedContracts(app);
+  registerRuntimeErrorHandler(app);
+  app.decorateRequest('authz', {
+    getter: () => createRequestAuthorization({ mode: 'disabled' }, policy),
+  });
+  void createAutomationFeature().register!(app);
+  expect((await app.inject(URL)).statusCode).toBe(503);
+  await app.close();
+});

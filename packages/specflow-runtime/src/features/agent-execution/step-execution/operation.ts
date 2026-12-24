@@ -1175,15 +1175,19 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
   /**
    * Where the subject's open agent attempt's current Turn is (the Specification Now's active works):
    * its state as the attempt view reads it (`turnState`), whether its proposed result is being
-   * applied, and when the Turn started and ended. Git-free; `undefined` when no agent attempt is
-   * open.
+   * applied, and when the Turn started and ended. `waiting` also asks its Session whether a working
+   * agent waits for an answer of the owner. Git-free; `undefined` when no agent attempt is open.
    */
-  async function turnActivity(subject: WorkflowSubject): Promise<
+  async function turnActivity(
+    subject: WorkflowSubject,
+    options: { readonly waiting?: true } = {},
+  ): Promise<
     | {
         readonly step: string;
         readonly attempt: number;
         readonly turn: AgentAttemptView['turn']['state'];
         readonly applying?: boolean;
+        readonly waitingForOwner?: true;
         readonly startedAt: string;
         readonly endedAt?: string;
         readonly end?: AgentTurnEnd;
@@ -1197,12 +1201,14 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
 
     const turn = active.journal.turns.at(-1)!;
     const { state, end } = await turnReading(active);
+    const waits = options.waiting === true && (await ownerWait(active, state)) !== undefined;
 
     return {
       step: active.step,
       attempt: active.attempt,
       turn: state,
       ...(active.journal.proposal?.state === 'pending' ? { applying: true } : {}),
+      ...(waits ? { waitingForOwner: true as const } : {}),
       startedAt: turn.boundAt,
       ...(turn.finalizedAt !== undefined ? { endedAt: turn.finalizedAt } : {}),
       ...(end ? { end } : {}),

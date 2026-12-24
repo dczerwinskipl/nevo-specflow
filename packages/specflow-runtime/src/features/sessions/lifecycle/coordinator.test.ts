@@ -25,6 +25,7 @@ async function setup(
   scenario?: MockScenario,
   driver?: SessionDriver,
   wrapStore?: (store: SessionStore) => SessionStore,
+  onTurnChange?: () => void,
 ) {
   directory = await mkdtemp(join(tmpdir(), 'nevo-session-lifecycle-'));
   const store = await openSessionStore({ directory, projectId: 'project' });
@@ -32,6 +33,14 @@ async function setup(
     wrapStore?.(store) ?? store,
     driver ?? createMockDriver(scenario),
     'project',
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    onTurnChange,
   );
 
   return runtime.create('actor', {
@@ -191,6 +200,43 @@ describe('Session coordinator', () => {
     } finally {
       await store.close();
     }
+  });
+  it('says when a Turn started, when its agent asks and once the Session takes the next Turn', async () => {
+    const seen: (string | undefined)[] = [];
+    const reads: Promise<unknown>[] = [];
+    let sessionId = '';
+    ({ sessionId } = await setup(
+      async (_i, emit, _signal, question) => {
+        await emit({ kind: 'work-open', key: 'q', workKind: 'interaction', title: 'Question' });
+        const answer = question('q');
+        await emit({
+          kind: 'interaction',
+          key: 'q',
+          interaction: { kind: 'permission', prompt: 'Allow?', actionSummary: 'Synthetic action' },
+        });
+        await answer;
+      },
+      undefined,
+      undefined,
+      () => {
+        reads.push(
+          runtime!
+            .snapshot(sessionId, 'actor')
+            .then(({ activeTurn, interaction }) =>
+              seen.push(interaction ? 'asks' : activeTurn ? 'works' : 'free'),
+            ),
+        );
+      },
+    ));
+    const { turnId } = await runtime!.start('actor', sessionId, {
+      requestId: randomUUID(),
+      message: 'Start',
+    });
+    await waitFor(() => expect(seen).toContain('asks'));
+    await runtime!.cancel('actor', sessionId, turnId, randomUUID());
+    await waitFor(() => expect(seen).toContain('free'));
+    await Promise.all(reads);
+    expect(reads).toHaveLength(3);
   });
   it.each(['before-commit', 'lost-acknowledgement'] as const)(
     'recovers a known terminal fact after transient storage pressure: %s',

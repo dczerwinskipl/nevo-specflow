@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import type { AgentBrokerResponse } from '@nevo/specflow-contracts/runtime';
 import {
   checkAgentInterrupt,
+  createTask,
   finishStep,
   inspectActionsForRead,
   interruptAgentAttempt,
@@ -32,11 +33,15 @@ import {
 } from '@nevo/specflow-engine/testing';
 import { afterEach, expect, it, vi } from 'vitest';
 
-import { createAgentExecutionFeature } from '../../src/features/agent-execution';
+import { agentStartRefusal, createAgentExecutionFeature } from '../../src/features/agent-execution';
 import {
   agentBrokerEnvironment,
   sendAgentBrokerRequest,
 } from '../../src/features/agent-execution/broker/client';
+import type { RequestAuthorization } from '../../src/features/auth';
+import { createAutomationLoop, type AutomationLoop } from '../../src/features/automation/loop';
+import { createFileAutomationStore } from '../../src/features/automation/store';
+import { engineAutomationViews } from '../../src/features/automation/view';
 import {
   createEngineSessionEffects,
   workspaceExecutionIdentity,
@@ -155,6 +160,7 @@ async function runtime(
   engine: Awaited<ReturnType<typeof project>>['engine'],
   checkout: string,
   driver: ReturnType<typeof createWritableTestDriver>,
+  onTurnChange?: () => void,
 ) {
   const store = await openSessionStore({
     directory: join(root, 'store'),
@@ -182,6 +188,8 @@ async function runtime(
     createSpecificationWorkspaceResolver(engine),
     undefined,
     agentExecution.capabilities,
+    undefined,
+    onTurnChange,
   );
 
   return agentExecution;
@@ -623,4 +631,106 @@ it('judges a start as the Engine does when it restores secured work: its files, 
   await start();
   expect(briefs[1]).toContain(`Your agent profile is the file \`${profile}\``);
   expect(await readFile(join(checkout, profile), 'utf8')).toBe('# Restored planner\n');
+}, 180_000);
+
+it('automation takes a Task through implementation, a return from review and the review that passes', async () => {
+  const { checkout, specId, engine } = await project();
+  for (const role of ['implementer', 'reviewer']) {
+    const file = join(checkout, `.nevo/definitions/agent-archetype/${role}.yaml`);
+    await writeFile(
+      file,
+      (await readFile(file, 'utf8'))
+        .replace(/^preferredProvider: .*$/mu, 'preferredProvider: controlled')
+        .replace(/^providers:$/mu, '$&\n  - provider: controlled\n    model: mock'),
+    );
+  }
+
+  execFileSync('git', ['commit', '-qam', 'roles'], { cwd: checkout, windowsHide: true });
+  const workflow = await openWorkflow(engine);
+  await createTask(workflow, {
+    specId,
+    taskId: 'api',
+    title: 'API',
+    type: 'implementation',
+    actor: owner,
+  });
+  const inputs = { breakdown: { tasks: [] }, 'breakdown-review': { result: 'pass' } };
+  for (const [step, input] of Object.entries(inputs)) {
+    const started = await startSpecificationExecution(workflow, {
+      specId,
+      archetype: 'minimal',
+      actor: owner,
+    });
+    await finishStep(workflow, {
+      subject: { kind: 'specification', specId },
+      step,
+      attempt: started.kind === 'terminal' ? 0 : started.context.attempt,
+      input,
+      actor: owner,
+    });
+  }
+
+  // The Task's own files, which no step of the owner committed.
+  execFileSync('git', ['add', '-A'], { cwd: checkout, windowsHide: true });
+  execFileSync('git', ['commit', '-qm', 'task'], { cwd: checkout, windowsHide: true });
+
+  // Each agent proposes the next of these results.
+  const results = [
+    { step: 'implement', stepAttempt: 1 },
+    { step: 'review', stepAttempt: 1, result: 'fail', feedback: 'The route has no test.' },
+    { step: 'implement', stepAttempt: 2 },
+    { step: 'review', stepAttempt: 2, result: 'pass' },
+  ];
+  const answers: AgentBrokerResponse[] = [];
+  const driver = createWritableTestDriver(async (invocation) => {
+    const broker = agentBrokerEnvironment(invocation.runtimeEnvironment?.values ?? {})!;
+    const result = results[answers.length]!;
+    answers.push(
+      await sendAgentBrokerRequest({
+        ...broker,
+        requestId: `finish-${String(answers.length)}`,
+        operation: { name: 'workflow.finish', specId, taskId: 'api', ...result },
+      }),
+    );
+  });
+  const automation: { loop?: AutomationLoop } = {};
+  const { agentStepExecution } = await runtime(engine, checkout, driver, () => {
+    void automation.loop?.lookAtAll();
+  });
+  const store = createFileAutomationStore(() => join(root, 'automation'));
+  const failures: unknown[] = [];
+  const loop = createAutomationLoop({
+    store,
+    views: engineAutomationViews(() => openWorkflow(engine)),
+    agents: { ...agentStepExecution, refusal: agentStartRefusal },
+    authorizePrincipal: () => ({ can: () => true }) as unknown as RequestAuthorization,
+    onFailure: (_specId, error) => failures.push(error),
+  });
+  automation.loop = loop;
+  await loop.set(specId, { state: 'on', tasks: ['api'], expectedRevision: 0 }, 'owner');
+  await loop.look(specId);
+  await vi.waitFor(
+    async () => {
+      expect(failures).toEqual([]);
+      expect(await store.read(specId)).toMatchObject({
+        state: 'off',
+        standing: { kind: 'finished' },
+        progress: { completed: 1, total: 1 },
+      });
+    },
+    { timeout: 120_000 },
+  );
+  loop.stop();
+
+  expect(answers.every((answer) => answer.ok)).toBe(true);
+  // One attempt per result, none twice.
+  const history = await readWorkflowHistory(await openWorkflow(engine), {
+    kind: 'task',
+    specId,
+    taskId: 'api',
+  });
+  expect(history.items).toHaveLength(results.length);
+  expect(history.items).toMatchObject(
+    results.map(({ step, stepAttempt }) => ({ step, attempt: stepAttempt })).reverse(),
+  );
 }, 180_000);

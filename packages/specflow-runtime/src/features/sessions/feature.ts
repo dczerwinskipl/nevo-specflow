@@ -63,6 +63,8 @@ export function createSessionsFeature(
     agentStepOrigins?: AgentStepOrigins;
     /** The agent step attempts of a Session with their finishing Turns (agent-execution). */
     stepAttempts?: SessionStepAttempts;
+    /** A Turn started, its agent asks the owner something, or it ended completely. */
+    onTurnChange?: () => void;
   } = {},
 ): RuntimeFeature & { readonly runtime: SessionsRuntime } {
   let registered: SessionCoordinator | undefined;
@@ -224,6 +226,7 @@ export function createSessionsFeature(
             options.workspaceOccupancy,
             options.invocationCapabilities,
             app.log,
+            options.onTurnChange,
           )
         : undefined;
       if (coordinator) {

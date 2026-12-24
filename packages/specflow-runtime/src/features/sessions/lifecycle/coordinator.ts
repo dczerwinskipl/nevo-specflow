@@ -135,6 +135,11 @@ export function createSessionCoordinator(
   invocationCapabilities?: InvocationCapabilities,
   /** Where contained failures are reported (the Runtime's logger). */
   log?: SessionLog,
+  /**
+   * Called when a Turn started, when its agent asks the owner something, and once it ended completely:
+   * its claim is settled and its Session takes the next Turn. It must not throw.
+   */
+  onTurnChange?: () => void,
 ) {
   const driverList: readonly SessionDriver[] = Array.isArray(drivers)
     ? drivers
@@ -974,6 +979,10 @@ export function createSessionCoordinator(
             }
 
             seq = next;
+            if (fact.kind === 'interaction') {
+              onTurnChange?.();
+            }
+
             if (fact.kind === 'owner-message') {
               // Delivered: the conversation's entry (its id is the message's) is the durable proof,
               // committed first; the sender's record follows, and a restart in between is reconciled
@@ -1156,10 +1165,13 @@ export function createSessionCoordinator(
             if (writing && uncertain && !closed) {
               await settleDetached(sessionId, admitted.turnId);
             }
+
+            onTurnChange?.();
           }
         })();
         // Store errors must not become unhandled rejection; lifecycle remains recoverable on disk.
         void live.done.catch(() => undefined);
+        onTurnChange?.();
 
         return { turnId: admitted.turnId };
       } finally {

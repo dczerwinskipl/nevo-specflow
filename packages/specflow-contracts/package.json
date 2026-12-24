@@ -74,6 +74,10 @@
       "types": "./dist/operations/index.d.ts",
       "default": "./dist/operations/index.js"
     },
+    "./automation": {
+      "types": "./dist/automation/index.d.ts",
+      "default": "./dist/automation/index.js"
+    },
     "./demo": {
       "types": "./dist/demo/index.d.ts",
       "default": "./dist/demo/index.js"

@@ -69,6 +69,7 @@ import {
   openProjectDocumentLookup,
   type DocsFeatureDependencies,
 } from '../features/docs';
+import { createAutomationFeature } from '../features/automation';
 import { createSettingsFeature } from '../features/settings';
 import { createWorkspaceOccupancy, createWorkspacesFeature } from '../features/workspaces';
 import {
@@ -278,8 +279,24 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
           progress: { registry: progressRegistry, stream: progressStream },
         })
       : undefined;
+  // Automation of a Specification starts agents through agent step execution (#381).
+  const automation = createAutomationFeature(
+    engine && taskEngine && agentExecution
+      ? {
+          engine,
+          openWorkflow: taskEngine.openWorkflow,
+          agentStepExecution: agentExecution.agentStepExecution,
+          providersReady: async () => {
+            await agentExecution.firstStepStarter.ready?.();
+          },
+          authorizePrincipal: (principal) => principals.authorize?.(principal),
+          projectId: () => engine.context.project.projectId,
+        }
+      : undefined,
+  );
   const sessionsFeature = createSessionsFeature({
     ...(engine ? { engine } : {}),
+    onTurnChange: automation.lookAgain,
     ...(dependencies.sessions?.agentStepOrigins
       ? { agentStepOrigins: dependencies.sessions.agentStepOrigins }
       : mode === 'project' && taskEngine
@@ -510,6 +527,8 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
   });
   firstStepRefusals.of = (specId, authz) => specsFeature.firstStepNotStarted(specId, authz);
   const productFeatures: readonly RuntimeFeature[] = [
+    // First: it hears the successful changes of every route registered after it.
+    automation,
     specsFeature,
     createTasksFeature({
       ...(taskEngine ? { engine: taskEngine } : {}),

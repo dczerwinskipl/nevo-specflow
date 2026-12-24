@@ -30382,6 +30382,139 @@
                           }
                         }
                       }
+                    },
+                    "configuration": {
+                      "type": "object",
+                      "properties": {
+                        "archetype": {
+                          "type": "object",
+                          "required": [
+                            "id",
+                            "title"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "title": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "instructions": {
+                          "type": "string"
+                        },
+                        "profile": {
+                          "type": "object",
+                          "required": [
+                            "path",
+                            "sha256"
+                          ],
+                          "properties": {
+                            "path": {
+                              "type": "string"
+                            },
+                            "sha256": {
+                              "type": "string"
+                            },
+                            "text": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "sessionPolicy": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "any"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "own"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "fresh"
+                              ]
+                            }
+                          ]
+                        },
+                        "permissions": {
+                          "type": "object",
+                          "required": [
+                            "source",
+                            "allow"
+                          ],
+                          "properties": {
+                            "source": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "archetype"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "default"
+                                  ]
+                                }
+                              ]
+                            },
+                            "allow": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        },
+                        "workMode": {
+                          "type": "object",
+                          "required": [
+                            "mode"
+                          ],
+                          "properties": {
+                            "mode": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "read-only"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "workspace-write"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "unrestricted"
+                                  ]
+                                }
+                              ]
+                            },
+                            "providerModeId": {
+                              "type": "string"
+                            },
+                            "title": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "effort": {
+                          "type": "string"
+                        }
+                      }
                     }
                   }
                 },
@@ -97830,6 +97963,18 @@
         "parameters": [
           {
             "schema": {
+              "type": "string",
+              "enum": [
+                "true"
+              ]
+            },
+            "in": "query",
+            "name": "configuration",
+            "required": false,
+            "description": "Include the configuration each agent attempt worked with (instructions, profile text, permissions, session policy, work mode)."
+          },
+          {
+            "schema": {
               "$ref": "#/components/schemas/SpecId"
             },
             "in": "path",
@@ -111307,6 +111452,18 @@
           "Workflow"
         ],
         "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true"
+              ]
+            },
+            "in": "query",
+            "name": "configuration",
+            "required": false,
+            "description": "Include the configuration each agent attempt worked with (instructions, profile text, permissions, session policy, work mode)."
+          },
           {
             "schema": {
               "$ref": "#/components/schemas/SpecId"

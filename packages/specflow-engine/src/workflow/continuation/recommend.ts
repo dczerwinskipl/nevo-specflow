@@ -173,11 +173,13 @@ const canWork = (condition: ProviderCondition): boolean =>
  * Session. The newest one, also while it is busy or its provider waits for a sign-in: that passes.
  * Only when its provider has used its limit or is blocked by it, which can last for days:
  *
- * 1. the next Session of the role whose provider can work;
- * 2. else the newest one that took part in this step's work: its context, above all in a later
- *    review round, is worth more than an agent that can start at once. Never one whose provider is
- *    blocked for certain;
- * 3. else a new Session.
+ * 1. the newest that took part in this step's work and whose provider can work;
+ * 2. else the newest that took part in it and whose provider has only used its limit: its context,
+ *    above all in a later review round, is worth more than an agent that can start at once;
+ * 3. else the newest whose provider can work;
+ * 4. else a new Session.
+ *
+ * A Session whose provider is blocked for certain is never the default.
  *
  * A Session of an author's provider is not passed over: the judge is another agent than the author,
  * and another provider is only preferred for a new Session.
@@ -192,13 +194,17 @@ function defaultSession<C extends RecommendationCandidate>(
     return newest;
   }
 
+  const ofStep = allowed.filter((entry) => stepSessions.includes(entry.sessionId));
+  const works = (entry: C) => canWork(condition(entry.provider));
+
   return (
-    allowed.find((entry) => canWork(condition(entry.provider))) ??
-    allowed.find((entry) => {
+    ofStep.find(works) ??
+    ofStep.find((entry) => {
       const { blocked, limit } = condition(entry.provider);
 
-      return !blocked && limit.state === 'used-up' && stepSessions.includes(entry.sessionId);
-    })
+      return !blocked && limit.state === 'used-up';
+    }) ??
+    allowed.find(works)
   );
 }
 

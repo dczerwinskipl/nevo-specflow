@@ -459,7 +459,7 @@ describe('the Session', () => {
     >([
       // name, conditions, Sessions of this step, default, state, agent of a new one, instead of
       [
-        'another can work',
+        'another of this step can work',
         { p1: usedUp },
         both,
         kept('older'),
@@ -468,12 +468,39 @@ describe('the Session', () => {
         undefined,
       ],
       [
-        'another can work, blocked',
+        'it did this step, another that did not can work',
+        { p1: usedUp },
+        ['newer'],
+        kept('newer'),
+        { state: 'default' },
+        'p2',
+        undefined,
+      ],
+      [
+        'blocked, it did this step, another that did not can work',
         { p1: blocked },
+        ['newer'],
+        kept('older'),
+        { state: 'recommended' },
+        'p2',
+        undefined,
+      ],
+      [
+        'none did this step, another can work',
+        { p1: usedUp },
         [],
         kept('older'),
         { state: 'recommended' },
         'p2',
+        undefined,
+      ],
+      [
+        'it can work, only an older one at its limit did this step',
+        { p2: usedUp },
+        ['older'],
+        kept('newer'),
+        { state: 'recommended' },
+        'p1',
         undefined,
       ],
       [
@@ -566,6 +593,23 @@ describe('the Session', () => {
         recommend({ stepSessions: listed }, { p1: usedUp, p2: usedUp }, candidates).recommendation
           ?.excluded,
       ).toEqual([]);
+    });
+
+    it('prefers one at its limit that did this step to a third that can work, not when blocked', () => {
+      const three = sessionCandidates({
+        run: runOf(
+          ['amber', 'p3', 'onward', { session: 'oldest' }],
+          ['amber', 'p2', 'onward', { session: 'older' }],
+          ['amber', 'p1', 'onward', { session: 'newer' }],
+        ),
+        definition,
+        step: at('amber'),
+        archetype: maker,
+      });
+      const preferred = (p2: Partial<ProviderCondition>) =>
+        recommend({ stepSessions: ['older'] }, { p1: blocked, p2 }, three).session.preferred;
+      expect(preferred(usedUp)).toEqual(kept('older'));
+      expect(preferred(blocked)).toEqual(kept('oldest'));
     });
 
     it('is one of this step when an agent worked on the step in it', () => {

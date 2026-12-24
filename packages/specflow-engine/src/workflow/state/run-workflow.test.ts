@@ -2,8 +2,12 @@ import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import type { WorkflowDefinitionFile } from '@nevo/specflow-contracts/documents';
+import {
+  WorkflowDefinitionFileSchema,
+  type WorkflowDefinitionFile,
+} from '@nevo/specflow-contracts/documents';
 import { decide, definitionRevision, type WorkflowPin } from '@nevo/workflow';
+import { Value } from 'typebox/value';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { parse, stringify } from 'yaml';
 
@@ -58,6 +62,137 @@ const STORED = [
     results: ['built', 'pass'],
   },
 ] as const;
+
+/** Every field of a transition; the Engine's own rules allow some of them only in one kind of step. */
+const TRANSITIONS = [
+  {
+    id: 'returned',
+    result: 'returned',
+    label: 'Return it',
+    to: { step: 'work' },
+    continuation: 'auto',
+    feedback: 'required',
+    verdict: 'returns',
+    effects: ['approve-draft-tasks'],
+    confirmation: 'owner',
+    escalate: true,
+    work: { delegated: ['commit', 'set-aside', 'discard'] },
+    on: 'task-escalated',
+  },
+  { id: 'done', to: { terminal: 'completed' } },
+];
+const DOCUMENT_GATE = {
+  id: 'plan-exists',
+  label: 'Plan exists',
+  type: 'document',
+  documentType: 'plan',
+  scope: 'specification',
+  content: 'non-baseline',
+  requiredSections: ['Scope'],
+};
+const NOTES_GATE = {
+  id: 'no-notes',
+  label: 'No open notes',
+  type: 'notes',
+  scope: 'all',
+};
+
+/** Declares every field of a workflow file. No project could load it: some exclude each other. */
+const EVERY_FIELD = {
+  kind: 'workflow',
+  schemaVersion: 1,
+  id: 'every-field',
+  version: 1,
+  title: 'Every field',
+  description: 'Every field of a workflow file.',
+  subject: 'specification',
+  entryStep: 'work',
+  steps: [
+    {
+      id: 'work',
+      title: 'Work',
+      purpose: 'Do it.',
+      instructions: 'Do it well.',
+      transitions: TRANSITIONS,
+      kind: 'work',
+      executors: ['agent', 'human'],
+      archetype: 'worker',
+      interaction: 'interactive',
+      produces: 'tasks',
+      sessionGroup: 'working',
+      taskScope: 'edit',
+      entryGates: [DOCUMENT_GATE, NOTES_GATE],
+      exitGates: [
+        { ...DOCUMENT_GATE, when: ['returned'] },
+        { ...NOTES_GATE, when: ['returned'] },
+      ],
+    },
+    {
+      id: 'wait',
+      title: 'Wait',
+      purpose: 'Wait for the Tasks.',
+      instructions: 'Nothing to do.',
+      transitions: TRANSITIONS,
+      kind: 'wait-for-tasks',
+    },
+  ],
+  returns: [
+    { step: 'work', label: 'Back', feedback: 'optional', effects: ['approve-draft-tasks'] },
+  ],
+  findingSignals: { addressedRounds: 2, samePlaceRounds: 3, roundsWithoutProgress: 4 },
+  openNotesAtCompletion: 'allow',
+};
+
+/** Fields of the file that are not compiled, so no run stores them. */
+const NOT_COMPILED = [
+  // Binds the file to its JSON Schema in an editor.
+  '(workflow).$schema',
+];
+
+interface JsonSchema {
+  readonly const?: unknown;
+  readonly anyOf?: readonly JsonSchema[];
+  readonly items?: JsonSchema;
+  readonly properties?: Readonly<Record<string, JsonSchema>>;
+}
+
+/** An object's path with its `kind` or `type`, which tells the variants of a step or a gate apart. */
+const variantPath = (path: string, variant: unknown) =>
+  typeof variant === 'string' ? `${path}(${variant})` : path;
+
+/** The path of every property `schema` knows, in every variant. */
+function declaredFields(schema: JsonSchema, path = ''): string[] {
+  const { anyOf = [], items, properties = {} } = schema;
+  const own = variantPath(path, properties.kind?.const ?? properties.type?.const);
+
+  return [
+    ...anyOf.flatMap((variant) => declaredFields(variant, path)),
+    ...(items !== undefined ? declaredFields(items, `${path}[]`) : []),
+    ...Object.entries(properties).flatMap(([name, property]) => [
+      `${own}.${name}`,
+      ...declaredFields(property, `${own}.${name}`),
+    ]),
+  ];
+}
+
+/** The path of every property `value` has, as {@link declaredFields} names them. */
+function usedFields(value: unknown, path = ''): string[] {
+  if (Array.isArray(value)) {
+    return value.flatMap((item) => usedFields(item, `${path}[]`));
+  }
+
+  if (typeof value !== 'object' || value === null) {
+    return [];
+  }
+
+  const { kind, type } = value as { kind?: unknown; type?: unknown };
+  const own = variantPath(path, kind ?? type);
+
+  return Object.entries(value).flatMap(([name, property]) => [
+    `${own}.${name}`,
+    ...usedFields(property, `${own}.${name}`),
+  ]);
+}
 
 /** Takes a run of `definition` through `results`, one per step (a wait step: its Tasks finished). */
 function drive(definition: WorkflowDefinition, results: readonly (string | undefined)[]) {
@@ -120,6 +255,21 @@ describe('the stored definition of a run', () => {
     const file = parse(await fixture(`${stored.name}.yaml`)) as WorkflowDefinitionFile;
 
     expect(definitionRevision(parseWorkflowFile(file))).toBe(stored.pin.revision);
+  });
+
+  // A new field of the workflow file fails here until the sample declares it, and then until the
+  // stored schema knows it: without that, no run of a workflow that uses it could start.
+  it('stores every field a workflow file can declare', () => {
+    const declared = declaredFields(WorkflowDefinitionFileSchema as JsonSchema);
+    const used = new Set(usedFields(EVERY_FIELD));
+    expect(Value.Check(WorkflowDefinitionFileSchema, EVERY_FIELD)).toBe(true);
+    expect([...new Set(declared)].filter((field) => !used.has(field))).toEqual(NOT_COMPILED);
+
+    const definition = parseWorkflowFile(EVERY_FIELD as unknown as WorkflowDefinitionFile);
+    const pinned = newWorkflowRun(definition).workflow;
+    expect(
+      parseRunWorkflow(serializeRunWorkflow(definition, pinned), pinned, 'workflow.yaml'),
+    ).toEqual(definition);
   });
 
   it('stores that a workflow lets its run complete with open notes', async () => {

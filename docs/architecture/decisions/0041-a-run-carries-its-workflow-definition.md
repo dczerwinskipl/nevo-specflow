@@ -106,6 +106,10 @@ the same file to another revision, which stopped two runs whose files were uncha
 - The commit of a run's first start holds one more file, 2 to 6 kB for the shipped workflows.
 - A definition field can only be added to the compiled model as an optional one whose absence means the
   previous behaviour. Any other change needs a new version of the stored definition and a reader of the
-  old one.
+  old one. `openNotesAtCompletion` is an exception: without it the completion waits for every open note
+  nobody accounted for, also in a run that started before that rule existed, and adding it to the project
+  file does not change a started run. The owner resolves or rejects such a note, gives it to a Task that
+  will still handle it, or postpones it outside the Specification (postponed for later, it still holds
+  the completion).
 - Moving a run to a newer definition stays possible as an operation that writes a new pin and a new
   definition together. It does not exist.

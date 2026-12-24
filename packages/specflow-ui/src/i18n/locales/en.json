@@ -2946,8 +2946,6 @@
           "segment": "{{session}}: {{why}}"
         }
       },
-      "commit": "Commits agent work on <code>{{branch}}</code>.",
-      "commitNoBranch": "Commits agent work on the specification’s branch.",
       "hand": {
         "title": "Hand to agent: {{step}}",
         "descriptionTask": "Ends your attempt {{attempt}} of {{task}} and hands the step to the agent.",

@@ -822,17 +822,12 @@ action order. Then, in order:
      That is the case of a session busy in another checkout, where another choice can start now; one
      that holds this checkout is the note's (above). One that can never be continued (archived, gone) is
      greyed out and cannot be selected.
-     The five newest and the selected one show first, then **Show N more** (the Runtime lists at most
+     The three newest and the selected one show first, then **Show N more** (the Runtime lists at most
      20, and the dialog says how many older ones it left out). The list scrolls inside the dialog
      with the footer in reach. **Open the selected session** is under the list.
 
      A new session names its mode on the selected agent's card ("Work mode: Auto"), for the agent and
      model chosen there; a session to continue keeps its own.
-
-3. **Commit disclosure**, always once the check is read: an info note with the commit icon, "When
-   the agent finishes, SpecFlow commits its work on `<branch>` as one commit; changes of others are
-   never included." (the specification's branch when its name is not known). A branch name is never
-   broken inside.
 
 When the start goes through, the dialog closes and the agent's Session opens, as a new entry in the
 browser history, so Back returns to the Specification or Task, whose Now block shows the agent's

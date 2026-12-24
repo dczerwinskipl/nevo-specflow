@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Trans, useTranslation } from 'react-i18next';
+import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -78,9 +78,6 @@ import { useOperationProgress } from '../../../../shared/operations/progress/use
 import { carriedEffort } from './carriedEffort';
 import { providerChecking } from './agentAttempt';
 import { usePolling } from './usePolling';
-import { productIcons } from '../../../../shared/product-icons';
-
-const CODE = <span className="font-mono whitespace-nowrap text-content-primary" />;
 
 export interface AgentStartDialogProps {
   readonly subject: WorkflowSubjectRef;
@@ -240,7 +237,7 @@ function markBlockedProvider(
 
 /**
  * Run with agent (or Hand to agent, from the owner's own attempt): what happens, what blocks the start (read from the Runtime when the dialog opens,
- * before anything is sent), the Session the attempt runs in and the commit disclosure. The footer is
+ * before anything is sent) and the Session the attempt runs in. The footer is
  * Cancel and the one primary action, disabled while anything blocks; Check again is inside the
  * blocker's alert. A refusal of the start that names the agent (or the dirty checkout) shows the same
  * blocker; any other refusal is explained by its code.
@@ -730,7 +727,6 @@ export function AgentStartDialog({
     }
   };
 
-  const branch = workspace?.repoContext?.branch;
   // Once the checkout is free, the refusal is over only when the start can run; whatever blocks it
   // by then is the one message.
   const startRefused =
@@ -1160,19 +1156,6 @@ export function AgentStartDialog({
             ) : null}
             {!launching && option && (!switching || switchReady) ? (
               <>
-                {switching ? null : (
-                  <InlineNote tone="info" icon={productIcons.commit}>
-                    {branch ? (
-                      <Trans
-                        i18nKey="workflowExecution.agent.commit"
-                        values={{ branch }}
-                        components={{ code: CODE }}
-                      />
-                    ) : (
-                      t('workflowExecution.agent.commitNoBranch')
-                    )}
-                  </InlineNote>
-                )}
                 <div className="grid min-w-0 gap-6">
                   {sessionOptions && selection && sessionChoice ? (
                     <div className="grid min-w-0 gap-2">

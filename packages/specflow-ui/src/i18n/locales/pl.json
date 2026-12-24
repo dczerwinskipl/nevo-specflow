@@ -2946,8 +2946,6 @@
           "segment": "{{session}}: {{why}}"
         }
       },
-      "commit": "Zapisuje pracę agenta jako commit na gałęzi <code>{{branch}}</code>.",
-      "commitNoBranch": "Zapisuje pracę agenta jako commit na gałęzi specyfikacji.",
       "hand": {
         "title": "Przekaż agentowi: {{step}}",
         "descriptionTask": "Kończy Twoją próbę {{attempt}} w {{task}} i przekazuje krok agentowi.",

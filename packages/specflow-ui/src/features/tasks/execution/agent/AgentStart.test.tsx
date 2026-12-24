@@ -438,7 +438,8 @@ describe('Run with agent dialog', () => {
     expect(check).toHaveBeenCalledTimes(1);
     expect(within(dialog).getByText('Run with agent: Implementation')).toBeTruthy();
     expect(within(dialog).getByText('New session')).toBeTruthy();
-    expect(within(dialog).getByText(/Commits agent work on/)).toBeTruthy();
+    // Committing on the branch is how SpecFlow works: nothing to read before the choice.
+    expect(within(dialog).queryByText(/commit/i)).toBeNull();
     const radio = await within(dialog).findByRole('radio', { name: /Claude/ });
     expect((radio as HTMLInputElement).checked).toBe(true);
     expect(footerOf(dialog).map((button) => button.textContent)).toEqual([
@@ -2050,7 +2051,6 @@ describe('Run with agent launch progress', () => {
 
     const dialog = await openDialog();
     expect(within(dialog).getByRole('radiogroup', { name: 'Session' })).toBeTruthy();
-    expect(within(dialog).getByText(/Commits agent work/)).toBeTruthy();
     expect(within(dialog).getByText('Continue with agent: Implementation')).toBeTruthy();
 
     fireEvent.click(footerOf(dialog)[1]!);
@@ -2058,7 +2058,6 @@ describe('Run with agent launch progress', () => {
     await waitFor(() =>
       expect(within(dialog).queryByRole('radiogroup', { name: 'Session' })).toBeNull(),
     );
-    expect(within(dialog).queryByText(/Commits agent work/)).toBeNull();
     expect(within(dialog).getByRole('status').textContent).toContain(
       'Preparing the existing session',
     );

@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { openSessionStore, type SessionStore } from '../persistence/store';
 import type { SessionDriver } from '../providers/driver';
+import type { SessionEffects } from './effects';
 import { createMockDriver } from '../providers/mock';
 import { createSessionCoordinator, type SessionCoordinator } from './coordinator';
 import { limitStopsWithRoom } from './limit-stops';
@@ -40,16 +41,35 @@ afterEach(async () => {
   }
 });
 
-async function fixture() {
+/** An Engine that grants every claim: a writing Turn settles through its managed invocation. */
+const effects: SessionEffects = {
+  admit: ({ workspace }) =>
+    Promise.resolve({
+      workspace,
+      dispatch: () => Promise.resolve(),
+      abandon: () => Promise.resolve(),
+      unknown: () => Promise.resolve(),
+      settle: () => Promise.resolve(),
+    }),
+  reconcile: () => Promise.resolve(undefined),
+  settleStopped: () => Promise.reject(new Error('No claim is left open here.')),
+};
+
+async function fixture(mode: 'read-only' | 'workspace-write' = 'read-only') {
   root = await mkdtemp(join(tmpdir(), 'session-stopped-provider-'));
   let ends: typeof limited | ReturnType<typeof named> | typeof completed = completed;
   let account = 'account-a';
   let held: Promise<void> | undefined;
   let reported: Readonly<Record<string, string>> | undefined;
-  const start = vi.fn<SessionDriver['start']>((invocation, emit) => ({
-    done: (async () => {
-      const outcome = ends;
-      const wait = held;
+  const start = vi.fn<SessionDriver['start']>((invocation, emit) => {
+    const outcome = ends;
+    const wait = held;
+    const done = (async () => {
+      if (mode === 'workspace-write') {
+        await invocation.recordProcess!({ platform: 'posix', groupId: 4242 });
+        await invocation.beforeDispatch!();
+      }
+
       await emit({
         kind: 'correlation',
         providerSessionId: invocation.providerContext!.nativeSessionId,
@@ -73,12 +93,26 @@ async function fixture() {
       }
 
       await emit(outcome);
-    })(),
-    respond: () => Promise.resolve({ deliveredKeys: [] }),
-  }));
+    })();
+
+    return {
+      done,
+      settlement: done.then(() => ({
+        process: 'stopped' as const,
+        source: 'native-result' as const,
+        result: outcome,
+      })),
+      respond: () => Promise.resolve({ deliveredKeys: [] }),
+    };
+  });
   const driver: SessionDriver = {
     ...createMockDriver(),
-    describe: () => ({ ...createMockDriver().describe(), providerId: 'controlled' }),
+    supportsManagedWrites: true,
+    describe: () => ({
+      ...createMockDriver().describe(),
+      providerId: 'controlled',
+      modes: ['read-only', 'workspace-write'],
+    }),
     validate: () => undefined,
     contextScope: () => account,
     limitHasRoom: (limitId, windows) =>
@@ -87,12 +121,13 @@ async function fixture() {
   };
   const open = async () => {
     const store: SessionStore = await openSessionStore({ directory: root, projectId: 'project' });
-    runtime = createSessionCoordinator(store, driver, 'project', true, {
-      kind: 'read-only',
+    const context = {
+      kind: 'read-only' as const,
       workspace: join(root, 'main'),
       temporaryRoot: root,
       workspaceIdentity: '1'.repeat(64),
-    });
+    };
+    runtime = createSessionCoordinator(store, driver, 'project', true, context, effects);
 
     return { store, sessions: runtime };
   };
@@ -131,7 +166,7 @@ async function fixture() {
     });
   };
 
-  const selection = { providerId: 'controlled', mode: 'read-only' as const };
+  const selection = { providerId: 'controlled', mode };
   const create = (requestId: string = randomUUID()) =>
     sessions.create('actor', { requestId, ...selection });
   const turn = (requestId: string = randomUUID()) => ({ requestId, message: 'Work' });
@@ -219,6 +254,21 @@ describe('a provider its own limit stopped', () => {
     await observe('account-a', { five: '40' });
     await expect(sessions.assertStartable('controlled')).resolves.toBeUndefined();
     expect((await sessions.providers())[0]).not.toHaveProperty('startHeld');
+  });
+
+  it('ends the stop of a Turn that may write by a reading, as of any other', async () => {
+    const { sessions, start, create, turn, ended, observe, stop } =
+      await fixture('workspace-write');
+    const { sessionId } = await create();
+    await stop(sessionId);
+    expect(start.mock.calls[0]![0].executionContext.kind).toBe('workspace-write');
+    await expect(create()).rejects.toMatchObject(unavailable);
+
+    await observe('account-a', { week: '5' });
+    await expect(create()).rejects.toMatchObject(unavailable);
+    await observe('account-a', { five: '5' });
+    const { turnId } = await sessions.start('actor', sessionId, turn());
+    await ended(sessionId, turnId);
   });
 
   it('starts again under another account, or once a newer reading of the account shows room', async () => {

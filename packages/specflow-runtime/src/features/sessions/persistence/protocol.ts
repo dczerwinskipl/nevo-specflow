@@ -262,6 +262,8 @@ export type StoreCommand =
       source: 'native-result' | 'not-dispatched' | 'native-stopped';
       outcome: TurnOutcome;
       error?: TurnError;
+      /** The provider's own name of the limit that ended the Turn (the `outcome` fact's). */
+      limitId?: string;
       recovered?: boolean;
     }
   | {

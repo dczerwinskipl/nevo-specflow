@@ -1068,6 +1068,7 @@ export function createSessionCoordinator(
                     source,
                     outcome: result.outcome,
                     ...(result.error ? { error: result.error } : {}),
+                    ...(result.limitId !== undefined ? { limitId: result.limitId } : {}),
                     recovered,
                   });
                 },

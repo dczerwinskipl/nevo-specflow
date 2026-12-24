@@ -10009,15 +10009,6 @@
                                         "detail": {
                                           "type": "string"
                                         },
-                                        "cause": {
-                                          "type": "string",
-                                          "enum": [
-                                            "provider-limit"
-                                          ]
-                                        },
-                                        "until": {
-                                          "type": "string"
-                                        },
                                         "launch": {
                                           "type": "object",
                                           "required": [
@@ -10207,6 +10198,24 @@
                                   }
                                 }
                               },
+                              "stoppedProviders": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "required": [
+                                    "provider"
+                                  ],
+                                  "properties": {
+                                    "provider": {
+                                      "type": "string"
+                                    },
+                                    "until": {
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                "maxItems": 1000
+                              },
                               "baseline": {
                                 "type": "string",
                                 "enum": [
@@ -10393,12 +10402,6 @@
                                   {
                                     "type": "string",
                                     "enum": [
-                                      "provider-limit"
-                                    ]
-                                  },
-                                  {
-                                    "type": "string",
-                                    "enum": [
                                       "attempt-working"
                                     ]
                                   },
@@ -10421,9 +10424,6 @@
                                 "enum": [
                                   true
                                 ]
-                              },
-                              "until": {
-                                "type": "string"
                               },
                               "paths": {
                                 "type": "array",
@@ -10757,15 +10757,6 @@
                                         "detail": {
                                           "type": "string"
                                         },
-                                        "cause": {
-                                          "type": "string",
-                                          "enum": [
-                                            "provider-limit"
-                                          ]
-                                        },
-                                        "until": {
-                                          "type": "string"
-                                        },
                                         "launch": {
                                           "type": "object",
                                           "required": [
@@ -10954,6 +10945,24 @@
                                     "type": "string"
                                   }
                                 }
+                              },
+                              "stoppedProviders": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "required": [
+                                    "provider"
+                                  ],
+                                  "properties": {
+                                    "provider": {
+                                      "type": "string"
+                                    },
+                                    "until": {
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                "maxItems": 1000
                               },
                               "providerRequired": {
                                 "type": "boolean",
@@ -11685,15 +11694,6 @@
                                         "detail": {
                                           "type": "string"
                                         },
-                                        "cause": {
-                                          "type": "string",
-                                          "enum": [
-                                            "provider-limit"
-                                          ]
-                                        },
-                                        "until": {
-                                          "type": "string"
-                                        },
                                         "launch": {
                                           "type": "object",
                                           "required": [
@@ -11883,6 +11883,24 @@
                                   }
                                 }
                               },
+                              "stoppedProviders": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "required": [
+                                    "provider"
+                                  ],
+                                  "properties": {
+                                    "provider": {
+                                      "type": "string"
+                                    },
+                                    "until": {
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                "maxItems": 1000
+                              },
                               "baseline": {
                                 "type": "string",
                                 "enum": [
@@ -12069,12 +12087,6 @@
                                   {
                                     "type": "string",
                                     "enum": [
-                                      "provider-limit"
-                                    ]
-                                  },
-                                  {
-                                    "type": "string",
-                                    "enum": [
                                       "attempt-working"
                                     ]
                                   },
@@ -12097,9 +12109,6 @@
                                 "enum": [
                                   true
                                 ]
-                              },
-                              "until": {
-                                "type": "string"
                               },
                               "paths": {
                                 "type": "array",
@@ -12433,15 +12442,6 @@
                                         "detail": {
                                           "type": "string"
                                         },
-                                        "cause": {
-                                          "type": "string",
-                                          "enum": [
-                                            "provider-limit"
-                                          ]
-                                        },
-                                        "until": {
-                                          "type": "string"
-                                        },
                                         "launch": {
                                           "type": "object",
                                           "required": [
@@ -12630,6 +12630,24 @@
                                     "type": "string"
                                   }
                                 }
+                              },
+                              "stoppedProviders": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "required": [
+                                    "provider"
+                                  ],
+                                  "properties": {
+                                    "provider": {
+                                      "type": "string"
+                                    },
+                                    "until": {
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                "maxItems": 1000
                               },
                               "providerRequired": {
                                 "type": "boolean",
@@ -16132,15 +16150,6 @@
                                         "detail": {
                                           "type": "string"
                                         },
-                                        "cause": {
-                                          "type": "string",
-                                          "enum": [
-                                            "provider-limit"
-                                          ]
-                                        },
-                                        "until": {
-                                          "type": "string"
-                                        },
                                         "launch": {
                                           "type": "object",
                                           "required": [
@@ -16330,6 +16339,24 @@
                                   }
                                 }
                               },
+                              "stoppedProviders": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "required": [
+                                    "provider"
+                                  ],
+                                  "properties": {
+                                    "provider": {
+                                      "type": "string"
+                                    },
+                                    "until": {
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                "maxItems": 1000
+                              },
                               "baseline": {
                                 "type": "string",
                                 "enum": [
@@ -16516,12 +16543,6 @@
                                   {
                                     "type": "string",
                                     "enum": [
-                                      "provider-limit"
-                                    ]
-                                  },
-                                  {
-                                    "type": "string",
-                                    "enum": [
                                       "attempt-working"
                                     ]
                                   },
@@ -16544,9 +16565,6 @@
                                 "enum": [
                                   true
                                 ]
-                              },
-                              "until": {
-                                "type": "string"
                               },
                               "paths": {
                                 "type": "array",
@@ -16880,15 +16898,6 @@
                                         "detail": {
                                           "type": "string"
                                         },
-                                        "cause": {
-                                          "type": "string",
-                                          "enum": [
-                                            "provider-limit"
-                                          ]
-                                        },
-                                        "until": {
-                                          "type": "string"
-                                        },
                                         "launch": {
                                           "type": "object",
                                           "required": [
@@ -17077,6 +17086,24 @@
                                     "type": "string"
                                   }
                                 }
+                              },
+                              "stoppedProviders": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "required": [
+                                    "provider"
+                                  ],
+                                  "properties": {
+                                    "provider": {
+                                      "type": "string"
+                                    },
+                                    "until": {
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                "maxItems": 1000
                               },
                               "providerRequired": {
                                 "type": "boolean",
@@ -20020,15 +20047,6 @@
                                     "detail": {
                                       "type": "string"
                                     },
-                                    "cause": {
-                                      "type": "string",
-                                      "enum": [
-                                        "provider-limit"
-                                      ]
-                                    },
-                                    "until": {
-                                      "type": "string"
-                                    },
                                     "launch": {
                                       "type": "object",
                                       "required": [
@@ -20218,6 +20236,24 @@
                               }
                             }
                           },
+                          "stoppedProviders": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "provider"
+                              ],
+                              "properties": {
+                                "provider": {
+                                  "type": "string"
+                                },
+                                "until": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "maxItems": 1000
+                          },
                           "baseline": {
                             "type": "string",
                             "enum": [
@@ -20404,12 +20440,6 @@
                               {
                                 "type": "string",
                                 "enum": [
-                                  "provider-limit"
-                                ]
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
                                   "attempt-working"
                                 ]
                               },
@@ -20432,9 +20462,6 @@
                             "enum": [
                               true
                             ]
-                          },
-                          "until": {
-                            "type": "string"
                           },
                           "paths": {
                             "type": "array",
@@ -20768,15 +20795,6 @@
                                     "detail": {
                                       "type": "string"
                                     },
-                                    "cause": {
-                                      "type": "string",
-                                      "enum": [
-                                        "provider-limit"
-                                      ]
-                                    },
-                                    "until": {
-                                      "type": "string"
-                                    },
                                     "launch": {
                                       "type": "object",
                                       "required": [
@@ -20965,6 +20983,24 @@
                                 "type": "string"
                               }
                             }
+                          },
+                          "stoppedProviders": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "provider"
+                              ],
+                              "properties": {
+                                "provider": {
+                                  "type": "string"
+                                },
+                                "until": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "maxItems": 1000
                           },
                           "providerRequired": {
                             "type": "boolean",
@@ -25082,15 +25118,6 @@
                                 "detail": {
                                   "type": "string"
                                 },
-                                "cause": {
-                                  "type": "string",
-                                  "enum": [
-                                    "provider-limit"
-                                  ]
-                                },
-                                "until": {
-                                  "type": "string"
-                                },
                                 "launch": {
                                   "type": "object",
                                   "required": [
@@ -25280,6 +25307,24 @@
                           }
                         }
                       },
+                      "stoppedProviders": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "provider"
+                          ],
+                          "properties": {
+                            "provider": {
+                              "type": "string"
+                            },
+                            "until": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "maxItems": 1000
+                      },
                       "baseline": {
                         "type": "string",
                         "enum": [
@@ -25466,12 +25511,6 @@
                           {
                             "type": "string",
                             "enum": [
-                              "provider-limit"
-                            ]
-                          },
-                          {
-                            "type": "string",
-                            "enum": [
                               "attempt-working"
                             ]
                           },
@@ -25494,9 +25533,6 @@
                         "enum": [
                           true
                         ]
-                      },
-                      "until": {
-                        "type": "string"
                       },
                       "paths": {
                         "type": "array",
@@ -25830,15 +25866,6 @@
                                 "detail": {
                                   "type": "string"
                                 },
-                                "cause": {
-                                  "type": "string",
-                                  "enum": [
-                                    "provider-limit"
-                                  ]
-                                },
-                                "until": {
-                                  "type": "string"
-                                },
                                 "launch": {
                                   "type": "object",
                                   "required": [
@@ -26027,6 +26054,24 @@
                             "type": "string"
                           }
                         }
+                      },
+                      "stoppedProviders": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "provider"
+                          ],
+                          "properties": {
+                            "provider": {
+                              "type": "string"
+                            },
+                            "until": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "maxItems": 1000
                       },
                       "providerRequired": {
                         "type": "boolean",
@@ -27879,15 +27924,6 @@
                                 "detail": {
                                   "type": "string"
                                 },
-                                "cause": {
-                                  "type": "string",
-                                  "enum": [
-                                    "provider-limit"
-                                  ]
-                                },
-                                "until": {
-                                  "type": "string"
-                                },
                                 "launch": {
                                   "type": "object",
                                   "required": [
@@ -28077,6 +28113,24 @@
                           }
                         }
                       },
+                      "stoppedProviders": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "provider"
+                          ],
+                          "properties": {
+                            "provider": {
+                              "type": "string"
+                            },
+                            "until": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "maxItems": 1000
+                      },
                       "baseline": {
                         "type": "string",
                         "enum": [
@@ -28263,12 +28317,6 @@
                           {
                             "type": "string",
                             "enum": [
-                              "provider-limit"
-                            ]
-                          },
-                          {
-                            "type": "string",
-                            "enum": [
                               "attempt-working"
                             ]
                           },
@@ -28291,9 +28339,6 @@
                         "enum": [
                           true
                         ]
-                      },
-                      "until": {
-                        "type": "string"
                       },
                       "paths": {
                         "type": "array",
@@ -28627,15 +28672,6 @@
                                 "detail": {
                                   "type": "string"
                                 },
-                                "cause": {
-                                  "type": "string",
-                                  "enum": [
-                                    "provider-limit"
-                                  ]
-                                },
-                                "until": {
-                                  "type": "string"
-                                },
                                 "launch": {
                                   "type": "object",
                                   "required": [
@@ -28824,6 +28860,24 @@
                             "type": "string"
                           }
                         }
+                      },
+                      "stoppedProviders": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "provider"
+                          ],
+                          "properties": {
+                            "provider": {
+                              "type": "string"
+                            },
+                            "until": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "maxItems": 1000
                       },
                       "providerRequired": {
                         "type": "boolean",
@@ -30713,15 +30767,6 @@
                                 "detail": {
                                   "type": "string"
                                 },
-                                "cause": {
-                                  "type": "string",
-                                  "enum": [
-                                    "provider-limit"
-                                  ]
-                                },
-                                "until": {
-                                  "type": "string"
-                                },
                                 "launch": {
                                   "type": "object",
                                   "required": [
@@ -30911,6 +30956,24 @@
                           }
                         }
                       },
+                      "stoppedProviders": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "provider"
+                          ],
+                          "properties": {
+                            "provider": {
+                              "type": "string"
+                            },
+                            "until": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "maxItems": 1000
+                      },
                       "baseline": {
                         "type": "string",
                         "enum": [
@@ -31097,12 +31160,6 @@
                           {
                             "type": "string",
                             "enum": [
-                              "provider-limit"
-                            ]
-                          },
-                          {
-                            "type": "string",
-                            "enum": [
                               "attempt-working"
                             ]
                           },
@@ -31125,9 +31182,6 @@
                         "enum": [
                           true
                         ]
-                      },
-                      "until": {
-                        "type": "string"
                       },
                       "paths": {
                         "type": "array",
@@ -31461,15 +31515,6 @@
                                 "detail": {
                                   "type": "string"
                                 },
-                                "cause": {
-                                  "type": "string",
-                                  "enum": [
-                                    "provider-limit"
-                                  ]
-                                },
-                                "until": {
-                                  "type": "string"
-                                },
                                 "launch": {
                                   "type": "object",
                                   "required": [
@@ -31658,6 +31703,24 @@
                             "type": "string"
                           }
                         }
+                      },
+                      "stoppedProviders": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "provider"
+                          ],
+                          "properties": {
+                            "provider": {
+                              "type": "string"
+                            },
+                            "until": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "maxItems": 1000
                       },
                       "providerRequired": {
                         "type": "boolean",
@@ -33640,12 +33703,6 @@
                             {
                               "type": "string",
                               "enum": [
-                                "provider-limit"
-                              ]
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
                                 "attempt-working"
                               ]
                             },
@@ -33668,9 +33725,6 @@
                           "enum": [
                             true
                           ]
-                        },
-                        "until": {
-                          "type": "string"
                         },
                         "paths": {
                           "type": "array",
@@ -34004,15 +34058,6 @@
                                   "detail": {
                                     "type": "string"
                                   },
-                                  "cause": {
-                                    "type": "string",
-                                    "enum": [
-                                      "provider-limit"
-                                    ]
-                                  },
-                                  "until": {
-                                    "type": "string"
-                                  },
                                   "launch": {
                                     "type": "object",
                                     "required": [
@@ -34201,6 +34246,24 @@
                               "type": "string"
                             }
                           }
+                        },
+                        "stoppedProviders": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "provider"
+                            ],
+                            "properties": {
+                              "provider": {
+                                "type": "string"
+                              },
+                              "until": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "maxItems": 1000
                         },
                         "providerRequired": {
                           "type": "boolean",
@@ -48884,15 +48947,6 @@
                                               "detail": {
                                                 "type": "string"
                                               },
-                                              "cause": {
-                                                "type": "string",
-                                                "enum": [
-                                                  "provider-limit"
-                                                ]
-                                              },
-                                              "until": {
-                                                "type": "string"
-                                              },
                                               "launch": {
                                                 "type": "object",
                                                 "required": [
@@ -49082,6 +49136,24 @@
                                         }
                                       }
                                     },
+                                    "stoppedProviders": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "required": [
+                                          "provider"
+                                        ],
+                                        "properties": {
+                                          "provider": {
+                                            "type": "string"
+                                          },
+                                          "until": {
+                                            "type": "string"
+                                          }
+                                        }
+                                      },
+                                      "maxItems": 1000
+                                    },
                                     "baseline": {
                                       "type": "string",
                                       "enum": [
@@ -49268,12 +49340,6 @@
                                         {
                                           "type": "string",
                                           "enum": [
-                                            "provider-limit"
-                                          ]
-                                        },
-                                        {
-                                          "type": "string",
-                                          "enum": [
                                             "attempt-working"
                                           ]
                                         },
@@ -49296,9 +49362,6 @@
                                       "enum": [
                                         true
                                       ]
-                                    },
-                                    "until": {
-                                      "type": "string"
                                     },
                                     "paths": {
                                       "type": "array",
@@ -49632,15 +49695,6 @@
                                               "detail": {
                                                 "type": "string"
                                               },
-                                              "cause": {
-                                                "type": "string",
-                                                "enum": [
-                                                  "provider-limit"
-                                                ]
-                                              },
-                                              "until": {
-                                                "type": "string"
-                                              },
                                               "launch": {
                                                 "type": "object",
                                                 "required": [
@@ -49829,6 +49883,24 @@
                                           "type": "string"
                                         }
                                       }
+                                    },
+                                    "stoppedProviders": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "required": [
+                                          "provider"
+                                        ],
+                                        "properties": {
+                                          "provider": {
+                                            "type": "string"
+                                          },
+                                          "until": {
+                                            "type": "string"
+                                          }
+                                        }
+                                      },
+                                      "maxItems": 1000
                                     },
                                     "providerRequired": {
                                       "type": "boolean",
@@ -51567,15 +51639,6 @@
                                                   "detail": {
                                                     "type": "string"
                                                   },
-                                                  "cause": {
-                                                    "type": "string",
-                                                    "enum": [
-                                                      "provider-limit"
-                                                    ]
-                                                  },
-                                                  "until": {
-                                                    "type": "string"
-                                                  },
                                                   "launch": {
                                                     "type": "object",
                                                     "required": [
@@ -51765,6 +51828,24 @@
                                             }
                                           }
                                         },
+                                        "stoppedProviders": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "required": [
+                                              "provider"
+                                            ],
+                                            "properties": {
+                                              "provider": {
+                                                "type": "string"
+                                              },
+                                              "until": {
+                                                "type": "string"
+                                              }
+                                            }
+                                          },
+                                          "maxItems": 1000
+                                        },
                                         "baseline": {
                                           "type": "string",
                                           "enum": [
@@ -51951,12 +52032,6 @@
                                             {
                                               "type": "string",
                                               "enum": [
-                                                "provider-limit"
-                                              ]
-                                            },
-                                            {
-                                              "type": "string",
-                                              "enum": [
                                                 "attempt-working"
                                               ]
                                             },
@@ -51979,9 +52054,6 @@
                                           "enum": [
                                             true
                                           ]
-                                        },
-                                        "until": {
-                                          "type": "string"
                                         },
                                         "paths": {
                                           "type": "array",
@@ -52315,15 +52387,6 @@
                                                   "detail": {
                                                     "type": "string"
                                                   },
-                                                  "cause": {
-                                                    "type": "string",
-                                                    "enum": [
-                                                      "provider-limit"
-                                                    ]
-                                                  },
-                                                  "until": {
-                                                    "type": "string"
-                                                  },
                                                   "launch": {
                                                     "type": "object",
                                                     "required": [
@@ -52512,6 +52575,24 @@
                                               "type": "string"
                                             }
                                           }
+                                        },
+                                        "stoppedProviders": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "required": [
+                                              "provider"
+                                            ],
+                                            "properties": {
+                                              "provider": {
+                                                "type": "string"
+                                              },
+                                              "until": {
+                                                "type": "string"
+                                              }
+                                            }
+                                          },
+                                          "maxItems": 1000
                                         },
                                         "providerRequired": {
                                           "type": "boolean",
@@ -81359,15 +81440,6 @@
                                                           "detail": {
                                                             "type": "string"
                                                           },
-                                                          "cause": {
-                                                            "type": "string",
-                                                            "enum": [
-                                                              "provider-limit"
-                                                            ]
-                                                          },
-                                                          "until": {
-                                                            "type": "string"
-                                                          },
                                                           "launch": {
                                                             "type": "object",
                                                             "required": [
@@ -81557,6 +81629,24 @@
                                                     }
                                                   }
                                                 },
+                                                "stoppedProviders": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "object",
+                                                    "required": [
+                                                      "provider"
+                                                    ],
+                                                    "properties": {
+                                                      "provider": {
+                                                        "type": "string"
+                                                      },
+                                                      "until": {
+                                                        "type": "string"
+                                                      }
+                                                    }
+                                                  },
+                                                  "maxItems": 1000
+                                                },
                                                 "baseline": {
                                                   "type": "string",
                                                   "enum": [
@@ -81743,12 +81833,6 @@
                                                     {
                                                       "type": "string",
                                                       "enum": [
-                                                        "provider-limit"
-                                                      ]
-                                                    },
-                                                    {
-                                                      "type": "string",
-                                                      "enum": [
                                                         "attempt-working"
                                                       ]
                                                     },
@@ -81771,9 +81855,6 @@
                                                   "enum": [
                                                     true
                                                   ]
-                                                },
-                                                "until": {
-                                                  "type": "string"
                                                 },
                                                 "paths": {
                                                   "type": "array",
@@ -82107,15 +82188,6 @@
                                                           "detail": {
                                                             "type": "string"
                                                           },
-                                                          "cause": {
-                                                            "type": "string",
-                                                            "enum": [
-                                                              "provider-limit"
-                                                            ]
-                                                          },
-                                                          "until": {
-                                                            "type": "string"
-                                                          },
                                                           "launch": {
                                                             "type": "object",
                                                             "required": [
@@ -82304,6 +82376,24 @@
                                                       "type": "string"
                                                     }
                                                   }
+                                                },
+                                                "stoppedProviders": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "object",
+                                                    "required": [
+                                                      "provider"
+                                                    ],
+                                                    "properties": {
+                                                      "provider": {
+                                                        "type": "string"
+                                                      },
+                                                      "until": {
+                                                        "type": "string"
+                                                      }
+                                                    }
+                                                  },
+                                                  "maxItems": 1000
                                                 },
                                                 "providerRequired": {
                                                   "type": "boolean",
@@ -94739,15 +94829,6 @@
                                       "detail": {
                                         "type": "string"
                                       },
-                                      "cause": {
-                                        "type": "string",
-                                        "enum": [
-                                          "provider-limit"
-                                        ]
-                                      },
-                                      "until": {
-                                        "type": "string"
-                                      },
                                       "launch": {
                                         "type": "object",
                                         "required": [
@@ -94937,6 +95018,24 @@
                                 }
                               }
                             },
+                            "stoppedProviders": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "provider"
+                                ],
+                                "properties": {
+                                  "provider": {
+                                    "type": "string"
+                                  },
+                                  "until": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              "maxItems": 1000
+                            },
                             "baseline": {
                               "type": "string",
                               "enum": [
@@ -95123,12 +95222,6 @@
                                 {
                                   "type": "string",
                                   "enum": [
-                                    "provider-limit"
-                                  ]
-                                },
-                                {
-                                  "type": "string",
-                                  "enum": [
                                     "attempt-working"
                                   ]
                                 },
@@ -95151,9 +95244,6 @@
                               "enum": [
                                 true
                               ]
-                            },
-                            "until": {
-                              "type": "string"
                             },
                             "paths": {
                               "type": "array",
@@ -95487,15 +95577,6 @@
                                       "detail": {
                                         "type": "string"
                                       },
-                                      "cause": {
-                                        "type": "string",
-                                        "enum": [
-                                          "provider-limit"
-                                        ]
-                                      },
-                                      "until": {
-                                        "type": "string"
-                                      },
                                       "launch": {
                                         "type": "object",
                                         "required": [
@@ -95684,6 +95765,24 @@
                                   "type": "string"
                                 }
                               }
+                            },
+                            "stoppedProviders": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "provider"
+                                ],
+                                "properties": {
+                                  "provider": {
+                                    "type": "string"
+                                  },
+                                  "until": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              "maxItems": 1000
                             },
                             "providerRequired": {
                               "type": "boolean",
@@ -96945,15 +97044,6 @@
                                           "detail": {
                                             "type": "string"
                                           },
-                                          "cause": {
-                                            "type": "string",
-                                            "enum": [
-                                              "provider-limit"
-                                            ]
-                                          },
-                                          "until": {
-                                            "type": "string"
-                                          },
                                           "launch": {
                                             "type": "object",
                                             "required": [
@@ -97143,6 +97233,24 @@
                                     }
                                   }
                                 },
+                                "stoppedProviders": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "provider"
+                                    ],
+                                    "properties": {
+                                      "provider": {
+                                        "type": "string"
+                                      },
+                                      "until": {
+                                        "type": "string"
+                                      }
+                                    }
+                                  },
+                                  "maxItems": 1000
+                                },
                                 "baseline": {
                                   "type": "string",
                                   "enum": [
@@ -97329,12 +97437,6 @@
                                     {
                                       "type": "string",
                                       "enum": [
-                                        "provider-limit"
-                                      ]
-                                    },
-                                    {
-                                      "type": "string",
-                                      "enum": [
                                         "attempt-working"
                                       ]
                                     },
@@ -97357,9 +97459,6 @@
                                   "enum": [
                                     true
                                   ]
-                                },
-                                "until": {
-                                  "type": "string"
                                 },
                                 "paths": {
                                   "type": "array",
@@ -97693,15 +97792,6 @@
                                           "detail": {
                                             "type": "string"
                                           },
-                                          "cause": {
-                                            "type": "string",
-                                            "enum": [
-                                              "provider-limit"
-                                            ]
-                                          },
-                                          "until": {
-                                            "type": "string"
-                                          },
                                           "launch": {
                                             "type": "object",
                                             "required": [
@@ -97890,6 +97980,24 @@
                                       "type": "string"
                                     }
                                   }
+                                },
+                                "stoppedProviders": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "provider"
+                                    ],
+                                    "properties": {
+                                      "provider": {
+                                        "type": "string"
+                                      },
+                                      "until": {
+                                        "type": "string"
+                                      }
+                                    }
+                                  },
+                                  "maxItems": 1000
                                 },
                                 "providerRequired": {
                                   "type": "boolean",
@@ -110147,15 +110255,6 @@
                                       "detail": {
                                         "type": "string"
                                       },
-                                      "cause": {
-                                        "type": "string",
-                                        "enum": [
-                                          "provider-limit"
-                                        ]
-                                      },
-                                      "until": {
-                                        "type": "string"
-                                      },
                                       "launch": {
                                         "type": "object",
                                         "required": [
@@ -110345,6 +110444,24 @@
                                 }
                               }
                             },
+                            "stoppedProviders": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "provider"
+                                ],
+                                "properties": {
+                                  "provider": {
+                                    "type": "string"
+                                  },
+                                  "until": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              "maxItems": 1000
+                            },
                             "baseline": {
                               "type": "string",
                               "enum": [
@@ -110531,12 +110648,6 @@
                                 {
                                   "type": "string",
                                   "enum": [
-                                    "provider-limit"
-                                  ]
-                                },
-                                {
-                                  "type": "string",
-                                  "enum": [
                                     "attempt-working"
                                   ]
                                 },
@@ -110559,9 +110670,6 @@
                               "enum": [
                                 true
                               ]
-                            },
-                            "until": {
-                              "type": "string"
                             },
                             "paths": {
                               "type": "array",
@@ -110895,15 +111003,6 @@
                                       "detail": {
                                         "type": "string"
                                       },
-                                      "cause": {
-                                        "type": "string",
-                                        "enum": [
-                                          "provider-limit"
-                                        ]
-                                      },
-                                      "until": {
-                                        "type": "string"
-                                      },
                                       "launch": {
                                         "type": "object",
                                         "required": [
@@ -111092,6 +111191,24 @@
                                   "type": "string"
                                 }
                               }
+                            },
+                            "stoppedProviders": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "provider"
+                                ],
+                                "properties": {
+                                  "provider": {
+                                    "type": "string"
+                                  },
+                                  "until": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              "maxItems": 1000
                             },
                             "providerRequired": {
                               "type": "boolean",
@@ -112337,15 +112454,6 @@
                                           "detail": {
                                             "type": "string"
                                           },
-                                          "cause": {
-                                            "type": "string",
-                                            "enum": [
-                                              "provider-limit"
-                                            ]
-                                          },
-                                          "until": {
-                                            "type": "string"
-                                          },
                                           "launch": {
                                             "type": "object",
                                             "required": [
@@ -112535,6 +112643,24 @@
                                     }
                                   }
                                 },
+                                "stoppedProviders": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "provider"
+                                    ],
+                                    "properties": {
+                                      "provider": {
+                                        "type": "string"
+                                      },
+                                      "until": {
+                                        "type": "string"
+                                      }
+                                    }
+                                  },
+                                  "maxItems": 1000
+                                },
                                 "baseline": {
                                   "type": "string",
                                   "enum": [
@@ -112721,12 +112847,6 @@
                                     {
                                       "type": "string",
                                       "enum": [
-                                        "provider-limit"
-                                      ]
-                                    },
-                                    {
-                                      "type": "string",
-                                      "enum": [
                                         "attempt-working"
                                       ]
                                     },
@@ -112749,9 +112869,6 @@
                                   "enum": [
                                     true
                                   ]
-                                },
-                                "until": {
-                                  "type": "string"
                                 },
                                 "paths": {
                                   "type": "array",
@@ -113085,15 +113202,6 @@
                                           "detail": {
                                             "type": "string"
                                           },
-                                          "cause": {
-                                            "type": "string",
-                                            "enum": [
-                                              "provider-limit"
-                                            ]
-                                          },
-                                          "until": {
-                                            "type": "string"
-                                          },
                                           "launch": {
                                             "type": "object",
                                             "required": [
@@ -113282,6 +113390,24 @@
                                       "type": "string"
                                     }
                                   }
+                                },
+                                "stoppedProviders": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "provider"
+                                    ],
+                                    "properties": {
+                                      "provider": {
+                                        "type": "string"
+                                      },
+                                      "until": {
+                                        "type": "string"
+                                      }
+                                    }
+                                  },
+                                  "maxItems": 1000
                                 },
                                 "providerRequired": {
                                   "type": "boolean",
@@ -127940,15 +128066,6 @@
                                                                               "detail": {
                                                                                 "type": "string"
                                                                               },
-                                                                              "cause": {
-                                                                                "type": "string",
-                                                                                "enum": [
-                                                                                  "provider-limit"
-                                                                                ]
-                                                                              },
-                                                                              "until": {
-                                                                                "type": "string"
-                                                                              },
                                                                               "launch": {
                                                                                 "type": "object",
                                                                                 "required": [
@@ -128138,6 +128255,24 @@
                                                                         }
                                                                       }
                                                                     },
+                                                                    "stoppedProviders": {
+                                                                      "type": "array",
+                                                                      "items": {
+                                                                        "type": "object",
+                                                                        "required": [
+                                                                          "provider"
+                                                                        ],
+                                                                        "properties": {
+                                                                          "provider": {
+                                                                            "type": "string"
+                                                                          },
+                                                                          "until": {
+                                                                            "type": "string"
+                                                                          }
+                                                                        }
+                                                                      },
+                                                                      "maxItems": 1000
+                                                                    },
                                                                     "baseline": {
                                                                       "type": "string",
                                                                       "enum": [
@@ -128324,12 +128459,6 @@
                                                                         {
                                                                           "type": "string",
                                                                           "enum": [
-                                                                            "provider-limit"
-                                                                          ]
-                                                                        },
-                                                                        {
-                                                                          "type": "string",
-                                                                          "enum": [
                                                                             "attempt-working"
                                                                           ]
                                                                         },
@@ -128352,9 +128481,6 @@
                                                                       "enum": [
                                                                         true
                                                                       ]
-                                                                    },
-                                                                    "until": {
-                                                                      "type": "string"
                                                                     },
                                                                     "paths": {
                                                                       "type": "array",
@@ -128688,15 +128814,6 @@
                                                                               "detail": {
                                                                                 "type": "string"
                                                                               },
-                                                                              "cause": {
-                                                                                "type": "string",
-                                                                                "enum": [
-                                                                                  "provider-limit"
-                                                                                ]
-                                                                              },
-                                                                              "until": {
-                                                                                "type": "string"
-                                                                              },
                                                                               "launch": {
                                                                                 "type": "object",
                                                                                 "required": [
@@ -128885,6 +129002,24 @@
                                                                           "type": "string"
                                                                         }
                                                                       }
+                                                                    },
+                                                                    "stoppedProviders": {
+                                                                      "type": "array",
+                                                                      "items": {
+                                                                        "type": "object",
+                                                                        "required": [
+                                                                          "provider"
+                                                                        ],
+                                                                        "properties": {
+                                                                          "provider": {
+                                                                            "type": "string"
+                                                                          },
+                                                                          "until": {
+                                                                            "type": "string"
+                                                                          }
+                                                                        }
+                                                                      },
+                                                                      "maxItems": 1000
                                                                     },
                                                                     "providerRequired": {
                                                                       "type": "boolean",
@@ -133114,12 +133249,6 @@
                                                 "type": "string",
                                                 "enum": [
                                                   "provider-not-enabled"
-                                                ]
-                                              },
-                                              {
-                                                "type": "string",
-                                                "enum": [
-                                                  "provider-limit"
                                                 ]
                                               },
                                               {

@@ -45,7 +45,8 @@ definition. Commands recheck authorization and the current workflow position.
 start recorded it: `archetype`, `instructions`, `profile` (path, hash and text), `sessionPolicy`,
 `permissions` (the tool rules and whether they are the archetype's or the default ones), `workMode` and
 `effort`. An attempt started before this was recorded has none. `tasks list|inspect --json` prints the
-same record, without the profile text, as `hostData.configuration` of the attempt.
+same record, without the profile text, as `hostData.configuration` of the attempt. `changes` lists what
+later Turns of the attempt were started with instead (`hostData.configurationChanges` in the CLI).
 
 The Specification projection's `outline` carries `stepCount`, `current`, `next`, `tasksStep` and
 `steps`: every declared step in declared order as `{step, title, kind, position}`, where `kind` is

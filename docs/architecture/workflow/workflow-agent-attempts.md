@@ -37,7 +37,7 @@ claims like every other workflow write.
 `AgentActor` whose `sessionId` the Runtime chose, an **expected position** (a new attempt of
 `step`, or Continue of the active attempt `step#attempt`; a stale one refuses before anything is
 written), and the baseline admission (below). The attempt's `hostData` is its binding
-`{kind: agent-attempt, attemptId, workspaceId, contextDigest?, launch: {session, effort?}, configuration?}`
+`{kind: agent-attempt, attemptId, workspaceId, contextDigest?, launch: {session, effort?}, configuration?, configurationChanges?}`
 (`agentAttemptBindingOf`), committed with the run. `contextDigest` is the Task context digest of
 the agent context the start reads in the same section, before anything is written; the start
 returns that context, so the Turn is briefed with exactly what the attempt records. The same section
@@ -54,8 +54,17 @@ start takes them from the values it uses: the Engine the archetype and the profi
 (one that changed in between refuses the start with `WORKFLOW_STATE_CONFLICT`), the Runtime the rules and
 the mode of the first Turn. The profile's text is stored
 [beside the history](workflow-storage-and-recovery.md#storage-layout-and-revisions), once per content. A
-Continue reads the current archetype and rules and does not change the record. An attempt of a person,
-and one from before the record existed, has none.
+later Turn (a Continue, or a first Turn whose dispatch is completed after a crash) is started with the
+current archetype, profile and rules, and in the mode its request or its Session names. When that is not
+what the attempt records, `recordTurnConfiguration` adds an entry to `configurationChanges` before the
+Turn is dispatched: its time, the settings that differ and, in `removed`, those the Turn no longer has.
+Nothing is written when nothing differs. The profile text is committed with the run, also when the project
+keeps the file itself out of Git. An attempt of a person, and one from before the record existed, has no
+`configuration`.
+
+A start that restores secured work ([ADR 0037](../decisions/0037-discarded-work-snapshot.md)) is briefed
+with, and records, the profile as it is after the restore. It reads that text from the secured work, so
+every refusal comes before a file is written.
 
 **Journal** (`journal/`, `<stateRoot>/engine/operations/agent-attempt/<attemptId>.json`, `settled/`
 once nothing is left to run): the subject, step, attempt and actor, the Turns, the finish proposal,

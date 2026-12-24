@@ -60,7 +60,11 @@ the same file to another revision, which stopped two runs whose files were uncha
 3. **Every agent attempt records the configuration it used:** the archetype, its instructions, the text
    of its profile, the session policy, the tool rules and the work mode, beside the provider, model and
    effort it recorded before. The start records the values it uses, and they are never read again from
-   the definitions. The record holds no secret and no environment value.
+   the definitions. When a later Turn of the attempt is started with other settings (a Continue, another
+   mode, or a first Turn completed after a crash), the attempt gets a dated entry with what differs; the
+   first record stays. SpecFlow itself puts no secret and no environment value in the record, but the
+   instructions and the profile text are stored as their authors wrote them. They are committed with the
+   run, also when the project keeps the profile file out of Git, so a profile must not contain a secret.
 
 4. **Incompatible data is a matter of its version.** A state file of a run with a definition has a new
    version. A file whose version is above the known one is refused with one message: it was written by a
@@ -89,8 +93,6 @@ the same file to another revision, which stopped two runs whose files were uncha
 
 ## Known limitations
 
-- The record of an attempt describes its start. A Turn that continues the attempt reads the current
-  archetype and permissions again, and the record does not change.
 - The texts of Task types and document types an attempt worked with are not recorded.
 - A SpecFlow version from before this decision does not have the message of point 4. It refuses a
   Specification with a new run with `Unexpected file "workflow.yaml" in the run history`, so every

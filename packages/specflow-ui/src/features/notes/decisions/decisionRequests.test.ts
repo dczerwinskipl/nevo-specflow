@@ -3,6 +3,8 @@ import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow
 import {
   awaitingDecisionNote,
   decidedDecisionNote,
+  givenBackDecisionNote,
+  replacedDecisionNote,
   implementedNote,
   openNote,
   ownerDecisionNote,
@@ -37,6 +39,8 @@ describe('decision requests', () => {
 
   it('marks the decision in force', () => {
     expect([...decisionEvents(decidedDecisionNote).values()]).toEqual(['current']);
+    expect([...decisionEvents(replacedDecisionNote).values()]).toEqual(['superseded', 'current']);
+    expect([...decisionEvents(givenBackDecisionNote).values()]).toEqual(['given-back']);
   });
 
   it('takes BUSY and a refused return from the projection, never guessing', () => {

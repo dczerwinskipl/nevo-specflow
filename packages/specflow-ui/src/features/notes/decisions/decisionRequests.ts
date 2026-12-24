@@ -1,4 +1,4 @@
-import type { AgentNoteEntry } from '@nevo/specflow-contracts/documents';
+import type { AgentNoteEntry, AgentNoteEvent } from '@nevo/specflow-contracts/documents';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import { message } from '../../../i18n/message';
 import { prepareSessionMessage } from '../../sessions';
@@ -43,13 +43,56 @@ export const isOpenDecision = (phase: DecisionPhase | undefined) =>
 export const escalatedAt = (entry: AgentNoteEntry) =>
   entry.state.decision?.escalation?.at ?? entry.note.createdAt;
 
-/** The `decide` events of a request, with whether each is in force, replaced or conflicting. */
-export function decisionEvents(
-  entry: AgentNoteEntry,
-): ReadonlyMap<string, 'current' | 'superseded' | 'conflicted'> {
+/** What became of a decision: in force, replaced, in conflict, or given back by an agent. */
+export type DecidedAs = 'current' | 'superseded' | 'conflicted' | 'given-back';
+
+/**
+ * The `escalate` events with which an agent gave a decided request back to the owner, each with the
+ * decision it gave back: the decision before it. Every other `escalate` asks for the first decision.
+ */
+function givenBack(entry: AgentNoteEntry): ReadonlyMap<string, string> {
+  const result = new Map<string, string>();
+  let decision: string | undefined;
+  for (const event of entry.events) {
+    if (event.change.kind === 'decide') {
+      decision = event.id;
+    } else if (event.change.kind === 'escalate' && decision !== undefined) {
+      result.set(event.id, decision);
+      decision = undefined;
+    }
+  }
+
+  return result;
+}
+
+/** Whether the event gave a decided request back to the owner. */
+export const isGiveBack = (entry: AgentNoteEntry, event: AgentNoteEvent): boolean =>
+  givenBack(entry).has(event.id);
+
+/** The event that gave the request back, while it waits for the owner again because of it. */
+export function givenBackBy(entry: AgentNoteEntry): AgentNoteEvent | undefined {
+  const { decision, statusEventId } = entry.state;
+
+  return decision?.phase === 'awaiting-owner' && statusEventId === decision.escalation?.eventId
+    ? entry.events.find((event) => event.id === statusEventId && isGiveBack(entry, event))
+    : undefined;
+}
+
+/** What the Decision section says is to be decided: the question itself, not why it came back. */
+export function questionOf(entry: AgentNoteEntry): AgentNoteEvent | undefined {
+  const asked = entry.events.filter((event) => event.change.kind === 'escalate');
+
+  return givenBackBy(entry)
+    ? asked.findLast((event) => !isGiveBack(entry, event))
+    : asked.find((event) => event.id === entry.state.decision?.escalation?.eventId);
+}
+
+/** The `decide` events of a request, with what became of each. */
+export function decisionEvents(entry: AgentNoteEntry): ReadonlyMap<string, DecidedAs> {
   const decision = entry.state.decision;
   const conflicting = new Set(decision?.conflict?.decisions ?? []);
-  const result = new Map<string, 'current' | 'superseded' | 'conflicted'>();
+  const returned = new Set(givenBack(entry).values());
+  const result = new Map<string, DecidedAs>();
   for (const event of entry.events) {
     if (event.change.kind !== 'decide') {
       continue;
@@ -61,7 +104,9 @@ export function decisionEvents(
         ? 'conflicted'
         : event.id === decision?.current?.eventId
           ? 'current'
-          : 'superseded',
+          : returned.has(event.id)
+            ? 'given-back'
+            : 'superseded',
     );
   }
 

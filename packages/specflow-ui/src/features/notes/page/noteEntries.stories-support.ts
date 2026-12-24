@@ -641,6 +641,42 @@ export const decidedDecisionNote: AgentNoteEntry = {
   events: [scopeEscalate, scopeDecideFirst],
 };
 
+const scopeGiveBack = decisionEvent(
+  'd1000000-0000-4000-8000-000000000015',
+  scopeChange,
+  '2026-12-11T12:20:00.000Z',
+  { kind: 'attempt', ...attempt('Solution', 2) },
+  {
+    kind: 'escalate',
+    reason:
+      'An allowlist of issuers does not help: one tenant shares its issuer with a public test environment. Accept that risk for the tenant, or drop SAML for it?',
+  },
+  scopeDecideFirst.id,
+);
+
+/** Decided in place, and given back by the Solution agent: it waits for the owner again. */
+export const givenBackDecisionNote: AgentNoteEntry = {
+  note: scopeChange,
+  state: {
+    status: 'open',
+    storedStatus: 'open',
+    target: {},
+    revision: scopeGiveBack.id,
+    changedAt: scopeGiveBack.at,
+    statusEventId: scopeGiveBack.id,
+    decision: {
+      phase: 'awaiting-owner',
+      escalation: {
+        eventId: scopeGiveBack.id,
+        at: scopeGiveBack.at,
+        reason: scopeGiveBack.change.kind === 'escalate' ? scopeGiveBack.change.reason : '',
+      },
+      raisedWith: scopeEscalate.id,
+    },
+  },
+  events: [scopeEscalate, scopeDecideFirst, scopeGiveBack],
+};
+
 const scopeDecideReturn = decisionEvent(
   'd1000000-0000-4000-8000-000000000013',
   scopeChange,

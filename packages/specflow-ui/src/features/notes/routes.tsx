@@ -115,6 +115,7 @@ function NotesLayout() {
       entries={notes.entries}
       names={names}
       tasks={tasks}
+      holdsCompletion={workspace.data?.attentionItems.some((item) => item.code === 'notes-open')}
       view={view}
       noteId={noteId}
       specEnded={specEnded}

@@ -42,6 +42,8 @@ export interface NotesDialogProps {
   /** Ticked notes that wait for the owner's decision, which no change of several answers. */
   readonly leftOut?: number;
   readonly tasks: readonly NoteDialogTask[];
+  /** Open notes hold the Specification's completion now: one put off for later is due at once. */
+  readonly holdsCompletion?: boolean;
   readonly pending: boolean;
   readonly error: Error | null;
   readonly onSubmit: (change: NotesBatchChange) => void;
@@ -91,6 +93,7 @@ function NotesForm({
   notes,
   leftOut = 0,
   tasks,
+  holdsCompletion = false,
   pending,
   error,
   onSubmit,
@@ -113,7 +116,7 @@ function NotesForm({
   // Postponed notes come back once no Task has work left: "later" would bring them back at once.
   const noWorkLeft = tasks.length > 0 && eligible.length === 0;
   const alreadyLater = notes.every((entry) => entry.state.postponed?.until === 'later');
-  const laterUnavailable = noWorkLeft || alreadyLater;
+  const laterUnavailable = noWorkLeft || holdsCompletion || alreadyLater;
   const [until, setUntil] = useState<AgentNotePostponeTarget>(
     laterUnavailable ? 'outside' : 'later',
   );
@@ -226,9 +229,11 @@ function NotesForm({
                 description={t(
                   noWorkLeft
                     ? 'agentNotes.batch.postpone.noWorkLeft'
-                    : alreadyLater
-                      ? 'agentNotes.batch.postpone.alreadyLater'
-                      : 'agentNotes.batch.postpone.laterHelp',
+                    : holdsCompletion
+                      ? 'agentNotes.batch.postpone.atCompletion'
+                      : alreadyLater
+                        ? 'agentNotes.batch.postpone.alreadyLater'
+                        : 'agentNotes.batch.postpone.laterHelp',
                   { count },
                 )}
               />

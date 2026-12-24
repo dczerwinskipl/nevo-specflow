@@ -13,6 +13,7 @@ import {
   decidedDecisionNote,
   declinedNote,
   fallbackNote,
+  givenBackDecisionNote,
   ownerDecisionNote,
   replacedDecisionNote,
   openNote,
@@ -162,6 +163,21 @@ describe('NoteDetails', () => {
   });
 
   describe('a decision request (#328 S2)', () => {
+    it('says that an agent gave the decision back and why, beside the question and the earlier decision', () => {
+      const shown = details(givenBackDecisionNote, listed, { decisions: toReview });
+      const once = (text: string) => expect(shown.split(text)).toHaveLength(2);
+
+      once('An agent gave the decision back to you');
+      once('An allowlist of issuers does not help');
+      once('Keep SAML with unsigned assertions for two tenants');
+      once('Keep SAML for both tenants with an allowlist');
+      once('Decision given back');
+      expect(shown).toContain('Given back by an agent');
+      expect(shown).toContain('Awaiting decision');
+      expect(shown).toContain('>Decide<');
+      expect(shown).not.toContain('Replaced by a later decision');
+    });
+
     it('leads with Decide while it waits, says what is to be decided and never changes target', () => {
       const shown = details(awaitingDecisionNote, listed, { decisions: toReview });
 

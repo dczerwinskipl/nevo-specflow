@@ -20,6 +20,7 @@ import {
   createFixtureAgentNotesApi,
   decidedDecisionNote,
   dueNotes,
+  givenBackDecisionNote,
   openNote,
   ownerDecisionNote,
   replacedDecisionNote,
@@ -37,6 +38,7 @@ import {
 type Situation =
   | 'awaiting'
   | 'decided'
+  | 'given-back'
   | 'no-executor'
   | 'held-confirmation'
   | 'held-person'
@@ -79,6 +81,7 @@ const notesOf: Record<Situation, readonly AgentNoteEntry[]> = {
   awaiting: [awaiting, ownerDecisionNote, openNote],
   settled: [settledDecisionNote, ownerDecisionNote, openNote],
   decided: [replacedDecisionNote, ownerDecisionNote, openNote],
+  'given-back': [givenBackDecisionNote, openNote],
   'no-executor': [decidedDecisionNote, openNote],
   'held-confirmation': [decidedDecisionNote, openNote],
   'held-person': [decidedDecisionNote, openNote],
@@ -354,6 +357,7 @@ const meta = {
       options: [
         'awaiting',
         'decided',
+        'given-back',
         'no-executor',
         'held-confirmation',
         'held-person',
@@ -440,6 +444,23 @@ export const NoteAwaiting: Story = { args: { noteId: awaiting.note.id } };
 /** A decision with a return replaced the first decision (muted in History). */
 export const NoteDecided: Story = {
   args: { situation: 'decided', noteId: replacedDecisionNote.note.id },
+};
+/** An agent gave the decision back: why, beside the question; the decision stays in History. */
+export const NoteGivenBack: Story = {
+  tags: ['contract'],
+  args: { situation: 'given-back', noteId: givenBackDecisionNote.note.id },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(
+      await canvas.findByText('An agent gave the decision back to you', {}, wait),
+    ).toBeVisible();
+    await expect(canvas.getByText(/An allowlist of issuers does not help/)).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'Decide' })).toBeVisible();
+  },
+};
+/** Open notes hold the completion: Postpone offers only outside the Specification. */
+export const NotePostponeAtCompletion: Story = {
+  args: { situation: 'open-notes', noteId: dueNotes[0]!.note.id },
 };
 /** Decided in place with no step to carry it out: the cause and Carry out in a session. */
 export const NoteNoExecutor: Story = {

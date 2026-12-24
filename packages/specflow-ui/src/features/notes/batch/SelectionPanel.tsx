@@ -14,10 +14,12 @@ import type { NoteSelectionState } from './useNoteSelection';
 export function SelectionPanel({
   state,
   tasks,
+  holdsCompletion = false,
   busy,
 }: {
   readonly state: NoteSelectionState;
   readonly tasks: readonly NoteDialogTask[];
+  readonly holdsCompletion?: boolean;
   readonly busy?: CheckoutBusy;
 }) {
   const { t } = useTranslation();
@@ -58,6 +60,7 @@ export function SelectionPanel({
         notes={dialog?.notes ?? []}
         leftOut={dialog?.leftOut ?? 0}
         tasks={tasks}
+        holdsCompletion={holdsCompletion}
         pending={state.pending}
         error={state.error}
         onSubmit={state.submit}

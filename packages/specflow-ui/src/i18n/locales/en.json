@@ -5578,8 +5578,10 @@
       "askDecision": "Requires decision",
       "moreActions": "More actions",
       "superseded": "Replaced by a later decision",
+      "givenBack": "Given back by an agent",
       "history": {
         "escalated": "Asked for your decision",
+        "givenBack": "Decision given back",
         "created": "Decision requested",
         "recommended": "Recommended: return to {{step}}",
         "decidedInPlace": "Decided: in place",
@@ -5783,6 +5785,9 @@
       },
       "task-declined": {
         "title": "Its Task did not do it"
+      },
+      "decision": {
+        "title": "An agent gave the decision back to you"
       }
     },
     "unreadable": {
@@ -5866,6 +5871,10 @@
         "outsideHelp_few": "It can be completed without them. They stay in All with your reason.",
         "outsideHelp_many": "It can be completed without them. They stay in All with your reason.",
         "outsideHelp_other": "It can be completed without them. They stay in All with your reason.",
+        "atCompletion_one": "Not available: the Specification is at the step that completes it, so it would come back at once.",
+        "atCompletion_few": "Not available: the Specification is at the step that completes it, so they would come back at once.",
+        "atCompletion_many": "Not available: the Specification is at the step that completes it, so they would come back at once.",
+        "atCompletion_other": "Not available: the Specification is at the step that completes it, so they would come back at once.",
         "noWorkLeft_one": "Not available: no Task has work left, so it would come back at once.",
         "noWorkLeft_few": "Not available: no Task has work left, so they would come back at once.",
         "noWorkLeft_many": "Not available: no Task has work left, so they would come back at once.",

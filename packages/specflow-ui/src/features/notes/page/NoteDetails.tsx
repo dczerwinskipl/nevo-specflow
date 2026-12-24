@@ -40,8 +40,11 @@ import { interruptedSentence, interruptedStatus } from './interruptedMark';
 import {
   decisionEvents,
   decisionPhaseOf,
+  givenBackBy,
+  isGiveBack,
   isOpenDecision,
   type CheckoutBusy,
+  questionOf,
   type DecisionPhase,
 } from '../decisions/decisionRequests';
 
@@ -192,6 +195,9 @@ export function NoteDetails({
   const declined = cameBack ? state.declined : undefined;
   const lost =
     !declined && cameBack?.startsWith('task-') ? (state.reopened ?? state.fallback) : undefined;
+  // An agent of the Specification gave the owner's decision back instead of carrying it out.
+  const givenBack = specEnded ? undefined : givenBackBy(entry);
+  const question = questionOf(entry);
   const source = text.sourceDetail(note, about);
   const changeTitle = (event: AgentNoteEvent) => {
     const { change } = event;
@@ -213,7 +219,11 @@ export function NoteDetails({
       case 'postpone':
         return t(`agentNotes.history.postponed.${change.until}`);
       case 'escalate':
-        return t('agentNotes.decision.history.escalated');
+        return t(
+          isGiveBack(entry, event)
+            ? 'agentNotes.decision.history.givenBack'
+            : 'agentNotes.decision.history.escalated',
+        );
       case 'decide':
         return decisionTitle(event);
     }
@@ -382,6 +392,13 @@ export function NoteDetails({
             </Typography>
             <Reason text={declined.reason} />
           </Alert>
+        ) : givenBack?.change.kind === 'escalate' ? (
+          <Alert role="status" tone="info" title={t('agentNotes.cameBack.decision.title')}>
+            <Typography as="p" variant="body-sm">
+              {text.author(givenBack.author)}
+            </Typography>
+            <Reason text={givenBack.change.reason} />
+          </Alert>
         ) : lost ? (
           <Alert role="status" tone="info" title={t(`agentNotes.cameBack.${lost.reason}.title`)}>
             <Typography as="p" variant="body-sm">
@@ -535,7 +552,7 @@ export function NoteDetails({
         </Section>
       ) : null}
       {/* What is to be decided, or what was decided, before the observation. */}
-      {decision ? (
+      {decision && (question || decision.current || decision.escalation?.recommendedReturn) ? (
         <Section title={t('agentNotes.decision.section')} as={sectionAs}>
           <DecisionDetails entry={entry} phase={phase} executor={decisions?.executor} text={text} />
         </Section>
@@ -565,7 +582,7 @@ export function NoteDetails({
             {events.map((event) => {
               const creation = event.id === raisedWith;
               const decidedAs = decided.get(event.id);
-              const muted = decidedAs === 'superseded' || decidedAs === 'conflicted';
+              const muted = decidedAs !== undefined && decidedAs !== 'current';
 
               return (
                 <Timeline.Item key={event.id}>
@@ -587,9 +604,11 @@ export function NoteDetails({
                         {text.author(event.author)}
                         {decidedAs === 'superseded'
                           ? ` · ${t('agentNotes.decision.superseded')}`
-                          : decidedAs === 'conflicted'
-                            ? ` · ${t('agentNotes.decision.history.conflicted')}`
-                            : null}
+                          : decidedAs === 'given-back'
+                            ? ` · ${t('agentNotes.decision.givenBack')}`
+                            : decidedAs === 'conflicted'
+                              ? ` · ${t('agentNotes.decision.history.conflicted')}`
+                              : null}
                       </Typography>
                       {event.change.kind === 'escalate' &&
                       event.change.recommendedReturn !== undefined ? (
@@ -606,7 +625,8 @@ export function NoteDetails({
                         </div>
                       ) : null}
                       {event.change.kind !== 'decide' &&
-                      event.change.kind !== 'escalate' &&
+                      event.id !== question?.id &&
+                      event.id !== givenBack?.id &&
                       event.change.reason &&
                       !(closed && event.id === closedBy?.id) &&
                       event.id !== state.postponed?.eventId ? (
@@ -713,14 +733,15 @@ function DecisionDetails({
   const decision = entry.state.decision!;
   const { escalation, current } = decision;
   const recommended = escalation?.recommendedReturn;
+  const question = questionOf(entry);
 
   return (
     <DescriptionList layout="aligned" className="text-body-sm" data-decision-details="">
-      {escalation ? (
+      {question?.change.kind === 'escalate' ? (
         <DescriptionList.Item>
           <DescriptionList.Term>{t('agentNotes.decision.toDecide')}</DescriptionList.Term>
           <DescriptionList.Detail>
-            <Reason text={escalation.reason} />
+            <Reason text={question.change.reason} />
           </DescriptionList.Detail>
         </DescriptionList.Item>
       ) : null}

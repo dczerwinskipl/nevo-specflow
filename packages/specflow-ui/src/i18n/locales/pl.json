@@ -5578,8 +5578,10 @@
       "askDecision": "Wymaga decyzji",
       "moreActions": "Więcej akcji",
       "superseded": "Zastąpiona późniejszą decyzją",
+      "givenBack": "Zwrócona przez agenta",
       "history": {
         "escalated": "Prośba o twoją decyzję",
+        "givenBack": "Zwrócono decyzję",
         "created": "Poproszono o decyzję",
         "recommended": "Rekomendacja: powrót do kroku {{step}}",
         "decidedInPlace": "Decyzja: na miejscu",
@@ -5783,6 +5785,9 @@
       },
       "task-declined": {
         "title": "Zadanie jej nie wykonało"
+      },
+      "decision": {
+        "title": "Agent zwrócił decyzję do Ciebie"
       }
     },
     "unreadable": {
@@ -5866,6 +5871,10 @@
         "outsideHelp_few": "Specyfikację można ukończyć bez nich. Zostaną w widoku Wszystkie z Twoim powodem.",
         "outsideHelp_many": "Specyfikację można ukończyć bez nich. Zostaną w widoku Wszystkie z Twoim powodem.",
         "outsideHelp_other": "Specyfikację można ukończyć bez nich. Zostaną w widoku Wszystkie z Twoim powodem.",
+        "atCompletion_one": "Niedostępne: specyfikacja jest w kroku, który ją kończy, więc notatka wróciłaby od razu.",
+        "atCompletion_few": "Niedostępne: specyfikacja jest w kroku, który ją kończy, więc notatki wróciłyby od razu.",
+        "atCompletion_many": "Niedostępne: specyfikacja jest w kroku, który ją kończy, więc notatki wróciłyby od razu.",
+        "atCompletion_other": "Niedostępne: specyfikacja jest w kroku, który ją kończy, więc notatki wróciłyby od razu.",
         "noWorkLeft_one": "Niedostępne: żadne zadanie nie ma już pracy, więc wróciłaby od razu.",
         "noWorkLeft_few": "Niedostępne: żadne zadanie nie ma już pracy, więc wróciłyby od razu.",
         "noWorkLeft_many": "Niedostępne: żadne zadanie nie ma już pracy, więc wróciłyby od razu.",

@@ -78,6 +78,8 @@ export interface NotesPageProps {
   readonly onBackToList: () => void;
   /** The Specification's Tasks the action dialogs may name. */
   readonly tasks: readonly NoteDialogTask[];
+  /** Open notes hold the Specification's completion now (its `notes-open` attention item). */
+  readonly holdsCompletion?: boolean;
   /** The Specification has ended: notes are read-only, the details say why. */
   readonly specEnded: boolean;
   /** The first read has not answered yet. */
@@ -125,6 +127,7 @@ function NotesWorkspace({
   onKeepNote,
   onBackToList,
   tasks,
+  holdsCompletion = false,
   specEnded,
   loading,
   loadFailed,
@@ -333,6 +336,7 @@ function NotesWorkspace({
         kind={planning?.kind ?? null}
         notes={planning ? [planning.entry] : []}
         tasks={tasks}
+        holdsCompletion={holdsCompletion}
         pending={change.isPending}
         error={change.error}
         onSubmit={submitPlan}
@@ -546,7 +550,12 @@ function NotesWorkspace({
               )}
             </TreePane>
             {specEnded ? null : (
-              <SelectionPanel state={several} tasks={tasks} {...(busy ? { busy } : {})} />
+              <SelectionPanel
+                state={several}
+                tasks={tasks}
+                holdsCompletion={holdsCompletion}
+                {...(busy ? { busy } : {})}
+              />
             )}
           </AppContent>
         </AppWorkspace.Primary>

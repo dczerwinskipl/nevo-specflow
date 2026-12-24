@@ -18,7 +18,7 @@ afterEach(() => {
 const working: NoteDialogTask = { id: 'T-1', title: 'API', cancelled: false, finished: false };
 const finished: NoteDialogTask = { id: 'T-2', title: 'Docs', cancelled: false, finished: true };
 
-function open(kind: NotesDialogKind, tasks: readonly NoteDialogTask[], leftOut = 0) {
+function open(kind: NotesDialogKind, tasks: readonly NoteDialogTask[], leftOut = 0, holds = false) {
   const onSubmit = vi.fn();
   render(
     <RouterContextProvider
@@ -30,6 +30,7 @@ function open(kind: NotesDialogKind, tasks: readonly NoteDialogTask[], leftOut =
           notes={[openNote, reopenedNote]}
           leftOut={leftOut}
           tasks={tasks}
+          holdsCompletion={holds}
           pending={false}
           error={null}
           onSubmit={onSubmit}
@@ -75,6 +76,20 @@ describe('NotesDialog', () => {
       true,
     );
     expect(screen.getByText(/no Task has work left, so they would come back/)).toBeTruthy();
+  });
+
+  it('does not offer later while open notes hold the completion, also without Tasks', () => {
+    open('postpone', [], 0, true);
+    expect(screen.getByRole('radio', { name: /Later in this Specification/ })).toHaveProperty(
+      'disabled',
+      true,
+    );
+    expect(screen.getByText(/at the step that completes it, so they would come back/)).toBeTruthy();
+    expect(
+      screen
+        .getByRole('radio', { name: /Outside this Specification/ })
+        .getAttribute('aria-checked'),
+    ).toBe('true');
   });
 
   it('explains giving notes when no Task can still handle them, and offers nothing to send', () => {

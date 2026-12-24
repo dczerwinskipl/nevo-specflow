@@ -55,7 +55,7 @@ export interface ProviderCondition {
   };
   /** The provider itself stopped a Turn on its limit, and that still holds. */
   readonly blocked?: { readonly until?: string };
-  /** The efforts of a model, lowest first; empty when their order is not known. */
+  /** The efforts of a model whose rank is known, lowest first. */
   readonly efforts?: (model: string) => readonly string[];
 }
 
@@ -302,8 +302,8 @@ function chooseFresh(
 
 /**
  * The launch with the effort above the one the repeated work ran with, never below the role's own.
- * Unchanged for another model, and where the previous effort or the order of efforts is not known;
- * the highest effort stays.
+ * Unchanged for another model, and where the previous effort or the rank of every effort is not
+ * known. The highest effort stays, and follows one whose rank is not known, which may be high.
  */
 function withRaisedEffort(
   launch: AgentLaunch,
@@ -315,11 +315,12 @@ function withRaisedEffort(
   }
 
   const order = efforts?.(launch.model) ?? [];
-  const before = previous.effort === undefined ? -1 : order.indexOf(previous.effort);
-  if (before === -1) {
+  if (previous.effort === undefined || order.length === 0) {
     return launch;
   }
 
+  const rank = order.indexOf(previous.effort);
+  const before = rank === -1 ? order.length - 1 : rank;
   const own = launch.effort === undefined ? -1 : order.indexOf(launch.effort);
 
   return { ...launch, effort: order[Math.min(Math.max(before + 1, own), order.length - 1)]! };

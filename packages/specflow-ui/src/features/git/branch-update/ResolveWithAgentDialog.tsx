@@ -304,7 +304,6 @@ export function ResolveWithAgentDialog({
             dense
             heading={t('workflowExecution.agent.session.agent')}
             role={t('git.branchUpdate.agentLegend')}
-            launch={undefined}
             catalogue={catalogue}
             choice={choice}
             agentUnassigned={choice.providerId === ''}

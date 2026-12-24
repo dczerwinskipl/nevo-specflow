@@ -152,6 +152,23 @@ export const onlyAuthorWithinLimit: FixtureProps = {
   },
 };
 
+/** The same while an agent outside the role can start and the role's other one cannot. */
+export const onlyAuthorAvailable: FixtureProps = {
+  options: onlyFresh,
+  providers: signedOut('codex'),
+  agent: {
+    ...nobody,
+    recommendation: {
+      state: 'none',
+      cause: 'none-suitable',
+      excluded: [
+        { provider: 'codex', reason: 'not-ready' },
+        { provider: 'claude', reason: 'author' },
+      ],
+    },
+  },
+};
+
 /** None of the role's agents can run, an enabled one outside the role can. */
 export const nonePreferred: FixtureProps = {
   options: onlyFresh,

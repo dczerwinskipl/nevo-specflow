@@ -16,6 +16,7 @@ import {
   noneAvailable,
   nonePreferred,
   noneSuitable,
+  onlyAuthorAvailable,
   onlyAuthorWithinLimit,
   otherProvider,
   preferredUsedUp,
@@ -188,6 +189,17 @@ describe('the default of the start dialog', () => {
     expect(submit().disabled).toBe(false);
   });
 
+  it('speaks of no limit when the other preferred agent is only signed out', async () => {
+    const { agent, note, started } = await opened(onlyAuthorAvailable);
+    const other = await agent('Antigravity');
+
+    expect(note()).toBe(
+      "Of the preferred agents, only the author's provider is available now. You can choose it or another agent.",
+    );
+    fireEvent.click(other);
+    expect(await started()).toMatchObject({ provider: 'antigravity' });
+  });
+
   it('says that an agent outside the role can be chosen when none of the role can start', async () => {
     const { dialog, agent, note, started } = await opened(nonePreferred);
     const other = await agent('Antigravity');
@@ -244,6 +256,19 @@ describe('the default of the start dialog', () => {
       model: codex.model,
       effort: 'high',
     });
+  });
+
+  it('names the agent chosen before the dialog when the catalogue could not be read', async () => {
+    const { dialog, started } = await opened({
+      ...otherProvider,
+      catalogueFails: true,
+      initialChoice: { providerId: 'antigravity', modelId: 'gemini-4-neon-high' },
+    });
+
+    const said = (await within(dialog).findByText(/could not be listed/)).textContent;
+    expect(said).toContain('Antigravity');
+    expect(said).not.toMatch(/Codex|settings/);
+    expect(await started()).toMatchObject({ provider: 'antigravity', model: 'gemini-4-neon-high' });
   });
 
   it('says that the context stays behind when a finding came back', async () => {

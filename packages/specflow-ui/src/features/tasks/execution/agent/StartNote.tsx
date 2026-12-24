@@ -80,7 +80,12 @@ export function StartNote({
   } else if (none?.cause === 'none-suitable') {
     lines.push(
       othersCanStart
-        ? t('workflowExecution.agent.recommendation.noneSuitableOthers')
+        ? t(
+            // One at its limit can still be started by hand, so it is not unavailable.
+            choice
+              ? 'workflowExecution.agent.recommendation.noneSuitableWithinLimit'
+              : 'workflowExecution.agent.recommendation.noneSuitableOthers',
+          )
         : t('workflowExecution.agent.recommendation.noneSuitable'),
     );
   } else if (none?.cause === 'limits-used-up') {

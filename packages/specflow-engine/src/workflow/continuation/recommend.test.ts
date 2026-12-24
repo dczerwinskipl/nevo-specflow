@@ -404,7 +404,11 @@ describe('the effort of repeated work', () => {
     ['one above the previous', { effort: 'medium' }, 'high'],
     ['the highest once reached', { effort: 'high' }, 'high'],
     ['the role’s when the previous was not known', {}, 'medium'],
-    ['the role’s when the provider does not list the previous', { effort: 'other' }, 'medium'],
+    [
+      'the highest known one when the rank of the previous is not known',
+      { effort: 'other' },
+      'high',
+    ],
     ['the role’s for another model', { model: 'm9', effort: 'medium' }, 'medium'],
     ['the role’s after a person', undefined, 'medium'],
   ])('is %s', (_name, previous, effort) => {

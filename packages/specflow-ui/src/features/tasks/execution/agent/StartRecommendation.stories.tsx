@@ -10,6 +10,7 @@ import {
   noneAvailable,
   nonePreferred,
   noneSuitable,
+  onlyAuthorAvailable,
   onlyAuthorWithinLimit,
   otherProvider,
   preferredUsedUp,
@@ -91,6 +92,10 @@ export const NoSuitableAgentPolish: Story = { ...NoSuitableAgent, decorators: pl
 /** Another agent used its limit and can still be chosen. */
 export const OnlyAuthorWithinLimit: Story = { args: onlyAuthorWithinLimit };
 export const OnlyAuthorWithinLimitPolish: Story = { ...OnlyAuthorWithinLimit, decorators: pl };
+
+/** The role's other agent cannot start, one outside the role can. */
+export const OnlyAuthorAvailable: Story = { args: onlyAuthorAvailable };
+export const OnlyAuthorAvailablePolish: Story = { ...OnlyAuthorAvailable, decorators: pl };
 
 /** Only an agent outside the role can start. */
 export const NoPreferredAgent: Story = { args: nonePreferred };

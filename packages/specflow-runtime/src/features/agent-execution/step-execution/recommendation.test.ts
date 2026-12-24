@@ -84,11 +84,50 @@ describe('what the Runtime knows of a provider for the default of a start', () =
     expect(canViewLimits(undefined, 'project', 'mine')).toBe(false);
   });
 
-  it('uses efforts only when their order is known to be lowest first', () => {
+  it('orders the efforts it knows, lowest first, and leaves out the others', () => {
     expect(ascendingEfforts(['low', 'medium', 'max'])).toEqual(['low', 'medium', 'max']);
-    expect(ascendingEfforts(['high', 'low'])).toEqual([]);
-    expect(ascendingEfforts(['low', 'extreme'])).toEqual([]);
+    expect(ascendingEfforts(['high', 'low'])).toEqual(['low', 'high']);
+    expect(ascendingEfforts(['low', 'extreme', 'high'])).toEqual(['low', 'high']);
+    expect(ascendingEfforts(['extreme'])).toEqual([]);
   });
+
+  it.each([
+    ['medium', 'high'],
+    ['high', 'xhigh'],
+    ['ultra', 'ultra'],
+  ])(
+    'raises the effort of repeated work also in a list with an unknown one: %s',
+    async (effort, raised) => {
+      const agent = { provider: 'codex', model: 'gpt-6.3-astra' };
+      const { launch } = await chooseDefault(
+        {
+          archetype: 'a',
+          launches: [{ archetype: 'a', ...agent, effort: 'medium' }],
+          authors: [],
+          stepSessions: [],
+          repeated: { previous: { ...agent, effort } },
+        },
+        [],
+        {
+          factsOf: () => ({ ready: true }),
+          // The model list of the Codex service for client 0.180.0 (its first entry).
+          describe: () => ({
+            models: [
+              {
+                modelId: agent.model,
+                title: 'GPT-6.3-Astra',
+                efforts: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent'],
+              },
+            ],
+          }),
+          limitsOf: Object.assign(() => ({ limit: { state: 'ok' as const } }), { stopped: [] }),
+        },
+        () => Promise.resolve(false),
+      );
+
+      expect(launch?.effort).toBe(raised);
+    },
+  );
 
   it.each([
     // Nobody waits for an agent that is not installed: the author's one is the default, unmarked.

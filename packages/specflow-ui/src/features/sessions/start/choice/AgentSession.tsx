@@ -164,7 +164,7 @@ export function AgentSession({
   sideBySide,
   dense,
   role,
-  launch,
+  fromSettings = false,
   roleAgents,
   catalogue,
   choice,
@@ -189,7 +189,8 @@ export function AgentSession({
   /** A dialog: the agent cards take less space. */
   readonly dense?: boolean;
   readonly role: string;
-  readonly launch: AgentLaunch | undefined;
+  /** The choice is the one of the role's settings, not the owner's own. */
+  readonly fromSettings?: boolean;
   /**
    * The role's agents: a provider picked by hand starts with the model and effort the role names for
    * it, when the provider offers them; else with the provider's first model.
@@ -237,9 +238,9 @@ export function AgentSession({
       : undefined);
   // The catalogue could not be read: the ids as recorded, through the shared formatter.
   const agentLine = agentDisplayName({
-    provider: launch?.provider,
-    model: launch?.model,
-    effort: launch?.effort,
+    provider: choice.providerId,
+    model: choice.modelId,
+    effort: choice.effort,
   });
 
   return (
@@ -327,7 +328,11 @@ export function AgentSession({
             <Typography as="p" variant="body-sm" className="text-content-secondary">
               {agentUnassigned || modelUnassigned
                 ? t('workflowExecution.agent.session.catalogueFailedUnassigned', { role })
-                : t('workflowExecution.agent.session.catalogueFailed', { agent: agentLine, role })}
+                : fromSettings
+                  ? t('workflowExecution.agent.session.catalogueFailed', { agent: agentLine, role })
+                  : t('workflowExecution.agent.session.catalogueFailedChosen', {
+                      agent: agentLine,
+                    })}
             </Typography>
           )}
           {agentUnassigned && !unassignedSaid && ready ? (

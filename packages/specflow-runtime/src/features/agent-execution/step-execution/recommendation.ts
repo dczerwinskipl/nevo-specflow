@@ -105,12 +105,9 @@ export async function readProviderLimits(
 /** The effort names the providers use, lowest first. */
 const EFFORT_ORDER = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
 
-/** The efforts when their order is known to be lowest first; else none, so that none is raised. */
-export function ascendingEfforts(efforts: readonly string[]): readonly string[] {
-  const ranks = efforts.map((effort) => EFFORT_ORDER.indexOf(effort));
-
-  return ranks.every((rank, index) => rank > (ranks[index - 1] ?? -1)) ? efforts : [];
-}
+/** The offered efforts whose rank is known, lowest first; one with another name is never proposed. */
+export const ascendingEfforts = (efforts: readonly string[]): readonly string[] =>
+  EFFORT_ORDER.filter((effort) => efforts.includes(effort));
 
 type Described = Pick<ProviderDescriptor, 'models' | 'reasonCode'>;
 

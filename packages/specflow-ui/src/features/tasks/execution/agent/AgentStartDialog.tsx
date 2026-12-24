@@ -1403,7 +1403,7 @@ export function AgentStartDialog({
                           ? { heading: t('workflowExecution.agent.session.agent') }
                           : {})}
                       role={role}
-                      launch={launch}
+                      fromSettings={chosen === undefined}
                       // A refusal does not repeat them.
                       roleAgents={option.roleAgents ?? checkedOption?.roleAgents}
                       catalogue={catalogue}

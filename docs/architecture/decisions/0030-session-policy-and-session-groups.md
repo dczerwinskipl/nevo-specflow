@@ -174,7 +174,10 @@ launch, workMode?, context?}`; `source` is `current` (the run's latest agent att
      not name, the option is `unavailable` (`provider-not-ready`), so that nobody takes the step for
      one that can start.
    - When a finding came back after it was reported fixed, the default of the step that corrects it is
-     a new Session with the next higher effort.
+     a new Session with the next higher effort. Only efforts whose rank is known are proposed; a provider
+     may list others (Codex `persistent`), which are passed over. With the same provider and model the
+     default is never below the previous effort; when the rank of that one is not known, it is the
+     highest known one.
    - Usage limits are the stored readings: choosing a default asks no provider and starts nothing. An
      old or missing reading, or a caller who may not see the limits, gives a default without a
      recommendation. A used-up limit never refuses a start.

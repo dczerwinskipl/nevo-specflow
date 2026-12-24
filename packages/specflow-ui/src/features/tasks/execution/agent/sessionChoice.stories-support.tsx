@@ -10,6 +10,7 @@ import type {
 import { TestServicesRouterContext } from '../../../../../test-support/app/TestServicesRouterContext';
 import { createSpecFlowAppServices } from '../../../../services';
 import { providerLimitsScenario } from '../../../sessions/limits/providerLimits.stories-support';
+import type { FreshChoice } from '../../../sessions/start/choice/AgentSession';
 import { managedProviders } from '../../../sessions/start/catalogue/providerDescriptors.stories-support';
 import { refusal } from '../ProjectWorkflowExecution.stories-support';
 import { workspaceResponse } from '../../pages/ProjectTaskAuthoring.stories-support';
@@ -147,6 +148,7 @@ export function SessionChoiceFixture({
   changedTo,
   laterAgent,
   switchFrom,
+  initialChoice,
   onStart,
   held,
   takenBy,
@@ -168,6 +170,8 @@ export function SessionChoiceFixture({
   /** What every check after the first one answers. */
   readonly laterAgent?: OfferedAgent;
   readonly switchFrom?: SwitchFrom;
+  /** The agent the owner chose before the dialog opened (in Create). */
+  readonly initialChoice?: FreshChoice;
   readonly onStart?: (request: AgentStepExecutionRequest) => void;
   readonly held?: Held;
   readonly takenBy?: Held;
@@ -323,6 +327,7 @@ export function SessionChoiceFixture({
           step={{ id: 'breakdown-review', title: 'Review the breakdown' }}
           archetype="reviewer"
           switchFrom={switchFrom}
+          initialChoice={initialChoice}
           open
           onOpenChange={() => undefined}
         />

@@ -854,7 +854,8 @@ action order. Then, in order:
    - An agent that is not ready (not signed in, not installed) stays disabled with its own status.
    - An agent picked by hand starts with the model and effort the role names for it, when its provider
      offers them, else with the provider's first model; what the card shows is what runs.
-   - The start waits until the dialog has loaded the agents and shows which one will start.
+   - The start waits until the dialog has loaded the agents and shows which one will start. When they
+     cannot be listed, it names the agent that will start, and the role's settings only when it comes from them.
 
    One note above the choice says only what the cards cannot:
 
@@ -862,7 +863,8 @@ action order. Then, in order:
    | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
    | The selected agent or session has used its limit         | "This agent has used its limit. Starting may add cost or fail.", with the reset time when no limit bar shows it                            |
    | Only the author's provider can run                       | "Only the author's provider is available now. You can still choose it."; nothing is selected                                               |
-   | The same, but another agent can still be chosen          | "Of the preferred agents, only the author's provider is within its limit. You can choose it or another agent."; nothing is selected        |
+   | The same, but an agent outside the role can be chosen    | "Of the preferred agents, only the author's provider is available now. You can choose it or another agent."; nothing is selected           |
+   | The same, but a preferred agent only used its limit      | "Of the preferred agents, only the author's provider is within its limit. You can choose it or another agent."; nothing is selected        |
    | None of the role's agents can start, another one can     | "None of the preferred agents can start now. You can choose another one."; nothing is selected                                             |
    | Every agent has used its limit                           | "All agents have used their limits. You can still choose one, but it may add cost or fail. Earliest reset: 04:49 PM."; nothing is selected |
    | The same for the role's agents only                      | "All preferred agents have used their limits. You can choose another agent."; nothing is selected                                          |

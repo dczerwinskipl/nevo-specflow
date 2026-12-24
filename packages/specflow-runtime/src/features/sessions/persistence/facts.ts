@@ -463,7 +463,7 @@ export function createProviderFacts({
     }
 
     if (f.kind === 'measurement') {
-      telemetry.measurement(s, t, f);
+      telemetry.measurement(s, t, f, c.endedLimitStops);
     }
 
     if (f.kind === 'text') {

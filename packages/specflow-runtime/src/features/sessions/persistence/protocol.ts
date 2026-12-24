@@ -182,7 +182,7 @@ export type StoreCommand =
    */
   | { op: 'turn-ending'; sessionId: string; turnId: string }
   /**
-   * The Turns a provider ended on a limit that may still hold at `now` (`RecordedLimitStop[]`,
+   * The Turns a provider ended on a limit that still hold at `now` (`RecordedLimitStop[]`,
    * `recordedLimitStops`). `accounts`: the account each provider runs under now; one whose account
    * is not known is left out.
    */
@@ -269,6 +269,8 @@ export type StoreCommand =
       invocationId: string;
       driverSeq: number;
       fact: DriverFact;
+      /** The stopped Turns whose limit has room in the fact's windows (`limitStopsWithRoom`). */
+      endedLimitStops?: readonly string[];
     }
   | { op: 'cancel'; actor: string; sessionId: string; turnId: string; requestId: string }
   | {
@@ -336,6 +338,8 @@ export type StoreCommand =
       account: string;
       measurements: Extract<DriverFact, { kind: 'measurement' }>[];
       observedAt: string;
+      /** The stopped Turns whose limit has room in these windows (`limitStopsWithRoom`). */
+      endedLimitStops?: readonly string[];
     }
   | { op: 'provider-limits-failed'; providerId: string; account: string }
   | { op: 'telemetry-expiry-deadline'; sessionId: string }
@@ -460,10 +464,10 @@ export interface ProviderLimitStop {
 }
 /** A recorded stop with what only its provider can judge (`SessionDriver.limitHasRoom`). */
 export interface RecordedLimitStop extends ProviderLimitStop {
+  /** The Turn the provider ended. */
+  readonly turnId: string;
   /** Absent when the provider named no limit, or the Turn ended before Runtime recorded it. */
   readonly limitId?: string;
-  /** The account's limit windows, when all of them were observed after the stop. */
-  readonly windows?: readonly TelemetryLimitWindow[];
 }
 
 export interface StoredTurn {
@@ -479,6 +483,11 @@ export interface StoredTurn {
    * only and never shown. Absent when the provider named none, and for Turns recorded before.
    */
   limitId?: string;
+  /**
+   * When the limit that ended the Turn was shown to be over before its reset (`limit-stops.ts`).
+   * Final: it is never removed. Absent while nothing showed it.
+   */
+  limitEndedAt?: string;
   /** The model the provider said the Turn runs on; absent when it said none. */
   reportedModel?: string;
   /** Absent for Turns created before Runtime maintained it (never backfilled). */

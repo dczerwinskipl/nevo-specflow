@@ -43,6 +43,7 @@ import { executionBinding, type SessionEffects } from './effects';
 import { createManagedInvocation } from './managed-invocation';
 import { redactFact, type InvocationCapabilities } from './invocation-capabilities';
 import { redactAgentCapabilityShapes } from '@nevo/specflow-contracts/runtime';
+import { limitStopsWithRoom } from './limit-stops';
 import { createSessionTelemetryService } from './telemetry';
 import {
   publishWriteAccessNote,
@@ -193,8 +194,8 @@ export function createSessionCoordinator(
 
   /**
    * The providers whose agents cannot start at `now`, and until when: the one answer every start,
-   * recommendation and screen uses. The store knows what was recorded, the provider's driver which
-   * reading ends its stop; of several stops of a provider the last reset counts.
+   * recommendation and screen uses. The store records each stop and its end; of several stops of a
+   * provider the last reset counts.
    */
   async function limitStops(now: number): Promise<readonly ProviderLimitStop[]> {
     const recorded = await call<readonly RecordedLimitStop[]>({
@@ -207,14 +208,10 @@ export function createSessionCoordinator(
       }),
     });
     const held = new Map<string, ProviderLimitStop>();
-    for (const { limitId, windows, ...stop } of recorded) {
-      const over =
-        limitId !== undefined &&
-        windows !== undefined &&
-        registry.get(stop.providerId)?.limitHasRoom?.(limitId, windows) === true;
-      const known = held.get(stop.providerId);
-      if (!over && (!known || Date.parse(stop.resetsAt) > Date.parse(known.resetsAt))) {
-        held.set(stop.providerId, stop);
+    for (const { providerId, at, resetsAt } of recorded) {
+      const known = held.get(providerId);
+      if (!known || Date.parse(resetsAt) > Date.parse(known.resetsAt)) {
+        held.set(providerId, { providerId, at, resetsAt });
       }
     }
 
@@ -363,12 +360,21 @@ export function createSessionCoordinator(
   const active = new Map<string, ActiveInvocation>();
   let closed = false;
   const call = store.call;
-  async function persistFact(command: Extract<StoreCommand, { op: 'fact' }>) {
+  async function persistFact(
+    command: Extract<StoreCommand, { op: 'fact' }>,
+    providerId: string,
+    driver: SessionDriver,
+  ) {
     const deadline = performance.now() + 2000;
     const backoff = [25, 100];
     for (let attempt = 0; ; attempt++) {
       try {
-        return await call<boolean>(command);
+        const endedLimitStops = await limitStopsWithRoom(store, providerId, driver, [command.fact]);
+
+        return await call<boolean>({
+          ...command,
+          ...(endedLimitStops.length ? { endedLimitStops } : {}),
+        });
       } catch (error) {
         // Retry persistence of this exact sequenced fact, never provider input.
         // Worker deduplication handles a commit whose acknowledgement was lost.
@@ -946,14 +952,18 @@ export function createSessionCoordinator(
 
           const operation = tail.then(async () => {
             const next = seq + 1;
-            const accepted = await persistFact({
-              op: 'fact',
-              sessionId,
-              turnId: admitted.turnId,
-              invocationId: admitted.invocationId,
-              driverSeq: next,
-              fact,
-            });
+            const accepted = await persistFact(
+              {
+                op: 'fact',
+                sessionId,
+                turnId: admitted.turnId,
+                invocationId: admitted.invocationId,
+                driverSeq: next,
+                fact,
+              },
+              selection.providerId,
+              driver,
+            );
             // A replayed lost fact may already be committed despite a lost acknowledgement.
             if (fact.kind === 'lost') {
               uncertain = true;

@@ -1,66 +1,32 @@
-import type { ProviderLimits, TelemetryLimitWindow } from '@nevo/specflow-contracts/sessions';
-
 import type { StoreDatabase } from './database';
 import { decode } from './encoding';
 import type { RecordedLimitStop, StoredTurn } from './protocol';
 
-type LimitReading = ProviderLimits['items'][number]['limits'];
-
-/** The windows of the reading when every one of them was observed after `at`. */
-function observedSince(
-  reading: LimitReading,
-  at: string,
-): readonly TelemetryLimitWindow[] | undefined {
-  return reading.status === 'available' && Date.parse(reading.observedAt ?? '') > Date.parse(at)
-    ? reading.value.windows
-    : undefined;
-}
+/** The Turns a provider ended on its own limit, without those whose stop is recorded as ended. */
+const OPEN_STOPS = `FROM turns t JOIN sessions s ON s.id=t.session
+ LEFT JOIN provider_contexts c ON c.session=s.id
+ WHERE json_extract(t.data,'$.summary.error.reason')='provider-limit'
+ AND json_extract(t.data,'$.limitEndedAt') IS NULL`;
 
 /**
- * The Turns a provider ended on its own limit whose reset is still ahead at `now`, without those the
- * store can tell are over:
- * - the Runtime runs the provider under another account than the stopped Turn's;
- * - a Turn of that account that started after the stop completed. One that already ran proves
- *   nothing: its requests may have been answered before the limit was reached.
- * Whether a newer reading of the account (`windows`) ends a stop is the provider's to say
- * (`SessionDriver.limitHasRoom`). An account that is not known, or a reading that is missing or
- * failed, ends nothing. A stop without a reported reset time is only a past event: nothing says
- * until when it holds.
+ * The stops whose reset is still ahead at `now` and whose end is not recorded, without those of a
+ * provider the Runtime runs under another account now: they hold again once it is back on theirs.
+ * An account that is not known excludes nothing. A stop without a reported reset time is only a
+ * past event: nothing says until when it holds.
  */
 export function recordedLimitStops(
-  { get, all }: Pick<StoreDatabase, 'get' | 'all'>,
+  { all }: Pick<StoreDatabase, 'all'>,
   options: {
     readonly now: number;
     /** The account each provider runs under now, as the Runtime last verified it. */
     readonly accounts: readonly { readonly providerId: string; readonly account: string }[];
-    /** The stored limits of one account of a provider. */
-    readonly limits: (providerId: string, account: string) => LimitReading;
   },
 ): RecordedLimitStop[] {
   const current = new Map(options.accounts.map((entry) => [entry.providerId, entry.account]));
-  const completedSince = (providerId: string, account: string, at: string) =>
-    get(
-      // CROSS JOIN: from the few Turns that ended since, not from every Session of the provider.
-      `SELECT t.id FROM turns t CROSS JOIN sessions s ON s.id=t.session
-       LEFT JOIN provider_contexts c ON c.session=s.id
-       WHERE t.state='terminal' AND json_extract(t.data,'$.summary.completedAt')>?
-       AND json_extract(t.data,'$.summary.createdAt')>?
-       AND json_extract(t.data,'$.summary.outcome')='completed' AND s.provider=?
-       AND (?='' OR c.scope=?) LIMIT 1`,
-      at,
-      at,
-      providerId,
-      account,
-      account,
-    ) !== undefined;
 
-  const rows = all(
-    `SELECT s.provider AS provider,c.scope AS account,t.data AS data FROM turns t
-     JOIN sessions s ON s.id=t.session LEFT JOIN provider_contexts c ON c.session=s.id
-     WHERE json_extract(t.data,'$.summary.error.reason')='provider-limit'`,
-  );
-
-  return rows.flatMap((row): RecordedLimitStop[] => {
+  return all(
+    `SELECT s.provider AS provider,c.scope AS account,t.data AS data ${OPEN_STOPS}`,
+  ).flatMap((row): RecordedLimitStop[] => {
     const { summary, limitId } = decode<StoredTurn>(row);
     const resetsAt = summary.error?.limit?.resetsAt;
     const providerId = row.provider;
@@ -73,23 +39,116 @@ export function recordedLimitStops(
       return [];
     }
 
-    const at = summary.completedAt;
-    const account = typeof row.account === 'string' ? row.account : '';
     const runsAs = current.get(providerId);
-    if ((account && runsAs && account !== runsAs) || completedSince(providerId, account, at)) {
+    if (row.account && runsAs && row.account !== runsAs) {
       return [];
     }
-
-    const windows = account ? observedSince(options.limits(providerId, account), at) : undefined;
 
     return [
       {
         providerId,
-        at,
+        turnId: summary.turnId,
+        at: summary.completedAt,
         resetsAt,
         ...(limitId !== undefined ? { limitId } : {}),
-        ...(windows ? { windows } : {}),
       },
     ];
   });
+}
+
+/**
+ * Records that stops are over, with the stopped Turns, in the transaction that stores the evidence.
+ * An end is final: no later reading, failure or restart opens the stop again, and recording it again
+ * changes nothing.
+ */
+function endStops({ run }: Pick<StoreDatabase, 'run'>, stops: string, ...args: string[]): void {
+  run(
+    `UPDATE turns SET data=json_set(data,'$.limitEndedAt',?) WHERE id IN (SELECT t.id ${OPEN_STOPS} AND ${stops})`,
+    ...args,
+  );
+}
+
+/**
+ * Ends the stops of `turnIds`, which the provider's driver found over in a reading of `account`
+ * (`SessionDriver.limitHasRoom`). Only stops of that account from before the reading.
+ */
+export function endLimitStopsByReading(
+  db: Pick<StoreDatabase, 'run'>,
+  reading: {
+    readonly turnIds: readonly string[];
+    readonly providerId: string;
+    readonly account: string;
+    readonly observedAt: string;
+  },
+): void {
+  if (reading.turnIds.length) {
+    endStops(
+      db,
+      `t.id IN (SELECT value FROM json_each(?)) AND s.provider=? AND c.scope=?
+       AND json_extract(t.data,'$.summary.completedAt')<?`,
+      reading.observedAt,
+      JSON.stringify(reading.turnIds),
+      reading.providerId,
+      reading.account,
+      reading.observedAt,
+    );
+  }
+}
+
+/**
+ * Ends the provider's stops a completed Turn of the same account shows to be over: those from before
+ * it started. One that already ran proves nothing: its requests may have been answered before the
+ * limit was reached. The Turn also ends a stop whose account is not known.
+ */
+export function endLimitStopsByTurn(
+  db: Pick<StoreDatabase, 'get' | 'run'>,
+  sessionId: string,
+  turn: { readonly createdAt: string; readonly completedAt: string },
+): void {
+  const ran = db.get(
+    'SELECT s.provider AS provider,c.scope AS account FROM sessions s LEFT JOIN provider_contexts c ON c.session=s.id WHERE s.id=?',
+    sessionId,
+  );
+  if (typeof ran?.provider === 'string') {
+    endStops(
+      db,
+      `s.provider=? AND COALESCE(c.scope,'') IN ('',?)
+       AND json_extract(t.data,'$.summary.completedAt')<?`,
+      turn.completedAt,
+      ran.provider,
+      typeof ran.account === 'string' ? ran.account : '',
+      turn.createdAt,
+    );
+  }
+}
+
+/**
+ * The same for the Turns that completed before the Runtime recorded ends, once when the store is
+ * opened: a stop they ended must not hold again. Only stops whose reset is still ahead matter.
+ */
+export function endLimitStopsOfStoredTurns(
+  db: Pick<StoreDatabase, 'all' | 'get' | 'run'>,
+  now: string,
+): void {
+  const oldest = db.get(
+    `SELECT MIN(json_extract(t.data,'$.summary.completedAt')) AS at ${OPEN_STOPS}
+     AND json_extract(t.data,'$.summary.error.limit.resetsAt')>?`,
+    now,
+  )?.at;
+  if (typeof oldest !== 'string') {
+    return;
+  }
+
+  for (const row of db.all(
+    `SELECT session,data FROM turns WHERE state='terminal'
+     AND json_extract(data,'$.summary.completedAt')>? AND json_extract(data,'$.summary.createdAt')>?
+     AND json_extract(data,'$.summary.outcome')='completed'`,
+    oldest,
+    oldest,
+  )) {
+    const { summary } = decode<StoredTurn>(row);
+    if (summary.state === 'terminal') {
+      endLimitStopsByTurn(db, String(row.session), summary);
+    }
+  }
 }

@@ -8,6 +8,7 @@ import { openSessionStore, type SessionStore } from '../persistence/store';
 import type { SessionDriver } from '../providers/driver';
 import { createMockDriver } from '../providers/mock';
 import { createSessionCoordinator, type SessionCoordinator } from './coordinator';
+import { limitStopsWithRoom } from './limit-stops';
 
 const RESETS = '2099-01-01T00:00:00.000Z';
 const limited = {
@@ -44,6 +45,7 @@ async function fixture() {
   let ends: typeof limited | ReturnType<typeof named> | typeof completed = completed;
   let account = 'account-a';
   let held: Promise<void> | undefined;
+  let reported: Readonly<Record<string, string>> | undefined;
   const start = vi.fn<SessionDriver['start']>((invocation, emit) => ({
     done: (async () => {
       const outcome = ends;
@@ -53,6 +55,23 @@ async function fixture() {
         providerSessionId: invocation.providerContext!.nativeSessionId,
       });
       await wait;
+      if (reported) {
+        await emit({
+          kind: 'measurement',
+          metric: 'limits',
+          sampleId: randomUUID(),
+          value: {
+            windows: Object.entries(reported).map(([windowId, used]) => ({
+              windowId,
+              scope: 'account',
+              unit: 'percent',
+              used,
+              windowSeconds: 18_000,
+            })),
+          },
+        });
+      }
+
       await emit(outcome);
     })(),
     respond: () => Promise.resolve({ deliveredKeys: [] }),
@@ -66,14 +85,52 @@ async function fixture() {
       windows.some(({ windowId, used }) => windowId === limitId && Number(used) < 100),
     start,
   };
-  const store: SessionStore = await openSessionStore({ directory: root, projectId: 'project' });
-  const sessions = createSessionCoordinator(store, driver, 'project', true, {
-    kind: 'read-only',
-    workspace: join(root, 'main'),
-    temporaryRoot: root,
-    workspaceIdentity: '1'.repeat(64),
-  });
-  runtime = sessions;
+  const open = async () => {
+    const store: SessionStore = await openSessionStore({ directory: root, projectId: 'project' });
+    runtime = createSessionCoordinator(store, driver, 'project', true, {
+      kind: 'read-only',
+      workspace: join(root, 'main'),
+      temporaryRoot: root,
+      workspaceIdentity: '1'.repeat(64),
+    });
+
+    return { store, sessions: runtime };
+  };
+
+  const { store, sessions } = await open();
+  /** The account's reading of the given windows, stored as an account refresh stores it. */
+  const observe = async (
+    of: string,
+    windows: Readonly<Record<string, string>>,
+    into: SessionStore = store,
+  ) => {
+    const measurements = [
+      {
+        kind: 'measurement' as const,
+        metric: 'limits' as const,
+        sampleId: randomUUID(),
+        value: {
+          windows: Object.entries(windows).map(([windowId, used]) => ({
+            windowId,
+            scope: 'account' as const,
+            unit: 'percent' as const,
+            used,
+            windowSeconds: 18_000,
+          })),
+        },
+      },
+    ];
+    const observedAt = new Date().toISOString();
+    await into.call({
+      op: 'provider-limits-observe',
+      providerId: 'controlled',
+      account: of,
+      measurements,
+      observedAt,
+      endedLimitStops: await limitStopsWithRoom(into, 'controlled', driver, measurements),
+    });
+  };
+
   const selection = { providerId: 'controlled', mode: 'read-only' as const };
   const create = (requestId: string = randomUUID()) =>
     sessions.create('actor', { requestId, ...selection });
@@ -97,26 +154,17 @@ async function fixture() {
     setHeld: (until: Promise<void> | undefined) => {
       held = until;
     },
-    /** The account's reading of one window. */
-    observe: (of: string, windowId: string, used: string) =>
-      store.call({
-        op: 'provider-limits-observe',
-        providerId: 'controlled',
-        account: of,
-        measurements: [
-          {
-            kind: 'measurement',
-            metric: 'limits',
-            sampleId: randomUUID(),
-            value: {
-              windows: [
-                { windowId, scope: 'account', unit: 'percent', used, windowSeconds: 18_000 },
-              ],
-            },
-          },
-        ],
-        observedAt: new Date().toISOString(),
-      }),
+    observe,
+    /** The Runtime stopped and started again on the same store. */
+    restart: async () => {
+      await sessions.close();
+
+      return open();
+    },
+    /** The next Turn reports these windows before it ends as `outcome` says. */
+    report: (windows: Readonly<Record<string, string>>) => {
+      reported = windows;
+    },
     /** A Turn the provider ends on its own limit, `five` unless said otherwise; `''` names none. */
     stop: async (sessionId: string, limitId = 'five') => {
       ends = limitId ? named(limitId) : limited;
@@ -168,7 +216,7 @@ describe('a provider its own limit stopped', () => {
     hold.resolve();
     await ended(running.sessionId, turnId);
     await expect(sessions.assertStartable('controlled')).rejects.toMatchObject(unavailable);
-    await observe('account-a', 'five', '40');
+    await observe('account-a', { five: '40' });
     await expect(sessions.assertStartable('controlled')).resolves.toBeUndefined();
     expect((await sessions.providers())[0]).not.toHaveProperty('startHeld');
   });
@@ -183,8 +231,8 @@ describe('a provider its own limit stopped', () => {
     setAccount('account-a');
     await expect(create()).rejects.toMatchObject(unavailable);
 
-    await observe('account-b', 'five', '10');
-    await observe('account-a', 'five', '100');
+    await observe('account-b', { five: '10' });
+    await observe('account-a', { five: '100' });
     await expect(create()).rejects.toMatchObject(unavailable);
     // A refresh that failed says nothing about the limit.
     await store.call({
@@ -194,7 +242,7 @@ describe('a provider its own limit stopped', () => {
     });
     await expect(create()).rejects.toMatchObject(unavailable);
 
-    await observe('account-a', 'five', '40');
+    await observe('account-a', { five: '40' });
     const { turnId } = await sessions.start('actor', sessionId, turn());
     await ended(sessionId, turnId);
   });
@@ -207,7 +255,7 @@ describe('a provider its own limit stopped', () => {
     const { sessionId } = await create();
     await stop(sessionId, limitId);
 
-    await observe('account-a', 'five', '20');
+    await observe('account-a', { five: '20' });
     await expect(sessions.assertStartable('controlled')).rejects.toMatchObject(unavailable);
   });
 
@@ -215,9 +263,84 @@ describe('a provider its own limit stopped', () => {
     const { sessions, create, observe, stop } = await fixture();
     const [first, second] = [await create(), await create()];
     await stop(first.sessionId);
-    await observe('account-a', 'five', '20');
+    await observe('account-a', { five: '20' });
     await expect(sessions.assertStartable('controlled')).resolves.toBeUndefined();
     await stop(second.sessionId, 'model-weekly');
     await expect(sessions.assertStartable('controlled')).rejects.toMatchObject(unavailable);
+  });
+
+  it.each([
+    ['five', { five: '5' }, { five: '5', week: '100' }],
+    ['week', { week: '5' }, { five: '100', week: '5' }],
+    ['five', { five: '5', week: '100' }, { five: '100', week: '100' }],
+  ])(
+    'does not come back after a reading ended the stop of %s: %o, then %o',
+    async (limitId, room, later) => {
+      const { sessions, store, create, observe, stop, restart } = await fixture();
+      const { sessionId } = await create();
+      await stop(sessionId, limitId);
+      await expect(sessions.assertStartable('controlled')).rejects.toMatchObject(unavailable);
+
+      await observe('account-a', room);
+      await expect(sessions.assertStartable('controlled')).resolves.toBeUndefined();
+      await observe('account-a', later);
+      await expect(sessions.assertStartable('controlled')).resolves.toBeUndefined();
+      // The reading may also go missing or fail.
+      await observe('account-a', {});
+      await store.call({
+        op: 'provider-limits-failed',
+        providerId: 'controlled',
+        account: 'account-a',
+      });
+      await expect(sessions.assertStartable('controlled')).resolves.toBeUndefined();
+
+      const again = await restart();
+      await expect(again.sessions.assertStartable('controlled')).resolves.toBeUndefined();
+      await observe('account-a', later, again.store);
+      await expect(again.sessions.assertStartable('controlled')).resolves.toBeUndefined();
+    },
+  );
+
+  it('holds again for a new stop after the end', async () => {
+    const { sessions, create, observe, stop } = await fixture();
+    const { sessionId } = await create();
+    await stop(sessionId);
+    await observe('account-a', { five: '5' });
+    await expect(sessions.assertStartable('controlled')).resolves.toBeUndefined();
+
+    await stop(sessionId);
+    await expect(sessions.assertStartable('controlled')).rejects.toMatchObject(unavailable);
+  });
+
+  it('still holds after the Runtime came back from another account', async () => {
+    const { sessions, create, turn, ended, observe, setAccount, stop } = await fixture();
+    await stop((await create()).sessionId);
+
+    setAccount('account-b');
+    const other = await create();
+    const { turnId } = await sessions.start('actor', other.sessionId, turn());
+    await ended(other.sessionId, turnId);
+    await observe('account-b', { five: '5' });
+    await expect(sessions.assertStartable('controlled')).resolves.toBeUndefined();
+
+    setAccount('account-a');
+    await expect(sessions.assertStartable('controlled')).rejects.toMatchObject(unavailable);
+  });
+
+  it('ends by the windows a running Turn reports, which started before the stop', async () => {
+    const { sessions, create, turn, ended, setHeld, start, report, stop } = await fixture();
+    const [running, stopped] = [await create(), await create()];
+    const hold = Promise.withResolvers<void>();
+    setHeld(hold.promise);
+    const { turnId } = await sessions.start('actor', running.sessionId, turn());
+    await vi.waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+    setHeld(undefined);
+    await stop(stopped.sessionId);
+    await expect(sessions.assertStartable('controlled')).rejects.toMatchObject(unavailable);
+
+    report({ five: '5' });
+    hold.resolve();
+    await ended(running.sessionId, turnId);
+    await expect(sessions.assertStartable('controlled')).resolves.toBeUndefined();
   });
 });

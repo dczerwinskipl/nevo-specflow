@@ -43,8 +43,8 @@ export function claudeLimitWindowId(windowType: string): string {
 
 /**
  * Whether the account's windows show that the limit `limitId` (Claude's `rateLimitType`) no longer
- * stops agents: that same window is read and has room, and no other one is used up. A limit the
- * reading does not carry (a model's weekly limit, `overage`) is never shown free by the others.
+ * stops agents: that same window is read and has room. The other windows say nothing about it, used
+ * up or not, so a limit the reading does not carry (a model's weekly limit, `overage`) stays.
  */
 export function claudeLimitHasRoom(
   limitId: string,
@@ -52,9 +52,9 @@ export function claudeLimitHasRoom(
 ): boolean {
   const windowId = claudeLimitWindowId(limitId);
 
-  return (
-    windows.some((window) => window.windowId === windowId) &&
-    windows.every(({ unit, used }) => unit === 'percent' && Number(used ?? NaN) < 100)
+  return windows.some(
+    (window) =>
+      window.windowId === windowId && window.unit === 'percent' && Number(window.used ?? NaN) < 100,
   );
 }
 

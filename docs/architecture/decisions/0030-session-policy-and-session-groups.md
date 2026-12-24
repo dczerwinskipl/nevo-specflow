@@ -188,12 +188,17 @@ launch, workMode?, context?}`; `source` is `current` (the run's latest agent att
      whether an agent of the provider can start now and until when not; every start is refused by it
      before anything is written, and the recommendation and the screens show it. A Turn that already
      runs is left alone.
-   - The hold ends at the reset, or earlier on evidence: the provider runs under another account; a Turn
-     of that account that started after the stop completed; or a newer reading of the account's limits
-     shows room for the same limit. Which reading is evidence for which limit is decided by the
-     provider's driver (`limitHasRoom`), from the provider's own name of the limit kept with the stopped
-     Turn. A stop whose limit is not known, or is not part of the reading (the weekly limit of one
-     Claude model), is not ended by a reading.
+   - The hold ends at the reset, or earlier on evidence: a Turn of the same account that started after
+     the stop completed, or a newer reading of the account's limits shows room for the limit that
+     stopped the Turn. Other limits say nothing: one at 100 % without a stop neither starts nor keeps a
+     hold. Which reading is evidence for which limit is decided by the provider's driver
+     (`limitHasRoom`), from the provider's own name of the limit kept with the stopped Turn. A stop
+     whose limit is not known, or is not part of the reading (the weekly limit of one Claude model), is
+     not ended by a reading.
+   - The end is final. It is recorded with the stopped Turn in the transaction that stores the evidence,
+     so no later reading, missing reading or restart brings the stop back; only a new stop holds again.
+     Another account is no end: the stop does not count while the provider runs under it, and holds
+     again when the provider is back on its account before the reset.
    - A caller without `session.view-provider-limits` is refused too, and told only that the agent is
      unavailable (cause `agent-unavailable`), without the reason, the limit or its reset. A caller who
      has it gets the cause `provider-limit` and `until`, and the option names such providers

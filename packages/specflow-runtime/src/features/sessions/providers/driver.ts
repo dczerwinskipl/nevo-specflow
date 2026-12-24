@@ -162,8 +162,9 @@ export interface SessionDriver {
   contextScope?(): string;
   /**
    * Whether `windows`, read from the account after the provider ended a Turn on the limit `limitId`
-   * (its own name, from the `outcome` fact), show that agents can run again. Which reading is
-   * evidence for which limit is known only here. Absent: no reading ends a stop before its reset.
+   * (its own name, from the `outcome` fact), show that this limit is over. Asked when a reading is
+   * stored; a `true` ends the stop for good. Which reading is evidence for which limit is known only
+   * here. Absent: no reading ends a stop before its reset.
    */
   limitHasRoom?(limitId: string, windows: readonly TelemetryLimitWindow[]): boolean;
   /**

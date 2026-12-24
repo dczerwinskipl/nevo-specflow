@@ -1,17 +1,19 @@
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { ProviderLimits } from '@nevo/specflow-contracts/sessions';
 
 import type { Row } from './encoding';
-import { recordedLimitStops } from './limit-stops';
+import {
+  endLimitStopsByReading,
+  endLimitStopsByTurn,
+  endLimitStopsOfStoredTurns,
+  recordedLimitStops,
+} from './limit-stops';
 import { initializeSessionSchema } from './schema';
-
-type Reading = ProviderLimits['items'][number]['limits'];
 
 const NOW = Date.parse('2026-12-24T12:00:00.000Z');
 const STOPPED = '2026-12-24T11:00:00.000Z';
 const RESETS = '2026-12-24T17:00:00.000Z';
-const held = [{ providerId: 'claude', at: STOPPED, resetsAt: RESETS }];
+const held = [{ providerId: 'claude', turnId: 't-s0', at: STOPPED, resetsAt: RESETS }];
 
 const databases: DatabaseSync[] = [];
 afterEach(() => {
@@ -54,6 +56,7 @@ function store(turns: readonly Turn[]) {
     }
 
     const summary = {
+      turnId: `t-${id}`,
       state: 'terminal',
       outcome: turn.outcome ?? 'completed',
       createdAt: turn.from ?? new Date(Date.parse(turn.at) - 1000).toISOString(),
@@ -68,63 +71,50 @@ function store(turns: readonly Turn[]) {
     );
   }
 
-  return { get, all: (sql: string, ...args: SQLInputValue[]) => db.prepare(sql).all(...args) };
+  return {
+    get,
+    all: (sql: string, ...args: SQLInputValue[]) => db.prepare(sql).all(...args),
+    run: (sql: string, ...args: SQLInputValue[]) => db.prepare(sql).run(...args),
+  };
 }
 
-const missing = { status: 'unavailable', freshness: 'unknown', refreshable: false } as Reading;
-const failed = { ...missing, reason: 'REFRESH_FAILED' } as Reading;
-const windowsOf = (used: readonly string[]) =>
-  used.map((value, index) => ({
-    windowId: `w${String(index)}`,
-    scope: 'account',
-    unit: 'percent',
-    used: value,
-    windowSeconds: 18_000,
-  }));
-const reading = (used: readonly string[], observedAt: string, extra: Partial<Reading> = {}) =>
-  ({
-    status: 'available',
-    freshness: 'stale',
-    observedAt,
-    staleAt: observedAt,
-    refreshable: false,
-    value: {
-      windows: windowsOf(used),
-    },
-    ...extra,
-  }) as Reading;
+type Store = ReturnType<typeof store>;
 
-function stopsOf(
-  turns: readonly Turn[],
-  { account = 'a', limits = missing }: { account?: string; limits?: Reading } = {},
-  now = NOW,
-) {
-  return recordedLimitStops(store(turns), {
+const stopsOf = (db: Store, account = 'a', now = NOW) =>
+  recordedLimitStops(db, {
     now,
     accounts: account === '' ? [] : [{ providerId: 'claude', account }],
-    // Another account's reading is never asked for.
-    limits: (providerId, asked) => (providerId === 'claude' && asked === 'a' ? limits : missing),
   });
+
+/** The stops left after the Turns of the store completed, as a restart records it. */
+function afterTurns(turns: readonly Turn[]) {
+  const db = store(turns);
+  endLimitStopsOfStoredTurns(db, new Date(NOW).toISOString());
+
+  return stopsOf(db);
 }
 
 describe('the providers their own limit stops', () => {
   it('holds until the reset', () => {
-    expect(stopsOf([stop])).toEqual(held);
-    expect(stopsOf([stop], {}, Date.parse(RESETS))).toEqual([]);
+    expect(stopsOf(store([stop]))).toEqual(held);
+    expect(stopsOf(store([stop]), 'a', Date.parse(RESETS))).toEqual([]);
   });
 
   it('holds nothing for a stop without a reported reset, which nothing would end', () => {
-    expect(stopsOf([{ ...stop, limit: {} }])).toEqual([]);
+    expect(stopsOf(store([{ ...stop, limit: {} }]))).toEqual([]);
   });
 
-  it('ends when the provider runs under another account, not when the account is unknown', () => {
-    expect(stopsOf([stop], { account: 'b' })).toEqual([]);
-    expect(stopsOf([stop], { account: '' })).toEqual(held);
-    expect(stopsOf([{ at: STOPPED, outcome: 'failed', limit: stop.limit! }])).toEqual(held);
+  it('is not held under another account, holds again under its own, and when none is known', () => {
+    const db = store([stop]);
+
+    expect(stopsOf(db, 'b')).toEqual([]);
+    expect(stopsOf(db)).toEqual(held);
+    expect(stopsOf(db, '')).toEqual(held);
+    expect(stopsOf(store([{ at: STOPPED, outcome: 'failed', limit: stop.limit! }]))).toEqual(held);
   });
 
   it("names the limit by the provider's own name when the Turn recorded it", () => {
-    expect(stopsOf([{ ...stop, limitId: 'five_hour' }])).toEqual([
+    expect(stopsOf(store([{ ...stop, limitId: 'five_hour' }]))).toEqual([
       { ...held[0], limitId: 'five_hour' },
     ]);
   });
@@ -132,44 +122,78 @@ describe('the providers their own limit stops', () => {
   it('keeps the stop of the account in use beside a later one of another account', () => {
     const other = { ...stop, account: 'b', at: '2026-12-24T11:30:00.000Z' };
 
-    expect(stopsOf([stop, other])).toEqual(held);
+    expect(stopsOf(store([stop, other]))).toEqual(held);
   });
 
   it('ends when a later Turn of the same account completed', () => {
     const later = '2026-12-24T11:10:00.000Z';
 
-    expect(stopsOf([stop, { account: 'a', at: later }])).toEqual([]);
-    expect(stopsOf([stop, { account: 'b', at: later }])).toEqual(held);
-    expect(stopsOf([stop, { account: 'a', at: later, outcome: 'cancelled' }])).toEqual(held);
-    expect(stopsOf([stop, { account: 'a', at: '2026-12-24T10:00:00.000Z' }])).toEqual(held);
+    expect(afterTurns([stop, { account: 'a', at: later }])).toEqual([]);
+    expect(afterTurns([stop, { account: 'b', at: later }])).toEqual(held);
+    expect(afterTurns([stop, { account: 'a', at: later, outcome: 'cancelled' }])).toEqual(held);
+    expect(afterTurns([stop, { account: 'a', at: '2026-12-24T10:00:00.000Z' }])).toEqual(held);
+    expect(afterTurns([stop])).toEqual(held);
   });
 
   it('is not ended by a Turn that already ran when the provider stopped another one', () => {
     const running = { account: 'a', from: '2026-12-24T10:50:00.000Z' };
 
-    expect(stopsOf([stop, { ...running, at: '2026-12-24T11:00:20.000Z' }])).toEqual(held);
+    expect(afterTurns([stop, { ...running, at: '2026-12-24T11:00:20.000Z' }])).toEqual(held);
     // The same end, started after the stop, is evidence.
     expect(
-      stopsOf([
+      afterTurns([
         stop,
         { account: 'a', from: '2026-12-24T11:00:05.000Z', at: '2026-12-24T11:00:20.000Z' },
       ]),
     ).toEqual([]);
   });
 
-  it.each<[string, Reading, boolean]>([
-    ['a later reading, also once it is old', reading(['50'], '2026-12-24T11:05:00Z'), true],
-    ['a reading from before the stop', reading(['50'], '2026-12-24T10:59:00Z'), false],
-    ['no reading', missing, false],
-    ['a failed refresh', failed, false],
-    [
-      'a failed refresh over an old reading',
-      reading(['50'], '2026-12-24T10:59:00Z', { reason: 'REFRESH_FAILED' }),
-      false,
-    ],
-  ])('passes %s on to the provider only when it was made since', (_what, limits, since) => {
-    expect(stopsOf([stop], { limits })).toEqual([
-      { ...held[0], ...(since ? { windows: windowsOf(['50']) } : {}) },
-    ]);
+  it('records the end by a Turn with the stop, so it outlives that Turn', () => {
+    const db = store([stop, { account: 'a', at: '2026-12-24T11:10:00.000Z' }]);
+    endLimitStopsByTurn(db, 's1', {
+      createdAt: '2026-12-24T11:09:00.000Z',
+      completedAt: '2026-12-24T11:10:00.000Z',
+    });
+    db.run("DELETE FROM turns WHERE id='t-s1'");
+
+    expect(stopsOf(db)).toEqual([]);
+  });
+
+  it.each<[string, { account?: string; observedAt?: string; turnIds?: string[] }, boolean]>([
+    ['a later reading', {}, true],
+    ['a reading from before the stop', { observedAt: '2026-12-24T10:59:00.000Z' }, false],
+    ['a reading of another account', { account: 'b' }, false],
+    ['a reading its provider does not take for it', { turnIds: [] }, false],
+  ])('is ended by %s: %o', (_what, reading, ended) => {
+    const db = store([stop]);
+    endLimitStopsByReading(db, {
+      turnIds: ['t-s0'],
+      providerId: 'claude',
+      account: 'a',
+      observedAt: '2026-12-24T11:05:00.000Z',
+      ...reading,
+    });
+
+    expect(stopsOf(db)).toEqual(ended ? [] : held);
+  });
+
+  it('keeps the first recorded end and holds for a new stop', () => {
+    const db = store([stop, { ...stop, at: '2026-12-24T11:30:00.000Z' }]);
+    const end = (observedAt: string) => {
+      endLimitStopsByReading(db, {
+        turnIds: ['t-s0', 't-s1'],
+        providerId: 'claude',
+        account: 'a',
+        observedAt,
+      });
+    };
+
+    end('2026-12-24T11:05:00.000Z');
+    end('2026-12-24T11:10:00.000Z');
+
+    expect(
+      db.get("SELECT json_extract(data,'$.limitEndedAt') AS at FROM turns WHERE id='t-s0'")?.at,
+    ).toBe('2026-12-24T11:05:00.000Z');
+    expect(stopsOf(db)).toEqual([{ ...held[0], turnId: 't-s1', at: '2026-12-24T11:30:00.000Z' }]);
   });
 });

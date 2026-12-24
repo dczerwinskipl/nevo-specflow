@@ -410,6 +410,8 @@ it('reports a usage-limit stop without a reset, even after an exhausted window o
     outcome: 'failed',
     error: { reason: 'provider-limit', limit: { kind: 'usage' } },
   });
+  // The conversation's notice keeps the error, so it can be told by it who may read the notice.
+  expect(f.facts.at(-2)).toMatchObject({ notice: 'error', error: { reason: 'provider-limit' } });
   expect(f.facts.at(-1)).not.toHaveProperty('error.limit.resetsAt');
 });
 

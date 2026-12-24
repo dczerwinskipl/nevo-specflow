@@ -3,10 +3,11 @@ import {
   type AgentPreviousEntry,
   type AgentPreviousPage,
 } from '@nevo/specflow-contracts/runtime';
-import { PROVIDER_LIMIT_REASON, type ConversationEntry } from '@nevo/specflow-contracts/sessions';
+import type { ConversationEntry } from '@nevo/specflow-contracts/sessions';
 import type { AgentPreviousChain, PreviousAgentAttempt } from '@nevo/specflow-engine';
 
 import { SessionError } from '../../sessions/errors';
+import { withoutLimitErrors } from '../../sessions/limit-privacy';
 import type { StoreCommand } from '../../sessions/persistence/protocol';
 import type { CapabilityBinding } from '../capability/registry';
 
@@ -213,7 +214,10 @@ async function ownEntries(
             before: cursor,
             limit: AGENT_PREVIOUS_LIMITS.entries,
           });
-    const entries = page.entries.filter((entry) => turns.has(entry.turnId)).reverse();
+    // Whoever may view the Session reads its answer: a limit is only for who may view limits.
+    const entries = withoutLimitErrors(
+      page.entries.filter((entry) => turns.has(entry.turnId)),
+    ).reverse();
     cursor = page.history.hasOlder ? page.history.before : undefined;
     if (entries.length > 0 || cursor === undefined) {
       return { entries, ...(cursor !== undefined ? { before: cursor } : {}) };
@@ -268,10 +272,7 @@ function entryOf(entry: ConversationEntry): AgentPreviousEntry {
           ? {
               error: {
                 code: entry.error.code,
-                // Whoever may view the Session reads its answer: a limit is only for who may view limits.
-                ...(entry.error.reason !== undefined && entry.error.reason !== PROVIDER_LIMIT_REASON
-                  ? { reason: entry.error.reason }
-                  : {}),
+                ...(entry.error.reason !== undefined ? { reason: entry.error.reason } : {}),
               },
             }
           : {}),

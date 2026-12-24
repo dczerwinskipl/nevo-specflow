@@ -8,6 +8,7 @@ import {
   validateTelemetrySnapshot,
   type ProviderDescriptor,
   type ProviderLimits,
+  type SessionSnapshot,
   type TelemetrySnapshot,
   type TelemetryReading,
 } from '@nevo/specflow-contracts/sessions';
@@ -30,6 +31,7 @@ async function setup(
   role?: 'developer' | 'admin' | 'viewer',
   existingDirectory?: string,
   stopsAt?: string,
+  noticeKeepsError = true,
 ) {
   directory = existingDirectory ?? (await mkdtemp(join(tmpdir(), 'specflow-telemetry-http-')));
   let outcomeCommitted!: () => void;
@@ -38,16 +40,21 @@ async function setup(
   });
   const baseDriver = createMockDriver(async (_invocation, emit) => {
     if (stopsAt) {
+      const error = {
+        code: 'PROVIDER_FAILED',
+        message: 'Claude quota or rate limit prevented the operation.',
+        reason: 'provider-limit',
+        limit: { kind: 'usage' as const, resetsAt: stopsAt },
+      };
       await emit({
-        kind: 'outcome',
-        outcome: 'failed',
-        error: {
-          code: 'PROVIDER_FAILED',
-          message: 'Claude quota or rate limit prevented the operation.',
-          reason: 'provider-limit',
-          limit: { kind: 'usage', resetsAt: stopsAt },
-        },
+        kind: 'text',
+        key: 'provider-error',
+        channel: 'commentary',
+        text: error.message,
+        notice: 'error',
+        ...(noticeKeepsError ? { error } : {}),
       });
+      await emit({ kind: 'outcome', outcome: 'failed', error });
 
       return;
     }
@@ -145,6 +152,28 @@ async function create() {
   expect(result.statusCode).toBe(201);
 
   return result.json<{ sessionId: string }>().sessionId;
+}
+
+/** What a reader of the Session's live stream gets from its first change to its last outcome. */
+async function eventsOf(id: string) {
+  const address = await app!.listen({ host: '127.0.0.1', port: 0 });
+  const controller = new AbortController();
+  const stream = await fetch(`${address}/api/sessions/${id}/events?after=0`, {
+    signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
+  });
+  const reader = stream.body!.pipeThrough(new TextDecoderStream()).getReader();
+  let data = '';
+  try {
+    while (!data.includes('"kind":"outcome"')) {
+      const { done, value } = await reader.read();
+      expect(done).toBe(false);
+      data += value;
+    }
+  } finally {
+    controller.abort();
+  }
+
+  return data;
 }
 
 function observed<T>(reading: TelemetryReading<T>): T {
@@ -357,40 +386,56 @@ describe('Session telemetry HTTP', () => {
     expect((await app!.inject(url)).statusCode).toBe(403);
     expect((await app!.inject(url + '?sessionId=' + id)).statusCode).toBe(400);
   });
-  it('holds a stopped provider for everyone and says why only to who may view limits', async () => {
-    const resets = '2099-01-01T00:00:00.000Z';
-    await setup(undefined, undefined, resets);
-    const id = await create();
-    const turn = () =>
-      app!.inject({
-        method: 'POST',
-        url: `/api/sessions/${id}/turns`,
-        payload: { requestId: randomUUID(), message: 'Work' },
-      });
-    expect((await turn()).statusCode).toBe(202);
-    const session = () => app!.inject(`/api/sessions/${id}`);
-    await vi.waitFor(async () => expect((await session()).body).toContain('PROVIDER_FAILED'));
-    const held = async () =>
-      (await app!.inject('/api/session-providers')).json<{ items: ProviderDescriptor[] }>().items[0]
-        ?.startHeld;
+  it.each([
+    ['', true],
+    [', also in a notice stored before notices kept the error', false],
+  ])(
+    'holds a stopped provider for everyone, the why only for limit viewers%s',
+    async (_when, keeps) => {
+      const resets = '2099-01-01T00:00:00.000Z';
+      await setup(undefined, undefined, resets, keeps);
+      const id = await create();
+      const turn = () =>
+        app!.inject({
+          method: 'POST',
+          url: `/api/sessions/${id}/turns`,
+          payload: { requestId: randomUUID(), message: 'Work' },
+        });
+      expect((await turn()).statusCode).toBe(202);
+      const session = () => app!.inject(`/api/sessions/${id}`);
+      await vi.waitFor(async () => expect((await session()).body).toContain('PROVIDER_FAILED'));
+      const held = async () =>
+        (await app!.inject('/api/session-providers')).json<{ items: ProviderDescriptor[] }>()
+          .items[0]?.startHeld;
 
-    expect(await held()).toEqual({ cause: 'provider-limit', until: resets });
-    expect((await session()).body).toContain(resets);
-    const refused = await turn();
-    expect(refused.statusCode).toBe(503);
-    expect(refused.json()).toMatchObject({ code: 'PROVIDER_UNAVAILABLE' });
+      expect(await held()).toEqual({ cause: 'provider-limit', until: resets });
+      expect((await session()).body).toContain(resets);
+      expect((await session()).body).toContain('Claude quota or rate limit');
+      const refused = await turn();
+      expect(refused.statusCode).toBe(503);
+      expect(refused.json()).toMatchObject({ code: 'PROVIDER_UNAVAILABLE' });
 
-    // Without session.view-provider-limits: that it is unavailable, and an ordinary error.
-    await app!.close();
-    await setup('developer', directory, resets);
-    expect(await held()).toEqual({});
-    const read = await session();
-    expect(read.body).toContain('PROVIDER_FAILED');
-    expect(read.body).not.toMatch(/provider-limit"|quota|2099/);
-    const again = await turn();
-    expect(again.json()).toMatchObject({ code: 'PROVIDER_UNAVAILABLE' });
-    expect(again.body).not.toMatch(/limit|2099/);
-  });
+      // Without session.view-provider-limits: that it is unavailable, and an ordinary error.
+      await app!.close();
+      await setup('developer', directory, resets);
+      expect(await held()).toEqual({});
+      const read = await session();
+      expect(read.body).toContain('PROVIDER_FAILED');
+      expect(read.body).not.toMatch(/provider-limit"|quota|2099/);
+      expect(read.json<SessionSnapshot>().entries).toContainEqual(
+        expect.objectContaining({
+          kind: 'commentary',
+          text: { text: 'The provider reported an unsuccessful result.', complete: true },
+        }),
+      );
+      const changes = await eventsOf(id);
+      expect(changes).toContain('"kind":"outcome"');
+      expect(changes).not.toMatch(/provider-limit"|quota|2099/);
+      const again = await turn();
+      expect(again.json()).toMatchObject({ code: 'PROVIDER_UNAVAILABLE' });
+      expect(again.body).not.toMatch(/limit|2099/);
+    },
+  );
   it('rejects unsupported refresh groups and schema extensions without invoking a provider', async () => {
     const { refresh } = await setup();
     const id = await create();

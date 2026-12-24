@@ -509,7 +509,7 @@ export function createProviderFacts({
           undefined,
           entryId,
           undefined,
-          undefined,
+          f.error,
           f.notice ? { severity: f.notice } : undefined,
         ).id;
         if (f.channel === 'answer') {

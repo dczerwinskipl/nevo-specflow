@@ -202,7 +202,9 @@ launch, workMode?, context?}`; `source` is `current` (the run's latest agent att
    - A caller without `session.view-provider-limits` is refused too, and told only that the agent is
      unavailable (cause `agent-unavailable`), without the reason, the limit or its reset. A caller who
      has it gets the cause `provider-limit` and `until`, and the option names such providers
-     (`stoppedProviders`).
+     (`stoppedProviders`). Session reads and the live stream tell the first one of a Turn a limit ended
+     as an ordinary provider error; the notice in the conversation keeps the error it repeats, and is
+     replaced by it, never by its text.
    - Known limitation: the whole provider is held, also by the limit of one model.
    - Known limitation: bought usage (credits beyond the plan) does not end the hold yet (#501). It
      would be further evidence for the provider's driver, with a preference whether it counts.

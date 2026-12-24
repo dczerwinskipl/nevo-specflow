@@ -34,7 +34,8 @@ const FAILED: TurnError = {
 
 /**
  * A Session read (a snapshot, a page, a change) with every Turn a limit stopped as a Turn that ended
- * with a provider's error. The records stay as they are; the copy is what this caller gets.
+ * with a provider's error, and SpecFlow's notice of that error (an entry that keeps the error beside
+ * its text) in the same words. The records stay as they are; the copy is what this caller gets.
  */
 export function withoutLimitErrors<T>(value: T): T {
   if (Array.isArray(value)) {
@@ -45,13 +46,22 @@ export function withoutLimitErrors<T>(value: T): T {
     return value;
   }
 
+  const { error, notice } = value as { error?: TurnError; notice?: unknown };
+  const limited = error?.reason === PROVIDER_LIMIT_REASON;
+
   return Object.fromEntries(
-    Object.entries(value).map(([key, entry]: [string, unknown]) => [
-      key,
-      key === 'error' && (entry as TurnError | undefined)?.reason === PROVIDER_LIMIT_REASON
-        ? FAILED
-        : withoutLimitErrors(entry),
-    ]),
+    Object.entries(value).map(([key, entry]: [string, unknown]) => {
+      if (limited && key === 'error') {
+        return [key, FAILED];
+      }
+
+      return [
+        key,
+        limited && notice !== undefined && key === 'text'
+          ? { text: FAILED.message, complete: true }
+          : withoutLimitErrors(entry),
+      ];
+    }),
   ) as T;
 }
 

@@ -377,4 +377,27 @@ it("tells a Turn its provider's limit stopped as an ordinary error to who may no
       effectiveEvent(change as unknown as SessionChange, caller(false), () => undefined, identity),
     ),
   ).not.toContain('limit');
+
+  // SpecFlow's notice of the error is published before the Turn ends: told by the error it keeps.
+  const notice = {
+    kind: 'commentary',
+    turnId: 'turn',
+    notice: { severity: 'error' },
+    text: { text: error.message, complete: false, content: { contentId: 'content' } },
+    error,
+  };
+  const other = { ...notice, text: { text: 'Sign in.', complete: true }, error: undefined };
+  expect(readableBy({ entries: [notice, other] }, caller(false), identity)).toEqual({
+    entries: [
+      {
+        ...notice,
+        text: { text: 'The provider reported an unsuccessful result.', complete: true },
+        error: {
+          code: 'PROVIDER_FAILED',
+          message: 'The provider reported an unsuccessful result.',
+        },
+      },
+      other,
+    ],
+  });
 });

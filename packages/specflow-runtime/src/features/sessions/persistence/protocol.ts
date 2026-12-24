@@ -115,6 +115,8 @@ export type DriverFact =
        * recovery), never the agent's words: the conversation shows it as a notice of this severity.
        */
       notice?: NoticeSeverity;
+      /** The Turn's error a notice repeats, kept with it: who may read the one may read the other. */
+      error?: TurnError;
     }
   | {
       kind: 'interaction';

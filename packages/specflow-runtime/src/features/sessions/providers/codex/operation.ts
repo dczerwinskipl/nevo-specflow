@@ -700,6 +700,7 @@ export function createCodexOperation(
               channel: 'commentary',
               text: result.error.message,
               notice: 'error',
+              error: result.error,
             });
           }
         } finally {

@@ -17684,7 +17684,7 @@
                                 {
                                   "type": "string",
                                   "enum": [
-                                    "notes-postponed"
+                                    "notes-open"
                                   ]
                                 },
                                 {
@@ -17807,7 +17807,7 @@
                                 }
                               }
                             },
-                            "postponedNotes": {
+                            "openNotes": {
                               "type": "array",
                               "items": {
                                 "type": "object",
@@ -21778,6 +21778,12 @@
                   {
                     "type": "string",
                     "enum": [
+                      "notes-open"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
                       "findings-repeat"
                     ]
                   }
@@ -21908,6 +21914,12 @@
                     "enum": [
                       "review-findings"
                     ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "review-notes"
+                    ]
                   }
                 ]
               },
@@ -22019,6 +22031,12 @@
                     "type": "string",
                     "enum": [
                       "review-findings"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "review-notes"
                     ]
                   }
                 ]
@@ -27075,7 +27093,7 @@
               {
                 "type": "string",
                 "enum": [
-                  "WORKFLOW_NOTES_POSTPONED"
+                  "WORKFLOW_NOTES_OPEN"
                 ]
               },
               {
@@ -27457,7 +27475,7 @@
               {
                 "type": "string",
                 "enum": [
-                  "WORKFLOW_NOTES_POSTPONED"
+                  "WORKFLOW_NOTES_OPEN"
                 ]
               },
               {
@@ -28442,7 +28460,7 @@
                   }
                 }
               },
-              "postponedNotes": {
+              "openNotes": {
                 "type": "array",
                 "items": {
                   "type": "object",
@@ -50877,6 +50895,12 @@
                                           {
                                             "type": "string",
                                             "enum": [
+                                              "review-notes"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
                                               "answer-session"
                                             ]
                                           }
@@ -50990,6 +51014,12 @@
                                             "type": "string",
                                             "enum": [
                                               "review-findings"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "review-notes"
                                             ]
                                           },
                                           {
@@ -66738,7 +66768,7 @@
         "tags": [
           "Workflow"
         ],
-        "description": "The non-blocking observations agents recorded (ADR 0031), each with its state and history (ADR 0032), oldest first. The list holds every matching note and is never cut. status filters by the effective status (default all; a note resolved by creating or updating a Task reads open until that Task completes, planned in it, and open again when the Task is gone); view keeps the open notes that need the owner (attention: state.attention says why) or the other open ones (planned: Tasks will close them, a step carries out their decision, or they are postponed); targetTaskId keeps the notes about that Task, scope=specification those about the whole Specification (not both: 422 WORKFLOW_INPUT_INVALID); decision keeps the decision requests (#328 S2): open ones awaiting-owner or awaiting-execution, or any. counts cover every note of the Specification by effective status (attention and planned split the open ones), and the open decision requests by phase (counts.decisions), whatever the filters. Requires spec.view at trusted Specification scope. Cache-Control: no-store.",
+        "description": "The non-blocking observations agents recorded (ADR 0031), each with its state and history (ADR 0032), oldest first. The list holds every matching note and is never cut. status filters by the effective status (default all; a note resolved by creating or updating a Task reads open and planned in it until somebody records what happened to it, and open again when the Task ends without that or is gone); view keeps the open notes that need the owner (attention: state.attention says why) or the other open ones (planned: they are given to Tasks, a step carries out their decision, or they are postponed); targetTaskId keeps the notes about that Task, scope=specification those about the whole Specification (not both: 422 WORKFLOW_INPUT_INVALID); decision keeps the decision requests (#328 S2): open ones awaiting-owner or awaiting-execution, or any. counts cover every note of the Specification by effective status (attention and planned split the open ones), and the open decision requests by phase (counts.decisions), whatever the filters. Requires spec.view at trusted Specification scope. Cache-Control: no-store.",
         "parameters": [
           {
             "schema": {
@@ -77051,6 +77081,12 @@
                                                 {
                                                   "type": "string",
                                                   "enum": [
+                                                    "notes-open"
+                                                  ]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
                                                     "findings-repeat"
                                                   ]
                                                 }
@@ -77181,6 +77217,12 @@
                                                   "enum": [
                                                     "review-findings"
                                                   ]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "review-notes"
+                                                  ]
                                                 }
                                               ]
                                             },
@@ -77292,6 +77334,12 @@
                                                   "type": "string",
                                                   "enum": [
                                                     "review-findings"
+                                                  ]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "review-notes"
                                                   ]
                                                 }
                                               ]
@@ -79231,6 +79279,12 @@
                                             {
                                               "type": "string",
                                               "enum": [
+                                                "notes-open"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
                                                 "findings-repeat"
                                               ]
                                             }
@@ -79361,6 +79415,12 @@
                                               "enum": [
                                                 "review-findings"
                                               ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "review-notes"
+                                              ]
                                             }
                                           ]
                                         },
@@ -79472,6 +79532,12 @@
                                               "type": "string",
                                               "enum": [
                                                 "review-findings"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "review-notes"
                                               ]
                                             }
                                           ]
@@ -80126,6 +80192,12 @@
                                             {
                                               "type": "string",
                                               "enum": [
+                                                "notes-open"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
                                                 "findings-repeat"
                                               ]
                                             }
@@ -80256,6 +80328,12 @@
                                               "enum": [
                                                 "review-findings"
                                               ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "review-notes"
+                                              ]
                                             }
                                           ]
                                         },
@@ -80367,6 +80445,12 @@
                                               "type": "string",
                                               "enum": [
                                                 "review-findings"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "review-notes"
                                               ]
                                             }
                                           ]
@@ -80920,6 +81004,12 @@
                               {
                                 "type": "string",
                                 "enum": [
+                                  "notes-open"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
                                   "findings-repeat"
                                 ]
                               }
@@ -81050,6 +81140,12 @@
                                 "enum": [
                                   "review-findings"
                                 ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "review-notes"
+                                ]
                               }
                             ]
                           },
@@ -81161,6 +81257,12 @@
                                 "type": "string",
                                 "enum": [
                                   "review-findings"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "review-notes"
                                 ]
                               }
                             ]
@@ -83757,6 +83859,12 @@
                                     {
                                       "type": "string",
                                       "enum": [
+                                        "notes-open"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
                                         "findings-repeat"
                                       ]
                                     }
@@ -83887,6 +83995,12 @@
                                       "enum": [
                                         "review-findings"
                                       ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "review-notes"
+                                      ]
                                     }
                                   ]
                                 },
@@ -83998,6 +84112,12 @@
                                       "type": "string",
                                       "enum": [
                                         "review-findings"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "review-notes"
                                       ]
                                     }
                                   ]
@@ -96494,7 +96614,7 @@
                                 {
                                   "type": "string",
                                   "enum": [
-                                    "notes-postponed"
+                                    "notes-open"
                                   ]
                                 }
                               ]
@@ -96856,7 +96976,7 @@
                                 {
                                   "type": "string",
                                   "enum": [
-                                    "notes-postponed"
+                                    "notes-open"
                                   ]
                                 }
                               ]
@@ -97821,7 +97941,7 @@
                                 {
                                   "type": "string",
                                   "enum": [
-                                    "notes-postponed"
+                                    "notes-open"
                                   ]
                                 }
                               ]
@@ -100237,7 +100357,7 @@
                                 {
                                   "type": "string",
                                   "enum": [
-                                    "notes-postponed"
+                                    "notes-open"
                                   ]
                                 }
                               ]
@@ -100605,7 +100725,7 @@
                                 {
                                   "type": "string",
                                   "enum": [
-                                    "notes-postponed"
+                                    "notes-open"
                                   ]
                                 }
                               ]
@@ -100916,6 +101036,11 @@
                           }
                         }
                       ]
+                    },
+                    "openNotesLeft": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "description": "The Specification completed with this many agent notes open, which its workflow allows; they stay open and readable."
                     },
                     "replayed": {
                       "type": "boolean",
@@ -101716,7 +101841,7 @@
                                     {
                                       "type": "string",
                                       "enum": [
-                                        "notes-postponed"
+                                        "notes-open"
                                       ]
                                     }
                                   ]
@@ -110041,7 +110166,7 @@
                                 {
                                   "type": "string",
                                   "enum": [
-                                    "notes-postponed"
+                                    "notes-open"
                                   ]
                                 }
                               ]
@@ -110403,7 +110528,7 @@
                                 {
                                   "type": "string",
                                   "enum": [
-                                    "notes-postponed"
+                                    "notes-open"
                                   ]
                                 }
                               ]
@@ -111360,7 +111485,7 @@
                                 {
                                   "type": "string",
                                   "enum": [
-                                    "notes-postponed"
+                                    "notes-open"
                                   ]
                                 }
                               ]
@@ -113752,7 +113877,7 @@
                                 {
                                   "type": "string",
                                   "enum": [
-                                    "notes-postponed"
+                                    "notes-open"
                                   ]
                                 }
                               ]
@@ -114120,7 +114245,7 @@
                                 {
                                   "type": "string",
                                   "enum": [
-                                    "notes-postponed"
+                                    "notes-open"
                                   ]
                                 }
                               ]
@@ -114431,6 +114556,11 @@
                           }
                         }
                       ]
+                    },
+                    "openNotesLeft": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "description": "The Specification completed with this many agent notes open, which its workflow allows; they stay open and readable."
                     },
                     "replayed": {
                       "type": "boolean",
@@ -115018,6 +115148,11 @@
                           ]
                         }
                       ]
+                    },
+                    "openNotesLeft": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "description": "The Specification completed with this many agent notes open, which its workflow allows; they stay open and readable."
                     }
                   }
                 }
@@ -115416,7 +115551,7 @@
                                     {
                                       "type": "string",
                                       "enum": [
-                                        "notes-postponed"
+                                        "notes-open"
                                       ]
                                     }
                                   ]
@@ -116889,6 +117024,12 @@
                                   {
                                     "type": "string",
                                     "enum": [
+                                      "review-notes"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
                                       "answer-session"
                                     ]
                                   }
@@ -117002,6 +117143,12 @@
                                     "type": "string",
                                     "enum": [
                                       "review-findings"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "review-notes"
                                     ]
                                   },
                                   {
@@ -117595,6 +117742,12 @@
                                               {
                                                 "type": "string",
                                                 "enum": [
+                                                  "review-notes"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
                                                   "answer-session"
                                                 ]
                                               }
@@ -117708,6 +117861,12 @@
                                                 "type": "string",
                                                 "enum": [
                                                   "review-findings"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "review-notes"
                                                 ]
                                               },
                                               {
@@ -119210,6 +119369,12 @@
                                                                     {
                                                                       "type": "string",
                                                                       "enum": [
+                                                                        "notes-open"
+                                                                      ]
+                                                                    },
+                                                                    {
+                                                                      "type": "string",
+                                                                      "enum": [
                                                                         "findings-repeat"
                                                                       ]
                                                                     }
@@ -119340,6 +119505,12 @@
                                                                       "enum": [
                                                                         "review-findings"
                                                                       ]
+                                                                    },
+                                                                    {
+                                                                      "type": "string",
+                                                                      "enum": [
+                                                                        "review-notes"
+                                                                      ]
                                                                     }
                                                                   ]
                                                                 },
@@ -119451,6 +119622,12 @@
                                                                       "type": "string",
                                                                       "enum": [
                                                                         "review-findings"
+                                                                      ]
+                                                                    },
+                                                                    {
+                                                                      "type": "string",
+                                                                      "enum": [
+                                                                        "review-notes"
                                                                       ]
                                                                     }
                                                                   ]
@@ -121390,6 +121567,12 @@
                                                                 {
                                                                   "type": "string",
                                                                   "enum": [
+                                                                    "notes-open"
+                                                                  ]
+                                                                },
+                                                                {
+                                                                  "type": "string",
+                                                                  "enum": [
                                                                     "findings-repeat"
                                                                   ]
                                                                 }
@@ -121520,6 +121703,12 @@
                                                                   "enum": [
                                                                     "review-findings"
                                                                   ]
+                                                                },
+                                                                {
+                                                                  "type": "string",
+                                                                  "enum": [
+                                                                    "review-notes"
+                                                                  ]
                                                                 }
                                                               ]
                                                             },
@@ -121631,6 +121820,12 @@
                                                                   "type": "string",
                                                                   "enum": [
                                                                     "review-findings"
+                                                                  ]
+                                                                },
+                                                                {
+                                                                  "type": "string",
+                                                                  "enum": [
+                                                                    "review-notes"
                                                                   ]
                                                                 }
                                                               ]
@@ -122285,6 +122480,12 @@
                                                                 {
                                                                   "type": "string",
                                                                   "enum": [
+                                                                    "notes-open"
+                                                                  ]
+                                                                },
+                                                                {
+                                                                  "type": "string",
+                                                                  "enum": [
                                                                     "findings-repeat"
                                                                   ]
                                                                 }
@@ -122415,6 +122616,12 @@
                                                                   "enum": [
                                                                     "review-findings"
                                                                   ]
+                                                                },
+                                                                {
+                                                                  "type": "string",
+                                                                  "enum": [
+                                                                    "review-notes"
+                                                                  ]
                                                                 }
                                                               ]
                                                             },
@@ -122526,6 +122733,12 @@
                                                                   "type": "string",
                                                                   "enum": [
                                                                     "review-findings"
+                                                                  ]
+                                                                },
+                                                                {
+                                                                  "type": "string",
+                                                                  "enum": [
+                                                                    "review-notes"
                                                                   ]
                                                                 }
                                                               ]
@@ -124124,6 +124337,12 @@
                                               {
                                                 "type": "string",
                                                 "enum": [
+                                                  "review-notes"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
                                                   "answer-session"
                                                 ]
                                               }
@@ -124237,6 +124456,12 @@
                                                 "type": "string",
                                                 "enum": [
                                                   "review-findings"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "review-notes"
                                                 ]
                                               },
                                               {
@@ -125054,6 +125279,12 @@
                                               {
                                                 "type": "string",
                                                 "enum": [
+                                                  "review-notes"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
                                                   "answer-session"
                                                 ]
                                               }
@@ -125167,6 +125398,12 @@
                                                 "type": "string",
                                                 "enum": [
                                                   "review-findings"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "review-notes"
                                                 ]
                                               },
                                               {

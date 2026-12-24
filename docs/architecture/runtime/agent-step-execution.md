@@ -327,7 +327,8 @@ work left.
 refused `WORKFLOW_NOTES_UNACCOUNTED` while an open note given to the Task before the attempt started
 has no statement from it. The two statements are `notes.resolve`, and `notes.retarget` to the
 Specification with a reason (`notes.reopen` for a note resolved into the Task and for a decision
-request), which sends the note back to the owner as `task-declined`. An agent cannot answer by resolving
+request), which sends the note back to the owner as `task-declined`. Each needs its text: how it was done (for a
+delegated decision request what was decided, and why), or why it was not. An agent cannot answer by resolving
 the note into its own Task again. A later attempt of the Task, its review for example, takes a statement
 back with `notes.reopen`: the note is that Task's work again, other Tasks' parts stay handled, and the
 check asks about it again (a decision request goes back to the owner). What the owner resolved or rejected
@@ -340,6 +341,12 @@ that completes the Task. An escalating result asks nothing. The brief says all t
 ("Agent notes this Task has to answer for"), with the number of notes and the command that lists every one,
 also when it shortens the list. "Given before the attempt started" compares the recorded times, so a wrong
 clock can leave a note out of the check; it can never close one.
+
+**Open notes at the end of the Specification.** An agent's result that would complete the Specification is
+refused `WORKFLOW_NOTES_OPEN` while open notes nobody accounted for hold it
+([the completion guard](../workflow/workflow-tasks.md#open-notes-and-the-completion-guard)). When the
+workflow allows open notes, the result is accepted and the finish answer has the notice
+`notes-left-open` with their number.
 
 **Decision requests** ([ADR 0034](../decisions/0034-decision-requests-are-escalated-agent-notes.md)).
 `notes.add` with `decision` (`{recommendedReturn?}`) records a decision request: the note and its

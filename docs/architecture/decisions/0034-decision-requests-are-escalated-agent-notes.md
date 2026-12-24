@@ -30,7 +30,8 @@ related:
 Current. Owner decisions of issue 328 (S2), rounds 2 and 3, 2026-12-14. It amends
 [ADR 0031](0031-agent-notes.md) (a note may come from the owner),
 [ADR 0032](0032-agent-note-lifecycle.md) (two event kinds, their permissions and fold) and the
-scope of [ADR 0026](0026-agent-step-execution.md#scope-of-an-attempt) (`notes.escalate`).
+scope of [ADR 0026](0026-agent-step-execution.md#scope-of-an-attempt) (`notes.escalate`). The amendment
+of 2026-12-23 (requests and Tasks) is recorded under "Amendment: decision requests and Tasks" below.
 
 ## Context
 
@@ -70,7 +71,7 @@ of a forked history conflict: neither is in force and the request waits for the 
 Specification Session carries out the instruction and resolves the note naming the decision it
 carried out (`--decision`). A resolution naming a replaced, conflicting or missing decision is
 refused; so is any agent resolution, rejection or retarget while the request waits for the owner.
-Task agents get no extra rights, and a decision request grants none: an agent may change the approved
+Task agents get no extra rights (but see the amendment below for a request resolved into their Task), and a decision request grants none: an agent may change the approved
 scope only as far as the owner decided, within its own scope (`taskScope`, permissions and review
 are unchanged). The owner may resolve or reject a decision request at any time.
 
@@ -133,6 +134,25 @@ later escalation or hold it can only be rejected, and the Task has its own item 
 a resolution naming a decision) are `schemaVersion: 2`. A binary that does not know version 2
 refuses the file instead of reading a decision request as an ordinary note.
 
+## Amendment: decision requests and Tasks (2026-12-23)
+
+Follows the amendment of the same date in [ADR 0032](0032-agent-note-lifecycle.md): only a recorded
+statement closes a note.
+
+- **Not planned or postponed.** `plan` and `postpone` are refused for a decision request: the owner
+  decides, resolves or rejects it.
+- **Resolved into a Task.** A request resolved `task-created` or `task-updated` is that Task's work and
+  no longer waits for the owner. When the Task ends without a statement about it, is cancelled or is
+  removed, the request waits again and holds the completion.
+- **The Task's agent answers it.** An agent of that Task may resolve it, also when the owner had not
+  decided it: the question was delegated with the Task. The text of the resolution says what was decided
+  and why. "Not done" is `reopen` with a reason, which sends it back to the owner. The finish that
+  completes the Task requires one of the two, as for any note of the Task.
+- **Taken back.** When a later attempt of the Task takes such an answer back, the request goes to the
+  owner and not to the Task, unlike an ordinary note: a request is always about the whole Specification.
+- **Always holds the completion.** `openNotesAtCompletion: allow` lets a Specification complete with
+  open ordinary notes, never with an open decision request.
+
 ## Consequences
 
 - Questions only the owner can answer are visible (Notes, Needs you, the blocked completion) and
@@ -146,9 +166,10 @@ refuses the file instead of reading a decision request as an ordinary note.
   operations (a decide with a return needs the checkout free of agent Turns). Nothing queues them
   now; see [workflow-tasks](../workflow/workflow-tasks.md#decision-requests-and-the-completion-guard).
 - An older binary cannot read a Specification's notes once it holds a decision request.
-- The completion guard, the projection's decision facts and attention read only decision requests:
-  the Store lists the notes folder, reads the event files and then only the notes that hold an
-  `escalate` event. Nothing is cached. The guard fails closed on an unreadable file; a read-only
+- The completion guard, the projection's decision facts and attention read only the notes a completion
+  may wait for (amended 2026-12-23; before, only decision requests): the Store lists the notes folder,
+  reads the event files and then every note but those closed for certain (`mayHoldCompletion`). A
+  decision request is always read. Nothing is cached. The guard fails closed on an unreadable file; a read-only
   projection treats an unreadable note as no decision item instead of failing the whole
   Specification.
 

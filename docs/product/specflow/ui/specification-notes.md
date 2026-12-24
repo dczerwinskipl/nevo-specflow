@@ -78,6 +78,7 @@ that fails keeps the notes shown; only a first read that fails shows the error.
 The Runtime decides which notes need the owner (`state.attention`), which Tasks they are given to
 (`state.plan`, with `inWork` once an agent of the Task started since), which Task did not do them
 (`state.declined`) and how they are postponed (`state.postponed`). The page never judges it again.
+Every count shows first how many notes need the owner; how many there are is secondary.
 
 ## Rows
 
@@ -85,20 +86,22 @@ The same row on the page, in the Overview preview and in a Task's Notes: the kin
 idea), the title, `kind · date recorded`, and one line that says what happens next:
 
 - needs attention: **Waits for your decision** (attention tone), **New**, **Reopened**, **Changed in
-  two places**, **Came back** with the reason (its Task was cancelled or removed; or the note was
-  postponed and no Task has work left), "‹Task› did not do it: ‹why›" with the reason its agent gave,
-  or "‹Task› ended without saying what happened to it";
+  two places**, **Came back**, **Task did not resolve** (its agent said that it did not do it) or **Task
+  ended without a statement**;
 - planned: for each Task, as a link to it, "Given to ‹Task› · not started on" (with **on hold** or
   **draft, waits for approval** when the Task itself waits), "In the work of ‹Task›", or "Given to
-  ‹Task› · its part is done"; or **Postponed** with the reason. A row never says that a Task will close
+  ‹Task› · its part is done"; or **Postponed**. A row never says that a Task will close
   the note: only a recorded statement does;
-- closed: **Closed by** the Task when one closed it, or the reason of the rejection.
+- closed: **Closed by** the Task when one closed it, **Rejected**, or **Outside this Specification**.
+
+A row holds only the short status. The reason somebody gave (an agent, the owner) is in the details.
 
 ### Task notes
 
 A Task screen's **Notes** section (Secondary, after Context) lists the notes planned in that Task,
 the notes about it and the open ones that came back from it, from the same notes read: at most three
-in the list's order, with the count and **All notes**. The row names the screen's own Task as **this
+in the list's order, with the count ("N need attention · M total", as in the Overview preview) and
+**All notes**. The row names the screen's own Task as **this
 Task**, without a link. In one column the section collapses like the Task's Documents and Context.
 Hidden while the Task has no note.
 
@@ -109,8 +112,9 @@ owner's decision), **Given to a Task**, **In work**, **Postponed**, **Done**, **
 ended Specification, **Left open**. A planned note is done when an agent of every Task of its plan
 recorded that its part is done; the end of a Task never closes a note. It comes back to Needs attention
 when an agent of a Task says that it did not do it, or a Task of its plan is cancelled, removed or ends
-without a statement. One exception stays for notes resolved into a Task before event version 3: they
-still read as done when that Task completed, also when a person finishes it. A change made in two places with outcomes that disagree needs attention too; a fork whose
+without a statement. This holds for every note resolved into a Task, whenever it was stored. When a later
+attempt of a Task takes a statement back, the note is that Task's work again; a decision request goes to
+the owner instead. A change made in two places with outcomes that disagree needs attention too; a fork whose
 outcomes agree keeps that outcome.
 
 What a note is about is its effective target too: an open note recorded about a Task that was
@@ -130,7 +134,7 @@ Read top to bottom as an item the owner manages, not as a document:
    is not linked: the line then says only what recorded it.
 3. The banner that says why the note came back (with a link to the Task, and the reason its agent gave) or the **Changed in two
    places** banner (both changes, made independently and later merged), so the reason to act is read
-   before the actions.
+   before the actions. The banner does not list the actions: they are right below it.
 4. The actions. Under them a planned note has **Given to a Task** (or **Given to N Tasks**) with how
    far each Task is, that the note is not done yet, and what brings it back, and a postponed one says when it comes back.
 5. For a done or rejected note **Resolution** (outcome, reason, Task, who and when, its source
@@ -285,7 +289,11 @@ session**. The row does not hide Next. A result that would complete the Specific
 are open is unavailable: Now lists the open requests as links with their phase, and the Finish menu
 says the result becomes available once every request is settled.
 
-Notes postponed for later hold the completion the same way: Now names up to five of them as links, with
-what to do with each (give it to a Task, resolve or reject it, or postpone it outside this
-Specification), and the Finish menu says when the result becomes available. When they hold the end of
-the last wait, Needs you opens the first of them and Now keeps **End wait** disabled with the reason.
+Every other open note nobody accounted for holds the completion too, postponed ones included. While the
+step the Specification is at can complete it, Needs you has one entry for all of them, like its
+neighbours: "2 unaccounted notes", "They block completing the specification", and **Review**, which opens
+Notes with the default filter. Now does not repeat them. The Finish menu says that the result becomes
+available once every open note is accounted for, a refused finish links to the same place with
+**Review**, and **End wait** stays disabled with the reason when they hold the end of the last wait. When
+the workflow allows open notes at completion (`openNotesAtCompletion`), there is no such entry; the
+finish dialog says how many notes stay open.

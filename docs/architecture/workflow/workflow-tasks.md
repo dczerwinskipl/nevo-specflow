@@ -402,20 +402,27 @@ or decided and not carried out, no transition reaches `terminal {completed}`:
   requests are not counted by `notes` gates.
 - **Resolved into a Task.** A request resolved `task-created` or `task-updated` waits again, and holds the
   completion, when that Task ends without a statement about it. The Task's agent may answer it, decided
-  or not.
+  or not, with what was decided and why. An answer a later attempt of the Task takes back goes to the
+  owner, not to the Task.
 
-### Postponed notes and the completion guard
+### Open notes and the completion guard
 
-A note the owner postponed for later in the Specification (`until: later`) holds `terminal {completed}`
-as an open decision request does, on every workflow: `WORKFLOW_NOTES_OPEN` (`NotesOpenError`)
-with `openNotes: [{noteId, title}]`, oldest first. The check runs after the decision requests and
-applies to the same writes. The owner gives each note to a Task, resolves or rejects it, or postpones it
-outside the Specification. An agent whose result would complete the Specification is refused too and
-leaves it to the owner. Other open notes do not hold the completion; a `notes` gate may. Abandon is
-never held.
+Every open note nobody accounted for holds `terminal {completed}` as an open decision request does, one
+postponed for later (`until: later`) too: `WORKFLOW_NOTES_OPEN` (`NotesOpenError`) with
+`openNotes: [{noteId, title}]`, oldest first. The check runs after the decision requests and applies to
+the same writes, so an agent whose result would complete the Specification is refused too. Each note is
+resolved or rejected; the owner can also give it to a Task or postpone it outside the Specification. A
+note planned in a Task that still works is not listed: that open Task holds the completion. Closed notes
+and notes outside the Specification never hold it, and Abandon is never held.
 
-A wait that would complete stays in place meanwhile. Unlike for decision requests, its
-`wait-ready-to-settle` item is raised and carries the notes that hold it (`notes`).
+A Specification workflow may allow open notes with
+[`openNotesAtCompletion: allow`](workflow-definitions-and-gates.md#open-notes-at-completion). The notes
+stay open, and the result of the finish and of `reevaluate-wait` carries their number (`openNotesLeft`).
+Decision requests hold the completion whatever the workflow says.
+
+A wait that would complete stays in place meanwhile, and its `wait-ready-to-settle` item is not raised.
+The notes have their own item, `notes-open`
+([attention](workflow-continuation-and-attention.md#continuation-and-attention)).
 
 **Scheduler requirement (future).** A decision with a return needs the Specification's checkout free
 of agent Turns: while a Turn runs, the owner's write is refused BUSY with the Session that holds it,

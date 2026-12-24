@@ -176,9 +176,10 @@ A completed transition reports `unavailable:tasks-open` while Tasks remain. `ope
   with `openDecisions` (`noteId`, `title`, `phase`) while decision requests are open. Precedence:
   `task-document-change`, then `tasks-open`, then `decisions-open`, then `notes-open`, then `tasks-undecided`, then
   `gate-unsatisfied`, then `findings-open`. The
-  refusal of the write is `WORKFLOW_DECISIONS_OPEN` with the same list. While only notes postponed for
-  later are open, it reads `unavailable: notes-open` with `openNotes` (`noteId`, `title`,
-  oldest first), and the refusal is `WORKFLOW_NOTES_OPEN`.
+  refusal of the write is `WORKFLOW_DECISIONS_OPEN` with the same list. While other open notes
+  nobody accounted for hold it, it reads `unavailable: notes-open` with `openNotes` (`noteId`, `title`,
+  oldest first), and the refusal is `WORKFLOW_NOTES_OPEN`. When the workflow allows open notes
+  (`openNotesAtCompletion`), the transition lists `openNotes` without being unavailable for them.
 - **Decide** (`POST /api/specs/:specId/notes/:noteId/decide`, `{requestId, instruction, route}`) with
   `route: {kind: return, step}` applies the return in the same change, with the decision as the
   return's feedback (`Owner decision on note <id> "<title>": <instruction>`); refused

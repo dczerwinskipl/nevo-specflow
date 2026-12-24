@@ -92,6 +92,7 @@ returns its `ContinuationDecision`.
 | `entry-gate-unsatisfied`   | An entry gate of its first step does not hold, and no dependency it waits for can still complete.                                        |
 | `decision-required`        | A decision request of the Specification waits for the owner (ADR 0034); `notes` names them.                                              |
 | `decision-unexecuted`      | A decision is in force, nothing waits for the owner, and no Specification agent step will carry it out (`decisions.executor` is `none`). |
+| `notes-open`               | The step the Specification is at completes it, and open notes nobody accounted for hold that; `notes` names them.                        |
 | `findings-repeat`          | The findings of a run that has not ended repeat (ADR 0040); `findingSignals` says what.                                                  |
 
 Every item carries the required `actor` (`owner`: neither the steps nor the gates the Engine
@@ -152,7 +153,7 @@ Each of these items offers `resume-task` (`on-hold → ready`) and `cancel-task`
 The surfaces render the item; they never decide from the status whether a hold is attention.
 
 **Decision items (#328 S2).** A Specification has at most one decision item, besides its own
-workflow item (with `findings-repeat` below, the exceptions to one item per subject): `decision-required` while any decision
+workflow item (with `notes-open` and `findings-repeat` below, the exceptions to one item per subject): `decision-required` while any decision
 request waits for the owner (action `open-decision`; `return-to-step` as its alternative when the run
 has a legal return), else `decision-unexecuted` when a decision is in force and no step will carry it
 out (action `carry-out-decision`: a Specification Session), also while the step the run is at waits
@@ -164,6 +165,15 @@ hide the Next row (`isNonBlockingAttentionCode`); a Specifications list row lead
 before it. Nothing is derived once the run ended. While decision requests are open, a wait that would
 settle to `completed` is not `wait-ready-to-settle` (it stays in place; see
 [workflow-tasks](workflow-tasks.md#decision-requests-and-the-completion-guard)).
+
+**Open notes.** A Specification has at most one `notes-open` item beside its workflow item, for all the
+open notes nobody accounted for (`notes`, oldest first; decision requests are not among them). It is
+derived only while the step the run is at has a transition to `completed`, for a wait once no Task blocks
+it, and not when the workflow allows open notes at completion. Its action is `review-notes`. It is
+excluded from the subject's own `attention` and placed like a decision item. A wait these notes hold is
+not `wait-ready-to-settle` meanwhile. Nothing is derived once the run ended, so an ended Specification
+never asks about its notes
+([workflow-tasks](workflow-tasks.md#open-notes-and-the-completion-guard)).
 
 **Findings that repeat (ADR 0040).** A run that has not ended has at most one `findings-repeat` item
 beside its workflow item, whatever the run is doing, since the next round may start on its own. It
@@ -184,9 +194,8 @@ the current archetypes, with the same functions the operations use for their res
   recorded transition (from that attempt's step) with the executor that finished it (`finishedBy`,
   the Session a `reuse` continues); after an owner return, an owner action;
 - a Specification active on its wait step gets `task-escalated` or `tasks-stuck` when Tasks block it.
-  When all Tasks are closed, it gets `wait-ready-to-settle` with its wait attempt (and `notes`, the
-  notes postponed for later, when they hold a wait that would complete), or
-  `wait-transition-missing` if the workflow has no `tasks-finished` transition;
+  When all Tasks are closed, it gets `wait-ready-to-settle` with its wait attempt (unless decision
+  requests or open notes hold a wait that would complete), or `wait-transition-missing` if the workflow has no `tasks-finished` transition;
 - a Task on hold that the user has to resume or cancel gets `task-escalated` or `on-hold-blocking`
   (see "Held Tasks");
 - a subject whose agent attempt holds a suspension for the owner (`held-suspension`, ADR 0035)

@@ -424,17 +424,21 @@ tasks-undecided`, with `undecided task <id>: <cause> (<what decides it>)` for ea
   - `notes plan <spec-id> <note-id...> --task <task-id>... [--reason <text>]` gives open notes to the Tasks (1 to
     10, `--task` repeated): the agent of each Task resolves its part, and the last one closes the note. A note
     resolved `task-created` or `task-updated` is planned in its Task too. The end of a Task never closes a note: when
-    a planned Task is removed, cancelled or ends without a statement about it, the note needs the owner again. (A
-    note resolved into a Task before event version 3 still reads `done` once that Task completed.)
+    a planned Task is removed, cancelled or ends without a statement about it, the note needs the owner again.
   - An agent whose result completes its Task first says what happened to every open note given to that Task before
     the attempt started: `notes resolve` when it is done, or `notes edit <spec-id> <note-id> --specification --reason
 <why>` when it is not (`notes reopen --reason` for a note resolved into the Task or a decision request). Without it
-    the finish is refused `WORKFLOW_NOTES_UNACCOUNTED`, naming each note with both commands. A note given to the Task
+    the finish is refused `WORKFLOW_NOTES_UNACCOUNTED`, naming each note with both commands. Each statement
+    needs its text: how it was done (for a decision request what was decided, and why), or why it was not. A note given to the Task
     later is only named in the answer. `notes list <spec-id> --target-task <task-id>` lists the Task's notes. A person
     who finishes a Task is asked nothing.
-  - Notes postponed without `--outside` hold the completion of the Specification. `workflow actions` shows the
-    transition as `unavailable: notes-open` with `postponed note <note-id>: "<title>"` lines, and the finish is
-    refused `WORKFLOW_NOTES_OPEN` with the same lines; `--json` adds `error.openNotes [{noteId, title}]`.
+  - Every open note nobody accounted for holds the completion of the Specification, one postponed without
+    `--outside` too. `workflow actions` shows the transition as `unavailable: notes-open` with
+    `open note <note-id>: "<title>"` lines, and the finish is refused `WORKFLOW_NOTES_OPEN` with the same lines;
+    `--json` adds `error.openNotes [{noteId, title}]`. `notes resolve` and `notes reject` settle a note; the owner
+    can also use `notes plan` or `notes postpone --outside`. When the workflow declares
+    `openNotesAtCompletion: allow`, the finish goes through, the notes stay open, and the CLI prints
+    `Notes left open: <n>` (`openNotesLeft` in `--json`). An open decision request always holds the completion.
   - `notes postpone <spec-id> <note-id...> [--outside] [--reason <text> | --reason-file <file>]` puts open notes off.
     Without `--outside` they stay open and come back once every Task of the Specification ended (refused when no Task
     has work left); with it they get the status `outside`, nothing waits for them, and the reason is required.

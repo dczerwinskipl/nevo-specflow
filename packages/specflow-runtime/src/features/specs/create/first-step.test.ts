@@ -159,8 +159,12 @@ describe('Create first-step start', () => {
         await owner.notStartedOf('spec-5', authz),
       ]) {
         expect(seen).toMatchObject({
-          agent: { kind: 'unavailable', reason: 'provider-not-ready' },
-          detail: 'The agent is not ready.',
+          agent: {
+            kind: 'unavailable',
+            reason: 'provider-not-ready',
+            cause: 'agent-unavailable',
+          },
+          detail: 'The agent was unavailable.',
         });
         expect(JSON.stringify(seen)).not.toMatch(/limit|until|codex|22:00/);
       }

@@ -930,7 +930,14 @@ export async function runSessionWorker(): Promise<void> {
     }
 
     if (c.op === 'limit-stops') {
-      return limitStops({ get, all }, c.now);
+      return limitStops(
+        { get, all },
+        {
+          now: c.now,
+          accounts: c.accounts,
+          limits: (providerId, account) => telemetry.accountLimits(providerId, account),
+        },
+      );
     }
 
     if (c.op === 'brief-deliveries') {

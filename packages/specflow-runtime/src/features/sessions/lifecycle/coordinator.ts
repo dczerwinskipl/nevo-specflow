@@ -190,6 +190,33 @@ export function createSessionCoordinator(
     await bounded((signal) => driver.validate(selection, signal));
   }
 
+  /** The providers their own limit stops at `now`, under the account each runs as (`limitStops`). */
+  function limitStops(now: number) {
+    return call<readonly ProviderLimitStop[]>({
+      op: 'limit-stops',
+      now,
+      accounts: [...registry].flatMap(([providerId, driver]) => {
+        const account = driver.contextScope?.();
+
+        return account ? [{ providerId, account }] : [];
+      }),
+    });
+  }
+
+  /**
+   * The one rule for a provider its own limit stops: no agent starts on it, wherever the start comes
+   * from. Says only that the agent is unavailable: the reason and the time are for a caller who may
+   * see the provider's limits, from the catalogue or the workflow projection.
+   */
+  async function assertStartable(providerId: string): Promise<void> {
+    const stops = await limitStops(Date.now());
+    if (stops.some((stop) => stop.providerId === providerId)) {
+      throw new SessionError('PROVIDER_UNAVAILABLE', 'This agent is unavailable now.', {
+        reason: 'agent-unavailable',
+      });
+    }
+  }
+
   function worktreeProviderUnsupported() {
     return new SessionError(
       'CAPABILITY_UNSUPPORTED',
@@ -604,7 +631,7 @@ export function createSessionCoordinator(
       const separate =
         specId !== undefined && drivers.some(checkoutBound) && (await inSeparateWorktree(specId));
 
-      return Promise.all(
+      const catalogue = await Promise.all(
         drivers.map(async (driver) => {
           const withWorkspaceCapability = (descriptor: ProviderDescriptor): ProviderDescriptor => ({
             ...descriptor,
@@ -638,11 +665,23 @@ export function createSessionCoordinator(
           }
         }),
       );
+      // Read after the discovery, which verifies the accounts. An unread stop is not guessed here:
+      // the start asks again.
+      const stops = await limitStops(Date.now()).catch(() => []);
+
+      return catalogue.map((descriptor): ProviderDescriptor => {
+        const stop = stops.find((entry) => entry.providerId === descriptor.providerId);
+
+        return stop
+          ? { ...descriptor, startHeld: { cause: 'provider-limit', until: stop.resetsAt } }
+          : descriptor;
+      });
     },
     /**
      * Refuses a selection the provider cannot run now, with the provider's own reason, before
      * anything else exists (agent step execution checks this before the Engine starts an attempt).
-     * `create` and `start` check the same again.
+     * `create` and `start` check the same again. A selection only: whether an agent may start on
+     * the provider now is `assertStartable`.
      */
     async validate(
       selection: Invocation['selection'],
@@ -658,6 +697,11 @@ export function createSessionCoordinator(
       if (association && checkoutBound(driver) && (await inSeparateWorktree(association.specId))) {
         throw worktreeProviderUnsupported();
       }
+    },
+    /** Refuses a start on a provider its own limit stops, before anything exists for the start. */
+    async assertStartable(providerId: string): Promise<void> {
+      accepting();
+      await assertStartable(providerId);
     },
     /** `association` is written verbatim; only a Turn start reads it (execution workspace). */
     /** `options.sessionId` is in-process only (agent step execution): the Session's chosen id. */
@@ -688,6 +732,7 @@ export function createSessionCoordinator(
 
       const driver = driverFor(input.providerId);
       await validate(driver, input);
+      await assertStartable(input.providerId);
       if (association && checkoutBound(driver) && (await inSeparateWorktree(association.specId))) {
         throw worktreeProviderUnsupported();
       }
@@ -756,6 +801,7 @@ export function createSessionCoordinator(
       };
       const driver = driverFor(selection.providerId);
       await validate(driver, selection);
+      await assertStartable(selection.providerId);
       let effectiveSelection: Invocation['selection'] = selection;
       let writing = isWritingSessionMode(effectiveSelection.mode);
       let readOnlyFallback = false;
@@ -1191,8 +1237,8 @@ export function createSessionCoordinator(
           readonly stopRequested?: true;
         };
       }>({ op: 'turn-ending', sessionId, turnId }),
-    /** The providers their own limit still stops at `now`, from their latest Turns (local store). */
-    limitStops: (now: number) => call<readonly ProviderLimitStop[]>({ op: 'limit-stops', now }),
+    /** The providers their own limit still stops at `now` (local store, no provider is asked). */
+    limitStops,
     /** Whether the Session has the Turn `turnId` (a Turn start that may have been admitted). */
     hasTurn: (sessionId: string, turnId: string) =>
       call<boolean>({ op: 'has-turn', sessionId, turnId }),

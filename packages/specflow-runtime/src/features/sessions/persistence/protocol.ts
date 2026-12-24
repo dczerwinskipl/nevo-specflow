@@ -177,10 +177,14 @@ export type StoreCommand =
    */
   | { op: 'turn-ending'; sessionId: string; turnId: string }
   /**
-   * The providers whose latest Turn stopped on their own limit with its reset still ahead of `now`
-   * (`ProviderLimitStop[]`), unless a later Turn of the provider completed.
+   * The providers their own limit stops at `now` (`ProviderLimitStop[]`, `limitStops`). `accounts`:
+   * the account each provider runs under now; one whose account is not known is left out.
    */
-  | { op: 'limit-stops'; now: number }
+  | {
+      op: 'limit-stops';
+      now: number;
+      accounts: { readonly providerId: string; readonly account: string }[];
+    }
   /**
    * The questions of the Turn the owner answered but whose answers never reached the agent (their
    * Work did not complete: the Turn ended before the native batch was answered), in the order

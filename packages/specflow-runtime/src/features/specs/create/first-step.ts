@@ -132,12 +132,14 @@ const TRANSIENT_CODES: ReadonlySet<string> = new Set(['WORKFLOW_UNAVAILABLE']);
  * A provider that is not ready may be one still being checked (a Runtime that just started) or one
  * that is briefly unavailable: the start is tried again in this process (bounded by the retry
  * delays), each time after the providers answered; only a refusal that outlasts them is recorded.
- * A provider its own limit stopped stays so until the reset: that is the answer at once.
+ * A provider its own limit stopped stays so until the reset: that is the answer at once, also when
+ * the reason is not for the caller to see.
  */
 const isProviderNotReady = (agent: AgentOption | undefined) =>
   agent?.kind === 'unavailable' &&
   agent.reason === 'provider-not-ready' &&
-  agent.cause !== 'provider-limit';
+  agent.cause !== 'provider-limit' &&
+  agent.cause !== 'agent-unavailable';
 
 /** The refused agent as it is stored: why it did not start, not how every provider's limits stood. */
 function storedAgent({

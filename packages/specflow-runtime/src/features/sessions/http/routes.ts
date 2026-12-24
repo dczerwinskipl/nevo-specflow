@@ -32,15 +32,21 @@ import {
 } from '@nevo/specflow-contracts/sessions';
 import type { SessionCoordinator } from '../lifecycle/coordinator';
 import type { AgentTurnAdmission } from '../effects/engine';
+import type { StoreCommand } from '../persistence/protocol';
 import { SessionError } from '../errors';
-import { effective } from './projection';
+import { effective, readableBy } from './projection';
 import {
   authorizeSession,
   authorizeSessionWrite,
   authorizedIdentity,
   sessionIdentity,
 } from './authorization';
-import { authorizeProviderCatalogue, authorizedProviderModes } from './catalogue-authorization';
+import {
+  authorizeProviderCatalogue,
+  authorizedProviderModes,
+  canViewProviderLimits,
+  withoutHoldReasons,
+} from './catalogue-authorization';
 import { createSessionStreams } from './stream';
 import { registerProviderLimitsRoute, registerTelemetryRoutes } from './telemetry';
 import { registerSessionManagementRoutes } from './management';
@@ -203,6 +209,16 @@ export function registerSessionRoutes<RawServer extends RawServerBase>(
 
     const actor = (request: FastifyRequest) => request.authz.readContext().subject;
     registerTelemetryRoutes(feature, coordinator, { snapshot: !demoReads });
+    /** One stored page of the request's Session, as the caller may see it. */
+    const readable = async (
+      request: FastifyRequest,
+      read: Extract<StoreCommand, { op: 'history' | 'work' | 'actions' }>,
+    ) =>
+      readableBy(
+        await coordinator().store.call(read),
+        request,
+        authorizedIdentity(request, read.sessionId),
+      );
     /** The coordinator-backed reads of the Session screen; demo mode serves its own instead. */
     function registerManagedReads() {
       feature.get(
@@ -228,12 +244,17 @@ export function registerSessionRoutes<RawServer extends RawServerBase>(
             scope: writeScope,
           });
 
+          const providers = await sessions.providers(
+            (request.query as { specId?: string }).specId,
+            { recheck: (request.query as { recheck?: 'true' }).recheck === 'true' },
+          );
+
           return {
             items: [
               ...authorizedProviderModes(
-                await sessions.providers((request.query as { specId?: string }).specId, {
-                  recheck: (request.query as { recheck?: 'true' }).recheck === 'true',
-                }),
+                canViewProviderLimits(request, options.projectId!)
+                  ? providers
+                  : withoutHoldReasons(providers),
                 permissions['execute-write'],
               ),
               ...(options.withheldProviders ?? []),
@@ -286,7 +307,7 @@ export function registerSessionRoutes<RawServer extends RawServerBase>(
             snapshot.session.agentAttempt = attempt;
           }
 
-          return snapshot;
+          return readableBy(snapshot, request, identity);
         },
       );
       feature.get(
@@ -310,7 +331,7 @@ export function registerSessionRoutes<RawServer extends RawServerBase>(
             );
           }
 
-          return coordinator().store.call({
+          return readable(request, {
             op: 'history',
             sessionId: ids(request).sessionId,
             actor: actor(request),
@@ -332,7 +353,7 @@ export function registerSessionRoutes<RawServer extends RawServerBase>(
           },
         },
         (request) =>
-          coordinator().store.call({
+          readable(request, {
             op: 'work',
             sessionId: ids(request).sessionId,
             turnId: ids(request).turnId!,
@@ -354,7 +375,7 @@ export function registerSessionRoutes<RawServer extends RawServerBase>(
           },
         },
         (request) =>
-          coordinator().store.call({
+          readable(request, {
             op: 'actions',
             sessionId: ids(request).sessionId,
             workId: ids(request).workId!,

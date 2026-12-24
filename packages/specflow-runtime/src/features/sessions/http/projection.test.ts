@@ -5,7 +5,7 @@ import type {
   SessionSnapshot,
   SessionChange,
 } from '@nevo/specflow-contracts/sessions';
-import { effective, effectiveEvent, listedSession } from './projection';
+import { effective, effectiveEvent, listedSession, readableBy } from './projection';
 
 const identity = { projectId: 'project', sessionId: 'session' };
 
@@ -341,4 +341,40 @@ it('names the provider mode of a list row by its catalogue title, keeping the mo
   expect(row('auto')).not.toHaveProperty('mode');
   expect(row('manual')).not.toHaveProperty('providerModeTitle');
   expect(row()).not.toHaveProperty('providerModeTitle');
+});
+
+it("tells a Turn its provider's limit stopped as an ordinary error to who may not view limits", () => {
+  const error = {
+    code: 'PROVIDER_FAILED',
+    message: 'Claude quota or rate limit prevented the operation.',
+    reason: 'provider-limit',
+    limit: { kind: 'usage', resetsAt: '2026-12-24T17:00:00.000Z' },
+  };
+  const page = { items: [{ turnId: 'turn', error }, { turnId: 'other' }], text: 'kept' };
+  const caller = (limits: boolean) =>
+    ({
+      authz: { resolveCapabilities: () => ({ 'view-provider-limits': limits }) },
+    }) as unknown as FastifyRequest;
+
+  expect(readableBy(page, caller(true), identity)).toBe(page);
+  const hidden = readableBy(page, caller(false), identity);
+  expect(hidden).toEqual({
+    items: [
+      {
+        turnId: 'turn',
+        error: {
+          code: 'PROVIDER_FAILED',
+          message: 'The provider reported an unsuccessful result.',
+        },
+      },
+      { turnId: 'other' },
+    ],
+    text: 'kept',
+  });
+  const change = { eventSeq: 1, kind: 'turn', changes: { turn: { turnId: 'turn', error } } };
+  expect(
+    JSON.stringify(
+      effectiveEvent(change as unknown as SessionChange, caller(false), () => undefined, identity),
+    ),
+  ).not.toContain('limit');
 });

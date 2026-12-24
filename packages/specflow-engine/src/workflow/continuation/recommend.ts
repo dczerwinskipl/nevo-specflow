@@ -45,9 +45,10 @@ export interface RecommendationFacts {
 export interface ProviderCondition {
   /**
    * `checking`: not known yet, it passes by itself. `not-ready`: set up, but it cannot run now (a
-   * sign-in is needed). `not-set-up`: nobody uses it here, so it is no other agent to wait for.
+   * sign-in is needed). `held`: no agent starts on it, which can last for days, and the caller may
+   * not see why. `not-set-up`: nobody uses it here, so it is no other agent to wait for.
    */
-  readonly readiness: 'ready' | 'checking' | 'not-ready' | 'not-set-up';
+  readonly readiness: 'ready' | 'checking' | 'not-ready' | 'held' | 'not-set-up';
   /** The state of its usage limits (`providerLimitState` of the contracts). */
   readonly limit: {
     readonly state: 'ok' | 'near' | 'used-up' | 'unknown';
@@ -163,6 +164,10 @@ function spentLimit({
     : undefined;
 }
 
+/** Why no Session of the provider is the default: something that can last for days. */
+const lasting = (state: ProviderCondition): Omit<ProviderExclusion, 'provider'> | undefined =>
+  state.readiness === 'held' ? { reason: 'not-ready' } : spentLimit(state);
+
 const isReady = ({ readiness }: ProviderCondition): boolean =>
   readiness === 'ready' || readiness === 'checking';
 
@@ -173,7 +178,7 @@ const canWork = (condition: ProviderCondition): boolean =>
 /**
  * The default among the role's Sessions the definitions allow (newest first); `undefined`: a new
  * Session. The newest one, also while it is busy or its provider waits for a sign-in: that passes.
- * Only when its provider has used its limit or is blocked by it, which can last for days:
+ * Only when its provider has used its limit, or is blocked by it (or held), which can last for days:
  *
  * 1. the newest that took part in this step's work and whose provider can work;
  * 2. else the newest that took part in it and whose provider is ready and has only used its limit, so
@@ -193,7 +198,7 @@ function defaultSession<C extends RecommendationCandidate>(
   condition: RecommendationInput['condition'],
 ): C | undefined {
   const [newest] = allowed;
-  if (!newest || !spentLimit(condition(newest.provider))) {
+  if (!newest || !lasting(condition(newest.provider))) {
     return newest;
   }
 
@@ -248,7 +253,7 @@ function chooseFresh(
       launch,
       state,
       author: authors.includes(launch.provider),
-      down: state.readiness === 'not-ready' || state.readiness === 'not-set-up',
+      down: !isReady(state),
       spent: spentLimit(state),
     };
   });
@@ -379,9 +384,9 @@ export function recommendAgent<C extends RecommendationCandidate>(
 
     const over = passed.map((entry) => entry.provider).filter((id) => id !== chosen.provider);
     const excluded = [...new Set(over)].flatMap((provider) => {
-      const spent = spentLimit(condition(provider));
+      const why = lasting(condition(provider));
 
-      return spent ? [{ provider, ...spent }] : [];
+      return why ? [{ provider, ...why }] : [];
     });
 
     return {

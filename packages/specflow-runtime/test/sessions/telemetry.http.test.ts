@@ -6,6 +6,7 @@ import type { FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   validateTelemetrySnapshot,
+  type ProviderDescriptor,
   type ProviderLimits,
   type TelemetrySnapshot,
   type TelemetryReading,
@@ -25,13 +26,32 @@ afterEach(async () => {
   }
 });
 
-async function setup(role?: 'developer' | 'admin' | 'viewer', existingDirectory?: string) {
+async function setup(
+  role?: 'developer' | 'admin' | 'viewer',
+  existingDirectory?: string,
+  stopsAt?: string,
+) {
   directory = existingDirectory ?? (await mkdtemp(join(tmpdir(), 'specflow-telemetry-http-')));
   let outcomeCommitted!: () => void;
   const firstOutcome = new Promise<void>((resolve) => {
     outcomeCommitted = resolve;
   });
   const baseDriver = createMockDriver(async (_invocation, emit) => {
+    if (stopsAt) {
+      await emit({
+        kind: 'outcome',
+        outcome: 'failed',
+        error: {
+          code: 'PROVIDER_FAILED',
+          message: 'Claude quota or rate limit prevented the operation.',
+          reason: 'provider-limit',
+          limit: { kind: 'usage', resetsAt: stopsAt },
+        },
+      });
+
+      return;
+    }
+
     await emit({
       kind: 'usage',
       sampleId: 'tokens',
@@ -336,6 +356,40 @@ describe('Session telemetry HTTP', () => {
     await setup('viewer', directory);
     expect((await app!.inject(url)).statusCode).toBe(403);
     expect((await app!.inject(url + '?sessionId=' + id)).statusCode).toBe(400);
+  });
+  it('holds a stopped provider for everyone and says why only to who may view limits', async () => {
+    const resets = '2099-01-01T00:00:00.000Z';
+    await setup(undefined, undefined, resets);
+    const id = await create();
+    const turn = () =>
+      app!.inject({
+        method: 'POST',
+        url: `/api/sessions/${id}/turns`,
+        payload: { requestId: randomUUID(), message: 'Work' },
+      });
+    expect((await turn()).statusCode).toBe(202);
+    const session = () => app!.inject(`/api/sessions/${id}`);
+    await vi.waitFor(async () => expect((await session()).body).toContain('PROVIDER_FAILED'));
+    const held = async () =>
+      (await app!.inject('/api/session-providers')).json<{ items: ProviderDescriptor[] }>().items[0]
+        ?.startHeld;
+
+    expect(await held()).toEqual({ cause: 'provider-limit', until: resets });
+    expect((await session()).body).toContain(resets);
+    const refused = await turn();
+    expect(refused.statusCode).toBe(503);
+    expect(refused.json()).toMatchObject({ code: 'PROVIDER_UNAVAILABLE' });
+
+    // Without session.view-provider-limits: that it is unavailable, and an ordinary error.
+    await app!.close();
+    await setup('developer', directory, resets);
+    expect(await held()).toEqual({});
+    const read = await session();
+    expect(read.body).toContain('PROVIDER_FAILED');
+    expect(read.body).not.toMatch(/provider-limit"|quota|2099/);
+    const again = await turn();
+    expect(again.json()).toMatchObject({ code: 'PROVIDER_UNAVAILABLE' });
+    expect(again.body).not.toMatch(/limit|2099/);
   });
   it('rejects unsupported refresh groups and schema extensions without invoking a provider', async () => {
     const { refresh } = await setup();

@@ -10010,9 +10010,19 @@
                                           "type": "string"
                                         },
                                         "cause": {
-                                          "type": "string",
-                                          "enum": [
-                                            "provider-limit"
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "provider-limit"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "agent-unavailable"
+                                              ]
+                                            }
                                           ]
                                         },
                                         "until": {
@@ -10443,6 +10453,12 @@
                                   {
                                     "type": "string",
                                     "enum": [
+                                      "agent-unavailable"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
                                       "attempt-working"
                                     ]
                                   },
@@ -10802,9 +10818,19 @@
                                           "type": "string"
                                         },
                                         "cause": {
-                                          "type": "string",
-                                          "enum": [
-                                            "provider-limit"
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "provider-limit"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "agent-unavailable"
+                                              ]
+                                            }
                                           ]
                                         },
                                         "until": {
@@ -11774,9 +11800,19 @@
                                           "type": "string"
                                         },
                                         "cause": {
-                                          "type": "string",
-                                          "enum": [
-                                            "provider-limit"
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "provider-limit"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "agent-unavailable"
+                                              ]
+                                            }
                                           ]
                                         },
                                         "until": {
@@ -12207,6 +12243,12 @@
                                   {
                                     "type": "string",
                                     "enum": [
+                                      "agent-unavailable"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
                                       "attempt-working"
                                     ]
                                   },
@@ -12566,9 +12608,19 @@
                                           "type": "string"
                                         },
                                         "cause": {
-                                          "type": "string",
-                                          "enum": [
-                                            "provider-limit"
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "provider-limit"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "agent-unavailable"
+                                              ]
+                                            }
                                           ]
                                         },
                                         "until": {
@@ -16309,9 +16361,19 @@
                                           "type": "string"
                                         },
                                         "cause": {
-                                          "type": "string",
-                                          "enum": [
-                                            "provider-limit"
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "provider-limit"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "agent-unavailable"
+                                              ]
+                                            }
                                           ]
                                         },
                                         "until": {
@@ -16742,6 +16804,12 @@
                                   {
                                     "type": "string",
                                     "enum": [
+                                      "agent-unavailable"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
                                       "attempt-working"
                                     ]
                                   },
@@ -17101,9 +17169,19 @@
                                           "type": "string"
                                         },
                                         "cause": {
-                                          "type": "string",
-                                          "enum": [
-                                            "provider-limit"
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "provider-limit"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "agent-unavailable"
+                                              ]
+                                            }
                                           ]
                                         },
                                         "until": {
@@ -20285,9 +20363,19 @@
                                       "type": "string"
                                     },
                                     "cause": {
-                                      "type": "string",
-                                      "enum": [
-                                        "provider-limit"
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "provider-limit"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "agent-unavailable"
+                                          ]
+                                        }
                                       ]
                                     },
                                     "until": {
@@ -20718,6 +20806,12 @@
                               {
                                 "type": "string",
                                 "enum": [
+                                  "agent-unavailable"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
                                   "attempt-working"
                                 ]
                               },
@@ -21077,9 +21171,19 @@
                                       "type": "string"
                                     },
                                     "cause": {
-                                      "type": "string",
-                                      "enum": [
-                                        "provider-limit"
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "provider-limit"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "agent-unavailable"
+                                          ]
+                                        }
                                       ]
                                     },
                                     "until": {
@@ -25435,9 +25539,19 @@
                                   "type": "string"
                                 },
                                 "cause": {
-                                  "type": "string",
-                                  "enum": [
-                                    "provider-limit"
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "provider-limit"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "agent-unavailable"
+                                      ]
+                                    }
                                   ]
                                 },
                                 "until": {
@@ -25868,6 +25982,12 @@
                           {
                             "type": "string",
                             "enum": [
+                              "agent-unavailable"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
                               "attempt-working"
                             ]
                           },
@@ -26227,9 +26347,19 @@
                                   "type": "string"
                                 },
                                 "cause": {
-                                  "type": "string",
-                                  "enum": [
-                                    "provider-limit"
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "provider-limit"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "agent-unavailable"
+                                      ]
+                                    }
                                   ]
                                 },
                                 "until": {
@@ -28320,9 +28450,19 @@
                                   "type": "string"
                                 },
                                 "cause": {
-                                  "type": "string",
-                                  "enum": [
-                                    "provider-limit"
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "provider-limit"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "agent-unavailable"
+                                      ]
+                                    }
                                   ]
                                 },
                                 "until": {
@@ -28753,6 +28893,12 @@
                           {
                             "type": "string",
                             "enum": [
+                              "agent-unavailable"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
                               "attempt-working"
                             ]
                           },
@@ -29112,9 +29258,19 @@
                                   "type": "string"
                                 },
                                 "cause": {
-                                  "type": "string",
-                                  "enum": [
-                                    "provider-limit"
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "provider-limit"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "agent-unavailable"
+                                      ]
+                                    }
                                   ]
                                 },
                                 "until": {
@@ -31242,9 +31398,19 @@
                                   "type": "string"
                                 },
                                 "cause": {
-                                  "type": "string",
-                                  "enum": [
-                                    "provider-limit"
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "provider-limit"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "agent-unavailable"
+                                      ]
+                                    }
                                   ]
                                 },
                                 "until": {
@@ -31675,6 +31841,12 @@
                           {
                             "type": "string",
                             "enum": [
+                              "agent-unavailable"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
                               "attempt-working"
                             ]
                           },
@@ -32034,9 +32206,19 @@
                                   "type": "string"
                                 },
                                 "cause": {
-                                  "type": "string",
-                                  "enum": [
-                                    "provider-limit"
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "provider-limit"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "agent-unavailable"
+                                      ]
+                                    }
                                   ]
                                 },
                                 "until": {
@@ -34336,6 +34518,12 @@
                             {
                               "type": "string",
                               "enum": [
+                                "agent-unavailable"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
                                 "attempt-working"
                               ]
                             },
@@ -34695,9 +34883,19 @@
                                     "type": "string"
                                   },
                                   "cause": {
-                                    "type": "string",
-                                    "enum": [
-                                      "provider-limit"
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "provider-limit"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "agent-unavailable"
+                                        ]
+                                      }
                                     ]
                                   },
                                   "until": {
@@ -36529,6 +36727,22 @@
                                 ]
                               }
                             ]
+                          },
+                          "startHeld": {
+                            "type": "object",
+                            "properties": {
+                              "cause": {
+                                "type": "string",
+                                "enum": [
+                                  "provider-limit"
+                                ]
+                              },
+                              "until": {
+                                "type": "string",
+                                "maxLength": 64
+                              }
+                            },
+                            "additionalProperties": false
                           },
                           "executable": {
                             "type": "object",
@@ -49619,9 +49833,19 @@
                                                 "type": "string"
                                               },
                                               "cause": {
-                                                "type": "string",
-                                                "enum": [
-                                                  "provider-limit"
+                                                "anyOf": [
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "provider-limit"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "agent-unavailable"
+                                                    ]
+                                                  }
                                                 ]
                                               },
                                               "until": {
@@ -50052,6 +50276,12 @@
                                         {
                                           "type": "string",
                                           "enum": [
+                                            "agent-unavailable"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
                                             "attempt-working"
                                           ]
                                         },
@@ -50411,9 +50641,19 @@
                                                 "type": "string"
                                               },
                                               "cause": {
-                                                "type": "string",
-                                                "enum": [
-                                                  "provider-limit"
+                                                "anyOf": [
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "provider-limit"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "agent-unavailable"
+                                                    ]
+                                                  }
                                                 ]
                                               },
                                               "until": {
@@ -52390,9 +52630,19 @@
                                                     "type": "string"
                                                   },
                                                   "cause": {
-                                                    "type": "string",
-                                                    "enum": [
-                                                      "provider-limit"
+                                                    "anyOf": [
+                                                      {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "provider-limit"
+                                                        ]
+                                                      },
+                                                      {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "agent-unavailable"
+                                                        ]
+                                                      }
                                                     ]
                                                   },
                                                   "until": {
@@ -52823,6 +53073,12 @@
                                             {
                                               "type": "string",
                                               "enum": [
+                                                "agent-unavailable"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
                                                 "attempt-working"
                                               ]
                                             },
@@ -53182,9 +53438,19 @@
                                                     "type": "string"
                                                   },
                                                   "cause": {
-                                                    "type": "string",
-                                                    "enum": [
-                                                      "provider-limit"
+                                                    "anyOf": [
+                                                      {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "provider-limit"
+                                                        ]
+                                                      },
+                                                      {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "agent-unavailable"
+                                                        ]
+                                                      }
                                                     ]
                                                   },
                                                   "until": {
@@ -82270,9 +82536,19 @@
                                                             "type": "string"
                                                           },
                                                           "cause": {
-                                                            "type": "string",
-                                                            "enum": [
-                                                              "provider-limit"
+                                                            "anyOf": [
+                                                              {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                  "provider-limit"
+                                                                ]
+                                                              },
+                                                              {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                  "agent-unavailable"
+                                                                ]
+                                                              }
                                                             ]
                                                           },
                                                           "until": {
@@ -82703,6 +82979,12 @@
                                                     {
                                                       "type": "string",
                                                       "enum": [
+                                                        "agent-unavailable"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
                                                         "attempt-working"
                                                       ]
                                                     },
@@ -83062,9 +83344,19 @@
                                                             "type": "string"
                                                           },
                                                           "cause": {
-                                                            "type": "string",
-                                                            "enum": [
-                                                              "provider-limit"
+                                                            "anyOf": [
+                                                              {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                  "provider-limit"
+                                                                ]
+                                                              },
+                                                              {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                  "agent-unavailable"
+                                                                ]
+                                                              }
                                                             ]
                                                           },
                                                           "until": {
@@ -95751,9 +96043,19 @@
                                         "type": "string"
                                       },
                                       "cause": {
-                                        "type": "string",
-                                        "enum": [
-                                          "provider-limit"
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "provider-limit"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "agent-unavailable"
+                                            ]
+                                          }
                                         ]
                                       },
                                       "until": {
@@ -96184,6 +96486,12 @@
                                 {
                                   "type": "string",
                                   "enum": [
+                                    "agent-unavailable"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
                                     "attempt-working"
                                   ]
                                 },
@@ -96543,9 +96851,19 @@
                                         "type": "string"
                                       },
                                       "cause": {
-                                        "type": "string",
-                                        "enum": [
-                                          "provider-limit"
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "provider-limit"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "agent-unavailable"
+                                            ]
+                                          }
                                         ]
                                       },
                                       "until": {
@@ -98045,9 +98363,19 @@
                                             "type": "string"
                                           },
                                           "cause": {
-                                            "type": "string",
-                                            "enum": [
-                                              "provider-limit"
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "provider-limit"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "agent-unavailable"
+                                                ]
+                                              }
                                             ]
                                           },
                                           "until": {
@@ -98478,6 +98806,12 @@
                                     {
                                       "type": "string",
                                       "enum": [
+                                        "agent-unavailable"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
                                         "attempt-working"
                                       ]
                                     },
@@ -98837,9 +99171,19 @@
                                             "type": "string"
                                           },
                                           "cause": {
-                                            "type": "string",
-                                            "enum": [
-                                              "provider-limit"
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "provider-limit"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "agent-unavailable"
+                                                ]
+                                              }
                                             ]
                                           },
                                           "until": {
@@ -111348,9 +111692,19 @@
                                         "type": "string"
                                       },
                                       "cause": {
-                                        "type": "string",
-                                        "enum": [
-                                          "provider-limit"
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "provider-limit"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "agent-unavailable"
+                                            ]
+                                          }
                                         ]
                                       },
                                       "until": {
@@ -111781,6 +112135,12 @@
                                 {
                                   "type": "string",
                                   "enum": [
+                                    "agent-unavailable"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
                                     "attempt-working"
                                   ]
                                 },
@@ -112140,9 +112500,19 @@
                                         "type": "string"
                                       },
                                       "cause": {
-                                        "type": "string",
-                                        "enum": [
-                                          "provider-limit"
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "provider-limit"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "agent-unavailable"
+                                            ]
+                                          }
                                         ]
                                       },
                                       "until": {
@@ -113626,9 +113996,19 @@
                                             "type": "string"
                                           },
                                           "cause": {
-                                            "type": "string",
-                                            "enum": [
-                                              "provider-limit"
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "provider-limit"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "agent-unavailable"
+                                                ]
+                                              }
                                             ]
                                           },
                                           "until": {
@@ -114059,6 +114439,12 @@
                                     {
                                       "type": "string",
                                       "enum": [
+                                        "agent-unavailable"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
                                         "attempt-working"
                                       ]
                                     },
@@ -114418,9 +114804,19 @@
                                             "type": "string"
                                           },
                                           "cause": {
-                                            "type": "string",
-                                            "enum": [
-                                              "provider-limit"
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "provider-limit"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "agent-unavailable"
+                                                ]
+                                              }
                                             ]
                                           },
                                           "until": {
@@ -129317,9 +129713,19 @@
                                                                                 "type": "string"
                                                                               },
                                                                               "cause": {
-                                                                                "type": "string",
-                                                                                "enum": [
-                                                                                  "provider-limit"
+                                                                                "anyOf": [
+                                                                                  {
+                                                                                    "type": "string",
+                                                                                    "enum": [
+                                                                                      "provider-limit"
+                                                                                    ]
+                                                                                  },
+                                                                                  {
+                                                                                    "type": "string",
+                                                                                    "enum": [
+                                                                                      "agent-unavailable"
+                                                                                    ]
+                                                                                  }
                                                                                 ]
                                                                               },
                                                                               "until": {
@@ -129750,6 +130156,12 @@
                                                                         {
                                                                           "type": "string",
                                                                           "enum": [
+                                                                            "agent-unavailable"
+                                                                          ]
+                                                                        },
+                                                                        {
+                                                                          "type": "string",
+                                                                          "enum": [
                                                                             "attempt-working"
                                                                           ]
                                                                         },
@@ -130109,9 +130521,19 @@
                                                                                 "type": "string"
                                                                               },
                                                                               "cause": {
-                                                                                "type": "string",
-                                                                                "enum": [
-                                                                                  "provider-limit"
+                                                                                "anyOf": [
+                                                                                  {
+                                                                                    "type": "string",
+                                                                                    "enum": [
+                                                                                      "provider-limit"
+                                                                                    ]
+                                                                                  },
+                                                                                  {
+                                                                                    "type": "string",
+                                                                                    "enum": [
+                                                                                      "agent-unavailable"
+                                                                                    ]
+                                                                                  }
                                                                                 ]
                                                                               },
                                                                               "until": {
@@ -134584,6 +135006,12 @@
                                                 "type": "string",
                                                 "enum": [
                                                   "provider-limit"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "agent-unavailable"
                                                 ]
                                               },
                                               {

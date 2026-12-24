@@ -1,9 +1,4 @@
-import {
-  providerLimitState,
-  SessionCapabilities,
-  type ProviderDescriptor,
-  type ProviderLimits,
-} from '@nevo/specflow-contracts/sessions';
+import { providerLimitState, type ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
 import type { StoppedProvider } from '@nevo/specflow-contracts/workflow';
 import {
   recommendAgent,
@@ -15,7 +10,6 @@ import {
   type SessionOptionCandidate,
 } from '@nevo/specflow-engine';
 
-import type { RequestAuthorization } from '../../auth';
 import type { SessionCoordinator } from '../../sessions';
 import { withOfferedModel, type AgentRuntimeFacts } from './availability';
 
@@ -28,66 +22,44 @@ import { withOfferedModel, type AgentRuntimeFacts } from './availability';
 export type ProviderLimitFacts = Pick<ProviderCondition, 'limit' | 'blocked'>;
 export interface ProviderLimitsOf {
   (provider: string): ProviderLimitFacts;
-  /** The providers their own limit stops now. */
+  /** The providers their own limit stops now, for a caller who may see that. */
   readonly stopped: readonly StoppedProvider[];
+  /** The same providers for a caller who may not: unavailable, without a reason. */
+  readonly unexplained: ReadonlySet<string>;
 }
 
 /** Nothing is known: a default is proposed without a recommendation. */
 export const UNKNOWN_LIMITS: ProviderLimitsOf = Object.assign(
   () => ({ limit: { state: 'unknown' as const } }),
-  { stopped: [] },
+  { stopped: [], unexplained: new Set<string>() },
 );
-
-/** Whether the caller may see the providers' limits: a default chosen by them would tell them. */
-export function canViewLimits(
-  authz: RequestAuthorization | undefined,
-  projectId: string | undefined,
-  specId: string,
-): boolean {
-  return (
-    projectId !== undefined &&
-    authz?.can({
-      resource: SessionCapabilities,
-      capability: SessionCapabilities.capabilities.ViewProviderLimits,
-      scope: { projectId, specId },
-    }) === true
-  );
-}
-
-type LimitReading = ProviderLimits['items'][number]['limits'];
-
-/** Whether the provider reported free use after `at`; the reading is judged when it was made. */
-function freeSince(reading: LimitReading | undefined, at: string): boolean {
-  const observedAt = Date.parse(reading?.observedAt ?? '');
-  if (!reading || !(observedAt > Date.parse(at))) {
-    return false;
-  }
-
-  const { staleAt: _staleAt, ...observed } = reading;
-  const { state } = providerLimitState({ ...observed, freshness: 'fresh' }, observedAt);
-
-  return state === 'ok' || state === 'near';
-}
 
 /**
  * The stored limits of every provider, read from the local store only: no provider is asked, and
- * reading is no viewer of the automatic refresh. A read that fails leaves them unknown.
+ * reading is no viewer of the automatic refresh. A read that fails leaves them unknown. Which
+ * providers are stopped is the Sessions' own rule (`limitStops`), the one every start is refused by.
+ * `visible: false`: the caller may not see limits, so nothing but the stopped providers' being
+ * unavailable is known (`unexplained`).
  */
 export async function readProviderLimits(
   sessions: Pick<SessionCoordinator, 'limitStops'> & {
     readonly telemetry: Pick<SessionCoordinator['telemetry'], 'providerLimits'>;
   },
-  now: number,
+  { now, visible }: { readonly now: number; readonly visible: boolean },
 ): Promise<ProviderLimitsOf> {
   const [items, stops] = await Promise.all([
-    sessions.telemetry.providerLimits().catch(() => []),
+    visible ? sessions.telemetry.providerLimits().catch(() => []) : [],
     sessions.limitStops(now).catch(() => []),
   ]);
-  const readings = new Map(items.map((item) => [item.providerId, item.limits]));
+  if (!visible) {
+    return Object.assign((provider: string) => UNKNOWN_LIMITS(provider), {
+      stopped: [],
+      unexplained: new Set(stops.map((stop) => stop.providerId)),
+    });
+  }
 
-  const stopped = stops
-    .filter((stop) => !freeSince(readings.get(stop.providerId), stop.at))
-    .map((stop) => ({ provider: stop.providerId, until: stop.resetsAt }));
+  const readings = new Map(items.map((item) => [item.providerId, item.limits]));
+  const stopped = stops.map((stop) => ({ provider: stop.providerId, until: stop.resetsAt }));
 
   return Object.assign(
     (provider: string): ProviderLimitFacts => {
@@ -98,7 +70,7 @@ export async function readProviderLimits(
         ...(stop ? { blocked: { until: stop.until } } : {}),
       };
     },
-    { stopped },
+    { stopped, unexplained: new Set<string>() },
   );
 }
 
@@ -121,6 +93,10 @@ function readinessOf(
 
   if (facts?.checking) {
     return 'checking';
+  }
+
+  if (facts?.cause === 'agent-unavailable') {
+    return 'held';
   }
 
   // Not enabled or not installed here: nobody uses it, so it is no other agent to wait for.

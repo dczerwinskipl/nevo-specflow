@@ -1314,6 +1314,7 @@ describe('agent step execution', () => {
             stop: () => Promise.resolve({ stopped: true as const }),
             turnEnding: () => Promise.resolve(undefined),
             listBySpec: () => Promise.resolve([]),
+            limitStops: () => Promise.resolve([]),
           }) as unknown as AgentStepSessions,
         projectId: () => 'proj-1',
       });
@@ -1717,8 +1718,10 @@ describe('Hand to agent', () => {
   });
 
   it('says why the ended Turn stopped, from its Session record, in the view and the activity', async () => {
+    const viewer = (limits: boolean) => ({ can: () => limits }) as unknown as RequestAuthorization;
     const limit = { kind: 'usage' as const, resetsAt: '2026-12-15T18:00:00.000Z' };
     const f = fakes({
+      projectId: 'project',
       running: true,
       turnEnding: {
         outcome: 'failed',
@@ -1728,11 +1731,14 @@ describe('Hand to agent', () => {
     await f.execution.startAgentStepExecution(request('00000000-0000-4000-8000-0000000000f6'));
     await f.endTurn();
 
-    const projected = await f.execution.decorate(subject, active);
+    const projected = await f.execution.decorate(subject, active, viewer(true));
     expect(projected.agentAttempt?.turn).toMatchObject({
       state: 'ended',
       end: { cause: 'provider-limit', limit },
     });
+    // Who may not see limits is told an ordinary error.
+    const hidden = await f.execution.decorate(subject, active, viewer(false));
+    expect(hidden.agentAttempt?.turn.end).toEqual({ cause: 'provider-error' });
     // Continue stays as admission judges it: the stop's cause never blocks it.
     expect(projected.agentAttempt?.continue.kind).toBe('available');
     expect(await f.execution.turnActivity(subject)).toMatchObject({
@@ -2234,6 +2240,30 @@ describe("the owner's messages in the Session of an open agent attempt", () => {
       continueRefusal: { reason: 'agent-limit' },
     });
   });
+
+  it('keeps a queued message while its provider is stopped, and tells no limit', async () => {
+    const limitStops: { providerId: string; at: string; resetsAt: string }[] = [];
+    const f = fakes({ running: true, limitStops });
+    await f.execution.startAgentStepExecution(request(START));
+    f.input.refused = true;
+    await f.execution.ownerMessage(message(M1, 'Go on.'));
+    const turns = f.attempt()?.journal.turns.length;
+    limitStops.push({
+      providerId: launch.provider,
+      at: '2026-12-24T11:00:00.000Z',
+      resetsAt: '2099-12-24T17:00:00.000Z',
+    });
+
+    await f.endTurn();
+
+    const messaging = await f.execution.attemptMessaging(subject, sessionId);
+    expect(messaging).toMatchObject({
+      messages: [{ text: 'Go on.', state: 'queued' }],
+      continueRefusal: { reason: 'provider-not-ready' },
+    });
+    expect(JSON.stringify(messaging)).not.toMatch(/limit|2099/);
+    expect(f.attempt()?.journal.turns.length).toBe(turns);
+  });
 });
 
 describe('the Session a new agent attempt works in (ADR 0030)', () => {
@@ -2661,13 +2691,79 @@ describe('the default of a start', () => {
       used: { alpha: 100, beta: 20 },
       limitStops: [{ providerId: 'alpha', at: '2026-12-24T11:00:00.000Z', resetsAt: RESETS }],
     };
-    const [read] = await both(spent, nobody);
+    const [read] = await both({ ...spent, limitStops: [] }, nobody);
     expect(read).toMatchObject(unknown);
     expect(JSON.stringify(read)).not.toContain('limit');
     expect((await both(spent))[0]).toMatchObject({
       launch: { provider: 'beta' },
       recommendation: { state: 'recommended' },
     });
+  });
+
+  it('refuses a stopped agent to who may not see limits too, saying only that it is unavailable', async () => {
+    const nobody = { can: () => false } as unknown as RequestAuthorization;
+    const options = {
+      ...known,
+      used: { alpha: 100, beta: 20 },
+      existing: ['s'],
+      before: continuableFor(['s'], ['s'], { launches, stepSessions: ['s'] }, { s: 'alpha' }),
+      limitStops: [{ providerId: 'alpha', at: '2026-12-24T11:00:00.000Z', resetsAt: RESETS }],
+    };
+    const told = /limit|until|2026-12-24|stopped/;
+    const reuse = [{ available: false, reason: 'provider-not-ready', cause: 'agent-unavailable' }];
+    for (const agent of await both(options, nobody)) {
+      // The default is one that can start.
+      expect(agent).toMatchObject({
+        kind: 'available',
+        launch: { provider: 'beta' },
+        session: { preferred: { kind: 'fresh' }, reuse },
+      });
+      expect(JSON.stringify(agent)).not.toMatch(told);
+    }
+
+    const { execution, calls } = fakes(options);
+    for (const asked of [fresh('alpha'), reusing(START, 's')]) {
+      const refused = await refusalOf(
+        execution.startAgentStepExecution({ ...asked, authz: nobody }),
+      );
+      expect(refused).toMatchObject({ cause: 'agent-unavailable' });
+      expect(JSON.stringify(refused)).not.toMatch(told);
+    }
+
+    expect(calls).not.toContain('engine.start new');
+  });
+
+  it('holds Continue while the provider is stopped, and answers a Turn it started before', async () => {
+    const limitStops: { providerId: string; at: string; resetsAt: string }[] = [];
+    const { execution, calls } = fakes({ projectId: 'project', limitStops });
+    const asked = { ...request(START), authz: owner };
+    const started = await execution.startAgentStepExecution(asked);
+    limitStops.push({
+      providerId: launch.provider,
+      at: '2026-12-24T11:00:00.000Z',
+      resetsAt: RESETS,
+    });
+
+    await expect(execution.startAgentStepExecution(asked)).resolves.toEqual(started);
+    const next = request('00000000-0000-4000-8000-0000000000d3', { attempt: 1 });
+    const nobody = { can: () => false } as unknown as RequestAuthorization;
+    const why = { kind: 'unavailable', reason: 'provider-not-ready' };
+    expect((await execution.check(subject, owner)).agent).toMatchObject({
+      ...why,
+      cause: 'provider-limit',
+      until: RESETS,
+    });
+    expect(
+      await refusalOf(execution.startAgentStepExecution({ ...next, authz: owner })),
+    ).toMatchObject({ ...why, cause: 'provider-limit' });
+    expect(
+      await refusalOf(execution.startAgentStepExecution({ ...next, authz: nobody })),
+    ).toMatchObject({
+      ...why,
+      cause: 'agent-unavailable',
+      detail: 'This agent is unavailable now.',
+    });
+    expect(calls).not.toContain('engine.start continue');
   });
 
   it("keeps the step's Session at a used-up limit, unmarked, and starts it", async () => {

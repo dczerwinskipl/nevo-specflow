@@ -27,9 +27,10 @@ export interface AgentRuntimeFacts {
     readonly checking?: true;
     /**
      * `provider-not-enabled`: in this Runtime (not a check result of the provider's own);
-     * `provider-limit`: it stopped a Turn on its own limit, which resets at `until`.
+     * `provider-limit`: it stopped a Turn on its own limit, which resets at `until`;
+     * `agent-unavailable`: that, for a caller who may not see limits.
      */
-    readonly cause?: 'provider-not-enabled' | 'provider-limit';
+    readonly cause?: 'provider-not-enabled' | 'provider-limit' | 'agent-unavailable';
     readonly until?: string;
   };
   /**
@@ -377,7 +378,7 @@ export function withReuseFacts(option: SessionReuseOption, facts: ReuseFacts): S
         'provider-not-ready',
         detail ?? `The provider ${option.launch.provider} is not ready.`,
       ),
-      ...(cause === 'provider-limit' ? { cause } : {}),
+      ...(cause === 'provider-limit' || cause === 'agent-unavailable' ? { cause } : {}),
       ...(until !== undefined ? { until } : {}),
     };
   }

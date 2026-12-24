@@ -92,8 +92,11 @@ describe('composeWorkspaceActivity', () => {
       },
     } satisfies SpecificationWorkspaceResponse;
     // The caller may view only the even Sessions: 50 of them remain, plus the created event.
-    const visible = authorizeSessionReferences(response, (id) => Number(id.split('-')[1]) % 2 === 0)
-      .sections.activity;
+    const visible = authorizeSessionReferences(
+      response,
+      (id) => Number(id.split('-')[1]) % 2 === 0,
+      true,
+    ).sections.activity;
 
     expect(visible.state === 'available' && visible.data.items).toHaveLength(
       WORKSPACE_ACTIVITY_LIMIT,

@@ -4,10 +4,9 @@ import type { FirstStepNotStarted } from '@nevo/specflow-contracts/workflow';
 import type { AgentAttemptJournal, CheckoutHold, WorkflowSubject } from '@nevo/specflow-engine';
 
 import type { RequestAuthorization } from '../../auth';
-import { sessionScope, type SessionReferenceOwner } from '../../sessions';
+import { canViewLimits, sessionScope, type SessionReferenceOwner } from '../../sessions';
 import { specScope } from '../../specs';
 import type { AgentRuntimeFacts } from './availability';
-import { canViewLimits } from './recommendation';
 
 export interface CheckoutHoldVisibility {
   readonly authz?: RequestAuthorization;
@@ -93,8 +92,8 @@ export async function redactBusyWriter(
 }
 
 /**
- * A stored refusal without anything that tells a provider's limit: a stop on one is a provider that is
- * not ready, in neutral words.
+ * A stored refusal without anything that tells a provider's limit: a stop on one is an agent that was
+ * unavailable, in neutral words.
  */
 function withoutLimits(result: FirstStepNotStarted): FirstStepNotStarted {
   if (result.agent?.kind !== 'unavailable') {
@@ -117,9 +116,10 @@ function withoutLimits(result: FirstStepNotStarted): FirstStepNotStarted {
     agent: {
       kind: 'unavailable',
       reason: 'provider-not-ready',
+      cause: 'agent-unavailable',
       ...(agent.launch ? { launch: agent.launch } : {}),
     },
-    detail: 'The agent is not ready.',
+    detail: 'The agent was unavailable.',
   };
 }
 

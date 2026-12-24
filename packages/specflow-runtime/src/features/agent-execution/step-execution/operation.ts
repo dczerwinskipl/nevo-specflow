@@ -40,7 +40,13 @@ import { partitionAgentPermissionRules } from '@nevo/specflow-contracts/document
 import { defaultAgentAllowlist } from '@nevo/specflow-contracts/runtime';
 
 import type { RequestAuthorization } from '../../auth';
-import { SessionError, type SessionCoordinator, type SessionReferenceOwner } from '../../sessions';
+import {
+  canViewLimits,
+  SessionError,
+  withoutLimitCause,
+  type SessionCoordinator,
+  type SessionReferenceOwner,
+} from '../../sessions';
 import { AgentUnavailableError } from '../../workflow';
 import { renderOwnerAnswers, renderOwnerMessages, type OwnerAnswer } from '../brief/owner-messages';
 import { incrementalBrief } from '../brief/incremental';
@@ -61,7 +67,6 @@ import {
 import { redactBusyWriter, redactCheckoutHold } from './checkout-hold';
 import type { ActiveAgentAttempt, AgentBrief, AgentStepEngine } from './engine-port';
 import {
-  canViewLimits,
   chooseDefault,
   offeredFacts,
   proposedAgent,
@@ -503,15 +508,27 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
         };
   }
 
+  /** `providerFacts`, with a stop on a limit the caller may not see as an agent that is unavailable. */
+  function startableFacts(
+    provider: string,
+    { unexplained }: ProviderLimitsOf,
+  ): AgentRuntimeFacts['provider'] {
+    const facts = providerFacts(provider);
+
+    return facts?.ready && unexplained.has(provider)
+      ? { ready: false, detail: 'This agent is unavailable now.', cause: 'agent-unavailable' }
+      : facts;
+  }
+
   /**
-   * Whether the provider can run an attempt now: ready, and not stopped by its own limit. A used-up
-   * limit alone is no reason (the owner may still start it), and neither is anything for Continue.
+   * Whether the provider can run an attempt now, a new one or a continued one: ready, and not stopped
+   * by its own limit. A used-up limit alone is no reason (the owner may still start it).
    */
   function runnableFacts(
     provider: string,
     limitsOf: ProviderLimitsOf,
   ): AgentRuntimeFacts['provider'] {
-    const facts = providerFacts(provider);
+    const facts = startableFacts(provider, limitsOf);
     const { blocked } = limitsOf(provider);
 
     return facts?.ready && blocked
@@ -550,20 +567,23 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     return earliest ?? facts[0];
   }
 
-  /** The limits a start for `subject` is judged with; unknown for a caller who may not see them. */
+  /** The limits a start for `subject` is judged with; without the reasons for who may not see them. */
   async function limitsFor(
     subject: WorkflowSubject,
     authz: RequestAuthorization | undefined,
   ): Promise<ProviderLimitsOf> {
     const sessions = dependencies.sessions();
 
-    return sessions && canViewLimits(authz, dependencies.projectId?.(), subject.specId)
-      ? readProviderLimits(sessions, (dependencies.now ?? Date.now)())
+    return sessions
+      ? readProviderLimits(sessions, {
+          now: (dependencies.now ?? Date.now)(),
+          visible: canViewLimits(authz, dependencies.projectId?.(), subject.specId),
+        })
       : UNKNOWN_LIMITS;
   }
 
   const providerReads = (limitsOf: ProviderLimitsOf): ProviderReads => ({
-    factsOf: providerFacts,
+    factsOf: (provider) => startableFacts(provider, limitsOf),
     describe: (provider) => dependencies.sessions()?.provider(provider),
     limitsOf,
   });
@@ -618,8 +638,12 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
   }
 
   /** Continue: the attempt's own Session runs its own model, effort and work mode. */
-  async function asContinued(option: AvailableOption, sessionId: string): Promise<AvailableOption> {
-    const facts = await reuseFacts(sessionId, option.launch.provider, UNKNOWN_LIMITS);
+  async function asContinued(
+    option: AvailableOption,
+    sessionId: string,
+    limitsOf: ProviderLimitsOf,
+  ): Promise<AvailableOption> {
+    const facts = await reuseFacts(sessionId, option.launch.provider, limitsOf);
     const own = facts.own;
     if (!own) {
       return option;
@@ -829,10 +853,10 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     const selection = 'session' in start ? start.session : undefined;
     // The context is what the owner chooses by: read for the check. A start has chosen: the Session
     // it names is judged on its own.
-    const limitsOf = 'continue' in start ? UNKNOWN_LIMITS : await limitsFor(subject, authz);
+    const limitsOf = await limitsFor(subject, authz);
     const judgedOption =
       'continue' in start
-        ? await asContinued(given, start.continue)
+        ? await asContinued(given, start.continue, limitsOf)
         : await asNew(
             given,
             selection !== undefined ? 'none' : checkout ? 'with-context' : 'listed',
@@ -1052,7 +1076,11 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     const { journal } = active;
     const turn = journal.turns.at(-1)!;
     const actor = journal.actor;
-    const { state, end } = await turnReading(active);
+    const { state, end: recorded } = await turnReading(active);
+    const end =
+      recorded && !canViewLimits(authz, dependencies.projectId?.(), subject.specId)
+        ? withoutLimitCause(recorded)
+        : recorded;
     const waitingForOwner = await ownerWait(active, state);
     const proposal = journal.proposal;
 

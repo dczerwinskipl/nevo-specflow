@@ -14,6 +14,7 @@ export {
 } from './configuration';
 export type { SessionDriver } from './providers/driver';
 export { SessionError } from './errors';
+export { canViewLimits, withoutLimitCause } from './limit-privacy';
 export { SessionCapabilities } from '@nevo/specflow-contracts/sessions';
 export type {
   SessionAssociations,

@@ -97,7 +97,7 @@ describe('Session coordinator', () => {
     expect(await runtime!.turnEnding(sessionId, randomUUID())).toEqual({ session: true });
     expect(await runtime!.turnEnding(randomUUID(), turnId)).toEqual({ session: false });
   });
-  it('names a provider its own limit stops, until the reset or a later Turn that completes', async () => {
+  it('names a provider its own limit stops until the reset, when one was reported', async () => {
     const resetsAt = '2099-01-01T00:00:00.000Z';
     const stopped = {
       kind: 'outcome' as const,
@@ -113,10 +113,7 @@ describe('Session coordinator', () => {
       ...stopped,
       error: { ...stopped.error, limit: { kind: 'usage' as const } },
     };
-    let ends:
-      | typeof stopped
-      | typeof withoutReset
-      | { kind: 'outcome'; outcome: 'completed' | 'cancelled' } = stopped;
+    let ends: typeof stopped | typeof withoutReset = withoutReset;
     const { sessionId } = await setup(() => Promise.resolve(ends));
     const run = async () => {
       const { turnId } = await runtime!.start('actor', sessionId, {
@@ -129,22 +126,17 @@ describe('Session coordinator', () => {
     };
 
     const now = Date.now();
-    const held = [{ providerId: 'mock', at: expect.any(String) as string, resetsAt }];
 
     expect(await runtime!.limitStops(now)).toEqual([]);
+    // Nothing would ever end one without a reset: the next Turn starts.
     await run();
-    expect(await runtime!.limitStops(now)).toEqual(held);
+    expect(await runtime!.limitStops(now)).toEqual([]);
+    ends = stopped;
+    await run();
+    expect(await runtime!.limitStops(now)).toEqual([
+      { providerId: 'mock', at: expect.any(String) as string, resetsAt },
+    ]);
     expect(await runtime!.limitStops(Date.parse(resetsAt))).toEqual([]);
-    ends = { kind: 'outcome', outcome: 'cancelled' };
-    await run();
-    expect(await runtime!.limitStops(now)).toEqual(held);
-    ends = { kind: 'outcome', outcome: 'completed' };
-    await run();
-    expect(await runtime!.limitStops(now)).toEqual([]);
-    // Nothing would ever end it.
-    ends = withoutReset;
-    await run();
-    expect(await runtime!.limitStops(now)).toEqual([]);
   });
   it('records a Turn the Runtime shutdown stopped as interrupted with its own code, not as a stop request', async () => {
     const { sessionId } = await setup(async (_i, emit, _signal, question) => {

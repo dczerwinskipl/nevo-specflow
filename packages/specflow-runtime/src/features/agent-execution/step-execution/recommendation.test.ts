@@ -2,12 +2,8 @@ import type { ProviderLimits } from '@nevo/specflow-contracts/sessions';
 import { describe, expect, it } from 'vitest';
 
 import type { RequestAuthorization } from '../../auth';
-import {
-  ascendingEfforts,
-  canViewLimits,
-  chooseDefault,
-  readProviderLimits,
-} from './recommendation';
+import { canViewLimits } from '../../sessions';
+import { ascendingEfforts, chooseDefault, readProviderLimits } from './recommendation';
 
 const NOW = Date.parse('2026-12-24T12:00:00.000Z');
 const RESETS = '2026-12-24T17:00:00.000Z';
@@ -35,40 +31,40 @@ const reading = (used: string, observedAt: string, freshness: 'fresh' | 'stale' 
     },
   }) as Limits;
 
-const limitsOf = async (limits?: Limits) =>
-  (
-    await readProviderLimits(
-      {
-        telemetry: {
-          providerLimits: () => Promise.resolve(limits ? [{ providerId: 'p', limits }] : []),
-        },
-        limitStops: () => Promise.resolve([{ providerId: 'p', at: STOPPED, resetsAt: RESETS }]),
+const limitsOf = (limits?: Limits, visible = true) =>
+  readProviderLimits(
+    {
+      telemetry: {
+        providerLimits: () => Promise.resolve(limits ? [{ providerId: 'p', limits }] : []),
       },
-      NOW,
-    )
-  )('p');
+      limitStops: () => Promise.resolve([{ providerId: 'p', at: STOPPED, resetsAt: RESETS }]),
+    },
+    { now: NOW, visible },
+  );
 
 describe('what the Runtime knows of a provider for the default of a start', () => {
-  it('holds a stop on the own limit until a newer reading showed it free, also once that is old', async () => {
+  it('names the stop the Sessions refuse by beside the limits', async () => {
     const blocked = { blocked: { until: RESETS } };
-    expect(await limitsOf()).toEqual({ limit: { state: 'unknown' }, ...blocked });
-    expect(await limitsOf(reading('100', '2026-12-24T11:58:00.000Z'))).toMatchObject(blocked);
-    expect(await limitsOf(reading('50', '2026-12-24T10:59:00.000Z', 'stale'))).toMatchObject(
-      blocked,
-    );
-    expect(await limitsOf(reading('50', '2026-12-24T11:58:00.000Z'))).toEqual({
+    expect((await limitsOf())('p')).toEqual({ limit: { state: 'unknown' }, ...blocked });
+    expect((await limitsOf(reading('50', '2026-12-24T11:58:00.000Z')))('p')).toEqual({
       limit: { state: 'ok' },
+      ...blocked,
     });
-    expect(await limitsOf(reading('50', '2026-12-24T11:30:00.000Z', 'stale'))).toEqual({
-      limit: { state: 'unknown' },
-    });
+  });
+
+  it('tells a caller who may not see limits only that the provider is unavailable', async () => {
+    const limits = await limitsOf(reading('100', '2026-12-24T11:58:00.000Z'), false);
+
+    expect(limits('p')).toEqual({ limit: { state: 'unknown' } });
+    expect(limits.stopped).toEqual([]);
+    expect([...limits.unexplained]).toEqual(['p']);
   });
 
   it('knows no limits when they cannot be read', async () => {
     const failing = () => Promise.reject(new Error('busy'));
     const read = await readProviderLimits(
       { telemetry: { providerLimits: failing }, limitStops: failing },
-      NOW,
+      { now: NOW, visible: true },
     );
 
     expect(read('p')).toEqual({ limit: { state: 'unknown' } });
@@ -120,7 +116,10 @@ describe('what the Runtime knows of a provider for the default of a start', () =
               },
             ],
           }),
-          limitsOf: Object.assign(() => ({ limit: { state: 'ok' as const } }), { stopped: [] }),
+          limitsOf: Object.assign(() => ({ limit: { state: 'ok' as const } }), {
+            stopped: [],
+            unexplained: new Set<string>(),
+          }),
         },
         () => Promise.resolve(false),
       );
@@ -152,7 +151,10 @@ describe('what the Runtime knows of a provider for the default of a start', () =
           models: [],
           ...(provider === 'other' ? { reasonCode } : {}),
         }),
-        limitsOf: Object.assign(() => ({ limit: { state: 'ok' as const } }), { stopped: [] }),
+        limitsOf: Object.assign(() => ({ limit: { state: 'ok' as const } }), {
+          stopped: [],
+          unexplained: new Set<string>(),
+        }),
       },
       () => Promise.resolve(false),
     );

@@ -270,10 +270,12 @@ export const SessionReuseOptionSchema = Type.Object({
   /** What blocks it, in plain words, when the Runtime knows more than the reason. */
   detail: Type.Optional(Type.String()),
   /**
-   * `provider-not-ready` only: its provider stopped a Turn on its own limit, which resets at `until`
-   * (`AGENT_UNAVAILABLE_CAUSES`).
+   * `provider-not-ready` only: its provider stopped a Turn on its own limit, which resets at `until`,
+   * or cannot start for a reason the caller may not see (`AGENT_UNAVAILABLE_CAUSES`).
    */
-  cause: Type.Optional(Type.Literal('provider-limit')),
+  cause: Type.Optional(
+    Type.Union([Type.Literal('provider-limit'), Type.Literal('agent-unavailable')]),
+  ),
   until: Type.Optional(Type.String()),
   /** The agent the continued Session runs: its own provider, model and effort. */
   launch: AgentLaunchSchema,
@@ -373,6 +375,8 @@ export type AgentWorkLeftBy = Static<typeof AgentWorkLeftBySchema>;
  * - `provider-not-enabled` (`provider-not-ready`): the provider the launch names is not enabled;
  * - `provider-limit` (`provider-not-ready`): the provider stopped its last decisive Turn on its own
  *   limit, which resets at `until`; no Turn succeeded and no newer reading shows it free since;
+ * - `agent-unavailable` (`provider-not-ready`): the agent cannot start now, and the caller may not
+ *   see why (`session.view-provider-limits`);
  * - `attempt-working` (`checkout-busy`): Continue while this attempt's agent still works;
  * - `attempt-outcome-unknown` (`checkout-busy`): Continue while SpecFlow cannot tell whether this
  *   attempt's agent still runs (its own Session is where to check);
@@ -383,6 +387,7 @@ export const AGENT_UNAVAILABLE_CAUSES = [
   'sessions-disabled',
   'provider-not-enabled',
   'provider-limit',
+  'agent-unavailable',
   'attempt-working',
   'attempt-outcome-unknown',
   'holder-outcome-unknown',
@@ -461,8 +466,9 @@ export type AgentRecommendation = Static<typeof AgentRecommendationSchema>;
 
 /**
  * A provider that stopped its last decisive Turn on its own limit, which resets at `until`; no Turn
- * succeeded and no newer reading shows it free since. No new attempt starts on it until then
- * (`cause: provider-limit`). A used-up limit alone, without such a stop, refuses nothing.
+ * succeeded and no newer reading shows it free since. No agent starts on it until then, nor
+ * continues (`cause: provider-limit`). A used-up limit alone, without such a stop, refuses nothing.
+ * Only for a caller with `session.view-provider-limits`.
  */
 export const StoppedProviderSchema = Type.Object({
   provider: Type.String(),

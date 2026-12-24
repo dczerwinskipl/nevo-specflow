@@ -594,6 +594,20 @@ describe('the Session', () => {
       expect(start.launch?.provider).toBe(agent);
     });
 
+    it('treats a provider held without a reason as one that is blocked, and tells no limit', () => {
+      const held = { readiness: 'held' } as const;
+      const other = recommend({ stepSessions: both }, { p1: held }, candidates);
+      expect(other.session.preferred).toEqual(kept('older'));
+      expect(other.recommendation).toEqual({
+        state: 'recommended',
+        excluded: [{ provider: 'p1', reason: 'not-ready' }],
+      });
+      const none = recommend({ stepSessions: both }, { p1: held, p2: held }, candidates);
+      expect(none.session.preferred).toEqual(fresh);
+      expect(none.launch?.provider).toBe('p3');
+      expect(JSON.stringify(none.recommendation)).not.toContain('limit');
+    });
+
     it('names the provider that was passed over, never the one kept', () => {
       expect(recommend({}, { p1: usedUp }, candidates).recommendation?.excluded).toEqual([
         { provider: 'p1', reason: 'limit-used-up', until: UNTIL },

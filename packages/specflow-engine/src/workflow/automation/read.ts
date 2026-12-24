@@ -114,14 +114,6 @@ export function runOf(
   )?.run;
 }
 
-/** The sequence of the newest history entry of a run; 0 before its first start. */
-export const newestSequence = (run: WorkflowRun | undefined): number =>
-  Math.max(
-    0,
-    ...(run?.attempts ?? []).map((entry) => entry.sequence),
-    ...(run?.returns ?? []).map((entry) => entry.sequence),
-  );
-
 /** The sequence of the last return of the Specification to an earlier step; 0 when there is none. */
 export function specificationReturnOf({
   inspection,

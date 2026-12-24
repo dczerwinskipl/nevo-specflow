@@ -6,7 +6,7 @@ import { createAuthorization } from '@nevo/authorization';
 import type { Automation } from '@nevo/specflow-contracts/automation';
 import { SessionCapabilities } from '@nevo/specflow-contracts/sessions';
 import { SpecCapabilities } from '@nevo/specflow-contracts/specs';
-import type { SpecFlowEngine } from '@nevo/specflow-engine';
+import { SpecificationError, type SpecFlowEngine } from '@nevo/specflow-engine';
 import Fastify from 'fastify';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
@@ -45,7 +45,7 @@ beforeEach(async () => {
 afterEach(() => rm(directory, { recursive: true, force: true }));
 
 /** The feature over a Task whose provider stopped the agent on its limit. */
-function setup() {
+function setup({ ownsSessions = true, error }: { ownsSessions?: boolean; error?: Error } = {}) {
   const calls = { views: 0, ready: 0 };
   let user = manager;
   const view: AutomationView = {
@@ -103,10 +103,11 @@ function setup() {
     authorizePrincipal: () =>
       createRequestAuthorization({ mode: 'subject', subject: manager }, policy),
     projectId: () => 'p',
+    ownsSessions: () => ownsSessions,
     views: () => {
       calls.views += 1;
 
-      return Promise.resolve(view);
+      return error ? Promise.reject(error) : Promise.resolve(view);
     },
   });
   void feature.register!(app);
@@ -117,6 +118,7 @@ function setup() {
   return {
     app,
     calls,
+    feature,
     as: (next: typeof manager) => {
       user = next;
     },
@@ -186,6 +188,41 @@ it('looks at the start and after each successful change, and says a limit only t
   await app.inject({ method: 'POST', url: '/changed' });
   await vi.waitFor(() => expect(calls.views).toBeGreaterThan(looked));
   await app.close();
+});
+
+it('answers 404 for an unknown Specification and writes nothing', async () => {
+  const { app, put, read } = setup({ error: new SpecificationError('SPEC_NOT_FOUND', 'none') });
+  expect((await put(on)).statusCode).toBe(404);
+  expect((await put({ ...on, state: 'off', tasks: [] })).statusCode).toBe(404);
+  expect((await read()).revision).toBe(0);
+  await app.close();
+});
+
+it('neither looks nor changes anything in a Runtime without the Session store', async () => {
+  const { app, calls, put, read } = setup({ ownsSessions: false });
+  await app.listen({ host: '127.0.0.1', port: 0 });
+  expect((await put(on)).statusCode).toBe(503);
+  expect((await read()).state).toBe('off');
+  await app.inject({ method: 'POST', url: '/changed' });
+  expect(calls).toEqual({ views: 0, ready: 0 });
+  await app.close();
+});
+
+it('stops looking before the Sessions close', async () => {
+  const { app, calls, feature, put, read } = setup();
+  let atClose = 0;
+  // Hooks run in reverse: this one runs before every onClose hook of the feature.
+  app.addHook('onClose', (_app, done) => {
+    atClose = calls.views;
+    feature.lookAgain();
+    done();
+  });
+  await put(on);
+  await app.listen({ host: '127.0.0.1', port: 0 });
+  await vi.waitFor(async () => expect((await read()).standing).toBeDefined());
+  await app.close();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(calls.views).toBe(atClose);
 });
 
 it('answers 503 without an Engine', async () => {

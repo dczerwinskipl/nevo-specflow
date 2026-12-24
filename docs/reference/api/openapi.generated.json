@@ -479,6 +479,12 @@
                   {
                     "type": "string",
                     "enum": [
+                      "look-failed"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
                       "tasks-need-you"
                     ]
                   },
@@ -725,6 +731,12 @@
                       "type": "string",
                       "enum": [
                         "start-refused"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "look-failed"
                       ]
                     },
                     {
@@ -57107,7 +57119,7 @@
         "tags": [
           "Workflow"
         ],
-        "description": "`tasks` is the whole choice. A newly chosen Task must be approved and open (422 WORKFLOW_INPUT_INVALID); Tasks it depends on may be left out and are then reported in `missing`. `on` also continues after a pause, and its caller is the person agents are started for, with their rights at each start. `paused` and `off` stop further starts, never a working agent. 409 WORKFLOW_STATE_CONFLICT when `expectedRevision` is not the current one. Requires spec.manage.",
+        "description": "`tasks` is the whole choice. A newly chosen Task must be approved and open (422 WORKFLOW_INPUT_INVALID); Tasks it depends on may be left out and are then reported in `missing`. `on` also continues after a pause, and its caller is the person agents are started for, with their rights at each start. `paused` and `off` stop further starts, never a working agent. 409 WORKFLOW_STATE_CONFLICT when `expectedRevision` is not the current one. 503 WORKFLOW_UNAVAILABLE in a Runtime that does not run the agent Sessions of the project. Requires spec.manage.",
         "requestBody": {
           "required": true,
           "content": {

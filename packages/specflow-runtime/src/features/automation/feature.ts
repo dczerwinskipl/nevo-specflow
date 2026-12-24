@@ -1,6 +1,10 @@
 import { join } from 'node:path';
 
-import type { SpecFlowEngine, WorkflowDependencies } from '@nevo/specflow-engine';
+import {
+  readCheckoutChangesDigest,
+  type SpecFlowEngine,
+  type WorkflowDependencies,
+} from '@nevo/specflow-engine';
 
 import { agentStartRefusal, type AgentStepExecution } from '../agent-execution';
 import type { RequestAuthorization } from '../auth';
@@ -12,13 +16,18 @@ import { AUTOMATION_RELATIVE_DIR, createFileAutomationStore } from './store';
 import { engineAutomationViews, type AutomationViews } from './view';
 
 export interface AutomationFeatureOptions {
-  readonly engine: Pick<SpecFlowEngine, 'context'>;
+  readonly engine: SpecFlowEngine;
   readonly openWorkflow: () => Promise<WorkflowDependencies>;
   readonly agentStepExecution: AgentStepExecution;
   /** Settles once the agents' providers answered their first check. */
   readonly providersReady?: () => Promise<void>;
   readonly authorizePrincipal: (principal: string) => RequestAuthorization | undefined;
   readonly projectId?: ProjectIdSource;
+  /**
+   * Whether this Runtime has the Session store of the project. Only that one starts agents and changes
+   * the record of automation; one without Sessions, or beside it, does neither.
+   */
+  readonly ownsSessions: () => boolean;
   /** Test seam. */
   readonly views?: AutomationViews;
 }
@@ -31,8 +40,9 @@ export interface AutomationFeature extends RuntimeFeature {
 /**
  * Automation of a Specification: it starts the recommended agent for the next step of the chosen Tasks
  * through agent step execution, one at a time. It looks after a Turn ended or an agent asks
- * (`lookAgain`, from Sessions), after every successful change over HTTP, and once at startup; it does not
- * poll. Without `options` (no Engine, the demo) its routes answer 503.
+ * (`lookAgain`, from Sessions), after every successful change over HTTP, once at startup, and about once
+ * a minute while something holds it: another process may have changed that. Without `options` (no
+ * Engine, the demo) its routes answer 503.
  */
 export function createAutomationFeature(options?: AutomationFeatureOptions): AutomationFeature {
   let loop: AutomationLoop | undefined;
@@ -65,11 +75,12 @@ export function createAutomationFeature(options?: AutomationFeatureOptions): Aut
         agents: { check, startAgentStepExecution, turnActivity, refusal: agentStartRefusal },
         ...(options.projectId ? { projectId: options.projectId } : {}),
         authorizePrincipal: options.authorizePrincipal,
+        changesDigest: (specId) => readCheckoutChangesDigest(options.engine, specId),
         onFailure: (specId, error) =>
           app.log.warn({ err: error, specId }, 'Automation of a Specification failed'),
       });
       app.register(automationEndpoint, {
-        automation: { loop: active, store, views },
+        automation: { loop: active, store, views, runs: options.ownsSessions },
         ...(options.projectId ? { projectId: options.projectId } : {}),
       });
       app.addHook('onResponse', (request, reply, done) => {
@@ -81,6 +92,12 @@ export function createAutomationFeature(options?: AutomationFeatureOptions): Aut
       });
       // The recovery of Sessions and attempts ran while the features registered.
       app.addHook('onListen', (done) => {
+        if (!options.ownsSessions()) {
+          done();
+
+          return;
+        }
+
         void (async () => {
           await options.providersReady?.();
           loop = active;
@@ -88,7 +105,8 @@ export function createAutomationFeature(options?: AutomationFeatureOptions): Aut
         })().catch((error: unknown) => onFailure(error));
         done();
       });
-      app.addHook('onClose', (_app, done) => {
+      // Before Sessions close: the end of their Turns must not start another agent.
+      app.addHook('preClose', (done) => {
         active.stop();
         done();
       });

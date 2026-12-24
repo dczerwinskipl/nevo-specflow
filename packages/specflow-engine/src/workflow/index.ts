@@ -20,7 +20,6 @@ export {
 export {
   automationRunOf,
   decideAutomation,
-  newestSequence,
   openAgentAttemptsOf,
   readAutomation,
   specificationReturnOf,

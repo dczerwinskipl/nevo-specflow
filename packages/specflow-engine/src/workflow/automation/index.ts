@@ -10,7 +10,6 @@ export {
   type AutomationTurn,
 } from './decide';
 export {
-  newestSequence,
   openAgentAttemptsOf,
   readAutomation,
   runOf as automationRunOf,

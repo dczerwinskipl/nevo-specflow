@@ -29,6 +29,8 @@ export interface AutomationRoutesOptions {
     readonly loop: Pick<AutomationLoop, 'set'>;
     readonly store: Pick<AutomationStore, 'read'>;
     readonly views: AutomationViews;
+    /** Whether this Runtime runs automation; another one only shows it. */
+    readonly runs: () => boolean;
   };
   readonly projectId?: ProjectIdSource;
 }
@@ -171,7 +173,7 @@ export const automationEndpoint: FastifyPluginCallback<AutomationRoutesOptions> 
         tags,
         summary: 'Switch automation of a Specification on or off, pause it or change its Tasks',
         description:
-          '`tasks` is the whole choice. A newly chosen Task must be approved and open (422 WORKFLOW_INPUT_INVALID); Tasks it depends on may be left out and are then reported in `missing`. `on` also continues after a pause, and its caller is the person agents are started for, with their rights at each start. `paused` and `off` stop further starts, never a working agent. 409 WORKFLOW_STATE_CONFLICT when `expectedRevision` is not the current one. Requires spec.manage.',
+          '`tasks` is the whole choice. A newly chosen Task must be approved and open (422 WORKFLOW_INPUT_INVALID); Tasks it depends on may be left out and are then reported in `missing`. `on` also continues after a pause, and its caller is the person agents are started for, with their rights at each start. `paused` and `off` stop further starts, never a working agent. 409 WORKFLOW_STATE_CONFLICT when `expectedRevision` is not the current one. 503 WORKFLOW_UNAVAILABLE in a Runtime that does not run the agent Sessions of the project. Requires spec.manage.',
         params: WorkflowSpecParamsSchema,
         body: SetAutomationRequestSchema,
         response: { 200: contractRef(AutomationSchema), ...errors },
@@ -180,13 +182,14 @@ export const automationEndpoint: FastifyPluginCallback<AutomationRoutesOptions> 
     (request, reply) =>
       answering(reply, async () => {
         const { specId } = request.params;
+        const { loop, runs } = automation();
+        if (!runs()) {
+          throw new WorkflowUnavailableError();
+        }
+
         const principal = request.authz.readContext().subject;
 
-        return shownTo(
-          request,
-          specId,
-          await automation().loop.set(specId, request.body, principal),
-        );
+        return shownTo(request, specId, await loop.set(specId, request.body, principal));
       }),
   );
 

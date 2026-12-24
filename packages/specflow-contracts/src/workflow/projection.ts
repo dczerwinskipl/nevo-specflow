@@ -381,7 +381,8 @@ export type AgentWorkLeftBy = Static<typeof AgentWorkLeftBySchema>;
  * - `attempt-outcome-unknown` (`checkout-busy`): Continue while SpecFlow cannot tell whether this
  *   attempt's agent still runs (its own Session is where to check);
  * - `holder-outcome-unknown` (`checkout-busy`): SpecFlow cannot tell whether the agent holding the
- *   checkout still runs, and neither its subject nor its Session is known.
+ *   checkout still runs, and neither its subject nor its Session is known; (`agent-limit`): that of
+ *   every agent that takes a place.
  */
 export const AGENT_UNAVAILABLE_CAUSES = [
   'sessions-disabled',

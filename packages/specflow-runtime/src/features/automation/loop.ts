@@ -8,6 +8,7 @@ import type {
 } from '@nevo/specflow-contracts/automation';
 import { SpecCapabilities } from '@nevo/specflow-contracts/specs';
 import {
+  SpecificationError,
   WorkflowError,
   type AutomationDecision,
   type AutomationStart,
@@ -38,8 +39,12 @@ export interface AutomationLoopDependencies {
   readonly projectId?: () => string | undefined;
   /** The current rights of the person automation starts agents for. */
   readonly authorizePrincipal: (principal: string) => RequestAuthorization | undefined;
+  /** Tells cheaply whether the checkout's commit or uncommitted paths changed. */
+  readonly changesDigest: (specId: string) => Promise<string | undefined>;
   readonly onFailure: (specId: string, error: unknown) => void;
   readonly now?: () => Date;
+  /** Test seam: how long after a look that found a hold it looks again. */
+  readonly lookAgainAfterMs?: number;
 }
 
 export interface AutomationLoop {
@@ -52,7 +57,7 @@ export interface AutomationLoop {
   lookAtAll(): Promise<void>;
   /** The owner's change. The caller looks afterwards. */
   set(specId: string, request: SetAutomationRequest, principal: string): Promise<StoredAutomation>;
-  /** The Runtime is shutting down: no further start. */
+  /** The Runtime is shutting down: no further look and start. */
   stop(): void;
 }
 
@@ -67,13 +72,36 @@ interface Turns {
   readonly unsent: ReadonlySet<string>;
 }
 
+/** What the last looks at a Specification saw; it only matters while this Runtime runs. */
+interface Seen {
+  /** Looks that failed one after another. */
+  failures: number;
+  /** An open attempt whose Turn was not sent yet: a start being made, or one that was cut short. */
+  unsent?: string;
+  /** The start the uncommitted changes refused, with the digest of the checkout then. */
+  refused?: { readonly start: string; readonly changes: string };
+}
+
+/**
+ * A change outside this Runtime (the CLI, Git in a terminal, a provider signed in again) and a look
+ * that failed announce nothing, so a Specification that waits is looked at again after this time.
+ */
+const LOOK_AGAIN_MS = 60_000;
+
+/** Failed looks in a row before the owner is told. */
+const FAILED_LOOKS_MAX = 3;
+
 /** Looks made again because the run changed in between, before that is said as a refused start. */
 const CHANGED_LOOKS_MAX = 3;
 
 export function createAutomationLoop(dependencies: AutomationLoopDependencies): AutomationLoop {
   const { store, views, agents } = dependencies;
   const now = () => (dependencies.now?.() ?? new Date()).toISOString();
-  const looks = new Map<string, { again: boolean; done: Promise<void> }>();
+  const looks = new Map<string, { again: boolean; timed: boolean; done: Promise<void> }>();
+  const seenOf = new Map<string, Seen>();
+  /** The Specifications to look at again, and the one timer for all of them. */
+  const held = new Set<string>();
+  let timer: NodeJS.Timeout | undefined;
   const writes = new Map<string, Promise<unknown>>();
   let stopping = false;
 
@@ -116,42 +144,124 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
         : undefined,
     );
 
-  function look(specId: string): Promise<void> {
+  /** `timed`: nothing is known to have changed, so an expensive check may be left out. */
+  function look(specId: string, timed = false): Promise<void> {
     const running = looks.get(specId);
     if (running) {
       running.again = true;
+      running.timed &&= timed;
 
       return running.done;
     }
 
-    const entry = { again: true, done: Promise.resolve() };
+    const entry = { again: true, timed, done: Promise.resolve() };
     looks.set(specId, entry);
     entry.done = lookUntilSettled(specId, entry).finally(() => looks.delete(specId));
 
     return entry.done;
   }
 
-  async function lookUntilSettled(specId: string, entry: { again: boolean }): Promise<void> {
+  async function lookUntilSettled(
+    specId: string,
+    entry: { again: boolean; timed: boolean },
+  ): Promise<void> {
+    const seen = seenOf.get(specId) ?? { failures: 0 };
+    seenOf.set(specId, seen);
     let changed = 0;
     while (entry.again && !stopping) {
+      const { timed } = entry;
       entry.again = false;
+      entry.timed = true;
       try {
-        const result = await lookOnce(specId, changed >= CHANGED_LOOKS_MAX);
+        const result = await lookOnce(specId, seen, timed, changed >= CHANGED_LOOKS_MAX);
+        seen.failures = 0;
         changed = result === 'changed' ? changed + 1 : 0;
-        entry.again ||= result !== 'done';
+        if (result !== 'done') {
+          entry.again = true;
+          entry.timed = false;
+        }
       } catch (error) {
-        dependencies.onFailure(specId, error);
+        await failed(specId, seen, error);
       }
+    }
+
+    await lookAgainLater(specId, seen);
+  }
+
+  /** Reports a failed look; one that keeps failing also becomes the standing the owner reads. */
+  async function failed(specId: string, seen: Seen, error: unknown): Promise<void> {
+    seen.failures += 1;
+    if (seen.failures > FAILED_LOOKS_MAX) {
+      return;
+    }
+
+    dependencies.onFailure(specId, error);
+    if (seen.failures === FAILED_LOOKS_MAX) {
+      await update(specId, (stored) =>
+        stored?.state === 'on'
+          ? stood(stored, { kind: 'stopped', cause: 'look-failed' }, stored.needsYou)
+          : undefined,
+      ).catch((unwritten: unknown) => dependencies.onFailure(specId, unwritten));
     }
   }
 
-  async function lookOnce(specId: string, lastTry: boolean): Promise<Look> {
+  /**
+   * Keeps the timer for a Specification while something holds its automation, or its last look failed.
+   * Not while an agent works (its Turn announces its end), and not while automation is paused or off.
+   */
+  async function lookAgainLater(specId: string, seen: Seen): Promise<void> {
+    const record = await store.read(specId).catch(() => undefined);
+    const holds =
+      record?.state === 'on' &&
+      (seen.unsent !== undefined ||
+        (record.standing !== undefined &&
+          record.standing.kind !== 'running' &&
+          record.standing.kind !== 'finished'));
+    if (holds || (seen.failures > 0 && (record === undefined || record.state === 'on'))) {
+      held.add(specId);
+    } else {
+      held.delete(specId);
+    }
+
+    if (held.size === 0 || stopping) {
+      clearTimeout(timer);
+      timer = undefined;
+    } else {
+      timer ??= setTimeout(() => {
+        timer = undefined;
+        const again = [...held];
+        held.clear();
+        for (const heldId of again) {
+          void look(heldId, true);
+        }
+      }, dependencies.lookAgainAfterMs ?? LOOK_AGAIN_MS).unref();
+    }
+  }
+
+  async function lookOnce(
+    specId: string,
+    seen: Seen,
+    timed: boolean,
+    lastTry: boolean,
+  ): Promise<Look> {
     let record = await store.read(specId);
     if (!record || record.state === 'off') {
       return 'done';
     }
 
-    const view = await views(specId);
+    const view = await views(specId).catch((error: unknown) => {
+      if (error instanceof SpecificationError && error.code === 'SPEC_NOT_FOUND') {
+        return undefined;
+      }
+
+      throw error;
+    });
+    if (!view) {
+      await updateLooked(record, (stored) => switchedOff(stored, stored.progress));
+
+      return 'done';
+    }
+
     const progress = progressOf(view, record.scope.tasks);
     if (record.state === 'paused') {
       // A step an agent finishes while paused still counts.
@@ -163,15 +273,7 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
     }
 
     if (view.ended) {
-      await updateLooked(record, (stored) => ({
-        ...stored,
-        revision: stored.revision + 1,
-        state: 'off',
-        needsYou: [],
-        queued: [],
-        missing: [],
-        progress,
-      }));
+      await updateLooked(record, (stored) => switchedOff(stored, progress));
 
       return 'done';
     }
@@ -199,6 +301,8 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
         scope: specScope(dependencies.projectId?.(), specId),
       }) === true;
     const turns = await turnsOf(view.open);
+    const before = seen.unsent;
+    seen.unsent = [...turns.unsent][0];
     if (record.pending) {
       const settled = await settle(
         record,
@@ -209,6 +313,18 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
       );
       if (settled === 'started' || settled === 'changed') {
         return settled;
+      }
+
+      if ('cause' in settled) {
+        const { standing: kind, cause } = settled;
+        const decision = view.decide({
+          scope: record.scope,
+          turns: turns.states,
+          started: record.started,
+        });
+        await updateLooked(record, (stored) => said(stored, decision, { kind, cause }, progress));
+
+        return 'done';
       }
 
       record = settled;
@@ -226,6 +342,12 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
       const say = (standing: Pick<AutomationStanding, 'kind' | 'cause' | 'source'>) =>
         updateLooked(record, (stored) => said(stored, decision, standing, progress));
       if (!next) {
+        const { source } = decision.standing;
+        if (source !== undefined && turns.unsent.has(source) && !(timed && before === source)) {
+          // Perhaps a start made by hand just now: it is a stop only when it still is one later.
+          return 'done';
+        }
+
         await say(standingOf(decision, turns));
 
         return 'done';
@@ -237,6 +359,21 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
         return 'done';
       }
 
+      const same = JSON.stringify(next);
+      const changes =
+        timed && record.standing?.cause === 'uncommitted-changes'
+          ? await dependencies.changesDigest(specId).catch(() => undefined)
+          : undefined;
+      if (
+        changes !== undefined &&
+        seen.refused?.start === same &&
+        seen.refused.changes === changes
+      ) {
+        await say({ kind: 'stopped', cause: 'uncommitted-changes' });
+
+        return 'done';
+      }
+
       const judged = await prepare(next, authz);
       if (judged.kind === 'left' && next.subject.kind === 'task') {
         left.set(next.subject.taskId, judged.cause);
@@ -244,12 +381,20 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
       }
 
       const outcome =
-        judged.kind === 'start' ? await start(record, next, judged.start, authz) : judged;
+        judged.kind !== 'start'
+          ? judged
+          : (await stillNext(record, next, turns, left))
+            ? await start(record, next, judged.start, authz)
+            : ({ kind: 'changed' } as const);
       if (outcome.kind === 'started') {
         return 'started';
       }
 
       if (outcome.kind === 'held') {
+        seen.refused =
+          outcome.cause === 'uncommitted-changes' && changes !== undefined
+            ? { start: same, changes }
+            : undefined;
         await say({ kind: outcome.standing, cause: outcome.cause });
 
         return 'done';
@@ -263,6 +408,30 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
 
       return 'changed';
     }
+  }
+
+  /** The decision made again just before the start: a request or a return may have come meanwhile. */
+  async function stillNext(
+    record: StoredAutomation,
+    next: AutomationStart,
+    turns: Turns,
+    leftToOwner: NonNullable<Parameters<AutomationView['decide']>[0]['leftToOwner']>,
+  ): Promise<boolean> {
+    const view = await views(record.specId);
+
+    return (
+      !view.ended &&
+      view.specificationReturn <= record.specificationReturn &&
+      isDeepStrictEqual(
+        view.decide({
+          scope: record.scope,
+          turns: turns.states,
+          started: record.started,
+          leftToOwner,
+        }).next,
+        next,
+      )
+    );
   }
 
   async function turnsOf(open: readonly OpenAgentAttempt[]): Promise<Turns> {
@@ -292,7 +461,8 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
 
   /**
    * What became of the last start, from the run: a newer attempt of the step means that it happened,
-   * and it is never made again. When its Turn was never sent, the same request completes it, once.
+   * and it is never made again. When its Turn was never sent, the same request completes it, once; a
+   * busy checkout or no free place is no such try, and the entry stays.
    * Without such an attempt nothing was started, and the decision is simply made again.
    */
   async function settle(
@@ -301,7 +471,7 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
     view: AutomationView,
     turns: Turns,
     authz: RequestAuthorization | undefined,
-  ): Promise<StoredAutomation | 'started' | 'changed'> {
+  ): Promise<StoredAutomation | 'started' | 'changed' | Extract<StartJudgement, { kind: 'held' }>> {
     const found = view.attemptSince(pending);
     const cutShort = turns.unsent.has(found?.open?.attemptId ?? '') && authz !== undefined;
     if (cutShort) {
@@ -309,9 +479,14 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
         return 'changed';
       }
 
-      await agents
-        .startAgentStepExecution(requestOf(record, pending, authz))
-        .catch((error: unknown) => dependencies.onFailure(record.specId, error));
+      try {
+        await agents.startAgentStepExecution(requestOf(record, pending, authz));
+      } catch (error) {
+        const judged = judgeError(record.specId, error);
+        if (judged.kind === 'held' && NO_PLACE.has(judged.cause)) {
+          return judged;
+        }
+      }
     }
 
     const settled = await updateLooked(record, ({ pending: _settled, ...stored }) => ({
@@ -408,14 +583,14 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
 
   const requestOf = (
     { principal }: StoredAutomation,
-    { requestId, subject, step, session, provider, model, effort }: PendingStart,
+    { requestId, subject, step, after, session, provider, model, effort }: PendingStart,
     authz: RequestAuthorization,
   ): Parameters<AutomationAgents['startAgentStepExecution']>[0] => ({
     subject,
     principal,
     authz,
     requestId,
-    expected: { step },
+    expected: { step, after },
     session,
     ...(provider !== undefined ? { provider } : {}),
     ...(model !== undefined ? { model } : {}),
@@ -470,15 +645,16 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
   }
 
   return {
-    look,
+    look: (specId) => look(specId),
     async lookAtAll() {
       await Promise.all((await store.list()).map((specId) => look(specId)));
     },
     async set(specId, { state, tasks, expectedRevision }, principal) {
       const known = await store.read(specId);
       const added = tasks.filter((taskId) => !known?.scope.tasks.includes(taskId));
-      // Pause and off never wait for a reading of the workflow.
-      const view = state === 'on' || added.length > 0 ? await views(specId) : undefined;
+      // Pause and off of a known automation never wait for a reading of the workflow. Without a record
+      // the reading also refuses a Specification that does not exist.
+      const view = state === 'on' || added.length > 0 || !known ? await views(specId) : undefined;
       if (view) {
         refuseChoice(view, state, tasks, added);
       }
@@ -524,6 +700,7 @@ export function createAutomationLoop(dependencies: AutomationLoopDependencies): 
     },
     stop() {
       stopping = true;
+      clearTimeout(timer);
     },
   };
 }
@@ -550,6 +727,27 @@ function refuseChoice(
     );
   }
 }
+
+/** Refusals of a start that say nothing about it: another agent has the checkout or the last place. */
+const NO_PLACE: ReadonlySet<AutomationCause> = new Set([
+  'checkout-busy',
+  'agent-limit',
+  'agent-outcome-unknown',
+]);
+
+/** The Specification has no work any more. */
+const switchedOff = (
+  stored: StoredAutomation,
+  progress: StoredAutomation['progress'],
+): StoredAutomation => ({
+  ...stored,
+  revision: stored.revision + 1,
+  state: 'off',
+  needsYou: [],
+  queued: [],
+  missing: [],
+  progress,
+});
 
 const progressOf = (view: AutomationView, tasks: readonly string[]) => ({
   completed: view.completed(tasks),

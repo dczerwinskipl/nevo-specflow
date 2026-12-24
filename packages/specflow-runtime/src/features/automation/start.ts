@@ -51,9 +51,11 @@ export function judgeOption(option: AgentOption): StartJudgement {
     if (session && !session.available) {
       return session.reason === 'session-busy'
         ? waiting('checkout-busy')
-        : session.reason === 'provider-not-ready'
-          ? stopped(session.cause ?? 'agent-unavailable')
-          : { kind: 'left', cause: 'session-unavailable' };
+        : session.reason === 'session-outcome-unknown'
+          ? stopped('agent-outcome-unknown')
+          : session.reason === 'provider-not-ready'
+            ? stopped(session.cause ?? 'agent-unavailable')
+            : { kind: 'left', cause: 'session-unavailable' };
     }
 
     return { kind: 'start', start: { session: preferred } };
@@ -78,7 +80,12 @@ function judgeUnavailable(option: Extract<AgentOption, { kind: 'unavailable' }>)
   switch (option.reason) {
     case 'checkout-busy':
     case 'agent-limit':
-      return waiting(option.reason);
+      // Nobody knows whether that agent still works, so waiting does not free the place.
+      return option.holder?.kind === 'agent-outcome-unknown' ||
+        option.cause === 'holder-outcome-unknown' ||
+        option.cause === 'attempt-outcome-unknown'
+        ? stopped('agent-outcome-unknown')
+        : waiting(option.reason);
     case 'provider-not-ready':
       return option.checking
         ? waiting('provider-checking')

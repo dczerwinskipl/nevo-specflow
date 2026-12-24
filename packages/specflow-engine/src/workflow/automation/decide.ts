@@ -7,6 +7,7 @@ import { continuationOf } from '../operations/advance';
 import { pinnedDefinitionIfUnchanged } from '../operations/loaded-execution';
 import type { StartBlocker } from '../operations/start-blockers';
 import {
+  newestSequence,
   subjectKey,
   taskPosition,
   type ExecutionTask,
@@ -14,12 +15,7 @@ import {
   type WorkflowSubject,
 } from '../state/model';
 import { isTaskClosed } from '../tasks/tasks';
-import {
-  newestSequence,
-  openAgentAttemptsOf,
-  type AutomationReading,
-  type OpenAgentAttempt,
-} from './read';
+import { openAgentAttemptsOf, type AutomationReading, type OpenAgentAttempt } from './read';
 import { requestScopeOf } from './requests';
 
 /**

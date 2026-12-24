@@ -51,7 +51,8 @@ export interface AuthFeature {
   /**
    * The authorization of a principal stored with background work (`readContext().subject` of the
    * request that started it), resolved against the current policy: work resumed without a request
-   * (a Create rerun at startup) is checked again. Undefined for a subject it cannot read.
+   * (a Create rerun at startup) is checked again. Undefined for a subject it cannot read, and for the
+   * trusted local identity once requests have to name a person: it would keep every right.
    */
   authorizePrincipal(principal: string): RequestAuthorization | undefined;
 }
@@ -80,7 +81,9 @@ export function createAuthFeature(options: CreateAuthFeatureOptions): AuthFeatur
   return {
     authorizePrincipal(principal) {
       if (principal === TRUSTED_LOCAL_SUBJECT) {
-        return createRequestAuthorization({ mode: 'disabled' }, authorization);
+        return options.authentication.mode === 'none' && !options.authentication.localUserId
+          ? createRequestAuthorization({ mode: 'disabled' }, authorization)
+          : undefined;
       }
 
       try {

@@ -10,6 +10,7 @@ import {
   disputed,
   elsewhereHolds,
   endedWithFindings,
+  fifteenFindings,
   findingList,
   findingsHistory,
   heldWithFindings,
@@ -24,7 +25,9 @@ import {
   suspensionChanges,
   unanswered,
   unreadableRun,
+  withAnswers,
   you,
+  yourWorkWithFindings,
 } from './findings.stories-support';
 import { FindingDecisionDialog } from './FindingDecisionDialog';
 import { Screen, never, onOpenFindings, openMenu, show } from './findings.test-support';
@@ -683,6 +686,37 @@ describe('Now', () => {
     fireEvent.click(screen.getByRole('button', { name: 'View findings' }));
     expect(onOpenFindings).toHaveBeenCalledOnce();
     expect(execution.findings).not.toHaveBeenCalled();
+  });
+
+  it('leads with what needs the person while they work on the step, not with all open ones', async () => {
+    const first = fifteenFindings[0]!.id;
+    show(
+      'now',
+      yourWorkWithFindings(
+        withAnswers(fifteenFindings, { [first]: { at: '2026-12-22T09:01:00.000Z', fixed: true } }),
+      ),
+    );
+
+    expect(
+      (await screen.findByText('14 review findings need your answer')).closest('li')!.textContent,
+    ).toBe('14 review findings need your answer4 blocking · 15 openView findings');
+  });
+
+  it('says that every finding has an answer, although all are open until the review', async () => {
+    const answer = { at: '2026-12-22T09:01:00.000Z', fixed: true as const };
+    show(
+      'now',
+      yourWorkWithFindings(
+        withAnswers(
+          fifteenFindings,
+          Object.fromEntries(fifteenFindings.map(({ id }) => [id, answer])),
+        ),
+      ),
+    );
+
+    expect(
+      (await screen.findByText('Every review finding has an answer')).closest('li')!.textContent,
+    ).toBe('Every review finding has an answer15 openView findings');
   });
 
   it.each([

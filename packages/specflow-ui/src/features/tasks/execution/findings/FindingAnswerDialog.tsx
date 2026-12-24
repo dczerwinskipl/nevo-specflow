@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useEffectEvent, useId, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Button,
@@ -38,6 +38,7 @@ export function FindingAnswerDialog({
   own,
   current,
   onSave,
+  onSaved,
   onClose,
   onCloseAutoFocus,
 }: {
@@ -56,6 +57,8 @@ export function FindingAnswerDialog({
     answer: AnswerInput,
     expectedAt: string | null,
   ) => Promise<RefusedAnswer | undefined>;
+  /** The response was lost, and the finding shows since that the answer was saved. */
+  readonly onSaved: () => void;
   readonly onClose: () => void;
   readonly onCloseAutoFocus: (event: Event) => void;
 }) {
@@ -77,15 +80,22 @@ export function FindingAnswerDialog({
     error: undefined,
     step: own.title,
   });
-  // What the projection shows meanwhile counts before a save is even tried. A save whose response was
-  // lost may itself be the newer answer: only then is repeating it safe without showing that one.
+  const landed =
+    !saving && at !== seenAt && unconfirmed !== undefined && saysTheSame(now, unconfirmed);
+  const reportSaved = useEffectEvent(onSaved);
+  useEffect(() => {
+    if (landed) {
+      reportSaved();
+    }
+  }, [landed]);
+  // What the projection shows meanwhile counts before a save is even tried.
   const problem = saving
     ? undefined
     : !current
       ? told('ended')
       : !live
         ? told('closed')
-        : at !== seenAt && !(unconfirmed && now && saysTheSame(now, unconfirmed))
+        : at !== seenAt && !landed
           ? told('elsewhere')
           : refused?.problem === 'elsewhere'
             ? { ...refused, problem: 'failed' as const }

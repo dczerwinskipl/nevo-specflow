@@ -65,19 +65,20 @@ const change = async (id: string, item: string) => {
 
 /** Opened for one finding: it takes the focus once it is there, which would dismiss a menu. */
 const led = (id: string) => waitFor(() => expect(document.activeElement).toBe(row(id)));
+const showAll = () => fireEvent.click(screen.getByRole('radio', { name: 'All' }));
 const summary = () => document.querySelector('[data-answer-summary] [role="status"]')!.textContent;
 const type = (dialog: HTMLElement, name: RegExp, value: string) =>
   fireEvent.change(within(dialog).getByRole('textbox', { name }), { target: { value } });
 
 describe('answering findings in the person’s own step', () => {
-  it('marks one fixed at once: who and when are told, the row stays and keeps the focus', async () => {
+  it('marks one fixed at once: it leaves the list, the next one takes the focus', async () => {
     const { answerFinding, read } = runtime();
     show('screen', read, { answerFinding });
     await action('Mark as fixed: F1');
-    expect(summary()).toBe('Need an answer 15 (5 blocking)Answers given 0');
+    expect(summary()).toBe('Need an answer 15 (5 blocking)Saved answers 0');
 
     fireEvent.click(await action('Mark as fixed: F1'));
-    const changeAnswer = await action('Change answer: F1');
+    await waitFor(() => expect(row('F1')).toBeNull());
     expect(answerFinding).toHaveBeenCalledWith(
       { specId: SPEC, taskId: TASK },
       {
@@ -85,9 +86,11 @@ describe('answering findings in the person’s own step', () => {
         ...{ answer: { kind: 'addressed' }, expectedAt: null },
       },
     );
+    expect(summary()).toBe('Need an answer 14 (4 blocking)Saved answers 1');
+    const next = await action('Mark as fixed: F2');
+    await waitFor(() => expect(document.activeElement).toBe(next));
+    showAll();
     expect(row('F1').textContent).toMatch(/To be verified · fixed by you, Dec 22/);
-    expect(summary()).toBe('Need an answer 14 (4 blocking)Answers given 1');
-    await waitFor(() => expect(document.activeElement).toBe(changeAnswer));
   });
 
   it('asks for a reason to dispute, then sends it', async () => {
@@ -106,6 +109,7 @@ describe('answering findings in the person’s own step', () => {
       kind: 'disputed',
       text: 'Allowed by D3.',
     });
+    showAll();
     expect(row('F2').textContent).toContain('Disputed by you');
   });
 
@@ -246,6 +250,8 @@ describe('an answer that is not saved', () => {
     set(withAnswers(fifteenFindings, { F1: { at: at(31), fixed: true } }));
     await client.invalidateQueries({ queryKey: ['specifications'] });
 
+    await waitFor(() => expect(row('F1')).toBeNull());
+    showAll();
     await action('Change answer: F1');
     expect(within(row('F1')).queryByRole('alert')).toBeNull();
   });
@@ -298,11 +304,10 @@ describe('an answer that is not saved', () => {
     );
   });
 
-  it('says a repeated save is safe while the newer answer is the one whose response was lost', async () => {
+  it('closes the dialog once the answer whose response was lost turns out to be saved', async () => {
     const { set, answerFinding, read } = runtime();
     answerFinding.mockImplementationOnce(() => {
-      set(withAnswers(fifteenFindings, { F1: { at: at(31), disputed: 'Allowed by D3.' } }));
-
+      // The connection is gone: what the server holds is read only after it is back.
       return Promise.reject(lostResponse());
     });
     const { client } = show('screen', read, { answerFinding });
@@ -310,13 +315,13 @@ describe('an answer that is not saved', () => {
     const dialog = await screen.findByRole('dialog');
     type(dialog, /Reason/, 'Allowed by D3.');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Dispute' }));
-    await within(dialog).findByRole('alert');
-    await client.invalidateQueries({ queryKey: ['specifications'] });
+    expect((await within(dialog).findByRole('alert')).textContent).toContain('may not be saved');
 
-    expect(within(dialog).getByRole('alert').textContent).toContain('may not be saved');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Dispute' }));
+    set(withAnswers(fifteenFindings, { F1: { at: at(31), disputed: 'Allowed by D3.' } }));
+    await client.invalidateQueries({ queryKey: ['specifications'] });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(answerFinding.mock.calls.map(([, input]) => input.expectedAt)).toEqual([null, at(31)]);
+    expect(answerFinding).toHaveBeenCalledOnce();
+    await waitFor(() => expect(row('F1')).toBeNull());
   });
 
   it('keeps the typed text to copy once the step ended meanwhile, also when nothing was sent', async () => {

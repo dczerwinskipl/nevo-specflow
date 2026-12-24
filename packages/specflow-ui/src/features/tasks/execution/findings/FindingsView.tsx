@@ -233,8 +233,8 @@ export function FindingsView({
     >
   >({});
   const [chosenFilter, setChosenFilter] = useState<AnswerFilter>();
-  // Answered here since the filter was chosen: they stay in the list, so nothing moves away under the
-  // person and a wrong click is corrected where it was made.
+  // The list keeps to what needs an answer after the last one was given here: it does not turn into
+  // the full one under the person.
   const [handled, setHandled] = useState<ReadonlySet<string>>(new Set());
   // What the reader opened or closed; a group they did not touch follows `openGroupsOf`.
   const [touchedGroups, setTouchedGroups] = useState<
@@ -275,13 +275,36 @@ export function FindingsView({
 
     return () => cancelAnimationFrame(frame);
   }, [lead]);
-  /** The control that was used is gone after a save: the focus stays with the finding's answer. */
+  /**
+   * The control that was used is gone after a save: the focus stays with the finding's answer, or goes
+   * to the next finding once the answered one left the list, and to the introduction after the last.
+   */
   const focusAnswer = (id: string) => {
-    const row = rootRef.current?.querySelector<HTMLElement>(`[data-finding="${id}"]`);
     const focused = document.activeElement;
-    if (row && (!focused || focused === document.body || row.contains(focused))) {
-      (row.querySelector<HTMLElement>('[data-finding-answer] button') ?? row).focus();
+    const row = rootRef.current?.querySelector<HTMLElement>(`[data-finding="${id}"]`);
+    if (focused && focused !== document.body && !row?.contains(focused)) {
+      return;
     }
+
+    const rows = [
+      ...(rootRef.current?.querySelectorAll<HTMLElement>('[data-finding]') ?? []),
+    ].filter((other) => other.querySelector('[data-finding-answer] button'));
+    const target = row ?? rows[Math.min(nextRowRef.current, rows.length - 1)];
+    (
+      target?.querySelector<HTMLElement>('[data-finding-answer] button') ??
+      target ??
+      introRef.current
+    )?.focus();
+  };
+
+  /** The place in the list of the finding whose answer is saved: the next one moves there. */
+  const nextRowRef = useRef(0);
+  const markRow = (id: string) => {
+    const rows = [...(rootRef.current?.querySelectorAll<HTMLElement>('[data-finding]') ?? [])];
+    nextRowRef.current = Math.max(
+      0,
+      rows.findIndex((row) => row.dataset.finding === id),
+    );
   };
 
   // Saved in its row: the answer's new control is there only after the render that shows the answer,
@@ -327,6 +350,18 @@ export function FindingsView({
     return way && go ? { label: t(`workflowExecution.findings.way.${way.kind}`), go } : undefined;
   };
 
+  /** Why the viewer's answer was not saved, unless the finding shows since that it was. */
+  const refusalOf = (finding: Finding) => {
+    const kept = refusedAnswers[finding.id];
+    const last = own && answerOfAttempt(finding, own);
+
+    return kept?.problem === 'unknown' &&
+      (last?.at ?? null) !== kept.seenAt &&
+      saysTheSame(last, kept.answer)
+      ? undefined
+      : kept;
+  };
+
   const introWay = leadTo(introWayOf(projection, turn));
   const wayOut = leadTo(wayOutOf(projection));
   const groups = findingGroupsOf(
@@ -334,7 +369,11 @@ export function FindingsView({
       ? {
           open: findings.open.filter(
             (finding) =>
-              answeredIn(finding, own) && (needsAnswer(finding) || handled.has(finding.id)),
+              answeredIn(finding, own) &&
+              // An answer that is being saved, or was not, is told at its row.
+              (needsAnswer(finding) ||
+                savingAnswers.has(finding.id) ||
+                refusalOf(finding) !== undefined),
           ),
           closed: { verified: 0, rejected: 0, 'risk-accepted': 0 },
         }
@@ -351,6 +390,13 @@ export function FindingsView({
     ['pending', groups.pending.length, false],
     ['closed', groups.closed, Boolean(named[0]?.length) && !hasLead(findings.open)],
   ]);
+  /** One that needed an answer has it now; a changed answer leaves the list as it is. */
+  const setAnswered = (id: string) => {
+    if (findings.open.some((finding) => finding.id === id && needsAnswer(finding))) {
+      setHandled((ids) => new Set(ids).add(id));
+    }
+  };
+
   /** Saves over the answer the person saw; resolves to what refused it. */
   const saveAnswer = async (
     id: string,
@@ -366,7 +412,7 @@ export function FindingsView({
         answer,
         expectedAt,
       });
-      setHandled((ids) => new Set(ids).add(id));
+      setAnswered(id);
 
       return undefined;
     } catch (error) {
@@ -376,9 +422,10 @@ export function FindingsView({
 
   const saveInRow = async (finding: Finding, attempt: OwnAttempt, answer: AnswerInput) => {
     const { id } = finding;
+    markRow(id);
     const seenAt = answerOfAttempt(finding, attempt)?.at ?? null;
     setSavingAnswers((ids) => new Set(ids).add(id));
-    setHandled((ids) => new Set(ids).add(id));
+    setAnswered(id);
     const refused = await saveAnswer(id, attempt, answer, seenAt);
     setRefusedAnswers(({ [id]: _, ...rest }) =>
       refused ? { ...rest, [id]: { ...refused, seenAt, answer } } : rest,
@@ -393,11 +440,7 @@ export function FindingsView({
     const offered = answeredIn(finding, own);
     const mine = ownAnswerOf(finding, isViewer);
     const last = own && answerOfAttempt(finding, own);
-    const kept = refusedAnswers[id];
-    const changed = kept !== undefined && (last?.at ?? null) !== kept.seenAt;
-    // The response was lost, and the row shows since that the answer was saved.
-    const landed = kept?.problem === 'unknown' && changed && saysTheSame(last, kept.answer);
-    const refused = landed ? undefined : kept;
+    const refused = refusalOf(finding);
     if (!offered && !refused) {
       return null;
     }
@@ -411,11 +454,14 @@ export function FindingsView({
         saving={savingAnswers.has(id)}
         refused={
           // Told as changed elsewhere only once the row shows that change.
-          refused?.problem === 'elsewhere' && !changed ? { ...refused, problem: 'failed' } : refused
+          refused?.problem === 'elsewhere' && (last?.at ?? null) === refused.seenAt
+            ? { ...refused, problem: 'failed' }
+            : refused
         }
         onSave={(answer) => own && void saveInRow(finding, own, answer)}
         onEdit={(kind) => {
           if (own) {
+            markRow(id);
             setRefusedAnswers(({ [id]: _, ...rest }) => rest);
             setEditing({
               finding,
@@ -695,6 +741,10 @@ export function FindingsView({
             }
 
             return refused;
+          }}
+          onSaved={() => {
+            setAnswered(editing.finding.id);
+            setEditing(undefined);
           }}
           onClose={() => setEditing(undefined)}
           onCloseAutoFocus={(event) => {

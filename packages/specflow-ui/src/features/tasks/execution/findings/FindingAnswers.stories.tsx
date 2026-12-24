@@ -223,13 +223,13 @@ export const Start: Story = {
   },
 };
 
-/** Marked with one click: the row stays, says who and when, and its answer has the focus. */
+/** Marked with one click: it needs no answer any more, so it leaves the list and the next one has the focus. */
 export const MarkedAtOnce: Story = {
   play: async ({ canvasElement }) => {
     await open(canvasElement);
     await press(label.fix('F1'));
     await waitFor(
-      () => expect(body().getByRole('button', { name: label.change('F1') })).toHaveFocus(),
+      () => expect(body().getByRole('button', { name: label.fix('F2') })).toHaveFocus(),
       wait,
     );
   },

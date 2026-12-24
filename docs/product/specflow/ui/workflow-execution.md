@@ -1515,14 +1515,17 @@ It opens from Now's **View findings ›** and from the Needs you row about findi
   Before the step is started the introduction says to start it first and there are no actions; in an
   agent's step there are none either. An answer closes nothing: the finding stays open for the review.
 - **What still needs an answer** (`AnswerSummaryBar`), in the same step only: "Need an answer 3 · 2
-  blocking" and "Answers given 4", with the filter **Need an answer** / **All**. A finding needs one
+  blocking" and "Saved answers 4", with the filter **Need an answer** / **All**. A finding needs one
   while it waits for an answer or the latest check kept it open. It is a reading of the findings for this
   step, not a state of its own. The screen opens on Need an answer, or on All when nothing needs one or
-  the finding it was opened for is answered. A finding just answered stays in its place until the filter
-  is switched, so the list does not move under the pointer.
+  the finding it was opened for is answered. Once its answer is saved, a finding leaves Need an answer
+  and the focus goes to the next one; All still has it, with Change answer. A finding whose answer is
+  being saved, or was not saved, stays.
 - **An answer that is not saved** says why at the finding, or in the dialog with the typed text kept: it
   changed elsewhere in the meantime (the newer answer is shown, saving again replaces it), the step ended
   (the text can be copied), the finding was closed, or SpecFlow did not respond (saving again is safe).
+  After a lost response the next read tells what is stored: when it is that answer, the message goes and
+  the dialog closes.
 - **Groups**, with the shared group header: "Blocking", "Non-blocking", "New, not confirmed yet" and
   "Closed". The blocking and the unconfirmed ones are open; without a blocking one, the first group
   that has any is. An empty group is not shown. Once the workflow ended, the open ones are one

@@ -1,0 +1,45 @@
+# Never edit: compiled by `run-workflow.test.ts`, which knows the revision. It uses the fields only a
+# Task workflow can have.
+kind: workflow
+schemaVersion: 1
+id: fixture-task
+version: 1
+title: Fixture Task
+description: Every field of a Task workflow.
+subject: task
+entryStep: build
+steps:
+  - id: build
+    title: Build
+    purpose: Build it.
+    kind: work
+    executors: [agent, human]
+    archetype: builder
+    taskScope: edit
+    transitions:
+      - id: built
+        result: built
+        to: { step: check }
+      - id: blocked
+        result: blocked
+        to: { step: build }
+        feedback: required
+        escalate: true
+        work:
+          delegated: [commit, set-aside]
+  - id: check
+    title: Check
+    purpose: Check it.
+    kind: work
+    executors: [agent, human]
+    archetype: checker
+    transitions:
+      - id: pass
+        result: pass
+        to: { terminal: completed }
+      - id: fail
+        result: fail
+        to: { step: build }
+        feedback: required
+returns:
+  - step: build

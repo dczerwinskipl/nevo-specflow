@@ -1,7 +1,8 @@
 import type * as core from '@nevo/workflow';
+import { newRun } from '@nevo/workflow';
 
 import type { TaskManifest } from '../../tasks/resource/model';
-import type { TaskTypes } from '../definitions/model';
+import type { TaskTypes, WorkflowDefinition } from '../definitions/model';
 import { WorkflowError } from '../errors';
 
 /**
@@ -57,7 +58,21 @@ export interface OwnerActor {
 /** Who works on, finishes or decides something in a SpecFlow run. */
 export type WorkflowActor = AgentActor | OwnerActor;
 
-export type WorkflowRun = core.WorkflowRun<WorkflowActor>;
+/**
+ * A run with the definition it started with. `definition` is the run's own copy (ADR 0041): the store
+ * reads it with the run and checks it against the pin, and writes it with the first change of a run
+ * that has none stored. Absent only for a run started before runs carried one, whose definition is
+ * not available either.
+ */
+export type WorkflowRun = core.WorkflowRun<WorkflowActor> & {
+  readonly definition?: WorkflowDefinition;
+};
+/** A run of `definition` that has not started: pinned to it and carrying it. */
+export const newWorkflowRun = (definition: WorkflowDefinition): WorkflowRun => ({
+  ...newRun<WorkflowActor>(definition),
+  definition,
+});
+
 export type AttemptRecord = core.AttemptRecord<WorkflowActor>;
 
 /**

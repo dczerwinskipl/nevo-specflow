@@ -1,6 +1,6 @@
 import { ANY_TASK_TYPE } from '@nevo/specflow-contracts/documents';
 
-import { activeAttempt, decide, findStep, newRun } from '@nevo/workflow';
+import { activeAttempt, decide, findStep } from '@nevo/workflow';
 import { resolveSpecificationExecution } from '../definitions/catalogue';
 import type { WorkflowDefinition, WorkStep } from '../definitions/model';
 import { findingDecisionsOf } from '../findings/fold';
@@ -9,14 +9,15 @@ import { entryGatesOf } from '../gates/evaluate';
 import { gateNotesOf } from '../gates/notes';
 import { assertGatesSatisfied } from '../gates/read';
 import { resolveTaskType, taskReadiness, unsatisfiableDependencies } from '../tasks/tasks';
-import type {
-  AgentAttemptBinding,
-  ExecutionTask,
-  SpecificationExecutionRecord,
-  TaskRunRecord,
-  WorkflowActor,
-  WorkflowRun,
-  WorkflowSubject,
+import {
+  newWorkflowRun,
+  type AgentAttemptBinding,
+  type ExecutionTask,
+  type SpecificationExecutionRecord,
+  type TaskRunRecord,
+  type WorkflowActor,
+  type WorkflowRun,
+  type WorkflowSubject,
 } from '../state/model';
 import { assertSameSession } from './actors';
 import type { ExecutionChange, ExecutionSnapshot } from '../state/store';
@@ -402,7 +403,7 @@ function newSpecificationRecord(
     specId: input.specId,
     archetype: input.archetype,
     taskTypes: resolved.taskTypes,
-    run: newRun<WorkflowActor>(resolved.workflow),
+    run: newWorkflowRun(resolved.workflow),
   };
 }
 
@@ -461,7 +462,7 @@ export async function startTaskInSection(
   const record: TaskRunRecord = {
     specId: input.specId,
     taskId: input.taskId,
-    run: newRun<WorkflowActor>(workflow),
+    run: newWorkflowRun(workflow),
   };
   assertExpectedRevision(input, record.run.workflow.revision);
   const seeded: ExecutionSnapshot = {

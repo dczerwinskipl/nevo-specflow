@@ -1,0 +1,82 @@
+version: 1
+definition:
+  id: fixture-task
+  version: 1
+  title: Fixture Task
+  description: Every field of a Task workflow.
+  entryStep: build
+  steps:
+    - id: build
+      title: Build
+      purpose: Build it.
+      transitions:
+        - id: built
+          result: built
+          target:
+            kind: step
+            step: check
+          continuation: owner-action
+          feedback: optional
+          annotations:
+            effects: []
+            escalate: false
+        - id: blocked
+          result: blocked
+          target:
+            kind: step
+            step: build
+          continuation: owner-action
+          feedback: required
+          annotations:
+            effects: []
+            escalate: true
+            work:
+              delegated:
+                - commit
+                - set-aside
+      kind: work
+      executors:
+        - agent
+        - human
+      annotations:
+        archetype: builder
+        interaction: autonomous
+        taskScope: edit
+    - id: check
+      title: Check
+      purpose: Check it.
+      transitions:
+        - id: pass
+          result: pass
+          target:
+            kind: terminal
+            outcome: completed
+          continuation: owner-action
+          feedback: optional
+          annotations:
+            effects: []
+            escalate: false
+        - id: fail
+          result: fail
+          target:
+            kind: step
+            step: build
+          continuation: owner-action
+          feedback: required
+          annotations:
+            effects: []
+            escalate: false
+      kind: work
+      executors:
+        - agent
+        - human
+      annotations:
+        archetype: checker
+        interaction: autonomous
+  returns:
+    - step: build
+      feedback: required
+      annotations:
+        effects: []
+  annotations:
+    subject: task

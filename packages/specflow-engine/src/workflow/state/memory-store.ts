@@ -26,6 +26,7 @@ import type {
   Versioned,
   WorkflowStore,
 } from './store';
+import { assertNewRunCarriesDefinition } from './run-workflow';
 import {
   assertChangeIdentity,
   decidedAlready,
@@ -248,6 +249,19 @@ export function createMemoryWorkflowStore(): WorkflowStore & {
         const eventTexts = (change.noteEvents ?? []).map(
           (event) => [`${event.noteId}.${event.id}`, serializeAgentNoteEvent(event)] as const,
         );
+
+        for (const [stored, next] of [
+          ...(change.specification
+            ? [[state.specification, change.specification.next.run] as const]
+            : []),
+          ...(change.runs ?? []).map(
+            (write) => [state.runs.get(write.taskId), write.next.run] as const,
+          ),
+        ]) {
+          if (!stored) {
+            assertNewRunCarriesDefinition(next);
+          }
+        }
 
         if (change.specification) {
           serializeRunRecord(change.specification.next, state.specification?.value.run);

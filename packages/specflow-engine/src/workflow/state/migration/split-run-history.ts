@@ -24,6 +24,7 @@ import { SPECIFICATION_ROOT } from '../../../specs/repository';
 import { TASKS_FOLDER } from '../../../tasks/resource/model';
 import {
   EXECUTION_STATE_VERSION,
+  STATE_WITHOUT_DEFINITION_VERSION,
   parseRunEntry,
   parseSpecificationState,
   parseTaskRunState,
@@ -290,7 +291,10 @@ async function planSpecification(
         await requireOwnHistory(base, conversion);
         conversions.push(conversion);
         specId = conversion.record.specId;
-      } else if (version === EXECUTION_STATE_VERSION) {
+      } else if (
+        version === EXECUTION_STATE_VERSION ||
+        version === STATE_WITHOUT_DEFINITION_VERSION
+      ) {
         ({ specId } = (taskId === undefined ? parseSpecificationState : parseTaskRunState)(
           text,
         ).value);

@@ -1,4 +1,4 @@
-import { abandonRun, newRun, type RunAbandonment } from '@nevo/workflow';
+import { abandonRun, type RunAbandonment } from '@nevo/workflow';
 
 import { abandonBlockers, SpecificationExitBlockedError } from '../close/blockers';
 import { resolveSpecificationExecution } from '../definitions/catalogue';
@@ -6,6 +6,7 @@ import { WorkflowError } from '../errors';
 import { ABANDON_REASON_MAX } from '../limits';
 import {
   manifestOf,
+  newWorkflowRun,
   taskPosition,
   type ExecutionTask,
   type OwnerActor,
@@ -142,7 +143,7 @@ function specificationRecord(
     specId: snapshot.specId,
     archetype,
     taskTypes: resolved.taskTypes,
-    run: newRun<WorkflowActor>(resolved.workflow),
+    run: newWorkflowRun(resolved.workflow),
   };
 }
 

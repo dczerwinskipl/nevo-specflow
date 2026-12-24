@@ -1,0 +1,168 @@
+version: 1
+definition:
+  id: fixture-specification
+  version: 3
+  title: Fixture Specification
+  description: Every field of a Specification workflow.
+  entryStep: plan
+  steps:
+    - id: plan
+      title: Plan
+      purpose: Write the plan.
+      instructions: |
+        Write the plan.
+
+        Keep it short: "one page", no more.
+      transitions:
+        - id: planned
+          result: planned
+          label: Plan is ready
+          target:
+            kind: step
+            step: review
+          continuation: auto
+          feedback: optional
+          annotations:
+            effects: []
+            escalate: false
+        - id: stopped
+          result: stopped
+          target:
+            kind: terminal
+            outcome: abandoned
+          continuation: owner-action
+          feedback: required
+          annotations:
+            effects: []
+            escalate: false
+            confirmation: owner
+      kind: work
+      executors:
+        - agent
+        - human
+      annotations:
+        archetype: planner
+        interaction: interactive
+        produces: tasks
+        sessionGroup: planning
+        entryGates:
+          - id: requirements
+            type: document
+            label: Requirements exist
+            documentType: requirements
+            scope: subject
+            requiredSections:
+              - Scope
+          - id: entry-2
+            type: notes
+            scope: specification
+        exitGates:
+          - id: exit-1
+            type: document
+            documentType: plan
+            scope: specification
+            requiredSections: []
+            content: non-baseline
+            when:
+              - planned
+          - id: exit-2
+            type: document
+            documentType: task
+            scope: drafts
+            requiredSections:
+              - Acceptance
+          - id: exit-3
+            type: notes
+            label: No open notes
+            scope: all
+            when:
+              - planned
+    - id: review
+      title: Review
+      purpose: Judge the plan.
+      transitions:
+        - id: approved
+          result: approved
+          target:
+            kind: step
+            step: tasks
+          continuation: owner-action
+          feedback: optional
+          annotations:
+            effects:
+              - approve-draft-tasks
+            escalate: false
+            verdict: passes
+        - id: rejected
+          result: rejected
+          target:
+            kind: step
+            step: plan
+          continuation: owner-action
+          feedback: required
+          annotations:
+            effects: []
+            escalate: false
+            verdict: returns
+      kind: work
+      executors:
+        - human
+      annotations:
+        interaction: autonomous
+    - id: tasks
+      title: Tasks
+      purpose: Wait for the Tasks.
+      transitions:
+        - id: finished
+          target:
+            kind: step
+            step: accept
+          continuation: owner-action
+          feedback: optional
+          annotations:
+            effects: []
+            escalate: false
+          on: tasks-finished
+        - id: escalated
+          target:
+            kind: step
+            step: plan
+          continuation: owner-action
+          feedback: required
+          on: task-escalated
+          annotations:
+            effects: []
+            escalate: false
+      kind: wait
+      annotations: {}
+    - id: accept
+      title: Accept
+      purpose: Accept the result.
+      transitions:
+        - id: accepted
+          target:
+            kind: terminal
+            outcome: completed
+          continuation: owner-action
+          feedback: optional
+          annotations:
+            effects: []
+            escalate: false
+      kind: work
+      executors:
+        - human
+      annotations:
+        interaction: autonomous
+  returns:
+    - step: plan
+      label: Plan again
+      feedback: optional
+      annotations:
+        effects:
+          - approve-draft-tasks
+  annotations:
+    subject: specification
+    findingSignals:
+      addressedRounds: 2
+      samePlaceRounds: 3
+      roundsWithoutProgress: 4

@@ -5,7 +5,13 @@ import { TASK_MAIN_DOCUMENT, type TaskManifest } from '../../tasks/resource/mode
 import type { FindingDecision } from './finding-decision';
 import { FEEDBACK_MAX } from '../limits';
 import { decisionEntriesOf } from './decision-requests';
-import type { AttemptRecord, SpecificationExecutionRecord, TaskRunRecord } from './model';
+import type { WorkflowDefinition } from '../definitions/model';
+import {
+  newWorkflowRun,
+  type AttemptRecord,
+  type SpecificationExecutionRecord,
+  type TaskRunRecord,
+} from './model';
 import type { ExecutionChange, ExecutionSnapshot, WorkflowStore } from './store';
 
 /**
@@ -16,16 +22,47 @@ import type { ExecutionChange, ExecutionSnapshot, WorkflowStore } from './store'
 export const SPEC = '0b9d2f9e-4f1c-4a8e-9d55-5f2b6c1a7e10';
 export const OTHER_SPEC = '6f3c1d2e-8a4b-4c5d-9e6f-7a8b9c0d1e2f';
 
+/** A one-step workflow, as compiled: what the runs of these tests carry. */
+export const compiledWorkflow = (
+  id: string,
+  subject: 'specification' | 'task',
+): WorkflowDefinition => ({
+  id,
+  version: 1,
+  title: id,
+  description: 'A test workflow.',
+  entryStep: 'work',
+  steps: [
+    {
+      id: 'work',
+      title: 'Work',
+      purpose: 'Do the work.',
+      kind: 'work',
+      executors: ['agent', 'human'],
+      transitions: [
+        {
+          id: 'done',
+          target: { kind: 'terminal', outcome: 'completed' },
+          continuation: 'owner-action',
+          feedback: 'optional',
+          annotations: { effects: [], escalate: false },
+        },
+      ],
+      annotations: { interaction: 'autonomous' },
+    },
+  ],
+  returns: [],
+  annotations: { subject },
+});
+
 /** A Specification run ready on `step`. */
 export const record = (step: string, specId = SPEC): SpecificationExecutionRecord => ({
   specId,
   archetype: 'feature',
   taskTypes: ['*'],
   run: {
-    workflow: { id: 'specification-standard', version: 1, revision: 'a'.repeat(64) },
+    ...newWorkflowRun(compiledWorkflow('specification-standard', 'specification')),
     position: { state: 'ready', step },
-    attempts: [],
-    returns: [],
   },
 });
 
@@ -44,12 +81,7 @@ export const manifest = (taskId: string, title = taskId): TaskManifest => ({
 export const runRecord = (taskId: string, specId = SPEC): TaskRunRecord => ({
   specId,
   taskId,
-  run: {
-    workflow: { id: 'task-standard', version: 1, revision: 'b'.repeat(64) },
-    position: { state: 'not-started' },
-    attempts: [],
-    returns: [],
-  },
+  run: newWorkflowRun(compiledWorkflow('task-standard', 'task')),
 });
 
 /** An agent note of the first breakdown attempt, created at `createdAt`. */
@@ -155,6 +187,36 @@ export function describeWorkflowStoreContract(name: string, create: () => Workfl
 
       return store;
     };
+
+    it('stores a new run only with the definition it starts with, and keeps it', async () => {
+      const store = create();
+      const { definition, ...run } = record('requirements').run;
+      const stored = async () => (await store.read(SPEC)).specification;
+      await expect(
+        store.apply(SPEC, {
+          specification: { expected: null, next: { ...record('requirements'), run } },
+        }),
+      ).rejects.toMatchObject({ code: 'WORKFLOW_STATE_CORRUPT' });
+      expect(await stored()).toBeUndefined();
+
+      await store.apply(SPEC, { specification: { expected: null, next: record('requirements') } });
+      const { value, revision } = (await stored())!;
+      expect(value.run.definition).toEqual(definition);
+      const other = compiledWorkflow('another', 'specification');
+      for (const changed of [
+        run,
+        { ...value.run, definition: other },
+        { ...value.run, ...newWorkflowRun({ ...definition!, title: 'Changed' }) },
+      ]) {
+        await expect(
+          store.apply(SPEC, {
+            specification: { expected: revision, next: { ...value, run: changed } },
+          }),
+        ).rejects.toMatchObject({ code: 'WORKFLOW_STATE_CORRUPT' });
+      }
+
+      expect((await stored())?.value.run.definition).toEqual(definition);
+    });
 
     it('reads back what it applied and accepts writes at the read revision', async () => {
       const store = await seeded();

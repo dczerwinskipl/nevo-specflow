@@ -21,6 +21,11 @@ export const EXECUTION_RUNS_DIRECTORY = 'tasks';
 export const EXECUTION_HISTORY_DIRECTORY = 'history';
 /** The folder of the Specification run's entries in {@link EXECUTION_HISTORY_DIRECTORY}. */
 export const EXECUTION_SPECIFICATION_HISTORY = 'specification';
+/**
+ * The compiled workflow definition a run started with, in the run's history folder: written with the
+ * run's first start and never rewritten (ADR 0041).
+ */
+export const EXECUTION_RUN_WORKFLOW_FILE = 'workflow.yaml';
 
 /**
  * The folder of the agent notes (`<noteId>.yaml`, ADR 0031) in {@link EXECUTION_DIRECTORY}: one

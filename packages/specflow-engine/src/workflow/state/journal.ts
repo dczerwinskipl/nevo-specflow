@@ -17,7 +17,8 @@ import { isValidTaskId, JOURNAL_GUARD_BYTES } from '../limits';
  * (`.execution/tasks/<id>.yaml`), an entry of a run's history
  * (`.execution/history/specification/<sequence>.yaml`,
  * `.execution/history/tasks/<id>/<sequence>.yaml`), the owner's decision about a finding beside those
- * entries (`<finding>.decision.yaml`, created only, ADR 0040), the Task index (`tasks/index.yaml`), a Task manifest
+ * entries (`<finding>.decision.yaml`, created only, ADR 0040), the definition the run started with
+ * beside them (`workflow.yaml`, created only, ADR 0041), the Task index (`tasks/index.yaml`), a Task manifest
  * (`tasks/<id>/task.yaml`) and a file of a Task folder (`tasks/<id>/<path>`, the initial `task.md`
  * or a removal), an agent note (`.execution/notes/<id>.yaml`, created only) and an event of a note's
  * lifecycle (`.execution/notes/<noteId>.<eventId>.yaml`, created only, ADR 0032). Only Task targets
@@ -37,6 +38,8 @@ export type JournalTarget =
   | { readonly target: 'task-run'; readonly taskId: string }
   /** Without `taskId`: an entry of the Specification run. */
   | { readonly target: 'run-entry'; readonly taskId?: string; readonly sequence: number }
+  /** The definition a run started with; without `taskId`: of the Specification run. */
+  | { readonly target: 'run-workflow'; readonly taskId?: string }
   /** The owner's decision about a finding; without `taskId`: of the Specification run. */
   | { readonly target: 'finding-decision'; readonly taskId?: string; readonly finding: string }
   | { readonly target: 'task-index' }
@@ -91,6 +94,8 @@ export function targetKey(target: JournalTarget): string {
       return `${target.target}:${target.taskId}`;
     case 'run-entry':
       return `${target.target}:${target.taskId ?? ''}:${String(target.sequence)}`;
+    case 'run-workflow':
+      return `${target.target}:${target.taskId ?? ''}`;
     case 'finding-decision':
       return `${target.target}:${target.taskId ?? ''}:${target.finding}`;
     case 'task-document':
@@ -237,6 +242,14 @@ function isJournalWrite(value: unknown): value is JournalWrite {
         typeof write.sequence === 'number' &&
         Number.isSafeInteger(write.sequence) &&
         write.sequence > 0
+      );
+    case 'run-workflow':
+      // Created only: it replaces no file.
+      return (
+        expected &&
+        write.expected === null &&
+        typeof write.text === 'string' &&
+        (write.taskId === undefined || taskId)
       );
     case 'finding-decision':
       // Created only: it replaces no file.

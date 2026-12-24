@@ -39,6 +39,7 @@ import {
   controlCenterWorkspace,
   type ControlCenterScenario,
 } from './controlCenter.stories-support';
+import type { AutomationApi } from '../execution/automation/api';
 
 /*
  * The Specification control center of a project Runtime in the routed application (shell,
@@ -64,6 +65,8 @@ export interface ControlCenterSource {
   readonly git?: CheckoutGitApi;
   /** The agent notes of the Specification (their list read and the owner's changes); absent: none. */
   readonly notes?: AgentNotesApi;
+  /** Automation of the Specification; absent: its reads never answer, so nothing about it shows. */
+  readonly automation?: AutomationApi;
   /** The Session list read (`GET /api/sessions`); absent: the Runtime's own (never answers here). */
   readonly sessions?: SessionAssociationsApi['list'];
   /** A Task's projection (an Overview row's command reads it); absent: the authoring fixture's. */
@@ -82,6 +85,12 @@ export interface ControlCenterSource {
 }
 
 const never = () => new Promise<never>(() => undefined);
+const noAutomation: AutomationApi = {
+  state: never,
+  options: never,
+  set: never,
+  mayChange: never,
+};
 
 function scenarioSource(scenario: ControlCenterScenario): ControlCenterSource {
   return {
@@ -150,6 +159,7 @@ function services(source: ControlCenterSource) {
     },
     documentApi: source.documents ?? taskDocumentApi,
     ...(source.git ? { checkoutGitApi: source.git } : {}),
+    automationApi: source.automation ?? noAutomation,
     agentNotesApi: source.notes ?? createFixtureAgentNotesApi([]),
     ...(source.sessions
       ? {

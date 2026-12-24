@@ -18,6 +18,7 @@ import type { WorkflowActionProjection, WorkflowHistory } from '@nevo/specflow-c
 import type { AppLocale } from '../../../../i18n';
 import {
   RoutedSpecificationApp,
+  type ControlCenterPage,
   type ControlCenterSource,
 } from '../../overview/ControlCenterApp.stories-support';
 import {
@@ -271,6 +272,55 @@ const RESULTS = {
       approval(ORDINARY.sdks.id, ORDINARY.sdks.title, { minutes: 60 * 20, sequence: 9 }),
       breakdownApproved(),
     ].map(({ sessionId, ...rest }) => (sessionId ? { ...rest, sessionId } : rest)),
+  automation: (): RecentResult[] => automationResults(),
+  /** The review's return is the newest result: its row opens it when no finding was recorded. */
+  automationBare: (): RecentResult[] => {
+    const [first, returned, ...rest] = RESULTS.automationSentBack();
+
+    return [{ ...returned!, at: minutesAgo(4) }, first!, ...rest];
+  },
+  automationSentBack: (): RecentResult[] => {
+    const [first, ...rest] = automationResults();
+
+    return [
+      first!,
+      result('T-05', 'Audit log of sign-in events', {
+        minutes: 19,
+        sequence: 15,
+        attempt: 3,
+        step: STEP.review,
+        transition: {
+          id: 'changes',
+          label: 'Changes requested',
+          result: 'fail',
+          verdict: 'returns',
+        },
+        target: { kind: 'step', step: STEP.implement },
+        hasFeedback: true,
+      }),
+      ...rest,
+    ];
+  },
+  automationDone: (): RecentResult[] => [
+    approval('T-09', 'Map identity provider groups to project roles', {
+      minutes: 4,
+      sequence: 18,
+    }),
+    ...automationResults().map((item, index) =>
+      index === 0 ? { ...item, at: minutesAgo(60 * 2) } : item,
+    ),
+  ],
+  automationStuck: (): RecentResult[] => [
+    approval('T-08', 'Remember the last tenant per browser', { minutes: 4, sequence: 17 }),
+    ...automationResults().map((item, index) =>
+      index === 0 ? { ...item, at: minutesAgo(60 * 2) } : item,
+    ),
+  ],
+  automationStart: (): RecentResult[] => [
+    result('T-04', 'Return users to where they were', { minutes: 25, sequence: 4 }),
+    result('T-07', 'Rate-limit session refresh', { minutes: 60 * 2, sequence: 7 }),
+    ...automationResults().slice(2),
+  ],
   /** The calm day's: T-07 has not started, so it has no result yet. */
   calm: (): RecentResult[] =>
     RESULTS.ordinary().filter(
@@ -363,6 +413,8 @@ interface ScenarioTask {
   /** A started Task's ready step (In progress, startable: a continuation). */
   readonly readyStep?: string;
   readonly dependsOn?: readonly string[];
+  /** Its review asked for changes. */
+  readonly changesRequested?: boolean;
   /** Its next step has no agent executor (`human-step`). */
   readonly humanOnly?: boolean;
 }
@@ -534,6 +586,8 @@ interface ScenarioFacts {
    * start in it: Next's Run with agent waits.
    */
   readonly startHeld?: boolean;
+  /** Attention items of the scenario's own. */
+  readonly attention?: readonly WorkspaceAttention[];
 }
 
 /** A workspace section that is not `available`, as the Runtime answers it. */
@@ -542,7 +596,223 @@ type UnreadSection =
 const UNREADABLE: UnreadSection = { state: 'unavailable', reason: 'source_unavailable' };
 const FORBIDDEN: UnreadSection = { state: 'forbidden' };
 
+/*
+ * Automation (#381): twelve Tasks; six of them chosen (T-03, T-04, T-05, T-07, T-08, T-09).
+ */
+const AUTOMATION_BLOCKED: ScenarioTask = {
+  id: 'T-13',
+  title: 'Rotate the client secret without signing anyone out',
+  type: 'Backend',
+  group: 'cannot-start',
+};
+const automationTasks = (
+  groups: Readonly<Record<string, Partial<ScenarioTask> & { readonly group: GroupId }>>,
+  extra: readonly ScenarioTask[] = [],
+): readonly ScenarioTask[] =>
+  [...MANY_TASKS, ...extra].map((task) => {
+    const { readyStep: _step, ...rest } = task;
+
+    return groups[task.id] ? { ...rest, ...groups[task.id] } : task;
+  });
+const DONE = { group: 'done' } as const;
+const READY = { group: 'ready' } as const;
+const AUTOMATION_RUNNING = automationTasks({ 'T-04': DONE, 'T-07': DONE });
+const automationResults = (): RecentResult[] => [
+  approval('T-04', 'Return users to where they were', { minutes: 7, sequence: 14 }),
+  approval('T-07', 'Rate-limit session refresh', { minutes: 48, sequence: 13 }),
+  approval('T-02', 'Token exchange endpoint and session cookie', { minutes: 60 * 5, sequence: 8 }),
+  approval('T-01', 'Evaluate identity provider SDKs', { minutes: 60 * 20, sequence: 9 }),
+  breakdownApproved(),
+];
+const T03 = (state: ActiveWork['state'], minutes = 6) =>
+  work('T-03', 'Sign-in button and provider redirect', STEP.implement, state, minutes);
+const DECISION_ATTENTION: WorkspaceAttention = {
+  id: 'decision-required',
+  kind: 'specification',
+  title: 'Where should users land when their saved page was deleted?',
+  reason: 'Waits for your decision',
+  code: 'decision-required',
+  priority: 'high',
+  actor: 'owner',
+  action: 'open-decision',
+  notes: [
+    {
+      noteId: 'd1000000-0000-4000-8000-000000000001',
+      title: 'Where should users land when their saved page was deleted?',
+    },
+  ],
+} as unknown as WorkspaceAttention;
+const CONTEXT_ATTENTION: WorkspaceAttention = {
+  id: 'task-attention.T-13',
+  kind: 'task',
+  title: 'Rotate the client secret without signing anyone out',
+  targetId: 'T-13',
+  priority: 'normal',
+  reason: 'Cannot start: its context entry requirements.md › Rate limits no longer exists',
+  code: 'context-unresolved',
+  actor: 'owner',
+  action: 'edit-context',
+};
+/** Sent back 3 times; `findings`: those still open after a reported fix, none when the reviews recorded none. */
+const returnedAttention = (findings: readonly string[]): WorkspaceAttention => ({
+  id: 'task-findings.T-05',
+  kind: 'task',
+  title: 'Audit log of sign-in events',
+  targetId: 'T-05',
+  priority: 'normal',
+  reason: 'The work was sent back 3 times.',
+  findingSignals: [
+    { kind: 'returned-repeatedly', step: 'review', findings: [...findings], rounds: 3 },
+  ],
+  code: 'findings-repeat',
+  // Where the Task stands, as its row on the Tasks page says.
+  stepTitle: 'Implementation',
+  actor: 'owner',
+  action: findings.length > 0 ? 'review-findings' : 'view-result',
+  secondaryAction: 'return-to-step',
+});
+const RETURNED_TASKS = automationTasks({
+  'T-04': DONE,
+  'T-07': DONE,
+  'T-05': { group: 'in-progress', readyStep: 'implement', changesRequested: true },
+});
+const AUTOMATION_SCENARIOS = {
+  automationOff: {
+    works: () => [T03('working')],
+    tasks: automationTasks({ 'T-07': { group: 'in-progress', readyStep: 'review' } }, [
+      AUTOMATION_BLOCKED,
+    ]),
+    results: 'automationStart',
+    attention: [CONTEXT_ATTENTION],
+  },
+  automationOffIdle: {
+    works: () => [],
+    tasks: automationTasks({
+      'T-07': { group: 'in-progress', readyStep: 'review' },
+      'T-03': READY,
+    }),
+    results: 'automationStart',
+  },
+  automationOffDecision: {
+    works: () => [],
+    tasks: automationTasks(
+      { 'T-07': { group: 'in-progress', readyStep: 'review' }, 'T-03': READY },
+      [AUTOMATION_BLOCKED],
+    ),
+    results: 'automationStart',
+    attention: [DECISION_ATTENTION, CONTEXT_ATTENTION],
+  },
+  automationOn: {
+    works: () => [T03('working')],
+    tasks: AUTOMATION_RUNNING,
+    results: 'automation',
+  },
+  automationQuestion: {
+    works: () => [T03('waiting-for-owner', 3)],
+    tasks: AUTOMATION_RUNNING,
+    results: 'automation',
+  },
+  automationDecision: {
+    works: () => [T03('working')],
+    tasks: AUTOMATION_RUNNING,
+    results: 'automation',
+    attention: [DECISION_ATTENTION],
+  },
+  automationReturned: {
+    works: () => [T03('working')],
+    tasks: RETURNED_TASKS,
+    results: 'automationSentBack',
+    attention: [returnedAttention(['F1', 'F2'])],
+  },
+  automationBare: {
+    works: () => [T03('working')],
+    tasks: RETURNED_TASKS,
+    results: 'automationBare',
+    attention: [returnedAttention([])],
+  },
+  automationFullest: {
+    works: () => [
+      work(
+        'T-03',
+        'Keep the identity provider session, the SpecFlow session cookie and the refresh token rotation consistent when a tenant administrator revokes access mid-request',
+        STEP.implement,
+        'working',
+        6,
+      ),
+    ],
+    tasks: [
+      ...RETURNED_TASKS.map((task) =>
+        task.id === 'T-03'
+          ? {
+              ...task,
+              title:
+                'Keep the identity provider session, the SpecFlow session cookie and the refresh token rotation consistent when a tenant administrator revokes access mid-request',
+            }
+          : task,
+      ),
+      AUTOMATION_BLOCKED,
+    ],
+    results: 'automationSentBack',
+    attention: [DECISION_ATTENTION, returnedAttention(['F1', 'F2']), CONTEXT_ATTENTION],
+  },
+  automationLimit: {
+    works: () => [{ ...T03('stopped', 12), stop: limitStop() }],
+    tasks: AUTOMATION_RUNNING,
+    results: 'automation',
+  },
+  automationLimitUnknown: {
+    works: () => [
+      { ...T03('stopped', 12), stop: { cause: 'provider-limit', limit: { kind: 'usage' } } },
+    ],
+    tasks: AUTOMATION_RUNNING,
+    results: 'automation',
+  },
+  automationStuckSeveral: {
+    works: () => [],
+    tasks: automationTasks({
+      'T-03': READY,
+      'T-04': DONE,
+      'T-05': READY,
+      'T-07': DONE,
+      'T-08': DONE,
+    }),
+    results: 'automationStuck',
+  },
+  automationIdle: {
+    works: () => [],
+    tasks: automationTasks({ 'T-04': DONE, 'T-07': DONE, 'T-03': READY }),
+    results: 'automation',
+  },
+  automationDone: {
+    works: () => [],
+    tasks: automationTasks({
+      'T-03': DONE,
+      'T-04': DONE,
+      'T-05': DONE,
+      'T-07': DONE,
+      'T-08': DONE,
+      'T-09': DONE,
+      'T-06': READY,
+      'T-10': READY,
+    }),
+    results: 'automationDone',
+  },
+  automationStuck: {
+    works: () => [],
+    tasks: automationTasks({
+      'T-03': READY,
+      'T-04': DONE,
+      'T-05': DONE,
+      'T-07': DONE,
+      'T-08': DONE,
+      'T-09': READY,
+    }),
+    results: 'automationStuck',
+  },
+} satisfies Record<string, ScenarioFacts>;
+
 export const SCENARIOS = {
+  ...AUTOMATION_SCENARIOS,
   none: { works: () => [], extra: [EXTRA.signOff] },
   manual: { works: () => [W.token()], results: 'manual' },
   continuations: {
@@ -961,6 +1231,7 @@ function listEntryOf(task: ScenarioTask, done: ReadonlySet<string>): TaskListEnt
         : {}),
     },
     ...(nextExecution ? { nextExecution } : {}),
+    ...(task.changesRequested ? { changesRequested: true } : {}),
   };
 }
 
@@ -1416,6 +1687,7 @@ async function composedWorkspaceOf(scenario: Scenario): Promise<SpecificationWor
             : [
                 ...taskAttention,
                 ...baseAttention.filter((entry) => !(entry.targetId && active.has(entry.targetId))),
+                ...(counts.attention ?? []),
               ],
           ...progressOf(listGroups),
           // As the Runtime builds it: a `row` group previews its first two Tasks, a `compact` one
@@ -1572,17 +1844,28 @@ function claudeStopped(): ProviderDescriptor[] {
   );
 }
 
+/** The provider named no reset time. */
+const withoutReset = (provider: ProviderDescriptor): ProviderDescriptor =>
+  provider.startHeld ? { ...provider, startHeld: { cause: 'provider-limit' } } : provider;
+
 /** The routed Overview of a scenario, its Runtime faked from the scenario's facts. */
 export function SpecificationNowScreen({
   scenario,
   locale = 'en',
   projectionPending = false,
   projectionDelayMs,
+  page = 'overview',
+  path,
+  extend,
 }: {
   readonly scenario: Scenario;
   readonly locale?: AppLocale;
   readonly projectionPending?: boolean;
   readonly projectionDelayMs?: number;
+  readonly page?: ControlCenterPage;
+  readonly path?: string;
+  /** Reads replaced on top of the scenario's. */
+  readonly extend?: Partial<ControlCenterSource>;
 }) {
   const source = useMemo<ControlCenterSource>(() => {
     const counts = facts(scenario);
@@ -1647,14 +1930,25 @@ export function SpecificationNowScreen({
         },
         agent: agentOptions['model-not-offered'],
       }),
-      ...(scenario === 'stoppedSwitch' || scenario === 'stoppedRefused'
+      ...(scenario === 'stoppedSwitch' ||
+      scenario === 'stoppedRefused' ||
+      scenario === 'automationLimit'
         ? {
             providerLimits: () => Promise.resolve(providerLimitsScenario('claudeAtLimit')),
             providers: claudeStopped(),
           }
         : {}),
+      ...(scenario === 'automationLimitUnknown'
+        ? { providers: claudeStopped().map(withoutReset) }
+        : {}),
+      ...extend,
     };
-  }, [scenario, projectionPending, projectionDelayMs]);
+  }, [scenario, projectionPending, projectionDelayMs, extend]);
 
-  return <RoutedSpecificationApp source={source} page="overview" locale={locale} />;
+  return <RoutedSpecificationApp source={source} page={page} path={path} locale={locale} />;
+}
+
+/** The Tasks of a scenario with Tasks of its own, as automation's options need them. */
+export function scenarioTasksOf(scenario: Scenario): readonly ScenarioTask[] {
+  return facts(scenario).tasks ?? [];
 }

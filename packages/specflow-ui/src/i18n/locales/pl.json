@@ -3068,6 +3068,7 @@
       "openDocument": "Otwórz {{name}}",
       "openNotes": "Otwórz notatki",
       "notesToFinishSpecification": "Aby zakończyć, rozwiąż lub odrzuć każdą otwartą notatkę albo przenieś ją do zadania, które się nią zajmie.",
+      "notesToFinishUnreadable": "Aby zakończyć, napraw pliki notatek, których nie można odczytać. Ich listę pokazują Notatki.",
       "notesToFinishAll": "Aby zakończyć, rozwiąż lub odrzuć każdą otwartą notatkę.",
       "handToAgent": "Przekaż agentowi",
       "readFailed": "SpecFlow nie mógł odczytać, co można teraz zrobić w tym kroku.",
@@ -3189,6 +3190,7 @@
       "draftsShowMore_many": "Pokaż jeszcze {{count}}",
       "notesSpecification": "Żadna notatka agenta o całej specyfikacji nie jest otwarta",
       "notesAll": "Żadna notatka agenta w specyfikacji nie jest otwarta",
+      "notesUnreadable": "jeszcze nie · nie można odczytać części notatek",
       "notesOpen_one": "jeszcze nie · {{count}} notatka jest otwarta:",
       "notesOpen_few": "jeszcze nie · {{count}} notatki są otwarte:",
       "notesOpen_many": "jeszcze nie · {{count}} notatek jest otwartych:",
@@ -4508,6 +4510,10 @@
       "resumeFailed": "Nie udało się wznowić zadania. Otwórz zadanie, aby zobaczyć, co można zrobić teraz.",
       "startNamed": "Rozpocznij: {{step}}",
       "reason": {
+        "notesUnreadable_one": "Blokuje zakończenie specyfikacji",
+        "notesUnreadable_few": "Blokują zakończenie specyfikacji",
+        "notesUnreadable_many": "Blokują zakończenie specyfikacji",
+        "notesUnreadable_other": "Blokują zakończenie specyfikacji",
         "notesOpen_one": "Blokuje zakończenie specyfikacji",
         "notesOpen_few": "Blokują zakończenie specyfikacji",
         "notesOpen_many": "Blokują zakończenie specyfikacji",
@@ -5576,6 +5582,10 @@
       }
     },
     "preview": {
+      "needed_one": "{{count}} wymaga uwagi",
+      "needed_few": "{{count}} wymagają uwagi",
+      "needed_many": "{{count}} wymaga uwagi",
+      "needed_other": "{{count}} wymaga uwagi",
       "counts_one": "{{count}} wymaga uwagi · łącznie {{total}}",
       "counts_few": "{{count}} wymagają uwagi · łącznie {{total}}",
       "counts_many": "{{count}} wymaga uwagi · łącznie {{total}}",
@@ -5701,7 +5711,19 @@
         "title": "Zadanie jej nie wykonało"
       }
     },
+    "unreadable": {
+      "title_one": "Nie można odczytać {{count}} notatki",
+      "title_few": "Nie można odczytać {{count}} notatek",
+      "title_many": "Nie można odczytać {{count}} notatek",
+      "title_other": "Nie można odczytać {{count}} notatek",
+      "help": "Specyfikacji nie można zakończyć, dopóki pliki nie zostaną przywrócone lub poprawione.",
+      "helpEnded": "Przywróć lub popraw pliki, aby znowu zobaczyć te notatki.",
+      "copyPath": "Kopiuj ścieżkę",
+      "pathCopied": "Ścieżka skopiowana",
+      "copyFailed": "Nie udało się skopiować do schowka"
+    },
     "completion": {
+      "finishAfterReadable": "„{{result}}” będzie dostępne, gdy każdą notatkę będzie można odczytać.",
       "finishAfterNotes": "„{{result}}” będzie dostępne, gdy każda otwarta notatka zostanie rozliczona.",
       "leavesOpen_one": "{{count}} notatka pozostanie otwarta",
       "leavesOpen_few": "{{count}} notatki pozostaną otwarte",

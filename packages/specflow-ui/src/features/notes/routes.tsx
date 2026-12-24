@@ -118,6 +118,7 @@ function NotesLayout() {
       view={view}
       noteId={noteId}
       specEnded={specEnded}
+      unreadable={notes.unreadable}
       loading={notes.isPending}
       // A failed background read keeps the notes already shown (the next read replaces them).
       loadFailed={notes.isError && notes.data === undefined}

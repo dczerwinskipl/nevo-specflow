@@ -3068,6 +3068,7 @@
       "openDocument": "Open {{name}}",
       "openNotes": "Open notes",
       "notesToFinishSpecification": "To finish, resolve or reject each open note, or move it to a task that will handle it.",
+      "notesToFinishUnreadable": "To finish, repair the note files that cannot be read. Notes names each one.",
       "notesToFinishAll": "To finish, resolve or reject each open note.",
       "handToAgent": "Hand to agent",
       "readFailed": "SpecFlow could not read what can be done in this step now.",
@@ -3191,6 +3192,7 @@
       "draftsShowMore_many": "Show {{count}} more",
       "notesSpecification": "No agent note about the whole specification is open",
       "notesAll": "No agent note of the specification is open",
+      "notesUnreadable": "not yet · some notes cannot be read",
       "notesOpen_one": "not yet · {{count}} note is open:",
       "notesOpen_few": "not yet · {{count}} notes are open:",
       "notesOpen_many": "not yet · {{count}} notes are open:",
@@ -4508,6 +4510,10 @@
       "stuckTitle_few": "Resolve {{count}} blocking tasks",
       "stuckTitle_many": "Resolve {{count}} blocking tasks",
       "reason": {
+        "notesUnreadable_one": "It blocks completing the specification",
+        "notesUnreadable_few": "They block completing the specification",
+        "notesUnreadable_many": "They block completing the specification",
+        "notesUnreadable_other": "They block completing the specification",
         "notesOpen_one": "It blocks completing the specification",
         "notesOpen_few": "They block completing the specification",
         "notesOpen_many": "They block completing the specification",
@@ -5576,6 +5582,10 @@
       }
     },
     "preview": {
+      "needed_one": "{{count}} needs attention",
+      "needed_few": "{{count}} need attention",
+      "needed_many": "{{count}} need attention",
+      "needed_other": "{{count}} need attention",
       "counts_one": "{{count}} needs attention · {{total}} total",
       "counts_few": "{{count}} need attention · {{total}} total",
       "counts_many": "{{count}} need attention · {{total}} total",
@@ -5701,7 +5711,19 @@
         "title": "Its Task did not do it"
       }
     },
+    "unreadable": {
+      "title_one": "{{count}} note cannot be read",
+      "title_few": "{{count}} notes cannot be read",
+      "title_many": "{{count}} notes cannot be read",
+      "title_other": "{{count}} notes cannot be read",
+      "help": "The specification cannot complete until the files are restored or corrected.",
+      "helpEnded": "Restore or correct the files to see these notes again.",
+      "copyPath": "Copy path",
+      "pathCopied": "Path copied",
+      "copyFailed": "Could not copy to the clipboard"
+    },
     "completion": {
+      "finishAfterReadable": "“{{result}}” becomes available once every note can be read.",
       "finishAfterNotes": "“{{result}}” becomes available once every open note is accounted for.",
       "leavesOpen_one": "{{count}} open note stays open",
       "leavesOpen_few": "{{count}} open notes stay open",

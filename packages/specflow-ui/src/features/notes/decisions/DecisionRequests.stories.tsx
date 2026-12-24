@@ -1,9 +1,11 @@
 import { useMemo } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, within } from 'storybook/test';
+import { expect, userEvent, within } from 'storybook/test';
 import type { AgentNoteEntry } from '@nevo/specflow-contracts/documents';
 import type { SpecificationWorkspaceResponse } from '@nevo/specflow-contracts/specs/workspace';
 import type { DecisionFacts, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
+import { HttpClientError } from '@nevo/http-client';
+import { ApiError } from '../../../api';
 import type { AppLocale } from '../../../i18n';
 import { confirmationWithCommit } from '../../tasks/execution/agent/agentAttempt.stories-support';
 import { RoutedSpecificationApp } from '../../tasks/overview/ControlCenterApp.stories-support';
@@ -22,6 +24,7 @@ import {
   ownerDecisionNote,
   replacedDecisionNote,
   settledDecisionNote,
+  unreadableNoteFiles,
 } from '../page/noteEntries.stories-support';
 
 /*
@@ -39,6 +42,9 @@ type Situation =
   | 'held-person'
   | 'acceptance'
   | 'open-notes'
+  | 'open-notes-allowed'
+  | 'refused-finish'
+  | 'unreadable'
   | 'busy'
   | 'confirmation'
   | 'settled';
@@ -78,6 +84,9 @@ const notesOf: Record<Situation, readonly AgentNoteEntry[]> = {
   'held-person': [decidedDecisionNote, openNote],
   acceptance: [ownerDecisionNote, decidedDecisionNote],
   'open-notes': dueNotes,
+  'open-notes-allowed': dueNotes,
+  'refused-finish': dueNotes,
+  unreadable: [openNote],
   busy: [awaiting, openNote],
   confirmation: [awaiting, openNote],
 };
@@ -127,6 +136,13 @@ function projectionOf(situation: Situation): WorkflowActionProjection {
     case 'open-notes':
       return acceptanceProjection(base, {
         unavailable: 'notes-open',
+        openNotes: dueNotes.map(({ note: { id, title } }) => ({ noteId: id, title })),
+      });
+    // Read before the notes were added: only the finish itself is refused.
+    case 'refused-finish':
+      return acceptanceProjection(base, {});
+    case 'open-notes-allowed':
+      return acceptanceProjection(base, {
         openNotes: dueNotes.map(({ note: { id, title } }) => ({ noteId: id, title })),
       });
     case 'busy':
@@ -240,7 +256,15 @@ async function workspaceOf(situation: Situation): Promise<SpecificationWorkspace
               notes: open,
               reason: 'Open notes block completing the specification.',
             }
-          : undefined;
+          : situation === 'unreadable'
+            ? {
+                code: 'notes-unreadable',
+                action: 'review-notes' as const,
+                notes: [],
+                noteFiles: unreadableNoteFiles,
+                reason: 'Note files cannot be read.',
+              }
+            : undefined;
   const tasks = base.sections.tasks;
   if (!item || tasks.state !== 'available') {
     return base;
@@ -258,17 +282,21 @@ async function workspaceOf(situation: Situation): Promise<SpecificationWorkspace
             {
               id: 'specification-decision',
               kind: 'specification',
-              title: item.notes[0]!.note.title,
+              title: item.notes[0]?.note.title ?? 'Specification',
               priority: 'normal',
               reason: item.reason,
               code: item.code,
               actor: 'owner',
               action: item.action,
               ...('secondaryAction' in item ? { secondaryAction: item.secondaryAction } : {}),
-              notes: item.notes.map((entry) => ({
-                noteId: entry.note.id,
-                title: entry.note.title,
-              })),
+              ...('noteFiles' in item && item.noteFiles
+                ? { noteFiles: [...item.noteFiles] }
+                : {
+                    notes: item.notes.map((entry) => ({
+                      noteId: entry.note.id,
+                      title: entry.note.title,
+                    })),
+                  }),
             },
             ...tasks.data.attention,
           ],
@@ -278,6 +306,19 @@ async function workspaceOf(situation: Situation): Promise<SpecificationWorkspace
   };
 }
 
+const refusedOverNotes = () =>
+  Promise.reject(
+    new ApiError({
+      kind: 'conflict',
+      operation: 'workflow.finish',
+      outcome: 'not-applied',
+      retryable: false,
+      status: 409,
+      code: 'WORKFLOW_NOTES_OPEN',
+      cause: new HttpClientError('WORKFLOW_NOTES_OPEN', { kind: 'http', status: 409 }),
+    }),
+  );
+
 function DecisionStory({ situation, noteId, show, locale }: DecisionStoryArgs) {
   const source = useMemo(
     () => ({
@@ -286,7 +327,11 @@ function DecisionStory({ situation, noteId, show, locale }: DecisionStoryArgs) {
       taskList: (query: Parameters<typeof controlCenterTaskList>[1]) =>
         controlCenterTaskList('waiting', query),
       history: () => controlCenterHistory('waiting'),
-      notes: createFixtureAgentNotesApi(notesOf[situation], { stepTitles }),
+      ...(situation === 'refused-finish' ? { finish: refusedOverNotes } : {}),
+      notes: createFixtureAgentNotesApi(notesOf[situation], {
+        stepTitles,
+        ...(situation === 'unreadable' ? { unreadable: unreadableNoteFiles } : {}),
+      }),
     }),
     [situation],
   );
@@ -314,6 +359,9 @@ const meta = {
         'held-person',
         'acceptance',
         'open-notes',
+        'open-notes-allowed',
+        'refused-finish',
+        'unreadable',
         'busy',
         'confirmation',
         'settled',
@@ -352,6 +400,31 @@ export const CompletionHeldByOpenNotes: Story = {
     await expect(canvas.getByText('They block completing the specification')).toBeVisible();
     await expect(canvas.getByRole('button', { name: 'Review' })).toBeVisible();
     await expect(canvasElement.querySelector('[data-now-completion-held]')).toBeNull();
+  },
+};
+
+/** The workflow completes with open notes: the Finish dialog says how many stay open. */
+export const CompletionLeavesNotesOpen: Story = { args: { situation: 'open-notes-allowed' } };
+
+/** The Engine refuses the finish over notes added since the screen was read: Review opens them. */
+export const FinishRefusedOverOpenNotes: Story = { args: { situation: 'refused-finish' } };
+
+/** A note file that does not read back: its own Needs you entry, whatever step the run is at. */
+export const NoteFileUnreadable: Story = {
+  tags: ['contract'],
+  args: { situation: 'unreadable' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const title = await canvas.findByText('1 note cannot be read', {}, { timeout: 15000 });
+    await expect(title).toBeVisible();
+    await expect(canvas.getByText('It blocks completing the specification')).toBeVisible();
+    await userEvent.click(canvas.getByRole('button', { name: 'Review' }));
+    // Notes names the file and why, above the notes that can be read.
+    const [file] = unreadableNoteFiles;
+    await expect(await canvas.findByText(file!.path, {}, wait)).toBeVisible();
+    await expect(canvas.getByText(file!.reason)).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'Copy path' })).toBeVisible();
+    await expect(canvas.getAllByText(openNote.note.title)[0]).toBeVisible();
   },
 };
 

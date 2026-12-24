@@ -7,6 +7,7 @@ import { productIcons } from '../../../../shared/product-icons';
 import { NoteRow } from '../../page/NoteRow';
 import { previewNotes, viewOf } from '../../page/noteEntries';
 import { useNoteText } from '../../page/useNoteText';
+import { attentionCount } from '../attentionCount';
 import { useAgentNotes } from '../../read-model';
 import { useSpecificationActions } from '../../../tasks/read-model';
 import { OPEN_UP_TO, SupportSection, type TaskWorkSectionContext } from '../../../tasks';
@@ -60,7 +61,7 @@ export function TaskNotesSection({ specId, taskId, workspace }: TaskWorkSectionC
       title={t('agentNotes.task.title')}
       icon={productIcons.note.collection}
       taskId={taskId}
-      count={t('agentNotes.preview.counts', { count: needed, total: own.length })}
+      count={attentionCount(t, needed, own.length)}
       items={shown.length}
       openUpTo={OPEN_UP_TO.entries}
       actions={

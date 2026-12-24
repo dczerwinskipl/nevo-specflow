@@ -214,7 +214,7 @@ export function taskAttentionEntry(
           : typeTitle
             ? [typeTitle]
             : []
-        : item.code === 'notes-open'
+        : item.code === 'notes-open' || item.code === 'notes-unreadable'
           ? []
           : [message('taskOverview.attention.specification')],
     ...(countTitle

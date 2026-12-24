@@ -56,9 +56,13 @@ function notesGateLine(gate: NotesGateStatus): GateLine {
   return {
     label,
     namesDocument: false,
-    detail: message('workflowExecution.gate.notesOpen', {
-      count: gate.openCount ?? gate.notes?.length ?? 0,
-    }),
+    // No note is open, but one that cannot be read may be.
+    detail:
+      gate.unreadable?.length && !gate.openCount
+        ? message('workflowExecution.gate.notesUnreadable')
+        : message('workflowExecution.gate.notesOpen', {
+            count: gate.openCount ?? gate.notes?.length ?? 0,
+          }),
     open: true,
   };
 }

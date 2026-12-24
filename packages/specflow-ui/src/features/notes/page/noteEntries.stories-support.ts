@@ -1055,6 +1055,15 @@ export const withAttention = (entry: AgentNoteEntry): AgentNoteEntry => {
 };
 
 /** The list read of these entries: all of them with their attention, and their counts. */
+/** A note file that does not read back: a merge left it broken. */
+export const unreadableNoteFiles: NonNullable<AgentNoteListResponse['unreadable']> = [
+  {
+    noteId: '5d6e7f80-9a0b-4c1d-8e2f-3a4b5c6d7e8f',
+    path: 'docs/specs/single-sign-on/.execution/notes/5d6e7f80-9a0b-4c1d-8e2f-3a4b5c6d7e8f.yaml',
+    reason: 'Nested mappings are not allowed in compact mappings at line 5, column 8',
+  },
+];
+
 export function agentNoteListOf(entries: readonly AgentNoteEntry[]): AgentNoteListResponse {
   const notes = entries.map(withAttention);
   const count = (status: string) => notes.filter((entry) => entry.state.status === status).length;
@@ -1081,6 +1090,8 @@ export function agentNoteListOf(entries: readonly AgentNoteEntry[]): AgentNoteLi
 export interface FixtureAgentNotesOptions {
   /** Every list read fails. */
   readonly failList?: boolean;
+  /** Note files that do not read back. */
+  readonly unreadable?: AgentNoteListResponse['unreadable'];
   /** Every change is refused with this Runtime code (409). */
   readonly refuseChange?: string;
   /** One change of several notes leaves these out, as changed since they were read. */
@@ -1161,6 +1172,7 @@ export function createFixtureAgentNotesApi(
   initial: readonly AgentNoteEntry[],
   {
     failList = false,
+    unreadable,
     refuseChange,
     refuseNotes = [],
     postActions,
@@ -1189,7 +1201,7 @@ export function createFixtureAgentNotesApi(
     list: () =>
       failList
         ? Promise.reject(new Error('The notes could not be read (story).'))
-        : Promise.resolve(agentNoteListOf(entries)),
+        : Promise.resolve({ ...agentNoteListOf(entries), ...(unreadable ? { unreadable } : {}) }),
     change: (_specId, noteId, { action, body }) => {
       if (refuseChange) {
         return refused(`notes.${action}`);

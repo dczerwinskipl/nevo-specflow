@@ -14,6 +14,7 @@ import {
   useWorkspaceCapabilities,
 } from '@nevo/ui';
 import type { AgentNoteEntry, CommitInfo } from '@nevo/specflow-contracts/documents';
+import type { AgentNoteListResponse } from '@nevo/specflow-contracts/notes';
 import type { DecisionFacts } from '@nevo/specflow-contracts/workflow';
 import {
   ApplicationLocationIdentity,
@@ -48,6 +49,7 @@ import { NoteDetails } from './NoteDetails';
 import { NotesFilter } from './NotesFilter';
 import { NotesList, NotesListEmpty } from './NotesList';
 import { useInterruptedResolutions } from '../read-model';
+import { UnreadableNotes } from './UnreadableNotes';
 import { groupNotes, viewCounts, type NotesView } from './noteEntries';
 import { useNoteText, type NoteNames } from './useNoteText';
 
@@ -62,6 +64,8 @@ export interface NotesPageProps {
   readonly specId: string;
   /** Every note of the Specification (the list read); the page groups and searches them. */
   readonly entries: readonly AgentNoteEntry[];
+  /** The note files that do not read back; shown above the list in every view. */
+  readonly unreadable?: NonNullable<AgentNoteListResponse['unreadable']>;
   readonly names: NoteNames;
   readonly view: NotesView;
   /** The note in the address (`notes/$noteId`). */
@@ -112,6 +116,7 @@ export function NotesPage(props: NotesPageProps) {
 function NotesWorkspace({
   specId,
   entries,
+  unreadable = [],
   names,
   view,
   noteId,
@@ -490,6 +495,11 @@ function NotesWorkspace({
                 ) : undefined
               }
             >
+              {ready && unreadable.length > 0 ? (
+                <div className={`${treePaneBlockClassName} py-2`}>
+                  <UnreadableNotes files={unreadable} specEnded={specEnded} />
+                </div>
+              ) : null}
               {loadFailed ? (
                 <div className={`${treePaneBlockClassName} py-2`}>
                   <Alert role="alert" tone="attention" title={t('agentNotes.page.loadFailed')}>
@@ -503,14 +513,16 @@ function NotesWorkspace({
                   <LoadingPresentation shape="list" label={t('agentNotes.page.loading')} />
                 </div>
               ) : entries.length === 0 ? (
-                <div className={`${treePaneTextClassName} grid gap-1 py-2`}>
-                  <Typography variant="body-md" className="text-content-primary">
-                    {t('agentNotes.page.emptyAll')}
-                  </Typography>
-                  <Typography variant="body-sm" className="text-content-secondary">
-                    {t('agentNotes.page.emptyAllHelp')}
-                  </Typography>
-                </div>
+                unreadable.length > 0 ? null : (
+                  <div className={`${treePaneTextClassName} grid gap-1 py-2`}>
+                    <Typography variant="body-md" className="text-content-primary">
+                      {t('agentNotes.page.emptyAll')}
+                    </Typography>
+                    <Typography variant="body-sm" className="text-content-secondary">
+                      {t('agentNotes.page.emptyAllHelp')}
+                    </Typography>
+                  </div>
+                )
               ) : listed.length === 0 ? (
                 <NotesListEmpty
                   view={view}

@@ -415,9 +415,11 @@ export function notesGateFix(
   return {
     label: t('workflowExecution.now.openNotes'),
     hint: t(
-      gate.noteScope === 'all'
-        ? 'workflowExecution.now.notesToFinishAll'
-        : 'workflowExecution.now.notesToFinishSpecification',
+      gate.unreadable?.length && !gate.openCount
+        ? 'workflowExecution.now.notesToFinishUnreadable'
+        : gate.noteScope === 'all'
+          ? 'workflowExecution.now.notesToFinishAll'
+          : 'workflowExecution.now.notesToFinishSpecification',
     ),
   };
 }

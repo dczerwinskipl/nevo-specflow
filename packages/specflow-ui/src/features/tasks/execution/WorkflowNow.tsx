@@ -442,11 +442,12 @@ export function WorkflowNow({
   const tasksBlockFinish = blockedBy('tasks-open');
   const undecidedBlockFinish = blockedBy('tasks-undecided');
   // Judged per result, as `tasks-open`: only results that would complete the Specification.
-  const heldByNotes = (reason: 'decisions-open' | 'notes-open') =>
+  const heldByNotes = (reason: 'decisions-open' | 'notes-unreadable' | 'notes-open') =>
     finishBlocked
       ? (finish?.transitions ?? []).filter((transition) => transition.unavailable === reason)
       : [];
   const decisionsBlockFinish = heldByNotes('decisions-open');
+  const unreadableNotesBlockFinish = heldByNotes('notes-unreadable');
   const openNotesBlockFinish = heldByNotes('notes-open');
   const mainGateAction =
     gateBlocksFinish && finish
@@ -637,6 +638,9 @@ export function WorkflowNow({
           t('agentNotes.decision.now.finishAfterDecisions', {
             result: transitionLabel(transition),
           }),
+        ),
+        ...unreadableNotesBlockFinish.map((transition) =>
+          t('agentNotes.completion.finishAfterReadable', { result: transitionLabel(transition) }),
         ),
         ...openNotesBlockFinish.map((transition) =>
           t('agentNotes.completion.finishAfterNotes', { result: transitionLabel(transition) }),

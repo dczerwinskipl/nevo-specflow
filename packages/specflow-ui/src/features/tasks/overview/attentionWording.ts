@@ -114,6 +114,11 @@ export function attentionReason(
       return message('taskOverview.attention.reason.notesOpen', {
         count: item.notes?.length ?? 1,
       });
+    // Note files that do not read back: one row for all of them; the Notes page names each file.
+    case 'notes-unreadable':
+      return message('taskOverview.attention.reason.notesUnreadable', {
+        count: unreadableNotes(item),
+      });
     // Decision requests (#328 S2): one row per Specification, titled by the first request.
     case 'decision-required': {
       const more = (item.notes?.length ?? 1) - 1;
@@ -145,6 +150,10 @@ export function attentionReason(
   }
 }
 
+/** How many notes the files of a `notes-unreadable` item belong to. */
+const unreadableNotes = (item: AttentionItem): number =>
+  new Set(item.noteFiles?.map((file) => file.noteId)).size || 1;
+
 type FindingSignal = NonNullable<AttentionItem['findingSignals']>[number];
 
 /** What repeats in the findings of a run. */
@@ -167,11 +176,16 @@ function findingSignalReason({ kind, findings, rounds, place }: FindingSignal): 
 
 /**
  * The title of an item about several things: `tasks-stuck` states the intervention ("Resolve 2
- * blocking tasks"), `notes-open` how many notes nobody accounted for ("2 unaccounted notes").
+ * blocking tasks"), `notes-open` how many notes nobody accounted for ("2 unaccounted notes"),
+ * `notes-unreadable` how many notes cannot be read.
  */
 export function attentionCountTitle(item: AttentionItem): Message | undefined {
   if (item.code === 'notes-open' && item.notes?.length) {
     return message('taskOverview.attention.notesOpenTitle', { count: item.notes.length });
+  }
+
+  if (item.code === 'notes-unreadable') {
+    return message('agentNotes.unreadable.title', { count: unreadableNotes(item) });
   }
 
   return item.code === 'tasks-stuck' && (item.taskIds?.length ?? 0) > 0

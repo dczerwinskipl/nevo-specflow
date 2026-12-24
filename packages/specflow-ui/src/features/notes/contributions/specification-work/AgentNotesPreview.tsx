@@ -7,6 +7,7 @@ import { WorkspaceSection } from '../../../../shared/workspace-section';
 import { NoteRow } from '../../page/NoteRow';
 import { previewNotes, viewOf } from '../../page/noteEntries';
 import { useNoteText, type NoteNames } from '../../page/useNoteText';
+import { attentionCount } from '../attentionCount';
 import { useAgentNotes } from '../../read-model';
 import { useSpecificationActions } from '../../../tasks/read-model';
 
@@ -45,10 +46,7 @@ export function AgentNotesPreview({
         headingTag="h2"
         title={title}
         icon={productIcons.note.collection}
-        count={t('agentNotes.preview.counts', {
-          count: counts.attention,
-          total: entries.length,
-        })}
+        count={attentionCount(t, counts.attention, entries.length)}
         viewAll={{
           label: t('agentNotes.preview.all'),
           onPress: () =>

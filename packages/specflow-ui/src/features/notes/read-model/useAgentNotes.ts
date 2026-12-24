@@ -1,10 +1,15 @@
 import { useQuery, type QueryClient } from '@tanstack/react-query';
-import type { AgentNoteCounts, AgentNoteEntry } from '@nevo/specflow-contracts/notes';
+import type {
+  AgentNoteCounts,
+  AgentNoteEntry,
+  AgentNoteListResponse,
+} from '@nevo/specflow-contracts/notes';
 import { useAppServices } from '../../../app/useAppServices';
 
 export const agentNotesKey = (specId: string) => ['notes', 'list', specId] as const;
 
 const NO_ENTRIES: readonly AgentNoteEntry[] = [];
+const NO_FILES: NonNullable<AgentNoteListResponse['unreadable']> = [];
 const NO_COUNTS: AgentNoteCounts = {
   open: 0,
   done: 0,
@@ -49,5 +54,7 @@ export function useAgentNotes(specId: string, enabled = true) {
     ...query,
     entries: query.data?.notes ?? NO_ENTRIES,
     counts: query.data?.counts ?? NO_COUNTS,
+    /** The note files that do not read back: their notes are in neither. */
+    unreadable: query.data?.unreadable ?? NO_FILES,
   };
 }

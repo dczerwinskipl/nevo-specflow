@@ -311,7 +311,9 @@ export function FinishStepDialog({
     return [
       target,
       // The workflow lets it complete with open notes: how many stay open.
-      ...(transition.openNotes?.length && transition.unavailable !== 'notes-open'
+      ...(transition.openNotes?.length &&
+      transition.unavailable !== 'notes-open' &&
+      transition.unavailable !== 'notes-unreadable'
         ? [t('agentNotes.completion.leavesOpen', { count: transition.openNotes.length })]
         : []),
       ...(transition.feedback === 'required'

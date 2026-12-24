@@ -99,6 +99,28 @@ describe('Requires attention: a workflow item maps its action to the existing fl
     expect(actions.openNotes).toHaveBeenCalledWith();
   });
 
+  it('note files that cannot be read are one entry that counts the notes and opens Notes', () => {
+    const file = (noteId: string, name: string) => ({
+      noteId,
+      path: `specs/sso/.execution/notes/${name}.yaml`,
+      reason: 'It is not YAML.',
+    });
+    const { entry, actions } = entryOf({
+      kind: 'specification',
+      targetId: undefined,
+      code: 'notes-unreadable',
+      action: 'review-notes',
+      noteFiles: [file('n1', 'n1'), file('n1', 'n1.e1'), file('n2', 'n2')],
+    });
+    entry.action!.onClick();
+
+    const pl = createSpecFlowI18n('pl').t;
+    expect(translateMessage(pl, entry.title!)).toBe('Nie można odczytać 2 notatek');
+    expect(translateMessage(pl, entry.reason!)).toBe('Blokują zakończenie specyfikacji');
+    expect(entry.facts).toEqual([]);
+    expect(actions.openNotes).toHaveBeenCalledWith();
+  });
+
   it('a broken Task reads in the danger tone; others in the attention tone', () => {
     expect(entryOf({ code: 'task-broken', action: 'restore-task' }).entry).toMatchObject({
       tone: 'danger',

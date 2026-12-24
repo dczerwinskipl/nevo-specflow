@@ -5790,7 +5790,7 @@
       "title_few": "{{count}} notes cannot be read",
       "title_many": "{{count}} notes cannot be read",
       "title_other": "{{count}} notes cannot be read",
-      "help": "The specification cannot complete until the files are restored or corrected.",
+      "help": "The specification cannot complete until each file is restored or corrected.",
       "helpEnded": "Restore or correct the files to see these notes again.",
       "copyPath": "Copy path",
       "pathCopied": "Path copied",

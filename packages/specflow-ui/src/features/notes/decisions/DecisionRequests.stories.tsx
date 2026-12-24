@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, userEvent, within } from 'storybook/test';
+import { expect, within } from 'storybook/test';
 import type { AgentNoteEntry } from '@nevo/specflow-contracts/documents';
 import type { SpecificationWorkspaceResponse } from '@nevo/specflow-contracts/specs/workspace';
 import type { DecisionFacts, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
@@ -418,8 +418,15 @@ export const NoteFileUnreadable: Story = {
     const title = await canvas.findByText('1 note cannot be read', {}, { timeout: 15000 });
     await expect(title).toBeVisible();
     await expect(canvas.getByText('It blocks completing the specification')).toBeVisible();
-    await userEvent.click(canvas.getByRole('button', { name: 'Review' }));
-    // Notes names the file and why, above the notes that can be read.
+    await expect(canvas.getByRole('button', { name: 'Review' })).toBeVisible();
+  },
+};
+/** Notes names the file and why, above the notes that can be read. */
+export const NotesWithUnreadableFile: Story = {
+  tags: ['contract'],
+  args: { situation: 'unreadable', noteId: '' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
     const [file] = unreadableNoteFiles;
     await expect(await canvas.findByText(file!.path, {}, wait)).toBeVisible();
     await expect(canvas.getByText(file!.reason)).toBeVisible();

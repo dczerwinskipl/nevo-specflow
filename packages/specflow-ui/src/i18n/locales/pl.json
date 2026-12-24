@@ -5790,7 +5790,7 @@
       "title_few": "Nie można odczytać {{count}} notatek",
       "title_many": "Nie można odczytać {{count}} notatek",
       "title_other": "Nie można odczytać {{count}} notatek",
-      "help": "Specyfikacji nie można zakończyć, dopóki pliki nie zostaną przywrócone lub poprawione.",
+      "help": "Specyfikacji nie można zakończyć, dopóki każdy plik nie zostanie przywrócony lub poprawiony.",
       "helpEnded": "Przywróć lub popraw pliki, aby znowu zobaczyć te notatki.",
       "copyPath": "Kopiuj ścieżkę",
       "pathCopied": "Ścieżka skopiowana",

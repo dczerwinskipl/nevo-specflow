@@ -362,4 +362,22 @@ describe('the notes of a Task an agent completes', () => {
       'Note 2': ['open', 'decision-requested'],
     });
   });
+
+  it('leaves a note escalated after it was given to a Task to the owner', async () => {
+    const f = await withTasks();
+    await f.note(1);
+    await f.byOwner(1, intoApi);
+    await f.start();
+    await f.byAgent(1, { kind: 'escalate', reason: 'Which way?' });
+
+    expect(await f.states()).toEqual({ 'Note 1': ['open', 'decision-requested'] });
+    await expect(f.byAgent(1, done)).rejects.toMatchObject({
+      code: 'WORKFLOW_NOTE_OUT_OF_SCOPE',
+    });
+    await expect(f.byAgent(1, { kind: 'reopen', reason: 'Not here.' })).rejects.toMatchObject({
+      code: 'WORKFLOW_NOTE_OUT_OF_SCOPE',
+    });
+    // The question is the owner's now, so the Task owes no statement about it.
+    await f.submit();
+  });
 });

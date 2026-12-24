@@ -29,7 +29,8 @@ import type { ExecutionSnapshot } from './store';
  * - Events form a history by `previous` (the head the change saw) and `supersedes` (the other heads
  *   of a forked history the change joined). The heads are the events no other event names.
  * - Each event's recorded state follows from its parents: `resolve` → `done`, `reject` →
- *   `rejected`, `reopen` → `open`, `retarget` → the new target, the status unchanged. A note with no
+ *   `rejected`, `reopen` → `open`, `retarget` → the new target, the status unchanged; `escalate` →
+ *   `open` when a Task had the note, else the status unchanged. A note with no
  *   event is `open` about its own `target` (notes stored before the lifecycle read unchanged).
  *   `plan` → `open`, given to its Tasks; `postpone` → `open` (later) or `outside`; both
  *   replace the outcome, target and earlier plan, and every later change but a Task's own part
@@ -347,8 +348,17 @@ function applied(event: AgentNoteEvent, prior: RecordedState): RecordedState {
         ...declinedBy(event),
       };
     case 'escalate':
-      // A decision request is about the whole Specification; its status stays.
-      return { ...base, target: {} };
+      // A decision request is about the whole Specification. A Task the note was given to loses it:
+      // the question is the owner's, so no agent of that Task closes it.
+      return prior.givenTo !== undefined
+        ? {
+            ...OPEN,
+            outcome: withDecision(OPEN.outcome, prior.decision),
+            target: {},
+            statusEventId: event.id,
+            ...decision,
+          }
+        : { ...base, target: {} };
     case 'decide':
       // Direct decision promotes a Task-scoped note to whole-Specification scope and clears any
       // prior closed status (e.g. a derived reopen after a created Task was cancelled).

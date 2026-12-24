@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { designLayerMetadata } from '@nevo/figma-capture/metadata';
 
 import { ScrollArea } from '../../components/layout/ScrollArea';
@@ -34,11 +34,24 @@ export function AppNavigationFrame({ brand, children, footer, label }: AppNaviga
       <Separator />
       <nav
         aria-label={label}
+        // The scroller reaches both edges, so its shadow is not cut off and its scrollbar stands in
+        // the padding. The padding is inside, on the list.
         className="flex min-h-0 flex-1 flex-col"
+        style={{ marginInline: -APP_NAVIGATION_INLINE_PADDING }}
         {...designLayerMetadata({ layer: 'navigation-links' })}
       >
-        {/* The list already holds focusable links: no extra Tab stop and no extra landmark. */}
-        <ScrollArea className="min-h-0 flex-1" contentClassName="py-4" tabIndex={-1}>
+        {/* The list already holds focusable links: no extra Tab stop and no extra landmark. The list
+            is as wide as the scroller with its scrollbar (100cqw), so rows keep their width. */}
+        <ScrollArea
+          className="@container min-h-0 flex-1"
+          contentClassName="w-[100cqw] px-(--app-navigation-inline-padding) py-4"
+          style={
+            {
+              '--app-navigation-inline-padding': `${APP_NAVIGATION_INLINE_PADDING}px`,
+            } as CSSProperties
+          }
+          tabIndex={-1}
+        >
           {children}
         </ScrollArea>
       </nav>

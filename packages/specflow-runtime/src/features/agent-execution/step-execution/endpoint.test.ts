@@ -16,6 +16,10 @@ import { createOperationProgressRegistry } from '../../operations';
 import { agentStepExecutionEndpoint } from './endpoint';
 import type { AgentStepExecution } from './operation';
 
+// The Runtime's validator options and serializer factory. Fastify's default serializer resolves
+// every shared contract for every route and status, which takes seconds for each app a test builds.
+const { ajv, schemaController } = RUNTIME_FASTIFY_OPTIONS;
+
 const SPEC = 'spec-1';
 const alice = { kind: 'user' as const, id: 'alice' };
 const viewer = { kind: 'user' as const, id: 'viewer' };
@@ -40,7 +44,7 @@ const launch = {
 };
 
 function appWith(agentStepExecution: Partial<AgentStepExecution>, user = alice) {
-  const app = Fastify({ ajv: RUNTIME_FASTIFY_OPTIONS.ajv });
+  const app = Fastify({ ajv, schemaController });
   registerSharedContracts(app);
   registerRuntimeErrorHandler(app);
   app.decorateRequest('authz', {
@@ -322,7 +326,7 @@ describe('agent step execution routes', () => {
 
   it('records the stages of a start under its request id: a continued Session opens none', async () => {
     const registry = createOperationProgressRegistry();
-    const app = Fastify({ ajv: RUNTIME_FASTIFY_OPTIONS.ajv });
+    const app = Fastify({ ajv, schemaController });
     registerSharedContracts(app);
     registerRuntimeErrorHandler(app);
     app.decorateRequest('authz', {
@@ -375,7 +379,8 @@ describe('agent step execution routes', () => {
   it('passes request.authz to interruptCheck so successor checkout holds are authorized (#257)', async () => {
     let seenAuthz: unknown;
     const app = Fastify({
-      ajv: { customOptions: { ...RUNTIME_FASTIFY_OPTIONS.ajv?.customOptions, coerceTypes: true } },
+      ajv: { customOptions: { ...ajv.customOptions, coerceTypes: true } },
+      schemaController,
     });
     registerSharedContracts(app);
     registerRuntimeErrorHandler(app);

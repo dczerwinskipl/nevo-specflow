@@ -112,6 +112,14 @@ describe('the Review findings screen', () => {
     expect(image.querySelectorAll('img, a')).toHaveLength(2);
   });
 
+  it('shows a text that starts with a tag as it is written', async () => {
+    const text = '<dialog> has no accessible name.';
+    show('screen', reviewWithFindings(runFindings([{ ...notFixed, text }])));
+
+    const row = (await screen.findByRole('button', { name: 'Details of F2' })).closest('li')!;
+    expect(within(row).getByText(text).tagName).toBe('P');
+  });
+
   it('says a person disputed it when a person answered, and never credits the agent', async () => {
     const [answer] = disputed.answers;
     show(

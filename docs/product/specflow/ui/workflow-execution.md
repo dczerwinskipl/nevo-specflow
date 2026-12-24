@@ -1538,7 +1538,7 @@ It opens from Now's **View findings ›** and from the Needs you row about findi
   is not a path stays as written. The states are "Not fixed yet"
   (the latest check kept it open), "Disputed by the agent" (or by you, or the person who answered), "To
   be verified" (a fix is reported, with who reported it and when) and "Waiting for an answer"; "Verified" is only said of a closed one.
-  Both texts show their first paragraph as plain inline text (`briefTextOf`): no code block, table or image, and a link as its text.
+  Both texts show their first paragraph as plain inline text (`briefTextOf`): no code block, table or image, and a link as its text. A text with nothing but a code block or a table shows its words on one line.
   When the latest check answered a dispute, "Disputed by the agent" stays under "Not fixed yet: …" (`answeredDisputeOf`),
   so a disagreement is visible without the details. The Finish dialog shows the same rows.
   Once the workflow ended, every open finding says "Left open when the workflow ended" and nothing else; the last word is then in the details, as for a closed one.

@@ -15,60 +15,64 @@ interface Node {
 
 const markdown = unified().use(remarkParse).use(remarkGfm);
 
-/** What a reader sees of a node: its text and code, and an image by its alternative text. */
-const visibleTextOf = (node: Node): string =>
-  node.type === 'html'
-    ? ''
-    : (node.value ?? node.alt ?? node.children?.map(visibleTextOf).join('') ?? '');
+const comment = /^\s*<!--(?:(?!-->)[\s\S])*-->\s*$/u;
 
-/** The first paragraph or heading with something to read, also inside a list or a quote. */
-function firstTextIn(parent: Node): Node | undefined {
-  for (const node of parent.children ?? []) {
-    if (node.type === 'paragraph' || node.type === 'heading') {
-      if (visibleTextOf(node).trim()) {
-        return node;
-      }
-    } else if (node.type === 'list' || node.type === 'listItem' || node.type === 'blockquote') {
-      const found = firstTextIn(node);
-      if (found) {
-        return found;
-      }
+/** What a reader sees of a node: its text, code and HTML as written, an image by its alternative text. */
+function visibleTextOf({ type, value, alt, children = [] }: Node): string {
+  if (type === 'html' && comment.test(value ?? '')) {
+    return '';
+  }
+
+  const cells = type === 'table' || type === 'tableRow';
+
+  return value ?? alt ?? children.map(visibleTextOf).join(cells ? ' ' : '');
+}
+
+/** The first node of these types with something to read, at any depth. */
+function firstOf(types: readonly string[], node: Node): Node | undefined {
+  if (types.includes(node.type)) {
+    return visibleTextOf(node).trim() ? node : undefined;
+  }
+
+  for (const child of node.children ?? []) {
+    const found = firstOf(types, child);
+    if (found) {
+      return found;
     }
   }
 
   return undefined;
 }
 
+/** Text as one line of Markdown that shows exactly its characters. */
+const literal = (text: string) =>
+  text
+    .replace(/\s+/gu, ' ')
+    .trim()
+    .replace(/[!-/:-@[-`{-~]/gu, '\\$&');
+
 /**
  * The start of a Markdown text for a compact row, as one line of inline Markdown: its first paragraph
- * or heading. A code block, a table or an image takes a height that no line clamp cuts, so it is never
- * part of it; a text that is nothing but a code block gives that code as inline code. Empty when there
- * is nothing to read.
+ * or heading, or HTML as it is written, because the app shows it so. A code block, a table or an image
+ * takes a height that no line clamp cuts: a code block or a table gives its text, and only when there is
+ * nothing else to read. Empty only for a source without words.
  */
 export function briefTextOf(source: string): string {
   const tree = markdown.parse(source) as Node;
-  const node = firstTextIn(tree);
+  const node = firstOf(['paragraph', 'heading', 'html'], tree) ?? firstOf(['code', 'table'], tree);
   const start = node?.children?.[0]?.position?.start.offset;
   const end = node?.children?.at(-1)?.position?.end.offset;
-  if (start !== undefined && end !== undefined) {
-    return (
-      source
-        .slice(start, end)
-        // One line: without hard breaks and the quote marks of the next lines.
-        .replace(/(?:\\|[ \t]+)?\r?\n[ \t>]*/gu, ' ')
-        // The text of a heading or an item never starts a list of its own.
-        .replace(/^(\d+)(?=[.)]\s)/u, '$1\\')
-        .replace(/^(?=[-+*#>]\s)/u, '\\')
-    );
+  if (!node || node.type === 'table' || start === undefined || end === undefined) {
+    return node ? literal(visibleTextOf(node)) : '';
   }
 
-  const code = tree.children?.find((child) => child.type === 'code')?.value;
-  const line = code?.replace(/\s+/gu, ' ').trim();
-  if (!line) {
-    return '';
-  }
-
-  const ticks = '`'.repeat(Math.max(0, ...(line.match(/`+/gu) ?? []).map((run) => run.length)) + 1);
-
-  return `${ticks} ${line} ${ticks}`;
+  return (
+    source
+      .slice(start, end)
+      // One line: without hard breaks and the quote marks of the next lines.
+      .replace(/(?:\\|[ \t]+)?\r?\n[ \t>]*/gu, ' ')
+      // The text of a heading or an item never starts a list or an HTML block of its own.
+      .replace(/^(\d+)(?=[.)]\s)/u, '$1\\')
+      .replace(/^(?=[-+*#>]\s|<\/?[a-z][\w-]*[\s/>])/iu, '\\')
+  );
 }

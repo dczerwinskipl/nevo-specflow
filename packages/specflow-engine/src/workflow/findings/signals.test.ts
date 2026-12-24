@@ -446,7 +446,7 @@ describe('the signals of a Task run', () => {
       {
         step: 'implement',
         action: 'view-result',
-        message: 'The work was sent back 3 times, the last time by "review".',
+        message: '"review" sent the work back 3 times.',
       },
     ]);
     expect((await inspectActions(dependencies, API)).findings).toBeUndefined();
@@ -573,6 +573,59 @@ describe('work sent back repeatedly', () => {
     expect(roundsOf(steps, options)).toBe(rounds);
   });
 
+  describe('by one of two judging steps', () => {
+    const cedar = { ...workflow().steps[1]!, id: 'cedar' };
+    const both = { ...workflow(), steps: [...workflow().steps, cedar] } as WorkflowDefinition;
+    /** `birch:red cedar:blue`: the judging steps and their results, each round after the work. */
+    const signalOf = (results: string, returns: readonly number[] = []) => {
+      const records = results.split(' ').map((entry, index) => {
+        const [step, transition] = entry.split(':');
+
+        return {
+          step,
+          attempt: index + 1,
+          sequence: index + 1,
+          startedAt: AT,
+          endedAt: AT,
+          outcome: { kind: 'transition', transition, artifacts: [] },
+        };
+      });
+      const run = {
+        attempts: records,
+        returns: returns.map((sequence) => ({ sequence })),
+        position: { state: 'ready', step: 'amber' },
+      } as unknown as WorkflowRun;
+      const signal = repeatedReturns(both, run, [], []);
+
+      return signal && `${signal.step} ${String(signal.rounds)}`;
+    };
+
+    const round = 'amber:on birch:blue cedar:red';
+
+    it.each<[string, string, string | undefined]>([
+      ['the first passes every round', [round, round, round].join(' '), 'cedar 3'],
+      ['not before the limit', [round, round].join(' '), undefined],
+      ['a pass of the step itself', `${round} ${round} cedar:blue ${round}`, undefined],
+      ['two counts are not added', `birch:red ${round} birch:red ${round}`, undefined],
+      [
+        'another step returns after one more round',
+        `${round} ${round} ${round} birch:red`,
+        'cedar 3',
+      ],
+      [
+        'of two, the one that returned last',
+        `${'birch:red '.repeat(3)}${'cedar:red '.repeat(3)}birch:red`,
+        'birch 4',
+      ],
+    ])('%s', (_name, results, expected) => {
+      expect(signalOf(results)).toBe(expected);
+    });
+
+    it('a return by the owner ends every count', () => {
+      expect(signalOf([round, round, round].join(' '), [6])).toBeUndefined();
+    });
+  });
+
   it('names the open findings a fix was reported for', () => {
     const answered = [
       { id: 'F1', state: 'open', answers: [{ kind: 'addressed', sequence: 5 }] },
@@ -588,7 +641,7 @@ describe('work sent back repeatedly', () => {
       rounds: 3,
     });
     expect(describeFindingSignal(signal!)).toBe(
-      'The work was sent back 3 times, the last time by "birch". 1 finding is still unresolved despite reported fixes.',
+      '"birch" sent the work back 3 times. 1 finding is still unresolved despite reported fixes.',
     );
   });
 });

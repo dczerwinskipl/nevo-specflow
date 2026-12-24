@@ -87,7 +87,7 @@ export interface FindingSignalThresholds {
   readonly samePlaceRounds?: number;
   /** This many latest rounds that closed nothing while nobody answered. */
   readonly roundsWithoutProgress?: number;
-  /** Results sent the work back this many times since it passed or the owner last decided. */
+  /** One step sent the work back this many times since it passed it or the owner last decided. */
   readonly returnsToOwner?: number;
 }
 

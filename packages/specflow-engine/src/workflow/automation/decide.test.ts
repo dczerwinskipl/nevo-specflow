@@ -184,6 +184,66 @@ const withRun =
     },
   });
 
+/**
+ * The run of Task `a` after one return, with this history instead and a step `second` that takes what
+ * `review` passed. With `judges: false` its results send the work back without a verdict.
+ */
+const withSecond = (history: readonly string[], { judges = true } = {}) =>
+  withRun('a', (run) => {
+    const [work, judged] = run.attempts;
+    const review = run.definition!.steps.find((step) => step.id === 'review')!;
+    const transitionOf = (verdict: string) =>
+      review.transitions.find((transition) => transition.annotations.verdict === verdict)!;
+    const second = {
+      ...review,
+      id: 'second',
+      transitions: review.transitions.map((transition) => {
+        const { verdict: _verdict, ...annotations } = transition.annotations;
+
+        return judges ? transition : { ...transition, feedback: 'optional' as const, annotations };
+      }),
+    };
+    const steps = run.definition!.steps.map((step) =>
+      step.id === 'review'
+        ? {
+            ...step,
+            transitions: step.transitions.map((transition) =>
+              transition.id === transitionOf('passes').id
+                ? { ...transition, target: { kind: 'step', step: 'second' } }
+                : transition,
+            ),
+          }
+        : step,
+    );
+    const counts = new Map<string, number>();
+
+    return {
+      ...run,
+      definition: { ...run.definition!, steps: [...steps, second] as never },
+      attempts: history.map((entry, index) => {
+        const [step = '', verdict] = entry.split(':');
+        const attempt = (counts.get(step) ?? 0) + 1;
+        counts.set(step, attempt);
+        const record = verdict === undefined ? work! : judged!;
+
+        return {
+          ...record,
+          step,
+          attempt,
+          sequence: index + 1,
+          outcome:
+            verdict === undefined
+              ? record.outcome!
+              : ({
+                  ...record.outcome!,
+                  transition: transitionOf(verdict).id,
+                  result: transitionOf(verdict).result,
+                } as never),
+        };
+      }),
+    };
+  });
+
 describe('the next start', () => {
   it('starts chosen Tasks in their order, and the ones they need first', async () => {
     const decision = await decided(await started(), { tasks: ['c', 'e', 'b', 'a'] });
@@ -442,6 +502,20 @@ describe('what holds one Task and those that depend on it', () => {
     expect(again.needsYou[0]?.source).not.toBe(decision.needsYou[0]?.source);
   });
 
+  it('its work returned three times by one step that another one passes every round', async () => {
+    const workflow = await started();
+    await returned(workflow, 'a', 1);
+    const round = ['implement', 'review:passes', 'second:returns'];
+    const edit = (rounds: number) => withSecond(Array.from({ length: rounds }, () => round).flat());
+
+    expect((await decided(workflow, { edit: edit(2) })).next).toMatchObject(
+      next('a', 'implement', 'continue'),
+    );
+    expect((await decided(workflow, { edit: edit(3) })).needsYou).toMatchObject([
+      { taskId: 'a', cause: 'findings-repeat' },
+    ]);
+  });
+
   it('a return by the owner', async () => {
     const workflow = await started();
     await work(workflow, task('a'), {}, implementer);
@@ -543,8 +617,31 @@ describe('what holds one Task and those that depend on it', () => {
   });
 });
 
-describe('a workflow without judged results', () => {
-  it('is not started more often than the limit since the last action of someone else', async () => {
+describe('rounds no judged result sends back', () => {
+  it('are held when they repeat since the last return, also where another step judges', async () => {
+    const workflow = await started();
+    await returned(workflow, 'a', 1);
+    const round = ['implement', 'review:passes', 'second:returns'];
+    const edit = withSecond(['implement', 'review:returns', ...round, ...round, ...round], {
+      judges: false,
+    });
+    const starts = (without?: number) =>
+      Array.from({ length: 11 }, (_, index) => index + 1)
+        .filter((sequence) => sequence !== without)
+        .map((sequence) => ({
+          subject: task('a'),
+          step: [1, 3, 6, 9].includes(sequence) ? 'implement' : 'review',
+          sequence,
+        }));
+
+    const hold = await decided(workflow, { edit, started: starts() });
+    expect(hold.needsYou).toMatchObject([{ taskId: 'a', cause: 'started-repeatedly' }]);
+    // The owner started the second of the three.
+    const free = await decided(workflow, { edit, started: starts(6) });
+    expect(free.next).toMatchObject(next('a', 'implement', 'continue'));
+  });
+
+  it('are not started more often than the limit since the last action of someone else', async () => {
     const workflow = await started();
     await returned(workflow, 'a', 3);
     // The same history, with a definition that judges nothing.

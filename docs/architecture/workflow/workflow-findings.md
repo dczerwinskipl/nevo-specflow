@@ -191,7 +191,7 @@ rejected attempt is not a round.
 | `still-open-after-fixes` | A finding is open after this many rounds that each followed an `addressed` answer.                                                       | `addressedRounds: 2`       |
 | `same-place`             | Blocking findings were raised at one place (without its line) in this many rounds, and one of them is open. Rejected ones are left out.  | `samePlaceRounds: 3`       |
 | `no-progress`            | In this many latest rounds no blocking finding that was open before the round was closed or answered `addressed`, and one is still open. | `roundsWithoutProgress: 1` |
-| `returned-repeatedly`    | Results sent the work back this many times, see [below](#work-sent-back-too-often). It needs no finding.                                 | `returnsToOwner: 3`        |
+| `returned-repeatedly`    | One step sent the work back this many times, see [below](#work-sent-back-too-often). It needs no finding.                                | `returnsToOwner: 3`        |
 
 A workflow may set the thresholds:
 
@@ -214,10 +214,16 @@ the same interval.
 ### Work sent back too often
 
 `returned-repeatedly` counts the results in effect with the verdict `returns`
-([results that judge work](workflow-definitions-and-gates.md#results-that-judge-work)) since the last
-of these: a result that passed the work, a return by the owner, an owner decision about a finding. An
-escalation and a rejected result do not count. The signal is there only while the run waits for its next
-start right after such a result. The owner can therefore start one more round by hand; the signal is over
+([results that judge work](workflow-definitions-and-gates.md#results-that-judge-work)) of each step by
+itself, since the last of these: a result of the same step that passed the work, a return by the owner,
+an owner decision about a finding. A pass of one step does not end the count of another. In a workflow
+with two reviews, where the first passes the work in every round and the second returns it, the count of
+the second goes on. The counts are not added up: two returns by each of two steps are below a limit of
+three. An escalation and a rejected result do not count.
+
+The signal appears when one step reached the limit and names that step; of several, the one that returned
+last. It is there only while the run waits for its next
+start right after a return. The owner can therefore start one more round by hand; the signal is over
 with the result of that start and comes back when the work is sent back again.
 
 `returnsToOwner` (1 to 100) sets the number. The default is applied when the signal is computed and is

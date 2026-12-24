@@ -1,8 +1,8 @@
 import type { ContinuationDecision } from '../continuation/resolve';
 import type { WorkflowDefinition } from '../definitions/model';
-import { findingDecisionsOf } from '../findings/fold';
+import { findingDecisionsOf, isResultInEffect } from '../findings/fold';
 import { runFindingSignals } from '../findings/read';
-import { lastResultReturns, returnsToOwner, returnsWork } from '../findings/signals';
+import { lastReturn, returnsToOwner } from '../findings/signals';
 import { continuationOf } from '../operations/advance';
 import { pinnedDefinitionIfUnchanged } from '../operations/loaded-execution';
 import type { StartBlocker } from '../operations/start-blockers';
@@ -357,9 +357,11 @@ function runHold(
   const { findingDecisions } = input.reading;
   const source = `${subjectKey(subject)}@${newestSequence(run)}`;
   const decisions = findingDecisionsOf({ findingDecisions }, subject);
+  const returned = lastReturn(definition, run);
   // Only right after a return: one more round started by hand goes on to its review.
   if (
-    lastResultReturns(definition, run) &&
+    returned !== undefined &&
+    returned === run.attempts.findLast(isResultInEffect) &&
     runFindingSignals(definition, run, decisions).length > 0
   ) {
     return { cause: 'findings-repeat', source };
@@ -373,22 +375,19 @@ function runHold(
       : { cause: 'owner-action' };
   }
 
-  if (returnsWork(definition)) {
-    return undefined;
-  }
-
-  // Without judged results nothing counts the rounds, so the starts themselves are counted.
+  // Rounds that no result sends back are counted by nothing else, so the starts themselves are: since
+  // the last return, whose rounds have their own limit, and the last action of someone else.
   const own = input.started.filter((entry) => subjectKey(entry.subject) === subjectKey(subject));
   const bySequence = new Set(own.map((entry) => entry.sequence));
-  const ownersLast = Math.max(
-    0,
+  const counted = Math.max(
+    returned?.sequence ?? 0,
     ...run.returns.map((entry) => entry.sequence),
     ...run.attempts
       .filter((entry) => !bySequence.has(entry.sequence) || entry.confirmation !== undefined)
       .map((entry) => entry.sequence),
   );
 
-  return own.filter((entry) => entry.step === step && entry.sequence > ownersLast).length >=
+  return own.filter((entry) => entry.step === step && entry.sequence > counted).length >=
     returnsToOwner(definition)
     ? { cause: 'started-repeatedly', source }
     : undefined;

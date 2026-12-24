@@ -9,7 +9,9 @@ import type {
   ProviderDescriptor,
 } from '@nevo/specflow-contracts/sessions';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../../i18n';
-import type { ManagedSessionsApi } from '../../managed/api';
+import { HttpClientError } from '@nevo/http-client';
+import { asApiError } from '../../../../api';
+import { sessionErrorCodes, type ManagedSessionsApi } from '../../managed/api';
 import type { SessionAssociationsApi } from '../../associations/api';
 import { sessionAssociationKeys } from '../../associations/queries';
 import { forgetStartedSessions, startedSessionOf } from '../handoff/startedSession';
@@ -610,4 +612,111 @@ it('offers no start on a provider its limit stopped, says until when, and names 
   );
   expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Codex' }).checked).toBe(true);
   expect(screen.queryByRole('button', { name: 'How to fix' })).toBeNull();
+});
+
+/** The Runtime's refusal of a start (`503 PROVIDER_UNAVAILABLE`), as the API transport hands it on. */
+const refusal = (reason: string) =>
+  asApiError(
+    new HttpClientError('Refused', {
+      kind: 'http',
+      status: 503,
+      data: {
+        error: 'session_error',
+        code: 'PROVIDER_UNAVAILABLE',
+        message: 'This agent is unavailable now.',
+        details: { reason },
+      },
+    }),
+    { operation: 'sessions', method: 'POST', codes: sessionErrorCodes },
+  )!;
+
+const unavailableTitle = 'This agent is not available right now';
+
+/** Two agents, the preselected one refused at Start; the list read after it says `held`. */
+async function startRefused(held: Partial<ProviderDescriptor>) {
+  const f = fixture();
+  const base = (await f.providers({})).items[0]!;
+  const codex = { ...base, providerId: 'codex', title: 'Codex' };
+  f.providers.mockResolvedValue({ items: [base, codex] });
+  f.create.mockReset().mockImplementationOnce(() => {
+    f.providers.mockResolvedValue({ items: [{ ...base, ...held }, codex] });
+
+    return Promise.reject(refusal('agent-unavailable'));
+  });
+  view(f.api);
+  fireEvent.change(await screen.findByRole('textbox', { name: /Session name/ }), {
+    target: { value: 'Review SSO' },
+  });
+  await clickStart();
+
+  return { ...f, base, codex };
+}
+
+const claude = () => screen.getByRole<HTMLInputElement>('radio', { name: 'Claude' });
+
+it('says that a refused agent is not available, reads the agents again and keeps the choices', async () => {
+  await startRefused({ startHeld: { cause: 'provider-limit', until: '2099-01-01T10:00:00Z' } });
+
+  await waitFor(() => expect(claude().disabled).toBe(true));
+  expect(screen.getByRole('alert').textContent).toBe(
+    `${unavailableTitle}Your choices were kept. Choose another agent, or start again once this one is available.`,
+  );
+  expect(screen.queryByText('The session could not be started')).toBeNull();
+  expect(claude().closest('[data-choice-card]')?.textContent).toMatch(/Start blocked by limit/);
+  // The choice does not move to the agent that can start.
+  expect(claude().checked).toBe(true);
+  expect(screen.getByRole<HTMLInputElement>('textbox', { name: /Session name/ }).value).toBe(
+    'Review SSO',
+  );
+
+  fireEvent.click(screen.getByRole('radio', { name: 'Codex' }));
+  expect(screen.queryByText(unavailableTitle)).toBeNull();
+  await startButton();
+});
+
+it('names no limit to a person who may not see it', async () => {
+  await startRefused({ startHeld: {} });
+
+  await waitFor(() => expect(claude().disabled).toBe(true));
+  expect(screen.getByText(unavailableTitle)).toBeDefined();
+  expect(document.body.textContent).not.toMatch(/blocked by limit|limit resets/i);
+});
+
+it('drops the notice once the agents read again say that the refused one can start', async () => {
+  const f = await startRefused({ startHeld: {} });
+  await waitFor(() => expect(claude().disabled).toBe(true));
+  expect(screen.getByText(unavailableTitle)).toBeDefined();
+
+  f.providers.mockResolvedValue({ items: [f.base, f.codex] });
+  await act(() => client.invalidateQueries());
+
+  await waitFor(() => expect(screen.queryByText(unavailableTitle)).toBeNull());
+  expect(screen.queryByText('The session could not be started')).toBeNull();
+  expect(claude().checked).toBe(true);
+  await startButton();
+});
+
+it('leaves the answer to the form when the refused agent was the only one', async () => {
+  const f = fixture();
+  const base = (await f.providers({})).items[0]!;
+  f.create.mockReset().mockImplementationOnce(() => {
+    f.providers.mockResolvedValue({ items: [{ ...base, startHeld: {} }] });
+
+    return Promise.reject(refusal('agent-unavailable'));
+  });
+  view(f.api);
+  await clickStart();
+
+  expect(await screen.findByRole('heading', { name: 'No agent is available' })).toBeDefined();
+  expect(screen.queryByText(unavailableTitle)).toBeNull();
+});
+
+it('keeps the generic failure for any other refusal', async () => {
+  const f = fixture();
+  f.create.mockReset().mockRejectedValue(refusal('something-else'));
+  view(f.api);
+  await clickStart();
+
+  expect(await screen.findByText('The session could not be started')).toBeDefined();
+  expect(screen.queryByText(unavailableTitle)).toBeNull();
 });

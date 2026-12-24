@@ -11,6 +11,7 @@ import {
 } from '@nevo/ui';
 import { useWorkspaceLabels } from '../../../../app/navigation/useWorkspaceLabels';
 import { useMessage } from '../../../../i18n/message';
+import { agentUnavailable } from '../../managed/api';
 import { SessionContext, sessionContextStack } from '../../managed/context/SessionContext';
 import { SessionContextSourceProvider } from '../../managed/context/sessionContextValue';
 import {
@@ -143,8 +144,17 @@ export function SessionStartScreen({
 
         onOpenSession(sessionId);
       },
-      () => {
-        if (mounted.current) {
+      (error: unknown) => {
+        if (!mounted.current) {
+          return;
+        }
+
+        if (agentUnavailable(error)) {
+          // The source says so for as long as it holds. The choice stays the refused agent: the
+          // catalogue read again must not move a preselected one to another agent.
+          setChosen(submitted.agent);
+          setStatus('idle');
+        } else {
           setStatus('failed');
         }
       },

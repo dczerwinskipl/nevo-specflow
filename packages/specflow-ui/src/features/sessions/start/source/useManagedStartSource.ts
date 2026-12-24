@@ -5,7 +5,7 @@ import type {
   ProviderDescriptor,
   SessionAssociationRead,
 } from '@nevo/specflow-contracts/sessions';
-import type { ManagedSessionsApi } from '../../managed/api';
+import { agentUnavailable, type ManagedSessionsApi } from '../../managed/api';
 import type { SessionAssociationsApi } from '../../associations/api';
 import { invalidateSpecificationSessions } from '../../associations/queries';
 import { createSessionRequest } from '../../managed/creation/request';
@@ -15,6 +15,7 @@ import { useHoldEnd } from '../catalogue/useHoldEnd';
 import { providerDefaultEffort, type AgentChoice } from '../choice/agentChoice';
 import { chosenSessionName, type SessionNameChoice } from '../choice/sessionName';
 import type { SentStart } from '../handoff/startedSession';
+import { AgentUnavailableNotice } from '../form/AgentUnavailableNotice';
 import { UnreadableSavedStart } from '../form/UnreadableSavedStart';
 import type { SessionStartSource } from './sessionStartSource';
 
@@ -171,6 +172,10 @@ export function useManagedStartSource(
     reread();
   }, [retained]);
 
+  // The agent the Runtime refused to start because it is not available now.
+  const [refused, setRefused] = useState<{ providerId: string; at: number }>();
+  const dismissFailure = useCallback(() => setRefused(undefined), []);
+
   const start = useCallback(
     async (choice: AgentChoice, name: SessionNameChoice) => {
       const kept = retained.pending();
@@ -182,6 +187,7 @@ export function useManagedStartSource(
             choice,
             name,
           );
+      setRefused(undefined);
       try {
         const created = await retained.send(body, (request) =>
           associations.createInSpecification(specId, {
@@ -198,11 +204,19 @@ export function useManagedStartSource(
           sent: sentStartOf(body),
           ...(association ? { association } : {}),
         };
+      } catch (error) {
+        if (agentUnavailable(error)) {
+          // The catalogue on screen is older than the refusal: read it, so the card says so too.
+          setRefused({ providerId: body.providerId, at: Date.now() });
+          void refetch();
+        }
+
+        throw error;
       } finally {
         reread();
       }
     },
-    [associations, items, retained, specId, fact, taskIds, queryClient],
+    [associations, items, retained, specId, fact, taskIds, queryClient, refetch],
   );
 
   // An unreadable retained request is never dropped silently: the user discards it explicitly.
@@ -210,6 +224,15 @@ export function useManagedStartSource(
     retained.state() === 'unreadable'
       ? createElement(UnreadableSavedStart, { onDiscard: discard })
       : null;
+  // The refusal holds until a later catalogue says otherwise. With no agent left to choose, the
+  // form's own "No agent is available" is the whole answer.
+  const known = catalogue?.providers;
+  const answered = refused !== undefined && providers.dataUpdatedAt >= refused.at;
+  const agentRefused =
+    refused !== undefined &&
+    known?.some((provider) => provider.available) === true &&
+    !(answered && known.some(({ id, available }) => id === refused.providerId && available));
+  const notice = unreadable ?? (agentRefused ? createElement(AgentUnavailableNotice) : null);
 
   return {
     owner,
@@ -227,8 +250,9 @@ export function useManagedStartSource(
         ? { status: 'loading' }
         : { status: 'error', refresh },
     start,
+    dismissFailure,
     // In the form when there is one, else beside the error that stands in for it.
-    ...(unreadable ? (catalogue ? { notice: unreadable } : { extras: unreadable }) : {}),
+    ...(notice ? (catalogue ? { notice } : { extras: notice }) : {}),
     ...(retained.pending() ? { pending: { kind: 'retry' as const, checking: false } } : {}),
   };
 }

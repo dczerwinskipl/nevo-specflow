@@ -2393,6 +2393,8 @@
       "starting": "Starting…",
       "failedTitle": "The session could not be started",
       "failedBody": "Your choices were kept. Try again.",
+      "agentUnavailableTitle": "This agent is not available right now",
+      "agentUnavailableBody": "Your choices were kept. Choose another agent, or start again once this one is available.",
       "configurationBody": "Your choices are kept. Refresh the configuration before starting the session.",
       "forTask": "The session is created for the task “{{title}}”: it appears in that task’s sessions."
     },

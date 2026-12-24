@@ -35,7 +35,13 @@ import type {
   WorkspaceFileContent,
   WorkspaceFileErrorCode,
 } from '@nevo/specflow-contracts/workspaces';
-import { createApiTransport, isApiError, readServerCode, type ErrorCodeTable } from '../../../api';
+import {
+  createApiTransport,
+  isApiError,
+  readServerCode,
+  readServerReason,
+  type ErrorCodeTable,
+} from '../../../api';
 
 /**
  * The catalogue read may re-run a bounded provider discovery (`PROVIDER_DISCOVERY_BUDGET_MS`), far
@@ -155,6 +161,21 @@ export function sessionErrorCode(error: unknown): SessionErrorCode | undefined {
   return (SessionErrorCodes as readonly string[]).includes(code ?? '')
     ? (code as SessionErrorCode)
     : undefined;
+}
+
+/** The `details.reason` of a refused call, when its body names one. */
+export function refusalReason(error: unknown): string | undefined {
+  const source = isApiError(error) ? error.cause : error;
+
+  return isHttpClientError(source) ? readServerReason(source.data) : undefined;
+}
+
+/** Whether the Runtime refused a start because its agent is held now: nothing was started. */
+export function agentUnavailable(error: unknown): boolean {
+  return (
+    sessionErrorCode(error) === 'PROVIDER_UNAVAILABLE' &&
+    refusalReason(error) === 'agent-unavailable'
+  );
 }
 
 export type { WorkspaceFileContent, WorkspaceFileErrorCode };

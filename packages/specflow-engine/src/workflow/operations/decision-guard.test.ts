@@ -8,6 +8,8 @@ import { resolveExecutionCatalogue, type ExecutionCatalogue } from '../definitio
 import { addAgentNote } from '../notes/add';
 import { changeAgentNote } from '../notes/change';
 import { listAgentNotes, readAgentNoteEntries } from '../notes/read';
+import { NotesOpenError, NotesUnreadableError } from '../state/completion-notes';
+import { DecisionsOpenError } from '../state/decision-requests';
 import { abandonSpecification } from './abandon';
 import { inspectActions } from './actions';
 import { completionHold, type AdvanceContext } from './advance';
@@ -536,22 +538,272 @@ describe('the completion guard of open notes', () => {
     ).rejects.toMatchObject({ code: 'WORKFLOW_DECISIONS_OPEN' });
   });
 
-  it('holds a decision request again when its Task ends without saying what happened to it', async () => {
-    const dependencies = memoryDependencies(waitCompletes);
-    await specificationWithTasks(dependencies);
-    await raise(dependencies);
-    await settle(dependencies, id(1), {
-      kind: 'resolve',
-      resolution: 'task-updated',
-      taskId: 'api',
-      reason: 'The API Task covers it.',
+  it.each([
+    ['is cancelled', (dependencies: Dependencies) => cancel(dependencies, 'api')],
+    [
+      'is completed by a person',
+      async (dependencies: Dependencies) => {
+        await work(dependencies, task('api'), {}, owner);
+        await work(dependencies, task('api'), { result: 'pass' }, owner);
+      },
+    ],
+  ])(
+    'returns an undecided request to the owner by itself when the Task it was handed to %s',
+    async (_name, end) => {
+      const dependencies = memoryDependencies(waitCompletes);
+      await specificationWithTasks(dependencies);
+      await raise(dependencies);
+      await settle(dependencies, id(1), {
+        kind: 'resolve',
+        resolution: 'task-updated',
+        taskId: 'api',
+        reason: 'The API Task decides it.',
+      });
+      await cancel(dependencies, 'screen');
+      const view = async () =>
+        (await listAgentNotes(dependencies, SPEC, { view: 'attention' })).notes.map(
+          ({ note: { id: noteId }, state }) => [
+            noteId,
+            state.attention?.kind,
+            state.decision?.phase,
+          ],
+        );
+      expect(await view()).toEqual([]);
+      expect((await inspectExecution(dependencies, SPEC)).attention).toEqual([]);
+      await end(dependencies);
+
+      expect(await view()).toEqual([[NOTE, 'decide', 'awaiting-owner']]);
+      expect((await inspectExecution(dependencies, SPEC)).attention).toMatchObject([
+        { reason: 'decision-required', notes: [{ noteId: NOTE }] },
+      ]);
+      expect(await positionOf(dependencies, specification)).toMatchObject({ state: 'active' });
+      await expect(
+        reevaluateWait(dependencies, {
+          specId: SPEC,
+          step: 'implementation',
+          attempt: 1,
+          actor: owner,
+        }),
+      ).rejects.toMatchObject({ code: 'WORKFLOW_DECISIONS_OPEN' });
+
+      // The owner decides and settles it: nothing holds the completion any more.
+      await settle(dependencies, id(2), {
+        kind: 'resolve',
+        resolution: 'implemented',
+        reason: 'Decided: not in scope.',
+      });
+      await reevaluateWait(dependencies, {
+        specId: SPEC,
+        step: 'implementation',
+        attempt: 1,
+        actor: owner,
+      });
+      expect(await positionOf(dependencies, specification)).toMatchObject({ outcome: 'completed' });
+    },
+  );
+});
+
+/**
+ * One rule behind three places: the "Needs you" entries, the attention view of the notes list and
+ * the refusal of the completion. Each case asserts how they relate, never a number of its own.
+ */
+describe('what needs the owner, what the notes list says and what holds the completion', () => {
+  const positions = {
+    'a step before the breakdown, without Tasks': {
+      definitions: () => catalogue,
+      tasks: false,
+      enter: (dependencies: Dependencies) => startSpecification(dependencies, claude),
+    },
+    'a first step that may complete, without Tasks': {
+      definitions: () => completesAtOnce,
+      tasks: false,
+      enter: (dependencies: Dependencies) => startSpecification(dependencies, claude),
+      complete: { step: 'requirements', input: { result: 'enough' }, actor: claude },
+    },
+    'a waiting step with an open Task': {
+      definitions: () => waitCompletes,
+      tasks: true,
+      enter: (dependencies: Dependencies) => cancel(dependencies, 'screen'),
+    },
+    'a waiting step that would complete': {
+      definitions: () => waitCompletes,
+      tasks: true,
+      enter: async (dependencies: Dependencies) => {
+        await cancel(dependencies, 'screen');
+        await cancel(dependencies, 'api');
+      },
+      complete: 'settle',
+    },
+    'a waiting step that would complete and allows open notes': {
+      definitions: () => openNotesAllowed,
+      tasks: true,
+      allowsOpenNotes: true,
+      enter: async (dependencies: Dependencies) => {
+        await cancel(dependencies, 'screen');
+        await cancel(dependencies, 'api');
+      },
+      complete: 'settle',
+    },
+    'a completing step after the Tasks': {
+      definitions: () => catalogue,
+      tasks: true,
+      enter: async (dependencies: Dependencies) => {
+        await cancel(dependencies, 'screen');
+        await cancel(dependencies, 'api');
+        await startSpecification(dependencies, owner);
+      },
+      complete: { step: 'acceptance', input: {}, actor: owner },
+    },
+  } satisfies Record<
+    string,
+    {
+      readonly definitions: () => ExecutionCatalogue;
+      readonly tasks: boolean;
+      readonly allowsOpenNotes?: true;
+      readonly enter: (dependencies: Dependencies) => Promise<unknown>;
+      readonly complete?:
+        'settle' | Pick<Parameters<typeof finishStep>[1], 'step' | 'input' | 'actor'>;
+    }
+  >;
+  // The changes that bring the note to each state; a Task is planned while it is open, and it is an
+  // ended Task's once the position ended it.
+  const into = (taskId: string): AgentNoteChange => ({
+    kind: 'resolve',
+    resolution: 'task-updated',
+    taskId,
+    reason: 'It covers it.',
+  });
+  const decide: AgentNoteChange = {
+    kind: 'decide',
+    instruction: 'Export it.',
+    route: { kind: 'in-place' },
+  };
+  const states: Record<string, { changes: AgentNoteChange[]; tasks?: true; unreadable?: true }> = {
+    'an open note': { changes: [] },
+    'a postponed note': { changes: [{ kind: 'postpone', until: 'later' }] },
+    'a note outside the Specification': {
+      changes: [{ kind: 'postpone', until: 'outside', reason: 'Another team.' }],
+    },
+    'a note planned in the open Task, or the one that ended': {
+      changes: [{ kind: 'plan', taskIds: ['api'] }],
+      tasks: true,
+    },
+    'a note planned in an ended Task': {
+      changes: [{ kind: 'plan', taskIds: ['screen'] }],
+      tasks: true,
+    },
+    'a note resolved into the Task': { changes: [into('api')], tasks: true },
+    'an undecided request': { changes: [{ kind: 'escalate', reason: 'Which way?' }] },
+    'an undecided request handed to the Task': {
+      changes: [{ kind: 'escalate', reason: 'Which way?' }, into('api')],
+      tasks: true,
+    },
+    'a decided request': { changes: [{ kind: 'escalate', reason: 'Which way?' }, decide] },
+    'a closed note': { changes: [{ kind: 'reject', reason: 'Not worth it.' }] },
+    'a note file that does not read back': { changes: [], unreadable: true },
+  };
+  const file = { noteId: NOTE, path: 'notes/n.yaml', reason: 'It is not YAML.' };
+
+  /** What a completion is refused over; `[]` when it goes through. */
+  async function refusedOver(
+    dependencies: Dependencies,
+    how: 'settle' | Pick<Parameters<typeof finishStep>[1], 'step' | 'input' | 'actor'>,
+  ): Promise<readonly string[]> {
+    if (
+      (await dependencies.store.read(SPEC)).specification?.value.run.position.state === 'terminal'
+    ) {
+      return [];
+    }
+
+    try {
+      await (how === 'settle'
+        ? reevaluateWait(dependencies, {
+            specId: SPEC,
+            step: 'implementation',
+            attempt: 1,
+            actor: owner,
+          })
+        : finishStep(dependencies, { subject: specification, attempt: 1, ...how }));
+    } catch (error) {
+      if (error instanceof NotesOpenError) {
+        return error.openNotes.map((entry) => entry.noteId);
+      }
+
+      if (error instanceof DecisionsOpenError) {
+        return error.openDecisions.map((entry) => entry.noteId);
+      }
+
+      if (error instanceof NotesUnreadableError) {
+        return [file.path];
+      }
+
+      throw error;
+    }
+
+    return [];
+  }
+
+  const cases = Object.entries(positions).flatMap(([at, position]) =>
+    Object.entries(states).flatMap(([name, state]) =>
+      state.tasks && !position.tasks ? [] : [[name, at, state, position] as const],
+    ),
+  );
+
+  it.each(cases)('agree for %s at %s', async (_name, _at, state, position) => {
+    const dependencies = memoryDependencies(position.definitions());
+    if (position.tasks) {
+      await specificationWithTasks(dependencies);
+    }
+
+    await addAgentNote(dependencies, {
+      turn: byOwner,
+      noteId: NOTE,
+      input: { kind: 'issue', title: 'Export', body: 'An empty list exports a header.' },
     });
-    await cancel(dependencies, 'screen');
-    await work(dependencies, task('api'));
-    await work(dependencies, task('api'), { result: 'pass' }, owner);
-    expect((await inspectExecution(dependencies, SPEC)).attention).toMatchObject([
-      { reason: 'decision-required', notes: [{ noteId: NOTE }] },
+    for (const [index, change] of state.changes.entries()) {
+      await settle(dependencies, id(index + 1), change);
+    }
+
+    if (state.unreadable) {
+      dependencies.store.readNotes = () =>
+        Promise.resolve({ notes: [], events: [], unreadable: [file] });
+    }
+
+    await position.enter(dependencies);
+
+    const items = (await inspectExecution(dependencies, SPEC)).attention;
+    const needsYou = items.flatMap((item) => [
+      ...(item.notes ?? []).map((entry) => entry.noteId),
+      ...(item.noteFiles ?? []).map((entry) => entry.path),
     ]);
-    expect(await positionOf(dependencies, specification)).toMatchObject({ state: 'active' });
+    const list = await listAgentNotes(dependencies, SPEC, { view: 'attention' });
+    const ended =
+      (await dependencies.store.read(SPEC)).specification?.value.run.position.state === 'terminal';
+    const listed = [
+      ...list.notes.map((entry) => entry.note.id),
+      ...(ended ? [] : list.unreadable.map((entry) => entry.path)),
+    ];
+    const all = await listAgentNotes(dependencies, SPEC);
+    // The numbers are the lists'.
+    expect(list.counts.attention).toBe(list.notes.length);
+    // Everything in "Needs you" is in the list; the rest of the list are ordinary open notes.
+    expect(listed).toEqual(expect.arrayContaining(needsYou));
+    const onlyListed = list.notes.filter((entry) => !needsYou.includes(entry.note.id));
+    expect(onlyListed.filter((entry) => entry.state.decision !== undefined)).toEqual([]);
+    if (!('complete' in position)) {
+      return;
+    }
+
+    // At the completion the three name the same notes. Two deliberate differences: a decision that
+    // an agent's step carries out holds it without needing the owner, and a workflow that allows
+    // open notes lists them without holding anything.
+    const forAgent = all.notes
+      .filter((entry) => entry.state.decision?.phase === 'awaiting-execution')
+      .map((entry) => entry.note.id)
+      .filter((noteId) => !listed.includes(noteId));
+    expect(await refusedOver(dependencies, position.complete)).toEqual([...needsYou, ...forAgent]);
+    if (!('allowsOpenNotes' in position)) {
+      expect(needsYou).toEqual(listed);
+    }
   });
 });

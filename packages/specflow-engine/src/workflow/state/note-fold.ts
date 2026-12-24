@@ -228,7 +228,7 @@ const parentsOf = (event: AgentNoteEvent): string[] => [
 ];
 
 /**
- * Whether changes of one note follow each other in a ring, or one follows itself: no first change, so
+ * Whether changes of one note follow each other in a circle, or one follows itself: no first change, so
  * the history says nothing. A parent that is not among the events is ignored, as in the fold.
  */
 export function followsItself(events: readonly AgentNoteEvent[]): boolean {
@@ -243,7 +243,7 @@ export function followsItself(events: readonly AgentNoteEvent[]): boolean {
     }
   }
 
-  // Follow the history from its first changes: a ring is never reached.
+  // Follow the history from its first changes: a circle is never reached.
   const reached = [...ids].filter((id) => waitsFor.get(id) === 0);
   for (const id of reached) {
     for (const child of children.get(id) ?? []) {

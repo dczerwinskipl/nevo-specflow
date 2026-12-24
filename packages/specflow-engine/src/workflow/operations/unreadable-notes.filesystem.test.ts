@@ -147,39 +147,63 @@ describe('a note file that does not read back', () => {
     await reject(OTHER);
   });
 
-  it.each([
-    ['name each other', [1, 2]],
-    ['name themselves', [1]],
-    ['name each other beside a readable history', [1, 2, 3]],
-  ])('takes a note whose changes %s for unreadable, and nothing else', async (_name, changes) => {
-    const event = (n: number) => `00000000-0000-4000-8000-00000000000${String(n)}`;
-    // The first two changes follow each other in a ring (one alone follows itself).
-    const previous = (n: number) =>
-      n === 3 ? null : event(changes.length === 1 ? 1 : n === 1 ? 2 : 1);
+  const event = (n: number) => `00000000-0000-4000-8000-00000000000${String(n)}`;
+
+  /** Two notes, the first with one change per entry: what it names as `previous` and `supersedes`. */
+  async function withHistory(history: readonly [previous: number | null, supersedes?: number[]][]) {
     await specificationWithTasks(dependencies);
     await addNote(NOTE, 'Empty export');
     await addNote(OTHER, 'Slow export');
-    for (const n of changes) {
+    for (const [index, [previous, supersedes]] of history.entries()) {
+      const stored = agentNoteEvent(
+        event(index + 1),
+        NOTE,
+        `2026-12-10T09:0${String(index)}:00.000Z`,
+        undefined,
+        previous === null ? null : event(previous),
+      );
       await writeFile(
-        join(root, 'spec', '.execution', 'notes', `${NOTE}.${event(n)}.yaml`),
+        join(root, 'spec', '.execution', 'notes', `${NOTE}.${stored.id}.yaml`),
         serializeAgentNoteEvent(
-          agentNoteEvent(event(n), NOTE, '2026-12-10T09:00:00.000Z', undefined, previous(n)),
+          supersedes === undefined ? stored : { ...stored, supersedes: supersedes.map(event) },
         ),
       );
     }
 
-    const list = await listAgentNotes(dependencies, SPEC);
-    expect(list.notes.map((entry) => entry.note.id)).toEqual([OTHER]);
-    expect(list.unreadable).toEqual(
-      changes.map((n) => ({
-        noteId: NOTE,
-        path: PATH.replace('.yaml', `.${event(n)}.yaml`),
-        reason: 'The changes of the note name each other as the one before.',
-      })),
-    );
-    expect((await inspectExecution(dependencies, SPEC)).attention).toMatchObject([
-      { reason: 'notes-unreadable' },
+    return listAgentNotes(dependencies, SPEC);
+  }
+
+  it.each([
+    ['name each other as the one before', [[2], [1]]],
+    ['name themselves', [[1]]],
+    ['name each other beside a readable history', [[2], [1], [null]]],
+    ['supersede each other', [[null], [1, [3]], [1, [2]]]],
+    ['supersede themselves', [[null, [1]]]],
+  ] satisfies [string, [number | null, number[]?][]][])(
+    'takes a note whose changes %s for unreadable, and nothing else',
+    async (_name, history) => {
+      const list = await withHistory(history);
+      expect(list.notes.map((entry) => entry.note.id)).toEqual([OTHER]);
+      expect(list.unreadable).toEqual(
+        history.map((_, index) => ({
+          noteId: NOTE,
+          path: PATH.replace('.yaml', `.${event(index + 1)}.yaml`),
+          reason: 'The changes of the note follow each other in a circle.',
+        })),
+      );
+      expect((await inspectExecution(dependencies, SPEC)).attention).toMatchObject([
+        { reason: 'notes-unreadable' },
+      ]);
+      expect((await inspectActions(dependencies, task('api'))).position.kind).toBe('not-started');
+    },
+  );
+
+  it('reads a note whose changes name one that is not there, as a history merged in part', async () => {
+    const list = await withHistory([[7], [1, [8]]]);
+    expect(list.unreadable).toEqual([]);
+    expect(list.notes.map((entry) => [entry.note.id, entry.state.status])).toEqual([
+      [NOTE, 'done'],
+      [OTHER, 'open'],
     ]);
-    expect((await inspectActions(dependencies, task('api'))).position.kind).toBe('not-started');
   });
 });

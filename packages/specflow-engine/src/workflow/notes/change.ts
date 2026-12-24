@@ -501,15 +501,6 @@ export function judgedEvent(
   // back does not put the note off again.
   const putOff = state.postponed !== undefined && !onlyDraftsLeft(tasks);
 
-  // The agent of the Task a decision request was resolved into, with no decision to name: it says
-  // whether that Task did it, as for any note given to a Task.
-  const statesOutcome =
-    decision?.current === undefined &&
-    decision?.conflict === undefined &&
-    state.plan?.by === 'resolution' &&
-    byTask !== undefined &&
-    state.target.taskId === byTask;
-
   const ownerOnly = (what: string): never => {
     throw new WorkflowError(
       'WORKFLOW_OWNER_DECISION_REQUIRED',
@@ -517,16 +508,17 @@ export function judgedEvent(
     );
   };
 
-  // A decision request the owner gave to a Task is that Task's to do or to give back.
-  if (
-    (change.kind === 'resolve' || change.kind === 'reopen') &&
-    !owner &&
-    !takesBack &&
-    decision !== undefined &&
-    state.plan?.by === 'resolution' &&
-    byTask !== state.target.taskId
-  ) {
-    ownerOnly(`takes it from Task ${state.target.taskId ?? ''}, which it is given to`);
+  if (decision !== undefined && !owner && !takesBack) {
+    const handedTo = handedToTask(state, own);
+    if (!mayAnswer(decision, handedTo, byTask)) {
+      ownerOnly(
+        handedTo !== undefined
+          ? `takes it from Task ${handedTo}, which it was handed to`
+          : decision.conflict !== undefined
+            ? `settles it: it holds conflicting decisions (${decision.conflict.decisions.join(', ')}), so do not carry out either one`
+            : 'settles, changes or moves it while it waits for them',
+      );
+    }
   }
 
   switch (change.kind) {
@@ -581,7 +573,7 @@ export function judgedEvent(
           );
         }
 
-        assertDecisionResolution(noteId, decision, change.decision, owner || statesOutcome);
+        assertDecisionResolution(noteId, decision, change.decision, owner);
       }
 
       break;
@@ -598,17 +590,6 @@ export function judgedEvent(
 
       if (!owner && !takesBack && (state.postponed !== undefined || state.plan?.by === 'plan')) {
         ownersPlan('brings back a note they planned or postponed');
-      }
-
-      // An agent reopens a decision request only to say its decision was not carried out enough.
-      if (
-        decision !== undefined &&
-        decision.current === undefined &&
-        !owner &&
-        !statesOutcome &&
-        !takesBack
-      ) {
-        ownerOnly('reopens it');
       }
 
       break;
@@ -831,6 +812,38 @@ export function assertTasksTakeNotes(taskIds: readonly string[], tasks: AgentNot
 }
 
 /**
+ * The Task a decision request was handed to: the one it is given to now, or the one whose agent
+ * answered it, until the owner takes it back or the Task gives it back.
+ */
+function handedToTask(
+  state: AgentNoteEntry['state'],
+  own: readonly AgentNoteEvent[],
+): string | undefined {
+  if (state.plan?.by === 'resolution') {
+    return state.target.taskId;
+  }
+
+  const author = own.find((event) => event.id === state.statusEventId)?.author;
+
+  return state.status !== 'open' && author?.kind === 'attempt' ? author.taskId : undefined;
+}
+
+/**
+ * Whether an agent (of the Task `byTask`, else of the Specification) may settle, change or move a
+ * decision request. It follows from whom the owner handed it to: a request handed to a Task is only
+ * that Task's agents', whether decided or not. Otherwise it is the owner's until they decide, and
+ * then the Specification's agents carry the decision out or give it back. The owner always may.
+ */
+const mayAnswer = (
+  decision: AgentNoteDecisionState,
+  handedTo: string | undefined,
+  byTask: string | undefined,
+): boolean =>
+  handedTo !== undefined
+    ? byTask === handedTo
+    : byTask === undefined && decision.current !== undefined;
+
+/**
  * A resolution of a decision request names the decision it carried out (#328 S2): an agent's must
  * name the current one (never a replaced or conflicting one; a request still waiting for the owner is
  * the owner's), the owner's may, and is checked the same way. An ordinary note names none.
@@ -851,15 +864,6 @@ function assertDecisionResolution(
 
   const current = decision.current;
   if (current === undefined) {
-    if (!owner) {
-      throw new WorkflowError(
-        'WORKFLOW_OWNER_DECISION_REQUIRED',
-        decision.conflict !== undefined
-          ? `The agent note "${noteId}" holds conflicting decisions (${decision.conflict.decisions.join(', ')}); it waits for the owner to decide again. Do not carry out either one.`
-          : `The agent note "${noteId}" is a decision request that waits for the owner; only the owner resolves it now. Leave it open and finish your step normally.`,
-      );
-    }
-
     if (named !== undefined) {
       stateInvalid(
         `The decision "${named}" is not the current decision of the agent note "${noteId}": it has none now.`,

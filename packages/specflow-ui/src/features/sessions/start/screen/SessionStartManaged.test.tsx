@@ -696,6 +696,27 @@ it('drops the notice once the agents read again say that the refused one can sta
   await startButton();
 });
 
+it('reads the agents again every minute while one is held, also without a known reset', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    const f = await startRefused({ startHeld: {} });
+    await waitFor(() => expect(claude().disabled).toBe(true));
+    f.providers.mockResolvedValue({ items: [f.base, f.codex] });
+    const reads = f.providers.mock.calls.length;
+    await act(() => vi.advanceTimersByTimeAsync(61_000));
+
+    await waitFor(() => expect(screen.queryByText(unavailableTitle)).toBeNull());
+    expect(claude().checked).toBe(true);
+    await startButton();
+
+    // Nothing is held any more, so nothing is read again.
+    await act(() => vi.advanceTimersByTimeAsync(120_000));
+    expect(f.providers.mock.calls.length).toBe(reads + 1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it('leaves the answer to the form when the refused agent was the only one', async () => {
   const f = fixture();
   const base = (await f.providers({})).items[0]!;

@@ -149,17 +149,27 @@ export async function recordTurnConfiguration(
   });
 }
 
-/** The work step of the subject's active attempt; `undefined` when none is active. */
-export async function activeWorkStep(
+/**
+ * The work step of the agent attempt `attemptId`; refused (`WORKFLOW_ATTEMPT_MISMATCH`) unless it is
+ * the subject's active attempt, whose step the agent would be briefed with.
+ */
+export async function workStepOf(
   { workflow }: AgentAttemptDependencies,
-  subject: WorkflowSubject,
-): Promise<WorkStep | undefined> {
+  { subject, attemptId }: { readonly subject: WorkflowSubject; readonly attemptId: string },
+): Promise<WorkStep> {
   const { run, definition } = loadSubject(
     workflow.catalogue,
     await workflow.store.read(subject.specId),
     subject,
   );
-  const step = findStep(definition, activeAttempt(run)?.step ?? '');
+  const active = activeAttempt(run);
+  const step = findStep(definition, active?.step ?? '');
+  if (agentAttemptBindingOf(active)?.attemptId !== attemptId || step?.kind !== 'work') {
+    throw new WorkflowError(
+      'WORKFLOW_ATTEMPT_MISMATCH',
+      'The agent attempt of this Turn is not the active one any more, so its agent is not briefed again.',
+    );
+  }
 
-  return step?.kind === 'work' ? step : undefined;
+  return step;
 }

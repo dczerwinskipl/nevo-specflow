@@ -111,6 +111,8 @@ export {
 export {
   resumeAgentTurnContext,
   readCurrentAgentTurnContext,
+  agentStartProfileProblem,
+  restoreBeforeStart,
   startAgentAttempt,
   type AgentTurnContextInput,
   type StartAgentAttemptInput,

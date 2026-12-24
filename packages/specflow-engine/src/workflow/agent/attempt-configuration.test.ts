@@ -272,6 +272,25 @@ describe('the configuration an agent attempt records', () => {
     expect(await recorded()).toEqual(changes);
   });
 
+  it('refuses to brief a Turn of an attempt that is no longer the active one, and records nothing', async () => {
+    const { now, complete, start, workflow, dependencies } = setup();
+    await complete('requirements', 0);
+    await start('specification', 1);
+    const run = async () => (await workflow.store.read(SPEC)).specification!.value.run;
+    const before = await run();
+    now.archetype = { instructions: 'Decide yourself.' };
+
+    await expect(
+      resumeAgentTurnContext(dependencies, {
+        subject: specification,
+        attemptId: ATTEMPTS[0],
+        invocationId: INVOCATIONS[0],
+        applied,
+      }),
+    ).rejects.toMatchObject({ code: 'WORKFLOW_ATTEMPT_MISMATCH' });
+    expect(await run()).toEqual(before);
+  });
+
   it('keeps the answers a person saved in a run of the version before, through every later Turn', async () => {
     const root = await realpath(await mkdtemp(join(tmpdir(), 'saved-answers-')));
     const directory = join(root, 'specs', 'one');

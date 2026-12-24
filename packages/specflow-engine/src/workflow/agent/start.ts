@@ -28,9 +28,9 @@ import {
 import type { WorkflowDefinition, WorkStep } from '../definitions/model';
 import { assertNoAttemptCommitWait } from '../attempt-commit-admission';
 import {
-  activeWorkStep,
   configurationOf,
   recordTurnConfiguration,
+  workStepOf,
   type AppliedTurnSettings,
   type TurnConfiguration,
 } from './attempt-configuration';
@@ -40,6 +40,7 @@ import {
   resolveStepProfile,
   stepContextInSection,
   stepNotesInSection,
+  agentProfileProblem,
 } from './context/read';
 import { withAttemptCommits } from './context/attempt-commits';
 import { PRIOR_WORK_BRIEF_LIMITS } from '../operations/prior-work';
@@ -316,13 +317,7 @@ async function startInOperation(
             assertSessionAllowed(workflow.catalogue, step, before, input);
             // Secured work the owner asked to restore (ADR 0037) must restore cleanly, or the
             // start is refused before the owner's commit, with the work still secured.
-            const pending = handOver
-              ? undefined
-              : await pendingRestoreOf(dependencies, input.workspaceId, subject, step.id);
-            const restoring =
-              pending && !(await inheritedBy(dependencies, before.run, pending.sha))
-                ? pending
-                : undefined;
+            const { pending, restoring } = await restoreAtStart(dependencies, input, before.run);
             if (restoring) {
               await planPendingRestore(restoring);
             }
@@ -386,13 +381,7 @@ async function startInOperation(
         // nothing written (the baseline judged with the files as they come back, the owner's
         // workflow state, the agent context, the write admission); the files are written last,
         // so a refused start leaves the checkout as it was and the work still secured.
-        const pending =
-          fresh && !handOver
-            ? await pendingRestoreOf(dependencies, input.workspaceId, subject, step.id)
-            : undefined;
-        const settledAlready =
-          pending !== undefined && (await inheritedBy(dependencies, before.run, pending.sha));
-        const restoring = pending !== undefined && !settledAlready ? pending : undefined;
+        const { pending, restoring } = await restoreAtStart(dependencies, input, before.run);
         if (restoring) {
           await planPendingRestore(restoring);
         }
@@ -423,7 +412,7 @@ async function startInOperation(
           agent.profile,
           input.applied,
         );
-        if (pending && settledAlready) {
+        if (pending && !restoring) {
           await settleRestore(pending);
         } else if (restoring) {
           // The store's own write admission, checked again by the write itself: a claim that
@@ -508,13 +497,79 @@ async function startInOperation(
   });
 }
 
+/** The Turn a start is judged for, before it is made. */
+export type AgentStartPosition = Pick<
+  StartAgentAttemptInput,
+  'subject' | 'workspaceId' | 'expected'
+>;
+
+/**
+ * The secured work the owner asked to restore at this start (ADR 0037): `restoring` while the start
+ * brings it back, absent when an attempt of `run` recorded it already. Only a new attempt restores,
+ * never Continue or Hand to agent. Read-only.
+ */
+async function restoreAtStart(
+  dependencies: AgentAttemptDependencies,
+  { subject, workspaceId, expected }: AgentStartPosition,
+  run: Pick<WorkflowRun, 'attempts'>,
+): Promise<{ readonly pending?: PendingRestore; readonly restoring?: PendingRestore }> {
+  const pending =
+    expected.attempt === undefined && expected.handOver !== true
+      ? await pendingRestoreOf(dependencies, workspaceId, subject, expected.step)
+      : undefined;
+  if (!pending) {
+    return {};
+  }
+
+  return (await inheritedBy(dependencies, run, pending.sha))
+    ? { pending }
+    : { pending, restoring: pending };
+}
+
+/**
+ * The secured work a start at `start.expected` would bring back, for what is judged before it
+ * ({@link agentStartProfileProblem}). Read-only.
+ */
+export async function restoreBeforeStart(
+  dependencies: AgentAttemptDependencies,
+  start: AgentStartPosition,
+): Promise<PendingRestore | undefined> {
+  const { subject } = start;
+  const { specification, runs } = await dependencies.workflow.store.read(subject.specId);
+  const run =
+    subject.kind === 'task'
+      ? runs.find(({ value }) => value.taskId === subject.taskId)?.value.run
+      : specification?.value.run;
+
+  return (await restoreAtStart(dependencies, start, run ?? { attempts: [] })).restoring;
+}
+
+/**
+ * Why a Turn at `start.expected` could not use the profile of `archetype`, judged on the files the
+ * start would give the agent: the secured work it restores included. Read-only.
+ */
+export async function agentStartProfileProblem(
+  dependencies: AgentAttemptDependencies,
+  start: AgentStartPosition & { readonly archetype: string },
+): Promise<string | undefined> {
+  const { workflow, context } = dependencies;
+  const restoring = await restoreBeforeStart(dependencies, start);
+
+  return agentProfileProblem(
+    workflow.catalogue,
+    restoring ? withRestoredFiles(context, restoring) : context,
+    start.subject.specId,
+    start.archetype,
+  );
+}
+
 /**
  * Whether an attempt of the run inherited the snapshot `sha` already: its start restored it and a
  * crash came before the ref was deleted.
  */
 async function inheritedBy(
   dependencies: AgentAttemptDependencies,
-  run: WorkflowRun,
+  run: Pick<WorkflowRun, 'attempts'>,
   sha: string,
 ): Promise<boolean> {
   for (const record of run.attempts) {
@@ -684,8 +739,9 @@ export interface AgentTurnContextInput {
 /**
  * The step context to brief a bound Turn with when its dispatch is completed later (a retry after a
  * failure between the start and the dispatch): read now, and refused (`WORKFLOW_STATE_CONFLICT`)
- * unless its Task context digest is the one the Turn was bound with. Records what the Turn is started
- * with now (`applied` by the Runtime) when that is not what the attempt records.
+ * unless its Task context digest is the one the Turn was bound with, or when its attempt is not the
+ * active one any more (`WORKFLOW_ATTEMPT_MISMATCH`). Records what the Turn is started with now
+ * (`applied` by the Runtime) when that is not what the attempt records.
  */
 export async function resumeAgentTurnContext(
   dependencies: AgentAttemptDependencies,
@@ -697,15 +753,13 @@ export async function resumeAgentTurnContext(
   return workflow.serialize(async () => {
     const { context } = await turnContextInSection(dependencies, input);
     const { profile, taskContext } = context.agent;
+    const step = await workStepOf(dependencies, input);
     assertBriefedContext(context.turn, taskContext?.digest);
-    const step = await activeWorkStep(dependencies, subject);
-    if (step) {
-      await recordTurnConfiguration(
-        dependencies,
-        input,
-        await configurationOf(workflow.catalogue, source, subject, step, profile, input.applied),
-      );
-    }
+    await recordTurnConfiguration(
+      dependencies,
+      input,
+      await configurationOf(workflow.catalogue, source, subject, step, profile, input.applied),
+    );
 
     return context.value;
   });

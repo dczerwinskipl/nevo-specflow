@@ -229,6 +229,8 @@ export {
   type RetryAgentAttemptCommitResult,
   resumeAgentTurnContext,
   readCurrentAgentTurnContext,
+  agentStartProfileProblem,
+  restoreBeforeStart,
   startAgentAttempt,
   type AgentTurnContextInput,
   AGENT_ATTEMPT_EVENT_KINDS,
@@ -327,7 +329,6 @@ export {
 export {
   engineAgentContextSource,
   gatherAgentContext,
-  agentProfileProblem,
   readStepContext,
   type AgentContextSource,
   type AgentStepContext,

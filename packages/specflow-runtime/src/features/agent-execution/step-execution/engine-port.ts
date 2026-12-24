@@ -6,7 +6,7 @@ import {
   agentAttemptScope,
   holdsCheckout,
   inspectActionsForRead,
-  agentProfileProblem,
+  agentStartProfileProblem,
   inspectWorkspaceExecution,
   listUnsettledWorkspaceExecutions,
   markAgentOwnerMessage,
@@ -120,10 +120,16 @@ export interface AgentStepEngine {
   /** The permission rules the archetype lists for a provider (D20); absent when it lists none. */
   archetypeAllowlist(archetype: string, provider: string): Promise<readonly string[] | undefined>;
   /**
-   * Why the agent profile of `archetype` cannot be used in the Specification's checkout, in the
-   * Engine's words, or `undefined` when it can or the archetype names none. Read-only.
+   * Why a Turn at `expected` could not use the agent profile of `archetype`, judged as the start
+   * does (with the secured work it restores), in the Engine's words; `undefined` when it can or the
+   * archetype names none. Read-only.
    */
-  profileProblem(specId: string, archetype: string): Promise<string | undefined>;
+  profileProblem(
+    subject: WorkflowSubject,
+    workspaceId: string,
+    expected: ExpectedPosition,
+    archetype: string,
+  ): Promise<string | undefined>;
   /** The baseline refusal of a Turn at `expected` (reads Git). */
   baseline(
     subject: WorkflowSubject,
@@ -540,10 +546,13 @@ export function createAgentStepEngine(dependencies: {
         specId,
       );
     },
-    async profileProblem(specId, archetype) {
-      const attempts = await dependencies.openAttempts();
-
-      return agentProfileProblem(attempts.workflow.catalogue, attempts.context, specId, archetype);
+    async profileProblem(subject, workspaceId, expected, archetype) {
+      return agentStartProfileProblem(await dependencies.openAttempts(), {
+        subject,
+        workspaceId,
+        expected,
+        archetype,
+      });
     },
     async archetypeAllowlist(archetype, provider) {
       return (await dependencies.openWorkflow()).catalogue

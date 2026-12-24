@@ -719,7 +719,12 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
 
     // Read with the baseline, so the owner learns before the start that the agent could not read
     // its profile (the start refuses it the same way).
-    const profile = await engine.profileProblem(subject.specId, checked.launch.archetype);
+    const profile = await engine.profileProblem(
+      subject,
+      workspaceId,
+      expected,
+      checked.launch.archetype,
+    );
 
     return withRuntimeReasons(checked, {
       ...facts,

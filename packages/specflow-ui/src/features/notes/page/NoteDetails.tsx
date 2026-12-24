@@ -159,7 +159,7 @@ export function NoteDetails({
   readonly decisions?: DecisionFacts;
   /** An agent Turn holds the Specification's checkout: every owner write of a note is refused. */
   readonly busy?: CheckoutBusy;
-  /** Decide / Change decision, Ask for my decision, Carry out in a session (#328 S2). */
+  /** Decide / Change decision, Requires decision, Carry out in a session (#328 S2). */
   readonly onDecisionAction?: (kind: DecisionActionKind) => void;
   /** What the owner's commit after a change of this note left to say, under its actions. */
   readonly commitNote?: ReactNode;
@@ -193,8 +193,14 @@ export function NoteDetails({
   // The Task the note was given to and that no longer handles it; its agent may have said why. A
   // decision request that a Task gave back waits for the decision, and says so too.
   const declined = cameBack ? state.declined : undefined;
-  const lost =
-    !declined && cameBack?.startsWith('task-') ? (state.reopened ?? state.fallback) : undefined;
+  // A decision request given to a Task comes back for the decision, not for the Task's reason.
+  const lost = declined
+    ? undefined
+    : cameBack?.startsWith('task-')
+      ? (state.reopened ?? state.fallback)
+      : cameBack === 'decision-requested'
+        ? state.reopened
+        : undefined;
   // An agent of the Specification gave the owner's decision back instead of carrying it out.
   const givenBack = specEnded ? undefined : givenBackBy(entry);
   const question = questionOf(entry);

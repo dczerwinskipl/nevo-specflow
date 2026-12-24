@@ -15,6 +15,7 @@ import {
   fallbackNote,
   givenBackDecisionNote,
   ownerDecisionNote,
+  reopenedDecisionNote,
   replacedDecisionNote,
   openNote,
   outboxNote,
@@ -111,6 +112,14 @@ describe('NoteDetails', () => {
     expect(own).not.toContain('session cookie · Review');
     // An ad-hoc conversation.
     expect(details(retryHeaderNote)).toContain('Agent conversation');
+  });
+
+  it('says why a decision request came back from a cancelled Task, as for an ordinary note', () => {
+    const shown = details(withAttention(reopenedDecisionNote));
+    expect(shown).toContain('Its Task was cancelled');
+    expect(shown).toContain('It was planned in this Task, so nothing handles it now.');
+    expect(shown).toContain('href="/specs/sso/tasks/T-05');
+    expect(details(withAttention(awaitingDecisionNote))).not.toContain('Its Task was cancelled');
   });
 
   it('says why a note came back from a finished Task, with a link to it', () => {

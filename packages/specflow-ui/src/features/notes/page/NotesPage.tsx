@@ -532,6 +532,7 @@ function NotesWorkspace({
                   view={view}
                   counts={counts}
                   searching={term.trim() !== ''}
+                  someUnreadable={unreadable.length > 0}
                   onViewChange={changeView}
                   onClearSearch={() => setTerm('')}
                 />

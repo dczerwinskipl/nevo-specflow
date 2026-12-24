@@ -2790,7 +2790,8 @@
   },
   "workflowExecution": {
     "actor": {
-      "you": "you"
+      "you": "you",
+      "youAlone": "you"
     },
     "agent": {
       "title": "Run with agent: {{step}}",
@@ -3196,7 +3197,11 @@
       "notesOpen_one": "not yet · {{count}} note is open:",
       "notesOpen_few": "not yet · {{count}} notes are open:",
       "notesOpen_many": "not yet · {{count}} notes are open:",
-      "notesOpen_other": "not yet · {{count}} notes are open:"
+      "notesOpen_other": "not yet · {{count}} notes are open:",
+      "notesOpenMore_one": "not yet · {{count}} more note is open:",
+      "notesOpenMore_few": "not yet · {{count}} more notes are open:",
+      "notesOpenMore_many": "not yet · {{count}} more notes are open:",
+      "notesOpenMore_other": "not yet · {{count}} more notes are open:"
     },
     "finish": {
       "blocked": {
@@ -5435,6 +5440,7 @@
       "showPlanned": "Show planned",
       "noResults": "No matching notes",
       "noResultsHelp": "The search looks through the titles of all notes.",
+      "nothingElseNeeded": "No other note needs you",
       "nothingNeeded": "Nothing needs you",
       "nothingNeededPlanned_one": "{{count}} note is planned. A note comes back here when its Task did not do it, or when your decision is needed.",
       "nothingNeededPlanned_few": "{{count}} notes are planned. A note comes back here when its Task did not do it, or when your decision is needed.",
@@ -5590,6 +5596,8 @@
       },
       "resolve": {
         "title": "Resolve decision request",
+        "choose": "Choose how the request is settled and say why.",
+        "task": "The agent of the chosen Task settles it with a reason or gives it back to you. Completion waits until then.",
         "awaiting": "You decide and settle it yourself: say what was decided and done. No agent acts on it, and completion no longer waits for it.",
         "decided": "Settle it yourself: say how your decision was carried out. No agent acts on it any more, and completion no longer waits for it."
       },
@@ -5799,7 +5807,15 @@
       "helpEnded": "Restore or correct the files to see these notes again.",
       "copyPath": "Copy path",
       "pathCopied": "Path copied",
-      "copyFailed": "Could not copy to the clipboard"
+      "copyFailed": "Could not copy to the clipboard",
+      "cause": {
+        "note-missing": "The file of the note it changes is missing. Restore that file from Git; if it is really gone, remove this file.",
+        "changes-missing_one": "The earlier change it follows is missing: {{files}}. Restore that file from Git; if it is really gone, remove this file.",
+        "changes-missing_few": "Earlier changes it follows are missing: {{files}}. Restore those files from Git; if they are really gone, remove this file.",
+        "changes-missing_many": "Earlier changes it follows are missing: {{files}}. Restore those files from Git; if they are really gone, remove this file.",
+        "changes-missing_other": "Earlier changes it follows are missing: {{files}}. Restore those files from Git; if they are really gone, remove this file.",
+        "circle": "The changes of the note follow each other in a circle. Restore the files of this note from Git."
+      }
     },
     "completion": {
       "finishAfterReadable": "“{{result}}” becomes available once every note can be read.",

@@ -677,6 +677,39 @@ export const givenBackDecisionNote: AgentNoteEntry = {
   events: [scopeEscalate, scopeDecideFirst, scopeGiveBack],
 };
 
+const scopeToTask = decisionEvent(
+  'd1000000-0000-4000-8000-000000000016',
+  scopeChange,
+  '2026-12-11T10:30:00.000Z',
+  owner,
+  {
+    kind: 'resolve',
+    resolution: 'task-updated',
+    taskId: 'T-05',
+    taskTitle: 'Audit log of sign-in events',
+    reason: 'The audit log Task settles how the two tenants are recorded.',
+  },
+  scopeEscalate.id,
+);
+
+/** Given to a Task that was cancelled before it settled the request: it waits for the owner again. */
+export const reopenedDecisionNote: AgentNoteEntry = {
+  ...awaitingDecisionNote,
+  state: {
+    ...awaitingDecisionNote.state,
+    storedStatus: 'done',
+    revision: scopeToTask.id,
+    changedAt: scopeToTask.at,
+    statusEventId: scopeToTask.id,
+    reopened: {
+      reason: 'task-cancelled',
+      taskId: 'T-05',
+      taskTitle: 'Audit log of sign-in events',
+    },
+  },
+  events: [scopeEscalate, scopeToTask],
+};
+
 const scopeDecideReturn = decisionEvent(
   'd1000000-0000-4000-8000-000000000013',
   scopeChange,
@@ -1090,16 +1123,26 @@ export const withAttention = (entry: AgentNoteEntry): AgentNoteEntry => {
   return attention ? { ...entry, state: { ...entry.state, attention } } : entry;
 };
 
-/** The list read of these entries: all of them with their attention, and their counts. */
-/** A note file that does not read back: a merge left it broken. */
+/** The files of one note that do not read back: a merge left it broken and lost a change. */
 export const unreadableNoteFiles: NonNullable<AgentNoteListResponse['unreadable']> = [
   {
     noteId: '5d6e7f80-9a0b-4c1d-8e2f-3a4b5c6d7e8f',
     path: 'docs/specs/single-sign-on/.execution/notes/5d6e7f80-9a0b-4c1d-8e2f-3a4b5c6d7e8f.yaml',
     reason: 'Nested mappings are not allowed in compact mappings at line 5, column 8',
   },
+  {
+    noteId: '5d6e7f80-9a0b-4c1d-8e2f-3a4b5c6d7e8f',
+    path: 'docs/specs/single-sign-on/.execution/notes/5d6e7f80-9a0b-4c1d-8e2f-3a4b5c6d7e8f.99036406-85ce-4e3c-b1cb-692e95fe4c6b.yaml',
+    reason:
+      'The earlier change it follows is missing: 5d6e7f80-9a0b-4c1d-8e2f-3a4b5c6d7e8f.16fd499a-9332-49e9-b806-f63b01b74fbd.yaml. Restore that file from Git; if it is really gone, remove this file.',
+    cause: {
+      code: 'changes-missing',
+      files: ['5d6e7f80-9a0b-4c1d-8e2f-3a4b5c6d7e8f.16fd499a-9332-49e9-b806-f63b01b74fbd.yaml'],
+    },
+  },
 ];
 
+/** The list read of these entries: all of them with their attention, and their counts. */
 export function agentNoteListOf(entries: readonly AgentNoteEntry[]): AgentNoteListResponse {
   const notes = entries.map(withAttention);
   const count = (status: string) => notes.filter((entry) => entry.state.status === status).length;

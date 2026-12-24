@@ -1,7 +1,11 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Checkbox, EmptyState, InformationList } from '@nevo/ui';
-import { TreeSearchEmpty, treePaneBlockClassName } from '../../../shared/document-tree';
+import { Button, Checkbox, EmptyState, InformationList, Typography } from '@nevo/ui';
+import {
+  TreeSearchEmpty,
+  treePaneBlockClassName,
+  treePaneTextClassName,
+} from '../../../shared/document-tree';
 import { OperationalGroupHeader } from '../../../shared/operational-list';
 import { isSelectable } from '../batch/noteSelection';
 import type { InterruptedResolution } from '../read-model';
@@ -124,12 +128,15 @@ export function NotesListEmpty({
   view,
   counts,
   searching,
+  someUnreadable,
   onViewChange,
   onClearSearch,
 }: {
   readonly view: NotesView;
   readonly counts: Readonly<Record<NotesView, number>>;
   readonly searching: boolean;
+  /** The alert above names notes that cannot be read: nothing here says all is well. */
+  readonly someUnreadable: boolean;
   readonly onViewChange: (view: NotesView) => void;
   readonly onClearSearch: () => void;
 }) {
@@ -146,6 +153,31 @@ export function NotesListEmpty({
   }
 
   const planned = view === 'attention' && counts.planned > 0;
+  const others = (
+    <Button
+      variant="secondary"
+      {...(someUnreadable ? { size: 'sm' as const } : {})}
+      onClick={() => onViewChange(planned ? 'planned' : 'all')}
+    >
+      {planned
+        ? t('agentNotes.page.showPlanned')
+        : t('agentNotes.page.showAll', { count: counts.all })}
+    </Button>
+  );
+  if (someUnreadable) {
+    return (
+      <div className={`${treePaneTextClassName} grid justify-items-start gap-2 py-2`}>
+        <Typography variant="body-md" className="text-content-primary">
+          {t(
+            view === 'attention'
+              ? 'agentNotes.page.nothingElseNeeded'
+              : 'agentNotes.page.nothingPlanned',
+          )}
+        </Typography>
+        {others}
+      </div>
+    );
+  }
 
   return (
     // The free height below the filter.
@@ -165,13 +197,7 @@ export function NotesListEmpty({
                   : 'agentNotes.page.nothingPlannedHelp',
               )
         }
-        actions={
-          <Button variant="secondary" onClick={() => onViewChange(planned ? 'planned' : 'all')}>
-            {planned
-              ? t('agentNotes.page.showPlanned')
-              : t('agentNotes.page.showAll', { count: counts.all })}
-          </Button>
-        }
+        actions={others}
       />
     </div>
   );

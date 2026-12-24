@@ -244,8 +244,10 @@ function ActionBody({
   readonly onCancel: () => void;
 }) {
   const { t } = useTranslation();
-  // A decision request's Resolve (decided and done by the owner) and Reject (no decision needed, a
-  // decision given is cleared) say what they mean for it (#328 S2).
+  const [kind, setKind] = useState<AgentNoteResolution | ''>('');
+  // A decision request's Resolve and Reject (no decision needed, a decision given is cleared) say
+  // what they mean for it (#328 S2). Resolve says it for the chosen outcome: the owner settles it,
+  // or the chosen Task's agent does and completion waits for that.
   const decision = entry.state.decision;
   const decisionText =
     decision && (action === 'resolve' || action === 'reject')
@@ -254,14 +256,17 @@ function ActionBody({
           description:
             action === 'reject'
               ? t('agentNotes.decision.reject.description')
-              : decision.current
-                ? t('agentNotes.decision.resolve.decided')
-                : t('agentNotes.decision.resolve.awaiting'),
+              : kind === ''
+                ? t('agentNotes.decision.resolve.choose')
+                : needsTask(kind)
+                  ? t('agentNotes.decision.resolve.task')
+                  : decision.current
+                    ? t('agentNotes.decision.resolve.decided')
+                    : t('agentNotes.decision.resolve.awaiting'),
         }
       : undefined;
   const formId = useId();
   const formRef = useRef<HTMLFormElement>(null);
-  const [kind, setKind] = useState<AgentNoteResolution | ''>('');
   const [taskId, setTaskId] = useState('');
   // The recorded target: a note that fell back to the Specification (its Task was removed,
   // cancelled or finished) may be moved to the Specification explicitly, as the Engine compares.

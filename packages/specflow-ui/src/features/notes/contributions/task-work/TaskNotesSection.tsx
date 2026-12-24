@@ -15,7 +15,7 @@ import { OPEN_UP_TO, SupportSection, type TaskWorkSectionContext } from '../../.
 /**
  * The Task screen's Notes (spec §5.5): the agent notes about this Task (the Specification's notes
  * read: the notes planned in the Task or about it, and the open ones that came back from it because
- * it was cancelled or finished; their row says so), at most three on the shared note row in the
+ * it was cancelled or finished, or its agent gave them back; their row says so), at most three on the shared note row in the
  * list's order, each opening its note on the Notes page; All notes opens the page. Hidden while the
  * Task has no note, as the Overview preview.
  */
@@ -44,6 +44,8 @@ export function TaskNotesSection({ specId, taskId, workspace }: TaskWorkSectionC
     ({ state }) =>
       state.target.taskId === taskId ||
       state.fallback?.taskId === taskId ||
+      state.reopened?.taskId === taskId ||
+      state.declined?.taskId === taskId ||
       state.plan?.tasks.some((task) => task.taskId === taskId),
   );
   if (own.length === 0) {

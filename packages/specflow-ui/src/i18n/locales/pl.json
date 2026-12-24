@@ -2790,7 +2790,8 @@
   },
   "workflowExecution": {
     "actor": {
-      "you": "ciebie"
+      "you": "ciebie",
+      "youAlone": "Ty"
     },
     "agent": {
       "title": "Uruchom agenta: {{step}}",
@@ -3195,6 +3196,10 @@
       "notesOpen_few": "jeszcze nie · {{count}} notatki są otwarte:",
       "notesOpen_many": "jeszcze nie · {{count}} notatek jest otwartych:",
       "notesOpen_other": "jeszcze nie · {{count}} notatek jest otwartych:",
+      "notesOpenMore_one": "jeszcze nie · otwarta jest jeszcze {{count}} notatka:",
+      "notesOpenMore_few": "jeszcze nie · otwarte są jeszcze {{count}} notatki:",
+      "notesOpenMore_many": "jeszcze nie · otwartych jest jeszcze {{count}} notatek:",
+      "notesOpenMore_other": "jeszcze nie · otwartych jest jeszcze {{count}} notatek:",
       "draftsShowMore_other": "Pokaż jeszcze {{count}}",
       "draftsShowLess": "Pokaż mniej"
     },
@@ -5435,6 +5440,7 @@
       "showPlanned": "Pokaż zaplanowane",
       "noResults": "Brak pasujących notatek",
       "noResultsHelp": "Wyszukiwanie sprawdza tytuły wszystkich notatek.",
+      "nothingElseNeeded": "Żadna inna notatka nie wymaga Twojej uwagi",
       "nothingNeeded": "Nic nie wymaga Twojej uwagi",
       "nothingNeededPlanned_one": "{{count}} notatka jest zaplanowana. Notatka wraca tutaj, gdy zadanie jej nie wykona albo potrzebna jest Twoja decyzja.",
       "nothingNeededPlanned_few": "{{count}} notatki są zaplanowane. Notatka wraca tutaj, gdy zadanie jej nie wykona albo potrzebna jest Twoja decyzja.",
@@ -5590,6 +5596,8 @@
       },
       "resolve": {
         "title": "Zamknij prośbę o decyzję",
+        "choose": "Wybierz, jak prośba zostaje zamknięta, i napisz dlaczego.",
+        "task": "Agent wybranego zadania zamknie ją z uzasadnieniem albo zwróci do Ciebie. Zakończenie specyfikacji czeka do tego czasu.",
         "awaiting": "Decydujesz i zamykasz ją sam: napisz, co zdecydowano i zrobiono. Żaden agent się nią nie zajmie, a zakończenie specyfikacji przestaje na nią czekać.",
         "decided": "Zamknij ją sam: napisz, jak wykonano twoją decyzję. Żaden agent nie będzie jej już wykonywał, a zakończenie specyfikacji przestaje na nią czekać."
       },
@@ -5799,7 +5807,15 @@
       "helpEnded": "Przywróć lub popraw pliki, aby znowu zobaczyć te notatki.",
       "copyPath": "Kopiuj ścieżkę",
       "pathCopied": "Ścieżka skopiowana",
-      "copyFailed": "Nie udało się skopiować do schowka"
+      "copyFailed": "Nie udało się skopiować do schowka",
+      "cause": {
+        "note-missing": "Brakuje pliku notatki, której dotyczy ta zmiana. Przywróć go z Gita, a jeśli naprawdę zniknął, usuń ten plik.",
+        "changes-missing_one": "Brakuje wcześniejszej zmiany, po której następuje ten plik: {{files}}. Przywróć ją z Gita, a jeśli naprawdę zniknęła, usuń ten plik.",
+        "changes-missing_few": "Brakuje wcześniejszych zmian, po których następuje ten plik: {{files}}. Przywróć je z Gita, a jeśli naprawdę zniknęły, usuń ten plik.",
+        "changes-missing_many": "Brakuje wcześniejszych zmian, po których następuje ten plik: {{files}}. Przywróć je z Gita, a jeśli naprawdę zniknęły, usuń ten plik.",
+        "changes-missing_other": "Brakuje wcześniejszych zmian, po których następuje ten plik: {{files}}. Przywróć je z Gita, a jeśli naprawdę zniknęły, usuń ten plik.",
+        "circle": "Zmiany notatki tworzą zamknięty krąg. Przywróć pliki tej notatki z Gita."
+      }
     },
     "completion": {
       "finishAfterReadable": "„{{result}}” będzie dostępne, gdy każdą notatkę będzie można odczytać.",

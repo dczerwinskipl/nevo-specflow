@@ -47,6 +47,9 @@ related:
   - Each ended attempt and each return is one file, named after its sequence padded with zeros to six
     digits (`000042.yaml`). It names the Specification (and Task) it belongs to and its `kind`
     (`attempt`, `return`).
+  - The attempt in progress holds in `hostData` the binding of an agent's attempt, or the
+    [answers to findings](workflow-findings.md#answers-a-person-saves-while-they-work) a person saved
+    in theirs. The entry of the ended attempt keeps it.
   - An entry is written once, by the change that ends the attempt or returns the run. Only Confirm and
     Reject rewrite one: the attempt whose finish waited for the owner's confirmation has ended already,
     and they record the decision in it.

@@ -1,10 +1,14 @@
 import {
+  answerFinding,
   decideFinding,
   listFindings,
+  type AnswerFindingResult,
   type DecideFindingResult,
   type Finding,
   type FindingDecisionState,
   type FindingList,
+  type FindingMarkAnswer,
+  type WorkflowActor,
   type WorkflowSubject,
 } from '@nevo/specflow-engine';
 import type { Command } from 'commander';
@@ -33,14 +37,16 @@ export interface FindingsCommandTools {
 }
 
 /**
- * `workflow findings ...` (ADR 0040): list the findings of a run, and the owner's decisions about one
- * outside a finish. An agent may only list them.
+ * `workflow findings ...` (ADR 0040): list the findings of a run, save a person's answers in the step
+ * they work on, and take the owner's decisions outside a finish. An agent may only list them.
  */
 export function addFindingsCommands(workflow: Command, tools: FindingsCommandTools): void {
   const { common, run, emit, subjectOf, owner } = tools;
   const findings = workflow
     .command('findings')
-    .description('The findings of a Specification or Task run: list, accept the risk, reject');
+    .description(
+      'The findings of a Specification or Task run: list, answer, accept the risk, reject',
+    );
 
   common(
     findings
@@ -54,6 +60,8 @@ export function addFindingsCommands(workflow: Command, tools: FindingsCommandToo
       emit(options, result, findingListLines(result));
     });
   });
+
+  addAnswerCommands(findings, tools);
 
   const decision = (name: string, state: FindingDecisionState, description: string): void => {
     common(
@@ -91,13 +99,66 @@ export function addFindingsCommands(workflow: Command, tools: FindingsCommandToo
   );
 }
 
+/** The answers a person saves in the step they work on, before they finish it. */
+function addAnswerCommands(findings: Command, tools: FindingsCommandTools): void {
+  const { common, run, emit, subjectOf, owner } = tools;
+  const command = (name: string, description: string): Command =>
+    common(findings.command(name).description(description)).argument(
+      '<finding-id>',
+      'The finding, for example F2 (see "workflow findings list")',
+    );
+  const save = async (
+    specId: string,
+    finding: string,
+    options: FindingOptions,
+    answer: FindingMarkAnswer | null,
+  ) => {
+    await run(options, 'change', async ({ workflow: dependencies }) => {
+      const result = await answerFinding(dependencies, {
+        subject: subjectOf(specId, options),
+        finding,
+        answer,
+        actor: owner(),
+      });
+      emit(options, result, findingAnswerLines(result, answer));
+    });
+  };
+
+  command(
+    'mark-fixed',
+    'Say in the step you work on that you fixed an open finding of another step; that step verifies it',
+  )
+    .option('--note <text>', 'What you changed')
+    .action((specId: string, finding: string, options: FindingOptions & { note?: string }) =>
+      save(specId, finding, options, {
+        kind: 'addressed',
+        ...(options.note !== undefined ? { text: options.note } : {}),
+      }),
+    );
+  command('dispute', 'Dispute an open finding of another step in the step you work on')
+    .requiredOption('--reason <text>', 'Why it is wrong or should not be fixed')
+    .action((specId: string, finding: string, options: FindingOptions & { reason: string }) =>
+      save(specId, finding, options, { kind: 'disputed', text: options.reason }),
+    );
+  command(
+    'clear-answer',
+    'Remove the answer you saved in the step you work on; not possible once the attempt ended',
+  ).action((specId: string, finding: string, options: FindingOptions) =>
+    save(specId, finding, options, null),
+  );
+}
+
 const by = (entry: { readonly step: string; readonly attempt: number }): string =>
   `${entry.step}#${String(entry.attempt)}`;
 
+/** Who answered, in words: the owner, or the agent's tool. */
+const authorOf = (actor: WorkflowActor): string =>
+  actor.class === 'human' ? 'the owner' : (actor.details.providerTitle ?? actor.details.provider);
+
 /** One finding whole, its further text lines indented so none reads as an entry of the list. */
 function findingLines(finding: Finding): string[] {
-  const text = (label: string, value: string): string =>
-    `  ${label}: ${value.replace(/\r\n|\r|\n/g, '\n    ')}`;
+  const text = (label: string, value: string | undefined): string =>
+    `  ${label}${value === undefined ? '' : `: ${value.replace(/\r\n|\r|\n/g, '\n    ')}`}`;
   const { closed } = finding;
 
   return [
@@ -105,11 +166,20 @@ function findingLines(finding: Finding): string[] {
     text('Text', finding.text),
     // In the order of the run: an answer and the next remark follow each other.
     ...[
-      ...finding.answers.map((answer) => ({ ...answer, label: answer.kind })),
-      ...finding.remarks.map((remark) => ({ ...remark, label: 'still open' })),
+      ...finding.answers.map((answer) => ({
+        sequence: answer.sequence,
+        line: text(
+          `${answer.kind} (${authorOf(answer.actor)}, ${by(answer)}, ${answer.at})`,
+          answer.text,
+        ),
+      })),
+      ...finding.remarks.map((remark) => ({
+        sequence: remark.sequence,
+        line: text(`still open (${by(remark)})`, remark.text),
+      })),
     ]
       .sort((left, right) => left.sequence - right.sequence)
-      .map((entry) => text(`${entry.label} (${by(entry)})`, entry.text)),
+      .map(({ line }) => line),
     ...(closed
       ? [
           text(
@@ -144,6 +214,20 @@ export function findingListLines(list: FindingList): string[] {
         ]
       : []),
   ];
+}
+
+function findingAnswerLines(
+  { subject, finding, replayed }: AnswerFindingResult,
+  answer: FindingMarkAnswer | null,
+): string[] {
+  const of = `finding ${finding.id} of ${subjectLabel(subject)}`;
+
+  return answer === null
+    ? [`${replayed ? 'No saved answer' : 'Removed your answer'}: ${of}`]
+    : [
+        `${replayed ? 'Already saved' : 'Saved'}: ${of} is ${answer.kind}`,
+        '  It stays open until the step that raised it verifies it. Your answer is kept however this step ends.',
+      ];
 }
 
 function findingDecisionLines(result: DecideFindingResult): string[] {

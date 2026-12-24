@@ -5,6 +5,7 @@ import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow
 import { GateList } from './GateList';
 import { TextAction } from '../../../shared/actions';
 import type { FeedbackRef } from './feedback/feedbackRef';
+import type { NamedFindings } from './findings/findingsModel';
 
 type Position = WorkflowActionProjection['position'];
 export type StartBlocker = Extract<Position, { kind: 'blocked' }>['blockers'][number];
@@ -24,8 +25,11 @@ export interface NowLinks {
   readonly attempt?: () => void;
   /** Opens a hand-off's feedback in the shared Feedback view; absent: the page has none. */
   readonly feedback?: (ref: FeedbackRef) => void;
-  /** Opens the run's review findings ("View findings"); absent: the page has no such screen. */
-  readonly findings?: () => void;
+  /**
+   * Opens the run's review findings ("View findings"), led by the named ones; absent: the page has no
+   * such screen.
+   */
+  readonly findings?: (named?: NamedFindings) => void;
   /** Opens a document by its checkout-relative path (the agent's kept work); false: not found here. */
   readonly document?: (path: string) => boolean;
   /** Opens a committed attempt's changes in the Changes viewer ("View changes"); absent: none. */

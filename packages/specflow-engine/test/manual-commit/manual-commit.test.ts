@@ -314,9 +314,16 @@ describe('the subset of a manual commit', () => {
         [2, 'two\n'],
       ]),
     );
-    // 50 later saves of notes-2 push the shared operation out of its newest-50 ids.
+    // 50 later saves of notes-2 together with notes-3 push the shared operation out of its 50 ids.
+    // (Saves of notes-2 alone would not: they tie no files together.)
     for (let round = 0; round < 50; round += 1) {
-      await saveUncommitted(project, 2, `two ${round}\n`);
+      await saveAllUncommitted(
+        project,
+        new Map([
+          [2, `two ${round}\n`],
+          [3, `three ${round}\n`],
+        ]),
+      );
     }
 
     const before = headCount(project);
@@ -332,8 +339,9 @@ describe('the subset of a manual commit', () => {
     );
     expect(headCount(project)).toBe(before);
 
-    const all = await commitUncommitted(project, { paths: [specPath(1), specPath(2)] });
-    expect(all.paths).toEqual([specPath(1), specPath(2)]);
+    const every = [specPath(1), specPath(2), specPath(3)];
+    const all = await commitUncommitted(project, { paths: every });
+    expect(all.paths).toEqual(every);
     expect(await ledgerPaths(project)).toEqual([]);
   });
 

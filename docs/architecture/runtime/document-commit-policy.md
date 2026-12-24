@@ -73,7 +73,7 @@ names, for the kept operation ids an agent Turn made, that Turn's execution clai
 made every operation of the path, merged on each record and never truncated: the agent Turns
 (`executions`, at most 100 distinct, one more makes the entry `unattributed`) and `unattributed`
 when any operation was made without one (an owner, a tool). The attempt commit selects by
-`authors`, so a file an agent saved more than 50 times still commits; a record written before the
+`authors`, so a file with more than 50 saves of an agent still commits; a record written before the
 field existed derives it from the kept operations (`ledgerAuthorsOf`).
 
 It is pruned when entries equal `HEAD`
@@ -281,8 +281,11 @@ published change is ONE document operation of action `workflow` (contract
     changes, a Take over) and the held paths stay uncommitted until the owner commits them (from
     Repository, `nevo-specflow commit` or Git) or a Close archives them. A later automatic commit
     takes them only when its own operations reach them.
-  - **Unprovable closure (limitation).** The ledger keeps the newest 50 operation ids per path
-    (`LEDGER_MAX_OPERATION_IDS`). Once any entry of the Specification forgot older ones, the closure of
+  - **Unprovable closure (limitation).** The ledger keeps at most 50 operation ids per path
+    (`LEDGER_MAX_OPERATION_IDS`). Saves of one file on its own never reach the limit: a later one of the
+    same author stands for an earlier one, because neither ties files together (`boundedOperations`).
+    Once an entry of the Specification forgot an operation that is not covered this way (more than 50
+    that wrote several files), the closure of
     a subset cannot be proven: operation ids are random, and the ledger records no order between
     operations of different paths that would prove the forgotten ones apart. The automatic commit then
     commits nothing and fails `MANUAL_COMMIT_SUBSET_INVALID`, cause `closure-unprovable`, naming the

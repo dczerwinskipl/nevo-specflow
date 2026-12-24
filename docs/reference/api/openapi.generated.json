@@ -16767,48 +16767,261 @@
                     "answers": {
                       "type": "array",
                       "items": {
-                        "type": "object",
-                        "required": [
-                          "step",
-                          "attempt",
-                          "sequence",
-                          "kind",
-                          "text"
-                        ],
-                        "properties": {
-                          "step": {
-                            "type": "string",
-                            "minLength": 1,
-                            "maxLength": 200
-                          },
-                          "attempt": {
-                            "type": "integer",
-                            "minimum": 1
-                          },
-                          "sequence": {
-                            "type": "integer",
-                            "minimum": 1
-                          },
-                          "kind": {
-                            "anyOf": [
-                              {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "required": [
+                              "step",
+                              "attempt",
+                              "sequence",
+                              "actor",
+                              "at",
+                              "kind"
+                            ],
+                            "properties": {
+                              "step": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200
+                              },
+                              "attempt": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "sequence": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "actor": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "required": [
+                                      "class",
+                                      "details"
+                                    ],
+                                    "properties": {
+                                      "class": {
+                                        "type": "string",
+                                        "enum": [
+                                          "human"
+                                        ]
+                                      },
+                                      "details": {
+                                        "type": "object",
+                                        "required": [
+                                          "actorId",
+                                          "trust"
+                                        ],
+                                        "properties": {
+                                          "actorId": {
+                                            "type": "string"
+                                          },
+                                          "trust": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "local"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "authenticated"
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        }
+                                      }
+                                    }
+                                  },
+                                  {
+                                    "type": "object",
+                                    "required": [
+                                      "class",
+                                      "details"
+                                    ],
+                                    "properties": {
+                                      "class": {
+                                        "type": "string",
+                                        "enum": [
+                                          "agent"
+                                        ]
+                                      },
+                                      "details": {
+                                        "type": "object",
+                                        "required": [
+                                          "provider"
+                                        ],
+                                        "properties": {
+                                          "archetype": {
+                                            "type": "string"
+                                          },
+                                          "provider": {
+                                            "type": "string"
+                                          },
+                                          "providerTitle": {
+                                            "type": "string"
+                                          },
+                                          "model": {
+                                            "type": "string"
+                                          },
+                                          "modelTitle": {
+                                            "type": "string"
+                                          },
+                                          "sessionId": {
+                                            "type": "string"
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                ]
+                              },
+                              "at": {
+                                "type": "string"
+                              },
+                              "kind": {
                                 "type": "string",
                                 "enum": [
                                   "addressed"
                                 ]
                               },
-                              {
+                              "text": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          {
+                            "type": "object",
+                            "required": [
+                              "step",
+                              "attempt",
+                              "sequence",
+                              "actor",
+                              "at",
+                              "kind",
+                              "text"
+                            ],
+                            "properties": {
+                              "step": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200
+                              },
+                              "attempt": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "sequence": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "actor": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "required": [
+                                      "class",
+                                      "details"
+                                    ],
+                                    "properties": {
+                                      "class": {
+                                        "type": "string",
+                                        "enum": [
+                                          "human"
+                                        ]
+                                      },
+                                      "details": {
+                                        "type": "object",
+                                        "required": [
+                                          "actorId",
+                                          "trust"
+                                        ],
+                                        "properties": {
+                                          "actorId": {
+                                            "type": "string"
+                                          },
+                                          "trust": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "local"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "authenticated"
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        }
+                                      }
+                                    }
+                                  },
+                                  {
+                                    "type": "object",
+                                    "required": [
+                                      "class",
+                                      "details"
+                                    ],
+                                    "properties": {
+                                      "class": {
+                                        "type": "string",
+                                        "enum": [
+                                          "agent"
+                                        ]
+                                      },
+                                      "details": {
+                                        "type": "object",
+                                        "required": [
+                                          "provider"
+                                        ],
+                                        "properties": {
+                                          "archetype": {
+                                            "type": "string"
+                                          },
+                                          "provider": {
+                                            "type": "string"
+                                          },
+                                          "providerTitle": {
+                                            "type": "string"
+                                          },
+                                          "model": {
+                                            "type": "string"
+                                          },
+                                          "modelTitle": {
+                                            "type": "string"
+                                          },
+                                          "sessionId": {
+                                            "type": "string"
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                ]
+                              },
+                              "at": {
+                                "type": "string"
+                              },
+                              "kind": {
                                 "type": "string",
                                 "enum": [
                                   "disputed"
                                 ]
+                              },
+                              "text": {
+                                "type": "string"
                               }
-                            ]
-                          },
-                          "text": {
-                            "type": "string"
+                            }
                           }
-                        }
+                        ]
                       }
                     },
                     "remarks": {
@@ -95514,48 +95727,261 @@
                           "answers": {
                             "type": "array",
                             "items": {
-                              "type": "object",
-                              "required": [
-                                "step",
-                                "attempt",
-                                "sequence",
-                                "kind",
-                                "text"
-                              ],
-                              "properties": {
-                                "step": {
-                                  "type": "string",
-                                  "minLength": 1,
-                                  "maxLength": 200
-                                },
-                                "attempt": {
-                                  "type": "integer",
-                                  "minimum": 1
-                                },
-                                "sequence": {
-                                  "type": "integer",
-                                  "minimum": 1
-                                },
-                                "kind": {
-                                  "anyOf": [
-                                    {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "step",
+                                    "attempt",
+                                    "sequence",
+                                    "actor",
+                                    "at",
+                                    "kind"
+                                  ],
+                                  "properties": {
+                                    "step": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 200
+                                    },
+                                    "attempt": {
+                                      "type": "integer",
+                                      "minimum": 1
+                                    },
+                                    "sequence": {
+                                      "type": "integer",
+                                      "minimum": 1
+                                    },
+                                    "actor": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": [
+                                            "class",
+                                            "details"
+                                          ],
+                                          "properties": {
+                                            "class": {
+                                              "type": "string",
+                                              "enum": [
+                                                "human"
+                                              ]
+                                            },
+                                            "details": {
+                                              "type": "object",
+                                              "required": [
+                                                "actorId",
+                                                "trust"
+                                              ],
+                                              "properties": {
+                                                "actorId": {
+                                                  "type": "string"
+                                                },
+                                                "trust": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "local"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "authenticated"
+                                                      ]
+                                                    }
+                                                  ]
+                                                }
+                                              }
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": [
+                                            "class",
+                                            "details"
+                                          ],
+                                          "properties": {
+                                            "class": {
+                                              "type": "string",
+                                              "enum": [
+                                                "agent"
+                                              ]
+                                            },
+                                            "details": {
+                                              "type": "object",
+                                              "required": [
+                                                "provider"
+                                              ],
+                                              "properties": {
+                                                "archetype": {
+                                                  "type": "string"
+                                                },
+                                                "provider": {
+                                                  "type": "string"
+                                                },
+                                                "providerTitle": {
+                                                  "type": "string"
+                                                },
+                                                "model": {
+                                                  "type": "string"
+                                                },
+                                                "modelTitle": {
+                                                  "type": "string"
+                                                },
+                                                "sessionId": {
+                                                  "type": "string"
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    },
+                                    "at": {
+                                      "type": "string"
+                                    },
+                                    "kind": {
                                       "type": "string",
                                       "enum": [
                                         "addressed"
                                       ]
                                     },
-                                    {
+                                    "text": {
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "step",
+                                    "attempt",
+                                    "sequence",
+                                    "actor",
+                                    "at",
+                                    "kind",
+                                    "text"
+                                  ],
+                                  "properties": {
+                                    "step": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 200
+                                    },
+                                    "attempt": {
+                                      "type": "integer",
+                                      "minimum": 1
+                                    },
+                                    "sequence": {
+                                      "type": "integer",
+                                      "minimum": 1
+                                    },
+                                    "actor": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": [
+                                            "class",
+                                            "details"
+                                          ],
+                                          "properties": {
+                                            "class": {
+                                              "type": "string",
+                                              "enum": [
+                                                "human"
+                                              ]
+                                            },
+                                            "details": {
+                                              "type": "object",
+                                              "required": [
+                                                "actorId",
+                                                "trust"
+                                              ],
+                                              "properties": {
+                                                "actorId": {
+                                                  "type": "string"
+                                                },
+                                                "trust": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "local"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "authenticated"
+                                                      ]
+                                                    }
+                                                  ]
+                                                }
+                                              }
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": [
+                                            "class",
+                                            "details"
+                                          ],
+                                          "properties": {
+                                            "class": {
+                                              "type": "string",
+                                              "enum": [
+                                                "agent"
+                                              ]
+                                            },
+                                            "details": {
+                                              "type": "object",
+                                              "required": [
+                                                "provider"
+                                              ],
+                                              "properties": {
+                                                "archetype": {
+                                                  "type": "string"
+                                                },
+                                                "provider": {
+                                                  "type": "string"
+                                                },
+                                                "providerTitle": {
+                                                  "type": "string"
+                                                },
+                                                "model": {
+                                                  "type": "string"
+                                                },
+                                                "modelTitle": {
+                                                  "type": "string"
+                                                },
+                                                "sessionId": {
+                                                  "type": "string"
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    },
+                                    "at": {
+                                      "type": "string"
+                                    },
+                                    "kind": {
                                       "type": "string",
                                       "enum": [
                                         "disputed"
                                       ]
+                                    },
+                                    "text": {
+                                      "type": "string"
                                     }
-                                  ]
-                                },
-                                "text": {
-                                  "type": "string"
+                                  }
                                 }
-                              }
+                              ]
                             }
                           },
                           "remarks": {
@@ -95888,6 +96314,753 @@
         }
       }
     },
+    "/api/specs/{specId}/tasks/{taskId}/workflow/findings/answer": {
+      "post": {
+        "operationId": "postSpecsBySpecIdTasksByTaskIdWorkflowFindingsAnswer",
+        "summary": "Answer an open finding of a Task workflow in the step you work on",
+        "tags": [
+          "Workflow"
+        ],
+        "description": "Saves a person's answer to an open finding another step raised, in the attempt they work on and before they finish it: addressed (text optional) or disputed (text required); answer null removes their own. Requires spec.manage. It counts at once, closes nothing, does not move the workflow and stays however the attempt ends; only its author replaces or removes it, until then. expectedAt is the at of the latest answer of this attempt the client shows, or null: another one is refused WORKFLOW_STATE_CONFLICT. The same answer again answers replayed:true. No started step or an ended run is refused WORKFLOW_POSITION_INVALID, an ended attempt WORKFLOW_ATTEMPT_MISMATCH, an agent's attempt or another person's answer WORKFLOW_EXECUTOR_NOT_ALLOWED, a closed finding WORKFLOW_FINDING_STATE_INVALID. 64 KiB body limit.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "step",
+                  "attempt",
+                  "finding",
+                  "answer",
+                  "expectedAt"
+                ],
+                "properties": {
+                  "step": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "attempt": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "finding": {
+                    "type": "string",
+                    "pattern": "^F[1-9][0-9]{0,8}$"
+                  },
+                  "answer": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "required": [
+                          "kind"
+                        ],
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "addressed"
+                            ]
+                          },
+                          "text": {
+                            "type": "string",
+                            "maxLength": 4000
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "kind",
+                          "text"
+                        ],
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "disputed"
+                            ]
+                          },
+                          "text": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 4000
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "expectedAt": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 40
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/SpecId"
+            },
+            "in": "path",
+            "name": "specId",
+            "required": true
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/TaskId"
+            },
+            "in": "path",
+            "name": "taskId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "subject",
+                    "finding"
+                  ],
+                  "properties": {
+                    "subject": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "kind",
+                            "specId"
+                          ],
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "specification"
+                              ]
+                            },
+                            "specId": {
+                              "$ref": "#/components/schemas/SpecId"
+                            }
+                          }
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "kind",
+                            "specId",
+                            "taskId"
+                          ],
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "task"
+                              ]
+                            },
+                            "specId": {
+                              "$ref": "#/components/schemas/SpecId"
+                            },
+                            "taskId": {
+                              "$ref": "#/components/schemas/TaskId"
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    "finding": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "place",
+                        "severity",
+                        "text",
+                        "step",
+                        "attempt",
+                        "sequence",
+                        "state",
+                        "answers",
+                        "remarks"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^F[1-9][0-9]{0,8}$"
+                        },
+                        "place": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "blocking"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "minor"
+                              ]
+                            }
+                          ]
+                        },
+                        "text": {
+                          "type": "string"
+                        },
+                        "step": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "attempt": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "sequence": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "state": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "open"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "verified"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "rejected"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "risk-accepted"
+                              ]
+                            }
+                          ]
+                        },
+                        "answers": {
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": [
+                                  "step",
+                                  "attempt",
+                                  "sequence",
+                                  "actor",
+                                  "at",
+                                  "kind"
+                                ],
+                                "properties": {
+                                  "step": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200
+                                  },
+                                  "attempt": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "sequence": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "actor": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "class",
+                                          "details"
+                                        ],
+                                        "properties": {
+                                          "class": {
+                                            "type": "string",
+                                            "enum": [
+                                              "human"
+                                            ]
+                                          },
+                                          "details": {
+                                            "type": "object",
+                                            "required": [
+                                              "actorId",
+                                              "trust"
+                                            ],
+                                            "properties": {
+                                              "actorId": {
+                                                "type": "string"
+                                              },
+                                              "trust": {
+                                                "anyOf": [
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "local"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "authenticated"
+                                                    ]
+                                                  }
+                                                ]
+                                              }
+                                            }
+                                          }
+                                        }
+                                      },
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "class",
+                                          "details"
+                                        ],
+                                        "properties": {
+                                          "class": {
+                                            "type": "string",
+                                            "enum": [
+                                              "agent"
+                                            ]
+                                          },
+                                          "details": {
+                                            "type": "object",
+                                            "required": [
+                                              "provider"
+                                            ],
+                                            "properties": {
+                                              "archetype": {
+                                                "type": "string"
+                                              },
+                                              "provider": {
+                                                "type": "string"
+                                              },
+                                              "providerTitle": {
+                                                "type": "string"
+                                              },
+                                              "model": {
+                                                "type": "string"
+                                              },
+                                              "modelTitle": {
+                                                "type": "string"
+                                              },
+                                              "sessionId": {
+                                                "type": "string"
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    ]
+                                  },
+                                  "at": {
+                                    "type": "string"
+                                  },
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "addressed"
+                                    ]
+                                  },
+                                  "text": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              {
+                                "type": "object",
+                                "required": [
+                                  "step",
+                                  "attempt",
+                                  "sequence",
+                                  "actor",
+                                  "at",
+                                  "kind",
+                                  "text"
+                                ],
+                                "properties": {
+                                  "step": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200
+                                  },
+                                  "attempt": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "sequence": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "actor": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "class",
+                                          "details"
+                                        ],
+                                        "properties": {
+                                          "class": {
+                                            "type": "string",
+                                            "enum": [
+                                              "human"
+                                            ]
+                                          },
+                                          "details": {
+                                            "type": "object",
+                                            "required": [
+                                              "actorId",
+                                              "trust"
+                                            ],
+                                            "properties": {
+                                              "actorId": {
+                                                "type": "string"
+                                              },
+                                              "trust": {
+                                                "anyOf": [
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "local"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "authenticated"
+                                                    ]
+                                                  }
+                                                ]
+                                              }
+                                            }
+                                          }
+                                        }
+                                      },
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "class",
+                                          "details"
+                                        ],
+                                        "properties": {
+                                          "class": {
+                                            "type": "string",
+                                            "enum": [
+                                              "agent"
+                                            ]
+                                          },
+                                          "details": {
+                                            "type": "object",
+                                            "required": [
+                                              "provider"
+                                            ],
+                                            "properties": {
+                                              "archetype": {
+                                                "type": "string"
+                                              },
+                                              "provider": {
+                                                "type": "string"
+                                              },
+                                              "providerTitle": {
+                                                "type": "string"
+                                              },
+                                              "model": {
+                                                "type": "string"
+                                              },
+                                              "modelTitle": {
+                                                "type": "string"
+                                              },
+                                              "sessionId": {
+                                                "type": "string"
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    ]
+                                  },
+                                  "at": {
+                                    "type": "string"
+                                  },
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "disputed"
+                                    ]
+                                  },
+                                  "text": {
+                                    "type": "string"
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        "remarks": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "step",
+                              "attempt",
+                              "sequence",
+                              "text"
+                            ],
+                            "properties": {
+                              "step": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200
+                              },
+                              "attempt": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "sequence": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "text": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        },
+                        "closed": {
+                          "type": "object",
+                          "required": [
+                            "reason",
+                            "at",
+                            "by"
+                          ],
+                          "properties": {
+                            "reason": {
+                              "type": "string"
+                            },
+                            "at": {
+                              "type": "string"
+                            },
+                            "by": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "kind",
+                                    "step",
+                                    "attempt",
+                                    "sequence"
+                                  ],
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "attempt"
+                                      ]
+                                    },
+                                    "step": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 200
+                                    },
+                                    "attempt": {
+                                      "type": "integer",
+                                      "minimum": 1
+                                    },
+                                    "sequence": {
+                                      "type": "integer",
+                                      "minimum": 1
+                                    }
+                                  }
+                                },
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "kind",
+                                    "after"
+                                  ],
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "owner"
+                                      ]
+                                    },
+                                    "after": {
+                                      "type": "integer",
+                                      "minimum": 0
+                                    },
+                                    "during": {
+                                      "type": "boolean",
+                                      "enum": [
+                                        true
+                                      ]
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "replayed": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match the route schema: the request error with `code` `FST_ERR_VALIDATION`, or `FST_ERR_CTP_INVALID_JSON_BODY` or `FST_ERR_CTP_EMPTY_JSON_BODY` for a malformed or empty JSON body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state of the resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is well-formed but cannot be processed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/specs/{specId}/tasks/{taskId}/workflow/findings/decision": {
       "post": {
         "operationId": "postSpecsBySpecIdTasksByTaskIdWorkflowFindingsDecision",
@@ -96103,48 +97276,261 @@
                         "answers": {
                           "type": "array",
                           "items": {
-                            "type": "object",
-                            "required": [
-                              "step",
-                              "attempt",
-                              "sequence",
-                              "kind",
-                              "text"
-                            ],
-                            "properties": {
-                              "step": {
-                                "type": "string",
-                                "minLength": 1,
-                                "maxLength": 200
-                              },
-                              "attempt": {
-                                "type": "integer",
-                                "minimum": 1
-                              },
-                              "sequence": {
-                                "type": "integer",
-                                "minimum": 1
-                              },
-                              "kind": {
-                                "anyOf": [
-                                  {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": [
+                                  "step",
+                                  "attempt",
+                                  "sequence",
+                                  "actor",
+                                  "at",
+                                  "kind"
+                                ],
+                                "properties": {
+                                  "step": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200
+                                  },
+                                  "attempt": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "sequence": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "actor": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "class",
+                                          "details"
+                                        ],
+                                        "properties": {
+                                          "class": {
+                                            "type": "string",
+                                            "enum": [
+                                              "human"
+                                            ]
+                                          },
+                                          "details": {
+                                            "type": "object",
+                                            "required": [
+                                              "actorId",
+                                              "trust"
+                                            ],
+                                            "properties": {
+                                              "actorId": {
+                                                "type": "string"
+                                              },
+                                              "trust": {
+                                                "anyOf": [
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "local"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "authenticated"
+                                                    ]
+                                                  }
+                                                ]
+                                              }
+                                            }
+                                          }
+                                        }
+                                      },
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "class",
+                                          "details"
+                                        ],
+                                        "properties": {
+                                          "class": {
+                                            "type": "string",
+                                            "enum": [
+                                              "agent"
+                                            ]
+                                          },
+                                          "details": {
+                                            "type": "object",
+                                            "required": [
+                                              "provider"
+                                            ],
+                                            "properties": {
+                                              "archetype": {
+                                                "type": "string"
+                                              },
+                                              "provider": {
+                                                "type": "string"
+                                              },
+                                              "providerTitle": {
+                                                "type": "string"
+                                              },
+                                              "model": {
+                                                "type": "string"
+                                              },
+                                              "modelTitle": {
+                                                "type": "string"
+                                              },
+                                              "sessionId": {
+                                                "type": "string"
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    ]
+                                  },
+                                  "at": {
+                                    "type": "string"
+                                  },
+                                  "kind": {
                                     "type": "string",
                                     "enum": [
                                       "addressed"
                                     ]
                                   },
-                                  {
+                                  "text": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              {
+                                "type": "object",
+                                "required": [
+                                  "step",
+                                  "attempt",
+                                  "sequence",
+                                  "actor",
+                                  "at",
+                                  "kind",
+                                  "text"
+                                ],
+                                "properties": {
+                                  "step": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200
+                                  },
+                                  "attempt": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "sequence": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "actor": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "class",
+                                          "details"
+                                        ],
+                                        "properties": {
+                                          "class": {
+                                            "type": "string",
+                                            "enum": [
+                                              "human"
+                                            ]
+                                          },
+                                          "details": {
+                                            "type": "object",
+                                            "required": [
+                                              "actorId",
+                                              "trust"
+                                            ],
+                                            "properties": {
+                                              "actorId": {
+                                                "type": "string"
+                                              },
+                                              "trust": {
+                                                "anyOf": [
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "local"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "authenticated"
+                                                    ]
+                                                  }
+                                                ]
+                                              }
+                                            }
+                                          }
+                                        }
+                                      },
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "class",
+                                          "details"
+                                        ],
+                                        "properties": {
+                                          "class": {
+                                            "type": "string",
+                                            "enum": [
+                                              "agent"
+                                            ]
+                                          },
+                                          "details": {
+                                            "type": "object",
+                                            "required": [
+                                              "provider"
+                                            ],
+                                            "properties": {
+                                              "archetype": {
+                                                "type": "string"
+                                              },
+                                              "provider": {
+                                                "type": "string"
+                                              },
+                                              "providerTitle": {
+                                                "type": "string"
+                                              },
+                                              "model": {
+                                                "type": "string"
+                                              },
+                                              "modelTitle": {
+                                                "type": "string"
+                                              },
+                                              "sessionId": {
+                                                "type": "string"
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    ]
+                                  },
+                                  "at": {
+                                    "type": "string"
+                                  },
+                                  "kind": {
                                     "type": "string",
                                     "enum": [
                                       "disputed"
                                     ]
+                                  },
+                                  "text": {
+                                    "type": "string"
                                   }
-                                ]
-                              },
-                              "text": {
-                                "type": "string"
+                                }
                               }
-                            }
+                            ]
                           }
                         },
                         "remarks": {
@@ -109021,48 +110407,261 @@
                           "answers": {
                             "type": "array",
                             "items": {
-                              "type": "object",
-                              "required": [
-                                "step",
-                                "attempt",
-                                "sequence",
-                                "kind",
-                                "text"
-                              ],
-                              "properties": {
-                                "step": {
-                                  "type": "string",
-                                  "minLength": 1,
-                                  "maxLength": 200
-                                },
-                                "attempt": {
-                                  "type": "integer",
-                                  "minimum": 1
-                                },
-                                "sequence": {
-                                  "type": "integer",
-                                  "minimum": 1
-                                },
-                                "kind": {
-                                  "anyOf": [
-                                    {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "step",
+                                    "attempt",
+                                    "sequence",
+                                    "actor",
+                                    "at",
+                                    "kind"
+                                  ],
+                                  "properties": {
+                                    "step": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 200
+                                    },
+                                    "attempt": {
+                                      "type": "integer",
+                                      "minimum": 1
+                                    },
+                                    "sequence": {
+                                      "type": "integer",
+                                      "minimum": 1
+                                    },
+                                    "actor": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": [
+                                            "class",
+                                            "details"
+                                          ],
+                                          "properties": {
+                                            "class": {
+                                              "type": "string",
+                                              "enum": [
+                                                "human"
+                                              ]
+                                            },
+                                            "details": {
+                                              "type": "object",
+                                              "required": [
+                                                "actorId",
+                                                "trust"
+                                              ],
+                                              "properties": {
+                                                "actorId": {
+                                                  "type": "string"
+                                                },
+                                                "trust": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "local"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "authenticated"
+                                                      ]
+                                                    }
+                                                  ]
+                                                }
+                                              }
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": [
+                                            "class",
+                                            "details"
+                                          ],
+                                          "properties": {
+                                            "class": {
+                                              "type": "string",
+                                              "enum": [
+                                                "agent"
+                                              ]
+                                            },
+                                            "details": {
+                                              "type": "object",
+                                              "required": [
+                                                "provider"
+                                              ],
+                                              "properties": {
+                                                "archetype": {
+                                                  "type": "string"
+                                                },
+                                                "provider": {
+                                                  "type": "string"
+                                                },
+                                                "providerTitle": {
+                                                  "type": "string"
+                                                },
+                                                "model": {
+                                                  "type": "string"
+                                                },
+                                                "modelTitle": {
+                                                  "type": "string"
+                                                },
+                                                "sessionId": {
+                                                  "type": "string"
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    },
+                                    "at": {
+                                      "type": "string"
+                                    },
+                                    "kind": {
                                       "type": "string",
                                       "enum": [
                                         "addressed"
                                       ]
                                     },
-                                    {
+                                    "text": {
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "step",
+                                    "attempt",
+                                    "sequence",
+                                    "actor",
+                                    "at",
+                                    "kind",
+                                    "text"
+                                  ],
+                                  "properties": {
+                                    "step": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 200
+                                    },
+                                    "attempt": {
+                                      "type": "integer",
+                                      "minimum": 1
+                                    },
+                                    "sequence": {
+                                      "type": "integer",
+                                      "minimum": 1
+                                    },
+                                    "actor": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": [
+                                            "class",
+                                            "details"
+                                          ],
+                                          "properties": {
+                                            "class": {
+                                              "type": "string",
+                                              "enum": [
+                                                "human"
+                                              ]
+                                            },
+                                            "details": {
+                                              "type": "object",
+                                              "required": [
+                                                "actorId",
+                                                "trust"
+                                              ],
+                                              "properties": {
+                                                "actorId": {
+                                                  "type": "string"
+                                                },
+                                                "trust": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "local"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "authenticated"
+                                                      ]
+                                                    }
+                                                  ]
+                                                }
+                                              }
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": [
+                                            "class",
+                                            "details"
+                                          ],
+                                          "properties": {
+                                            "class": {
+                                              "type": "string",
+                                              "enum": [
+                                                "agent"
+                                              ]
+                                            },
+                                            "details": {
+                                              "type": "object",
+                                              "required": [
+                                                "provider"
+                                              ],
+                                              "properties": {
+                                                "archetype": {
+                                                  "type": "string"
+                                                },
+                                                "provider": {
+                                                  "type": "string"
+                                                },
+                                                "providerTitle": {
+                                                  "type": "string"
+                                                },
+                                                "model": {
+                                                  "type": "string"
+                                                },
+                                                "modelTitle": {
+                                                  "type": "string"
+                                                },
+                                                "sessionId": {
+                                                  "type": "string"
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    },
+                                    "at": {
+                                      "type": "string"
+                                    },
+                                    "kind": {
                                       "type": "string",
                                       "enum": [
                                         "disputed"
                                       ]
+                                    },
+                                    "text": {
+                                      "type": "string"
                                     }
-                                  ]
-                                },
-                                "text": {
-                                  "type": "string"
+                                  }
                                 }
-                              }
+                              ]
                             }
                           },
                           "remarks": {
@@ -109395,6 +110994,745 @@
         }
       }
     },
+    "/api/specs/{specId}/workflow/findings/answer": {
+      "post": {
+        "operationId": "postSpecsBySpecIdWorkflowFindingsAnswer",
+        "summary": "Answer an open finding of a Specification workflow in the step you work on",
+        "tags": [
+          "Workflow"
+        ],
+        "description": "Saves a person's answer to an open finding another step raised, in the attempt they work on and before they finish it: addressed (text optional) or disputed (text required); answer null removes their own. Requires spec.manage. It counts at once, closes nothing, does not move the workflow and stays however the attempt ends; only its author replaces or removes it, until then. expectedAt is the at of the latest answer of this attempt the client shows, or null: another one is refused WORKFLOW_STATE_CONFLICT. The same answer again answers replayed:true. No started step or an ended run is refused WORKFLOW_POSITION_INVALID, an ended attempt WORKFLOW_ATTEMPT_MISMATCH, an agent's attempt or another person's answer WORKFLOW_EXECUTOR_NOT_ALLOWED, a closed finding WORKFLOW_FINDING_STATE_INVALID. 64 KiB body limit.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "step",
+                  "attempt",
+                  "finding",
+                  "answer",
+                  "expectedAt"
+                ],
+                "properties": {
+                  "step": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "attempt": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "finding": {
+                    "type": "string",
+                    "pattern": "^F[1-9][0-9]{0,8}$"
+                  },
+                  "answer": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "required": [
+                          "kind"
+                        ],
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "addressed"
+                            ]
+                          },
+                          "text": {
+                            "type": "string",
+                            "maxLength": 4000
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "kind",
+                          "text"
+                        ],
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "disputed"
+                            ]
+                          },
+                          "text": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 4000
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "expectedAt": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 40
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/SpecId"
+            },
+            "in": "path",
+            "name": "specId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "subject",
+                    "finding"
+                  ],
+                  "properties": {
+                    "subject": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "kind",
+                            "specId"
+                          ],
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "specification"
+                              ]
+                            },
+                            "specId": {
+                              "$ref": "#/components/schemas/SpecId"
+                            }
+                          }
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "kind",
+                            "specId",
+                            "taskId"
+                          ],
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "task"
+                              ]
+                            },
+                            "specId": {
+                              "$ref": "#/components/schemas/SpecId"
+                            },
+                            "taskId": {
+                              "$ref": "#/components/schemas/TaskId"
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    "finding": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "place",
+                        "severity",
+                        "text",
+                        "step",
+                        "attempt",
+                        "sequence",
+                        "state",
+                        "answers",
+                        "remarks"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^F[1-9][0-9]{0,8}$"
+                        },
+                        "place": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "blocking"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "minor"
+                              ]
+                            }
+                          ]
+                        },
+                        "text": {
+                          "type": "string"
+                        },
+                        "step": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "attempt": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "sequence": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "state": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "open"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "verified"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "rejected"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "risk-accepted"
+                              ]
+                            }
+                          ]
+                        },
+                        "answers": {
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": [
+                                  "step",
+                                  "attempt",
+                                  "sequence",
+                                  "actor",
+                                  "at",
+                                  "kind"
+                                ],
+                                "properties": {
+                                  "step": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200
+                                  },
+                                  "attempt": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "sequence": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "actor": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "class",
+                                          "details"
+                                        ],
+                                        "properties": {
+                                          "class": {
+                                            "type": "string",
+                                            "enum": [
+                                              "human"
+                                            ]
+                                          },
+                                          "details": {
+                                            "type": "object",
+                                            "required": [
+                                              "actorId",
+                                              "trust"
+                                            ],
+                                            "properties": {
+                                              "actorId": {
+                                                "type": "string"
+                                              },
+                                              "trust": {
+                                                "anyOf": [
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "local"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "authenticated"
+                                                    ]
+                                                  }
+                                                ]
+                                              }
+                                            }
+                                          }
+                                        }
+                                      },
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "class",
+                                          "details"
+                                        ],
+                                        "properties": {
+                                          "class": {
+                                            "type": "string",
+                                            "enum": [
+                                              "agent"
+                                            ]
+                                          },
+                                          "details": {
+                                            "type": "object",
+                                            "required": [
+                                              "provider"
+                                            ],
+                                            "properties": {
+                                              "archetype": {
+                                                "type": "string"
+                                              },
+                                              "provider": {
+                                                "type": "string"
+                                              },
+                                              "providerTitle": {
+                                                "type": "string"
+                                              },
+                                              "model": {
+                                                "type": "string"
+                                              },
+                                              "modelTitle": {
+                                                "type": "string"
+                                              },
+                                              "sessionId": {
+                                                "type": "string"
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    ]
+                                  },
+                                  "at": {
+                                    "type": "string"
+                                  },
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "addressed"
+                                    ]
+                                  },
+                                  "text": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              {
+                                "type": "object",
+                                "required": [
+                                  "step",
+                                  "attempt",
+                                  "sequence",
+                                  "actor",
+                                  "at",
+                                  "kind",
+                                  "text"
+                                ],
+                                "properties": {
+                                  "step": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200
+                                  },
+                                  "attempt": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "sequence": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "actor": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "class",
+                                          "details"
+                                        ],
+                                        "properties": {
+                                          "class": {
+                                            "type": "string",
+                                            "enum": [
+                                              "human"
+                                            ]
+                                          },
+                                          "details": {
+                                            "type": "object",
+                                            "required": [
+                                              "actorId",
+                                              "trust"
+                                            ],
+                                            "properties": {
+                                              "actorId": {
+                                                "type": "string"
+                                              },
+                                              "trust": {
+                                                "anyOf": [
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "local"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "authenticated"
+                                                    ]
+                                                  }
+                                                ]
+                                              }
+                                            }
+                                          }
+                                        }
+                                      },
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "class",
+                                          "details"
+                                        ],
+                                        "properties": {
+                                          "class": {
+                                            "type": "string",
+                                            "enum": [
+                                              "agent"
+                                            ]
+                                          },
+                                          "details": {
+                                            "type": "object",
+                                            "required": [
+                                              "provider"
+                                            ],
+                                            "properties": {
+                                              "archetype": {
+                                                "type": "string"
+                                              },
+                                              "provider": {
+                                                "type": "string"
+                                              },
+                                              "providerTitle": {
+                                                "type": "string"
+                                              },
+                                              "model": {
+                                                "type": "string"
+                                              },
+                                              "modelTitle": {
+                                                "type": "string"
+                                              },
+                                              "sessionId": {
+                                                "type": "string"
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    ]
+                                  },
+                                  "at": {
+                                    "type": "string"
+                                  },
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "disputed"
+                                    ]
+                                  },
+                                  "text": {
+                                    "type": "string"
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        "remarks": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "step",
+                              "attempt",
+                              "sequence",
+                              "text"
+                            ],
+                            "properties": {
+                              "step": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200
+                              },
+                              "attempt": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "sequence": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "text": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        },
+                        "closed": {
+                          "type": "object",
+                          "required": [
+                            "reason",
+                            "at",
+                            "by"
+                          ],
+                          "properties": {
+                            "reason": {
+                              "type": "string"
+                            },
+                            "at": {
+                              "type": "string"
+                            },
+                            "by": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "kind",
+                                    "step",
+                                    "attempt",
+                                    "sequence"
+                                  ],
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "attempt"
+                                      ]
+                                    },
+                                    "step": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 200
+                                    },
+                                    "attempt": {
+                                      "type": "integer",
+                                      "minimum": 1
+                                    },
+                                    "sequence": {
+                                      "type": "integer",
+                                      "minimum": 1
+                                    }
+                                  }
+                                },
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "kind",
+                                    "after"
+                                  ],
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "owner"
+                                      ]
+                                    },
+                                    "after": {
+                                      "type": "integer",
+                                      "minimum": 0
+                                    },
+                                    "during": {
+                                      "type": "boolean",
+                                      "enum": [
+                                        true
+                                      ]
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "replayed": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match the route schema: the request error with `code` `FST_ERR_VALIDATION`, or `FST_ERR_CTP_INVALID_JSON_BODY` or `FST_ERR_CTP_EMPTY_JSON_BODY` for a malformed or empty JSON body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state of the resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is well-formed but cannot be processed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/specs/{specId}/workflow/findings/decision": {
       "post": {
         "operationId": "postSpecsBySpecIdWorkflowFindingsDecision",
@@ -109602,48 +111940,261 @@
                         "answers": {
                           "type": "array",
                           "items": {
-                            "type": "object",
-                            "required": [
-                              "step",
-                              "attempt",
-                              "sequence",
-                              "kind",
-                              "text"
-                            ],
-                            "properties": {
-                              "step": {
-                                "type": "string",
-                                "minLength": 1,
-                                "maxLength": 200
-                              },
-                              "attempt": {
-                                "type": "integer",
-                                "minimum": 1
-                              },
-                              "sequence": {
-                                "type": "integer",
-                                "minimum": 1
-                              },
-                              "kind": {
-                                "anyOf": [
-                                  {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": [
+                                  "step",
+                                  "attempt",
+                                  "sequence",
+                                  "actor",
+                                  "at",
+                                  "kind"
+                                ],
+                                "properties": {
+                                  "step": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200
+                                  },
+                                  "attempt": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "sequence": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "actor": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "class",
+                                          "details"
+                                        ],
+                                        "properties": {
+                                          "class": {
+                                            "type": "string",
+                                            "enum": [
+                                              "human"
+                                            ]
+                                          },
+                                          "details": {
+                                            "type": "object",
+                                            "required": [
+                                              "actorId",
+                                              "trust"
+                                            ],
+                                            "properties": {
+                                              "actorId": {
+                                                "type": "string"
+                                              },
+                                              "trust": {
+                                                "anyOf": [
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "local"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "authenticated"
+                                                    ]
+                                                  }
+                                                ]
+                                              }
+                                            }
+                                          }
+                                        }
+                                      },
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "class",
+                                          "details"
+                                        ],
+                                        "properties": {
+                                          "class": {
+                                            "type": "string",
+                                            "enum": [
+                                              "agent"
+                                            ]
+                                          },
+                                          "details": {
+                                            "type": "object",
+                                            "required": [
+                                              "provider"
+                                            ],
+                                            "properties": {
+                                              "archetype": {
+                                                "type": "string"
+                                              },
+                                              "provider": {
+                                                "type": "string"
+                                              },
+                                              "providerTitle": {
+                                                "type": "string"
+                                              },
+                                              "model": {
+                                                "type": "string"
+                                              },
+                                              "modelTitle": {
+                                                "type": "string"
+                                              },
+                                              "sessionId": {
+                                                "type": "string"
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    ]
+                                  },
+                                  "at": {
+                                    "type": "string"
+                                  },
+                                  "kind": {
                                     "type": "string",
                                     "enum": [
                                       "addressed"
                                     ]
                                   },
-                                  {
+                                  "text": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              {
+                                "type": "object",
+                                "required": [
+                                  "step",
+                                  "attempt",
+                                  "sequence",
+                                  "actor",
+                                  "at",
+                                  "kind",
+                                  "text"
+                                ],
+                                "properties": {
+                                  "step": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200
+                                  },
+                                  "attempt": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "sequence": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "actor": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "class",
+                                          "details"
+                                        ],
+                                        "properties": {
+                                          "class": {
+                                            "type": "string",
+                                            "enum": [
+                                              "human"
+                                            ]
+                                          },
+                                          "details": {
+                                            "type": "object",
+                                            "required": [
+                                              "actorId",
+                                              "trust"
+                                            ],
+                                            "properties": {
+                                              "actorId": {
+                                                "type": "string"
+                                              },
+                                              "trust": {
+                                                "anyOf": [
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "local"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "authenticated"
+                                                    ]
+                                                  }
+                                                ]
+                                              }
+                                            }
+                                          }
+                                        }
+                                      },
+                                      {
+                                        "type": "object",
+                                        "required": [
+                                          "class",
+                                          "details"
+                                        ],
+                                        "properties": {
+                                          "class": {
+                                            "type": "string",
+                                            "enum": [
+                                              "agent"
+                                            ]
+                                          },
+                                          "details": {
+                                            "type": "object",
+                                            "required": [
+                                              "provider"
+                                            ],
+                                            "properties": {
+                                              "archetype": {
+                                                "type": "string"
+                                              },
+                                              "provider": {
+                                                "type": "string"
+                                              },
+                                              "providerTitle": {
+                                                "type": "string"
+                                              },
+                                              "model": {
+                                                "type": "string"
+                                              },
+                                              "modelTitle": {
+                                                "type": "string"
+                                              },
+                                              "sessionId": {
+                                                "type": "string"
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    ]
+                                  },
+                                  "at": {
+                                    "type": "string"
+                                  },
+                                  "kind": {
                                     "type": "string",
                                     "enum": [
                                       "disputed"
                                     ]
+                                  },
+                                  "text": {
+                                    "type": "string"
                                   }
-                                ]
-                              },
-                              "text": {
-                                "type": "string"
+                                }
                               }
-                            }
+                            ]
                           }
                         },
                         "remarks": {

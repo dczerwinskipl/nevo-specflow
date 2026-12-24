@@ -6,6 +6,7 @@ import {
   FindingSeveritySchema,
   FINDING_STATES,
 } from '../documents/review-findings';
+import { WorkflowActorSchema } from './actor';
 
 /**
  * The findings of a workflow run as the action projection shows them (ADR 0040): computed by the
@@ -24,6 +25,19 @@ const byAttempt = {
   sequence: Type.Integer({ minimum: 1 }),
 };
 
+/** Who answered, and when: a saved answer when it was saved, one of a finish when the attempt ended. */
+const answered = { ...byAttempt, actor: WorkflowActorSchema, at: Type.String() };
+
+/**
+ * What an attempt of another step answered. A person's answer is saved in their attempt before they
+ * finish it; only such an `addressed` may have no text.
+ */
+export const FindingAnswerSchema = Type.Union([
+  Type.Object({ ...answered, kind: Type.Literal('addressed'), text: Type.Optional(Type.String()) }),
+  Type.Object({ ...answered, kind: Type.Literal('disputed'), text: Type.String() }),
+]);
+export type FindingAnswer = Static<typeof FindingAnswerSchema>;
+
 export const FindingSchema = Type.Object({
   id: FindingIdSchema,
   place: Type.String(),
@@ -33,13 +47,7 @@ export const FindingSchema = Type.Object({
   ...byAttempt,
   state: literals(FINDING_STATES),
   /** What attempts of other steps answered, oldest first; the last one is current. None: no answer. */
-  answers: Type.Array(
-    Type.Object({
-      ...byAttempt,
-      kind: Type.Union([Type.Literal('addressed'), Type.Literal('disputed')]),
-      text: Type.String(),
-    }),
-  ),
+  answers: Type.Array(FindingAnswerSchema),
   /** Why later attempts of the raising step kept it open, oldest first. */
   remarks: Type.Array(Type.Object({ ...byAttempt, text: Type.String() })),
   /** For a closed finding: why, when, and by which attempt or by the owner outside a finish. */

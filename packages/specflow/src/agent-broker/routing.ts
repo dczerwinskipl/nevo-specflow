@@ -89,8 +89,12 @@ export const REFUSED: ReadonlySet<string> = new Set([
   'start',
   'tasks status',
   'workflow confirm',
-  // The owner's decisions about findings (ADR 0040): never an agent's.
+  // The owner's decisions about findings and the answers they save in their own step (ADR 0040):
+  // never an agent's, which answers with its finish.
   'workflow findings accept-risk',
+  'workflow findings clear-answer',
+  'workflow findings dispute',
+  'workflow findings mark-fixed',
   'workflow findings reject',
   // The owner's interrupt of an agent attempt (ADR 0036): never an agent's.
   'workflow interrupt',

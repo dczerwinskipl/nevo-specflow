@@ -100,6 +100,26 @@ function fakePort(overrides: Partial<WorkflowPort> = {}): { port: WorkflowPort; 
       return Promise.resolve(result);
     };
 
+  const decided = {
+    subject: subjectSpec,
+    finding: {
+      id: 'F1',
+      place: 'src/a.ts:12',
+      severity: 'blocking' as const,
+      text: 'It loses the last row.',
+      step: 'review',
+      attempt: 1,
+      sequence: 2,
+      state: 'risk-accepted' as const,
+      answers: [],
+      remarks: [],
+      closed: {
+        reason: 'Rare.',
+        at: '2026-12-20T10:00:00.000Z',
+        by: { kind: 'owner' as const, after: 2 },
+      },
+    },
+  };
   const port: WorkflowPort = {
     actions: record('actions', projection),
     start: record('start', {
@@ -109,26 +129,8 @@ function fakePort(overrides: Partial<WorkflowPort> = {}): { port: WorkflowPort; 
     } as never),
     finish: record('finish', finished),
     findings: record('findings', { subject: subjectSpec, findings: [], pending: [] }),
-    decideFinding: record('decideFinding', {
-      subject: subjectSpec,
-      finding: {
-        id: 'F1',
-        place: 'src/a.ts:12',
-        severity: 'blocking' as const,
-        text: 'It loses the last row.',
-        step: 'review',
-        attempt: 1,
-        sequence: 2,
-        state: 'risk-accepted' as const,
-        answers: [],
-        remarks: [],
-        closed: {
-          reason: 'Rare.',
-          at: '2026-12-20T10:00:00.000Z',
-          by: { kind: 'owner' as const, after: 2 },
-        },
-      },
-    }),
+    decideFinding: record('decideFinding', decided),
+    answerFinding: record('answerFinding', decided),
     return: record('return', {
       kind: 'returned' as const,
       subject: subjectSpec,
@@ -383,7 +385,19 @@ describe('workflow action routes', () => {
           sequence: 2,
           state: 'verified',
           answers: [
-            { step: 'implement', attempt: 2, sequence: 3, kind: 'addressed', text: 'Fixed.' },
+            {
+              ...{ step: 'implement', attempt: 2, sequence: 3, kind: 'addressed', text: 'Fixed.' },
+              actor: {
+                class: 'agent',
+                details: { provider: 'codex', providerTitle: 'Codex', sessionId: 's1' },
+              },
+              at: '2026-12-20T09:00:00.000Z',
+            },
+            {
+              ...{ step: 'implement', attempt: 3, sequence: 5, kind: 'addressed' },
+              actor: { class: 'human', details: { actorId: 'user:ann', trust: 'authenticated' } },
+              at: '2026-12-20T09:30:00.000Z',
+            },
           ],
           remarks: [{ step: 'review', attempt: 2, sequence: 4, text: 'Still loses it.' }],
           closed: {
@@ -439,6 +453,38 @@ describe('workflow action routes', () => {
 
     expect((await decide('verified')).statusCode).toBe(400);
     expect(calls.names).toEqual(['decideFinding']);
+    await app.close();
+  });
+
+  it('hands the answer of a person to the Engine with the attempt and the answer they saw', async () => {
+    const { port, calls } = fakePort();
+    const app = appWith(port);
+    const send = (payload: object) =>
+      app.inject({
+        method: 'POST',
+        url: `/api/specs/${SPEC}/tasks/t1/workflow/findings/answer`,
+        payload: { step: 'implement', attempt: 2, finding: 'F1', expectedAt: null, ...payload },
+      });
+
+    expect((await send({ answer: { kind: 'addressed' } })).statusCode).toBe(200);
+    expect(calls.last).toMatchObject({
+      subject: { kind: 'task', specId: SPEC, taskId: 't1' },
+      attempt: { step: 'implement', attempt: 2 },
+      finding: 'F1',
+      answer: { kind: 'addressed' },
+      expectedAt: null,
+      actor: { class: 'human' },
+    });
+    expect((await send({ answer: null, expectedAt: '2026-12-20T09:30:00.000Z' })).statusCode).toBe(
+      200,
+    );
+    expect(calls.last).toMatchObject({ answer: null, expectedAt: '2026-12-20T09:30:00.000Z' });
+
+    // A dispute without a reason, a closing state, and a request that does not say what it saw.
+    expect((await send({ answer: { kind: 'disputed' } })).statusCode).toBe(400);
+    expect((await send({ answer: { kind: 'verified', text: 'x' } })).statusCode).toBe(400);
+    expect((await send({ answer: null, expectedAt: undefined })).statusCode).toBe(400);
+    expect(calls.names).toEqual(['answerFinding', 'answerFinding']);
     await app.close();
   });
 

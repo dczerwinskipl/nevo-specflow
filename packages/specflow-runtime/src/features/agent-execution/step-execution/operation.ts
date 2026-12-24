@@ -63,6 +63,7 @@ import type { ActiveAgentAttempt, AgentBrief, AgentStepEngine } from './engine-p
 import {
   canViewLimits,
   chooseDefault,
+  offeredFacts,
   proposedAgent,
   readProviderLimits,
   UNKNOWN_LIMITS,
@@ -710,12 +711,15 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     }
 
     const start = await judgedSessions(session, limitsOf, sessions === 'with-context');
+    const roleAgents =
+      session.facts && offeredFacts(session.facts, providerReads(limitsOf).describe).launches;
 
     return {
       ...asOffered(withAgent(rest, start.launch)),
       session: start.session,
       ...(start.recommendation ? { recommendation: start.recommendation } : {}),
       ...(limitsOf.stopped.length > 0 ? { stoppedProviders: limitsOf.stopped } : {}),
+      ...(roleAgents?.length ? { roleAgents } : {}),
     };
   }
 

@@ -192,10 +192,17 @@ launch, workMode?, context?}`; `source` is `current` (the run's latest agent att
      stop on the limit of one model, the whole provider is held until a newer reading, a completed Turn
      or the reset; and a newer reading of the account's limits releases it although that model is still
      limited.
+   - Known limitation: Codex does not report a reset with the Turn it stops, so its stop blocks nothing.
+     Only its limits reading, once it shows a used-up limit, keeps it from being the default; until then
+     Codex may still be proposed and stop again.
    - The answer is data (`recommendation` on the agent option: `state`, `reason`, `cause`, `excluded`,
      `insteadOfSession`); clients word it. A start sends `asRecommended` while the owner changed
      nothing; when the default is another one by then, it is refused with `recommendation-changed` and
-     the new default before anything is written. A choice made by hand is never replaced.
+     the new default before anything is written. A choice made by hand is never replaced. A page opens the
+     start without a choice; only a Session the owner picked in its menu is one.
+   - The option also carries the archetype's agents as their providers offer them (`roleAgents`), so that
+     an agent picked by hand starts with the model and effort the archetype names for it. A start that
+     names a model and no effort runs with the model's own default.
 
 ## Consequences
 

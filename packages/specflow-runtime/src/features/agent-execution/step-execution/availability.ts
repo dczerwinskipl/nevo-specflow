@@ -93,6 +93,7 @@ export const launchOf = (
   | 'session'
   | 'recommendation'
   | 'stoppedProviders'
+  | 'roleAgents'
   | 'providerRequired'
   | 'modelRequired'
 > =>
@@ -102,6 +103,7 @@ export const launchOf = (
         ...(option.session ? { session: option.session } : {}),
         ...(option.recommendation ? { recommendation: option.recommendation } : {}),
         ...(option.stoppedProviders ? { stoppedProviders: option.stoppedProviders } : {}),
+        ...(option.roleAgents ? { roleAgents: option.roleAgents } : {}),
         ...(option.providerRequired ? { providerRequired: true as const } : {}),
         ...(option.modelRequired ? { modelRequired: true as const } : {}),
       }
@@ -257,7 +259,9 @@ export function sessionWorkMode(
 
 /**
  * The provider, model and effort a new Session's start uses: the owner's choice over the agent
- * settings' (D18). A continued Session keeps its own; the start refuses a choice for it.
+ * settings' (D18). A model named without an effort runs with that model's own default, as the client
+ * showed it: the role's effort goes with the role's model. A continued Session keeps its own; the
+ * start refuses a choice for it.
  */
 export function chosenLaunch(
   launch: AgentLaunch,
@@ -269,7 +273,9 @@ export function chosenLaunch(
 
   const provider = choice.provider ?? launch.provider;
   const { effort: _effort, ...rest } = launch;
-  const effort = choice.effort ?? (provider === launch.provider ? launch.effort : undefined);
+  const effort =
+    choice.effort ??
+    (provider === launch.provider && choice.model === undefined ? launch.effort : undefined);
 
   return {
     ...rest,

@@ -294,6 +294,8 @@ export type AgentOption =
       readonly recommendation?: AgentRecommendation;
       /** The providers their own limit stops now. Only the Runtime sets it. */
       readonly stoppedProviders?: readonly { readonly provider: string; readonly until?: string }[];
+      /** The role's agents as their providers offer them. Only the Runtime sets it. */
+      readonly roleAgents?: readonly AgentLaunch[];
       /**
        * The Runtime did not read the checkout for this answer (`unchecked`: the projection never runs
        * Git); its explicit check and the start judge the baseline.
@@ -356,6 +358,8 @@ export type AgentOption =
       readonly recommendation?: AgentRecommendation;
       /** The providers their own limit stops now. Only the Runtime sets it. */
       readonly stoppedProviders?: readonly { readonly provider: string; readonly until?: string }[];
+      /** The role's agents as their providers offer them. Only the Runtime sets it. */
+      readonly roleAgents?: readonly AgentLaunch[];
       /**
        * What the launch leaves for the owner to choose (as on the available option); a blocker of
        * the start now does not change it.

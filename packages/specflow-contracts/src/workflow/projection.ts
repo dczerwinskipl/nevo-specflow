@@ -503,6 +503,8 @@ export const AgentUnavailableOptionSchema = Type.Object({
   recommendation: Type.Optional(AgentRecommendationSchema),
   /** The providers their own limit stops now, also outside the role's; absent when there is none. */
   stoppedProviders: Type.Optional(array(StoppedProviderSchema)),
+  /** As on the available option: what an agent chosen by hand starts from. */
+  roleAgents: Type.Optional(array(AgentLaunchSchema)),
   /**
    * What the launch leaves for the owner to choose, as on the available option: a blocker of the
    * start now (a busy checkout, the agent limit, a pending commit) does not change it.
@@ -528,6 +530,12 @@ export const AgentOptionSchema = Type.Union([
     recommendation: Type.Optional(AgentRecommendationSchema),
     /** The providers their own limit stops now, also outside the role's; absent when there is none. */
     stoppedProviders: Type.Optional(array(StoppedProviderSchema)),
+    /**
+     * The role's agents in its order, the preferred one first, each with its model as its provider
+     * offers it (empty when it does not): what an agent chosen by hand starts from. Absent for
+     * Continue and a role without agents.
+     */
+    roleAgents: Type.Optional(array(AgentLaunchSchema)),
     /**
      * `unchecked`: the projection does not read the checkout (it runs no Git), so a dirty baseline is
      * not known here; `GET .../workflow/agent-execution/check` answers it, and the start judges it.

@@ -2632,6 +2632,8 @@ describe('the default of a start', () => {
           excluded: [{ provider: 'alpha', reason: 'author' }],
         },
       });
+      // Every agent of the role, for one the owner picks instead.
+      expect(agent.roleAgents).toEqual(launches);
       expect(agent.session).not.toHaveProperty('facts');
       expect(agent.session).not.toHaveProperty('candidates');
     }

@@ -155,7 +155,7 @@ const conditionsOf =
   };
 
 /** The role's agents, each with its model as its provider offers it (empty when it does not). */
-const offeredFacts = (
+export const offeredFacts = (
   facts: RecommendationFacts,
   describe: ProviderReads['describe'],
 ): RecommendationFacts => ({

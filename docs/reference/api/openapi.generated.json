@@ -10225,6 +10225,32 @@
                                 },
                                 "maxItems": 1000
                               },
+                              "roleAgents": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "required": [
+                                    "archetype",
+                                    "provider",
+                                    "model"
+                                  ],
+                                  "properties": {
+                                    "archetype": {
+                                      "type": "string"
+                                    },
+                                    "provider": {
+                                      "type": "string"
+                                    },
+                                    "model": {
+                                      "type": "string"
+                                    },
+                                    "effort": {
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                "maxItems": 1000
+                              },
                               "baseline": {
                                 "type": "string",
                                 "enum": [
@@ -10985,6 +11011,32 @@
                                       "type": "string"
                                     },
                                     "until": {
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                "maxItems": 1000
+                              },
+                              "roleAgents": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "required": [
+                                    "archetype",
+                                    "provider",
+                                    "model"
+                                  ],
+                                  "properties": {
+                                    "archetype": {
+                                      "type": "string"
+                                    },
+                                    "provider": {
+                                      "type": "string"
+                                    },
+                                    "model": {
+                                      "type": "string"
+                                    },
+                                    "effort": {
                                       "type": "string"
                                     }
                                   }
@@ -11937,6 +11989,32 @@
                                 },
                                 "maxItems": 1000
                               },
+                              "roleAgents": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "required": [
+                                    "archetype",
+                                    "provider",
+                                    "model"
+                                  ],
+                                  "properties": {
+                                    "archetype": {
+                                      "type": "string"
+                                    },
+                                    "provider": {
+                                      "type": "string"
+                                    },
+                                    "model": {
+                                      "type": "string"
+                                    },
+                                    "effort": {
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                "maxItems": 1000
+                              },
                               "baseline": {
                                 "type": "string",
                                 "enum": [
@@ -12697,6 +12775,32 @@
                                       "type": "string"
                                     },
                                     "until": {
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                "maxItems": 1000
+                              },
+                              "roleAgents": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "required": [
+                                    "archetype",
+                                    "provider",
+                                    "model"
+                                  ],
+                                  "properties": {
+                                    "archetype": {
+                                      "type": "string"
+                                    },
+                                    "provider": {
+                                      "type": "string"
+                                    },
+                                    "model": {
+                                      "type": "string"
+                                    },
+                                    "effort": {
                                       "type": "string"
                                     }
                                   }
@@ -16420,6 +16524,32 @@
                                 },
                                 "maxItems": 1000
                               },
+                              "roleAgents": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "required": [
+                                    "archetype",
+                                    "provider",
+                                    "model"
+                                  ],
+                                  "properties": {
+                                    "archetype": {
+                                      "type": "string"
+                                    },
+                                    "provider": {
+                                      "type": "string"
+                                    },
+                                    "model": {
+                                      "type": "string"
+                                    },
+                                    "effort": {
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                "maxItems": 1000
+                              },
                               "baseline": {
                                 "type": "string",
                                 "enum": [
@@ -17180,6 +17310,32 @@
                                       "type": "string"
                                     },
                                     "until": {
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                "maxItems": 1000
+                              },
+                              "roleAgents": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "required": [
+                                    "archetype",
+                                    "provider",
+                                    "model"
+                                  ],
+                                  "properties": {
+                                    "archetype": {
+                                      "type": "string"
+                                    },
+                                    "provider": {
+                                      "type": "string"
+                                    },
+                                    "model": {
+                                      "type": "string"
+                                    },
+                                    "effort": {
                                       "type": "string"
                                     }
                                   }
@@ -20344,6 +20500,32 @@
                             },
                             "maxItems": 1000
                           },
+                          "roleAgents": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "archetype",
+                                "provider",
+                                "model"
+                              ],
+                              "properties": {
+                                "archetype": {
+                                  "type": "string"
+                                },
+                                "provider": {
+                                  "type": "string"
+                                },
+                                "model": {
+                                  "type": "string"
+                                },
+                                "effort": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "maxItems": 1000
+                          },
                           "baseline": {
                             "type": "string",
                             "enum": [
@@ -21104,6 +21286,32 @@
                                   "type": "string"
                                 },
                                 "until": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "maxItems": 1000
+                          },
+                          "roleAgents": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "archetype",
+                                "provider",
+                                "model"
+                              ],
+                              "properties": {
+                                "archetype": {
+                                  "type": "string"
+                                },
+                                "provider": {
+                                  "type": "string"
+                                },
+                                "model": {
+                                  "type": "string"
+                                },
+                                "effort": {
                                   "type": "string"
                                 }
                               }
@@ -25442,6 +25650,32 @@
                         },
                         "maxItems": 1000
                       },
+                      "roleAgents": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "archetype",
+                            "provider",
+                            "model"
+                          ],
+                          "properties": {
+                            "archetype": {
+                              "type": "string"
+                            },
+                            "provider": {
+                              "type": "string"
+                            },
+                            "model": {
+                              "type": "string"
+                            },
+                            "effort": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "maxItems": 1000
+                      },
                       "baseline": {
                         "type": "string",
                         "enum": [
@@ -26202,6 +26436,32 @@
                               "type": "string"
                             },
                             "until": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "maxItems": 1000
+                      },
+                      "roleAgents": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "archetype",
+                            "provider",
+                            "model"
+                          ],
+                          "properties": {
+                            "archetype": {
+                              "type": "string"
+                            },
+                            "provider": {
+                              "type": "string"
+                            },
+                            "model": {
+                              "type": "string"
+                            },
+                            "effort": {
                               "type": "string"
                             }
                           }
@@ -28275,6 +28535,32 @@
                         },
                         "maxItems": 1000
                       },
+                      "roleAgents": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "archetype",
+                            "provider",
+                            "model"
+                          ],
+                          "properties": {
+                            "archetype": {
+                              "type": "string"
+                            },
+                            "provider": {
+                              "type": "string"
+                            },
+                            "model": {
+                              "type": "string"
+                            },
+                            "effort": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "maxItems": 1000
+                      },
                       "baseline": {
                         "type": "string",
                         "enum": [
@@ -29035,6 +29321,32 @@
                               "type": "string"
                             },
                             "until": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "maxItems": 1000
+                      },
+                      "roleAgents": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "archetype",
+                            "provider",
+                            "model"
+                          ],
+                          "properties": {
+                            "archetype": {
+                              "type": "string"
+                            },
+                            "provider": {
+                              "type": "string"
+                            },
+                            "model": {
+                              "type": "string"
+                            },
+                            "effort": {
                               "type": "string"
                             }
                           }
@@ -31145,6 +31457,32 @@
                         },
                         "maxItems": 1000
                       },
+                      "roleAgents": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "archetype",
+                            "provider",
+                            "model"
+                          ],
+                          "properties": {
+                            "archetype": {
+                              "type": "string"
+                            },
+                            "provider": {
+                              "type": "string"
+                            },
+                            "model": {
+                              "type": "string"
+                            },
+                            "effort": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "maxItems": 1000
+                      },
                       "baseline": {
                         "type": "string",
                         "enum": [
@@ -31905,6 +32243,32 @@
                               "type": "string"
                             },
                             "until": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "maxItems": 1000
+                      },
+                      "roleAgents": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "archetype",
+                            "provider",
+                            "model"
+                          ],
+                          "properties": {
+                            "archetype": {
+                              "type": "string"
+                            },
+                            "provider": {
+                              "type": "string"
+                            },
+                            "model": {
+                              "type": "string"
+                            },
+                            "effort": {
                               "type": "string"
                             }
                           }
@@ -34466,6 +34830,32 @@
                                 "type": "string"
                               },
                               "until": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "maxItems": 1000
+                        },
+                        "roleAgents": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "archetype",
+                              "provider",
+                              "model"
+                            ],
+                            "properties": {
+                              "archetype": {
+                                "type": "string"
+                              },
+                              "provider": {
+                                "type": "string"
+                              },
+                              "model": {
+                                "type": "string"
+                              },
+                              "effort": {
                                 "type": "string"
                               }
                             }
@@ -49370,6 +49760,32 @@
                                       },
                                       "maxItems": 1000
                                     },
+                                    "roleAgents": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "required": [
+                                          "archetype",
+                                          "provider",
+                                          "model"
+                                        ],
+                                        "properties": {
+                                          "archetype": {
+                                            "type": "string"
+                                          },
+                                          "provider": {
+                                            "type": "string"
+                                          },
+                                          "model": {
+                                            "type": "string"
+                                          },
+                                          "effort": {
+                                            "type": "string"
+                                          }
+                                        }
+                                      },
+                                      "maxItems": 1000
+                                    },
                                     "baseline": {
                                       "type": "string",
                                       "enum": [
@@ -50130,6 +50546,32 @@
                                             "type": "string"
                                           },
                                           "until": {
+                                            "type": "string"
+                                          }
+                                        }
+                                      },
+                                      "maxItems": 1000
+                                    },
+                                    "roleAgents": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "required": [
+                                          "archetype",
+                                          "provider",
+                                          "model"
+                                        ],
+                                        "properties": {
+                                          "archetype": {
+                                            "type": "string"
+                                          },
+                                          "provider": {
+                                            "type": "string"
+                                          },
+                                          "model": {
+                                            "type": "string"
+                                          },
+                                          "effort": {
                                             "type": "string"
                                           }
                                         }
@@ -52089,6 +52531,32 @@
                                           },
                                           "maxItems": 1000
                                         },
+                                        "roleAgents": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "required": [
+                                              "archetype",
+                                              "provider",
+                                              "model"
+                                            ],
+                                            "properties": {
+                                              "archetype": {
+                                                "type": "string"
+                                              },
+                                              "provider": {
+                                                "type": "string"
+                                              },
+                                              "model": {
+                                                "type": "string"
+                                              },
+                                              "effort": {
+                                                "type": "string"
+                                              }
+                                            }
+                                          },
+                                          "maxItems": 1000
+                                        },
                                         "baseline": {
                                           "type": "string",
                                           "enum": [
@@ -52849,6 +53317,32 @@
                                                 "type": "string"
                                               },
                                               "until": {
+                                                "type": "string"
+                                              }
+                                            }
+                                          },
+                                          "maxItems": 1000
+                                        },
+                                        "roleAgents": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "required": [
+                                              "archetype",
+                                              "provider",
+                                              "model"
+                                            ],
+                                            "properties": {
+                                              "archetype": {
+                                                "type": "string"
+                                              },
+                                              "provider": {
+                                                "type": "string"
+                                              },
+                                              "model": {
+                                                "type": "string"
+                                              },
+                                              "effort": {
                                                 "type": "string"
                                               }
                                             }
@@ -81917,6 +82411,32 @@
                                                   },
                                                   "maxItems": 1000
                                                 },
+                                                "roleAgents": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "object",
+                                                    "required": [
+                                                      "archetype",
+                                                      "provider",
+                                                      "model"
+                                                    ],
+                                                    "properties": {
+                                                      "archetype": {
+                                                        "type": "string"
+                                                      },
+                                                      "provider": {
+                                                        "type": "string"
+                                                      },
+                                                      "model": {
+                                                        "type": "string"
+                                                      },
+                                                      "effort": {
+                                                        "type": "string"
+                                                      }
+                                                    }
+                                                  },
+                                                  "maxItems": 1000
+                                                },
                                                 "baseline": {
                                                   "type": "string",
                                                   "enum": [
@@ -82677,6 +83197,32 @@
                                                         "type": "string"
                                                       },
                                                       "until": {
+                                                        "type": "string"
+                                                      }
+                                                    }
+                                                  },
+                                                  "maxItems": 1000
+                                                },
+                                                "roleAgents": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "object",
+                                                    "required": [
+                                                      "archetype",
+                                                      "provider",
+                                                      "model"
+                                                    ],
+                                                    "properties": {
+                                                      "archetype": {
+                                                        "type": "string"
+                                                      },
+                                                      "provider": {
+                                                        "type": "string"
+                                                      },
+                                                      "model": {
+                                                        "type": "string"
+                                                      },
+                                                      "effort": {
                                                         "type": "string"
                                                       }
                                                     }
@@ -95333,6 +95879,32 @@
                               },
                               "maxItems": 1000
                             },
+                            "roleAgents": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "archetype",
+                                  "provider",
+                                  "model"
+                                ],
+                                "properties": {
+                                  "archetype": {
+                                    "type": "string"
+                                  },
+                                  "provider": {
+                                    "type": "string"
+                                  },
+                                  "model": {
+                                    "type": "string"
+                                  },
+                                  "effort": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              "maxItems": 1000
+                            },
                             "baseline": {
                               "type": "string",
                               "enum": [
@@ -96093,6 +96665,32 @@
                                     "type": "string"
                                   },
                                   "until": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              "maxItems": 1000
+                            },
+                            "roleAgents": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "archetype",
+                                  "provider",
+                                  "model"
+                                ],
+                                "properties": {
+                                  "archetype": {
+                                    "type": "string"
+                                  },
+                                  "provider": {
+                                    "type": "string"
+                                  },
+                                  "model": {
+                                    "type": "string"
+                                  },
+                                  "effort": {
                                     "type": "string"
                                   }
                                 }
@@ -97575,6 +98173,32 @@
                                   },
                                   "maxItems": 1000
                                 },
+                                "roleAgents": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "archetype",
+                                      "provider",
+                                      "model"
+                                    ],
+                                    "properties": {
+                                      "archetype": {
+                                        "type": "string"
+                                      },
+                                      "provider": {
+                                        "type": "string"
+                                      },
+                                      "model": {
+                                        "type": "string"
+                                      },
+                                      "effort": {
+                                        "type": "string"
+                                      }
+                                    }
+                                  },
+                                  "maxItems": 1000
+                                },
                                 "baseline": {
                                   "type": "string",
                                   "enum": [
@@ -98335,6 +98959,32 @@
                                         "type": "string"
                                       },
                                       "until": {
+                                        "type": "string"
+                                      }
+                                    }
+                                  },
+                                  "maxItems": 1000
+                                },
+                                "roleAgents": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "archetype",
+                                      "provider",
+                                      "model"
+                                    ],
+                                    "properties": {
+                                      "archetype": {
+                                        "type": "string"
+                                      },
+                                      "provider": {
+                                        "type": "string"
+                                      },
+                                      "model": {
+                                        "type": "string"
+                                      },
+                                      "effort": {
                                         "type": "string"
                                       }
                                     }
@@ -110813,6 +111463,32 @@
                               },
                               "maxItems": 1000
                             },
+                            "roleAgents": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "archetype",
+                                  "provider",
+                                  "model"
+                                ],
+                                "properties": {
+                                  "archetype": {
+                                    "type": "string"
+                                  },
+                                  "provider": {
+                                    "type": "string"
+                                  },
+                                  "model": {
+                                    "type": "string"
+                                  },
+                                  "effort": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              "maxItems": 1000
+                            },
                             "baseline": {
                               "type": "string",
                               "enum": [
@@ -111573,6 +112249,32 @@
                                     "type": "string"
                                   },
                                   "until": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              "maxItems": 1000
+                            },
+                            "roleAgents": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "archetype",
+                                  "provider",
+                                  "model"
+                                ],
+                                "properties": {
+                                  "archetype": {
+                                    "type": "string"
+                                  },
+                                  "provider": {
+                                    "type": "string"
+                                  },
+                                  "model": {
+                                    "type": "string"
+                                  },
+                                  "effort": {
                                     "type": "string"
                                   }
                                 }
@@ -113039,6 +113741,32 @@
                                   },
                                   "maxItems": 1000
                                 },
+                                "roleAgents": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "archetype",
+                                      "provider",
+                                      "model"
+                                    ],
+                                    "properties": {
+                                      "archetype": {
+                                        "type": "string"
+                                      },
+                                      "provider": {
+                                        "type": "string"
+                                      },
+                                      "model": {
+                                        "type": "string"
+                                      },
+                                      "effort": {
+                                        "type": "string"
+                                      }
+                                    }
+                                  },
+                                  "maxItems": 1000
+                                },
                                 "baseline": {
                                   "type": "string",
                                   "enum": [
@@ -113799,6 +114527,32 @@
                                         "type": "string"
                                       },
                                       "until": {
+                                        "type": "string"
+                                      }
+                                    }
+                                  },
+                                  "maxItems": 1000
+                                },
+                                "roleAgents": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "archetype",
+                                      "provider",
+                                      "model"
+                                    ],
+                                    "properties": {
+                                      "archetype": {
+                                        "type": "string"
+                                      },
+                                      "provider": {
+                                        "type": "string"
+                                      },
+                                      "model": {
+                                        "type": "string"
+                                      },
+                                      "effort": {
                                         "type": "string"
                                       }
                                     }
@@ -128678,6 +129432,32 @@
                                                                       },
                                                                       "maxItems": 1000
                                                                     },
+                                                                    "roleAgents": {
+                                                                      "type": "array",
+                                                                      "items": {
+                                                                        "type": "object",
+                                                                        "required": [
+                                                                          "archetype",
+                                                                          "provider",
+                                                                          "model"
+                                                                        ],
+                                                                        "properties": {
+                                                                          "archetype": {
+                                                                            "type": "string"
+                                                                          },
+                                                                          "provider": {
+                                                                            "type": "string"
+                                                                          },
+                                                                          "model": {
+                                                                            "type": "string"
+                                                                          },
+                                                                          "effort": {
+                                                                            "type": "string"
+                                                                          }
+                                                                        }
+                                                                      },
+                                                                      "maxItems": 1000
+                                                                    },
                                                                     "baseline": {
                                                                       "type": "string",
                                                                       "enum": [
@@ -129438,6 +130218,32 @@
                                                                             "type": "string"
                                                                           },
                                                                           "until": {
+                                                                            "type": "string"
+                                                                          }
+                                                                        }
+                                                                      },
+                                                                      "maxItems": 1000
+                                                                    },
+                                                                    "roleAgents": {
+                                                                      "type": "array",
+                                                                      "items": {
+                                                                        "type": "object",
+                                                                        "required": [
+                                                                          "archetype",
+                                                                          "provider",
+                                                                          "model"
+                                                                        ],
+                                                                        "properties": {
+                                                                          "archetype": {
+                                                                            "type": "string"
+                                                                          },
+                                                                          "provider": {
+                                                                            "type": "string"
+                                                                          },
+                                                                          "model": {
+                                                                            "type": "string"
+                                                                          },
+                                                                          "effort": {
                                                                             "type": "string"
                                                                           }
                                                                         }

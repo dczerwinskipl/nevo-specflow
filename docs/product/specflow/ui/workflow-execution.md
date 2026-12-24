@@ -1555,7 +1555,9 @@ It opens from Now's **View findings ›** and from the Needs you row about findi
   owner has nothing to do (`repeatsOf`). After whose turn it is it adds "Some findings keep coming
   back" and what is possible now: accept the risk or reject them from their menu, or let the work
   continue; or, while an agent works, that they can decide once it stops. That is a state of the
-  whole screen, so no finding repeats it.
+  whole screen, so no finding repeats it. When the work was sent back as often as its workflow allows
+  and nobody works on it, the introduction is that sentence alone (`returnedTooOften`), as on the
+  Overview: "This task was sent back 3 times. 2 findings are still unresolved despite reported fixes."
 - **The way there.** The sentence says only what is going on. While something is expected of the
   owner, a text action under it leads there (`introWayOf`, `useFindingsWay`): "Go to the step" and
   "See why" (Now of the Task or Specification), "Go to the commit" (its Retry; a Stash or Discard is led to by "Go to the step"), or "Open the agent's

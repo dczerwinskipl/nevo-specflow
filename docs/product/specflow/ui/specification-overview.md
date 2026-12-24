@@ -199,7 +199,7 @@ dashboard configuration). The Overview renders what the reads deliver.
   **One primary** per page, by one rule over the rows in order: none while the page is stale or any
   agent's outcome is unknown; else the first command of the first Needs you row that has one
   available; else the checkout note's Commit changes…; else the first available command of In
-  progress; else the first Next row's. A row without an available command passes it on; a disabled
+  progress; else what [automation](#automation) needs to go on; else the first Next row's. A row without an available command passes it on; a disabled
   control is never filled. Away from the wait step the Specification step keeps its own actions (the
   page's primary) and the Tasks' open attempts follow its lines as Needs you and In progress.
 
@@ -221,7 +221,8 @@ dashboard configuration). The Overview renders what the reads deliver.
   round"; with several patterns, the first one "and 2 more signals in the list". Work that was sent back as often
   as its workflow allows says only that: "This task was sent back 3 times. 2 findings are still unresolved
   despite reported fixes." When the reviews recorded no findings the sentence says so, and the action is
-  **View result**.
+  **View result** (the feedback of the result that sent it back). Such a Task has this one row: Next
+  does not list it.
 
   The Tasks list behind Next is the Tasks page's read: on mount, on focus, and again whenever the
   workspace's Task groups (each Task's group, status and attention mark) or its open attempts'
@@ -372,6 +373,39 @@ dashboard configuration). The Overview renders what the reads deliver.
   opens a stacked preview with Back to Overview. The header shows the file path when available.
   The document body keeps its
   own headings and uses the shared reading width. **Open full document** opens the Documents editor.
+
+## Automation
+
+The Runtime can start the recommended agent for the next step of the Tasks the owner chose, one at a
+time. The Overview and the [Tasks page](specification-tasks.md) show its state; both open the same
+panel. Where the Runtime has no automation (the demo) nothing about it is shown, and without
+`spec.manage` its state shows without any switch.
+
+- **The way in.** While it is off and the Specification waits for its Tasks, **Automate tasks…** ends
+  the line of the Task progress (narrow: the counts go under it).
+- **Its row** leads the groups of Now: the state, "2 of 6 chosen tasks done" and, when something holds
+  it, what. Pause automation is its button; Change tasks… and Switch automation off are in its `⋯`.
+  What stopped it keeps its own row (a question, a decision request, a usage limit with its reset
+  time), so the automation row neither repeats it nor holds a second button for it. A cause without
+  such a row has Continue automation, which looks again. A cause the client does not know reads
+  "Automation has stopped" or "Automation is waiting".
+- **The owner is next.** "Automation has finished" (Review changes with Git, Choose more tasks… while
+  Tasks are left) and "Automation cannot go on" are the last row of Needs you. When one Task that was
+  not chosen is missing, Add and start this task adds it; for several, Choose tasks… opens the panel with
+  them ticked and marked. The choice never grows without the owner's command.
+- **Queued for automation** is the state of the Tasks it starts itself, in Next and on the Tasks page.
+  Their Next rows have no start button; paused or off, the buttons are back.
+- **After a return of the Specification** to an earlier step automation is paused. The row says so at
+  that step, and once the Tasks can start again Choose tasks… asks to check the choice.
+- **The panel** has the layout of the Commit panel. Its introduction says what automation does and
+  after how many returns a Task is left to the owner (the number of the workflow, or "too many times"
+  when the Tasks differ). A Task whose dependency is not chosen says that it will not start and
+  offers to choose it too; Tasks that cannot be chosen yet are listed with the reason. Nothing is sent
+  before Save or Switch automation on. When somebody changed it meanwhile the choice stays and the
+  panel says so.
+
+While it is on, its state is read every 4 s in a visible tab, and a change in it reads the workspace
+and the Tasks again.
 
 ## Task inventory and row presentation
 

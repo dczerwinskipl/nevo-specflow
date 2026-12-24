@@ -35,9 +35,9 @@ import {
  * ignored.
  *
  * A field is only ever added to the compiled definition as an optional one, whose absence means what
- * it meant before. Any other change needs the next {@link RUN_WORKFLOW_VERSION} and a reader of the
- * previous one, applied after the revision is checked (`run-workflow.test.ts` keeps stored copies of
- * every version).
+ * it meant before (`openNotesAtCompletion` is an exception, ADR 0041). Any other change needs the next
+ * {@link RUN_WORKFLOW_VERSION} and a reader of the previous one, applied after the revision is checked
+ * (`run-workflow.test.ts` keeps stored copies of every version).
  */
 
 export const RUN_WORKFLOW_VERSION = 1;

@@ -1,5 +1,5 @@
-# Never edit: compiled by `run-workflow.test.ts`, which knows the revision. It uses every field a
-# Specification workflow can have.
+# Never edit what it declares: compiled by `run-workflow.test.ts`, which knows the revision. Fields
+# added to workflows since are not here; the sample in that test declares every field.
 kind: workflow
 schemaVersion: 1
 id: fixture-specification

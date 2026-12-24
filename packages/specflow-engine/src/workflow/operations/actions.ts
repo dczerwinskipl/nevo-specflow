@@ -243,9 +243,6 @@ export interface SessionReuseOption {
   readonly available: boolean;
   readonly reason?: SessionUnavailableReason;
   readonly detail?: string;
-  /** `provider-not-ready` (Runtime): its provider stopped a Turn on its limit, until `until`. */
-  readonly cause?: 'provider-limit';
-  readonly until?: string;
   readonly launch: AgentLaunch;
   readonly workMode?: { readonly providerModeId: string; readonly title: string };
   readonly context?: { readonly occupiedTokens: number; readonly capacityTokens: number };
@@ -292,6 +289,8 @@ export type AgentOption =
       readonly session?: SessionOptions;
       /** What the default of a new attempt is worth. Only the Runtime sets it. */
       readonly recommendation?: AgentRecommendation;
+      /** The providers their own limit stops now. Only the Runtime sets it. */
+      readonly stoppedProviders?: readonly { readonly provider: string; readonly until?: string }[];
       /**
        * The Runtime did not read the checkout for this answer (`unchecked`: the projection never runs
        * Git); its explicit check and the start judge the baseline.
@@ -329,14 +328,11 @@ export type AgentOption =
       readonly cause?:
         | 'sessions-disabled'
         | 'provider-not-enabled'
-        | 'provider-limit'
         | 'attempt-working'
         | 'attempt-outcome-unknown'
         | 'holder-outcome-unknown';
       /** `provider-not-ready`: the Runtime is still checking the provider (it passes by itself). */
       readonly checking?: true;
-      /** `provider-limit`: when the limit resets, as the provider reported it. */
-      readonly until?: string;
       /**
        * `dirty-baseline`, `baseline-changed`, `owner-work-uncommitted`, `owner-state-uncommitted`:
        * the first paths of `count`.
@@ -352,6 +348,8 @@ export type AgentOption =
       readonly session?: SessionOptions;
       /** As on the available option: what the default is worth once the blocker is resolved. */
       readonly recommendation?: AgentRecommendation;
+      /** The providers their own limit stops now. Only the Runtime sets it. */
+      readonly stoppedProviders?: readonly { readonly provider: string; readonly until?: string }[];
       /**
        * What the launch leaves for the owner to choose (as on the available option); a blocker of
        * the start now does not change it.

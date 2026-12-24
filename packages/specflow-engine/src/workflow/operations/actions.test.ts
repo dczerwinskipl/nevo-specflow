@@ -380,9 +380,13 @@ describe('Specification positions', () => {
   });
 
   // The dogfood path on the shipped definitions: an agent finished into the review, whose
-  // reviewer names codex without a model. Nothing continues on its own; the owner picks the model.
+  // reviewer names codex; here without a model. Nothing continues on its own; the owner picks it.
   it('after an agent finished into a review without a model, the owner chooses it', async () => {
-    const dependencies = memoryDependencies(catalogue);
+    const codex = { provider: 'codex' };
+    const dependencies = memoryDependencies({
+      ...catalogue,
+      archetype: (id) => ({ ...catalogue.archetype(id), providers: [codex] }),
+    } as typeof catalogue);
     for (let index = 0; index < 3; index += 1) {
       await work(dependencies, specification);
     }
@@ -527,6 +531,7 @@ describe('Task positions', () => {
               archetype: 'implementer',
               provider: 'claude',
               model: 'claude-sonnet-5-5',
+              effort: 'medium',
             },
             session: {
               preferred: { kind: 'fresh' },

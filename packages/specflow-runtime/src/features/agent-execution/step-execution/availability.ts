@@ -25,12 +25,8 @@ export interface AgentRuntimeFacts {
     readonly ready: boolean;
     readonly detail?: string;
     readonly checking?: true;
-    /**
-     * `provider-not-enabled`: in this Runtime (not a check result of the provider's own);
-     * `provider-limit`: it stopped a Turn on its own limit, which resets at `until`.
-     */
-    readonly cause?: 'provider-not-enabled' | 'provider-limit';
-    readonly until?: string;
+    /** The provider is not enabled in this Runtime (not a check result of the provider's own). */
+    readonly cause?: 'provider-not-enabled';
   };
   /**
    * Another agent holds the subject's checkout (its Turn is unsettled), with the agent attempt that
@@ -89,13 +85,19 @@ export const launchOf = (
   option: AgentOption,
 ): Pick<
   Unavailable,
-  'launch' | 'session' | 'recommendation' | 'providerRequired' | 'modelRequired'
+  | 'launch'
+  | 'session'
+  | 'recommendation'
+  | 'stoppedProviders'
+  | 'providerRequired'
+  | 'modelRequired'
 > =>
   option.kind === 'available'
     ? {
         launch: option.launch,
         ...(option.session ? { session: option.session } : {}),
         ...(option.recommendation ? { recommendation: option.recommendation } : {}),
+        ...(option.stoppedProviders ? { stoppedProviders: option.stoppedProviders } : {}),
         ...(option.providerRequired ? { providerRequired: true as const } : {}),
         ...(option.modelRequired ? { modelRequired: true as const } : {}),
       }
@@ -169,7 +171,6 @@ export function withRuntimeReasons(option: AgentOption, facts: AgentRuntimeFacts
       detail: facts.provider.detail ?? `The provider ${option.launch.provider} is not ready.`,
       ...(facts.provider.checking ? { checking: true as const } : {}),
       ...(facts.provider.cause ? { cause: facts.provider.cause } : {}),
-      ...(facts.provider.until !== undefined ? { until: facts.provider.until } : {}),
     });
   }
 
@@ -360,16 +361,10 @@ export function withReuseFacts(option: SessionReuseOption, facts: ReuseFacts): S
   }
 
   if (facts.provider && !facts.provider.ready) {
-    const { detail, cause, until } = facts.provider;
-
-    return {
-      ...refused(
-        'provider-not-ready',
-        detail ?? `The provider ${option.launch.provider} is not ready.`,
-      ),
-      ...(cause === 'provider-limit' ? { cause } : {}),
-      ...(until !== undefined ? { until } : {}),
-    };
+    return refused(
+      'provider-not-ready',
+      facts.provider.detail ?? `The provider ${option.launch.provider} is not ready.`,
+    );
   }
 
   return described;

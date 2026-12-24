@@ -500,27 +500,6 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
         };
   }
 
-  /**
-   * Whether the provider can run an attempt now: ready, and not stopped by its own limit. A used-up
-   * limit alone is no reason (the owner may still start it), and neither is anything for Continue.
-   */
-  function runnableFacts(
-    provider: string,
-    limitsOf: ProviderLimitsOf,
-  ): AgentRuntimeFacts['provider'] {
-    const facts = providerFacts(provider);
-    const { blocked } = limitsOf(provider);
-
-    return facts?.ready && blocked
-      ? {
-          ready: false,
-          detail: `The provider ${provider} stopped its last Turn on its own limit.`,
-          cause: 'provider-limit',
-          ...(blocked.until !== undefined ? { until: blocked.until } : {}),
-        }
-      : facts;
-  }
-
   /** The limits a start for `subject` is judged with; unknown for a caller who may not see them. */
   async function limitsFor(
     subject: WorkflowSubject,
@@ -548,7 +527,6 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
   async function reuseFacts(
     sessionId: string,
     provider: string,
-    limitsOf: ProviderLimitsOf,
     withContext = false,
   ): Promise<ReuseFacts> {
     const sessions = dependencies.sessions();
@@ -579,7 +557,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
         ? { busy: snapshot.activeTurn.state === 'unknown' ? ('unknown' as const) : true }
         : {}),
       ...(context ? { context } : {}),
-      provider: runnableFacts(provider, limitsOf),
+      provider: providerFacts(provider),
       own: {
         ...(own.modelId !== undefined ? { model: own.modelId } : {}),
         ...(own.effort !== undefined ? { effort: own.effort } : {}),
@@ -590,7 +568,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
 
   /** Continue: the attempt's own Session runs its own model, effort and work mode. */
   async function asContinued(option: AvailableOption, sessionId: string): Promise<AvailableOption> {
-    const facts = await reuseFacts(sessionId, option.launch.provider, UNKNOWN_LIMITS);
+    const facts = await reuseFacts(sessionId, option.launch.provider);
     const own = facts.own;
     if (!own) {
       return option;
@@ -630,8 +608,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     const candidates = session.candidates ?? [];
     const read = new Map<string, Promise<ReuseFacts>>();
     const factsOf = ({ sessionId, launch }: SessionReuseOption): Promise<ReuseFacts> => {
-      const facts =
-        read.get(sessionId) ?? reuseFacts(sessionId, launch.provider, limitsOf, withContext);
+      const facts = read.get(sessionId) ?? reuseFacts(sessionId, launch.provider, withContext);
       read.set(sessionId, facts);
 
       return facts;
@@ -688,6 +665,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
       ...asOffered(withAgent(rest, start.launch)),
       session: start.session,
       ...(start.recommendation ? { recommendation: start.recommendation } : {}),
+      ...(limitsOf.stopped.length > 0 ? { stoppedProviders: limitsOf.stopped } : {}),
     };
   }
 
@@ -803,7 +781,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     // The launch's provider is the one that runs unless the start continues another Session.
     const launchProvider =
       judgedOption.launch.provider !== '' && selection?.kind !== 'reuse'
-        ? runnableFacts(judgedOption.launch.provider, limitsOf)
+        ? providerFacts(judgedOption.launch.provider)
         : undefined;
     // The preselected agent of a new Session not being ready does not block a Session that can be
     // continued: the option stays available, and the dialog's agent picker says which agents are
@@ -2279,7 +2257,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
           candidate &&
           withReuseFacts(
             candidate,
-            await reuseFacts(candidate.sessionId, candidate.launch.provider, limitsOf),
+            await reuseFacts(candidate.sessionId, candidate.launch.provider),
           );
         if (!reuse?.available) {
           return refuseStart(
@@ -2291,8 +2269,6 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
                 (reuse
                   ? 'The agent settings do not let this step continue that Session.'
                   : 'That Session is not one this step can continue.'),
-              ...(reuse?.cause ? { cause: reuse.cause } : {}),
-              ...(reuse?.until !== undefined ? { until: reuse.until } : {}),
               launch: option.launch,
             },
             next.agent,

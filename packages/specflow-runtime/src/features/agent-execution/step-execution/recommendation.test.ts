@@ -113,7 +113,7 @@ describe('what the Runtime knows of a provider for the default of a start', () =
           models: [],
           ...(provider === 'other' ? { reasonCode } : {}),
         }),
-        limitsOf: () => ({ limit: { state: 'ok' } }),
+        limitsOf: Object.assign(() => ({ limit: { state: 'ok' as const } }), { stopped: [] }),
       },
       () => Promise.resolve(false),
     );

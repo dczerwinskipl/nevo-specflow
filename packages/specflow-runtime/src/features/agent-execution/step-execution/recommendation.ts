@@ -4,6 +4,7 @@ import {
   type ProviderDescriptor,
   type ProviderLimits,
 } from '@nevo/specflow-contracts/sessions';
+import type { StoppedProvider } from '@nevo/specflow-contracts/workflow';
 import {
   recommendAgent,
   type AgentLaunch,
@@ -25,10 +26,17 @@ import { withOfferedModel, type AgentRuntimeFacts } from './availability';
 
 /** The usage limits of a provider and whether it stopped its latest Turn on one. */
 export type ProviderLimitFacts = Pick<ProviderCondition, 'limit' | 'blocked'>;
-export type ProviderLimitsOf = (provider: string) => ProviderLimitFacts;
+export interface ProviderLimitsOf {
+  (provider: string): ProviderLimitFacts;
+  /** The providers their own limit stops now. */
+  readonly stopped: readonly StoppedProvider[];
+}
 
 /** Nothing is known: a default is proposed without a recommendation. */
-export const UNKNOWN_LIMITS: ProviderLimitsOf = () => ({ limit: { state: 'unknown' } });
+export const UNKNOWN_LIMITS: ProviderLimitsOf = Object.assign(
+  () => ({ limit: { state: 'unknown' as const } }),
+  { stopped: [] },
+);
 
 /** Whether the caller may see the providers' limits: a default chosen by them would tell them. */
 export function canViewLimits(
@@ -77,19 +85,25 @@ export async function readProviderLimits(
   ]);
   const readings = new Map(items.map((item) => [item.providerId, item.limits]));
 
-  return (provider) => {
-    const reading = readings.get(provider);
-    const stop = stops.find((entry) => entry.providerId === provider);
+  const stopped = stops
+    .filter((stop) => !freeSince(readings.get(stop.providerId), stop.at))
+    .map((stop) => ({ provider: stop.providerId, until: stop.resetsAt }));
 
-    return {
-      limit: providerLimitState(reading, now),
-      ...(stop && !freeSince(reading, stop.at) ? { blocked: { until: stop.resetsAt } } : {}),
-    };
-  };
+  return Object.assign(
+    (provider: string): ProviderLimitFacts => {
+      const stop = stopped.find((entry) => entry.provider === provider);
+
+      return {
+        limit: providerLimitState(readings.get(provider), now),
+        ...(stop ? { blocked: { until: stop.until } } : {}),
+      };
+    },
+    { stopped },
+  );
 }
 
 /** The effort names the providers use, lowest first. */
-const EFFORT_ORDER = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
+const EFFORT_ORDER = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
 
 /** The efforts when their order is known to be lowest first; else none, so that none is raised. */
 export function ascendingEfforts(efforts: readonly string[]): readonly string[] {

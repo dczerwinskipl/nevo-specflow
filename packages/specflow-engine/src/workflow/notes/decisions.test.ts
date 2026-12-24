@@ -98,6 +98,27 @@ const decideInPlace: AgentNoteChange = {
   route: { kind: 'in-place' },
 };
 
+const ATTEMPT = '2a1d7b63-7b54-4d66-8e4f-2c8b6e3a9d02';
+const attemptOf = (subject: WorkflowSubject): AgentNoteChanger => ({
+  attemptId: ATTEMPT,
+  subject,
+  sessionId: 's-1',
+  actor: writer,
+});
+
+const startAttemptOn = (
+  dependencies: Parameters<typeof startAgentAttempt>[0],
+  subject: WorkflowSubject,
+) =>
+  startAgentAttempt(dependencies, {
+    subject,
+    archetype: 'feature',
+    actor: writer,
+    expected: { step: subject.kind === 'task' ? 'implement' : 'breakdown' },
+    workspaceId: '1f0c6a52-6a43-4c55-9d3e-1b7a5d2f8c01',
+    turn: { invocationId: '3b2e8c74-8c65-4e77-9f5a-3d9c7f4bae03', turnId: 'turn-1' },
+  });
+
 /** A decision request raised by a Session (`notes add --decision`). */
 async function raised(workflow: Parameters<typeof addAgentNote>[0], recommendedReturn?: string) {
   return addAgentNote(workflow, {
@@ -408,7 +429,9 @@ describe('decision requests (#328 S2)', () => {
   });
 
   it('keeps a decided request with the Task the owner gave it to', async () => {
-    const { workflow } = await workflowAt('implementation');
+    const { dependencies, workflow } = memoryAgentDependencies(catalogue, ATTEMPT);
+    await specificationWithTasks(workflow);
+    await startAttemptOn(dependencies, task('api'));
     await raised(workflow);
     await change(workflow, id(1), decideInPlace);
     await change(workflow, id(2), {
@@ -435,8 +458,22 @@ describe('decision requests (#328 S2)', () => {
       change(workflow, id(3), { kind: 'escalate', reason: 'Which way?' }, bySession),
     ).rejects.toMatchObject({ code: 'WORKFLOW_OWNER_DECISION_REQUIRED' });
     expect((await readAgentNote(workflow, SPEC, NOTE)).state.plan?.by).toBe('resolution');
-    // The owner takes it back.
-    await change(workflow, id(3), { kind: 'reopen', reason: 'The breakdown does it.' });
+
+    // Also after the Task's agent answered it: only the owner takes it back then.
+    const answered = await change(
+      workflow,
+      id(3),
+      { ...done, decision: id(1) },
+      attemptOf(task('api')),
+    );
+    expect(answered.entry.state).toMatchObject({
+      status: 'done',
+      decision: { current: { eventId: id(1) } },
+    });
+    await expect(change(workflow, id(4), others[2]!, bySession)).rejects.toMatchObject({
+      code: 'WORKFLOW_OWNER_DECISION_REQUIRED',
+    });
+    await change(workflow, id(4), { kind: 'reopen', reason: 'The breakdown does it.' });
   });
 
   it('lets an agent of the Specification give a decided request back to the owner', async () => {
@@ -848,14 +885,6 @@ describe('decision requests (#328 S2)', () => {
   });
 
   describe('an undecided request the owner handed to a Task (delegation)', () => {
-    const ATTEMPT = '2a1d7b63-7b54-4d66-8e4f-2c8b6e3a9d02';
-    const attemptOf = (subject: WorkflowSubject): AgentNoteChanger => ({
-      attemptId: ATTEMPT,
-      subject,
-      sessionId: 's-1',
-      actor: writer,
-    });
-
     /** The request handed to the Task `to`, while an agent works on `subject` (none: nobody does). */
     async function handed(subject?: WorkflowSubject, to = 'api') {
       const { dependencies, workflow } = memoryAgentDependencies(catalogue, ATTEMPT);
@@ -877,14 +906,7 @@ describe('decision requests (#328 S2)', () => {
       }
 
       if (subject !== undefined) {
-        await startAgentAttempt(dependencies, {
-          subject,
-          archetype: 'feature',
-          actor: writer,
-          expected: { step: subject.kind === 'task' ? 'implement' : 'breakdown' },
-          workspaceId: '1f0c6a52-6a43-4c55-9d3e-1b7a5d2f8c01',
-          turn: { invocationId: '3b2e8c74-8c65-4e77-9f5a-3d9c7f4bae03', turnId: 'turn-1' },
-        });
+        await startAttemptOn(dependencies, subject);
       }
 
       await addAgentNote(workflow, {

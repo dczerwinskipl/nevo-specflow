@@ -21,7 +21,7 @@ export type StartBlocker =
       readonly reason:
         Extract<TaskResourceIssue, { kind: 'broken' | 'dangling' }>['reason'] | 'position';
     }
-  /** The workflow the run is pinned to is missing or changed (`WORKFLOW_DEFINITION_CHANGED`). */
+  /** The definition the run started with is not available (`WORKFLOW_DEFINITION_CHANGED`). */
   | { readonly kind: 'definition-changed'; readonly pinned: WorkflowPin }
   /** First start: the task type is not allowed by the effective policy any more. */
   | { readonly kind: 'type-not-allowed'; readonly message: string }

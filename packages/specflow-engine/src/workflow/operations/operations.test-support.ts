@@ -8,6 +8,8 @@ import { MemoryDefinitionSource } from '../../specs/definitions/test-support';
 import { withoutWorkflowGates } from '../../definitions/testing-gates';
 import { resolveExecutionCatalogue, type ExecutionCatalogue } from '../definitions/catalogue';
 import { createRecordingMemoryWorkflowStore } from '../state/memory-store.test-support';
+import { withoutDefinition } from '../state/run-files.test-support';
+import type { WorkflowStore } from '../state/store';
 import type { OwnerActor, WorkflowActor, WorkflowSubject } from '../state/model';
 import { finishStep, type FinishStepInput } from './finish';
 import { inspectExecution } from './inspect';
@@ -208,6 +210,28 @@ export function memoryDependencies(catalogue: ExecutionCatalogue): WorkflowDepen
       );
 
       return result;
+    },
+  };
+}
+
+/**
+ * The store as it reads runs started before runs carried their definition: none has one, so each is
+ * read with the loaded definitions. Changes go to `store`.
+ */
+export function withoutRunDefinitions<Store extends WorkflowStore>(store: Store): Store {
+  return {
+    ...store,
+    read: async (specId: string) => {
+      const snapshot = await store.read(specId);
+      const { specification } = snapshot;
+
+      return {
+        ...snapshot,
+        ...(specification
+          ? { specification: { ...specification, value: withoutDefinition(specification.value) } }
+          : {}),
+        runs: snapshot.runs.map((entry) => ({ ...entry, value: withoutDefinition(entry.value) })),
+      };
     },
   };
 }

@@ -570,7 +570,12 @@ describe("the owner's decision outside a finish", () => {
     await expect(decide(dependencies)).resolves.toMatchObject({ replayed: true });
 
     const history = join(dependencies.root, 'specs', SPEC, '.execution', 'history', 'tasks', 'api');
-    expect(await readdir(history)).toEqual(['000001.yaml', '000002.yaml', 'F1.decision.yaml']);
+    expect(await readdir(history)).toEqual([
+      '000001.yaml',
+      '000002.yaml',
+      'F1.decision.yaml',
+      'workflow.yaml',
+    ]);
     expect(await readFile(join(history, 'F1.decision.yaml'), 'utf8')).toMatch(
       /after: 2\nduring: true/u,
     );

@@ -1,6 +1,7 @@
 import type {
   ActionProjection,
   AgentAttemptJournal,
+  AppliedTurnSettings,
   CheckoutHold,
   WorkflowSubject,
 } from '@nevo/specflow-engine';
@@ -94,6 +95,8 @@ function fakes(
     refuseSelection?: string;
     /** The Engine runs work as one operation: `operations` records the calls made inside each. */
     operation?: true;
+    /** The archetype's own tool rules (default: it names none). */
+    allowlist?: readonly string[];
     /** What the subject's projection is before an agent attempt exists (default: ready). */
     before?: ActionProjection;
     /** The checkout's baseline refusal. */
@@ -166,6 +169,8 @@ function fakes(
   const reads: string[] = [];
   /** The message of every Turn the Sessions started, in order. */
   const messages: string[] = [];
+  /** What the Engine was told each Turn is started with, in order. */
+  const applied: AppliedTurnSettings[] = [];
   const startedModes: { readonly mode?: string; readonly providerModeId?: string }[] = [];
   /**
    * The Session's brief delivery registry; `confirm`: each started Turn's provider answers it (else
@@ -179,6 +184,8 @@ function fakes(
   /** The provider mode of every Session created, in order. */
   const createdModes: (string | undefined)[] = [];
   const createdTitles: (string | undefined)[] = [];
+  /** The tool rules every Turn was started with, in order. */
+  const startedRules: (readonly string[] | undefined)[] = [];
   const origins: unknown[] = [];
   let selectedSessionMode: 'read-only' | 'workspace-write' | 'unrestricted' = 'workspace-write';
   /** `contextChanged`: the Task context changed since the Turn was bound (the brief refuses). */
@@ -208,7 +215,7 @@ function fakes(
     busyWriter: () => Promise.resolve(options.busyWriter),
     runningAgents: () => Promise.resolve(options.slots?.claims ?? []),
     checkoutHold: () => Promise.resolve(options.hold),
-    archetypeAllowlist: () => Promise.resolve(undefined),
+    archetypeAllowlist: () => Promise.resolve(options.allowlist),
     profileProblem: () => Promise.resolve(undefined),
     workspaceIdOf: () => Promise.resolve(WORKSPACE),
     baseline: (_subject, _workspaceId, expected) => {
@@ -223,6 +230,8 @@ function fakes(
       if (options.refuseStart) {
         return Promise.reject(new Error('refused'));
       }
+
+      applied.push(input.applied);
 
       const { ownerMessages: carried = [], ...bound } = input.turn;
       const turn = { ...bound, boundAt: 't' + String((attempt?.journal.turns.length ?? 0) + 1) };
@@ -279,16 +288,21 @@ function fakes(
         },
       });
     },
-    brief: (_subject, _attemptId, invocationId) =>
-      context.changed
-        ? Promise.reject(new Error('WORKFLOW_STATE_CONFLICT'))
-        : Promise.resolve({
-            step: { id: 'breakdown', title: 'Break it down' },
-            attempt: 1,
-            ...(options.briefSections
-              ? briefOf(options.briefSections())
-              : briefOf([{ id: 'header', lines: [`retried ${invocationId}`] }])),
-          }),
+    brief(_subject, _attemptId, invocationId, settings) {
+      if (context.changed) {
+        return Promise.reject(new Error('WORKFLOW_STATE_CONFLICT'));
+      }
+
+      applied.push(settings);
+
+      return Promise.resolve({
+        step: { id: 'breakdown', title: 'Break it down' },
+        attempt: 1,
+        ...(options.briefSections
+          ? briefOf(options.briefSections())
+          : briefOf([{ id: 'header', lines: [`retried ${invocationId}`] }])),
+      });
+    },
     work: () =>
       Promise.resolve({
         documents: [],
@@ -437,6 +451,7 @@ function fakes(
         ...(input.providerModeId !== undefined ? { providerModeId: input.providerModeId } : {}),
       });
       origins.push(turnOptions?.origin);
+      startedRules.push(turnOptions?.agentPermissions?.allow);
       if (failTurnStart) {
         failTurnStart = false;
 
@@ -560,11 +575,13 @@ function fakes(
     operations,
     messages,
     startedModes,
+    applied,
     setSessionMode(mode: typeof selectedSessionMode) {
       selectedSessionMode = mode;
     },
     delivery,
     createdModes,
+    startedRules,
     createdTitles,
     origins,
     context,
@@ -691,7 +708,7 @@ describe('agent step execution', () => {
       sessionId: derivedId(id, 'session'),
     });
     expect(attempt()?.journal.actor.details.sessionId).toBe(derivedId(id, 'session'));
-    expect(attempt()?.launch).toEqual({ session: 'fresh' });
+    expect(attempt()?.launch).toMatchObject({ session: 'fresh' });
   });
 
   it('runs a start and a Continue each as one Engine operation, from the first check to the Turn', async () => {
@@ -1684,6 +1701,56 @@ describe('Hand to agent', () => {
     const manual = fakes({ autoFor: ['other'] });
     await manual.execution.startAgentStepExecution(request('00000000-0000-4000-8000-0000000000f5'));
     expect(manual.createdModes).toEqual(['acceptEdits']);
+  });
+
+  it('records the tool rules and the work mode the first Turn is started with', async () => {
+    const own = fakes({ autoFor: ['m'], allowlist: ['Bash(nevo-specflow tasks list *)'] });
+    await own.execution.startAgentStepExecution(request('00000000-0000-4000-8000-0000000000e1'));
+    expect(own.applied).toEqual([
+      {
+        permissions: { source: 'archetype', allow: ['Bash(nevo-specflow tasks list *)'] },
+        workMode: { mode: 'workspace-write', providerModeId: 'auto', title: 'Auto' },
+      },
+    ]);
+    expect(own.startedRules).toEqual([['Bash(nevo-specflow tasks list *)']]);
+    expect(own.createdModes).toEqual(['auto']);
+
+    // An archetype without rules of its own works with the default ones, and says so.
+    const standard = fakes({ allowlist: [] });
+    await standard.execution.startAgentStepExecution(
+      request('00000000-0000-4000-8000-0000000000e2'),
+    );
+    expect(standard.applied[0]?.permissions).toEqual({
+      source: 'default',
+      allow: standard.startedRules[0],
+    });
+  });
+
+  it('records the rules and the mode a completed first Turn and a Continue are started with now', async () => {
+    const options = {
+      failFirstTurnStart: true,
+      allowlist: ['Bash(nevo-specflow tasks list *)'],
+    };
+    const { execution, applied, startedRules, startedModes } = fakes(options);
+    const first = request('00000000-0000-4000-8000-0000000000e3');
+    await expect(execution.startAgentStepExecution(first)).rejects.toThrow();
+
+    // The archetype changed before the start was completed.
+    options.allowlist = ['Bash(nevo-specflow tasks inspect *)'];
+    await execution.startAgentStepExecution(first);
+    expect(startedRules.at(-1)).toEqual(options.allowlist);
+    expect(applied).toHaveLength(2);
+    expect(applied[1]).toEqual({
+      permissions: { source: 'archetype', allow: options.allowlist },
+      workMode: { mode: 'workspace-write' },
+    });
+
+    await execution.startAgentStepExecution({
+      ...request('00000000-0000-4000-8000-0000000000e4', { attempt: 1 }),
+      mode: 'read-only',
+    });
+    expect(startedModes.at(-1)).toEqual({ mode: 'read-only' });
+    expect(applied.at(-1)?.workMode).toEqual({ mode: 'read-only' });
   });
 
   it("titles the fresh Session by its step and attempt and marks the Turn's request as SpecFlow's brief", async () => {

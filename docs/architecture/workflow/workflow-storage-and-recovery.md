@@ -31,6 +31,8 @@ related:
 | Task resources (index, manifests, docs)   | `<specification>/tasks/`                                | Git (committed, see below)  |
 | Change journal                            | `<stateRoot>/engine/operations/workflow/<specId>.json`  | local                       |
 | Agent attempt journal                     | `<stateRoot>/engine/operations/agent-attempt/<id>.json` | local                       |
+| Workflow definition of a run (ADR 0041)   | `workflow.yaml` in the history folder of the run        | Git (committed, see below)  |
+| Agent profile texts of a run (ADR 0041)   | `<sha256>.profile.yaml` in the same folder              | Git (committed, see below)  |
 | Agent notes (create only, ADR 0031)       | `<spec>/.execution/notes/<id>.yaml`                     | committed (not in snapshot) |
 | Agent note events (append only, ADR 0032) | `<spec>/.execution/notes/<id>.<event-id>.yaml`          | committed (not in snapshot) |
 
@@ -56,12 +58,25 @@ related:
     entry: it has no sequence and leaves the state file as it is, and it is
     [committed by itself](workflow-findings.md#the-owners-decision-outside-a-finish). A damaged one, and one about a finding
     the run never raised, fail the read with `WORKFLOW_STATE_CORRUPT`.
+  - The definition the run started with is `workflow.yaml` in the same folder (`state/run-workflow.ts`):
+    `{version, definition}`, the compiled definition. The change that creates the run writes it, and it is
+    never written again. Every read checks it against the revision in the state file and against a closed
+    schema. A missing, edited or mismatching one fails the read with `WORKFLOW_STATE_CORRUPT`, which names
+    the file: restore it from Git.
+  - The text of an agent profile that an attempt worked with is `<sha256>.profile.yaml` in the same folder
+    (`state/run-profile.ts`), once per content, create-only, and only when the text was committed already
+    ([ADR 0041](../decisions/0041-a-run-carries-its-workflow-definition.md)); otherwise the attempt says
+    `textLeftOut` and there is no file. Nothing is decided with it: it is read only for the history on
+    request, and a missing one fails no read.
   - The history must hold exactly the entries 1 to `lastEntry`. A missing, extra, misnamed or damaged
     entry, one of another run, and a history without its state file fail the read with
     `WORKFLOW_STATE_CORRUPT`.
   - Above the store a run is one value with all its attempts and returns, and one revision covers the
     state and the entries. A change publishes and commits them together.
-- **Format version.** The Engine reads only version 4 of these files. A run of version 3 (one file with
+- **Format version.** A state file of a run that carries its definition has version 5; one of a run from
+  before that has version 4 and gets version 5 with its definition. A file of a higher version, also a
+  definition, an entry or a profile, is refused as written by a newer SpecFlow version, with the advice to
+  update SpecFlow. A run of version 3 (one file with
   the whole history) fails with an error that names the conversion,
   `node tools/migrations/split-run-history.mjs` ([converting a project](#converting-a-project-to-history-files)).
 - **Revisions.** Every record is validated on read (`state/codec.ts`), and a hand-edited or truncated
@@ -76,7 +91,7 @@ related:
 ### Identity and coherence
 
 - Validate on every read and before publication: Specification/Task IDs match file identity; Task IDs are unique; dependencies reference registered Tasks without cycles; open attempt and attempt sequence are coherent.
-- Definition-dependent position/history consistency is checked when loading the pinned workflow.
+- Definition-dependent position/history consistency is checked with the definition the run carries.
 - Reject inconsistent state as `WORKFLOW_STATE_CORRUPT`.
 
 ### Filesystem safety
@@ -159,6 +174,31 @@ node tools/migrations/split-run-history.mjs --write <project>
 - An attempt in progress stays in the state file. An agent attempt that is open can be finished after the
   conversion. The script commits nothing. A converted project is
   left as it is.
+
+### Adding the definition to open runs
+
+A run that started before runs carried their definition stores it with its next change, while the loaded
+definition still has the pinned revision. A run that does not change before the project's definitions do
+would stop. `tools/migrations/pin-run-definitions.mjs` in the SpecFlow repository adds the definition to
+all open runs of the active Specifications of a checkout. Run it after SpecFlow was updated and before the
+definitions are, in every worktree that has its own branch:
+
+```bash
+pnpm turbo run build --filter=@nevo/specflow-runtime
+node tools/migrations/pin-run-definitions.mjs --check <project>
+node tools/migrations/pin-run-definitions.mjs --write <project>
+```
+
+- `--check` (the default) changes nothing and lists the open runs: with a definition, to add, without a
+  match.
+- `--write` adds a definition only when the loaded one has exactly the pinned revision. It lists the other
+  runs and leaves them as they are.
+- It refuses while other `.execution/` files of an affected Specification are uncommitted or a Runtime
+  holds the project. It commits nothing, and a second run changes nothing.
+- It refuses while a workflow change of an active Specification was interrupted, because SpecFlow has to
+  record that change for its commit and it may belong to another worktree. Any workflow change of that
+  Specification in its own checkout finishes it. The script finishes only its own interrupted write, in the
+  same checkout.
 
 ### Commits of the execution state
 

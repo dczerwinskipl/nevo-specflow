@@ -1,4 +1,4 @@
-import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -12,6 +12,7 @@ import { AGENT_ATTEMPT_JOURNAL_KIND, type AgentAttemptJournal } from '../journal
 import { filesystemAgentAttemptJournal } from '../journal/store';
 import { SUSPENSION_TAKEN_OVER_CODE } from '../suspension/held';
 import { engineAgentContextSource } from './engine-source';
+import { commitStaged, git } from '../../../../test/support/git-project';
 
 const ATTEMPT_ID = '2a1d7b63-7b54-4d66-8e4f-2c8b6e3a9d02';
 const INVOCATION = '3b2e8c74-8c65-4e77-9f5a-3d9c7f4bae03';
@@ -91,4 +92,34 @@ it('tells nothing of an attempt whose journal is missing or unreadable, and refu
   );
   expect(await source().refusedFindings!('spec', [ATTEMPT_ID])).toEqual(new Map());
   expect(await source().interruptions!('spec', [ATTEMPT_ID])).toEqual(new Map());
+});
+
+it('confirms no instructions with Git off or unusable, and refuses nothing', async () => {
+  const home = join(stateRoot, 'home');
+  const config = join(home, '.nevo', 'config.yaml');
+  await mkdir(join(home, '.nevo', 'definitions', 'agent-archetype'), { recursive: true });
+  await writeFile(
+    join(home, '.nevo', 'definitions', 'agent-archetype', 'writer.yaml'),
+    'instructions: Ask first.\n',
+  );
+  git(home, 'init', '-q');
+  git(home, 'add', '-A');
+  commitStaged(home, 'definitions');
+  context = {
+    project: {
+      stateRoot,
+      homeRoot: home,
+      projectConfigPath: config,
+      localConfigPath: join(home, '.nevo', 'local.yaml'),
+    },
+  } as unknown as ResolvedProjectHome;
+  const read = () => source().committedInstructions('writer');
+
+  await writeFile(config, 'runtime: {}\ngit:\n  enabled: true\n');
+  expect(await read()).toBe('Ask first.');
+  await writeFile(config, 'runtime: {}\ngit:\n  enabled: false\n');
+  expect(await read()).toBeUndefined();
+  await rm(config);
+  expect(await read()).toBeUndefined();
+  expect(await source().committedText('not-a-specification', 'a.md')).toBeUndefined();
 });

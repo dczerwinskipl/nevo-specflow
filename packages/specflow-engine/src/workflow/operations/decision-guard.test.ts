@@ -522,6 +522,32 @@ describe('the completion guard of open notes', () => {
     expect((await inspectExecution(dependencies, SPEC)).attention).toEqual([]);
   });
 
+  it.each([
+    ['allows open notes', true],
+    ['waits for open notes', false],
+  ])(
+    'completes by the workflow the run started with, which %s, after the loaded one changed',
+    async (_name, allowed) => {
+      const [started, changed] = allowed
+        ? [openNotesAllowed, waitCompletes]
+        : [waitCompletes, openNotesAllowed];
+      const dependencies = memoryDependencies(started);
+      await specificationWithTasks(dependencies);
+      await note(dependencies);
+      await cancel(dependencies, 'screen');
+      Object.assign(dependencies, { catalogue: changed });
+
+      await cancel(dependencies, 'api');
+
+      expect(await positionOf(dependencies, specification)).toMatchObject(
+        allowed ? { outcome: 'completed' } : { step: 'implementation' },
+      );
+      expect(
+        (await inspectExecution(dependencies, SPEC)).attention.map((item) => item.reason),
+      ).toEqual(allowed ? [] : ['notes-open']);
+    },
+  );
+
   it('holds an undecided decision request also when the workflow allows open notes', async () => {
     const dependencies = memoryDependencies(openNotesAllowed);
     await specificationWithTasks(dependencies);

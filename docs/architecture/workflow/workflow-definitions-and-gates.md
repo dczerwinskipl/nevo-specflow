@@ -209,9 +209,9 @@ A passing result is refused while a blocking
 The second case can name a step that is not a review, for example an implementation that may go back to
 the design. The warning is then answered by declaring verdicts, or left as it is.
 
-Adding `verdict` is a new revision of the workflow, like any other change of it: a run in progress that
-is pinned to the old one is refused (`WORKFLOW_DEFINITION_CHANGED`,
-[pinned definition](workflow-runs-and-handoffs.md#pinned-definition-and-handoff)). A SpecFlow version
+Adding `verdict` is a new revision of the workflow, like any other change of it: a run in progress is
+finished on the definition it started with
+([pinned definition](workflow-runs-and-handoffs.md#pinned-definition-and-handoff)). A SpecFlow version
 from before `verdict` rejects a workflow that declares it as `schema-invalid`.
 
 The optional
@@ -315,7 +315,8 @@ steps:
 
 - A `document` gate holds when its scope **registers** a document of `documentType` (the
   Specification's or the Task's document registry) whose file exists and, with `requiredSections`, has a
-  heading for each text. One such document is enough. Otherwise its reason is `no-document`,
+  heading for each text. One such document is enough. Otherwise its reason is `no-document` (the refusal
+  names the type and the command that adds the document; the project need not define the type any more),
   `file-missing`, `sections-missing` (with the closest document and the sections it lacks) or
   `unreadable` (the only documents with a file could not be read: not a regular file, redirected, or a
   failed read; the gate fails closed and the rest of the projection is unaffected). Evaluation is

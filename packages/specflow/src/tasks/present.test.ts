@@ -1,7 +1,7 @@
-import type { ExecutionReading } from '@nevo/specflow-engine';
+import type { ExecutionInspection, ExecutionReading } from '@nevo/specflow-engine';
 import { describe, expect, it } from 'vitest';
 
-import { listLines } from './present';
+import { inspectionOutput, listLines } from './present';
 
 const ATTENTION = [
   {
@@ -50,5 +50,23 @@ describe('tasks list', () => {
       'gone  broken (restore its files from Git)',
       'Task ctx: Attention (context-unresolved; owner: edit-context): 1 required context entry does not resolve.',
     ]);
+  });
+});
+
+describe('--json', () => {
+  it('prints each run without the workflow definition it carries', () => {
+    const run = { workflow: { id: 'flow' }, attempts: [], returns: [] };
+    const carrying = { ...run, definition: { id: 'flow', steps: [] } };
+    const inspection = {
+      specId: 's',
+      specification: { record: { archetype: 'feature', run: carrying } },
+      tasks: [{ record: { taskId: 'a', run: carrying } }, { record: { taskId: 'b' } }],
+    } as unknown as ExecutionInspection;
+
+    expect(inspectionOutput(inspection)).toEqual({
+      specId: 's',
+      specification: { record: { archetype: 'feature', run } },
+      tasks: [{ record: { taskId: 'a', run } }, { record: { taskId: 'b' } }],
+    });
   });
 });

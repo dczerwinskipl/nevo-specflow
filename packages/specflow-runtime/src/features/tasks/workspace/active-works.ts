@@ -193,9 +193,7 @@ export function openSpecificationAttemptOf(
     return undefined;
   }
 
-  const title = basis.catalogue
-    .workflow(run.workflow.id)
-    ?.steps.find((step) => step.id === position.step)?.title;
+  const title = run.definition?.steps.find((step) => step.id === position.step)?.title;
 
   return {
     step: { id: position.step, title: title ?? position.step },

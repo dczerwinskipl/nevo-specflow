@@ -208,6 +208,30 @@ describe('finalizeAgentAttempt', () => {
     });
   });
 
+  it.each([
+    ['changed', () => gated],
+    ['deleted', () => ({ ...catalogue, workflow: () => undefined })],
+  ] as const)(
+    'finishes on the definition the run carries when the workflow was %s during the Turn',
+    async (_change, next) => {
+      const fixture = await agentTurn();
+      const dependencies = {
+        ...fixture.dependencies,
+        workflow: { ...fixture.dependencies.workflow, catalogue: next() },
+      };
+
+      // The changed workflow has a gate the step does not meet; the run did not start with it.
+      await expect(finalizeAgentAttempt(dependencies, finalizeInput())).resolves.toMatchObject({
+        kind: 'finished',
+        transition: 'agreed',
+      });
+      expect(await positionOf(fixture.workflow, specification)).toEqual({
+        state: 'ready',
+        step: 'specification',
+      });
+    },
+  );
+
   it('finalizes a Turn whose claim is unknown, and replays it without a second finish', async () => {
     const fixture = await agentTurn({ phase: 'unknown' });
     const { dependencies } = fixture;

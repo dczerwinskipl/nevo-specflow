@@ -61,7 +61,8 @@ import type { StartBlocker } from './start-blockers';
  * - a subject whose agent result waits for the owner (`awaiting-confirmation`): Confirm or Reject,
  *   with the attempt (`confirmationAttempt`); a suspension held for the owner (`held`, #328) is one
  *   too, its attempt still active;
- * - a run that has not ended whose pinned workflow is missing or changed: `definition-changed`
+ * - a run that has not ended whose definition is not available (it carries none, and the loaded one
+ *   is missing or changed): `definition-changed`
  *   (its next operation fails with `WORKFLOW_DEFINITION_CHANGED`);
  * - nothing for a subject that is being worked on, has not started or has ended, and for a Task
  *   that is neither `ready` nor such a hold;
@@ -718,7 +719,7 @@ function definitionChangedItem(subject: WorkflowSubject, run: WorkflowRun): Atte
 
   return item(subject, 'definition-changed', {
     ...(step !== undefined ? { step } : {}),
-    message: `The workflow "${run.workflow.id}" (version ${String(run.workflow.version)}) this run is pinned to is missing or changed: its next step cannot start or finish.`,
+    message: `The workflow "${run.workflow.id}" (version ${String(run.workflow.version)}) this run started with cannot be found: the loaded definition is missing or another one, and the run carries no copy. Its next step cannot start or finish.`,
   });
 }
 

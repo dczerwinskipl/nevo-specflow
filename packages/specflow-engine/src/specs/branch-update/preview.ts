@@ -7,7 +7,9 @@
 import { randomUUID } from 'node:crypto';
 
 import type { SpecFlowEngine } from '../../application';
-import { canonicalJson, type WorkflowRun } from '@nevo/workflow';
+import { canonicalJson } from '@nevo/workflow';
+import type { WorkflowRun } from '../../workflow/state/model';
+import type { ExecutionSnapshot } from '../../workflow/state/store';
 import { engineExecutionStore } from '../../workflow/composition';
 import { discoverSpecifications } from '../discovery';
 import { engineCommitRefusal } from '../../version-control/commits/branch-patterns';
@@ -111,8 +113,8 @@ export type BranchUpdateConsequence =
     }
   | {
       /**
-       * The checkout is Project Home (ADR 0038 D2): the incoming side changes `.nevo/`. A changed workflow
-       * definition makes the runs pinned to it stop with `definition-changed` (fail closed).
+       * The checkout is Project Home (ADR 0038 D2): the incoming side changes `.nevo/`. A changed
+       * workflow definition is used by the runs that start afterwards; only `pinnedRuns` stop.
        */
       readonly kind: 'project-home';
       readonly requiresConfirmation: true;
@@ -121,9 +123,10 @@ export type BranchUpdateConsequence =
       readonly count: number;
       readonly definitionsChanged: boolean;
       /**
-       * The open workflow runs pinned to a workflow whose definition the update changes
-       * (`.nevo/definitions/workflow/<id>.yaml`): each stops with `definition-changed` until the
-       * owner decides. Absent when no workflow definition changes.
+       * The open runs that started before runs carried their definition (ADR 0041) and whose
+       * workflow the update changes (`.nevo/definitions/workflow/<id>.yaml`): each stops with
+       * `definition-changed`. Every other run continues on the definition it carries. Absent when no
+       * workflow definition changes.
        */
       readonly pinnedRuns?: readonly PinnedRun[];
     }
@@ -442,8 +445,8 @@ async function consequencesOf(
         requiresConfirmation: true,
         summary:
           `The update changes Project Home (${String(home.length)} files under .nevo/).` +
-          (definitionsChanged
-            ? ' Runs pinned to a changed workflow stop with "definition changed".'
+          (pinnedRuns !== undefined && pinnedRuns.length > 0
+            ? ` ${String(pinnedRuns.length)} open ${pinnedRuns.length === 1 ? 'run does' : 'runs do'} not carry the workflow definition ${pinnedRuns.length === 1 ? 'it' : 'they'} started with and will stop, because the update changes it.`
             : ''),
         paths: named(home),
         count: home.length,
@@ -464,9 +467,10 @@ function changedWorkflows(paths: readonly string[]): ReadonlySet<string> {
 }
 
 /**
- * The open runs of every active Specification of the project pinned to one of `workflows`: Project
- * Home's definitions serve every checkout, so a run anywhere stops. A Specification whose records
- * cannot be read is left out (its own reads report it). `undefined` when no workflow changes.
+ * The runs of every active Specification of the project the changed `workflows` stop
+ * ({@link runsStoppedBy}): Project Home's definitions serve every checkout, so such a run stops
+ * wherever it is. A Specification whose records cannot be read is left out (its own reads report
+ * it). `undefined` when no workflow changes.
  */
 async function pinnedRunsOf(
   engine: SpecFlowEngine,
@@ -478,41 +482,48 @@ async function pinnedRunsOf(
 
   const store = engineExecutionStore(engine, undefined);
   const runs: PinnedRun[] = [];
-  const open = (specId: string, run: WorkflowRun, taskId?: string): PinnedRun | undefined => {
-    const { position } = run;
-    if (!workflows.has(run.workflow.id) || position.state === 'terminal') {
-      return undefined;
-    }
-
-    return {
-      specId,
-      ...(taskId !== undefined ? { taskId } : {}),
-      workflowId: run.workflow.id,
-      state: position.state,
-      ...('step' in position ? { step: position.step } : {}),
-    };
-  };
-
   for (const found of await discoverSpecifications(engine)) {
     if (found.status !== 'available' || found.specification.location !== 'active') {
       continue;
     }
 
     const snapshot = await store.read(found.specId).catch(() => undefined);
-    const own = snapshot?.specification && open(found.specId, snapshot.specification.value.run);
-    if (own) {
-      runs.push(own);
-    }
-
-    for (const record of snapshot?.runs ?? []) {
-      const task = open(found.specId, record.value.run, record.value.taskId);
-      if (task) {
-        runs.push(task);
-      }
+    if (snapshot) {
+      runs.push(...runsStoppedBy(snapshot, workflows));
     }
   }
 
   return runs;
+}
+
+/**
+ * The open runs of a Specification pinned to one of the changed `workflows` that do not carry their
+ * definition (ADR 0041): the loaded one is the only one they have.
+ */
+export function runsStoppedBy(
+  snapshot: Pick<ExecutionSnapshot, 'specId' | 'specification' | 'runs'>,
+  workflows: ReadonlySet<string>,
+): readonly PinnedRun[] {
+  const { specId } = snapshot;
+  const runs: readonly { readonly run: WorkflowRun; readonly taskId?: string }[] = [
+    ...(snapshot.specification ? [{ run: snapshot.specification.value.run }] : []),
+    ...snapshot.runs.map(({ value }) => ({ run: value.run, taskId: value.taskId })),
+  ];
+
+  return runs
+    .filter(
+      ({ run }) =>
+        run.definition === undefined &&
+        workflows.has(run.workflow.id) &&
+        run.position.state !== 'terminal',
+    )
+    .map(({ run: { workflow, position }, taskId }) => ({
+      specId,
+      ...(taskId !== undefined ? { taskId } : {}),
+      workflowId: workflow.id,
+      state: position.state,
+      ...('step' in position ? { step: position.step } : {}),
+    }));
 }
 
 /** The start-point mode (ADR 0038 D11), with what it would skip. */

@@ -10,7 +10,11 @@ import { migrateRunHistory } from '../../src/workflow/state/migration/split-run-
 import type * as FilesystemStore from '../../src/workflow/state/filesystem-store';
 import type { ExecutionSnapshot } from '../../src/workflow/state/store';
 import type { AttemptRecord, WorkflowRun } from '../../src/workflow/state/model';
-import { readSpecificationRun, readTaskRun } from '../../src/workflow/state/run-files.test-support';
+import {
+  readSpecificationRun,
+  readTaskRun,
+  withoutDefinition,
+} from '../../src/workflow/state/run-files.test-support';
 import { record, runRecord, SPEC } from '../../src/workflow/state/store-contract.test-support';
 import { commitStaged, createGitTestProject, git } from '../support/git-project';
 
@@ -88,8 +92,8 @@ const run = (): WorkflowRun => ({
   attempts: [ended(1, 1), ended(2, 3), { step: 'review', attempt: 3, sequence: 4, startedAt: at }],
   returns: [{ sequence: 2, at, from: { state: 'ready', step: 'build' }, to: 'review' }],
 });
-const specification = { ...record('review'), run: run() };
-const task = { ...runRecord('api'), run: { ...run(), retired: 'kept' } };
+const specification = withoutDefinition({ ...record('review'), run: run() });
+const task = withoutDefinition({ ...runRecord('api'), run: { ...run(), retired: 'kept' } });
 
 let root: string;
 
@@ -359,7 +363,7 @@ it('refuses uncommitted workflow state, an interrupted change and a Runtime, cha
   const journal = join(engine.context.project.stateRoot, 'engine/operations/workflow');
   await mkdir(journal, { recursive: true });
   await writeFile(join(journal, `${SPEC}.json`), '{}');
-  await put(`${ACTIVE}/.execution/tasks/new.yaml`, previous(runRecord('new')));
+  await put(`${ACTIVE}/.execution/tasks/new.yaml`, previous(withoutDefinition(runRecord('new'))));
   const before = status();
 
   const { refusals, specifications } = await migrate(true, () => Promise.resolve('Stop it.'));

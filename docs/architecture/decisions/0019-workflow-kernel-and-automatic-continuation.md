@@ -16,6 +16,7 @@ summary: >
 related:
   - adr.0024-tasks-are-resources
   - adr.0023-neutral-workflow-coordinator-and-manual-execution
+  - adr.0041-a-run-carries-its-workflow-definition
   - architecture.workflow.workflow-kernel
   - architecture.workflow.deterministic-workflow
   - adr.0017-definitions-as-project-data
@@ -42,6 +43,10 @@ allows and every attempt records its actor) and decision 8 (attention items carr
 and also cover broken Tasks and start blockers; grouping is the Runtime's presentation). ADR 0024
 amends decision 9 (a Task is a resource under `tasks/`, its run record is created at its first start,
 and the execution state is committed); decision 9 below is written in its amended form.
+
+**Amended by [ADR 0041](0041-a-run-carries-its-workflow-definition.md) (2026-12-24).** A run carries the
+definition it started with and is finished on it. It amends the last point of decision 9 and the
+consequence about editing a workflow, which are written in their amended form.
 
 ## Context
 
@@ -111,7 +116,8 @@ and the execution state is committed); decision 9 below is written in its amende
    - They are committed like the Specification's documents (ADR 0024, decision 11).
    - Only the change journal is local state
      (`<stateRoot>/engine/operations/workflow/<specId>.json`). Attention is derived, not stored.
-   - A run is pinned to its definition revision.
+   - A run is pinned to its definition revision and carries that definition
+     ([ADR 0041](0041-a-run-carries-its-workflow-definition.md)).
 
 ## Consequences
 
@@ -122,8 +128,8 @@ and the execution state is committed); decision 9 below is written in its amende
   dependency order, recording attention only when the run cannot proceed (plan 06, F12).
 - **Specification archetypes now refer to workflows and task types.** Installing an archetype also
   installs its workflow and that workflow's agent archetypes. The shipped catalogue revision changed.
-- **Editing a workflow affects only new runs.** A run pinned to the old revision fails closed until it
-  is re-pinned (plan 06, F07).
+- **Editing a workflow affects only new runs.** A started run is finished on the definition it carries
+  (ADR 0041).
 
 ## Rejected
 

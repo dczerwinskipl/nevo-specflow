@@ -29,7 +29,7 @@ import {
   WorkflowSubjectSchema,
   TERMINAL_OUTCOMES,
 } from './projection';
-import { TransitionVerdictSchema } from '../documents/workflow-definition-files';
+import { SESSION_POLICIES, TransitionVerdictSchema } from '../documents/workflow-definition-files';
 import {
   FINDING_TEXT_MAX_LENGTH,
   FindingEntriesSchema,
@@ -1506,6 +1506,92 @@ export const AgentAttemptHistorySchema = Type.Object({
 });
 export type AgentAttemptHistory = Static<typeof AgentAttemptHistorySchema>;
 
+const turnConfiguration = {
+  /** The agent role (agent archetype) with the title it had. */
+  archetype: Type.Optional(Type.Object({ id: Type.String(), title: Type.String() })),
+  /** The role's own instructions given in the brief. */
+  instructions: Type.Optional(
+    Type.Object({
+      sha256: Type.String(),
+      text: Type.Optional(Type.String()),
+      /** The text was not committed where it comes from, so the run does not hold it. */
+      textLeftOut: Type.Optional(Type.Literal(true)),
+    }),
+  ),
+  /**
+   * The agent profile the brief named: its path, the digest of its text (LF line ends) and the text
+   * itself, absent when it was left out on purpose (`textLeftOut`: it was not committed) or the run no
+   * longer holds it.
+   */
+  profile: Type.Optional(
+    Type.Object({
+      path: Type.String(),
+      sha256: Type.String(),
+      text: Type.Optional(Type.String()),
+      textLeftOut: Type.Optional(Type.Literal(true)),
+    }),
+  ),
+  /** The tool rules allowed without a prompt, from the role's definition or the product's default. */
+  permissions: Type.Optional(
+    Type.Object({
+      source: literals(['archetype', 'default'] as const),
+      allow: Type.Array(Type.String()),
+    }),
+  ),
+  /** The mode the Session worked in, with the provider's own mode and its title. */
+  workMode: Type.Optional(
+    Type.Object({
+      mode: literals(['read-only', 'workspace-write', 'unrestricted'] as const),
+      providerModeId: Type.Optional(Type.String()),
+      title: Type.Optional(Type.String()),
+    }),
+  ),
+  /** Which Sessions the role could work in. */
+  sessionPolicy: Type.Optional(literals(SESSION_POLICIES)),
+};
+
+/**
+ * What an agent attempt worked with, recorded when it started and never read from the definitions
+ * again: the instructions and settings of its agent role as they were then. The provider, the model
+ * and the Session are the attempt's `actor`. SpecFlow puts no secret and no environment
+ * value in it; a text of the role or its profile is there only when it was committed already.
+ */
+export const AgentAttemptConfigurationSchema = Type.Object({
+  ...turnConfiguration,
+  /** The effort chosen for the attempt. */
+  effort: Type.Optional(Type.String()),
+  /**
+   * What later Turns of the attempt were started with instead, oldest first: each names only what
+   * differs from the record before it, and in `removed` what that Turn no longer had.
+   */
+  changes: Type.Optional(
+    Type.Array(
+      Type.Object({
+        at: Type.String(),
+        ...turnConfiguration,
+        removed: Type.Optional(
+          Type.Array(literals(['archetype', 'instructions', 'profile', 'sessionPolicy'] as const)),
+        ),
+      }),
+    ),
+  ),
+});
+
+/** The query of `GET .../workflow/history`. */
+export const WorkflowHistoryQuerySchema = Type.Object(
+  {
+    /** `true`: each agent attempt with the configuration it worked with (`configuration`). */
+    configuration: Type.Optional(
+      Type.Literal('true', {
+        description:
+          'Include the configuration each agent attempt worked with (instructions, profile text, permissions, session policy, work mode).',
+      }),
+    ),
+  },
+  { additionalProperties: false },
+);
+export type WorkflowHistoryQuery = Static<typeof WorkflowHistoryQuerySchema>;
+
 /**
  * `GET .../workflow/history`: every attempt and return of the subject's run, newest first (empty
  * before it started); an agent attempt with its step events and the work it left (`agent`).
@@ -1558,6 +1644,11 @@ export const WorkflowHistorySchema = Type.Object(
             }),
           ),
           agent: Type.Optional(AgentAttemptHistorySchema),
+          /**
+           * Only when the query asks for it, on an agent attempt; absent for one started before it was
+           * recorded.
+           */
+          configuration: Type.Optional(AgentAttemptConfigurationSchema),
         }),
         Type.Object({
           kind: Type.Literal('return'),

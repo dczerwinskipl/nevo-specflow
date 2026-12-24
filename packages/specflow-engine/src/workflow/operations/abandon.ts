@@ -1,4 +1,4 @@
-import { abandonRun, newRun, type RunAbandonment } from '@nevo/workflow';
+import { abandonRun, type RunAbandonment } from '@nevo/workflow';
 
 import { abandonBlockers, SpecificationExitBlockedError } from '../close/blockers';
 import { resolveSpecificationExecution } from '../definitions/catalogue';
@@ -6,6 +6,7 @@ import { WorkflowError } from '../errors';
 import { ABANDON_REASON_MAX } from '../limits';
 import {
   manifestOf,
+  newWorkflowRun,
   taskPosition,
   type ExecutionTask,
   type OwnerActor,
@@ -15,6 +16,7 @@ import {
 import type { ExecutionChange, ExecutionSnapshot } from '../state/store';
 import { assertNoHeldSuspension } from './held-suspension';
 import { executionTasks, findTask, isoNow, type WorkflowDependencies } from './loaded-execution';
+import { carryingDefinition } from '../state/pinned-definition';
 import { exitStateOf } from './specification-exit';
 
 export interface AbandonSpecificationInput {
@@ -130,7 +132,7 @@ function specificationRecord(
 ): SpecificationExecutionRecord {
   const existing = snapshot.specification?.value;
   if (existing) {
-    return existing;
+    return { ...existing, run: carryingDefinition(dependencies.catalogue, existing.run) };
   }
 
   const resolved = resolveSpecificationExecution(dependencies.catalogue, archetype);
@@ -142,7 +144,7 @@ function specificationRecord(
     specId: snapshot.specId,
     archetype,
     taskTypes: resolved.taskTypes,
-    run: newRun<WorkflowActor>(resolved.workflow),
+    run: newWorkflowRun(resolved.workflow),
   };
 }
 

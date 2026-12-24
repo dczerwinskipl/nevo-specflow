@@ -375,6 +375,7 @@ describe('readSpecificationListing', () => {
                     ...entry.value,
                     run: {
                       ...entry.value.run,
+                      definition: undefined,
                       workflow: { ...entry.value.run.workflow, id: 'retired' },
                       position: { state: 'terminal' as const, outcome },
                     },

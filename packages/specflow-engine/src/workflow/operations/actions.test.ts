@@ -28,6 +28,7 @@ import {
   specificationWithTasks,
   startSpecification,
   task,
+  withoutRunDefinitions,
   work,
   type Dependencies,
 } from './operations.test-support';
@@ -830,13 +831,14 @@ describe('Task positions', () => {
     ).rejects.toMatchObject({ code: 'WORKFLOW_TASK_BUSY' });
   });
 
-  it('a run whose pinned workflow changed offers nothing', async () => {
+  it('a run without its definition offers nothing once the loaded one changed', async () => {
     const dependencies = memoryDependencies(catalogue);
     await create(dependencies, 'api');
     await decide(dependencies, 'api', 'ready');
     await work(dependencies, task('api'), {}, owner);
     const changed = {
       ...dependencies,
+      store: withoutRunDefinitions(dependencies.store),
       catalogue: {
         ...catalogue,
         workflow: (id: string) => {

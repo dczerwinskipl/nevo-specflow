@@ -192,6 +192,7 @@ describe('the Overview tasks section', () => {
               ...entry.record,
               run: {
                 workflow: { id: 'implementation', version: '1' },
+                definition: { steps: [{ id: 'implement', title: 'Implement' }] },
                 position: { state: 'active', step: 'implement', attempt: 1 },
                 attempts: [
                   {
@@ -210,10 +211,7 @@ describe('the Overview tasks section', () => {
     );
     const section = workspaceTasksOf({
       reading: { ...reading, inspection: { ...reading.inspection, tasks } } as ExecutionReading,
-      catalogue: {
-        ...catalogue,
-        workflow: () => ({ steps: [{ id: 'implement', title: 'Implement' }] }),
-      } as unknown as ExecutionCatalogue,
+      catalogue,
     }).section;
 
     expect(section).toMatchObject({
@@ -723,12 +721,12 @@ describe('changesRequested projection', () => {
           dependsOn: [],
           run: {
             workflow: { id: 'flow', revision: 'r1' },
+            definition,
             position: taskFacts.position,
             attempts,
             returns: [],
           },
         },
-        definition,
       };
     });
     const inspection = {
@@ -748,14 +746,9 @@ describe('changesRequested projection', () => {
       progress: { total: tasks.length, completed: 0, inProgress: tasks.length, onHold: 0 },
     } as unknown as ExecutionReading;
 
-    const workflowCatalogue = {
-      taskType: (id: string) => catalogue.taskType(id),
-      workflow: (id: string) => (id === 'flow' ? definition : undefined),
-    } as unknown as ExecutionCatalogue;
-
     return {
       specId: SPEC,
-      catalogue: workflowCatalogue,
+      catalogue,
       reading,
     } as unknown as Parameters<typeof taskListOf>[0];
   }
@@ -941,7 +934,7 @@ describe('changesRequested projection', () => {
     const realCatalogue = {
       taskType: (id: string) =>
         id === 'implementation' ? { id, title: 'Implementation', workflow: 'task-wf' } : undefined,
-      workflow: (id: string) => (id === 'task-wf' || id === 'flow' ? definition : undefined),
+      workflow: (id: string) => (id === 'task-wf' ? definition : undefined),
       archetype: (id: string) =>
         id === 'implementer'
           ? {
@@ -961,15 +954,10 @@ describe('changesRequested projection', () => {
     });
     expect(engineNext.human).toBe(false);
 
-    const base = basisWithRuns([
-      {
-        taskId: 't-agent-only',
-        facts: facts(),
-        attempts: [],
-      },
-    ]);
-    const entry = base.reading.inspection.tasks[0] as unknown as { definition: unknown };
-    entry.definition = definition;
+    const base = basisWithRuns(
+      [{ taskId: 't-agent-only', facts: facts(), attempts: [] }],
+      definition,
+    );
     const basis = {
       ...base,
       catalogue: realCatalogue,

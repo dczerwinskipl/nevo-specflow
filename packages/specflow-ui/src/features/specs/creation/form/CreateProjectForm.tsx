@@ -65,6 +65,7 @@ import {
   roleChoice,
   roleProvider,
   startableAgents,
+  useKeptDefault,
   useProviderDrafts,
 } from '../../../sessions';
 import { CreateFirstStepNotice } from './CreateFirstStepNotice';
@@ -189,7 +190,11 @@ export function CreateProjectForm({
   const readyAgents = agents.status === 'ready' ? agents : undefined;
   const startable = readyAgents ? startableAgents(readyAgents.catalogue) : [];
   const firstStep = archetype?.firstStep;
-  const defaultId = roleProvider(startable, firstStep?.roleAgents)?.id;
+  const defaultId = useKeptDefault(
+    roleProvider(startable, firstStep?.roleAgents)?.id,
+    startable.map(({ id }) => id),
+    JSON.stringify([archetype?.id, tile]),
+  );
   const defaultProvider = readyAgents?.providers.find(
     (provider) => provider.providerId === defaultId,
   );

@@ -10,6 +10,7 @@ import { productIcons } from '../../../shared/product-icons';
 import {
   AgentSession,
   ContinuedSession,
+  holdRefetchInterval,
   limitResetText,
   restoreProviderDraft,
   startCatalogueFromProviders,
@@ -152,6 +153,7 @@ export function ResolveWithAgentDialog({
     queryFn: ({ signal }) => managedSessionsApi.providers({ specId }, signal),
     enabled: open,
     retry: false,
+    refetchInterval: ({ state }) => holdRefetchInterval(state.data?.items),
   });
   useHoldEnd(providers.data?.items, providers.refetch);
   // The current resolver first (it keeps the conversation of this update), then the newest.

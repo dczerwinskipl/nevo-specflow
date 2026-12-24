@@ -63,7 +63,7 @@ export { selectLimitWindows, type LimitsReading } from './limits/limitWindows';
 export { ModelEffortPicker } from './managed/ModelEffortPicker';
 export { startCatalogueFromProviders } from './start/catalogue/fromProviderDescriptors';
 export { withStoppedProviders } from './start/catalogue/stoppedProviders';
-export { useHoldEnd } from './start/catalogue/useHoldEnd';
+export { holdRefetchInterval, useHoldEnd } from './start/catalogue/useHoldEnd';
 // The provider catalogue as titles ("Claude Code", "Opus 4.7"), for every screen that names an agent.
 export { useAgentCatalogue } from './start/catalogue/agentCatalogue';
 // The agent of a new Session and a continued Session, as every start dialog shows them (Run with
@@ -76,6 +76,7 @@ export {
   type FreshChoice,
   type SessionMode,
 } from './start/choice/AgentSession';
+export { useKeptDefault } from './start/choice/useKeptDefault';
 export {
   agentCanStart,
   startableAgents,

@@ -12,6 +12,7 @@ import { useAppServices } from '../../../../app/useAppServices';
 import type { UnavailableAgent } from './agentOption';
 import {
   formatResetTime,
+  holdRefetchInterval,
   useHoldEnd,
   useProviderLimitsState,
   type LimitsReading,
@@ -177,9 +178,6 @@ export interface ResumeBehind {
 const providerOf = (work: { readonly actor: object }) =>
   'provider' in work.actor ? String(work.actor.provider) : undefined;
 
-/** How often a held row asks whether its hold ended early, while the tab is visible. */
-const HOLD_REFRESH_MS = 60_000;
-
 /**
  * The Specification NOW's stopped rows: for each, the short reason (`hint`) Resume agent does not
  * lead now. `held`: the Runtime starts no agent of the row's provider (`startHeld` of the provider
@@ -224,8 +222,7 @@ export function useResumeBlocked(
     enabled: stopped.length > 0,
     placeholderData: keepPreviousData,
     retry: false,
-    refetchInterval: ({ state }) =>
-      ofRows(state.data?.items)?.some((provider) => provider.startHeld) ? HOLD_REFRESH_MS : false,
+    refetchInterval: ({ state }) => holdRefetchInterval(ofRows(state.data?.items)),
   });
   useHoldEnd(ofRows(providers.data?.items), providers.refetch);
 

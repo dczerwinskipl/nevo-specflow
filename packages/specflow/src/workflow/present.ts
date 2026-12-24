@@ -82,7 +82,7 @@ function blockerLine(blocker: StartBlocker): string {
     case 'broken':
       return `the Task files are broken (${blocker.reason})`;
     case 'definition-changed':
-      return `the workflow "${blocker.pinned.id}" changed or is gone`;
+      return `the definition of the workflow "${blocker.pinned.id}" the run started with cannot be found`;
     case 'type-not-allowed':
     case 'definition-missing':
     case 'not-configured':

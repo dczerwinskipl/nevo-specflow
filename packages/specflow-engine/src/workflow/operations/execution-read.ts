@@ -56,7 +56,7 @@ export interface TaskFacts {
     readonly waitingFor: readonly string[];
     readonly unsatisfiable: readonly string[];
   };
-  /** The workflow its run is pinned to is missing or changed. */
+  /** The definition its run started with is not available. */
   readonly definitionChanged: boolean;
   /** What a person has to do about it now, if anything (the projection's `attention`). */
   readonly attention?: AttentionItem;

@@ -32,8 +32,8 @@ export interface ExecutionInspection {
     readonly readiness: TaskReadiness;
     readonly handoff?: Handoff;
     /**
-     * The workflow the run is pinned to is missing or no longer the loaded definition: its next
-     * operation fails with `WORKFLOW_DEFINITION_CHANGED` (attention `definition-changed` while the
+     * The definition the run started with is not available: it carries none (it started before runs
+     * did, ADR 0041) and the loaded one is missing or changed. Its next operation fails with `WORKFLOW_DEFINITION_CHANGED` (attention `definition-changed` while the
      * Task is `ready` and its run has not ended).
      */
     readonly definitionChanged?: true;

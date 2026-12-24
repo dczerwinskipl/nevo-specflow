@@ -55,7 +55,7 @@ export function pinnedDefinition(
 
     throw new WorkflowError(
       'WORKFLOW_DEFINITION_CHANGED',
-      `The workflow "${run.workflow.id}" the run is pinned to is not defined any more.`,
+      `The workflow "${run.workflow.id}" the run started with cannot be found: it is not defined any more and the run carries no copy.`,
     );
   }
 

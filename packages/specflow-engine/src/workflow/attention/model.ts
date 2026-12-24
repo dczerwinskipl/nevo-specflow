@@ -14,7 +14,8 @@ export { BLOCKING_TASK_CAUSES, type BlockingTask, type BlockingTaskCause } from 
  * finished attempt, a return or the wait step decided; the others come from the state of a Task:
  *
  * - `task-broken`: the Task's files are inconsistent;
- * - `definition-changed`: the workflow its run is pinned to is missing or changed;
+ * - `definition-changed`: the definition its run started with is not available: the run carries
+ *   none (it started before runs did, ADR 0041) and the loaded one is missing or changed;
  * - `on-hold-blocking`: a Task on hold (not by its own escalation) that holds up progress now: an open
  *   Task waits on it directly, or the Specification's active step cannot finish to `completed`
  *   while it is open (`blocks`). An escalated hold is `task-escalated` instead (on the Task when no

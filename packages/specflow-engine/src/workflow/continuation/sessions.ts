@@ -1,5 +1,4 @@
 import {
-  providerOf,
   sessionPolicyOf,
   type AgentArchetype,
   type WorkflowDefinition,
@@ -15,8 +14,10 @@ import type { AgentActor, AttemptRecord, WorkflowRun } from '../state/model';
  *   only agents of this archetype worked) or `fresh` (always a new Session);
  * - the step's role (a preference): the newest Session, in this run, in which the same archetype or a
  *   step of the same `sessionGroup` worked, whichever step it was;
- * - the selection of the start itself: a new Session or any Session of the run the policy and the
- *   archetype's providers allow.
+ * - the selection of the start itself: a new Session or any Session of the run the policy allows.
+ *
+ * The archetype's providers are its preference for a new Session, never a limit: a Session of a
+ * provider it does not list is one like any other.
  *
  * Only this run's attempts are read, so a Session never crosses subjects or workflow instances, and
  * no registry is kept: the history is the record.
@@ -27,7 +28,7 @@ export type SessionSelection =
   { readonly kind: 'fresh' } | { readonly kind: 'reuse'; readonly sessionId: string };
 
 /** Why the definitions do not let this start continue a Session. */
-export type SessionRefusal = 'session-policy' | 'provider-not-allowed';
+export type SessionRefusal = 'session-policy';
 
 /** An existing Session of the run a new attempt could continue. */
 export interface SessionCandidate {
@@ -165,9 +166,7 @@ function judgedSessions(
     const { provider, model } = record.actor.details;
     const refusal: SessionRefusal | undefined = policyRefuses(archetype, attempts, sessionId)
       ? 'session-policy'
-      : providerOf(archetype, provider) === undefined
-        ? 'provider-not-allowed'
-        : undefined;
+      : undefined;
 
     return {
       sessionId,

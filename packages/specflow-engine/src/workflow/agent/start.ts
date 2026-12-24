@@ -152,7 +152,7 @@ function assertBindingInput(input: StartAgentAttemptInput): void {
  * A new attempt works only in a Session the step's Session choices allow (ADR 0030), judged in the
  * start's section on the run as it is, so a choice made on an older reading never lands: a new
  * Session is one no attempt of the run worked in, a continued one is a candidate the archetype's
- * policy and providers allow, run by its own provider. What only the Runtime knows (the Session
+ * policy allows, run by its own provider. What only the Runtime knows (the Session
  * exists, is idle, its provider is ready) the Runtime judged before.
  */
 function assertSessionAllowed(
@@ -191,9 +191,7 @@ function assertSessionAllowed(
 
   if (candidate.refusal !== undefined) {
     return refuse(
-      candidate.refusal === 'session-policy'
-        ? `The agent role "${archetype!.id}" may not work in the Session ${selection.sessionId} (its session policy).`
-        : `The agent role "${archetype!.id}" does not list the provider of the Session ${selection.sessionId}.`,
+      `The agent role "${archetype!.id}" may not work in the Session ${selection.sessionId} (its session policy).`,
     );
   }
 

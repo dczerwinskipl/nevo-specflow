@@ -49,7 +49,7 @@ export const ATTENTION_REASONS = [
   'model-missing',
   /**
    * The step's role has Sessions in the run but may continue none of them (its `sessionPolicy`
-   * refuses them, or it does not list their provider): the Engine never starts a new Session in
+   * refuses them): the Engine never starts a new Session in
    * their place on its own; the owner chooses.
    */
   'session-unavailable',

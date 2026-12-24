@@ -210,7 +210,7 @@ describe('a note file that does not read back', () => {
       ].map(([named, missing]) => ({
         noteId: NOTE,
         path: PATH.replace(`${NOTE}.yaml`, file(named!)),
-        reason: `The earlier change it follows is missing: ${file(missing!)}. It may not be committed or pulled yet: get it from the checkout where it was made, or restore it from Git. Only if it is lost everywhere, remove this file and check the note's status, which goes back to before the missing change.`,
+        reason: `The earlier change it follows is missing: ${file(missing!)}. Restore the missing file from Git or from the checkout where it was made. If it cannot be recovered, the history of the note needs a manual repair.`,
         cause: { code: 'changes-missing', files: [file(missing!)] },
       })),
     );

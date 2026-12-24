@@ -443,7 +443,7 @@ tasks-undecided`, with `undecided task <id>: <cause> (<what decides it>)` for ea
     `Notes left open: <n>` (`openNotesLeft` in `--json`). An open decision request always holds the completion.
   - A note file that cannot be read is named by `notes list` (`Cannot read <path>: <why>`; `unreadable` in `--json`),
     whatever the filter, and the other notes are listed. So is a change that names a
-    missing earlier change (it may not be committed or pulled yet: get it from the checkout where it was made, or restore it from Git; only if it is lost everywhere, remove the file that names it and check the note's status, which goes back to before the missing change), and
+    missing earlier change (restore the missing file from Git or from the checkout where it was made; if it cannot be recovered, the history of the note needs a manual repair), and
     every change of a note whose changes follow each other in a circle. It stops no Task, but the completion of the
     Specification (`WORKFLOW_STATE_CORRUPT`, `unavailable: notes-unreadable` in `workflow actions`) and a `notes` gate
     (`cannot read <path>`) wait until the file is restored or corrected.

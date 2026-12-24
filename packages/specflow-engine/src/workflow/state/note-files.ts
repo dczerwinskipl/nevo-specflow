@@ -111,8 +111,8 @@ const missingBefore = (lost: readonly string[]): string => {
   const names = lost.join(', ');
 
   return lost.length === 1
-    ? `The earlier change it follows is missing: ${names}. It may not be committed or pulled yet: get it from the checkout where it was made, or restore it from Git. Only if it is lost everywhere, remove this file and check the note's status, which goes back to before the missing change.`
-    : `Earlier changes it follows are missing: ${names}. They may not be committed or pulled yet: get them from the checkout where they were made, or restore them from Git. Only if they are lost everywhere, remove this file and check the note's status, which goes back to before the missing changes.`;
+    ? `The earlier change it follows is missing: ${names}. Restore the missing file from Git or from the checkout where it was made. If it cannot be recovered, the history of the note needs a manual repair.`
+    : `Earlier changes it follows are missing: ${names}. Restore the missing files from Git or from the checkout where they were made. If they cannot be recovered, the history of the note needs a manual repair.`;
 };
 
 /** Unreadable files a message names; the rest are counted. */

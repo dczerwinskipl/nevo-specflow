@@ -325,12 +325,14 @@ problem was handled. Now only a recorded statement closes a note, never the end 
     depend on it. The note is left out with its whole history, since a part of a history says something
     else, and every read names each file (`unreadable`: the note, the path in the repository, why), also
     a change whose note file is missing, a change that names a missing earlier change (`previous` or
-    `supersedes`; the reason names that file and the repair: it may not be committed or pulled yet, as when the
-    owner's commit holds a change that follows the uncommitted one of a running attempt, so get it from the checkout
-    where it was made or restore it from Git; only if it is lost everywhere remove the change that names it, and
-    check the note's status, which goes back to before the missing change), and every change of a note whose changes follow each other in a
-    circle. A lost last change, which no other names, cannot be detected. An agent's brief names the files and leaves the
-    repair to the owner. The other notes stay usable. While such a file exists, whatever
+    `supersedes`; the reason names that file and the repair: restore it from Git or from the checkout where it was
+    made, as when the owner's commit holds a change that follows the uncommitted one of a running attempt; if it
+    cannot be recovered, the history of the note needs a manual repair), and every change of a note whose changes
+    follow each other in a circle. A note with a missing change is damaged as a whole: its state is never
+    reconstructed from an incomplete history, and no message advises removing the change that names the missing
+    one, since later changes or parallel branches can depend on it. It holds the completion, not unrelated Tasks,
+    and once the file is back the state is recalculated by itself. A lost last change, which no other names, cannot be
+    detected. An agent's brief names the files and leaves the repair to the owner. The other notes stay usable. While such a file exists, whatever
     the step, the Specification has one attention item, `notes-unreadable`. What the note says is
     unknown, so any such file, of a closed note too, holds the completion (`WORKFLOW_STATE_CORRUPT`, a
     wait that would complete stays in place) and leaves a `notes` gate unsatisfied; `openNotesAtCompletion`

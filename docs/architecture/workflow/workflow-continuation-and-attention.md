@@ -250,15 +250,15 @@ project control lock. `openWorkflow` returns a snapshot of the
 definition catalogue: after a definition edit, including `rememberArchetypeModel`, call `openWorkflow`
 again to see it.
 
-The Engine only decides. Starting or continuing a Session from a `continue` decision is the Runtime's
-job (plan 06, F01).
+The Engine only decides. Starting a Session from a `continue` decision is the Runtime's job, and it does so
+only for the chosen Tasks of a Specification whose [automation](../runtime/automation.md) is on. Otherwise a
+`continue` decision is the default of the start dialog.
 
 ### Tasks are started by the owner
 
 A Task has no previous step, so no transition decides how it continues. A Task never starts and never
 gets attention just because it is ready: a continuation is derived for a Task only once one of its
 own steps finished or returned, and before its first start only a start blocker a person has to fix
-is attention (above). The owner starts Tasks. The intended model (plan 06,
-"Run selected Tasks") is that the owner selects Tasks and presses "run", and the Runtime orchestrator
-runs that selection with agents in dependency order, recording attention only when the run cannot
-proceed.
+is attention (above). The owner starts Tasks, one by one or by choosing them for
+[automation](../runtime/automation.md), which starts them with agents in dependency order and leaves to the
+owner only what it may not start.

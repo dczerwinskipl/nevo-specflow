@@ -14,6 +14,7 @@ import {
   recordAgentOwnerMessage,
   readAgentAttemptWork,
   resumeAgentTurnContext,
+  restoreBeforeStart,
   readCurrentAgentTurnContext,
   readExecutionSnapshotForRead,
   resolveSpecificationForRead,
@@ -566,7 +567,14 @@ export function createAgentStepEngine(dependencies: {
     },
     async baseline(subject, workspaceId, expected) {
       try {
-        await admitAgentTurn(await dependencies.openAttempts(), { subject, workspaceId, expected });
+        const attempts = await dependencies.openAttempts();
+        const start = { subject, workspaceId, expected };
+        // The files a start cut short brought back already are the ones the next start restores.
+        const restoring = await restoreBeforeStart(attempts, start);
+        await admitAgentTurn(attempts, {
+          ...start,
+          ...(restoring ? { inherited: restoring.manifest.paths } : {}),
+        });
 
         return undefined;
       } catch (error) {

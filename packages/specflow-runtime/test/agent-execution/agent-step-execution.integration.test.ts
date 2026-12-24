@@ -526,7 +526,7 @@ it('a Turn in one of the Sessions of the run holds the checkout: both are said, 
   });
 }, 180_000);
 
-it('judges a start as the Engine does when it restores secured work: with its files', async () => {
+it('judges a start as the Engine does when it restores secured work: its files, also once a crash left them restored', async () => {
   const { checkout, specId, engine } = await project();
   const planner = join(checkout, '.nevo/definitions/agent-archetype/task-planner.yaml');
   const profile = 'profiles/restored.md';
@@ -598,6 +598,17 @@ it('judges a start as the Engine does when it restores secured work: with its fi
 
   const available = { position: { step: 'breakdown' }, agent: { kind: 'available' } };
   expect(await execution.check(subject)).toMatchObject(available);
+  // As a start leaves the checkout that crashed between the restore and the record of its attempt.
+  await writeFile(join(checkout, profile), '# Restored planner\n');
+  expect(await execution.check(subject)).toMatchObject(available);
+  // Other content is not the secured work.
+  await writeFile(join(checkout, profile), '# Edited\n');
+  expect((await execution.check(subject)).agent).toMatchObject({
+    kind: 'unavailable',
+    reason: 'dirty-baseline',
+    paths: [profile],
+  });
+  await rm(join(checkout, profile));
 
   await start();
   expect(briefs[1]).toContain(`Your agent profile is the file \`${profile}\``);

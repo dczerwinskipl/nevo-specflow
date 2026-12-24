@@ -7,6 +7,8 @@ import type {
   AgentNoteStatus,
 } from '@nevo/specflow-contracts/documents';
 
+import type { UnreadableNoteFile } from '../state/store';
+
 /**
  * The agent notes part of the step context (`StepContext.notes`, ADR 0032 "Delivery to agents"):
  * the contract the step context owns. The notes slice selects them (`selectStepNotes`) and imports
@@ -122,4 +124,6 @@ export interface StepNotes {
    * past every cap. The finish that completes the Task has to account for all of them.
    */
   readonly toAccount?: number;
+  /** The note files that do not read back, when there are any: their notes are in no group. */
+  readonly unreadable?: readonly UnreadableNoteFile[];
 }

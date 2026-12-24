@@ -406,6 +406,90 @@ describe('decision requests (#328 S2)', () => {
     expect(reopenedByOwner.entry.state.decision?.phase).toBe('awaiting-owner');
   });
 
+  it('keeps a decided request with the Task the owner gave it to', async () => {
+    const { workflow } = await workflowAt('implementation');
+    await raised(workflow);
+    await change(workflow, id(1), decideInPlace);
+    await change(workflow, id(2), {
+      kind: 'resolve',
+      resolution: 'task-updated',
+      taskId: 'api',
+      reason: 'The API Task covers it.',
+      decision: id(1),
+    });
+
+    const done = { kind: 'resolve', resolution: 'implemented', reason: 'Done.' } as const;
+    const others: AgentNoteChange[] = [
+      { ...done, decision: id(1) },
+      { ...done, resolution: 'task-updated', taskId: 'screen', decision: id(1) },
+      { kind: 'reopen', reason: 'Not by that Task.' },
+    ];
+    for (const given of others) {
+      await expect(change(workflow, id(3), given, bySession), given.kind).rejects.toMatchObject({
+        code: 'WORKFLOW_OWNER_DECISION_REQUIRED',
+      });
+    }
+
+    await expect(
+      change(workflow, id(3), { kind: 'escalate', reason: 'Which way?' }, bySession),
+    ).rejects.toMatchObject({ code: 'WORKFLOW_NOTE_STATE_INVALID' });
+    expect((await readAgentNote(workflow, SPEC, NOTE)).state.plan?.by).toBe('resolution');
+    // The owner takes it back.
+    await change(workflow, id(3), { kind: 'reopen', reason: 'The breakdown does it.' });
+  });
+
+  it('lets an agent of the Specification give a decided request back to the owner', async () => {
+    const { workflow } = await workflowAt('breakdown');
+    await raised(workflow);
+    const giveBack: AgentNoteChange = {
+      kind: 'escalate',
+      reason: 'The API Task is merged; extend it or add one?',
+    };
+    // It waits for the owner already.
+    await expect(change(workflow, id(1), giveBack, bySession)).rejects.toMatchObject({
+      code: 'WORKFLOW_NOTE_STATE_INVALID',
+    });
+    await change(workflow, id(1), decideInPlace);
+    // The owner changes the decision instead of asking themselves.
+    await expect(change(workflow, id(2), giveBack)).rejects.toMatchObject({
+      code: 'WORKFLOW_NOTE_STATE_INVALID',
+    });
+    await expect(
+      change(workflow, id(2), { kind: 'escalate', reason: ' ' }, bySession),
+    ).rejects.toMatchObject({ code: 'WORKFLOW_INPUT_INVALID' });
+
+    const back = await change(workflow, id(2), giveBack, bySession);
+    expect(back.entry.state).toMatchObject({
+      status: 'open',
+      attention: { kind: 'decide', reason: 'decision-requested' },
+      decision: {
+        phase: 'awaiting-owner',
+        escalation: { eventId: id(2), reason: 'The API Task is merged; extend it or add one?' },
+      },
+    });
+    expect(back.entry.state.decision?.current).toBeUndefined();
+    expect((await inspectExecution(workflow, SPEC)).attention).toMatchObject([
+      { reason: 'decision-required', notes: [{ noteId: NOTE }] },
+    ]);
+    // The decision stays in the history, and no agent carries it out any more.
+    expect(back.entry.events.map((event) => event.change)).toContainEqual(
+      expect.objectContaining({ kind: 'decide', instruction: 'Add a Task for the export.' }),
+    );
+    const carryOut = (decision: string): AgentNoteChange => ({
+      kind: 'resolve',
+      resolution: 'implemented',
+      reason: 'Done.',
+      decision,
+    });
+    await expect(change(workflow, id(3), carryOut(id(1)), bySession)).rejects.toMatchObject({
+      code: 'WORKFLOW_OWNER_DECISION_REQUIRED',
+    });
+
+    // The next decision is carried out as any other.
+    await change(workflow, id(3), { ...decideInPlace, instruction: 'Add one.' });
+    await change(workflow, id(4), carryOut(id(3)), bySession);
+  });
+
   it('waits for the owner again when parallel histories hold different decisions', async () => {
     const { workflow } = await workflowAt('breakdown');
     await raised(workflow);

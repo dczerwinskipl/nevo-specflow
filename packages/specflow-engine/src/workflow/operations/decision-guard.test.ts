@@ -460,12 +460,26 @@ describe('the completion guard of open notes', () => {
 
   it('counts only notes the attention view lists, also postponed ones at a completing step without Tasks', async () => {
     const dependencies = memoryDependencies(completesAtOnce);
-    await startSpecification(dependencies, claude);
+    // Postponed before the step that may complete starts.
     await note(dependencies);
     const postponed = await postpone(dependencies, 'later');
+    expect(postponed.entry.state.postponed?.due).toBeUndefined();
+    await startSpecification(dependencies, claude);
 
     expect(await counted(dependencies)).toEqual({ item: [NOTE], view: [NOTE] });
-    expect(postponed.entry.state.postponed?.due).toBeUndefined();
+  });
+
+  it('takes no postponement for later while the note holds the completion, and one outside always', async () => {
+    const dependencies = memoryDependencies(completesAtOnce);
+    await startSpecification(dependencies, claude);
+    await note(dependencies);
+
+    await expect(postpone(dependencies, 'later')).rejects.toMatchObject({
+      code: 'WORKFLOW_NOTE_STATE_INVALID',
+      message: expect.stringContaining('would come back at once') as string,
+    });
+    await postpone(dependencies, 'outside');
+    expect(await counted(dependencies)).toEqual({ item: [], view: [] });
   });
 
   it('does not raise the item at a completing work step while a Task is open', async () => {

@@ -122,8 +122,9 @@ interface RecordedState {
   readonly statusEventId?: string;
   /**
    * The owner's decision in force on a decision request (its `decide` event id): set by `decide`,
-   * kept by `resolve`, `reopen`, `escalate` and `retarget`, cleared by `reject` (#328 S2) and by a
-   * Task that gives the request back or takes back its answer: the owner decides again.
+   * kept by `resolve`, `reopen` and `retarget`, cleared by `reject` (#328 S2), by an `escalate` that
+   * gives the request back and by a Task that does so or takes back its answer: the owner decides
+   * again.
    */
   readonly decision?: string;
   /**
@@ -225,6 +226,37 @@ const parentsOf = (event: AgentNoteEvent): string[] => [
   ...(event.previous !== null ? [event.previous] : []),
   ...(event.supersedes ?? []),
 ];
+
+/**
+ * Whether changes of one note follow each other in a ring, or one follows itself: no first change, so
+ * the history says nothing. A parent that is not among the events is ignored, as in the fold.
+ */
+export function followsItself(events: readonly AgentNoteEvent[]): boolean {
+  const ids = new Set(events.map((event) => event.id));
+  const waitsFor = new Map<string, number>();
+  const children = new Map<string, string[]>();
+  for (const event of events) {
+    const parents = parentsOf(event).filter((id) => ids.has(id));
+    waitsFor.set(event.id, parents.length);
+    for (const parent of parents) {
+      children.set(parent, [...(children.get(parent) ?? []), event.id]);
+    }
+  }
+
+  // Follow the history from its first changes: a ring is never reached.
+  const reached = [...ids].filter((id) => waitsFor.get(id) === 0);
+  for (const id of reached) {
+    for (const child of children.get(id) ?? []) {
+      const left = waitsFor.get(child)! - 1;
+      waitsFor.set(child, left);
+      if (left === 0) {
+        reached.push(child);
+      }
+    }
+  }
+
+  return reached.length < ids.size;
+}
 
 /**
  * The heads of a note's history, oldest first (the last one is the note's revision): the events no
@@ -429,15 +461,10 @@ function applied(event: AgentNoteEvent, prior: RecordedState): RecordedState {
       };
     case 'escalate':
       // A decision request is about the whole Specification. A Task the note was given to loses it:
-      // the question is the owner's, so no agent of that Task closes it.
-      return prior.givenTo !== undefined
-        ? {
-            ...OPEN,
-            outcome: withDecision(OPEN.outcome, prior.decision),
-            target: {},
-            statusEventId: event.id,
-            ...decision,
-          }
+      // the question is the owner's, so no agent of that Task closes it. An earlier decision is no
+      // longer in force: an agent gave the request back, so none carries that decision out.
+      return prior.givenTo !== undefined || prior.decision !== undefined
+        ? { ...OPEN, target: {}, statusEventId: event.id }
         : { ...base, target: {} };
     case 'decide':
       // Direct decision promotes a Task-scoped note to whole-Specification scope and clears any
@@ -483,6 +510,7 @@ function applied(event: AgentNoteEvent, prior: RecordedState): RecordedState {
   }
 }
 
+/** Never for notes read from files: `noteFilesOf` leaves such a note out ({@link followsItself}). */
 function corrupt(note: AgentNote): never {
   throw new WorkflowError(
     'WORKFLOW_STATE_CORRUPT',

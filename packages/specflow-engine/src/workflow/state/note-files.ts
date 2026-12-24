@@ -7,6 +7,7 @@ import {
   parseAgentNote,
   parseAgentNoteEvent,
 } from './note-codec';
+import { eventsByNote, followsItself } from './note-fold';
 import type { AgentNoteFiles, UnreadableNoteFile } from './store';
 
 /** One file of the notes folder: its text, or why it could not be read at all. */
@@ -20,7 +21,8 @@ export type NoteFileContent = {
 /**
  * The notes of a folder from its files. A file that does not read back stops nothing but its own
  * note: the note is left out with all its changes, since a part of its history would say something
- * else, and `unreadable` names the file and why. So does an event whose note file is missing. Pure.
+ * else, and `unreadable` names the file and why. So does an event whose note file is missing, and
+ * every event of a note whose changes follow each other in a ring. Pure.
  */
 export function noteFilesOf(files: readonly NoteFileContent[], folder: string): AgentNoteFiles {
   const notes: AgentNote[] = [];
@@ -59,6 +61,17 @@ export function noteFilesOf(files: readonly NoteFileContent[], folder: string): 
   for (const { event, name } of events) {
     if (!present.has(event.noteId)) {
       report(name, event.noteId, 'The file of the note it changes is missing.');
+    }
+  }
+
+  const rings = new Set(
+    [...eventsByNote(events.map(({ event }) => event))].flatMap(([noteId, own]) =>
+      followsItself(own) ? [noteId] : [],
+    ),
+  );
+  for (const { event, name } of events) {
+    if (present.has(event.noteId) && rings.has(event.noteId)) {
+      report(name, event.noteId, 'The changes of the note name each other as the one before.');
     }
   }
 

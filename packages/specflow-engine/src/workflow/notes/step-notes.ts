@@ -7,6 +7,7 @@ import type {
   StepNotes,
 } from '../operations/step-notes';
 import { agentAttemptBindingOf, type WorkflowRun, type WorkflowSubject } from '../state/model';
+import type { UnreadableNoteFile } from '../state/store';
 import { unaccountedNotes } from './accounting';
 
 /**
@@ -43,6 +44,8 @@ import { unaccountedNotes } from './accounting';
  *   first.
  * - `toAccount` (a Task subject only): how many notes the finish that completes the Task has to state
  *   the outcome of (`unaccountedNotes`), whatever group they are in.
+ * - `unreadable`: the note files that do not read back, whatever they are about: nobody knows whether
+ *   the note is the subject's, so its agent is told instead of working as if there were none.
  *
  * An open note about the whole Specification includes one that fell back from a removed, cancelled
  * or finished Task (`fallback`, ADR 0032), so it reaches a Specification step instead of nobody, and
@@ -59,6 +62,8 @@ export const STEP_NOTES_BRIEF_LIMITS = { open: 20, resolved: 20, origin: 10 } as
 
 export interface StepNotesInput {
   readonly entries: readonly AgentNoteEntry[];
+  /** The note files that do not read back. */
+  readonly unreadable?: readonly UnreadableNoteFile[];
   readonly subject: WorkflowSubject;
   /** The subject's run and its active attempt (the one the context is for). */
   readonly run: WorkflowRun;
@@ -105,7 +110,10 @@ function openAgainOf(entry: AgentNoteEntry): StepNoteOpenAgain | undefined {
   return undefined;
 }
 
-/** The step notes of an active attempt, or `undefined` when no note is open or resolved in scope. */
+/**
+ * The step notes of an active attempt, or `undefined` when no note is open or resolved in scope and
+ * every note file reads back.
+ */
 export function selectStepNotes(input: StepNotesInput): StepNotes | undefined {
   const taskId = input.subject.kind === 'task' ? input.subject.taskId : undefined;
   const current = input.run.attempts.find(
@@ -224,7 +232,13 @@ export function selectStepNotes(input: StepNotesInput): StepNotes | undefined {
   const toAccount =
     taskId === undefined ? 0 : unaccountedNotes(input.entries, taskId).inWork.length;
 
-  if (open.length === 0 && resolved.length === 0 && origin.length === 0) {
+  const unreadable = input.unreadable ?? [];
+  if (
+    open.length === 0 &&
+    resolved.length === 0 &&
+    origin.length === 0 &&
+    unreadable.length === 0
+  ) {
     return undefined;
   }
 
@@ -243,6 +257,7 @@ export function selectStepNotes(input: StepNotesInput): StepNotes | undefined {
         }
       : {}),
     ...(toAccount > 0 ? { toAccount } : {}),
+    ...(unreadable.length > 0 ? { unreadable } : {}),
   };
 }
 

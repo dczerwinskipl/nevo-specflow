@@ -20,6 +20,7 @@ import { Value } from 'typebox/value';
 import { WorkflowError } from '../errors';
 import { isoNow, type WorkflowDependencies } from '../operations/loaded-execution';
 import type { PostActionResult } from '../operations/post-actions';
+import { openNotesHoldCompletionOf } from '../operations/completion-point';
 import { assertDecisionReturn } from '../operations/decision-facts';
 import { planReturn, readReturnNotes } from '../operations/return';
 import { agentAttemptBindingOf, type OwnerActor } from '../state/model';
@@ -516,6 +517,18 @@ export function judgedEvent(
     );
   };
 
+  // A decision request the owner gave to a Task is that Task's to do or to give back.
+  if (
+    (change.kind === 'resolve' || change.kind === 'reopen') &&
+    !owner &&
+    !takesBack &&
+    decision !== undefined &&
+    state.plan?.by === 'resolution' &&
+    byTask !== state.target.taskId
+  ) {
+    ownerOnly(`takes it from Task ${state.target.taskId ?? ''}, which it is given to`);
+  }
+
   switch (change.kind) {
     case 'resolve':
     case 'reject':
@@ -670,7 +683,12 @@ export function judgedEvent(
         );
       }
 
-      if (decision !== undefined) {
+      // An agent of the Specification may give a decided request back, with why: it waits for the
+      // owner again. One given to a Task is that Task's to give back (`reopen`).
+      if (
+        decision !== undefined &&
+        (owner || decision.current === undefined || state.plan !== undefined)
+      ) {
         stateInvalid(`The agent note "${noteId}" is a decision request already.`);
       }
 
@@ -729,9 +747,14 @@ export function judgedEvent(
           );
         }
       } else if (change.until === 'later') {
-        if (everyTaskEnded(tasks)) {
+        const why = everyTaskEnded(tasks)
+          ? 'No Task of the Specification has work left'
+          : openNotesHoldCompletionOf(dependencies.catalogue, snapshot)
+            ? 'The Specification is at the step that completes it'
+            : undefined;
+        if (why !== undefined) {
           stateInvalid(
-            `No Task of the Specification has work left, so the agent note "${noteId}" would come back at once; give it to a Task, resolve or reject it, or postpone it outside the Specification.`,
+            `${why}, so the agent note "${noteId}" would come back at once; give it to a Task, resolve or reject it, or postpone it outside the Specification.`,
           );
         }
 

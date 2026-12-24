@@ -9,6 +9,8 @@ import { addAgentNote } from '../notes/add';
 import { changeAgentNote } from '../notes/change';
 import { listAgentNotes, readAgentNote } from '../notes/read';
 import { createFilesystemWorkflowStore } from '../state/filesystem-store';
+import { serializeAgentNoteEvent } from '../state/note-codec';
+import { agentNoteEvent } from '../state/store-contract.test-support';
 import { finishStep } from './finish';
 import {
   SPEC,
@@ -143,5 +145,41 @@ describe('a note file that does not read back', () => {
     }
 
     await reject(OTHER);
+  });
+
+  it.each([
+    ['name each other', [1, 2]],
+    ['name themselves', [1]],
+    ['name each other beside a readable history', [1, 2, 3]],
+  ])('takes a note whose changes %s for unreadable, and nothing else', async (_name, changes) => {
+    const event = (n: number) => `00000000-0000-4000-8000-00000000000${String(n)}`;
+    // The first two changes follow each other in a ring (one alone follows itself).
+    const previous = (n: number) =>
+      n === 3 ? null : event(changes.length === 1 ? 1 : n === 1 ? 2 : 1);
+    await specificationWithTasks(dependencies);
+    await addNote(NOTE, 'Empty export');
+    await addNote(OTHER, 'Slow export');
+    for (const n of changes) {
+      await writeFile(
+        join(root, 'spec', '.execution', 'notes', `${NOTE}.${event(n)}.yaml`),
+        serializeAgentNoteEvent(
+          agentNoteEvent(event(n), NOTE, '2026-12-10T09:00:00.000Z', undefined, previous(n)),
+        ),
+      );
+    }
+
+    const list = await listAgentNotes(dependencies, SPEC);
+    expect(list.notes.map((entry) => entry.note.id)).toEqual([OTHER]);
+    expect(list.unreadable).toEqual(
+      changes.map((n) => ({
+        noteId: NOTE,
+        path: PATH.replace('.yaml', `.${event(n)}.yaml`),
+        reason: 'The changes of the note name each other as the one before.',
+      })),
+    );
+    expect((await inspectExecution(dependencies, SPEC)).attention).toMatchObject([
+      { reason: 'notes-unreadable' },
+    ]);
+    expect((await inspectActions(dependencies, task('api'))).position.kind).toBe('not-started');
   });
 });

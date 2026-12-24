@@ -284,11 +284,20 @@ it('keeps every answer over owner, Claude, owner, Codex and the review, with its
   expect(times).toEqual([...times].sort((left, right) => left - right));
   expect([F1, F2, F3].map((finding) => finding!.state)).toEqual(['open', 'open', 'open']);
 
-  // The review sees both sides of F1, and passes only with its own verdict on each finding.
+  // The review sees both sides of F1. It cannot pass without its own verdict on each blocking finding:
+  // it closes two and returns F1.
   const verdict = (id: string) => ({ id, verified: 'Read the code.' });
   const review = await agentTurn('claude', 'review', 2, {
     refused: { result: 'pass', findings: [verdict('F1'), verdict('F3')] },
-    finish: { result: 'pass', findings: [verdict('F1'), verdict('F2'), verdict('F3')] },
+    finish: {
+      result: 'fail',
+      feedback: 'One is left.',
+      findings: [
+        { id: 'F1', 'still-open': 'The retry path misses it.' },
+        verdict('F2'),
+        { id: 'F3', rejected: 'It was handled before.' },
+      ],
+    },
   });
   expect(review).toContain(`  Earlier answer, ${bySaved}`);
   expect(review).toContain(
@@ -298,9 +307,34 @@ it('keeps every answer over owner, Claude, owner, Codex and the review, with its
     `disputed by the owner (implement, attempt 4, ${F2!.answers[0]!.at}): The contract test covers it.`,
   );
   expect(review).toContain('Give each open finding of this step (F1, F2, F3) a verdict');
-  expect(Object.values(await computer.findings()).map(({ state }) => state)).toEqual([
-    'verified',
-    'verified',
-    'verified',
+
+  // The person sees what is still missing, beside every earlier answer, and answers again.
+  const returned = await computer.findings();
+  expect(returned.F1).toMatchObject({
+    state: 'open',
+    answers: F1!.answers,
+    remarks: [{ text: 'The retry path misses it.', attempt: 2 }],
+  });
+  expect([returned.F2!.state, returned.F3!.state]).toEqual(['verified', 'rejected']);
+  expect(returned.F2!.answers).toEqual(F2!.answers);
+  await computer.start();
+  const again = { kind: 'addressed', text: 'The retry path too.' };
+  expect((await computer.answer(6, 'F1', again, null)).statusCode).toBe(200);
+  const last = await agentTurn('codex', 'implement', 7, {
+    handOver: true,
+    finish: { result: 'done' },
+  });
+  expect(last).toContain('The retry path misses it.');
+  expect(last).toContain('Already reported fixed by the owner: F1.');
+
+  await agentTurn('claude', 'review', 3, {
+    refused: { result: 'pass' },
+    finish: { result: 'pass', findings: [verdict('F1')] },
+  });
+  const settled = await computer.findings();
+  expect(settled.F1!.state).toBe('verified');
+  expect(settled.F1!.answers).toMatchObject([
+    ...F1!.answers,
+    { ...again, attempt: 6, actor: person },
   ]);
 }, 180_000);

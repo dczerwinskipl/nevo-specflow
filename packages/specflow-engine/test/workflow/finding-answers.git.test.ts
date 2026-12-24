@@ -1,7 +1,10 @@
 // Integration (real project, real Git): more answers to findings (ADR 0040) in one attempt than the
 // uncommitted-changes ledger keeps operations per path. They are committed as every other change of the
-// run record: with the owner's next commit of the run, together and with nothing else.
+// run record: with the owner's next commit of the run, together and with nothing else. One ledger entry
+// then stands for several saves (ADR 0018, decision 8): no answer, author or time is lost by that, and a
+// save interrupted around its record is finished as any other change.
 import { randomUUID } from 'node:crypto';
+import { join } from 'node:path';
 
 import { expect, it } from 'vitest';
 
@@ -12,9 +15,16 @@ import {
   listFindings,
   openWorkflow,
   startSpecificationExecution,
+  type AnswerFindingInput,
   type FinishStepInput,
 } from '../../src/testing';
+import { readLedgerRecord } from '../../src/specs/durable';
 import { LEDGER_MAX_OPERATION_IDS } from '../../src/specs/durable/ledger/model';
+import { admitExecutionStateChange } from '../../src/specs/documents/api';
+import {
+  createFilesystemWorkflowStoreForTest,
+  type RecordHooks,
+} from '../../src/workflow/state/filesystem-store';
 import {
   autoCommitDocuments,
   commitsSince,
@@ -26,10 +36,30 @@ import {
   ownerStep,
   root,
   useAttemptProject,
+  type Spec,
 } from '../support/agent-attempt-project';
 import { git } from '../support/git-project';
 
 useAttemptProject('specflow-finding-answers-');
+
+/** The project's own execution store that stops at a point around the ledger record of a change. */
+async function stoppingAt(point: keyof RecordHooks, spec: Spec) {
+  return {
+    ...(await openWorkflow(engine)),
+    store: createFilesystemWorkflowStoreForTest(
+      {
+        stateRoot: engine.context.project.stateRoot,
+        specificationDirectory: () => Promise.resolve(join(root, spec.directory)),
+        commits: {
+          admit: (specId, paths, operationId) =>
+            admitExecutionStateChange(engine, specId, paths, operationId),
+        },
+      },
+      () => Promise.resolve(),
+      { [point]: () => Promise.reject(new Error('stopped')) },
+    ),
+  };
+}
 
 it('commits more saved answers than the ledger keeps operations per path with the finish', async () => {
   await autoCommitDocuments(false);
@@ -60,14 +90,54 @@ it('commits more saved answers than the ledger keeps operations per path with th
     throw new Error('Nothing to start.');
   }
 
+  const saveOf = (index: number): AnswerFindingInput => ({
+    subject: spec.subject,
+    finding: `F${String(index)}`,
+    answer: { kind: 'addressed', text: `Reworded ${String(index)}.` },
+    actor: owner,
+  });
+  // Two saves stop once an entry stands for others: before the ledger names them, and after.
+  const stops = new Map<number, keyof RecordHooks>([
+    [count - 5, 'beforeRecord'],
+    [count - 2, 'afterRecord'],
+  ]);
   for (let index = 1; index <= count; index += 1) {
-    await answerFinding(workflow, {
-      subject: spec.subject,
-      finding: `F${String(index)}`,
-      answer: { kind: 'addressed' },
-      actor: owner,
-    });
+    const point = stops.get(index);
+    if (point !== undefined) {
+      await expect(answerFinding(await stoppingAt(point, spec), saveOf(index))).rejects.toThrow(
+        'stopped',
+      );
+    }
+
+    // The person repeats an interrupted save; it is finished, not saved a second time.
+    await answerFinding(workflow, saveOf(index));
   }
+
+  const ledger = await readLedgerRecord(engine.context, engine.workspace.workspaceId, {
+    kind: 'specification',
+    id: spec.specId,
+  });
+  const entry = ledger?.entries.find(({ path }) => path.endsWith('.execution/specification.yaml'));
+  expect(entry?.operationIds).toHaveLength(LEDGER_MAX_OPERATION_IDS);
+  expect(new Set(entry?.operationIds).size).toBe(LEDGER_MAX_OPERATION_IDS);
+  // Nothing is forgotten, so a commit of chosen files stays possible.
+  expect(entry?.operationCount).toBe(LEDGER_MAX_OPERATION_IDS);
+  const answers = async () =>
+    (await listFindings(await openWorkflow(engine), spec.subject)).findings.map(
+      ({ answers }) => answers,
+    );
+  const saved = await answers();
+  expect(saved).toEqual(
+    Array.from({ length: count }, (_, index) => [
+      expect.objectContaining({
+        kind: 'addressed',
+        text: `Reworded ${String(index + 1)}.`,
+        actor: owner,
+      }) as unknown,
+    ]),
+  );
+  const times = saved.map(([answer]) => Date.parse(answer!.at));
+  expect(times).toEqual([...times].sort((left, right) => left - right));
 
   // Saved, not committed one by one.
   expect(commitsSince(head)).toEqual([]);
@@ -89,6 +159,24 @@ it('commits more saved answers than the ledger keeps operations per path with th
     `${spec.directory}/.execution/specification.yaml`,
   ]);
   expect(dirty()).toEqual([`${spec.directory}/notes.md`]);
-  const { findings } = await listFindings(workflow, spec.subject);
-  expect(findings.filter(({ answers }) => answers.length === 1)).toHaveLength(count);
+  // The commit holds every answer with its author and time, and a later one is added after it.
+  expect(await answers()).toEqual(saved);
+  const committed = git(
+    root,
+    'show',
+    `HEAD:${spec.directory}/.execution/history/specification/000002.yaml`,
+  );
+  for (const [answer] of saved) {
+    expect(committed).toContain(answer!.text);
+    expect(committed).toContain(answer!.at);
+  }
+
+  await startSpecificationExecution(workflow, {
+    specId: spec.specId,
+    archetype: spec.archetype,
+    actor: owner,
+  });
+  const doubt = { kind: 'disputed', text: 'It reads well.' } as const;
+  await answerFinding(workflow, { ...saveOf(1), answer: doubt });
+  expect((await answers())[0]).toEqual([...saved[0]!, expect.objectContaining(doubt) as unknown]);
 }, 600_000);

@@ -15,14 +15,20 @@ import {
   claude,
   memoryDependencies,
   owner,
+  runToBreakdown,
   seedExecutionCatalogue,
   SPEC,
+  specification,
   specificationWithTasks,
+  startSpecification,
   task,
+  TWO_TASKS,
   work,
 } from '../operations/operations.test-support';
+import { finishStep } from '../operations/finish';
 import { returnToStep } from '../operations/return';
 import { startTaskExecution } from '../operations/start';
+import { setTaskStatus } from '../operations/task-status';
 import { createFilesystemWorkflowStore } from '../state/filesystem-store';
 import type { AttemptRecord, OwnerActor, WorkflowActor } from '../state/model';
 import { foldFindings } from './fold';
@@ -292,6 +298,55 @@ describe('a saved answer after its attempt', () => {
         codex,
       ),
     ).resolves.toMatchObject({ position: { state: 'terminal' } });
+  });
+
+  it('never lets the Specification be accepted while a blocking finding of it or of a Task is open', async () => {
+    const on = memoryDependencies(catalogue);
+    const next = () => startSpecification(on, owner);
+    const answerAll = async (subject: typeof specification) => {
+      for (const finding of ['F1', 'F2']) {
+        await answerFinding(on, { subject, finding, answer: fixed(), actor: owner });
+      }
+    };
+
+    const verified = ['F1', 'F2'].map((id) => ({ id, verified: 'Read.' }));
+    const step = async () => (await inspectActions(on, specification)).position;
+
+    // The review of the Specification's own work: its answered findings still hold the approval.
+    await runToBreakdown(on);
+    await finishStep(on, {
+      ...{ subject: specification, step: 'breakdown', attempt: 1, actor: claude },
+      input: { tasks: TWO_TASKS },
+    });
+    await work(on, specification, { result: 'fail', feedback: 'See.', findings: [A, B] }, codex);
+    await next();
+    await answerAll(specification);
+    await work(on, specification, { tasks: TWO_TASKS }, owner);
+    await next();
+    await expect(work(on, specification, { result: 'pass' }, owner)).rejects.toMatchObject({
+      code: 'WORKFLOW_FINDINGS_OPEN',
+    });
+    await work(on, specification, { result: 'pass', findings: verified }, owner);
+
+    // The review of a Task: the Task stays open, so the Specification does not reach its acceptance.
+    await work(on, API, { result: 'done' });
+    await work(on, API, { result: 'fail', feedback: 'See.', findings: [A, B] }, codex);
+    await start(owner, on);
+    await answerAll(API);
+    await work(on, API, { result: 'done' }, owner);
+    await start(codex, on);
+    await expect(work(on, API, { result: 'pass' }, codex)).rejects.toMatchObject({
+      code: 'WORKFLOW_FINDINGS_OPEN',
+    });
+    await setTaskStatus(on, { specId: SPEC, taskId: 'screen', status: 'cancelled', actor: owner });
+    expect(await step()).toMatchObject({ step: { id: 'implementation' } });
+    await expect(next()).rejects.toMatchObject({ code: 'WORKFLOW_POSITION_INVALID' });
+
+    await work(on, API, { result: 'pass', findings: verified }, codex);
+    expect(await step()).toMatchObject({ next: { step: { id: 'acceptance' } } });
+    await expect(work(on, specification, {}, owner)).resolves.toMatchObject({
+      position: { state: 'terminal', outcome: 'completed' },
+    });
   });
 
   it('is answered again by an agent that says the fix does not hold; both stay visible', async () => {

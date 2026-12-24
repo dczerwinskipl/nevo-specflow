@@ -1,6 +1,6 @@
 // Integration (real Git, real files): the definitions a one-time script adds to the open runs that
 // started before runs carried one (ADR 0041).
-import { mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 import { afterEach, beforeEach, expect, it } from 'vitest';
@@ -8,7 +8,14 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 import { bootstrapProjectHome, installDefinitionsForTesting } from '../../src/testing';
 import { newWorkflowRun, type WorkflowRun } from '../../src/workflow/state/model';
 import { serializeRunRecord } from '../../src/workflow/state/codec';
-import { pinRunDefinitions } from '../../src/workflow/state/migration/pin-run-definitions';
+import {
+  createFilesystemWorkflowStoreForTest,
+  type RecordHooks,
+} from '../../src/workflow/state/filesystem-store';
+import {
+  pinRunDefinitions,
+  pinSummary,
+} from '../../src/workflow/state/migration/pin-run-definitions';
 import {
   readSpecificationRun,
   readTaskRun,
@@ -23,6 +30,7 @@ const ONE = 'specs/active/one';
 const CLOSED = 'specs/archive/two';
 
 let root: string;
+let stateRoot: string;
 let task: WorkflowDefinition;
 
 const put = async (path: string, text: string) => {
@@ -39,6 +47,7 @@ const pin = (write: boolean, runtimeBlocker?: () => Promise<string | undefined>)
 beforeEach(async () => {
   root = await realpath(await createGitTestProject('pin-run-definitions-', 'runtime: {}\n'));
   const engine = await bootstrapProjectHome(root);
+  stateRoot = engine.context.project.stateRoot;
   await installDefinitionsForTesting(engine);
   const { catalogue } = await openWorkflow(engine);
   task = catalogue.workflow('task-standard')!;
@@ -57,7 +66,28 @@ beforeEach(async () => {
   await put(`${CLOSED}/.execution/tasks/old.yaml`, earlier(run('old')));
   git(root, 'add', '-A');
   commitStaged(root, 'state');
-});
+}, 120_000);
+
+/** Changes the run of the Specification `one` and stops before that change is recorded. */
+async function interrupted(
+  change: { readonly taskId: string; readonly next: ReturnType<typeof runRecord> },
+  summary: string,
+  cut: 'publish' | RecordHooks,
+) {
+  const stop = () => Promise.reject(new Error('cut off'));
+  const store = createFilesystemWorkflowStoreForTest(
+    { stateRoot, specificationDirectory: () => Promise.resolve(join(root, ONE)) },
+    cut === 'publish' ? stop : () => Promise.resolve(),
+    cut === 'publish' ? {} : cut,
+  );
+  const { runs } = await store.read(change.next.specId);
+  const expected = runs.find(({ value }) => value.taskId === change.taskId)!.revision;
+  await expect(
+    store.apply(change.next.specId, { runs: [{ ...change, expected }], summary }),
+  ).rejects.toThrow('cut off');
+}
+
+const journals = () => readdir(join(stateRoot, 'engine/operations/workflow'));
 
 afterEach(async () => {
   await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
@@ -105,4 +135,43 @@ it('refuses uncommitted workflow state and a Runtime, changing nothing', async (
   expect(refusals).toEqual([expect.stringContaining(path), 'Stop it.']);
   expect(specifications[0]?.runs.at(-1)?.state).toBe('missing');
   expect(status()).toBe(before);
+}, 120_000);
+
+it('leaves the interrupted change of another writer alone, also when it has nothing to add', async () => {
+  const stop = () => Promise.reject(new Error('cut off'));
+  const api = { ...runRecord('api'), run: newWorkflowRun(task) };
+  // Published, but not recorded: the Engine that finishes it must still record it.
+  await interrupted({ taskId: 'api', next: api }, 'start step implement', { beforeRecord: stop });
+  const before = status();
+  const [journal, ...others] = await journals();
+  expect(others).toEqual([]);
+
+  const { refusals, specifications } = await pin(true);
+
+  expect(refusals).toEqual([expect.stringContaining(journal!)]);
+  expect(refusals[0]).toContain('Do not delete');
+  expect(specifications).toMatchObject([{ directory: ONE, runs: [] }]);
+  expect(await journals()).toEqual([journal]);
+  expect(status()).toBe(before);
+}, 120_000);
+
+it('finishes its own interrupted write in this checkout', async () => {
+  const [plan] = (await pin(false)).specifications;
+  expect(plan?.runs.at(-1)?.state).toBe('missing');
+  const api = { ...runRecord('api'), run: newWorkflowRun(task) };
+  await interrupted({ taskId: 'api', next: api }, pinSummary(root), 'publish');
+
+  // Another worktree of the project shares the journals: its interrupted write is not this one's.
+  expect(pinSummary(join(root, 'other'))).not.toBe(pinSummary(root));
+  expect(await pin(true, () => Promise.resolve('Stop it.'))).toMatchObject({
+    refusals: ['Stop it.'],
+  });
+  expect(await journals()).toHaveLength(1);
+
+  const { refusals, specifications } = await pin(true);
+
+  expect(refusals).toEqual([]);
+  expect(specifications[0]?.runs.at(-1)).toMatchObject({ taskId: 'api', state: 'added' });
+  expect(await journals()).toEqual([]);
+  expect((await readTaskRun(join(root, ONE), 'api')).run.definition).toEqual(task);
 }, 120_000);

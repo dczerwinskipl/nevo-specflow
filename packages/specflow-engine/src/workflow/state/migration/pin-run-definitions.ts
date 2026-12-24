@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { parse } from 'yaml';
 
 import { createDefaultDefinitionRegistry } from '../../../definitions/shipped-registry';
+import { sha256Hex } from '../../../hash';
 import { withProjectControlLock } from '../../../project/control-lock';
 import type { ResolvedProjectHome } from '../../../project/home/home';
 import { loadDefinitions } from '../../../specs/definitions/loader';
@@ -18,9 +19,12 @@ import {
 } from '../../../specs/execution-paths';
 import { listUncleanPaths } from '../../../specs/lifecycle/preflight';
 import { resolveExecutionCatalogue, type ExecutionCatalogue } from '../../definitions/catalogue';
-import { carryingDefinition } from '../pinned-definition';
+import { JOURNAL_GUARD_BYTES } from '../../limits';
 import { createFilesystemWorkflowStore } from '../filesystem-store';
+import { JOURNAL_FOLDER_SEGMENTS, parseJournal, type Journal } from '../journal';
 import type { WorkflowRun } from '../model';
+import { carryingDefinition } from '../pinned-definition';
+import { readRecordFile } from '../record-files';
 import type { ExecutionChange, ExecutionSnapshot } from '../store';
 import {
   checkoutRoot,
@@ -39,8 +43,9 @@ import {
  * pinned to (the same revision). Any other run is reported and left as it is: nothing is
  * reconstructed. It covers the active Specifications of the checkout it is given and never commits.
  * The files are written by the Engine's store, one change per Specification, so a write that is cut
- * off is finished by the next change of the Specification or the next `write`. It can be removed once
- * no project holds such a run.
+ * off is finished by the next change of the Specification or the next `write` in the same checkout. A
+ * change another writer left unfinished is never published here: the Engine must record it for its
+ * commit, and it may belong to another worktree. It can be removed once no project holds such a run.
  */
 
 export type RunDefinitionState =
@@ -104,11 +109,20 @@ export async function pinRunDefinitions(
 
 interface SpecificationPlan {
   readonly result: SpecificationRunDefinitions;
-  /** Reads and writes the Specification; absent when it could not be read. */
-  readonly store?: ReturnType<typeof createFilesystemWorkflowStore>;
-  readonly specId?: string;
-  readonly change?: ExecutionChange;
+  /** Writes the definitions of the runs that miss one; absent when there is nothing to add. */
+  readonly write?: () => Promise<unknown>;
+  /** The write is one of this checkout that was cut off, so its files may be written in part. */
+  readonly resumed?: true;
+  /** The journal file of a change another writer left unfinished. */
+  readonly foreignJournal?: string;
 }
+
+/**
+ * The summary of a write in the checkout `root`, by which its journal is told from every other one:
+ * the worktrees of a project share the folder of the journals.
+ */
+export const pinSummary = (root: string): string =>
+  `add the workflow definition of the open runs (checkout ${sha256Hex(root).slice(0, 12)})`;
 
 async function pinCheckout(
   root: string,
@@ -130,8 +144,7 @@ async function pinCheckout(
     }
   }
 
-  const affected = plans.filter((plan) => plan.change !== undefined);
-  const refusals = affected.length === 0 ? [] : await refusalsOf(root, home, affected, options);
+  const refusals = await refusalsOf(root, home, plans, options);
   const specifications: SpecificationRunDefinitions[] = [];
   for (const plan of plans) {
     specifications.push(options.write && refusals.length === 0 ? await write(plan) : plan.result);
@@ -153,21 +166,58 @@ async function planSpecification(
       return { result: { directory, runs: [] } };
     }
 
+    const pending = await pendingChangeOf(home, specId);
+    if (pending !== undefined && pending?.commit?.summary !== pinSummary(root)) {
+      return { result: { directory, runs: [] }, foreignJournal: `${specId}.json` };
+    }
+
     const store = createFilesystemWorkflowStore({
       stateRoot: home.project.stateRoot,
       specificationDirectory: () => Promise.resolve(base),
     });
     const snapshot = await store.read(specId);
-    const change = changeOf(snapshot, catalogue);
+    if (pending) {
+      const added = new Set(
+        pending.writes.flatMap((write) => (write.target === 'run-workflow' ? [write.taskId] : [])),
+      );
+
+      return {
+        result: {
+          directory,
+          runs: openRunsOf(snapshot, catalogue).map((entry) =>
+            added.has(entry.taskId) ? { ...entry, state: 'missing' as const } : entry,
+          ),
+        },
+        write: () => store.apply(specId, {}),
+        resumed: true,
+      };
+    }
+
+    const change = changeOf(snapshot, catalogue, pinSummary(root));
 
     return {
       result: { directory, runs: openRunsOf(snapshot, catalogue) },
-      store,
-      specId,
-      ...(change ? { change } : {}),
+      ...(change ? { write: () => store.apply(specId, change) } : {}),
     };
   } catch (error) {
     return { result: { directory, runs: [], problem: messageOf(error) } };
+  }
+}
+
+/** The unfinished change of a Specification: `null` when its journal cannot be read. */
+async function pendingChangeOf(
+  home: ResolvedProjectHome,
+  specId: string,
+): Promise<Journal | null | undefined> {
+  const text = await readRecordFile(
+    { root: home.project.stateRoot, segments: JOURNAL_FOLDER_SEGMENTS },
+    `${specId}.json`,
+    JOURNAL_GUARD_BYTES,
+  );
+  try {
+    return text === undefined ? undefined : parseJournal(text, specId);
+  } catch {
+    return null;
   }
 }
 
@@ -223,6 +273,7 @@ function openRunsOf(
 function changeOf(
   snapshot: ExecutionSnapshot,
   catalogue: ExecutionCatalogue,
+  summary: string,
 ): ExecutionChange | undefined {
   const adopted = (run: WorkflowRun) => {
     const next = carryingDefinition(catalogue, run);
@@ -247,7 +298,7 @@ function changeOf(
           ? { specification: { expected: own.revision, next: { ...own.value, run } } }
           : {}),
         ...(runs.length > 0 ? { runs } : {}),
-        summary: 'add the workflow definition of the open runs',
+        summary,
       };
 }
 
@@ -257,35 +308,45 @@ async function refusalsOf(
   plans: readonly SpecificationPlan[],
   options: RunDefinitionMigrationOptions,
 ): Promise<string[]> {
-  const folders = plans.map((plan) => `${plan.result.directory}/${EXECUTION_DIRECTORY}/`);
+  const refusals: string[] = [];
+  const foreign = plans.flatMap((plan) => plan.foreignJournal ?? []);
+  if (foreign.length > 0) {
+    refusals.push(
+      `A workflow change was interrupted and is not finished (${foreign.join(', ')}). It may belong to another worktree of the project. Do not delete it: make any workflow change of that Specification in SpecFlow, in the checkout the change was started in, which finishes it. Then run the script again.`,
+    );
+  }
+
+  const written = plans.filter((plan) => plan.write !== undefined);
+  if (written.length === 0) {
+    return refusals;
+  }
+
+  // The files of a write that was cut off are its own: the store checks each before it goes on.
+  const folders = written.flatMap((plan) =>
+    plan.resumed ? [] : [`${plan.result.directory}/${EXECUTION_DIRECTORY}/`],
+  );
   const unclean = (await listUncleanPaths(root)).filter(({ path }) =>
     folders.some((folder) => path.startsWith(folder)),
   );
+  if (unclean.length > 0) {
+    refusals.push(
+      `Commit or restore the uncommitted workflow state first: ${unclean.map(({ path }) => path).join(', ')}.`,
+    );
+  }
+
   const blocker = await options.runtimeBlocker?.(home, root);
 
-  return [
-    ...(unclean.length > 0
-      ? [
-          `Commit or restore the uncommitted workflow state first: ${unclean.map(({ path }) => path).join(', ')}.`,
-        ]
-      : []),
-    ...(blocker !== undefined ? [blocker] : []),
-  ];
+  return blocker === undefined ? refusals : [...refusals, blocker];
 }
 
-async function write({
-  result,
-  store,
-  specId,
-  change,
-}: SpecificationPlan): Promise<SpecificationRunDefinitions> {
-  if (store === undefined || specId === undefined) {
+async function write(plan: SpecificationPlan): Promise<SpecificationRunDefinitions> {
+  const { result } = plan;
+  if (plan.write === undefined) {
     return result;
   }
 
   try {
-    // An empty change finishes one that was interrupted, this script's own included.
-    await store.apply(specId, change ?? {});
+    await plan.write();
   } catch (error) {
     return { ...result, problem: messageOf(error) };
   }

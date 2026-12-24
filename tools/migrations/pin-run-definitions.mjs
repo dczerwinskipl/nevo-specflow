@@ -8,7 +8,7 @@
 //
 // --check (default) changes nothing. --write adds a definition only when the loaded one is exactly the
 // one the run is pinned to, lists the other runs, and commits nothing. An interrupted --write is
-// finished by running it again. Exit code 1: a Specification could not be read or written, or the
+// finished by running it again in the same checkout. Exit code 1: a Specification could not be read or written, or the
 // write was refused. Needs the built packages:
 //   pnpm turbo run build --filter=@nevo/specflow-runtime
 

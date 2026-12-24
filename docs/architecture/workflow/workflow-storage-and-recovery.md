@@ -190,6 +190,10 @@ node tools/migrations/pin-run-definitions.mjs --write <project>
   runs and leaves them as they are.
 - It refuses while other `.execution/` files of an affected Specification are uncommitted or a Runtime
   holds the project. It commits nothing, and a second run changes nothing.
+- It refuses while a workflow change of an active Specification was interrupted, because SpecFlow has to
+  record that change for its commit and it may belong to another worktree. Any workflow change of that
+  Specification in its own checkout finishes it. The script finishes only its own interrupted write, in the
+  same checkout.
 
 ### Commits of the execution state
 

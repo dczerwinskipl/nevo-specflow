@@ -44,14 +44,14 @@ stays fixed at the bottom. What
 went wrong after a submit is explained at the end of the form, above that action.
 
 **Layout (owner acceptance #228, 2026-12-13).** The Focused form is a sequence of
-independent sections: the way to start, Name above the multiline optional Goal, Archetype and documents, Workspace
+independent sections: the way to start, Name above the multiline optional Goal, Specification type and documents, Workspace
 and its settings, then Agent on the agent path, then Create. The workspace title stays visible; the body
 keeps one screen-reader H1 as its focus target, without repeating the title or introductory copy. Reading and keyboard order follow
 that sequence. The form remains left aligned and at most 72rem wide. Name and
 Goal end on the same right edge as every other section and are never side by side: the taller Goal would only leave a gap
 under Name. The archetypes are compact choice tiles with the selected state of the workspace and agent cards. What the
 choice causes is quieter: the documents (each name with its file as secondary text, the always created ones marked
-**Required**) and the first step's name; stacked, they sit on the same thin line as the settings of a workspace. Archetype/documents and workspace/settings each own their local split, with the same two columns,
+**Required**) and the first step's name; stacked, they sit on the same thin line as the settings of a workspace. Specification type/documents and workspace/settings each own their local split, with the same two columns,
 from a 56rem form container, stacking below it. Space alone separates the sections, without rules: 40 px between
 sections (32 px on a phone), 24 px between blocks of one section, 16 px under a heading.
 Stacked, a selected workspace tile is followed directly by its own settings, before the next tile;
@@ -59,7 +59,7 @@ the settings of a new workspace are then a short summary with **Change settings*
 rows. They open by themselves when one of them blocks Create or takes the focus. There is no global pair of columns, preview panel or Secondary.
 The Manual path has no Agent section and reserves no empty space for it. Agent configuration stays
 available before an archetype is chosen and independent of archetype/workspace changes. First-step
-information and an owner-first/no-workflow remedy belong with Archetype and documents. The shared
+information and an owner-first/no-workflow remedy belong with Specification type and documents. The shared
 AgentConfiguration owns provider presentation across Create, New Session and Run with agent;
 its responsive composition follows the shared
 [Starting a Session](ui/full-session.md#starting-a-session) contract.
@@ -80,10 +80,10 @@ footer without the action. Locked states (no permission, an operation in progres
 button.
 
 **First-run availability.** A confirmed unavailable catalogue takes precedence over missing user
-input: entering a name cannot repair definitions. The blocker belongs directly under Archetype,
+input: entering a name cannot repair definitions. The blocker belongs directly under Specification type,
 not in a top-level alert or duplicated pinned-footer panel (owner refinement of package B).
-Show a disabled field without an empty list affordance, one compact explanation and **How to add an
-archetype?** (invalid definitions: **How to fix it?**). Keep name and goal editable. Create remains
+Show a disabled field without an empty list affordance, one compact explanation and **How to add a
+specification type?** (invalid definitions: **How to fix it?**). Keep name and goal editable. Create remains
 unavailable and is associated with the inline reason through `aria-describedby`; activating it sends
 nothing and does not blame the name field while project configuration blocks creation.
 

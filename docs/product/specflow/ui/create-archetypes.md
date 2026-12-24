@@ -1,28 +1,28 @@
 ---
 id: product.specflow.ui.create-archetypes
 type: product
-title: Create Specification archetype selection
+title: Create Specification type selection
 status: current
 scope: specflow
 areas: [ui, workflow]
 read_when:
-  - changing Create archetype selection or catalogue presentation
+  - changing the choice of a Specification type in Create or the catalogue presentation
   - implementing Create method and progress interactions
 summary: >-
-  Archetype selector behavior, catalogue text, selection/defaults, Create submit and creation progress navigation.
+  Specification type (archetype) selector behavior, catalogue text, selection/defaults, Create submit and creation progress navigation.
 related:
   - product.specflow.ui.documents-archetypes
   - product.specflow.ui.documents-tree
   - product.specflow.specification-creation
 ---
 
-# Create archetype selection
+# Create: Specification type selection
 
 ## Create Specification
 
-### Archetype selection
+### Specification type selection
 
-The Archetype section presents each work type with its `useWhen` guidance. Selecting one reveals the documents it creates and preselected checkboxes for optional documents. Instructions are available behind a disclosure.
+The **Specification type** section (`ArchetypeSection` in code) presents each work type with its `useWhen` guidance. Selecting one reveals the documents it creates and preselected checkboxes for optional documents. Instructions are available behind a disclosure.
 
 ### Layout
 
@@ -34,7 +34,7 @@ section is the last one of the left column, beside the workspace section (see
 [Specification creation](../specification-creation.md#user-choices)).
 
 ```text
-Archetype                                                    h2 title-md
+Specification type                                           h2 title-md
 The shape of the work: which documents the specification starts with and which are expected.
 You can add, remove or classify documents later.             body-md secondary
 ( ) Minimal        The work is small, well understood, or exploratory, ...
@@ -61,22 +61,22 @@ You can add, remove or classify documents later.             body-md secondary
 - **Wide / Compact:** single column; radio descriptions wrap. **Narrow (390):** same order, no
   horizontal overflow (verified); the radio list is ~170 px for three archetypes.
 - Catalogue loading: the section shows the existing options-loading line; Create's prerequisite reads
-  "Archetypes are loading". Catalogue failure: Alert (attention) "The archetypes could not be loaded" with
+  "Specification types are loading". Catalogue failure: Alert (attention) "The specification types could not be loaded" with
   **Retry**; the rest of the form stays usable and the draft is kept.
 
 ### Defaults and submission
 
 - Initial selection: the catalogue's `defaultArchetypeId` when present (demo), else the only archetype
   of a catalogue with one, else none. With nothing selected the radio list has no checked option (its
-  first radio is the Tab stop), the documents area shows the quiet prompt "Choose an archetype to see
-  the documents Create makes." and Create stays unavailable with the reason "Choose an archetype."
+  first radio is the Tab stop), the documents area shows the quiet prompt "Choose a specification type to see
+  the documents Create makes." and Create stays unavailable with the reason "Choose a specification type."
   The same rule applies to a restored draft whose archetype no longer exists and after
   `ARCHETYPE_UNKNOWN`; a stored or chosen archetype that still exists is kept. (Decision Q1.)
 - Submit adds `archetypeId`, `archetypeVersion`, `catalogueRevision` and `optionalDocumentIds` (the
   ticked optional template ids) to the Create request. The draft saved for "Back to form" stores the
   archetype id and the ticks.
-- `CATALOGUE_STALE`: failure Alert "The archetypes changed while you were filling the form" with
-  **Refresh archetypes**; refresh keeps the selected id when it still exists and resets its ticks to the
+- `CATALOGUE_STALE`: failure Alert "The specification types changed while you were filling the form" with
+  **Refresh specification types**; refresh keeps the selected id when it still exists and resets its ticks to the
   new defaults, announcing the change. `ARCHETYPE_UNKNOWN`: same Alert text, the selection falls back to
   the initial rule above (the default, the only archetype, or none).
 
@@ -84,7 +84,7 @@ You can add, remove or classify documents later.             body-md secondary
 
 - The way to start is the switch at the top of the form
   ([Specification creation](../specification-creation.md)); it does not change the archetype choice.
-- The progress page **Configuration** list shows two rows after the name: **Archetype** (title, primary
+- The progress page **Configuration** list shows two rows after the name: **Specification type** (title, primary
   emphasis like other user choices) and **Documents** (the file names that will be created, comma
   separated, wrapping). Both come from the retained request/draft; a row whose value is unknown is not
   shown (today's rule). The steps, status tile, technical details, notes and actions follow the usual Create progress behavior.
@@ -93,4 +93,4 @@ You can add, remove or classify documents later.             body-md secondary
 
 The UI displays archetype titles, descriptions and `useWhen` text as delivered by the catalogue. Built-in catalogue content is English and is not translated through the UI's `en.json` or `pl.json` keys.
 
-The user-facing label is **Archetype / Archetyp**, not **Workflow**. It describes a kind of work and its document expectations, not a workflow state machine. Agent `archetype/role` metadata is a separate concept.
+The user-facing label is **Specification type / Typ specyfikacji**, not **Archetype** or **Workflow** (owner, 2026-12-24); contracts, YAML keys and code keep `archetype`. It describes a kind of work and its document expectations, not a workflow state machine. Agent `archetype/role` metadata is a separate concept.

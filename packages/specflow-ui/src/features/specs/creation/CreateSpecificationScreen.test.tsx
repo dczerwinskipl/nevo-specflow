@@ -151,14 +151,14 @@ describe('CreateSpecificationScreen on a project Runtime', () => {
       });
       const footer = await screen.findByRole('group', { name: 'Specification creation' });
       const command = invalid ? /definitions validate/ : /definitions install --add-missing/;
-      await screen.findByRole('textbox', { name: 'Archetype' });
-      expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Archetype' }).disabled).toBe(
-        true,
-      );
-      expect(footer.textContent).not.toMatch(/archetypes|definitions/);
+      await screen.findByRole('textbox', { name: 'Specification type' });
+      expect(
+        screen.getByRole<HTMLInputElement>('textbox', { name: 'Specification type' }).disabled,
+      ).toBe(true);
+      expect(footer.textContent).not.toMatch(/specification types?|definitions/i);
       fireEvent.click(
         screen.getByRole('button', {
-          name: invalid ? 'How to fix it?' : 'How to add an archetype?',
+          name: invalid ? 'How to fix it?' : 'How to add a specification type?',
         }),
       );
       const help = await screen.findByRole('dialog');
@@ -166,7 +166,7 @@ describe('CreateSpecificationScreen on a project Runtime', () => {
       fireEvent.click(within(help).getByRole('button', { name: 'Close' }));
       expect(within(footer).queryByText(/Enter a name to create/)).toBeNull();
       expect(within(footer).queryByRole('button', { name: 'Go to the field' })).toBeNull();
-      expect(screen.queryByRole('radiogroup', { name: 'Archetype' })).toBeNull();
+      expect(screen.queryByRole('radiogroup', { name: 'Specification type' })).toBeNull();
       const submit = screen.getByRole('button', { name: 'Create specification' });
       fireEvent.click(submit);
       expect(create).not.toHaveBeenCalled();
@@ -176,7 +176,7 @@ describe('CreateSpecificationScreen on a project Runtime', () => {
         target: { value: 'Retained title' },
       });
       served = catalogue;
-      fireEvent.click(screen.getByRole('button', { name: 'Refresh archetypes' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh specification types' }));
       await screen.findByRole('radio', { name: /Feature/ });
       await waitFor(() => expect(submit.getAttribute('aria-disabled')).toBeNull());
       expect(screen.getByLabelText<HTMLInputElement>('Specification name').value).toBe(
@@ -195,7 +195,7 @@ describe('CreateSpecificationScreen on a project Runtime', () => {
     expect(screen.getByLabelText('Goal (optional)')).toBeTruthy();
     expect(screen.queryByText('Workflow')).toBeNull();
     // The archetypes as choice tiles, the default selected, with the documents Create makes.
-    expect(await screen.findByRole('radiogroup', { name: 'Archetype' })).toBeTruthy();
+    expect(await screen.findByRole('radiogroup', { name: 'Specification type' })).toBeTruthy();
     expect(screen.getByRole<HTMLInputElement>('radio', { name: /Feature/ }).checked).toBe(true);
     const documents = within(screen.getByRole('group', { name: 'Documents to create' }));
     expect(documents.getByText('overview.md')).toBeTruthy();
@@ -521,10 +521,10 @@ it('reports a failed archetype refresh with retained draft and a working Retry',
   });
   const name = await screen.findByLabelText<HTMLInputElement>('Specification name');
   fireEvent.change(name, { target: { value: 'Keep this draft' } });
-  fireEvent.click(await screen.findByRole('button', { name: 'Refresh archetypes' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Refresh specification types' }));
   const failure = await screen.findByRole('alert');
   expect(failure.textContent).toContain(
-    'Could not refresh archetypes. The previous catalogue may be out of date.',
+    'Could not refresh specification types. The previous list may be out of date.',
   );
   expect(name.value).toBe('Keep this draft');
   const footer = screen.getByRole('group', { name: 'Specification creation' });

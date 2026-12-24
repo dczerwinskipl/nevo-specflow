@@ -76,7 +76,7 @@ export const AgentForm: Story = {
     const section = within(
       (await canvas.findByRole('heading', { name: 'Agent' })).closest('section')!,
     );
-    const archetype = canvas.getByRole('heading', { name: 'Archetyp' }).closest('section')!;
+    const archetype = canvas.getByRole('heading', { name: 'Typ specyfikacji' }).closest('section')!;
     await expect(within(archetype).getByText('Zbieranie wymagań')).toBeVisible();
     await expect(section.queryByText('Zbieranie wymagań')).toBeNull();
     await expect(await section.findByRole('radio', { name: 'Claude' })).toBeChecked();

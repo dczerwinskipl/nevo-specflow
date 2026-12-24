@@ -349,7 +349,9 @@ describe('a blocked Create on a project Runtime', () => {
     const footer = document.querySelector('footer')!;
     await waitFor(() =>
       expect(
-        within(footer).getByText('The archetypes could not be loaded. Retry loading them.'),
+        within(footer).getByText(
+          'The specification types could not be loaded. Retry loading them.',
+        ),
       ).toBeTruthy(),
     );
     expect(within(footer).queryByRole('button', { name: 'Go to the field' })).toBeNull();
@@ -357,7 +359,9 @@ describe('a blocked Create on a project Runtime', () => {
     nameField().focus();
     fireEvent.click(createButton());
     await waitFor(() =>
-      expect(liveRegion()).toContain('The archetypes could not be loaded. Retry loading them.'),
+      expect(liveRegion()).toContain(
+        'The specification types could not be loaded. Retry loading them.',
+      ),
     );
     expect(document.activeElement).toBe(nameField());
     expect(create).not.toHaveBeenCalled();
@@ -419,7 +423,7 @@ it('explains missing definitions only at Archetype and associates the unavailabl
   const { create, onProjectStarted } = renderProject('git-disabled', { noDefinitions: true });
   const footer = await screen.findByRole('group', { name: 'Specification creation' });
   await waitFor(() =>
-    expect(screen.getByText('This project has no available archetypes.')).toBeTruthy(),
+    expect(screen.getByText('This project has no available specification types.')).toBeTruthy(),
   );
   expect(footer.textContent).not.toContain('Enter a name to create');
   expect(within(footer).queryByRole('button', { name: 'Go to the field' })).toBeNull();

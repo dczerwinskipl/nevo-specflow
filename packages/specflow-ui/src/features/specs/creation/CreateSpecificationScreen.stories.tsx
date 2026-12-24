@@ -609,7 +609,7 @@ export const ArchetypeChoiceAndDocuments: Story = {
   render: () => <Fixture />,
   play: async ({ canvas, userEvent }) => {
     await openManualForm(canvas, userEvent);
-    const group = canvas.getByRole('radiogroup', { name: 'Archetyp' });
+    const group = canvas.getByRole('radiogroup', { name: 'Typ specyfikacji' });
     await expect(within(group).getByRole('radio', { name: /Feature/ })).toBeChecked();
     // Arrow keys select each archetype they move to (all transitions, both directions).
     within(group)
@@ -1698,7 +1698,7 @@ export const UnusableStartingConfigurationBlocksClickAndEnter: Story = {
     const name = canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' });
     await expect(name).toHaveValue('Nowa obsługa płatności');
     await expect(
-      within(canvas.getByRole('radiogroup', { name: 'Archetyp' })).getByRole('radio', {
+      within(canvas.getByRole('radiogroup', { name: 'Typ specyfikacji' })).getByRole('radio', {
         name: /Feature/,
       }),
     ).toBeChecked();

@@ -117,12 +117,12 @@ describe('first-run Specifications through the real route', () => {
       const router = await openOverview(read);
       expect(
         await screen.findByText(
-          /This project has no available archetypes|The archetype definitions contain errors/,
+          /This project has no available specification types|The specification type definitions contain errors/,
         ),
       ).toBeTruthy();
       fireEvent.click(
         screen.getByRole('button', {
-          name: command.includes('install') ? 'How to add an archetype?' : 'How to fix it?',
+          name: command.includes('install') ? 'How to add a specification type?' : 'How to fix it?',
         }),
       );
       const help = await screen.findByRole('dialog');
@@ -147,10 +147,12 @@ describe('first-run Specifications through the real route', () => {
       .mockRejectedValueOnce(new Error('unavailable'))
       .mockResolvedValue(catalogue);
     await openOverview(read);
-    expect(await screen.findByText(/archetypes could not be loaded/)).toBeTruthy();
+    expect(await screen.findByText(/specification types could not be loaded/)).toBeTruthy();
     expect(screen.queryByText(/definitions install/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
-    await waitFor(() => expect(screen.queryByText(/archetypes could not be loaded/)).toBeNull());
+    await waitFor(() =>
+      expect(screen.queryByText(/specification types could not be loaded/)).toBeNull(),
+    );
     expect(read).toHaveBeenCalledTimes(2);
   });
 

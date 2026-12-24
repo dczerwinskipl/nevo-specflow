@@ -45,7 +45,12 @@ export { TaskSessionsSection } from './list/TaskSessionsSection';
 export { AgentPicker } from './start/fields/AgentPicker';
 export { AgentConfiguration } from './start/fields/AgentConfiguration';
 // A provider limit's reset time, as the limits say it ("14:30", "Sun 09:00").
-export { formatResetTime } from './limits/limitPresentation';
+export {
+  formatResetTime,
+  limitFillStyle,
+  LimitResetTime,
+  limitWindowName,
+} from './limits/limitPresentation';
 // What stopped an agent at a provider limit, and when that limit resets ("Limit resets at 2:20 PM.").
 export { limitResetText, providerLimitText } from './limits/limitStop';
 export {
@@ -58,7 +63,11 @@ export { selectLimitWindows, type LimitsReading } from './limits/limitWindows';
 export { ModelEffortPicker } from './managed/ModelEffortPicker';
 export { startCatalogueFromProviders } from './start/catalogue/fromProviderDescriptors';
 // The provider catalogue as titles ("Claude Code", "Opus 4.7"), for every screen that names an agent.
-export { useAgentCatalogue } from './start/catalogue/agentCatalogue';
+export {
+  catalogueModelTitle,
+  useAgentCatalogue,
+  useAgentProviders,
+} from './start/catalogue/agentCatalogue';
 // The agent of a new Session and a continued Session, as every start dialog shows them (Run with
 // agent, Create with an agent, Resolve with agent).
 export {

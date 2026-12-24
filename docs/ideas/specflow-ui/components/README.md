@@ -80,5 +80,5 @@ mobile Composer iconography is explicitly unapproved and must use Design System 
 | Session Composer (open)       | Attachments and upload transport, future intent/approval split, open interaction questions.   | [Composer capabilities](session-composer-design.md)                       |
 | Session Work inspector (open) | Per-tool-kind formatting and fixtures, normalized result counts, Work digest in Work history. | [Session Work inspector](session-work-inspector-ui-spec.md)               |
 | Task decision/evidence        | Task state + reason + evidence + action.                                                      | [Task decision/evidence UI spec](task-decision-evidence-ui-spec.md)       |
-| Settings catalog renderer     | Dynamic backend-owned Settings descriptors -> linear Settings UI.                             | [Settings catalog renderer UI spec](settings-catalog-renderer-ui-spec.md) |
+| Settings catalog renderer     | Superseded: backend-owned Settings descriptors -> linear Settings UI.                         | [Settings catalog renderer UI spec](settings-catalog-renderer-ui-spec.md) |
 | File/diff inspector           | File preview, diff inspection, IDE escalation.                                                | Deferred to developer-workspace capability                                |

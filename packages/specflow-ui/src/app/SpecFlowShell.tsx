@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import type { AuthStore } from '../auth/store';
 import { ProductNavigation } from './navigation/ProductNavigation';
 import { NavigationTransitionProvider } from './navigation/NavigationTransition';
+import { useOpenSpecificationSync } from './navigation/specification-context/useOpenSpecification';
 import { useSpecificationDocsWorkspace } from '../features/docs';
 
 /**
@@ -23,6 +24,13 @@ function SpecificationDocsWorkspaceSync() {
       select: (match) => match.params.specId,
     }) ?? null;
   useSpecificationDocsWorkspace(specId);
+
+  return null;
+}
+
+/** Mounted with the shell for the same reason: Settings and Documentation lead back to it. */
+function OpenSpecificationSync({ auth }: { readonly auth: AuthStore }) {
+  useOpenSpecificationSync(auth);
 
   return null;
 }
@@ -59,6 +67,7 @@ export function SpecFlowShell({ auth, children }: PropsWithChildren<{ readonly a
   return (
     <NavigationTransitionProvider>
       <SpecificationDocsWorkspaceSync />
+      <OpenSpecificationSync auth={auth} />
       <div className="h-dvh w-full" {...capture}>
         <div className="h-full" {...designSlot('SpecFlowApplicationShell', 'shell')}>
           <AppShell

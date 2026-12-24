@@ -80,7 +80,7 @@ or error state instead.
 
 A feature owns its domain-specific models, presentation and typed API/query behavior regardless
 of which product surface displays it. Tasks, Documents, Git and Sessions may contribute to
-Specification Work, Project Settings or other surfaces. The host owns placement, navigation,
+Specification Work, Settings or other surfaces. The host owns placement, navigation,
 responsive layouts and extension-point behavior; it does not become the owner of those features.
 
 - `features/tasks/` owns Full Task, the Tasks page, the workflow Now blocks and Task-group/row
@@ -125,8 +125,9 @@ Specification owns its implemented point in
 `features/specs/extensions/specificationWorkSections.ts`. Its
 `specification.work.sections` contributions contain an ID, `context`, `main` or `related` slot,
 optional visibility rule and React Component. The host filters by slot and renders the
-component through JSX. Other hosts (such as a future Project Settings screen) may define
-different typed contribution contracts without modifying generic registry infrastructure.
+component through JSX. Other hosts may define different typed contribution contracts without
+modifying generic registry infrastructure. Settings is not such a host: `features/settings/` owns
+its pages and builds them from one typed read.
 Tasks registers its work contribution in `features/tasks/uiModule.tsx`; WorkView does not
 import the Tasks implementation.
 
@@ -235,6 +236,8 @@ The current product routes under the guarded layout are:
 - `/sessions/:sessionId` for the Session (Full Session), a top-level route; the nested
   `/specs/:specId/sessions/:sessionId` only redirects there with `replace`;
 - `/sessions/new`, which has no UI entry and redirects with `replace` to `/`;
+- `/settings`, which redirects to `/settings/general`, `/settings/:page` for a page of Settings and
+  `/settings/:page/:item` for an entry of a page with a list; an item after another page is not found;
 - `/ui-playground` for a directly routable development/integration screen, not a persistent product
   navigation item.
 

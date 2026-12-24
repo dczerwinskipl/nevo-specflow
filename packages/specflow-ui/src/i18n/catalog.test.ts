@@ -127,6 +127,12 @@ describe('message catalogues', () => {
       'sessions.context.sessionDetails.reasoningTokens',
       // "Agent: {{agent}}": "Agent" is the same word in Polish (the owner's copy of the history).
       'git.history.byAgent',
+      // "{{role}} ({{places}})": a role a user has only in some places.
+      'settings.access.roleIn',
+      // "Effort: {{range}}": effort keeps its English name in Polish.
+      'settings.agents.efforts',
+      // "port {{port}}".
+      'settings.server.portOnly',
     ]);
     const identical = plKeys.filter(
       (key) =>

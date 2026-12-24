@@ -2852,7 +2852,9 @@
           "bodySessionsDisabled": "Sesje agentów są wyłączone w tym projekcie, więc żaden agent nie może wystartować.",
           "hintSessionsDisabled": "Opiekun projektu może je włączyć i ponownie uruchomić Nevo SpecFlow; potem sprawdź ponownie.",
           "settingSessionsDisabled": "Ustawienie: <code>sessions.enabled: true</code> w <code>.nevo/config.yaml</code>",
-          "bodyNotEnabled": "Agent wybrany przez przepływ nie jest włączony w tym Nevo SpecFlow."
+          "bodyNotEnabled": "Agent wybrany przez przepływ nie jest włączony w tym Nevo SpecFlow.",
+          "bodyProviderLimit": "Ten agent wyczerpał limit i do jego odnowienia nie może wystartować.",
+          "hintProviderLimit": "Wybierz innego agenta albo poczekaj na odnowienie."
         },
         "providerChecking": {
           "title": "SpecFlow jeszcze sprawdza agenta",

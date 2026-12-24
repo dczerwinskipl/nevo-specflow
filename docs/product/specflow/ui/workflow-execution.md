@@ -845,10 +845,13 @@ action order. Then, in order:
      without a mark and without a message.
    - The agent that made the changes under review says "Author of the changes.".
    - An agent whose limit is used up says **Limit 100%** with an attention dot in place of the green
-     **Available**; one that its provider stopped on a limit while its reading shows less says **Limit
-     reached**. Neither is ever the recommended one, and both stay selectable. A session's card has
-     "Limit 100%" in its line. An agent that is not ready (not signed in, not installed) stays
-     disabled with its own status.
+     **Available**, and a session's card has it in its line. It is never the recommended one and stays
+     selectable.
+   - An agent that its provider stopped on a limit with a known reset cannot start until then, also not
+     by hand: its card is disabled with **Limit reached** and "Limit resets at 6:04 PM.". A session of
+     that provider is disabled the same way. The check is read again by itself when the reset has
+     passed. One that was already chosen stays chosen, and the start waits.
+   - An agent that is not ready (not signed in, not installed) stays disabled with its own status.
 
    One note above the choice says only what the cards cannot:
 
@@ -1651,8 +1654,8 @@ Specification's NOW and the Session's workflow notice (no navigation through the
   verified. Original attribution preserved: ‹agent› stays the author."; without work "Attempt 2
   left no changed files." and nothing about a commit); the agent for the next attempt, the agent
   start picker of Run with agent, in a new Session only (Session reuse is not offered to a
-  continuation), with the same default, marks and notes as there: a stopped agent whose limit is
-  used up is never the default but can be chosen by hand; a line that the new Session
+  continuation), with the same default, marks and notes as there: an agent its provider stopped on
+  a limit is disabled until the reset; a line that the new Session
   gets a brief of attempt 2; then **Details** folded ("Details: 5 files · 2 resolved notes": the
   files committed as work in progress, at most 50 named, and the notes attempt 2 resolved, which
   stay resolved and are marked in Notes). The footer: Cancel, **Commit without starting** (**End

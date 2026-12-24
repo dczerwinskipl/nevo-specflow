@@ -4,12 +4,6 @@ import type { StartProvider } from '../catalogue/startCatalogue';
 import { providerStatus } from '../fields/providerStatus';
 import { providerAvailabilityStatuses } from '../catalogue/providerDiagnosis';
 
-/**
- * An available agent whose limit is spent: `used-up` by its reading, or `stopped`: the provider
- * stopped on it, whatever the last reading says. It can still be chosen.
- */
-export type SpentLimit = 'used-up' | 'stopped';
-
 /** Stable horizontal budget for every known availability state in this catalogue's context. */
 export function agentStatusLabels(
   demo: boolean,
@@ -33,14 +27,11 @@ export function agentStatusText(
   provider: StartProvider,
   demo: boolean,
   text: (value: Message | string) => string,
-  limit?: SpentLimit,
+  /** Its limit reading is at 100 %. */
+  usedUp = false,
 ): string {
-  if (provider.available && limit) {
-    return text(
-      limit === 'used-up'
-        ? message('create.provider.limitUsedUp')
-        : message('create.provider.limitReached'),
-    );
+  if (provider.available && usedUp) {
+    return text(message('create.provider.limitUsedUp'));
   }
 
   return text(provider.status ?? providerStatus(provider, { demo }).availability);
@@ -53,18 +44,18 @@ export function agentStatusText(
 export function AgentStatusGlyph({
   provider,
   demo = false,
-  spent = false,
+  usedUp = false,
 }: {
   provider: StartProvider;
   demo?: boolean;
-  /** Its limit is spent (`SpentLimit`). */
-  spent?: boolean;
+  /** Its limit reading is at 100 %. */
+  usedUp?: boolean;
 }) {
   if (provider.available) {
     // The box of the icons below, so every status text starts at one edge.
     return (
       <span className="flex size-icon-sm shrink-0 items-center justify-center">
-        <StatusIndicator tone={spent ? 'attention' : demo ? 'info' : 'success'} />
+        <StatusIndicator tone={usedUp ? 'attention' : demo ? 'info' : 'success'} />
       </span>
     );
   }

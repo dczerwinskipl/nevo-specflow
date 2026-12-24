@@ -40,7 +40,7 @@ export function SessionPicker({
   readonly unavailableWhy: (entry: SessionReuseOption, selected: boolean) => string | undefined;
   /** The Session the Runtime recommends. */
   readonly recommendedId?: string | undefined;
-  /** Whether the provider has used its limit; its Sessions can still be continued. */
+  /** Whether the provider's limit reading is at 100 %; its Sessions can still be continued. */
   readonly limitUsedUp: (provider: string) => boolean;
   readonly onSelect: (sessionId: string) => void;
 }) {
@@ -122,11 +122,15 @@ export function SessionPicker({
                         <span className="whitespace-nowrap">{fact}</span>
                       </Fragment>
                     ))}
-                    {limitUsedUp(entry.launch.provider) ? (
+                    {entry.cause === 'provider-limit' || limitUsedUp(entry.launch.provider) ? (
                       <>
                         {' · '}
                         <span className="whitespace-nowrap text-status-attention">
-                          {t('create.provider.limitUsedUp')}
+                          {t(
+                            entry.cause === 'provider-limit'
+                              ? 'create.provider.limitReached'
+                              : 'create.provider.limitUsedUp',
+                          )}
                         </span>
                       </>
                     ) : null}

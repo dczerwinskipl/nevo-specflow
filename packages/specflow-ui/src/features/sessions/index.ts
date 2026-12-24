@@ -57,6 +57,7 @@ export {
 export { selectLimitWindows, type LimitsReading } from './limits/limitWindows';
 export { ModelEffortPicker } from './managed/ModelEffortPicker';
 export { startCatalogueFromProviders } from './start/catalogue/fromProviderDescriptors';
+export { withStoppedProviders } from './start/catalogue/stoppedProviders';
 // The provider catalogue as titles ("Claude Code", "Opus 4.7"), for every screen that names an agent.
 export { useAgentCatalogue } from './start/catalogue/agentCatalogue';
 // The agent of a new Session and a continued Session, as every start dialog shows them (Run with

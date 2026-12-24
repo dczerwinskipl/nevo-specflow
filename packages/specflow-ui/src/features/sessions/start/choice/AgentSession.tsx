@@ -171,7 +171,6 @@ export function AgentSession({
   agentUnassigned = false,
   unassignedSaid = false,
   marks,
-  stopped,
   workMode,
   onChoice,
   modelTriggerRef,
@@ -206,8 +205,6 @@ export function AgentSession({
   readonly unassignedSaid?: boolean;
   /** What is said at single agents (`AgentPicker`). */
   readonly marks?: ReadonlyMap<string, AgentMark>;
-  /** The providers their own limit stops now, whatever their last reading says. */
-  readonly stopped?: readonly string[] | undefined;
   /**
    * The work mode the Runtime named for this choice. Absent: the one it will use (`workModeFor`, the
    * rule the start itself applies), so the card names the mode of every choice.
@@ -264,7 +261,6 @@ export function AgentSession({
                 dense={dense}
                 limits={ready.limits}
                 marks={marks}
-                stopped={stopped}
                 onSelect={(providerId) => {
                   const next = ready.providers.find(
                     (candidate) => candidate.providerId === providerId,

@@ -38,8 +38,8 @@ function session(
     available: true,
     launch:
       agent === 'opus'
-        ? { archetype: 'reviewer', provider: 'claude', model: 'opus', effort: 'high' }
-        : { archetype: 'reviewer', provider: 'codex', model: 'gpt-6.3-astra', effort: 'xhigh' },
+        ? { archetype: 'reviewer', provider: 'claude', model: 'claude-opus-5-5', effort: 'high' }
+        : { archetype: 'reviewer', provider: 'codex', model: 'gpt-6.3-astra', effort: 'high' },
     ...extra,
   };
 }
@@ -100,7 +100,12 @@ export function unavailableSessions(
 const optionOf = (session: SessionOptions) =>
   ({
     kind: 'available',
-    launch: { archetype: 'reviewer', provider: 'claude', model: 'opus', effort: 'high' },
+    launch: {
+      archetype: 'reviewer',
+      provider: 'claude',
+      model: 'claude-opus-5-5',
+      effort: 'high',
+    },
     session,
   }) satisfies AgentOption;
 

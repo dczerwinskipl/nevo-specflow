@@ -14,7 +14,7 @@ import {
 } from '../../limits/limitWindows';
 import type { StartCatalogue, StartProvider } from '../catalogue/startCatalogue';
 import { useAgentPickerLayout, type AgentPickerLayout } from './useAgentPickerLayout';
-import { AgentStatusGlyph, agentStatusText, type SpentLimit } from '../diagnostics/agentStatus';
+import { AgentStatusGlyph, agentStatusText } from '../diagnostics/agentStatus';
 
 /**
  * Which agent runs the new Session: a radio group of compact cards (`ChoiceTile` `compact`: the
@@ -59,8 +59,6 @@ interface AgentTilesProps {
   groupRef?: Ref<HTMLDivElement>;
   /** By provider id. */
   marks?: ReadonlyMap<string, AgentMark> | undefined;
-  /** The providers their own limit stops now, whatever their last reading says. */
-  stopped?: readonly string[] | undefined;
   /** Controls shown only inside the selected card, as siblings of its radio label. */
   selectedConfiguration?: ReactNode;
 }
@@ -76,7 +74,6 @@ function AgentTiles({
   groupRef,
   selectedConfiguration,
   marks,
-  stopped,
   readings,
   limitsPending = false,
 }: AgentTilesProps & {
@@ -125,13 +122,7 @@ function AgentTiles({
               checked={providerId === provider.id}
               onSelect={() => onSelect(provider.id)}
               selection={selections[index]}
-              spent={
-                providerLimitState(readings?.get(provider.id), now).state === 'used-up'
-                  ? 'used-up'
-                  : stopped?.includes(provider.id)
-                    ? 'stopped'
-                    : undefined
-              }
+              usedUp={providerLimitState(readings?.get(provider.id), now).state === 'used-up'}
               mark={marks?.get(provider.id)}
               layout={layout}
               limitsPending={limitsPending}
@@ -151,7 +142,7 @@ function AgentTile({
   checked,
   onSelect,
   selection,
-  spent,
+  usedUp,
   mark,
   layout,
   limitsPending,
@@ -163,7 +154,8 @@ function AgentTile({
   checked: boolean;
   onSelect: () => void;
   selection: LimitWindowSelection | undefined;
-  spent: SpentLimit | undefined;
+  /** Its reading shows a used-up limit; it can still be chosen. */
+  usedUp: boolean;
   mark: AgentMark | undefined;
   layout: AgentPickerLayout;
   limitsPending: boolean;
@@ -203,8 +195,8 @@ function AgentTile({
       title={provider.title}
       description={
         <>
-          <AgentStatusGlyph provider={provider} demo={demo} spent={spent !== undefined} />
-          {agentStatusText(provider, demo, text, spent)}
+          <AgentStatusGlyph provider={provider} demo={demo} usedUp={usedUp} />
+          {agentStatusText(provider, demo, text, usedUp)}
         </>
       }
       configuration={configuration}

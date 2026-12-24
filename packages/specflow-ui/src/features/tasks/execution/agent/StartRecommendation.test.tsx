@@ -18,6 +18,7 @@ import {
   safeDefault,
   sessionAtLimit,
   stoppedProvider,
+  stoppedSession,
   switching,
 } from './startRecommendation.stories-support';
 
@@ -154,7 +155,7 @@ describe('the default of the start dialog', () => {
 
     const alert = await within(dialog).findByRole('alert');
     expect(alert.textContent).toContain(
-      'The recommendation changed: earlier Claude · Opus 5.6 · high, now Codex · GPT-6.3-Astra · high.',
+      'The recommendation changed: earlier Claude · Opus 5.5 · high, now Codex · GPT-6.3-Astra · high.',
     );
     expect((await agent('Codex')).checked).toBe(true);
     expect(start).toHaveBeenCalledTimes(1);
@@ -190,19 +191,44 @@ describe('the default of the start dialog', () => {
     expect(await started()).not.toHaveProperty('asRecommended');
   });
 
-  it('warns about an agent its limit stopped even when its reading does not show it', async () => {
-    const { agent, cardOf, note, submit } = await opened(stoppedProvider);
-    fireEvent.click(await agent('Claude'));
+  it('shows an agent its limit stopped with its reset, and offers no start on it', async () => {
+    const { agent, cardOf, note } = await opened(stoppedProvider);
 
-    expect(await cardOf('Claude')).toContain('Limit reached');
-    expect(note()).toContain(SPENT);
-    expect(submit().disabled).toBe(false);
+    expect((await agent('Codex')).checked).toBe(true);
+    expect((await agent('Claude')).disabled).toBe(true);
+    expect(await cardOf('Claude')).toMatch(/Limit reached.*Limit resets /);
+    expect(note()).toBeUndefined();
   });
 
-  it('switches to the recommended agent; the stopped one can still be chosen', async () => {
+  it('keeps an agent chosen by hand that its limit stopped meanwhile, and waits', async () => {
+    const { recommendation, stoppedProviders } = stoppedProvider.agent!;
+    const { agent, note, submit } = await opened({
+      ...otherProvider,
+      laterAgent: { recommendation, stoppedProviders },
+    });
+    fireEvent.click(await agent('Claude'));
+    expect(submit().disabled).toBe(false);
+    comeBack();
+
+    await waitFor(() => expect(submit().disabled).toBe(true));
+    expect((await agent('Claude')).checked).toBe(true);
+    expect(submit().className).not.toContain('bg-action-primary');
+    expect(note()).toBeUndefined();
+  });
+
+  it('shows a Session of a stopped provider with its reset, and offers another', async () => {
+    const { dialog, note } = await opened(stoppedSession);
+    const card = (await within(dialog).findByText('Limit reached')).closest('label')!;
+
+    expect(within(card).getByRole<HTMLInputElement>('radio').disabled).toBe(true);
+    expect(card.textContent).toMatch(/Limit resets /);
+    expect(note()).toBeUndefined();
+  });
+
+  it('switches to the recommended agent; the stopped one is no choice until its reset', async () => {
     const { agent } = await opened(switching);
 
     expect((await agent('Codex')).checked).toBe(true);
-    expect((await agent('Claude')).disabled).toBe(false);
+    expect((await agent('Claude')).disabled).toBe(true);
   });
 });

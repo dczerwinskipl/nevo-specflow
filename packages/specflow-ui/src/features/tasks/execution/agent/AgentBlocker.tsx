@@ -142,10 +142,14 @@ export function AgentBlocker({
         ? 'bodySessionsDisabled'
         : option.cause === 'provider-not-enabled'
           ? 'bodyNotEnabled'
-          : undefined;
+          : option.cause === 'provider-limit'
+            ? 'bodyProviderLimit'
+            : undefined;
     if (option.cause === 'sessions-disabled') {
       hint = 'hintSessionsDisabled';
       setting = 'settingSessionsDisabled';
+    } else if (option.cause === 'provider-limit') {
+      hint = 'hintProviderLimit';
     }
   } else if (option.reason === 'session-unavailable') {
     key = 'sessionUnavailable';

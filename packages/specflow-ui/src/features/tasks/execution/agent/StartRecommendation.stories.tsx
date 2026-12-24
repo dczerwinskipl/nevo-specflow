@@ -13,6 +13,7 @@ import {
   safeDefault,
   sessionAtLimit,
   stoppedProvider,
+  stoppedSession,
   switching,
 } from './startRecommendation.stories-support';
 
@@ -86,15 +87,16 @@ export const ChangedPolish: Story = { ...Changed, decorators: pl };
 export const SwitchAgent: Story = { args: switching };
 export const SwitchAgentPolish: Story = { ...SwitchAgent, decorators: pl };
 
-/** An agent its provider's limit stopped, chosen by hand: a warning, no refusal. */
-export const StoppedAgentChosen: Story = {
+/** An agent its provider's limit stopped: listed with its reset, and no choice until then. */
+export const StoppedAgent: Story = {
   args: stoppedProvider,
   play: async () => {
     const dialog = await openedDialog();
-    await userEvent.click(await agentOf(dialog, 'Claude'));
-    await expect(
-      within(dialog).getByRole('button', { name: /^(Run with agent|Uruchom agenta)$/ }),
-    ).toBeEnabled();
+    await expect(await agentOf(dialog, 'Claude')).toBeDisabled();
   },
 };
-export const StoppedAgentChosenPolish: Story = { ...StoppedAgentChosen, decorators: pl };
+export const StoppedAgentPolish: Story = { ...StoppedAgent, decorators: pl };
+
+/** The same for a Session of that provider. */
+export const StoppedSession: Story = { args: stoppedSession };
+export const StoppedSessionPolish: Story = { ...StoppedSession, decorators: pl };

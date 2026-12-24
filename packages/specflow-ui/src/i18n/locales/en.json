@@ -2852,7 +2852,9 @@
           "bodySessionsDisabled": "Agent sessions are turned off in this project, so no agent can start.",
           "hintSessionsDisabled": "A project maintainer can turn them on and restart Nevo SpecFlow, then check again.",
           "settingSessionsDisabled": "Setting: <code>sessions.enabled: true</code> in <code>.nevo/config.yaml</code>",
-          "bodyNotEnabled": "The agent the workflow chose is not turned on in this Nevo SpecFlow."
+          "bodyNotEnabled": "The agent the workflow chose is not turned on in this Nevo SpecFlow.",
+          "bodyProviderLimit": "This agent reached its usage limit, so it cannot start until the limit resets.",
+          "hintProviderLimit": "Choose another agent, or wait for the reset."
         },
         "providerChecking": {
           "title": "SpecFlow is still checking the agent",

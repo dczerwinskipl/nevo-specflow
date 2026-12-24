@@ -42,10 +42,12 @@ import {
 import { useSpecificationWorkspace } from '../../../specs/read-model';
 import {
   agentCanStart,
+  limitResetText,
   restoreProviderDraft,
   startCatalogueFromProviders,
   useProviderDrafts,
   useProviderLimitsState,
+  withStoppedProviders,
   type AgentMark,
 } from '../../../sessions';
 import { focusInitial } from '../focusInitial';
@@ -246,7 +248,8 @@ export function AgentStartDialog({
   switchFrom,
 }: AgentStartDialogProps) {
   const [pickerInteractionActive, setPickerInteractionActive] = useState(false);
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const now = useNow();
   const { managedSessionsApi, specificationApi, operationsApi, workflowExecutionApi } =
     useAppServices();
   const queryClient = useQueryClient();
@@ -470,10 +473,16 @@ export function AgentStartDialog({
     enabled: open && launch !== undefined,
     retry: false,
   });
+  const stopped = option?.stoppedProviders ?? [];
+  const resetText = (until: string | undefined) => limitResetText(t, until, i18n.language, now);
   const catalogue: AgentCatalogue = providers.data
     ? {
         status: 'ready',
-        catalogue: startCatalogueFromProviders(providers.data.items),
+        catalogue: withStoppedProviders(
+          startCatalogueFromProviders(providers.data.items),
+          stopped,
+          resetText,
+        ),
         providers: providers.data.items,
         limits: {
           queryKey: [{ specId: subject.specId }],
@@ -609,16 +618,13 @@ export function AgentStartDialog({
     switching && (option?.kind === 'unavailable' || successorGates.length > 0);
   const otherRefusal = start.isError && !refusal;
   // The limits the picker shows, for the selected agent whatever Session it works in.
-  const now = useNow();
   const limits = useProviderLimitsState(
     open && catalogue.status === 'ready' ? catalogue.limits : undefined,
   );
   const usedUpOf = (provider: string): { readonly until?: string } | undefined => {
     const { state, until } = providerLimitState(limits.readings?.get(provider), now);
 
-    return state === 'used-up'
-      ? { ...(until ? { until } : {}) }
-      : option?.stoppedProviders?.find((entry) => entry.provider === provider);
+    return state === 'used-up' ? { ...(until ? { until } : {}) } : undefined;
   };
 
   // A limit that was used up or renewed may change the default: the check is read again. It never
@@ -643,6 +649,13 @@ export function AgentStartDialog({
 
     seenLimits.current = limitStates;
   }, [limitStates, mayRead, readCheck]);
+  // The reset that a stopped agent waits for has passed: the check says whether it can start.
+  const resetPassed = stopped.some(({ until }) => until !== undefined && Date.parse(until) <= now);
+  useEffect(() => {
+    if (resetPassed && mayRead) {
+      void readCheck();
+    }
+  }, [resetPassed, mayRead, readCheck]);
 
   // What the default is worth is said at the agent or the Session it is about.
   const freshDefault = sessionOptions?.preferred.kind !== 'reuse';
@@ -665,11 +678,11 @@ export function AgentStartDialog({
   }
 
   const selectedProvider = continued?.launch.provider ?? (fresh ? choice.providerId : '');
-  const spent = selectedProvider ? usedUpOf(selectedProvider) : undefined;
-  // The agent's own limit bars show the reset; a Session's card and a stopped agent have none.
-  const resetShown =
-    continued === undefined &&
-    providerLimitState(limits.readings?.get(selectedProvider), now).state === 'used-up';
+  // A stopped agent cannot start: its card says so, and there is no start to warn about.
+  const spent =
+    selectedProvider && !stopped.some(({ provider }) => provider === selectedProvider)
+      ? usedUpOf(selectedProvider)
+      : undefined;
   const noDefault = recommendation?.state === 'none' && fresh && agentUnassigned;
   // The Runtime names the work mode for the launch it resolved; another choice may run in another
   // mode, so it is shown only for that one. A continued Session keeps its own mode.
@@ -707,6 +720,10 @@ export function AgentStartDialog({
           ...(helps ? [t('workflowExecution.agent.session.unavailable.checkOutcome')] : []),
         ].join(' ');
       case 'provider-not-ready':
+        if (entry.cause === 'provider-limit') {
+          return resetText(entry.until);
+        }
+
         return [
           t('workflowExecution.agent.session.unavailable.providerNotReady'),
           ...(selected && entry.detail ? [entry.detail] : []),
@@ -894,7 +911,9 @@ export function AgentStartDialog({
 
           if (
             refused?.kind === 'unavailable' &&
-            (refused.reason === 'session-unavailable' || refused.reason === 'checkout-busy')
+            (refused.reason === 'session-unavailable' ||
+              refused.reason === 'checkout-busy' ||
+              refused.cause === 'provider-limit')
           ) {
             void check.refetch();
           }
@@ -1238,7 +1257,8 @@ export function AgentStartDialog({
                         }
                       }
                       none={noDefault ? recommendation : undefined}
-                      spentLimit={spent && (resetShown ? {} : spent)}
+                      // An agent's own limit bars show the reset; a Session's card has none.
+                      spentLimit={spent && (continued ? spent : {})}
                       contextLost={fresh && recommendation?.insteadOfSession !== undefined}
                       now={now}
                       checking={switching ? interruptCheck.isFetching : check.isFetching}
@@ -1318,7 +1338,6 @@ export function AgentStartDialog({
                       agentUnassigned={agentUnassigned}
                       unassignedSaid={noDefault}
                       marks={marks}
-                      stopped={option.stoppedProviders?.map((entry) => entry.provider)}
                       workMode={sameAsLaunch ? workModeTitle : undefined}
                       onChoice={choose}
                     />
@@ -1378,7 +1397,7 @@ export function AgentStartDialog({
               variant={
                 checkoutHold ||
                 (reusingSession && !continued?.available) ||
-                (fresh && (agentUnassigned || modelUnassigned))
+                (fresh && (agentUnassigned || modelUnassigned || !chosenReady))
                   ? 'secondary'
                   : 'primary'
               }

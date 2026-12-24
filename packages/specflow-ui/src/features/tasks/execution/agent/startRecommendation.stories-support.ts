@@ -11,13 +11,13 @@ type FixtureProps = Parameters<typeof SessionChoiceFixture>[0];
 
 /*
  * The Runtime's answers about the default of a start (ADR 0030 decision 9), one per case of the
- * dialog, on invented data: shared by the stories and the component tests.
+ * dialog, on invented data with the models of the shipped reviewer: shared by the stories and the component tests.
  */
 
 export const claude: AgentLaunch = {
   archetype: 'reviewer',
   provider: 'claude',
-  model: 'opus',
+  model: 'claude-opus-5-5',
   effort: 'high',
 };
 export const codex: AgentLaunch = { ...claude, provider: 'codex', model: 'gpt-6.3-astra' };
@@ -161,7 +161,7 @@ export const switching: FixtureProps = {
   switchFrom: {
     step: 'breakdown-review',
     attempt: 2,
-    agent: 'Claude · Opus 5.6',
+    agent: 'Claude · Opus 5.5',
     provider: 'claude',
     limit: 'usage',
   },
@@ -175,9 +175,36 @@ export const switching: FixtureProps = {
   },
 };
 
-/** The provider stopped on its limit, which its last reading does not show. */
+/** The provider stopped on its limit, which its last reading does not show: no agent to start. */
 export const stoppedProvider: FixtureProps = {
   options: onlyFresh,
+  agent: {
+    launch: codex,
+    recommendation: {
+      state: 'recommended',
+      excluded: [{ provider: 'claude', reason: 'provider-limit', until: ahead(140) }],
+    },
+    stoppedProviders: [{ provider: 'claude', until: ahead(140) }],
+  },
+};
+
+/** The same with Sessions of the stopped provider: another one that can work is the default. */
+export const stoppedSession: FixtureProps = {
+  options: {
+    ...severalSessions,
+    preferred: { kind: 'reuse', sessionId: 's-2' },
+    reuse: severalSessions.reuse.map((entry) =>
+      entry.launch.provider === 'claude'
+        ? {
+            ...entry,
+            available: false,
+            reason: 'provider-not-ready',
+            cause: 'provider-limit',
+            until: ahead(140),
+          }
+        : entry,
+    ),
+  },
   agent: {
     launch: codex,
     recommendation: {

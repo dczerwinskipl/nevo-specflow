@@ -96,7 +96,8 @@ sequenceDiagram
    `agent-limit` (as many agents
    as the project allows work elsewhere, `sessions.maxConcurrentAgents`), and, from the checkout
    read with the baseline, `profile-missing` (the archetype's agent profile is not a file the agent
-   can read there; `detail` is the Engine's sentence), `dirty-baseline` or `baseline-changed`). A refusal is
+   can read there; `detail` is the Engine's sentence), `dirty-baseline` or `baseline-changed`). Both are judged
+   with the secured work the start would restore, as the start itself judges them. A refusal is
    `WORKFLOW_AGENT_UNAVAILABLE` with the option in `details.agent`, so the form can explain it; the
    dialog asks `GET .../agent-execution/check` when it opens. Before a Specification exists,
    Create with an agent asks `GET /api/agent-execution/check` (`admission`): the project's limit of

@@ -1,3 +1,4 @@
+import type { ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
 import type { StartProvider } from '../catalogue/startCatalogue';
 
 export interface ProviderModelChoice {
@@ -12,6 +13,39 @@ export function offeredEffort(
   efforts: readonly string[],
 ): string | undefined {
   return effort !== undefined && efforts.includes(effort) ? effort : undefined;
+}
+
+/** An agent as a role's settings name it; what they do not name is absent. */
+export interface RoleAgent {
+  readonly provider: string;
+  readonly model?: string;
+  readonly effort?: string;
+}
+
+/**
+ * What a new Session on a provider starts with: the model and effort the role names for it, when the
+ * provider offers them (a model also by the version it runs now), else the provider's first model.
+ */
+export function roleChoice(
+  provider: Pick<ProviderDescriptor, 'providerId' | 'models'>,
+  roleAgents: readonly RoleAgent[] | undefined,
+): ProviderModelChoice {
+  const { providerId, models } = provider;
+  const own = roleAgents?.find((agent) => agent.provider === providerId);
+  const named =
+    own?.model === undefined
+      ? own && models[0]
+      : (models.find(({ modelId }) => modelId === own.model) ??
+        models.find(
+          ({ modelId, resolvedModelId }) => modelId !== 'default' && resolvedModelId === own.model,
+        ));
+  const effort = named && offeredEffort(own?.effort, named.efforts);
+
+  return {
+    providerId,
+    modelId: (named ?? models[0])?.modelId ?? '',
+    ...(effort ? { effort } : {}),
+  };
 }
 
 /** Revisit against the current catalogue, without choosing an arbitrary replacement model. */

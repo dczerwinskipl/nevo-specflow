@@ -85,6 +85,7 @@ export function CreateAgentStepSection({
               sideBySide
               role={t('workflowExecution.agent.roleFallback')}
               catalogue={agents}
+              roleAgents={firstStep?.roleAgents}
               choice={choice}
               labelledBy={headingId}
               onChoice={onChoice}

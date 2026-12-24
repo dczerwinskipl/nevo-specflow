@@ -3,13 +3,13 @@ import { Link, useRouter } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { Icon, Typography, cn } from '@nevo/ui';
 import { workModeFor, type ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
-import type { AgentLaunch, SessionReuseOption } from '@nevo/specflow-contracts/workflow';
+import type { SessionReuseOption } from '@nevo/specflow-contracts/workflow';
 import { SessionProviderIcon } from '../../shared/SessionProviderIcon';
 import type { ProviderLimitsSource } from '../../limits/useProviderLimits';
 import { agentCanStart, type StartCatalogue } from '../catalogue/startCatalogue';
 import type { AgentMark } from '../fields/AgentPicker';
 import { AgentConfiguration } from '../fields/AgentConfiguration';
-import { offeredEffort } from './providerDraft';
+import { offeredEffort, roleChoice, type RoleAgent } from './providerDraft';
 import { agentDisplayName } from '../../../../shared/agents/agentDisplayName';
 import { productIcons } from '../../../../shared/product-icons';
 
@@ -195,7 +195,7 @@ export function AgentSession({
    * The role's agents: a provider picked by hand starts with the model and effort the role names for
    * it, when the provider offers them; else with the provider's first model.
    */
-  readonly roleAgents?: readonly AgentLaunch[] | undefined;
+  readonly roleAgents?: readonly RoleAgent[] | undefined;
   readonly catalogue: AgentCatalogue;
   readonly choice: FreshChoice;
   /**
@@ -272,14 +272,7 @@ export function AgentSession({
                   const next = ready.providers.find(
                     (candidate) => candidate.providerId === providerId,
                   );
-                  const own = roleAgents?.find((agent) => agent.provider === providerId);
-                  const model = next?.models.find(({ modelId }) => modelId === own?.model);
-                  const effort = model && offeredEffort(own?.effort, model.efforts);
-                  onChoice({
-                    providerId,
-                    modelId: model?.modelId ?? next?.models[0]?.modelId ?? '',
-                    ...(effort ? { effort } : {}),
-                  });
+                  onChoice(next ? roleChoice(next, roleAgents) : { providerId, modelId: '' });
                 }}
                 settings={
                   provider

@@ -579,7 +579,15 @@ it('keeps independent agent and fields before archetype selection and across wor
     defaultArchetypeId: undefined,
     archetypes: catalogue.archetypes.map((item, index) =>
       index === 0
-        ? { ...item, firstStep: { id: 'gather', title: 'Gather requirements', agent: true } }
+        ? {
+            ...item,
+            firstStep: {
+              id: 'gather',
+              title: 'Gather requirements',
+              agent: true,
+              roleAgents: [{ provider: 'claude', effort: 'high' }],
+            },
+          }
         : item,
     ),
   };
@@ -636,6 +644,11 @@ it('keeps independent agent and fields before archetype selection and across wor
   // Switch to Current folder so Checkout Only is selectable, then pick it.
   const currentFolder = await screen.findByRole('radio', { name: /Current folder/i });
   fireEvent.click(currentFolder);
+  // The effort of the first step's role is preselected while the owner chose no agent.
+  fireEvent.click(await screen.findByRole('radio', { name: /^Feature/ }));
+  expect(await screen.findByRole('button', { name: 'Effort: high' })).toBeDefined();
+  fireEvent.click(screen.getByRole('radio', { name: /^Minimal/ }));
+  expect(await screen.findByRole('button', { name: 'Effort: Default' })).toBeDefined();
   const checkoutOnly = await screen.findByRole('radio', { name: /Checkout Only/i });
   await waitFor(() => expect(checkoutOnly.getAttribute('aria-disabled')).not.toBe('true'));
   fireEvent.click(checkoutOnly);

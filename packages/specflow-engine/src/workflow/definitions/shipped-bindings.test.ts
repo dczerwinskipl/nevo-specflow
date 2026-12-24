@@ -59,10 +59,22 @@ describe('archetypeFirstStep', () => {
       }
 
       const entry = binding.workflow.steps.find((step) => step.id === binding.workflow.entryStep)!;
+      const agent = entry.kind === 'work' && entry.executors.includes('agent');
+      const role = agent ? catalogue.archetype(entry.annotations.archetype ?? '') : undefined;
       expect(archetypeFirstStep(catalogue, archetype)).toEqual({
         id: entry.id,
         title: entry.title,
-        agent: entry.kind === 'work' && entry.executors.includes('agent'),
+        agent,
+        // What the role's settings name for each provider, without its tool permissions.
+        ...(role
+          ? {
+              roleAgents: role.providers.map((entry) => {
+                const { permissions: _permissions, ...settings } = entry;
+
+                return settings;
+              }),
+            }
+          : {}),
       });
     }
 

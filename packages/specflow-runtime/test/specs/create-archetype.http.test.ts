@@ -100,6 +100,12 @@ describe('GET /api/specs/archetypes', () => {
         id: 'requirements',
         title: 'Gather requirements',
         agent: true,
+        // The role's settings per provider, which Create preselects; never its tool permissions.
+        roleAgents: [
+          { provider: 'claude', model: 'opus', effort: 'high' },
+          { provider: 'codex', model: 'gpt-6.3-astra', effort: 'high' },
+          { provider: 'antigravity', model: 'gemini-4-neon-high' },
+        ],
       });
       expect(catalogue.defaultArchetypeId).toBeUndefined();
       expect(catalogue.archetypes.map((item) => item.id)).toEqual([

@@ -51602,6 +51602,27 @@
                               },
                               "agent": {
                                 "type": "boolean"
+                              },
+                              "roleAgents": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "required": [
+                                    "provider"
+                                  ],
+                                  "properties": {
+                                    "provider": {
+                                      "type": "string"
+                                    },
+                                    "model": {
+                                      "type": "string"
+                                    },
+                                    "effort": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                }
                               }
                             },
                             "additionalProperties": false

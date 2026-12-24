@@ -17,7 +17,7 @@ export {
   selectProvider,
   type AgentChoice,
 } from './start/choice/agentChoice';
-export { offeredEffort, restoreProviderDraft } from './start/choice/providerDraft';
+export { offeredEffort, restoreProviderDraft, roleChoice } from './start/choice/providerDraft';
 export { useProviderDrafts } from './start/choice/useProviderDrafts';
 export { useAuthOwner } from './managed/useAuthOwner';
 export { forgetStartedSessions } from './start/handoff/startedSession';

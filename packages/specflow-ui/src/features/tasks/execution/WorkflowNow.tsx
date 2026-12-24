@@ -102,6 +102,8 @@ export interface WorkflowNowProps {
     readonly agentHeldBy?: string;
     /** The Tasks' active works, when the Now is not at its wait step (there they follow the progress). */
     readonly activeWorks?: ReactNode;
+    /** The notes its Needs you rows show, which the block names once. */
+    readonly notesInNeedsYou?: NowBlockProps['notesInNeedsYou'];
     readonly titleNote?: ReactNode;
   };
 }
@@ -443,11 +445,13 @@ export function WorkflowNow({
   const tasksBlockFinish = blockedBy('tasks-open');
   const undecidedBlockFinish = blockedBy('tasks-undecided');
   // Judged per result, as `tasks-open`: only results that would complete the Specification.
-  const decisionsBlockFinish = finishBlocked
-    ? (finish?.transitions ?? []).filter(
-        (transition) => transition.unavailable === 'decisions-open',
-      )
-    : [];
+  const heldByNotes = (reason: 'decisions-open' | 'notes-unreadable' | 'notes-open') =>
+    finishBlocked
+      ? (finish?.transitions ?? []).filter((transition) => transition.unavailable === reason)
+      : [];
+  const decisionsBlockFinish = heldByNotes('decisions-open');
+  const unreadableNotesBlockFinish = heldByNotes('notes-unreadable');
+  const openNotesBlockFinish = heldByNotes('notes-open');
   const mainGateAction =
     gateBlocksFinish && finish
       ? finish.transitions
@@ -638,6 +642,12 @@ export function WorkflowNow({
             result: transitionLabel(transition),
           }),
         ),
+        ...unreadableNotesBlockFinish.map((transition) =>
+          t('agentNotes.completion.finishAfterReadable', { result: transitionLabel(transition) }),
+        ),
+        ...openNotesBlockFinish.map((transition) =>
+          t('agentNotes.completion.finishAfterNotes', { result: transitionLabel(transition) }),
+        ),
       ]}
     />
   );
@@ -790,7 +800,10 @@ export function WorkflowNow({
       {agentNow?.note}
       <SecuredWorkNote subject={subject} />
       {attemptedWait && commands.reevaluateWait.isError ? (
-        <WorkflowRefusalAlert error={commands.reevaluateWait.error} />
+        <WorkflowRefusalAlert
+          error={commands.reevaluateWait.error}
+          specId={projection.subject.specId}
+        />
       ) : null}
       {mainGateAction ? (
         <Typography as="p" variant="body-sm" className="text-content-secondary">
@@ -823,7 +836,7 @@ export function WorkflowNow({
         // A gate's action is not repeated in the list when it is a button of the action row.
         gateActionFor={
           gateAction && !mainGateAction
-            ? (gate) => (gate === secondaryGateStatus ? undefined : finishGateAction(gate))
+            ? (gate) => (gate.id === secondaryGateStatus?.id ? undefined : finishGateAction(gate))
             : undefined
         }
         {...(gateDocument ? { gateDocument } : {})}
@@ -869,6 +882,7 @@ export function WorkflowNow({
           ? {
               waitingContent: specification.waitingContent,
               activeWorks: specification.activeWorks,
+              notesInNeedsYou: specification.notesInNeedsYou,
               titleNote: specification.titleNote,
             }
           : {})}
@@ -932,6 +946,7 @@ export function WorkflowNow({
       {finish && step ? (
         // Lookup and focus bookkeeping belong to one opening; the draft is owned above.
         <FinishStepDialog
+          specId={subject.specId}
           key={`${attemptKey}:${finishOpen}`}
           open={finishOpen}
           onOpenChange={(open) => {

@@ -142,6 +142,7 @@ const DefinitionSchema = closed({
         roundsWithoutProgress: optional(Type.Number()),
       }),
     ),
+    openNotesAtCompletion: optional(Type.Literal('allow')),
   }),
 });
 

@@ -405,6 +405,18 @@ export function checkWorkflow(workflow: WorkflowDefinition): DefinitionIssue[] {
     const at = `/steps/${index}`;
     issues.push(...stepIssues(workflow, step, at), ...transitionIssues(workflow, step, at));
   });
+  if (
+    workflow.annotations.openNotesAtCompletion !== undefined &&
+    workflow.annotations.subject !== 'specification'
+  ) {
+    issues.push(
+      invalid(
+        '/openNotesAtCompletion',
+        'Only a Specification workflow says whether notes may be open when it completes. Remove `openNotesAtCompletion`.',
+      ),
+    );
+  }
+
   workflow.returns.forEach((entry, index) => {
     if (entry.annotations.effects.length > 0 && workflow.annotations.subject !== 'specification') {
       issues.push(

@@ -28,12 +28,12 @@ related:
 Each kind of definition is a directory under `.nevo/definitions/`. The product ships seeds of each kind
 in `packages/specflow-engine/definitions/`.
 
-| Kind                      | Holds                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `workflow`                | `subject: specification \| task`, `entryStep`, `steps[]`, `returns[]`, optional `findingSignals`. A step is `work` (fields `executors: [agent, human]` (one or both), `archetype`, `interaction`, optional `sessionGroup` (ADR 0030), optional `produces: tasks`, in a Task workflow optional `taskScope: edit` (see "Task scope"), `entryGates`, `exitGates`; see "Gates") or `wait-for-tasks`. A transition has `result?`, `to: {step} \| {terminal}`, `continuation: auto \| owner-action`, `feedback`, `effects`, `confirmation: owner`, in a Task workflow `escalate` (with optional `work: { delegated: [...] }`, see "Delegated work of a suspension"), and on a wait step `on`. |
-| `agent-archetype`         | Who works on a step: an optional agent `profile` (the repository-relative path of the profile's instructions file; refused at load when absolute, with a `..`, `.` or empty segment, a backslash, a `:` or glob characters, and resolved in the attempt's checkout at every agent start and Continue, where a missing file refuses the Turn), `instructions`, `sessionPolicy: any \| own \| fresh` (default `any`; ADR 0030), `preferredProvider`, and `providers[]` with an optional `model`, `effort` and `permissions.allow` (the provider allowlist of an agent step Turn, opaque to the Engine) each. An entry without a model means "known provider, model not chosen yet".       |
-| `task-type`               | What a Task is (`description`, `useWhen`, `instructions`) and the Task `workflow` it runs.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `specification-archetype` | Gains an optional `execution: {workflow, taskTypes?}`. `taskTypes` defaults to `['*']`, meaning every task type is allowed. Resolved when execution starts.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Kind                      | Holds                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `workflow`                | `subject: specification \| task`, `entryStep`, `steps[]`, `returns[]`, optional `findingSignals` and, in a Specification workflow, `openNotesAtCompletion`. A step is `work` (fields `executors: [agent, human]` (one or both), `archetype`, `interaction`, optional `sessionGroup` (ADR 0030), optional `produces: tasks`, in a Task workflow optional `taskScope: edit` (see "Task scope"), `entryGates`, `exitGates`; see "Gates") or `wait-for-tasks`. A transition has `result?`, `to: {step} \| {terminal}`, `continuation: auto \| owner-action`, `feedback`, `effects`, `confirmation: owner`, in a Task workflow `escalate` (with optional `work: { delegated: [...] }`, see "Delegated work of a suspension"), and on a wait step `on`. |
+| `agent-archetype`         | Who works on a step: an optional agent `profile` (the repository-relative path of the profile's instructions file; refused at load when absolute, with a `..`, `.` or empty segment, a backslash, a `:` or glob characters, and resolved in the attempt's checkout at every agent start and Continue, where a missing file refuses the Turn), `instructions`, `sessionPolicy: any \| own \| fresh` (default `any`; ADR 0030), `preferredProvider`, and `providers[]` with an optional `model`, `effort` and `permissions.allow` (the provider allowlist of an agent step Turn, opaque to the Engine) each. An entry without a model means "known provider, model not chosen yet".                                                                 |
+| `task-type`               | What a Task is (`description`, `useWhen`, `instructions`) and the Task `workflow` it runs.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `specification-archetype` | Gains an optional `execution: {workflow, taskTypes?}`. `taskTypes` defaults to `['*']`, meaning every task type is allowed. Resolved when execution starts.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 
 A workflow and a Specification archetype are separate definitions. The archetype only refers to a
 workflow. The adapter compiles a workflow file into a core definition (`definitions/model.ts`): a
@@ -219,6 +219,21 @@ The optional
 [findings that repeat](workflow-findings.md#signals-about-findings-that-repeat) are signalled to the
 owner; absent, a workflow keeps its revision and the defaults apply.
 
+### Open notes at completion
+
+By default a Specification does not complete while an agent note is open and nobody accounted for it
+([the completion guard](workflow-tasks.md#open-notes-and-the-completion-guard)). A Specification workflow
+may allow it, at the top level of its file:
+
+```yaml
+openNotesAtCompletion: allow
+```
+
+`allow` is the only value. The notes then stay open and readable in the completed Specification, and the
+finish says how many are left. It never covers open decision requests, which always hold the completion.
+A Task workflow that declares it is refused (`/openNotesAtCompletion`). Absent, a workflow keeps its
+revision; adding it is a new revision, like any other change.
+
 ### Delegated work of a suspension
 
 An escalating transition of a Task work step may delegate what happens to the agent's uncommitted
@@ -377,10 +392,23 @@ exitGates:
 --target-task` (move it to a Task that will handle it), with the `notes list --status open` read.
   The agent brief's "Finishing this step" (which also says a Task must exist before a note is moved
   to it), the CLI and the UI (each note a link to it on the Notes page) word it from the same facts.
+- **Files that cannot be read.** A note file that does not read back may be an open note, so the gate is
+  unsatisfied while there is one (`unreadable`: the paths), also with `openCount: 0`. This is the one way
+  such a file holds a step other than the completion, and only where a workflow declares the gate.
 - **Settled, not judged.** The gate guarantees that every note in scope was settled (resolved,
   rejected or moved); whether the settling is right is for a review step: a Specification attempt that
   reviews an earlier attempt of its run sees how that attempt settled each note in the brief's "work
   under review" group (reject reasons, resolutions with their Task, moves to a Task).
+- **Planned and postponed notes.** A note the owner gave to Tasks is about the first of them that has
+  a part left, so only `all` counts it. A note resolved `task-created` or `task-updated` counts for
+  neither scope while its Task works: it is settled for the gate, and an agent that completes the
+  Task has to say what happened to it. A note postponed for later in the Specification counts for `all`, and for `specification`
+  only once every Task of the Specification ended. A note postponed outside the Specification never
+  counts. With or without a gate, the completion of the Specification waits for every open note nobody
+  accounted for, unless the workflow allows it
+  ([workflow-tasks](workflow-tasks.md#open-notes-and-the-completion-guard)). That check answers before the
+  exit gates, so on a transition that completes the Specification a gate with `scope: all` adds nothing
+  unless open notes are allowed; a gate says at which earlier step notes have to be settled.
 - **Excluded notes.** `countsForNotesGates` (`workflow/gates/notes.ts`) is the single predicate that
   decides whether an open note counts for any `notes` gate. A decision request
   ([ADR 0034](../decisions/0034-decision-requests-are-escalated-agent-notes.md)) never counts, whatever

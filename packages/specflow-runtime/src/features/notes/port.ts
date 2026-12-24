@@ -7,11 +7,14 @@ import type {
   AddOwnerAgentNoteResult,
   AgentNoteEntry,
   ChangeAgentNoteResult,
+  ChangeAgentNotesBody,
+  ChangeAgentNotesResult,
 } from '@nevo/specflow-contracts/notes';
 import {
   DocumentError,
   addAgentNote,
   changeAgentNote,
+  changeAgentNotes,
   readDocumentOperationStatus,
   type SpecFlowEngine,
   listAgentNotesForRead,
@@ -40,6 +43,12 @@ export interface AgentNotesPort {
     readonly change: AgentNoteChange;
     readonly actor: OwnerActor;
   }): Promise<ChangeAgentNoteResult>;
+  /** The owner's one change of several notes; absent: it answers 503. */
+  changeMany?(request: {
+    readonly specId: string;
+    readonly body: ChangeAgentNotesBody;
+    readonly actor: OwnerActor;
+  }): Promise<ChangeAgentNotesResult>;
   /**
    * The owner's new note (#328 S2), an ordinary one or a decision request (`noteId` derived from the
    * request); absent: owner notes answer 503.
@@ -82,6 +91,31 @@ export function createEngineAgentNotesPort(
         state: result.entry.state,
         ...(commit !== undefined ? { commit } : {}),
         ...(result.postActions !== undefined ? { postActions: toWire(result.postActions) } : {}),
+      };
+    },
+    changeMany: async ({ specId, body, actor }) => {
+      const { operationId, notes, postActions } = await changeAgentNotes(await openWorkflow(), {
+        ...body,
+        by: { kind: 'owner', specId, actor },
+      });
+      const commit = notes.some((note) => note.kind !== 'refused')
+        ? await operationCommit?.(specId, operationId)
+        : undefined;
+
+      return {
+        operationId,
+        notes: notes.map((note) =>
+          note.kind === 'refused'
+            ? note
+            : {
+                noteId: note.noteId,
+                kind: note.kind,
+                eventId: note.event.id,
+                state: note.entry.state,
+              },
+        ),
+        ...(commit !== undefined ? { commit } : {}),
+        ...(postActions !== undefined ? { postActions: toWire(postActions) } : {}),
       };
     },
     add: async ({ specId, noteId, input, actor }) => {

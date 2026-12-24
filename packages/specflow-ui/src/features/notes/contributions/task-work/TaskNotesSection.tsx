@@ -5,17 +5,19 @@ import { Button, InformationList, TooltipProvider } from '@nevo/ui';
 import { useApplicationCollection } from '../../../../app/navigation/ApplicationLocation';
 import { productIcons } from '../../../../shared/product-icons';
 import { NoteRow } from '../../page/NoteRow';
-import { previewNotes } from '../../page/noteEntries';
+import { previewNotes, viewOf } from '../../page/noteEntries';
 import { useNoteText } from '../../page/useNoteText';
+import { attentionCount } from '../attentionCount';
 import { useAgentNotes } from '../../read-model';
+import { useSpecificationActions } from '../../../tasks/read-model';
 import { OPEN_UP_TO, SupportSection, type TaskWorkSectionContext } from '../../../tasks';
 
 /**
  * The Task screen's Notes (spec §5.5): the agent notes about this Task (the Specification's notes
- * read, the notes whose target is the Task, and the open ones recorded about it that are about the
- * whole Specification now because the Task was cancelled or finished; their row says so), at most three on the shared note row, open ones first,
- * each opening its note on the Notes page; All notes opens the page. Hidden while the Task has no
- * note, as the Overview preview.
+ * read: the notes planned in the Task or about it, and the open ones that came back from it because
+ * it was cancelled or finished, or its agent gave them back; their row says so), at most three on the shared note row in the
+ * list's order, each opening its note on the Notes page; All notes opens the page. Hidden while the
+ * Task has no note, as the Overview preview.
  */
 export function TaskNotesSection({ specId, taskId, workspace }: TaskWorkSectionContext) {
   const { t } = useTranslation();
@@ -37,16 +39,22 @@ export function TaskNotesSection({ specId, taskId, workspace }: TaskWorkSectionC
   );
   const text = useNoteText(names);
   const { entries } = useAgentNotes(specId);
+  const specEnded = useSpecificationActions(specId).data?.position.kind === 'terminal';
   const own = entries.filter(
-    (entry) => entry.state.target.taskId === taskId || entry.state.fallback?.taskId === taskId,
+    ({ state }) =>
+      state.target.taskId === taskId ||
+      state.fallback?.taskId === taskId ||
+      state.reopened?.taskId === taskId ||
+      state.declined?.taskId === taskId ||
+      state.plan?.tasks.some((task) => task.taskId === taskId),
   );
   if (own.length === 0) {
     return null;
   }
 
-  const open = own.some((entry) => entry.state.status === 'open');
+  const needed = own.filter((entry) => viewOf(entry, specEnded) === 'attention').length;
 
-  const shown = previewNotes(own);
+  const shown = previewNotes(own, specEnded);
 
   return (
     // A supporting section like Documents and Context: in one column it collapses like them.
@@ -55,7 +63,7 @@ export function TaskNotesSection({ specId, taskId, workspace }: TaskWorkSectionC
       title={t('agentNotes.task.title')}
       icon={productIcons.note.collection}
       taskId={taskId}
-      count={own.length}
+      count={attentionCount(t, needed, own.length)}
       items={shown.length}
       openUpTo={OPEN_UP_TO.entries}
       actions={
@@ -66,7 +74,7 @@ export function TaskNotesSection({ specId, taskId, workspace }: TaskWorkSectionC
             void navigate({
               to: '/specs/$specId/notes',
               params: { specId },
-              search: { collection, ...(open ? {} : { status: 'all' as const }) },
+              search: { collection, ...(needed > 0 ? {} : { show: 'all' as const }) },
             })
           }
         >
@@ -81,17 +89,16 @@ export function TaskNotesSection({ specId, taskId, workspace }: TaskWorkSectionC
               key={entry.note.id}
               entry={entry}
               text={text}
+              specEnded={specEnded}
               clampTitle
-              // The screen is the Task's own: its notes do not repeat its name.
-              showsTarget={false}
+              specId={specId}
+              // The screen is the Task's own: its notes do not link to it.
+              ownTaskId={taskId}
               onOpen={(noteId) =>
                 void navigate({
                   to: '/specs/$specId/notes/$noteId',
                   params: { specId, noteId },
-                  search: {
-                    collection,
-                    ...(entry.state.status === 'open' ? {} : { status: entry.state.status }),
-                  },
+                  search: { collection, show: viewOf(entry, specEnded) },
                 })
               }
             />

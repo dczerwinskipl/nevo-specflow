@@ -812,7 +812,8 @@ export type GateNote = Static<typeof GateNoteSchema>;
  * open agent note in `noteScope` (`specification`: about the whole Specification, a note that fell
  * back from a removed, cancelled or finished Task included; `all`: any open note). Judged on every
  * note. An unsatisfied one counts the open notes (`openCount`) and names the oldest of them (`notes`,
- * at most 20); it is fixed by resolving, rejecting or retargeting them.
+ * at most 20); it is fixed by resolving, rejecting or retargeting them. While note files do not read
+ * back it is unsatisfied too (`unreadable`: their paths in the repository), also with none open.
  */
 export const NotesGateStatusSchema = Type.Object({
   id: Type.String(),
@@ -825,6 +826,7 @@ export const NotesGateStatusSchema = Type.Object({
   status: Type.Union([Type.Literal('satisfied'), Type.Literal('unsatisfied')]),
   openCount: Type.Optional(Type.Integer({ minimum: 0 })),
   notes: Type.Optional(array(GateNoteSchema)),
+  unreadable: Type.Optional(array(Type.String())),
 });
 export type NotesGateStatus = Static<typeof NotesGateStatusSchema>;
 
@@ -1026,6 +1028,47 @@ export const OpenDecisionSchema = Type.Object({
 export type OpenDecision = Static<typeof OpenDecisionSchema>;
 
 /**
+ * An open note nobody accounted for, which a completion of the Specification waits for
+ * (`notes-open`, `WORKFLOW_NOTES_OPEN`) unless the workflow allows open notes
+ * (`openNotesAtCompletion`); one postponed for later too.
+ */
+export const OpenNoteSchema = Type.Object({
+  noteId: Type.String({ minLength: 1, maxLength: 64 }),
+  title: text(200),
+});
+export type OpenNote = Static<typeof OpenNoteSchema>;
+
+/**
+ * Why a note file that reads by itself cannot be used, for a client's own words: the file of its
+ * note is missing, changes it follows are missing (`files` names them), or the changes of the note
+ * follow each other in a circle.
+ */
+export const NoteFileCauseSchema = Type.Object(
+  {
+    code: Type.Union([
+      Type.Literal('note-missing'),
+      Type.Literal('changes-missing'),
+      Type.Literal('circle'),
+    ]),
+    files: Type.Optional(Type.Array(Type.String())),
+  },
+  { additionalProperties: false },
+);
+export type NoteFileCause = Static<typeof NoteFileCauseSchema>;
+
+/**
+ * An agent note file that does not read back: its note, its path in the repository, and why. Without
+ * `cause`, `reason` holds the technical detail of the parser or the schema.
+ */
+export const NoteFileProblemSchema = Type.Object({
+  noteId: Type.String({ minLength: 1, maxLength: 64 }),
+  path: Type.String(),
+  reason: Type.String(),
+  cause: Type.Optional(NoteFileCauseSchema),
+});
+export type NoteFileProblem = Static<typeof NoteFileProblemSchema>;
+
+/**
  * A checkpoint the owner's decision may return the Specification to (#328 S2): a declared return of
  * its pinned workflow that its run reached (the rule of a return), with the step's title, the
  * return's label and whether it needs a reason.
@@ -1159,6 +1202,16 @@ export const ATTENTION_ITEM_REASONS = [
    */
   'decision-unexecuted',
   /**
+   * The step the Specification is at completes it, and open notes nobody accounted for hold that
+   * (`WORKFLOW_NOTES_OPEN`): `notes`, oldest first. Beside its workflow item.
+   */
+  'notes-open',
+  /**
+   * Files of the Specification's agent notes do not read back (`noteFiles`), at any step. They hold
+   * its completion only (`WORKFLOW_STATE_CORRUPT`). At most one, beside its workflow item.
+   */
+  'notes-unreadable',
+  /**
    * The findings of the run repeat (`findingSignals`, ADR 0040). At most one per run, beside its
    * workflow item; non-blocking.
    */
@@ -1189,6 +1242,8 @@ export const ATTENTION_ACTIONS = [
   'carry-out-decision',
   /** Read the findings that repeat and decide how to go on. */
   'review-findings',
+  /** Open the Specification's notes that need the owner. */
+  'review-notes',
 ] as const;
 
 /**
@@ -1239,12 +1294,17 @@ export const WorkflowAttentionItemSchema = Type.Object({
   blocking: Type.Optional(array(BlockingTaskSchema)),
   /** `on-hold-blocking`: what the held Task holds up (`step` is then the finish step, if any). */
   blocks: Type.Optional(HeldTaskBlocksSchema),
-  /** `decision-required`, `decision-unexecuted`: the decision requests, oldest first. */
+  /**
+   * `decision-required`, `decision-unexecuted`: the decision requests, oldest first;
+   * `notes-open`: the open notes that hold the completion, oldest first.
+   */
   notes: Type.Optional(
     Type.Array(
       Type.Object({ noteId: Type.String({ minLength: 1, maxLength: 64 }), title: text(200) }),
     ),
   ),
+  /** `notes-unreadable`: the files (paths in the repository) and why each does not read back. */
+  noteFiles: Type.Optional(Type.Array(NoteFileProblemSchema)),
   /** `findings-repeat`: the patterns that repeat. */
   findingSignals: Type.Optional(Type.Array(FindingSignalSchema)),
   archetype: Type.Optional(Type.String()),
@@ -1546,13 +1606,17 @@ export const WorkflowActionsSchema = Type.Object({
              * undecided (`tasks-undecided`: a Specification transition into a wait step,
              * `undecidedTasks` names them), an exit gate does not hold, or the transition passes the
              * judged work while blocking findings the step raised are open (`findings-open`,
-             * `openFindings` names them).
+             * `openFindings` names them), or agent note files do not read back (`notes-unreadable`: a
+             * Specification transition to `terminal completed`; the attention item of that name has
+             * the files).
              */
             unavailable: Type.Optional(
               Type.Union([
                 Type.Literal('task-document-change'),
                 Type.Literal('tasks-open'),
                 Type.Literal('decisions-open'),
+                Type.Literal('notes-unreadable'),
+                Type.Literal('notes-open'),
                 Type.Literal('tasks-undecided'),
                 Type.Literal('gate-unsatisfied'),
                 Type.Literal('findings-open'),
@@ -1566,6 +1630,13 @@ export const WorkflowActionsSchema = Type.Object({
              * first). Set with `unavailable: decisions-open` (or with `tasks-open`, which wins).
              */
             openDecisions: Type.Optional(Type.Array(OpenDecisionSchema)),
+            /**
+             * A transition to `terminal completed` while notes nobody accounted for are open: every
+             * one of them, oldest first. Set with `unavailable: notes-open` (or with
+             * `tasks-open`, `decisions-open` or `notes-unreadable`, which win). Without it, the workflow allows them
+             * (`openNotesAtCompletion`) and they stay open.
+             */
+            openNotes: Type.Optional(Type.Array(OpenNoteSchema)),
             /** For `tasks-undecided`: every undecided Task and what decides it, in id order. */
             undecidedTasks: Type.Optional(array(UndecidedTaskSchema)),
             /**

@@ -4,6 +4,7 @@ import {
   type LaunchBlocker,
 } from '../continuation/resolve';
 import type { FindingSignal } from '../findings/signals';
+import type { UnreadableNoteFile } from '../state/store';
 import type { WorkflowSubject } from '../state/model';
 import type { BlockingTask } from '../tasks/tasks';
 
@@ -31,7 +32,11 @@ export { BLOCKING_TASK_CAUSES, type BlockingTask, type BlockingTaskCause } from 
  * - `decision-required` (#328 S2): decision requests wait for the owner's decision (`notes`);
  *   `decision-unexecuted`: none waits for the owner, but a decision is not carried out and no
  *   Specification agent step comes to carry it out (`notes`). At most one of the two per
- *   Specification, beside its workflow item: the one exception to one item per subject.
+ *   Specification, beside its workflow item: the one exception to one item per subject;
+ * - `notes-open`: the step the Specification is at completes it, and open notes nobody accounted for
+ *   hold that (`notes`, `WORKFLOW_NOTES_OPEN`). Beside its workflow item too;
+ * - `notes-unreadable`: files of the notes do not read back (`noteFiles`), at any step. They hold the
+ *   completion only, so the item stands beside the workflow item too.
  */
 export const ATTENTION_ITEM_REASONS = [
   ...ATTENTION_REASONS,
@@ -48,6 +53,8 @@ export const ATTENTION_ITEM_REASONS = [
   'awaiting-confirmation',
   'decision-required',
   'decision-unexecuted',
+  'notes-open',
+  'notes-unreadable',
   'findings-repeat',
 ] as const;
 export type AttentionItemReason = (typeof ATTENTION_ITEM_REASONS)[number];
@@ -86,6 +93,8 @@ export const ATTENTION_ACTIONS = [
   'carry-out-decision',
   /** Read the findings that repeat (`findingSignals`) and decide how to go on. */
   'review-findings',
+  /** Open the Specification's notes that need the owner. */
+  'review-notes',
 ] as const;
 export type AttentionAction = (typeof ATTENTION_ACTIONS)[number];
 
@@ -106,9 +115,9 @@ export type AttentionActor = 'owner' | 'agent';
  * pinned definitions, the current archetypes and (for start blockers) the action projection on
  * every read, so it always describes the subject's current state, whatever changed it (an
  * operation, a branch switch, a pull). At most one item exists per subject (plus at most one
- * decision item per Specification, #328 S2, and one item per run whose findings repeat, ADR 0040), none
- * (but these) for a subject that is being worked on, and fixing
- * the cause removes it by construction.
+ * decision item, #328 S2, one `notes-open` and one `notes-unreadable` item per Specification, and one
+ * item per run whose findings repeat, ADR 0040), none (but these) for a subject that is being worked
+ * on, and fixing the cause removes it by construction.
  */
 export interface AttentionItem {
   readonly subject: WorkflowSubject;
@@ -142,8 +151,13 @@ export interface AttentionItem {
   readonly blocking?: readonly BlockingTask[];
   /** `on-hold-blocking`: what the held Task holds up (`step` is then the finish step, if any). */
   readonly blocks?: HeldTaskBlocks;
-  /** `decision-required`, `decision-unexecuted`: the decision requests, oldest first. */
+  /**
+   * `decision-required`, `decision-unexecuted`: the decision requests, oldest first;
+   * `notes-open`: the open notes that hold the completion, oldest first.
+   */
   readonly notes?: readonly { readonly noteId: string; readonly title: string }[];
+  /** `notes-unreadable`: the files (paths in the repository) and why each does not read back. */
+  readonly noteFiles?: readonly UnreadableNoteFile[];
   /** `findings-repeat`: the patterns that repeat (always set, never empty). */
   readonly findingSignals?: readonly FindingSignal[];
   readonly archetype?: string;

@@ -3,11 +3,11 @@ import { findStep } from '@nevo/workflow';
 import { WorkflowError } from '../errors';
 import type { OwnerActor, WorkflowSubject } from '../state/model';
 import { assertOwner } from './actors';
-import { DecisionsOpenError } from '../state/decision-requests';
 import {
   completes,
-  completionDecisions,
-  openDecisionsAtCompletion,
+  completionHold,
+  notesLeftOpen,
+  readCompletionNotes,
   settleWait,
   waitCompletionTransition,
   waitRecoveryBlockers,
@@ -26,6 +26,8 @@ export interface ReevaluateWaitResult {
   readonly step: string;
   readonly attempt: number;
   readonly status: 'settled' | 'already-settled';
+  /** The wait completed the Specification, whose workflow allows it, with this many notes open. */
+  readonly openNotesLeft?: number;
 }
 
 /** Deliver a missed Task completion event to one specific Specification wait attempt. */
@@ -88,29 +90,33 @@ export function reevaluateWait(
 
     const set = new ExecutionWorkingSet(snapshot, catalogue);
     requireClosedTasks(set);
-    const decisions = await completionDecisions(dependencies.store, catalogue, snapshot);
+    const completionNotes = await readCompletionNotes(dependencies.store, catalogue, snapshot);
     const context = {
       set,
       catalogue,
       at: isoNow(dependencies),
-      ...(decisions !== undefined ? { decisions } : {}),
+      ...(completionNotes !== undefined ? { completionNotes } : {}),
     };
-    // The owner asked to end the wait: open decision requests refuse it with their list (#328 S2),
-    // where a Task's change leaves the wait unsettled without an error.
-    if (completes(transition.target)) {
-      const open = openDecisionsAtCompletion(context);
-      if (open.length > 0) {
-        throw new DecisionsOpenError(open);
-      }
+    // The owner asked to end the wait: open decision requests (#328 S2) and open notes refuse it
+    // with their list, where a Task's change leaves the wait unsettled without an error.
+    const hold = completes(transition.target) ? completionHold(context) : undefined;
+    if (hold !== undefined) {
+      throw hold.refusal;
     }
 
     settleWait(context);
+    const openNotesLeft = notesLeftOpen(context);
     await dependencies.store.apply(specId, {
       ...set.change(),
       verifySnapshot: (current) => requireClosedTasks(new ExecutionWorkingSet(current, catalogue)),
       summary: `settle wait ${step}`,
     });
 
-    return { step, attempt, status: 'settled' };
+    return {
+      step,
+      attempt,
+      status: 'settled',
+      ...(openNotesLeft !== undefined ? { openNotesLeft } : {}),
+    };
   });
 }

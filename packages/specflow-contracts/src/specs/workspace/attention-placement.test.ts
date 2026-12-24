@@ -23,6 +23,8 @@ const cases: readonly (readonly [code: string, placement: AttentionPlacement])[]
   ['wait-transition-missing', 'needs-you'],
   ['decision-required', 'needs-you'],
   ['decision-unexecuted', 'needs-you'],
+  ['notes-open', 'needs-you'],
+  ['notes-unreadable', 'needs-you'],
   ['findings-repeat', 'needs-you'],
   ['owner-action', 'next-row'],
   ['human-step', 'next-row'],

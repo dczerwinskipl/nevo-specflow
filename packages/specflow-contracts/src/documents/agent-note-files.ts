@@ -226,8 +226,21 @@ export const AGENT_NOTE_EVENT_SCHEMA_VERSION = 1;
  */
 export const AGENT_NOTE_DECISION_EVENT_SCHEMA_VERSION = 2;
 
-/** A stored status: `open` (no event, or a `reopen`), `done` (a `resolve`), `rejected` (a `reject`). */
-export const AGENT_NOTE_STATUSES = ['open', 'done', 'rejected'] as const;
+/**
+ * The schema version of an event with which the owner plans or postpones a note (`plan`, `postpone`),
+ * and of a resolution that gives the note to a Task (`resolve` with a `taskId`): such a note is done
+ * only once somebody states its outcome. A resolution stored with an earlier version (1, or 2 when it
+ * names a decision) still reads back, and is read the same way. A binary that knows only the earlier versions refuses the file (`WORKFLOW_STATE_CORRUPT`), so it never reads
+ * such a note as one nobody looked at, or as done because its Task ended.
+ */
+export const AGENT_NOTE_PLANNING_EVENT_SCHEMA_VERSION = 3;
+
+/**
+ * A stored status: `open` (no event, a `reopen`, a `plan` or a `postpone` for later), `done` (a
+ * `resolve`), `rejected` (a `reject`), `outside` (a `postpone` outside the Specification: nobody
+ * handles it here, and no gate waits for it).
+ */
+export const AGENT_NOTE_STATUSES = ['open', 'done', 'rejected', 'outside'] as const;
 export type AgentNoteStatus = (typeof AGENT_NOTE_STATUSES)[number];
 
 /**
@@ -249,6 +262,19 @@ export const AGENT_NOTE_TASK_RESOLUTIONS: readonly AgentNoteResolution[] = [
   'task-updated',
 ];
 
+/** How many Tasks one `plan` names at most. */
+export const AGENT_NOTE_PLAN_TASKS_MAX = 10;
+
+/**
+ * Where a note is postponed to: `later` in this Specification (it stays open and comes back once every
+ * Task of the Specification has ended), or `outside` it (it never blocks its completion).
+ */
+export const AGENT_NOTE_POSTPONE_TARGETS = ['later', 'outside'] as const;
+export type AgentNotePostponeTarget = (typeof AGENT_NOTE_POSTPONE_TARGETS)[number];
+
+/** How many notes one change of several names at most. */
+export const AGENT_NOTE_BATCH_MAX = 100;
+
 /** Bound of a change's reason (trimmed). */
 export const AGENT_NOTE_REASON_MAX_LENGTH = 4000;
 
@@ -261,6 +287,7 @@ export const AgentNoteStatusSchema = Type.Union([
   Type.Literal('open'),
   Type.Literal('done'),
   Type.Literal('rejected'),
+  Type.Literal('outside'),
 ]);
 
 export const AgentNoteResolutionSchema = Type.Union([
@@ -324,7 +351,25 @@ const DECIDE_FIELDS = {
   instruction: ReasonSchema,
   route: AgentNoteDecisionRouteSchema,
 };
+const PLAN_FIELDS = {
+  /** The Tasks that will close the note, each one its part. */
+  taskIds: Type.Array(TaskIdSchema, {
+    minItems: 1,
+    maxItems: AGENT_NOTE_PLAN_TASKS_MAX,
+    uniqueItems: true,
+  }),
+  reason: Type.Optional(ReasonSchema),
+};
+const POSTPONE_FIELDS = {
+  until: Type.Union([Type.Literal('later'), Type.Literal('outside')]),
+  /** Required for `outside`. */
+  reason: Type.Optional(ReasonSchema),
+};
 
+export const PlanAgentNoteInputSchema = Type.Object(PLAN_FIELDS, { additionalProperties: false });
+export const PostponeAgentNoteInputSchema = Type.Object(POSTPONE_FIELDS, {
+  additionalProperties: false,
+});
 export const ResolveAgentNoteInputSchema = Type.Object(RESOLVE_FIELDS, {
   additionalProperties: false,
 });
@@ -351,6 +396,8 @@ export const DecideAgentNoteInputSchema = Type.Object(DECIDE_FIELDS, {
  * for the whole Specification; it never changes the status (a retargeted open note stays open).
  * `escalate` turns an open note into a decision request (#328 S2) about the whole Specification;
  * `decide` records the owner's decision on one (an instruction and where it is carried out).
+ * `plan` (the owner's) names the Tasks that will close an open note and `postpone` (the owner's) puts
+ * it off; each replaces an earlier plan, Task resolution or postponement.
  */
 export const AgentNoteChangeSchema = Type.Union([
   Type.Object(
@@ -368,6 +415,11 @@ export const AgentNoteChangeSchema = Type.Union([
     { additionalProperties: false },
   ),
   Type.Object({ kind: Type.Literal('decide'), ...DECIDE_FIELDS }, { additionalProperties: false }),
+  Type.Object({ kind: Type.Literal('plan'), ...PLAN_FIELDS }, { additionalProperties: false }),
+  Type.Object(
+    { kind: Type.Literal('postpone'), ...POSTPONE_FIELDS },
+    { additionalProperties: false },
+  ),
 ]);
 export type AgentNoteChange = Static<typeof AgentNoteChangeSchema>;
 export type AgentNoteChangeKind = AgentNoteChange['kind'];
@@ -380,7 +432,8 @@ const TaskTitleSnapshotSchema = Type.String({ minLength: 1, maxLength: TASK_TITL
  * (`task-created`/`task-updated`) the Task's title when it was resolved (`taskTitle`), filled by the
  * Engine, never by the request, so the history can name a Task removed since. Optional: events
  * stored before it read unchanged. Likewise `stepTitle` of an `escalate` (the recommended step) and
- * a `decide` with a return (the step returned to).
+ * a `decide` with a return (the step returned to), and `taskTitles` of a `plan` (in the order of its
+ * `taskIds`).
  */
 export const AgentNoteEventChangeSchema = Type.Union([
   Type.Object(
@@ -413,6 +466,21 @@ export const AgentNoteEventChangeSchema = Type.Union([
     },
     { additionalProperties: false },
   ),
+  Type.Object(
+    {
+      kind: Type.Literal('plan'),
+      ...PLAN_FIELDS,
+      taskTitles: Type.Array(TaskTitleSnapshotSchema, {
+        minItems: 1,
+        maxItems: AGENT_NOTE_PLAN_TASKS_MAX,
+      }),
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    { kind: Type.Literal('postpone'), ...POSTPONE_FIELDS },
+    { additionalProperties: false },
+  ),
 ]);
 export type AgentNoteEventChange = Static<typeof AgentNoteEventChangeSchema>;
 
@@ -428,6 +496,16 @@ export function isDecisionEventChange(change: AgentNoteEventChange | AgentNoteCh
     change.kind === 'decide' ||
     (change.kind === 'resolve' && change.decision !== undefined)
   );
+}
+
+/** Whether a stored change plans or postpones the note (schema version 3). */
+export function isPlanningEventChange(change: AgentNoteEventChange | AgentNoteChange): boolean {
+  return change.kind === 'plan' || change.kind === 'postpone';
+}
+
+/** Whether a stored change gives the note to a Task (`task-created`, `task-updated`). */
+export function isTaskResolutionChange(change: AgentNoteEventChange | AgentNoteChange): boolean {
+  return change.kind === 'resolve' && change.taskId !== undefined;
 }
 
 /** The owner made the change in person (Runtime: the authenticated subject; CLI: the local OS user). */
@@ -456,10 +534,15 @@ export type AgentNoteEventAuthor = Static<typeof AgentNoteEventAuthorSchema>;
 
 export const AgentNoteEventSchema = Type.Object(
   {
-    /** 1, or {@link AGENT_NOTE_DECISION_EVENT_SCHEMA_VERSION} exactly when {@link isDecisionEventChange}. */
+    /**
+     * {@link AGENT_NOTE_PLANNING_EVENT_SCHEMA_VERSION} for {@link isPlanningEventChange} and
+     * {@link isTaskResolutionChange}, {@link AGENT_NOTE_DECISION_EVENT_SCHEMA_VERSION} for any other
+     * {@link isDecisionEventChange}, else 1. A Task resolution written before is read with 1 or 2.
+     */
     schemaVersion: Type.Union([
       Type.Literal(AGENT_NOTE_EVENT_SCHEMA_VERSION),
       Type.Literal(AGENT_NOTE_DECISION_EVENT_SCHEMA_VERSION),
+      Type.Literal(AGENT_NOTE_PLANNING_EVENT_SCHEMA_VERSION),
     ]),
     /** The broker operation id or the owner's request id: a replay of the change is the same event. */
     id: AgentNoteEventIdSchema,
@@ -524,14 +607,15 @@ const DecisionFactSchema = Type.Object(
  * resolution naming a decision; a union over the whole history, so a merged fork keeps it).
  * A decision request is always about the whole Specification.
  *
- * - `phase`: only while the note is effectively open: `awaiting-owner` when no decision is current,
- *   `awaiting-execution` when one is.
+ * - `phase`: only while the note is effectively open and not planned in a Task (a resolution naming a
+ *   Task that still works): `awaiting-owner` when no decision is current, `awaiting-execution` when
+ *   one is.
  * - `escalation`: the latest `escalate` (what is to be decided, and the recommended checkpoint);
- *   absent only for a partial or inconsistent history (the Engine refuses `decide` on a note that was
- *   never escalated), which still counts as a decision request.
+ *   absent when the owner decided an ordinary note directly, and for a partial or inconsistent
+ *   history; both still count as a decision request.
  * - `current`: the decision in force (the latest `decide` its history keeps): set by `decide`,
- *   kept by `resolve` and `reopen`, cleared by `reject`. Absent while the heads of a forked history
- *   hold different decisions (`conflict`): the request waits for the owner again, never decided by
+ *   kept by `resolve` and `reopen`, cleared by `reject` and when an agent gives the request back to
+ *   the owner. Absent while the heads of a forked history hold different decisions (`conflict`): the request waits for the owner again, never decided by
  *   time.
  * - `conflict`: the decisions the heads of a forked history hold, when they differ.
  * - `raisedWith`: the `escalate` recorded together with the note (an agent's `notes add --decision`
@@ -586,13 +670,118 @@ export const AgentNoteDecisionStateSchema = Type.Object(
 );
 export type AgentNoteDecisionState = Static<typeof AgentNoteDecisionStateSchema>;
 
+/** How far a Task that will close a note is, as a note's plan shows it. */
+export const AGENT_NOTE_PLAN_TASK_PROGRESS = [
+  'draft',
+  'waiting',
+  'in-progress',
+  'on-hold',
+  'finished',
+] as const;
+export type AgentNotePlanTaskProgress = (typeof AGENT_NOTE_PLAN_TASK_PROGRESS)[number];
+
+/**
+ * The Tasks a note is given to, while they still work. Being given to a Task never closes a note:
+ * a recorded resolution or rejection does. Derived at read time, never written.
+ *
+ * - `by`: `resolution` (its `task-created`/`task-updated` resolution), `target` (it is about that
+ *   Task) or `plan` (the owner's `plan` event: each named Task has its part).
+ * - `tasks`: in the order they were named; `handled`: that Task's agent resolved its part; `inWork`:
+ *   an agent attempt of the Task started after the note was given to it, so its brief offered the
+ *   note, and its finish has to say what happened to it.
+ */
+export const AgentNotePlanSchema = Type.Object(
+  {
+    by: Type.Union([Type.Literal('resolution'), Type.Literal('target'), Type.Literal('plan')]),
+    tasks: Type.Array(
+      Type.Object(
+        {
+          taskId: TaskIdSchema,
+          taskTitle: TaskTitleSnapshotSchema,
+          progress: Type.Union([
+            Type.Literal('draft'),
+            Type.Literal('waiting'),
+            Type.Literal('in-progress'),
+            Type.Literal('on-hold'),
+            Type.Literal('finished'),
+          ]),
+          handled: Type.Optional(Type.Literal(true)),
+          inWork: Type.Optional(Type.Literal(true)),
+        },
+        { additionalProperties: false },
+      ),
+      { minItems: 1 },
+    ),
+  },
+  { additionalProperties: false },
+);
+export type AgentNotePlan = Static<typeof AgentNotePlanSchema>;
+
+/**
+ * Why a note needs the owner's attention: `decide` (a decision request) or `review` (nothing will
+ * handle it unless the owner says so).
+ */
+export const AGENT_NOTE_ATTENTION_REASONS = {
+  decide: ['decision-requested', 'decisions-conflict', 'decision-not-carried-out'],
+  review: [
+    'new',
+    'task-cancelled',
+    'task-removed',
+    'task-finished',
+    'task-declined',
+    'conflict',
+    'reopened',
+    'postponed-due',
+  ],
+} as const;
+export const AgentNoteAttentionSchema = Type.Union([
+  Type.Object(
+    {
+      kind: Type.Literal('decide'),
+      reason: Type.Union([
+        Type.Literal('decision-requested'),
+        Type.Literal('decisions-conflict'),
+        Type.Literal('decision-not-carried-out'),
+      ]),
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      kind: Type.Literal('review'),
+      reason: Type.Union([
+        Type.Literal('new'),
+        Type.Literal('task-cancelled'),
+        Type.Literal('task-removed'),
+        Type.Literal('task-finished'),
+        Type.Literal('task-declined'),
+        Type.Literal('conflict'),
+        Type.Literal('reopened'),
+        Type.Literal('postponed-due'),
+      ]),
+    },
+    { additionalProperties: false },
+  ),
+]);
+export type AgentNoteAttention = Static<typeof AgentNoteAttentionSchema>;
+
 /**
  * A note's state, folded from its events (ADR 0032).
  *
  * - `status` is the EFFECTIVE status every filter, count and validation uses; `storedStatus` the one
- *   its events record. They differ when a `task-created`/`task-updated` resolution's Task is no longer
- *   registered or is cancelled: the note reads `open` again with the reason in `reopened` (derived at
- *   read time, never written; a Task restored from Git restores `done`).
+ *   its events record. They differ for a `task-created`/`task-updated` resolution: while its Task
+ *   still works the note is `open` and planned (`plan`), and when the Task is no longer registered, is
+ *   cancelled or ended without a statement about the note it is `open` again with the reason in
+ *   `reopened` (derived at read time, never written; a Task restored from Git restores it).
+ * - `plan`: the Tasks the open note is given to; its `target` is then the first of them that has not
+ *   handled its part.
+ * - `declined`: an agent of that Task said it did not do the note, with the `reason`, and nothing was
+ *   decided about the note since.
+ * - `postponed`: the owner put it off, until the Specification has no Task left that can work or open
+ *   notes hold its completion (`due`),
+ *   or, with status `outside`, out of the Specification.
+ * - `attention`: why the note needs the owner, on the reads and results that report a note's state;
+ *   absent when it needs nothing. The one definition of "needs attention", never stored.
  * - `target` is the EFFECTIVE target every filter, count, brief, gate and scope rule uses. An open
  *   note whose recorded target is a Task that is no longer registered, is cancelled or whose run
  *   ended (`terminal`) is about the whole Specification, with the reason in `fallback` (derived at
@@ -620,7 +809,11 @@ export const AgentNoteStateSchema = Type.Object(
     reopened: Type.Optional(
       Type.Object(
         {
-          reason: Type.Union([Type.Literal('task-removed'), Type.Literal('task-cancelled')]),
+          reason: Type.Union([
+            Type.Literal('task-removed'),
+            Type.Literal('task-cancelled'),
+            Type.Literal('task-finished'),
+          ]),
           taskId: TaskIdSchema,
           /**
            * The Task's title: its current one while it is registered (cancelled), else the one the
@@ -647,6 +840,18 @@ export const AgentNoteStateSchema = Type.Object(
         { additionalProperties: false },
       ),
     ),
+    declined: Type.Optional(
+      Type.Object(
+        {
+          taskId: TaskIdSchema,
+          /** The Task's current title while it is registered. */
+          taskTitle: Type.Optional(TaskTitleSnapshotSchema),
+          reason: ReasonSchema,
+          eventId: AgentNoteEventIdSchema,
+        },
+        { additionalProperties: false },
+      ),
+    ),
     diverged: Type.Optional(
       Type.Object(
         {
@@ -669,6 +874,20 @@ export const AgentNoteStateSchema = Type.Object(
       ),
     ),
     decision: Type.Optional(AgentNoteDecisionStateSchema),
+    plan: Type.Optional(AgentNotePlanSchema),
+    postponed: Type.Optional(
+      Type.Object(
+        {
+          until: POSTPONE_FIELDS.until,
+          eventId: AgentNoteEventIdSchema,
+          reason: Type.Optional(ReasonSchema),
+          /** `later` only: no Task of the Specification can work any more, so it is time to decide. */
+          due: Type.Optional(Type.Literal(true)),
+        },
+        { additionalProperties: false },
+      ),
+    ),
+    attention: Type.Optional(AgentNoteAttentionSchema),
   },
   { additionalProperties: false },
 );
@@ -686,14 +905,18 @@ export const AgentNoteEntrySchema = Type.Object(
 export type AgentNoteEntry = Static<typeof AgentNoteEntrySchema>;
 
 /**
- * How many notes of the whole Specification are in each effective status (filters do not apply), and
- * how many open decision requests are in each phase (`decisions`).
+ * How many notes of the whole Specification are in each effective status (filters do not apply), how
+ * many of the open ones need the owner's attention and how many are planned (the rest of them:
+ * `open` is their sum), and how many open decision requests are in each phase (`decisions`).
  */
 export const AgentNoteCountsSchema = Type.Object(
   {
     open: Type.Integer({ minimum: 0 }),
     done: Type.Integer({ minimum: 0 }),
     rejected: Type.Integer({ minimum: 0 }),
+    outside: Type.Integer({ minimum: 0 }),
+    attention: Type.Integer({ minimum: 0 }),
+    planned: Type.Integer({ minimum: 0 }),
     decisions: Type.Optional(
       Type.Object(
         {

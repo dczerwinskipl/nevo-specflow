@@ -56,6 +56,9 @@ export const REFUSED: ReadonlySet<string> = new Set([
   'init',
   // The owner's decision on a decision request (#328 S2): never an agent's.
   'notes decide',
+  // Giving notes to Tasks and postponing them is the owner's (ADR 0032): never an agent's.
+  'notes plan',
+  'notes postpone',
   'project bootstrap',
   'specs abandon',
   // The owner's branch update (#264): the owner concludes it, never an agent (a resolver Turn

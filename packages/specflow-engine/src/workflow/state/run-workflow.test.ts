@@ -122,6 +122,17 @@ describe('the stored definition of a run', () => {
     expect(definitionRevision(parseWorkflowFile(file))).toBe(stored.pin.revision);
   });
 
+  it('stores that a workflow lets its run complete with open notes', async () => {
+    const file = parse(await fixture('specification.yaml')) as WorkflowDefinitionFile;
+    const definition = parseWorkflowFile({ ...file, openNotesAtCompletion: 'allow' });
+    const pinned = { ...newWorkflowRun(definition).workflow };
+
+    expect(
+      parseRunWorkflow(serializeRunWorkflow(definition, pinned), pinned, 'workflow.yaml'),
+    ).toEqual(definition);
+    expect(definition.annotations.openNotesAtCompletion).toBe('allow');
+  });
+
   const [{ pin }] = STORED;
   const edited = async (edit: (file: { version: number; definition: object }) => object) =>
     stringify(edit(parse(await fixture('specification.v1.yaml')) as never));

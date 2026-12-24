@@ -108,6 +108,8 @@ export function gateAfterFinish(gate: GateStatus, droppedDrafts: readonly string
 export interface FinishStepDialogProps {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
+  /** The Specification of the step: a refusal over its open notes leads to them. */
+  readonly specId?: string;
   readonly stepTitle: string;
   readonly finish: Finish;
   readonly draft: FinishDraft;
@@ -164,6 +166,7 @@ const useSideBySide = () =>
 export function FinishStepDialog({
   open,
   onOpenChange,
+  specId,
   stepTitle,
   finish,
   draft,
@@ -313,9 +316,18 @@ export function FinishStepDialog({
             title: transition.targetTitle ?? transition.target.step,
           });
 
-    return transition.feedback === 'required'
-      ? `${target} · ${t('workflowExecution.finish.feedbackRequiredShort')}`
-      : target;
+    return [
+      target,
+      // The workflow lets it complete with open notes: how many stay open.
+      ...(transition.openNotes?.length &&
+      transition.unavailable !== 'notes-open' &&
+      transition.unavailable !== 'notes-unreadable'
+        ? [t('agentNotes.completion.leavesOpen', { count: transition.openNotes.length })]
+        : []),
+      ...(transition.feedback === 'required'
+        ? [t('workflowExecution.finish.feedbackRequiredShort')]
+        : []),
+    ].join(' · ');
   };
 
   const changeOpen = (nextOpen: boolean) => {
@@ -365,7 +377,7 @@ export function FinishStepDialog({
         </DialogHeader>
         <DialogBody>
           <form ref={formRef} id={formId} noValidate onSubmit={submit} className="grid gap-6">
-            {error ? <WorkflowRefusalAlert error={error} retrySafe /> : null}
+            {error ? <WorkflowRefusalAlert error={error} retrySafe specId={specId} /> : null}
             <div className="grid gap-2">
               <Typography as="p" variant="label-sm" id={resultLabelId}>
                 {t('workflowExecution.finish.result')}

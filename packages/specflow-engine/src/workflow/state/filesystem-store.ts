@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 
-import { isDecisionEventChange, type AgentNoteEvent } from '@nevo/specflow-contracts/documents';
+import type { AgentNoteEvent } from '@nevo/specflow-contracts/documents';
 
 import { mapBounded } from '../../concurrency';
 import { sha256Hex } from '../../hash';
@@ -30,13 +30,8 @@ import {
   type TaskManifest,
 } from '../../tasks/resource/model';
 import { WorkflowError } from '../errors';
-import {
-  byCreation,
-  parseAgentNote,
-  parseAgentNoteEvent,
-  serializeAgentNote,
-  serializeAgentNoteEvent,
-} from './note-codec';
+import { serializeAgentNote, serializeAgentNoteEvent } from './note-codec';
+import { noteFilesOf } from './note-files';
 import {
   isValidTaskId,
   JOURNAL_GUARD_BYTES,
@@ -210,6 +205,11 @@ export interface FilesystemWorkflowStoreOptions {
   /** The verified directory of a Specification in the checkout that owns it. */
   readonly specificationDirectory: (specId: string) => Promise<string>;
   /**
+   * That directory relative to the repository root, with `/` separators: how an unreadable note file
+   * is named to the owner. Asked only when there is one. Default: files are named from the directory.
+   */
+  readonly specificationPath?: (specId: string) => Promise<string>;
+  /**
    * The commit policy of the published files (admitted before a journal is written, recorded after
    * it is published). Default: none.
    */
@@ -324,6 +324,46 @@ function noteEventIdsOf(name: string): { noteId: string; eventId: string } | und
 
 const isNoteFolderFileName = (name: string) =>
   isNoteFileName(name) || noteEventIdsOf(name) !== undefined;
+
+/**
+ * The files of the notes folder by name. One that is too large or no regular file is a problem of its
+ * note, not of the folder: the others are read. (The reason names no path of the machine.)
+ */
+async function noteContents(
+  folder: RecordFolder,
+  names: readonly string[],
+): Promise<Map<string, { text: string } | { problem: string }>> {
+  try {
+    const texts = await readRecordFiles(folder, names, RESOURCE_BYTES_MAX);
+
+    return new Map([...texts].map(([name, text]) => [name, { text }]));
+  } catch (error) {
+    if (!isStateCorrupt(error)) {
+      throw error;
+    }
+  }
+
+  const contents = new Map<string, { text: string } | { problem: string }>();
+  for (const name of names) {
+    try {
+      const text = await readRecordFile(folder, name, RESOURCE_BYTES_MAX);
+      if (text !== undefined) {
+        contents.set(name, { text });
+      }
+    } catch (error) {
+      if (!isStateCorrupt(error)) {
+        throw error;
+      }
+
+      contents.set(name, { problem: 'Not a regular file, or larger than allowed.' });
+    }
+  }
+
+  return contents;
+}
+
+const isStateCorrupt = (error: unknown): boolean =>
+  error instanceof WorkflowError && error.code === 'WORKFLOW_STATE_CORRUPT';
 
 /** Where a target lives relative to the Specification directory (POSIX). */
 function pathOfTarget(target: JournalTarget): string {
@@ -1132,7 +1172,7 @@ function createStore(
       return apply(specId, change);
     },
 
-    async readNotes(specId, only): Promise<AgentNoteFiles> {
+    async readNotes(specId): Promise<AgentNoteFiles> {
       assertSpecId(specId);
       const folders = await foldersOf(specId);
       const journalText = await readJournalText(specId, folders);
@@ -1141,65 +1181,46 @@ function createStore(
       const names = (await listFolder(folders.notes)).filter(
         (name) => !name.startsWith('.') && isNoteFolderFileName(name),
       );
-      const texts = new Map<string, string>();
+      const contents = new Map<string, { text: string } | { problem: string }>();
       for (const write of journal?.writes ?? []) {
         if ((write.target === 'note' || write.target === 'note-event') && write.text !== null) {
           if (!holdsPlannedRevision(await readTarget(folders, write), write)) {
             throw conflictWithJournal(specId, folders);
           }
 
-          texts.set(locate(folders, write).name, write.text);
+          contents.set(locate(folders, write).name, { text: write.text });
         }
       }
 
-      const readAll = async (wanted: readonly string[]) => {
-        const files = await readRecordFiles(
-          folders.notes,
-          wanted.filter((name) => !texts.has(name)),
-          RESOURCE_BYTES_MAX,
-        );
-        for (const [name, text] of files) {
-          texts.set(name, text);
-        }
+      const stored = await noteContents(
+        folders.notes,
+        names.filter((name) => !contents.has(name)),
+      );
+      for (const [name, content] of stored) {
+        contents.set(name, content);
+      }
+
+      const files = noteFilesOf(
+        [...contents].map(([name, content]) => ({
+          name,
+          ...(noteEventIdsOf(name) ?? { noteId: noteIdOfFile(name) }),
+          ...content,
+        })),
+        [EXECUTION_DIRECTORY, NOTES_DIRECTORY].join('/'),
+      );
+      if (files.unreadable.length === 0 || options.specificationPath === undefined) {
+        return files;
+      }
+
+      const directory = await options.specificationPath(specId);
+
+      return {
+        ...files,
+        unreadable: files.unreadable.map((file) => ({
+          ...file,
+          path: `${directory}/${file.path}`,
+        })),
       };
-
-      const parsedEvents = (): AgentNoteEvent[] =>
-        [...texts].flatMap(([name, text]) => {
-          const ids = noteEventIdsOf(name);
-
-          return ids === undefined ? [] : [parseAgentNoteEvent(text, ids.noteId, ids.eventId)];
-        });
-
-      if (only === 'decision-requests') {
-        // A decision request has an event in the decision vocabulary (`isDecisionEventChange`, the
-        // fold's definition too): the event files first, then only the note files of the notes such
-        // an event names. Without an event file there is nothing more to read.
-        const eventNames = names.filter((name) => noteEventIdsOf(name) !== undefined);
-        await readAll(eventNames);
-        const escalated = new Set(
-          parsedEvents()
-            .filter((event) => isDecisionEventChange(event.change))
-            .map((event) => event.noteId),
-        );
-        await readAll(
-          names.filter((name) => isNoteFileName(name) && escalated.has(noteIdOfFile(name))),
-        );
-        const notes = [...texts]
-          .filter(([name]) => isNoteFileName(name) && escalated.has(noteIdOfFile(name)))
-          .map(([name, text]) => parseAgentNote(text, noteIdOfFile(name)));
-
-        return {
-          notes: notes.sort(byCreation),
-          events: parsedEvents().filter((event) => escalated.has(event.noteId)),
-        };
-      }
-
-      await readAll(names);
-      const notes = [...texts]
-        .filter(([name]) => noteEventIdsOf(name) === undefined)
-        .map(([name, text]) => parseAgentNote(text, noteIdOfFile(name)));
-
-      return { notes: notes.sort(byCreation), events: parsedEvents() };
     },
 
     async readRunProfile(specId, { taskId }, sha256): Promise<string | undefined> {

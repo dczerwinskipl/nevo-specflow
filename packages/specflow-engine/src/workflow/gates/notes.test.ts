@@ -1,4 +1,4 @@
-import type { AgentNote } from '@nevo/specflow-contracts/documents';
+import type { AgentNote, AgentNoteEntry, AgentNoteEvent } from '@nevo/specflow-contracts/documents';
 import { describe, expect, it } from 'vitest';
 
 import { createDefaultDefinitionRegistry } from '../../definitions/shipped-registry';
@@ -23,7 +23,17 @@ const tasks: AgentNoteTasks = new Map([
   ['cli', { status: 'ready', title: 'CLI', finished: true }],
 ]);
 
+const readable = (entries: readonly AgentNoteEntry[]) => ({ entries, unreadable: [] });
+
 describe('evaluateNotesGate', () => {
+  it('is not satisfied while a note file does not read back: it may be an open note', () => {
+    const file = { noteId: noteId(9), path: 'spec/.execution/notes/n.yaml', reason: 'Not YAML.' };
+
+    expect(
+      evaluateNotesGate(gate('all'), 'spec', { entries: [], unreadable: [file] }),
+    ).toMatchObject({ status: 'unsatisfied', openCount: 0, unreadable: [file.path] });
+  });
+
   const entries = [
     foldAgentNote(note(1), [], tasks),
     foldAgentNote(note(2, 'api'), [], tasks),
@@ -42,7 +52,7 @@ describe('evaluateNotesGate', () => {
   ];
 
   it('scope specification: the open notes about the whole Specification, a fallen-back one included', () => {
-    expect(evaluateNotesGate(gate('specification'), 'spec', entries)).toEqual({
+    expect(evaluateNotesGate(gate('specification'), 'spec', readable(entries))).toEqual({
       id: 'notes',
       type: 'notes',
       label: 'No agent note about the whole Specification is open',
@@ -64,7 +74,11 @@ describe('evaluateNotesGate', () => {
   });
 
   it('scope all: every open note, whatever it is about; a resolved one never counts', () => {
-    const status = evaluateNotesGate({ ...gate('all'), label: 'Notes handled' }, 'spec', entries);
+    const status = evaluateNotesGate(
+      { ...gate('all'), label: 'Notes handled' },
+      'spec',
+      readable(entries),
+    );
 
     expect(status).toMatchObject({ label: 'Notes handled', labelDeclared: true, openCount: 3 });
     expect(status.notes?.map((entry) => [entry.noteId, entry.taskId])).toEqual([
@@ -72,17 +86,56 @@ describe('evaluateNotesGate', () => {
       [noteId(2), 'api'],
       [noteId(3), undefined],
     ]);
-    expect(evaluateNotesGate(gate('all'), 'spec', entries.slice(3))).toMatchObject({
+    expect(evaluateNotesGate(gate('all'), 'spec', readable(entries.slice(3)))).toMatchObject({
       status: 'satisfied',
     });
-    expect(evaluateNotesGate(gate('all'), 'spec', [])).not.toHaveProperty('notes');
+    expect(evaluateNotesGate(gate('all'), 'spec', readable([]))).not.toHaveProperty('notes');
+  });
+
+  it('counts what the owner planned or postponed only for scope all, and a note resolved into a live Task never', () => {
+    const changed = (n: number, change: AgentNoteEvent['change'], tasksNow = tasks) =>
+      foldAgentNote(
+        note(n),
+        [
+          agentNoteEvent(
+            '00000000-0000-4000-8000-000000000002',
+            noteId(n),
+            '2026-12-10T09:00:00.000Z',
+            change,
+          ),
+        ],
+        tasksNow,
+      );
+    const count = (scope: NotesGate['scope'], entry: AgentNoteEntry) =>
+      evaluateNotesGate(gate(scope), 'spec', readable([entry])).openCount ?? 0;
+    const planned = changed(5, { kind: 'plan', taskIds: ['api'], taskTitles: ['API'] });
+    const later = changed(6, { kind: 'postpone', until: 'later' });
+    const due = changed(
+      7,
+      { kind: 'postpone', until: 'later' },
+      new Map([['cli', tasks.get('cli')!]]),
+    );
+    const outside = changed(8, { kind: 'postpone', until: 'outside', reason: 'Next one.' });
+    const created = changed(9, {
+      kind: 'resolve',
+      resolution: 'task-created',
+      reason: 'Covered.',
+      taskId: 'api',
+    });
+
+    expect(
+      [planned, later, due, outside, created].map((entry) => count('specification', entry)),
+    ).toEqual([0, 0, 1, 0, 0]);
+    expect([planned, later, due, outside, created].map((entry) => count('all', entry))).toEqual([
+      1, 1, 1, 0, 0,
+    ]);
   });
 
   it('names the oldest open notes and counts every one of them', () => {
     const many = Array.from({ length: GATE_NOTES_LISTED + 3 }, (_, index) =>
       foldAgentNote(note(index + 1), []),
     );
-    const status = evaluateNotesGate(gate('specification'), 'spec', many);
+    const status = evaluateNotesGate(gate('specification'), 'spec', readable(many));
 
     expect(status.openCount).toBe(GATE_NOTES_LISTED + 3);
     expect(status.notes).toHaveLength(GATE_NOTES_LISTED);

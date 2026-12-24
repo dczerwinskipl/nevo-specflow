@@ -108,6 +108,66 @@ describe('selectStepNotes', () => {
     expect(notes?.openTotal).toBe(2);
   });
 
+  it('leaves out planned and postponed notes, and gives a shared note to each Task with a part left', () => {
+    const tasks = new Map([
+      ['api', { status: 'ready' as const, title: 'API', finished: false }],
+      ['web', { status: 'ready' as const, title: 'Web', finished: false }],
+    ]);
+    const plan: AgentNoteEvent['change'] = {
+      kind: 'plan',
+      taskIds: ['web', 'api'],
+      taskTitles: ['Web', 'API'],
+    };
+    const created = {
+      kind: 'resolve',
+      resolution: 'task-created',
+      reason: 'Planned.',
+      taskId: 'api',
+    } as const;
+    const entries = [
+      foldAgentNote(noteOf(1), [by(1, id(1), plan)], tasks),
+      foldAgentNote(noteOf(2), [by(2, id(2), { kind: 'postpone', until: 'later' })], tasks),
+      foldAgentNote(noteOf(3), [by(3, id(3), created)], tasks),
+    ];
+    const run = runOf(attempt('build', 1, 1, false));
+    const select = (subject: WorkflowSubject) =>
+      selectStepNotes({ entries, subject, run, step: 'build', attempt: 1 });
+
+    expect(select(spec)).toBeUndefined();
+    const forApi = select(task);
+    expect(forApi?.open).toMatchObject([
+      { note: { id: id(1) }, target: { taskId: 'api' }, sharedWith: [{ taskId: 'web' }] },
+    ]);
+    expect(forApi?.origin?.notes.map((origin) => origin.note.id)).toEqual([id(3)]);
+  });
+
+  it('shows a review the notes its run resolved into a live Task as resolved', () => {
+    const created = {
+      kind: 'resolve',
+      resolution: 'task-created',
+      reason: 'Planned.',
+      taskId: 'api',
+    } as const;
+    const notes = selectStepNotes({
+      entries: [
+        foldAgentNote(
+          noteOf(1),
+          [by(1, id(1), created, { step: 'breakdown', attempt: 1 })],
+          LIVE_API,
+        ),
+      ],
+      subject: spec,
+      run: runOf(attempt('breakdown', 1, 1), attempt('breakdown-review', 1, 2, false)),
+      step: 'breakdown-review',
+      attempt: 1,
+    });
+
+    expect(notes).toMatchObject({
+      openTotal: 0,
+      resolved: [{ note: { id: id(1) }, status: 'done' }],
+    });
+  });
+
   it("shows a Specification review its run's resolutions whatever the note is about", () => {
     // The planner resolved a Specification note and a note about Task api with task-created.
     const planned = noteOf(1);

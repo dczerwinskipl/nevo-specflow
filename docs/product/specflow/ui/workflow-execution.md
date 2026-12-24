@@ -151,7 +151,8 @@ In reading order:
    document that declares both says both too ("behaviour.md is written and has an Acceptance
    section"). Results that need different gates get one list each ("Done with Approved
    when"); a result that waits for open Tasks is left out (see Open Tasks). Where the work goes next
-   is the Workflow panel's, not a "Then" line. A step with no document gates (the shipped workflows
+   is the Workflow panel's, not a "Then" line. A `notes` gate leaves out the notes and files that Needs you
+   shows, and is left out itself when nothing else is in it ([Notes](specification-notes.md)). A step with no document gates (the shipped workflows
    declare none) has no "Done when" at all, never an empty heading; no document carries a relation
    label then, only its content state.
 5. **Blocking reasons**, one line each with a link to where it is fixed (a missing required

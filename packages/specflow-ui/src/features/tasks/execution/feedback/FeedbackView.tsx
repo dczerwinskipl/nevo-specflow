@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Icon, MarkdownDocument, Separator, Typography } from '@nevo/ui';
 import type { WorkflowHistory } from '@nevo/specflow-contracts/workflow';
 import { useMarkdownLabels } from '../../../../i18n/useMarkdownLabels';
-import { actorLabel, formatWhen } from '../presentation';
+import { nameAlone, actorLabel, formatWhen } from '../presentation';
 import { useViewer } from '../useViewer';
 import { useAgentTitles } from '../agent/modelTitles';
 import {
@@ -96,7 +96,8 @@ export function FeedbackView({
     const outcome = agent
       ? attemptOutcome(t, agent, items, viewer)
       : plainOutcome(t, { ...item, actor: item.actor! }, items);
-    const person = !agent && item.actor ? actorLabel(t, item.actor, viewer, titles) : undefined;
+    const person =
+      !agent && item.actor ? nameAlone(t, actorLabel(t, item.actor, viewer, titles)) : undefined;
     head = (
       <>
         <Typography as="h3" variant="title-md" className="[overflow-wrap:anywhere]">

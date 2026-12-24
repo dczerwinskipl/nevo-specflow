@@ -27,7 +27,7 @@ import {
   type ActionProjection,
   type PresentedHandoff,
 } from './actions';
-import { specificationDecisionEntries } from './decision-facts';
+import { specificationCompletionNotes } from './decision-facts';
 import { deriveAttention } from './attention';
 import { inspectSnapshot, type ExecutionInspection } from './inspect';
 import { resolveSpecificationExecution } from '../definitions/catalogue';
@@ -370,7 +370,7 @@ async function listingOf(
     ...deriveAttention(
       dependencies.catalogue,
       snapshot,
-      await specificationDecisionEntries(dependencies.store, snapshot),
+      await specificationCompletionNotes(dependencies.store, snapshot),
     ),
   ];
   let inProgress = 0;

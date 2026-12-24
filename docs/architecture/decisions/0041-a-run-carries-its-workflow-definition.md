@@ -46,13 +46,13 @@ the same file to another revision, which stopped two runs whose files were uncha
 
 2. **The process is pinned, the execution configuration is current.**
 
-   | Pinned to the run                                         | Current for the next attempt                              |
-   | --------------------------------------------------------- | --------------------------------------------------------- |
-   | steps, their instructions, transitions, results, verdicts | the archetype's instructions, profile, model and effort   |
-   | returns, gates, finding thresholds, session groups        | provider availability and limits                          |
-   | the Task types a Specification may create                 | permissions and security limits                           |
-   |                                                           | session policy                                            |
-   |                                                           | title and instructions of a Task type and a document type |
+   | Pinned to the run                                                                         | Current for the next attempt                              |
+   | ----------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+   | steps, their instructions, transitions, results, verdicts                                 | the archetype's instructions, profile, model and effort   |
+   | returns, gates, finding thresholds, session groups, the rule for open notes at completion | provider availability and limits                          |
+   | the Task types a Specification may create                                                 | permissions and security limits                           |
+   |                                                                                           | session policy                                            |
+   |                                                                                           | title and instructions of a Task type and a document type |
 
    What is current must not change the contract of the pinned workflow. A changed session policy changes
    which Sessions are offered, never the step, the transition or the result.

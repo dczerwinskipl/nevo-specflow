@@ -10,20 +10,27 @@ import {
   closedNoteEntries,
   conflictNote,
   cookieNote,
+  declinedNote,
   createFixtureAgentNotesApi,
   fallbackNote,
   type FixtureAgentNotesOptions,
   implementedNote,
   longNote,
+  everyGroupEntries,
   manyNoteEntries,
   mixedNoteEntries,
   openNote,
   outboxNote,
+  outsideNote,
+  ownerDecisionNote,
+  plannedNote,
+  postponedNote,
   realisticNoteEntries,
   rejectedNote,
   reopenedNote,
   retryHeaderNote,
   taskCreatedNote,
+  workingNote,
 } from './noteEntries.stories-support';
 
 /*
@@ -34,9 +41,10 @@ import {
 
 const notesSets = {
   all: allNoteEntries,
+  everyGroup: everyGroupEntries,
+  planned: [plannedNote, postponedNote],
   mixed: mixedNoteEntries,
   closed: closedNoteEntries,
-  noRejected: [openNote, taskCreatedNote, implementedNote],
   long: [longNote, ...allNoteEntries],
   realistic: realisticNoteEntries,
   many: manyNoteEntries,
@@ -54,6 +62,8 @@ interface NotesStoryArgs {
   readonly loadError?: boolean;
   /** Every change is refused with this code. */
   readonly refuseChange?: string;
+  /** One change of several notes leaves these out. */
+  readonly refuseNotes?: readonly string[];
   /** The owner's commit after a change fails. */
   readonly commitFailed?: boolean;
   /** The commit state of a change's document operation. */
@@ -117,6 +127,7 @@ function NotesStory({
   scenario = 'waiting',
   loadError,
   refuseChange,
+  refuseNotes,
   commitFailed,
   operationCommit,
   interrupted,
@@ -126,6 +137,7 @@ function NotesStory({
       createFixtureAgentNotesApi(notesSets[notes], {
         failList: loadError,
         refuseChange,
+        ...(refuseNotes ? { refuseNotes } : {}),
         postActions: commitFailed ? failedCommit : undefined,
         commit:
           operationCommit === 'failed'
@@ -134,7 +146,7 @@ function NotesStory({
               ? { state: 'pending', reason: 'settling' }
               : undefined,
       }),
-    [notes, loadError, refuseChange, commitFailed, operationCommit],
+    [notes, loadError, refuseChange, refuseNotes, commitFailed, operationCommit],
   );
 
   const history = useMemo(
@@ -153,8 +165,8 @@ function NotesStory({
   );
 }
 
-const notesPath = (noteId?: string, status?: string) =>
-  `/specs/sso/notes${noteId ? `/${noteId}` : ''}?collection=current${status ? `&status=${status}` : ''}`;
+const notesPath = (noteId?: string, show?: string) =>
+  `/specs/sso/notes${noteId ? `/${noteId}` : ''}?collection=current${show ? `&show=${show}` : ''}`;
 
 const meta = {
   title: 'SpecFlow/Screens/Specification Notes',
@@ -191,16 +203,20 @@ const openDialog = async (canvasElement: HTMLElement, action: string) => {
   return within(document.body).findByRole('dialog', {}, wait);
 };
 
+/** The note's own actions: the page header has a "More actions" too. */
+const noteActions = (canvasElement: HTMLElement) =>
+  within(canvasElement).findByRole('group', { name: 'Note actions' }, wait);
+
 const openOverflowDialog = async (canvasElement: HTMLElement, action: string) => {
   await userEvent.click(
-    await within(canvasElement).findByRole('button', { name: 'More actions' }, wait),
+    within(await noteActions(canvasElement)).getByRole('button', { name: 'More actions' }),
   );
   await userEvent.click(await within(document.body).findByRole('menuitem', { name: action }, wait));
 
   return within(document.body).findByRole('dialog', {}, wait);
 };
 
-/** Open filter with a note selected (desktop: the list and the note side by side). */
+/** Needs attention with a note selected (desktop: the list and the note side by side). */
 export const Default: Story = {};
 
 /**
@@ -248,27 +264,220 @@ export const ResolvedByInterruptedUnsecured: Story = {
   },
 };
 
-export const OpenSelected: Story = {
+const groupLabels = (canvasElement: HTMLElement) =>
+  [...canvasElement.querySelectorAll<HTMLElement>('[data-note-group]')].map(
+    (group) => group.dataset.noteGroup,
+  );
+
+const chooseView = async (canvasElement: HTMLElement, name: RegExp) => {
+  await userEvent.click(
+    await within(canvasElement).findByRole('button', { name: /^Filter/ }, wait),
+  );
+  await userEvent.click(await within(document.body).findByRole('menuitemradio', { name }, wait));
+};
+
+/** The default: what waits for the owner's decision, then what to review. */
+export const NeedsAttention: Story = {
   tags: ['contract'],
+  args: { notes: 'everyGroup' },
   play: async ({ canvasElement }) => {
     await pageReady(canvasElement, openNote.note.title);
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole('radio', { name: /Open\s*5/ })).toBeChecked();
-    await expect(canvas.getByRole('button', { name: 'Resolve' })).toBeVisible();
-    // Simplified rows: the kind is the mark's name, the row says the status and the target.
-    const row = canvasElement.querySelector<HTMLElement>(
-      `[data-agent-note="${openNote.note.id}"]`,
+    await expect(groupLabels(canvasElement)).toEqual(['decide', 'came-back', 'new']);
+    await expect(canvas.getByRole('button', { name: 'Give to Task' })).toBeVisible();
+    const cameBack = canvasElement.querySelector<HTMLElement>(
+      `[data-agent-note="${reopenedNote.note.id}"]`,
     )!;
-    await expect(within(row).getByRole('img', { name: 'Issue' })).toBeVisible();
-    await expect(row.textContent).toContain('Rate-limit session refresh');
-    await expect(row.textContent).not.toContain('attempt');
+    await expect(cameBack).toHaveTextContent('Came back: its Task was cancelled');
+    const declined = canvasElement.querySelector<HTMLElement>(
+      `[data-agent-note="${declinedNote.note.id}"]`,
+    )!;
+    await expect(declined).toHaveTextContent('Task did not resolve');
+    // The reason the agent gave is in the details only.
+    await expect(declined).not.toHaveTextContent('The check is in the shared');
   },
+};
+
+/** Planned: what an agent works on, apart from what still waits in its Task, with a link to it. */
+export const Planned: Story = {
+  tags: ['contract'],
+  args: { notes: 'everyGroup', path: notesPath(plannedNote.note.id, 'planned') },
+  play: async ({ canvasElement }) => {
+    await pageReady(canvasElement, plannedNote.note.title);
+    await expect(groupLabels(canvasElement)).toEqual(['working', 'waiting', 'postponed']);
+    const row = canvasElement.querySelector<HTMLElement>(
+      `[data-agent-note="${plannedNote.note.id}"]`,
+    )!;
+    await expect(row).toHaveTextContent(/Given to Audit log of sign-in events · not started on/);
+    await expect(
+      canvasElement.querySelector(`[data-agent-note="${workingNote.note.id}"]`),
+    ).toHaveTextContent('In the work of Token exchange endpoint and session cookie');
+    await expect(
+      within(row).getByRole('link', { name: /Audit log of sign-in events/ }),
+    ).toHaveAttribute('href', expect.stringContaining('/specs/sso/tasks/T-05'));
+  },
+};
+
+/** All: every group, reached with the one filter button; its chip returns to the default. */
+export const AllNotes: Story = {
+  tags: ['contract'],
+  args: { notes: 'everyGroup' },
+  play: async ({ canvasElement }) => {
+    await pageReady(canvasElement, openNote.note.title);
+    await chooseView(canvasElement, /All · 15/);
+    await waitFor(
+      () =>
+        expect(groupLabels(canvasElement)).toEqual([
+          'attention',
+          'planned',
+          'done',
+          'outside',
+          'rejected',
+        ]),
+      wait,
+    );
+    await expect(
+      within(canvasElement).getByRole('button', { name: 'Show what needs attention' }),
+    ).toBeVisible();
+  },
+};
+
+/** The search looks through every note, whatever the view. */
+export const Search: Story = {
+  tags: ['contract'],
+  args: { notes: 'everyGroup' },
+  play: async ({ canvasElement }) => {
+    await pageReady(canvasElement, openNote.note.title);
+    const field = within(canvasElement).getByRole('searchbox', { name: 'Search all notes' });
+    await userEvent.type(field, 'tenants');
+    await waitFor(() => expect(groupLabels(canvasElement)).toEqual(['outside']), wait);
+    await userEvent.type(field, 'x');
+    await within(canvasElement).findByText('No matching notes', {}, wait);
+  },
+};
+
+/** Nothing waits for the owner: the list says so and leads to what is planned. */
+export const NothingNeeded: Story = {
+  tags: ['contract'],
+  args: { notes: 'planned', path: notesPath() },
+  play: async ({ canvasElement }) => {
+    await pageReady(canvasElement);
+    const canvas = within(canvasElement);
+    await canvas.findByText('Nothing needs you', {}, wait);
+    await userEvent.click(canvas.getByRole('button', { name: 'Show planned' }));
+    await waitFor(() => expect(groupLabels(canvasElement)).toEqual(['waiting', 'postponed']), wait);
+  },
+};
+
+/** Select: every note of the list is ticked at once, and what can be done is under the list. */
+export const Selecting: Story = {
+  tags: ['contract'],
+  args: { notes: 'everyGroup' },
+  play: async ({ canvasElement }) => {
+    await pageReady(canvasElement, openNote.note.title);
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole('button', { name: 'Select notes' }));
+    const bar = await canvas.findByRole('group', { name: 'Selected notes' }, wait);
+    await expect(within(bar).getByText('7 of 7 selected')).toBeVisible();
+    await expect(within(bar).queryByRole('button', { name: /Analyze/ })).toBeNull();
+  },
+};
+
+const postponeSelected = async (canvasElement: HTMLElement) => {
+  const canvas = within(canvasElement);
+  await userEvent.click(canvas.getByRole('button', { name: 'Select notes' }));
+  const bar = await canvas.findByRole('group', { name: 'Selected notes' }, wait);
+  await userEvent.click(within(bar).getByRole('button', { name: 'More' }));
+  await userEvent.click(
+    await within(document.body).findByRole('menuitem', { name: 'Postpone' }, wait),
+  );
+  const dialog = await within(document.body).findByRole('dialog', {}, wait);
+  await within(dialog).findByText(/1 selected note waits for your decision and is left out/);
+
+  return dialog;
+};
+
+/** Postpone for the ticked notes: the decision request is left out, the rest move to Planned. */
+export const PostponeSeveral: Story = {
+  tags: ['contract'],
+  args: { notes: 'everyGroup' },
+  play: async ({ canvasElement }) => {
+    await pageReady(canvasElement, openNote.note.title);
+    const dialog = await postponeSelected(canvasElement);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Postpone 6 notes' }));
+    await waitFor(() => expect(groupLabels(canvasElement)).toEqual(['decide']), wait);
+    await expect(within(canvasElement).queryByRole('group', { name: 'Selected notes' })).toBeNull();
+  },
+};
+
+/** One of the notes changed meanwhile: it alone stays ticked and says why. */
+export const PostponePartlyRefused: Story = {
+  tags: ['contract'],
+  args: { notes: 'everyGroup', refuseNotes: [conflictNote.note.id] },
+  play: async ({ canvasElement }) => {
+    await pageReady(canvasElement, openNote.note.title);
+    const dialog = await postponeSelected(canvasElement);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Postpone 6 notes' }));
+    const canvas = within(canvasElement);
+    await canvas.findByText('1 of 6 notes was not changed.', {}, wait);
+    const row = canvasElement.querySelector<HTMLElement>(
+      `[data-agent-note="${conflictNote.note.id}"]`,
+    )!;
+    await expect(row).toHaveTextContent('the note changed in the meantime');
+    await expect(within(row).getByRole('checkbox')).toBeChecked();
+    await canvas.findByText('1 of 2 selected', {}, wait);
+  },
+};
+
+/** Give to Task: only Tasks that still work are offered. */
+export const GiveToTask: Story = {
+  tags: ['contract'],
+  play: async ({ canvasElement }) => {
+    await pageReady(canvasElement, openNote.note.title);
+    const dialog = await openDialog(canvasElement, 'Give to Task');
+    await userEvent.click(within(dialog).getByRole('combobox'));
+    const options = await within(document.body).findAllByRole('option', {}, wait);
+    await expect(options.map((option) => option.textContent)).not.toContain(
+      'SAML fallback for legacy tenants',
+    );
+    await userEvent.click(options[0]!);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Give to Task' }));
+    await within(canvasElement).findByRole('heading', { name: 'Given to a Task' }, wait);
+  },
+};
+
+/** Postponed for later: brought back at once, no reason asked. */
+export const BringBack: Story = {
+  tags: ['contract'],
+  args: { notes: 'everyGroup', path: notesPath(postponedNote.note.id, 'planned') },
+  play: async ({ canvasElement }) => {
+    await pageReady(canvasElement, postponedNote.note.title);
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole('button', { name: 'Bring back' }));
+    await canvas.findByRole('button', { name: 'Give to Task' }, wait);
+  },
+};
+
+/** Outside this Specification: closed here with the owner's reason. */
+export const Outside: Story = {
+  tags: ['contract'],
+  args: { notes: 'everyGroup', path: notesPath(outsideNote.note.id, 'all') },
+  play: async ({ canvasElement }) => {
+    await pageReady(canvasElement, outsideNote.note.title);
+    const dialog = await openDialog(canvasElement, 'Bring back');
+    await within(dialog).findByRole('heading', { name: 'Reopen note' });
+  },
+};
+
+/** A decision request waits for the owner among the notes. */
+export const DecisionInList: Story = {
+  args: { notes: 'everyGroup', path: notesPath(ownerDecisionNote.note.id) },
 };
 
 /** Done: Resolution (Task created, its Task, reason, who) before the observation. */
 export const DoneTaskCreated: Story = {
   tags: ['contract'],
-  args: { path: notesPath(taskCreatedNote.note.id, 'done') },
+  args: { path: notesPath(taskCreatedNote.note.id, 'all') },
   play: async ({ canvasElement }) => {
     await pageReady(canvasElement, taskCreatedNote.note.title);
     const canvas = within(canvasElement);
@@ -283,39 +492,42 @@ export const DoneTaskCreated: Story = {
 
 export const Rejected: Story = {
   tags: ['contract'],
-  args: { path: notesPath(rejectedNote.note.id, 'rejected') },
+  args: { path: notesPath(rejectedNote.note.id, 'all') },
   play: async ({ canvasElement }) => {
     await pageReady(canvasElement, rejectedNote.note.title);
   },
 };
 
-/** Open again (P2): its resolving Task was cancelled. The banner says why; no dated history line. */
+/** Came back: its Task was cancelled. The banner says why; no dated history line. */
 export const OpenAgain: Story = {
   tags: ['contract'],
   args: { path: notesPath(reopenedNote.note.id) },
   play: async ({ canvasElement }) => {
     await pageReady(canvasElement, reopenedNote.note.title);
     const canvas = within(canvasElement);
-    await canvas.findByText('Needs handling again');
-    await expect(canvas.queryByText(/cancelled$/)).toBeNull();
+    await canvas.findByText('Its Task was cancelled');
   },
 };
 
-/**
- * About the whole Specification now (#374): recorded about a Task that has finished since, so no
- * agent of that Task will handle it. The row says what it was about; the banner says why and what
- * to do.
- */
-export const AboutTheSpecificationNow: Story = {
+/** Came back: recorded about a Task that has finished since, so no agent of it will handle it. */
+export const CameBackFromFinishedTask: Story = {
   tags: ['contract'],
   args: { notes: 'fallback', path: notesPath(fallbackNote.note.id) },
   play: async ({ canvasElement }) => {
     await pageReady(canvasElement, fallbackNote.note.title);
-    const canvas = within(canvasElement);
-    await canvas.findByText('About the whole specification now');
-    await canvas.findByText(
-      /It was recorded about task “Evaluate identity provider SDKs”, which has finished/,
-    );
+    await within(canvasElement).findByText('Its Task ended without saying what happened to it');
+  },
+};
+
+/** Came back: the agent of its Task said it did not do it, and why. */
+export const DeclinedByItsTask: Story = {
+  tags: ['contract'],
+  args: { notes: 'everyGroup', path: notesPath(declinedNote.note.id) },
+  play: async ({ canvasElement }) => {
+    await pageReady(canvasElement, declinedNote.note.title);
+    const details = canvasElement.querySelector<HTMLElement>('[data-note-details]')!;
+    await within(details).findByText('Its Task did not do it');
+    await expect(within(details).getAllByText(/must not change/)[0]).toBeVisible();
   },
 };
 
@@ -325,7 +537,9 @@ export const Conflict: Story = {
   args: { path: notesPath(conflictNote.note.id) },
   play: async ({ canvasElement }) => {
     await pageReady(canvasElement, conflictNote.note.title);
-    await within(canvasElement).findByText('Changed in two places');
+    await within(canvasElement.querySelector<HTMLElement>('[data-note-details]')!).findByText(
+      'Changed in two places',
+    );
   },
 };
 
@@ -338,34 +552,21 @@ export const NoNotes: Story = {
   },
 };
 
-export const EmptyFilter: Story = {
-  tags: ['contract'],
-  args: { notes: 'noRejected', path: notesPath(undefined, 'rejected') },
-  play: async ({ canvasElement }) => {
-    await pageReady(canvasElement);
-    await within(canvasElement).findByText('No rejected notes.', {}, wait);
-  },
-};
-
 /**
- * Resolving the selected note under Open: the note stays shown with its new status (the address
- * names it), the list and the counts follow the filter.
+ * Resolving the selected note under Needs attention: the note stays shown with its new status (the
+ * address names it), and the list lets it go.
  */
 export const ResolveKeepsSelection: Story = {
   tags: ['contract'],
   play: async ({ canvasElement }) => {
     await pageReady(canvasElement, openNote.note.title);
-    const dialog = await openDialog(canvasElement, 'Resolve');
+    const dialog = await openOverflowDialog(canvasElement, 'Resolve');
     await userEvent.click(within(dialog).getByRole('radio', { name: /Implemented/ }));
     await userEvent.type(within(dialog).getByRole('textbox'), 'Refresh is limited to 10 a minute.');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Resolve' }));
     const canvas = within(canvasElement);
-    await waitFor(
-      () => expect(canvas.getByRole('radio', { name: /Open\s*4/ })).toBeChecked(),
-      wait,
-    );
+    await canvas.findByRole('button', { name: 'Reopen' }, wait);
     await expect(canvas.getByRole('heading', { name: openNote.note.title })).toBeVisible();
-    await expect(canvas.getByRole('button', { name: 'Reopen' })).toBeVisible();
     await expect(canvasElement.querySelector(`[data-agent-note="${openNote.note.id}"]`)).toBeNull();
   },
 };
@@ -375,10 +576,10 @@ export const ResolveTaskPicker: Story = {
   tags: ['contract'],
   play: async ({ canvasElement }) => {
     await pageReady(canvasElement, openNote.note.title);
-    const dialog = await openDialog(canvasElement, 'Resolve');
+    const dialog = await openOverflowDialog(canvasElement, 'Resolve');
     await userEvent.click(within(dialog).getByRole('radio', { name: /Task created/ }));
     await within(dialog).findByText(/The Task created to address this note\./);
-    await within(dialog).findByText(/Cancelled Tasks cannot be chosen\./);
+    await within(dialog).findByText(/Cancelled and finished Tasks cannot be chosen\./);
   },
 };
 
@@ -387,7 +588,7 @@ export const ResolveValidation: Story = {
   tags: ['contract'],
   play: async ({ canvasElement }) => {
     await pageReady(canvasElement, openNote.note.title);
-    const dialog = await openDialog(canvasElement, 'Resolve');
+    const dialog = await openOverflowDialog(canvasElement, 'Resolve');
     const title = within(dialog).getByRole('heading', { name: 'Resolve note' });
     await waitFor(() => expect(title).toHaveFocus());
     await userEvent.click(within(dialog).getByRole('button', { name: 'Resolve' }));
@@ -404,20 +605,21 @@ export const ResolveTasksUnavailable: Story = {
   args: { scenario: 'empty' },
   play: async ({ canvasElement }) => {
     await pageReady(canvasElement, openNote.note.title);
-    const dialog = await openDialog(canvasElement, 'Resolve');
+    const dialog = await openOverflowDialog(canvasElement, 'Resolve');
     await expect(within(dialog).getByRole('radio', { name: /Task created/ })).toBeDisabled();
   },
 };
 
-/** Two- and three-digit counts: the filter takes two columns where one row does not fit. */
+/** Two- and three-digit counts, and more notes than one change takes. */
 export const LargeCounts: Story = {
   tags: ['contract'],
-  args: { notes: 'many', path: notesPath() },
+  args: { notes: 'many', path: notesPath(undefined, 'all') },
   play: async ({ canvasElement }) => {
     await pageReady(canvasElement);
-    const group = await within(canvasElement).findByRole('radiogroup', {}, wait);
-    await expect(within(group).getByRole('radio', { name: /All\s*128/ })).toBeVisible();
-    await waitFor(() => expect(group.dataset.segmentedControlLayout).toBe('columns'), wait);
+    await userEvent.click(
+      await within(canvasElement).findByRole('button', { name: /^Filter/ }, wait),
+    );
+    await within(document.body).findByRole('menuitemradio', { name: /All · 128/ }, wait);
   },
 };
 
@@ -432,7 +634,7 @@ export const RejectDialog: Story = {
 };
 
 const fillResolve = async (canvasElement: HTMLElement) => {
-  const dialog = await openDialog(canvasElement, 'Resolve');
+  const dialog = await openOverflowDialog(canvasElement, 'Resolve');
   await userEvent.click(within(dialog).getByRole('radio', { name: /Implemented/ }));
   await userEvent.type(within(dialog).getByRole('textbox'), 'Refresh is limited to 10 a minute.');
   await userEvent.click(within(dialog).getByRole('button', { name: 'Resolve' }));
@@ -518,20 +720,21 @@ export const OperationCommitPending: Story = {
   },
 };
 
-/** Change target on an open note: it stays open; agents working on the new target see it. */
+/** Change target on a closed note: its outcome stays. */
 export const RetargetDialog: Story = {
   tags: ['contract'],
+  args: { path: notesPath(implementedNote.note.id, 'all') },
   play: async ({ canvasElement }) => {
-    await pageReady(canvasElement, openNote.note.title);
-    const dialog = await openOverflowDialog(canvasElement, 'Change target');
-    await within(dialog).findByText(/It stays open/);
+    await pageReady(canvasElement, implementedNote.note.title);
+    const dialog = await openDialog(canvasElement, 'Change target');
+    await within(dialog).findByText(/The note stays done/);
   },
 };
 
 /** Reopen asks for a reason (D7). */
 export const ReopenDialog: Story = {
   tags: ['contract'],
-  args: { path: notesPath(rejectedNote.note.id, 'rejected') },
+  args: { path: notesPath(rejectedNote.note.id, 'all') },
   play: async ({ canvasElement }) => {
     await pageReady(canvasElement, rejectedNote.note.title);
     const dialog = await openDialog(canvasElement, 'Reopen');
@@ -570,7 +773,7 @@ export const RealisticNew: Story = {
       expect.stringContaining('/sessions/session-impl'),
     );
     await expect(
-      session.compareDocumentPosition(canvas.getByRole('button', { name: 'Resolve' })) &
+      session.compareDocumentPosition(canvas.getByRole('button', { name: 'Change plan' })) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     await expect(canvas.getByText(/Implementation · attempt 1$/)).toBeVisible();
@@ -583,7 +786,7 @@ export const RealisticNew: Story = {
 /** Moved to its Task by the owner, then resolved by the Task's Implementation. */
 export const RealisticResolved: Story = {
   tags: ['contract'],
-  args: { notes: 'realistic', path: notesPath(cookieNote.note.id, 'done') },
+  args: { notes: 'realistic', path: notesPath(cookieNote.note.id, 'all') },
   play: async ({ canvasElement }) => {
     await pageReady(canvasElement, cookieNote.note.title);
     const canvas = within(canvasElement);
@@ -611,7 +814,9 @@ export const RealisticSessionSource: Story = {
   play: async ({ canvasElement }) => {
     await pageReady(canvasElement, retryHeaderNote.note.title);
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole('link', { name: 'Rate-limit session refresh' })).toBeVisible();
+    await expect(
+      canvas.getAllByRole('link', { name: 'Rate-limit session refresh' })[0]!,
+    ).toBeVisible();
     await expect(canvas.getByRole('link', { name: 'Review security scenarios' })).toBeVisible();
     await expect(canvas.getByText('Agent conversation')).toBeVisible();
   },
@@ -627,7 +832,8 @@ export const EndedSpecification: Story = {
     await pageReady(canvasElement, openNote.note.title);
     const canvas = within(canvasElement);
     await canvas.findByText(ended, {}, wait);
-    await expect(canvas.queryByRole('button', { name: 'Resolve' })).toBeNull();
+    await expect(canvas.queryByRole('group', { name: 'Note actions' })).toBeNull();
+    await expect(canvas.queryByRole('button', { name: 'Select notes' })).toBeNull();
   },
 };
 
@@ -652,7 +858,7 @@ export const PhoneList: Story = {
   },
 };
 
-/** A note as a stacked screen; Back returns to the list with its filter and its scroll. */
+/** A note as a stacked screen; Back returns to the list with its view and its scroll. */
 export const PhoneDetailsBack: Story = {
   tags: ['contract'],
   globals: phone,
@@ -675,7 +881,7 @@ export const PhoneDetailsBack: Story = {
     await expect(identity?.textContent).not.toContain(rejectedNote.note.title);
     await userEvent.click(canvas.getAllByRole('button', { name: 'Back to Notes' })[0]!);
     const back = await canvas.findByRole('button', { name: rejectedNote.note.title }, wait);
-    await expect(canvas.getByRole('radio', { name: /All\s*9/ })).toBeChecked();
+    await expect(canvas.getByRole('button', { name: 'Filter: All' })).toBeVisible();
     const restored = back
       .closest<HTMLElement>('[data-tree-pane]')!
       .querySelector<HTMLElement>(
@@ -691,7 +897,7 @@ export const PhoneResolveDialog: Story = {
   globals: phone,
   play: async ({ canvasElement }) => {
     await pageReady(canvasElement, openNote.note.title);
-    const dialog = await openDialog(canvasElement, 'Resolve');
+    const dialog = await openOverflowDialog(canvasElement, 'Resolve');
     await userEvent.click(within(dialog).getByRole('radio', { name: /Task created/ }));
     await within(dialog).findByText(/The Task created to address this note\./);
   },
@@ -718,7 +924,7 @@ const overviewReady = async (canvasElement: HTMLElement) => {
   await within(canvasElement).findByRole('heading', { name: 'Single sign-on', level: 1 }, wait);
 };
 
-/** Overview: one open note first, then the two latest closed; counts and All notes. */
+/** Overview: the note that needs attention first, then closed ones; counts and All notes. */
 export const OverviewMixed: Story = {
   tags: ['contract'],
   args: { notes: 'mixed', path: '/specs/sso?collection=current' },
@@ -726,17 +932,18 @@ export const OverviewMixed: Story = {
     await overviewReady(canvasElement);
     const section = await within(canvasElement).findByRole('region', { name: 'Agent notes' }, wait);
     await waitFor(() => expect(within(section).getAllByRole('listitem')).toHaveLength(3));
-    await expect(within(section).getByText('1 open · 4 total')).toBeVisible();
+    await expect(within(section).getByText('1 of 4 needs attention')).toBeVisible();
   },
 };
 
-/** Overview with no open note: the three most recently closed. */
+/** Overview with closed notes only. */
 export const OverviewOnlyClosed: Story = {
   tags: ['contract'],
   args: { notes: 'closed', path: '/specs/sso?collection=current' },
   play: async ({ canvasElement }) => {
     await overviewReady(canvasElement);
-    await within(canvasElement).findByText('0 open · 3 total', {}, wait);
+    const section = await within(canvasElement).findByRole('region', { name: 'Agent notes' }, wait);
+    await expect(within(section).getByText('3')).toBeVisible();
   },
 };
 

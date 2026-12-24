@@ -9,7 +9,7 @@ import {
   attentionActionHasFlow,
   attentionActionLabel,
   attentionReason,
-  attentionStuckTitle,
+  attentionCountTitle,
 } from '../../overview/attentionWording';
 import { goToHeading } from '../../execution/goToHeading';
 import { SPECIFICATION_NOW_HEADING } from '../../execution/specification/SpecificationWorkflow';
@@ -84,6 +84,10 @@ function actionOf(
       return onTask(openTask);
     case 'reevaluate-wait':
       return { label, onClick: () => goToHeading(SPECIFICATION_NOW_HEADING) };
+    // Open notes that hold the completion are accounted for on the Notes page, at its default filter.
+    case 'review-notes':
+      return actions.openNotes ? { label, onClick: () => actions.openNotes?.() } : undefined;
+
     // An agent's result that waits for the owner is decided where its step is shown.
     case 'confirm-result':
     case 'reject-result':
@@ -162,7 +166,8 @@ export function taskAttentionEntry(
   const repeats = item.code === 'findings-repeat';
   const firstNote = decision ? item.notes?.[0] : undefined;
   const factsReason = attentionReason(item, context.data.taskOverview?.taskTitles);
-  const stuckTitle = attentionStuckTitle(item);
+  const stuck = item.code === 'tasks-stuck';
+  const countTitle = attentionCountTitle(item);
   const typeTitle =
     item.kind === 'task' && item.targetId ? typeTitleOf(context.data, item.targetId) : undefined;
   // An item without a workflow action opens its Task.
@@ -209,9 +214,14 @@ export function taskAttentionEntry(
           : typeTitle
             ? [typeTitle]
             : []
-        : [message('taskOverview.attention.specification')],
-    ...(stuckTitle
-      ? { title: stuckTitle, reason: message('taskOverview.attention.stuckReason') }
+        : item.code === 'notes-open' || item.code === 'notes-unreadable'
+          ? []
+          : [message('taskOverview.attention.specification')],
+    ...(countTitle
+      ? {
+          title: countTitle,
+          ...(stuck ? { reason: message('taskOverview.attention.stuckReason') } : {}),
+        }
       : {}),
     ...(factsReason ? { reason: factsReason } : {}),
     tone: broken ? 'danger' : 'attention',

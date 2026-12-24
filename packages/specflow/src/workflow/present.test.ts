@@ -11,6 +11,7 @@ import {
   abandonLines,
   proposalLines,
   actionLines,
+  gateLine,
   confirmLines,
   contextLines,
   exitLines,
@@ -218,6 +219,24 @@ describe('actionLines', () => {
       '  [ ] gate findings: Findings written, research in Task build (document notes lacks: Findings)',
       '  [ ] gate notes: No agent note about the whole Specification is open (3 open: n-1, n-2 and 1 more; see notes list --status open --specification)',
     ]);
+  });
+
+  it('names the note files a notes gate cannot read', () => {
+    const gate = {
+      id: 'notes',
+      type: 'notes',
+      label: 'Notes handled',
+      labelDeclared: true,
+      noteScope: 'all',
+      scope: { kind: 'specification', specId: 'spec' },
+      status: 'unsatisfied',
+      openCount: 0,
+      unreadable: ['docs/specs/one/.execution/notes/n-1.yaml'],
+    } as const;
+
+    expect(gateLine({ ...gate, notes: [] })).toBe(
+      '[ ] gate notes: Notes handled (cannot read docs/specs/one/.execution/notes/n-1.yaml)',
+    );
   });
 
   it('names the open Tasks under a completing transition they refuse', () => {

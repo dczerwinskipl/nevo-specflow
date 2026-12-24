@@ -73,10 +73,12 @@ that fails keeps the notes shown; only a first read that fails shows the error.
   and, on an ended Specification, **Left open**. Decision requests are oldest first, other notes
   latest recorded first.
 - When nothing needs the owner, the list says so with the number of planned notes and **Show
-  planned**. A list that cannot be read shows the Sessions list's alert with **Retry**.
+  planned**; beside an alert about files that cannot be read it says **No other note needs you**, without
+  the check mark. A list that cannot be read shows the Sessions list's alert with **Retry**.
 - When single note files cannot be read, an alert above the list says so in every view ("1 note cannot be
-  read") with each file's path in the repository, an action that copies it, and why it cannot be read (for a missing earlier
-  change, which file to restore). The other notes stay usable. The page does not open or repair such a file: the owner restores or corrects it
+  read") with each file's path in the repository, an action that copies it, and why it cannot be read: for a missing
+  note, a missing earlier change or changes in a circle, what to do, in the language of the page (`cause`); else the
+  parser's own words (`reason`). The other notes stay usable. The page does not open or repair such a file: the owner restores or corrects it
   in the repository.
 
 The Runtime decides which notes need the owner (`state.attention`), which Tasks they are given to
@@ -167,13 +169,13 @@ told only in the banner and the row, never as a dated history entry. No commit i
 
 Every action needs `spec.manage`. One main action, the rest in the menu beside it:
 
-| Note                       | Main action      | In the menu                                                          |
-| -------------------------- | ---------------- | -------------------------------------------------------------------- |
-| New or came back           | **Give to Task** | Postpone, Ask for my decision, Decide, Resolve, Reject               |
-| Planned in Tasks           | **Change plan**  | Bring back, Postpone, Ask for my decision, Decide, Resolve, Reject   |
-| Postponed                  | **Bring back**   | Give to Task, Postpone, Ask for my decision, Decide, Resolve, Reject |
-| Outside this Specification | **Bring back**   |                                                                      |
-| Done or rejected           | **Reopen**       | Change target, as a second button                                    |
+| Note                       | Main action      | In the menu                                                        |
+| -------------------------- | ---------------- | ------------------------------------------------------------------ |
+| New or came back           | **Give to Task** | Postpone, Requires decision, Decide, Resolve, Reject               |
+| Planned in Tasks           | **Change plan**  | Bring back, Postpone, Requires decision, Decide, Resolve, Reject   |
+| Postponed                  | **Bring back**   | Give to Task, Postpone, Requires decision, Decide, Resolve, Reject |
+| Outside this Specification | **Bring back**   |                                                                    |
+| Done or rejected           | **Reopen**       | Change target, as a second button                                  |
 
 - **Give to Task** plans the note in one Task that can still handle it; cancelled and finished Tasks
   are not offered.
@@ -207,7 +209,10 @@ actions are replaced by one line saying why.
 A step may require the notes to be settled before it finishes or starts (a `notes` gate; the
 seeded Specification workflow has one on Breakdown for the notes about the whole Specification and
 one on Acceptance for every note). The Now block's **Done when**, the Finish step dialog and a start
-blocker show it with the other gates, in the same list: **No agent note about the whole
+blocker show it with the other gates, in the same list. Now says each note once: **Done when** leaves out the
+notes and unreadable files that have an entry in Needs you, and the whole gate when nothing else is left in it; notes without
+such an entry stay there as `N more notes are open:`. The Finish step dialog and a start blocker always show the gate in
+full: **No agent note about the whole
 specification is open** (or **No agent note of the specification is open**), `not yet · N notes
 are open:` and the notes it names, each a link to it on the Notes page (as a drafts gate links its
 draft Tasks), with **Open notes** as its action and the hint "To finish, resolve or reject each open note, or move it to a
@@ -260,14 +265,17 @@ or a specification session you start`). When no step will carry the decision out
   replaced one muted with **Replaced by a later decision**, a conflicting one marked.
 - **Actions.** While it waits: **Decide** (primary), **Resolve**, **Reject**; once decided **Change
   decision** instead of Decide. A decision request has no Change target (it is always about the
-  Specification). An open ordinary note offers **Ask for my decision** (what is to be decided,
-  required). Resolve and Reject say what they mean for a request (settling it yourself; no decision
-  needed, a decision given is cleared).
+  Specification). An open ordinary note offers **Requires decision** (what is to be decided,
+  required). Resolve and Reject say what they mean for a request: settling it yourself, after which
+  completion no longer waits, or, with a Task chosen as the outcome, leaving it to that Task's agent while completion waits; no decision
+  needed, a decision given is cleared.
 - **Handed to a Task.** The owner may resolve a request into a Task; that Task's agent then answers it. The
   agent carries the decision out, saying what was decided and why, or gives it back with a reason, and then
-  it waits for the owner again. No other agent settles it, and an agent never passes it on.
+  it waits for the owner again. No other agent settles it, and an agent never passes it on. When the Task is
+  cancelled, removed or ends first, the request waits for the owner again with the same banner as an ordinary note
+  (**Its Task was cancelled**, with the Task).
 - **Given back.** An agent of the Specification may give a decided request back too. It waits for the
-  owner again, first in Needs attention and in Needs you. The banner says who gave it back and why, **To
+  owner again, among the other requests in the order in which they started to wait. The banner says who gave it back and why, **To
   decide** keeps the original question, and History has **Decision given back**, with the earlier decision
   marked as no longer in force.
 - **Decide dialog.** **Your instruction** (required) first, then where the decision is carried out,
@@ -299,8 +307,8 @@ or a specification session you start`). When no step will carry the decision out
 Specification: **Waits for your decision** (`· N more`) titled by the oldest request, with **Decide**
 (opens it; the row opens it too), else **No step carries out your decision** with **Carry out in a
 session**. The row does not hide Next. A result that would complete the Specification while requests
-are open is unavailable: Now lists the open requests as links with their phase, and the Finish menu
-says the result becomes available once every request is settled.
+are open is unavailable. Now names as links with their phase only those that neither Needs you nor a `notes` gate of
+**Done when** names, and the Finish menu says the result becomes available once every request is settled.
 
 Unless the workflow allows open notes at completion (`openNotesAtCompletion`), every other open note
 nobody accounted for, one postponed for later too, holds the completion as well. While the

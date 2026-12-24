@@ -171,6 +171,8 @@ function fakes(
     used?: Record<string, number>;
     /** The Turns the providers stopped on their own limit. */
     limitStops?: { providerId: string; at: string; resetsAt: string }[];
+    /** Runs when the start asks once more, after the option was judged. */
+    beforeAttempt?: () => void;
     /** The providers enabled here (default: those of `offers`). */
     enabled?: readonly string[];
     /** The efforts of every model of the providers named, in place of `models`. */
@@ -479,6 +481,17 @@ function fakes(
 
       return options.refuseSelection
         ? Promise.reject(new SessionError('MODEL_UNSUPPORTED', options.refuseSelection))
+        : Promise.resolve();
+    },
+    assertStartable: (providerId) => {
+      options.beforeAttempt?.();
+
+      return options.limitStops?.some((stop) => stop.providerId === providerId)
+        ? Promise.reject(
+            new SessionError('PROVIDER_UNAVAILABLE', 'This agent is unavailable now.', {
+              reason: 'agent-unavailable',
+            }),
+          )
         : Promise.resolve();
     },
     create(_actor, input, _association, chosen) {
@@ -2764,6 +2777,32 @@ describe('the default of a start', () => {
       detail: 'This agent is unavailable now.',
     });
     expect(calls).not.toContain('engine.start continue');
+  });
+
+  it('leaves no attempt when the provider is stopped after the option was judged', async () => {
+    const limitStops: { providerId: string; at: string; resetsAt: string }[] = [];
+    const { execution, calls } = fakes({
+      projectId: 'project',
+      limitStops,
+      beforeAttempt: () => {
+        limitStops.push({
+          providerId: launch.provider,
+          at: '2026-12-24T11:00:00.000Z',
+          resetsAt: RESETS,
+        });
+      },
+    });
+
+    expect(
+      await refusalOf(execution.startAgentStepExecution({ ...request(START), authz: owner })),
+    ).toMatchObject({
+      kind: 'unavailable',
+      reason: 'provider-not-ready',
+      cause: 'agent-unavailable',
+    });
+    expect(calls.filter((call) => /^(engine\.start|session\.(create|start))/.test(call))).toEqual(
+      [],
+    );
   });
 
   it("keeps the step's Session at a used-up limit, unmarked, and starts it", async () => {

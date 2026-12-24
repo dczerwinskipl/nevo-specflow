@@ -93,6 +93,7 @@ export type AgentStepSessions = Pick<
   | 'provider'
   | 'providerIds'
   | 'validate'
+  | 'assertStartable'
   | 'create'
   | 'start'
   | 'cancel'
@@ -1933,6 +1934,31 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     return selection;
   }
 
+  /**
+   * Refuses a provider its own limit stopped since the option was judged, before the Engine starts
+   * the attempt: the Session's own refusal would come after it and leave an attempt without a Session.
+   */
+  async function refuseStopped(sessions: AgentStepSessions, launch: AgentLaunch): Promise<void> {
+    try {
+      await sessions.assertStartable(launch.provider);
+    } catch (error) {
+      if (!(error instanceof SessionError)) {
+        throw error;
+      }
+
+      unavailable(
+        {
+          kind: 'unavailable',
+          reason: 'provider-not-ready',
+          cause: 'agent-unavailable',
+          launch,
+          detail: error.message,
+        },
+        error.message,
+      );
+    }
+  }
+
   /** Creates the fresh Session, joins a Task, and dispatches the Turn unless it exists already. */
   async function dispatch(
     sessions: AgentStepSessions,
@@ -2412,6 +2438,8 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     if (workspaceId === undefined) {
       throw new WorkflowError('WORKFLOW_SUBJECT_NOT_FOUND', 'The Specification is not available.');
     }
+
+    await refuseStopped(sessions, launch);
 
     // Nothing exists yet: a refusal here leaves no attempt, no Session and no Turn.
     progress?.('recording');

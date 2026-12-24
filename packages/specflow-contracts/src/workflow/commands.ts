@@ -1004,11 +1004,18 @@ export const AgentStepExecutionRequestSchema = Type.Object(
      * The owner accepts the default they were shown (its Session, provider, model and effort) and
      * chose nothing else: the start is refused when the default is another one by now. Absent: the
      * owner's own choice, which no changed default refuses. For a new Session, `provider` and `model`
-     * name what was shown (and `effort`, when one was). The refusal is `WORKFLOW_AGENT_UNAVAILABLE`
+     * name what was shown (and `effort`, when one was). The object form when `effort` is not the
+     * default's but one the client took over from earlier work without the owner choosing it: it names
+     * the default's own effort (none: the default names none), which is compared instead. The refusal is `WORKFLOW_AGENT_UNAVAILABLE`
      * with reason `recommendation-changed` and the default of now; nothing was started. Refused with
      * Continue, which has no default.
      */
-    asRecommended: Type.Optional(Type.Literal(true)),
+    asRecommended: Type.Optional(
+      Type.Union([
+        Type.Literal(true),
+        Type.Object({ effort: Type.Optional(Type.String()) }, { additionalProperties: false }),
+      ]),
+    ),
     /**
      * The owner's note to the agent, sent after the brief in the same Turn (a Continue's note goes
      * into the attempt's own Turn, with its scope; it never widens it) and recorded on the Turn in

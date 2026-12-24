@@ -95210,9 +95210,22 @@
                     "maxLength": 64
                   },
                   "asRecommended": {
-                    "type": "boolean",
-                    "enum": [
-                      true
+                    "anyOf": [
+                      {
+                        "type": "boolean",
+                        "enum": [
+                          true
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "effort": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
                     ]
                   },
                   "message": {
@@ -110810,9 +110823,22 @@
                     "maxLength": 64
                   },
                   "asRecommended": {
-                    "type": "boolean",
-                    "enum": [
-                      true
+                    "anyOf": [
+                      {
+                        "type": "boolean",
+                        "enum": [
+                          true
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "effort": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
                     ]
                   },
                   "message": {

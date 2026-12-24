@@ -199,7 +199,9 @@ launch, workMode?, context?}`; `source` is `current` (the run's latest agent att
      `insteadOfSession`); clients word it. A start sends `asRecommended` while the owner changed
      nothing; when the default is another one by then, it is refused with `recommendation-changed` and
      the new default before anything is written. A choice made by hand is never replaced. A page opens the
-     start without a choice; only a Session the owner picked in its menu is one.
+     start without a choice; only a Session the owner picked in its menu is one. An effort
+     the client took over from earlier work is no choice either: the start names the default's own effort
+     beside it, which is compared.
    - The option also carries the archetype's agents as their providers offer them (`roleAgents`), so that
      an agent picked by hand starts with the model and effort the archetype names for it. A start that
      names a model and no effort runs with the model's own default.

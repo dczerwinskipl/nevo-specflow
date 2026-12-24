@@ -2858,6 +2858,28 @@ describe('the default of a start', () => {
     },
   );
 
+  it('judges the default by its own effort when the start runs with one taken over', async () => {
+    const before = continuableFor([], [], { launches });
+    const asked = { ...fresh('alpha', 'high'), asRecommended: { effort: 'medium' } };
+
+    const same = fakes({ ...known, before });
+    await same.execution.startAgentStepExecution(asked);
+    expect(same.attempt()?.launch).toMatchObject({ effort: 'high' });
+
+    for (const [accepted, used] of [
+      // Another agent by now, and another effort of the same one.
+      [asked, { alpha: 100, beta: 20 }],
+      [{ ...asked, asRecommended: { effort: 'low' } }, known.used],
+      [{ ...asked, asRecommended: {} }, known.used],
+    ] as const) {
+      const changed = fakes({ ...known, before, used });
+      expect(await refusalOf(changed.execution.startAgentStepExecution(accepted))).toMatchObject({
+        reason: 'recommendation-changed',
+      });
+      expect(changed.calls).toEqual([]);
+    }
+  });
+
   it('finds the first start of a repeated request although the default changed since', async () => {
     const used = { alpha: 10, beta: 20 };
     const { execution, calls } = fakes({

@@ -166,9 +166,10 @@ export interface AgentStepExecutionRequest {
   readonly session?: SessionSelection;
   /**
    * The owner accepts the default they were shown: refused when it is another one by now. Not part
-   * of the request's digest, so a retry still finds its first start.
+   * of the request's digest, so a retry still finds its first start. The object names the default's
+   * effort when the start runs with another one nobody chose (the contract's `asRecommended`).
    */
-  readonly asRecommended?: true;
+  readonly asRecommended?: true | { readonly effort?: string };
 }
 
 const RUNTIME_ACTOR = 'runtime-agent-execution';
@@ -740,7 +741,8 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     if (selection.kind === 'reuse') {
       same = preferred.kind === 'reuse' && preferred.sessionId === selection.sessionId;
     } else {
-      const { provider, model, effort } = request;
+      const { provider, model, asRecommended } = request;
+      const { effort } = typeof asRecommended === 'object' ? asRecommended : request;
       if (provider === undefined || model === undefined) {
         invalid('Name the provider and the model of the default you accept.');
       }

@@ -14,7 +14,13 @@ import {
   resolveSemanticEnabled,
   type DocsSettings,
 } from '../config/docs-settings';
-import { loadDocsFile, readTopLevel, rejectLink } from '../config/load-docs-settings';
+import {
+  loadDocsFile,
+  loadDocsFileWithSource,
+  readTopLevel,
+  rejectLink,
+  type DocsFileWithSource,
+} from '../config/load-docs-settings';
 import { corpusSettingsFingerprint } from '../config/settings-fingerprint';
 
 export type CheckoutDocsSettings =
@@ -72,23 +78,20 @@ export function readHomeLocalDocsSemantic(
   }
 }
 
-/**
- * Read the documentation settings of `checkoutRoot`. Throws `DocsConfigError` when the `docs`
- * namespace or `docs.yaml` is invalid and `DocsLinkRejectedError` for a refused link.
- */
-export function readCheckoutDocsSettings(
+/** The `docs` namespace a reader of `checkoutRoot` applies, without `docs.yaml`. */
+function readCheckoutDocsNamespace(
   checkoutRoot: string,
   { rejectLinks, homeLocalSemantic }: ReadCheckoutDocsSettingsOptions,
-): CheckoutDocsSettings {
+): DocsSettings {
   if (rejectLinks) {
     rejectLink(checkoutRoot, CONFIG_PATH);
   }
 
-  let docs: DocsSettings;
   try {
     const parsed = parseProjectDocsConfig(readTopLevel(join(checkoutRoot, ...CONFIG_PATH))?.docs);
     const resolved = resolveSemanticEnabled(parsed.semanticDeclared, homeLocalSemantic);
-    docs = { root: parsed.settings.root, search: { semantic: resolved.enabled } };
+
+    return { root: parsed.settings.root, search: { semantic: resolved.enabled } };
   } catch (err) {
     if (err instanceof DocsConfigError) {
       throw new DocsConfigError(`${CONFIG_PATH.join('/')}: ${err.message}`, { cause: err });
@@ -96,16 +99,67 @@ export function readCheckoutDocsSettings(
 
     throw err;
   }
+}
 
-  if (rejectLinks) {
-    rejectLink(checkoutRoot, docs.root.split('/'));
-    rejectLink(checkoutRoot, [...docs.root.split('/'), DOCS_FILE_NAME]);
+function rejectDocsFileLinks(checkoutRoot: string, root: string): void {
+  rejectLink(checkoutRoot, root.split('/'));
+  rejectLink(checkoutRoot, [...root.split('/'), DOCS_FILE_NAME]);
+}
+
+/** The `docs` settings in use for the Project Home, with what each configuration file sets. */
+export interface ProjectDocsSettings {
+  readonly docs: DocsSettings;
+  /** The `docs` value of each file. A local `docs.root` is for the `docs` commands only. */
+  readonly documents: { readonly project?: unknown; readonly local?: unknown };
+}
+
+/** What a running Runtime applies to the Project Home now; throws like {@link readCheckoutDocsSettings}. */
+export function readProjectDocsSettings(homeRoot: string): ProjectDocsSettings {
+  const homeLocalSemantic = readHomeLocalDocsSemantic(homeRoot, { rejectLinks: true });
+
+  return {
+    docs: readCheckoutDocsNamespace(homeRoot, { rejectLinks: true, homeLocalSemantic }),
+    documents: {
+      project: readTopLevel(join(homeRoot, ...CONFIG_PATH))?.docs,
+      local: readTopLevel(join(homeRoot, ...LOCAL_CONFIG_PATH))?.docs,
+    },
+  };
+}
+
+/** Like the CLI, the defaults apply; a root that is not a directory means no documentation. */
+function isDocsRoot(checkoutRoot: string, root: string): boolean {
+  const path = join(checkoutRoot, ...root.split('/'));
+
+  return statSync(path, { throwIfNoEntry: false })?.isDirectory() === true;
+}
+
+/**
+ * `<root>/docs.yaml` of the Project Home as a running Runtime reads it, with the parsed file;
+ * `undefined` when `root` is not an existing directory (`not-configured` for a reader).
+ */
+export function readProjectDocsFile(
+  homeRoot: string,
+  root: string,
+): DocsFileWithSource | undefined {
+  rejectDocsFileLinks(homeRoot, root);
+
+  return isDocsRoot(homeRoot, root) ? loadDocsFileWithSource(homeRoot, root) : undefined;
+}
+
+/**
+ * Read the documentation settings of `checkoutRoot`. Throws `DocsConfigError` when the `docs`
+ * namespace or `docs.yaml` is invalid and `DocsLinkRejectedError` for a refused link.
+ */
+export function readCheckoutDocsSettings(
+  checkoutRoot: string,
+  options: ReadCheckoutDocsSettingsOptions,
+): CheckoutDocsSettings {
+  const docs = readCheckoutDocsNamespace(checkoutRoot, options);
+  if (options.rejectLinks) {
+    rejectDocsFileLinks(checkoutRoot, docs.root);
   }
 
-  // Like the CLI, the defaults apply; a root that is not a directory means no documentation.
-  if (
-    !statSync(join(checkoutRoot, ...docs.root.split('/')), { throwIfNoEntry: false })?.isDirectory()
-  ) {
+  if (!isDocsRoot(checkoutRoot, docs.root)) {
     return { status: 'not-configured', root: docs.root };
   }
 

@@ -35,4 +35,15 @@ export interface LoadedRuntimeConfig {
     readonly project: string;
     readonly local?: string;
   };
+  /**
+   * The parsed files the configuration was composed from, for a reader that says where a value is
+   * set. They hold secrets: nothing of them may reach an answer without `features/settings/preview`.
+   */
+  readonly documents: ConfigurationDocuments;
+}
+
+export interface ConfigurationDocuments {
+  readonly project: unknown;
+  /** Absent: there is no local file. */
+  readonly local?: unknown;
 }

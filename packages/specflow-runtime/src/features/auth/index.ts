@@ -29,7 +29,10 @@ export {
   type RuntimeUserConfig,
 } from './authentication/configuration/model';
 export { parseAuthenticationConfig } from './authentication/configuration/parse';
-export { validateAuthenticationRuntimeContext } from './authentication/configuration/runtime-policy';
+export {
+  isLoopbackHost,
+  validateAuthenticationRuntimeContext,
+} from './authentication/configuration/runtime-policy';
 export {
   assertLocalAuthenticationSource,
   assertProjectAuthenticationSource,

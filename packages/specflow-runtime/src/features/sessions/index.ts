@@ -10,6 +10,8 @@ export { runAntigravityDiscovery } from './providers/antigravity/discovery/run';
 export {
   DEFAULT_MAX_CONCURRENT_AGENTS,
   parseSessionsFeatureConfig,
+  resolveSessionsConfiguration,
+  type ResolvedSessionsConfiguration,
   type SessionsFeatureConfig,
 } from './configuration';
 export type { SessionDriver } from './providers/driver';

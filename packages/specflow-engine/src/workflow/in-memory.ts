@@ -1,6 +1,7 @@
 import { createDefaultDefinitionRegistry } from '../definitions/shipped-registry';
 import { openSeedSource } from '../definitions/seed';
-import { loadDefinitions } from '../specs/definitions/loader';
+import { projectDefinitionsOf, type ProjectDefinitions } from '../definitions/project-definitions';
+import { loadDefinitions, type LoadResult } from '../specs/definitions/loader';
 import { specificationExitPort } from './composition';
 import {
   executionEntitiesOf,
@@ -88,9 +89,16 @@ function inMemoryExitPort(port: SpecificationExitPort): SpecificationExitPort {
  * execution bindings. A host that has no Project Home (the demo) builds its catalogue from them.
  */
 export async function loadShippedExecutionEntities(): Promise<ExecutionEntities> {
+  return executionEntitiesOf(await loadShipped());
+}
+
+/** The definitions the product ships with their files, as a project that installed them has them. */
+export async function loadShippedDefinitions(): Promise<ProjectDefinitions> {
+  return projectDefinitionsOf(await loadShipped());
+}
+
+async function loadShipped(): Promise<LoadResult> {
   const seeds = await openSeedSource();
 
-  return executionEntitiesOf(
-    await loadDefinitions(seeds.source, createDefaultDefinitionRegistry()),
-  );
+  return loadDefinitions(seeds.source, createDefaultDefinitionRegistry());
 }

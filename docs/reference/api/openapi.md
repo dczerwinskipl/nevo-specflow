@@ -59,7 +59,7 @@ Operations are grouped under these tags:
 - Specifications, Workspaces and Operations
 - Documents, Tasks and Workflow
 - Sessions, Session Providers and Session Telemetry
-- Documentation and Runtime
+- Documentation, Settings and Runtime
 
 Search the schema by path, tag or `operationId`. A method and path determine a
 stable operation identifier, for example

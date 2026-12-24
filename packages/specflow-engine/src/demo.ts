@@ -4,6 +4,7 @@
  * `openWorkflow` from the main entry.
  */
 export {
+  loadShippedDefinitions,
   loadShippedExecutionEntities,
   openInMemoryWorkflow,
   type InMemoryWorkflowOptions,

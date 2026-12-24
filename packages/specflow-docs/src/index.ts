@@ -11,7 +11,8 @@ export {
 export { validateDoc } from './frontmatter/validate';
 export { DEFAULT_DOCS_SETTINGS } from './config/docs-settings';
 export { parseDocsConfiguration, type DocsConfiguration } from './config/docs-configuration';
-export { loadDocsSettings } from './config/load-docs-settings';
+export { loadDocsSettings, type DocsFileWithSource } from './config/load-docs-settings';
+export { SEARCH_DEFAULTS } from './embeddings/search-defaults';
 export { initDocs } from './init/docs-init';
 export { getContext, type ContextEntry, type Skipping } from './discovery/documents';
 export { loadReadableDocs, type ReadableDocs, type SkippedDocument } from './corpus/readable';
@@ -61,7 +62,10 @@ export { semanticStatus } from './semantic-index/status';
 export {
   readCheckoutDocsSettings,
   readHomeLocalDocsSemantic,
+  readProjectDocsFile,
+  readProjectDocsSettings,
   type CheckoutDocsSettings,
+  type ProjectDocsSettings,
   type ReadCheckoutDocsSettingsOptions,
 } from './reader/settings';
 export {

@@ -29,9 +29,7 @@ export function effectiveWorktreesRoot(
 export async function readProjectGitPolicy(
   context: ResolvedProjectHome,
 ): Promise<{ readonly policy: GitWorktreePolicy; readonly revision: string }> {
-  const raw = await readVerifiedConfig(context.project.projectConfigPath);
-  const project = parseConfig(raw);
-  const local = await readYaml(context.project.localConfigPath, true);
+  const { raw, project, local } = await readHomeConfig(context);
   const policy = parseGitWorktreePolicy(project, local);
 
   const hasher = createHash('sha256').update(raw, 'utf8');
@@ -52,6 +50,59 @@ export async function readProjectGitPolicy(
   return {
     policy,
     revision: hasher.digest('hex'),
+  };
+}
+
+/** The Git settings of the Project Home as a reader shows them, with what each file sets. */
+export interface ProjectGitSettings {
+  readonly policy: GitWorktreePolicy;
+  /** The absolute folder new worktrees go to; absent when the configured one is refused. */
+  readonly worktreesRoot?: string;
+  /** The `git` value of each configuration file, valid for its file; absent where there is none. */
+  readonly documents: { readonly project?: unknown; readonly local?: unknown };
+}
+
+/** The Git settings the Engine applies now; throws what {@link readProjectGitPolicy} throws. */
+export async function readProjectGitSettings(
+  context: ResolvedProjectHome,
+): Promise<ProjectGitSettings> {
+  const { project, local } = await readHomeConfig(context);
+  const policy = parseGitWorktreePolicy(project, local);
+  const worktreesRoot = acceptedWorktreesRoot(context, policy);
+
+  return {
+    policy,
+    ...(worktreesRoot === undefined ? {} : { worktreesRoot }),
+    documents: {
+      project: isRecord(project) ? project.git : undefined,
+      local: isRecord(local) ? local.git : undefined,
+    },
+  };
+}
+
+/** A folder inside the repository is refused when a worktree is created, not by the policy. */
+function acceptedWorktreesRoot(
+  context: ResolvedProjectHome,
+  policy: GitWorktreePolicy,
+): string | undefined {
+  try {
+    return effectiveWorktreesRoot(context, policy);
+  } catch (error) {
+    if (error instanceof GitCapabilityError) {
+      return undefined;
+    }
+
+    throw error;
+  }
+}
+
+async function readHomeConfig(context: ResolvedProjectHome) {
+  const raw = await readVerifiedConfig(context.project.projectConfigPath);
+
+  return {
+    raw,
+    project: parseConfig(raw),
+    local: await readYaml(context.project.localConfigPath, true),
   };
 }
 

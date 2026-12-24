@@ -24,6 +24,7 @@ import {
   QUERY_TIMEOUT_MS,
   type CreateEmbeddingProvider,
 } from '../embeddings/embedding-providers';
+import { SEARCH_DEFAULTS } from '../embeddings/search-defaults';
 import {
   createDocsChunkSource,
   type DocsChunk,
@@ -251,7 +252,10 @@ async function executeSearch(
   let ranked = await Promise.all(requests.map((value) => rank(search, value, loaded, vectors)));
   if (search.reranking !== undefined) {
     const queryLength = [...request.query.normalize('NFKC').replace(/[^\p{L}\p{N}]/gu, '')].length;
-    if (queryLength < (search.reranking.settings.minQueryLength ?? 0)) {
+    if (
+      queryLength <
+      (search.reranking.settings.minQueryLength ?? SEARCH_DEFAULTS.reranking.minQueryLength)
+    ) {
       ranked = ranked.map(({ result }) => ({
         result: { ...result, results: result.results.filter((hit) => hit.wordMatch) },
         vectorTexts: new Map<string, string>(),
@@ -270,7 +274,10 @@ async function executeSearch(
         request.answerBudgetMs === undefined
           ? Infinity
           : request.answerBudgetMs - (performance.now() - started);
-      const timeout = Math.min(search.reranking.settings.timeoutMs ?? QUERY_TIMEOUT_MS, remaining);
+      const timeout = Math.min(
+        search.reranking.settings.timeoutMs ?? SEARCH_DEFAULTS.reranking.timeoutMs,
+        remaining,
+      );
       const verification =
         timeout <= 0 || search.reranking.provider === undefined
           ? ({ ok: false } as const)

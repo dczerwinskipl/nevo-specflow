@@ -14,7 +14,7 @@ import {
   type AgentNoteEvent,
 } from '@nevo/specflow-contracts/documents';
 import { Value } from 'typebox/value';
-import { parse, stringify } from 'yaml';
+import { parse, stringify, YAMLParseError } from 'yaml';
 
 import { WorkflowError } from '../errors';
 import { RESOURCE_BYTES_MAX } from '../limits';
@@ -37,20 +37,21 @@ export class InvalidNoteFileError extends WorkflowError {
   }
 }
 
-/** Longest reason kept: a parser's or the schema's first sentence. */
+/** Longest reason kept of what the schema says. */
 const REASON_LENGTH_MAX = 300;
 
-/** The value of a record's YAML text; the parser's first line says where it broke. */
+/** The value of a record's YAML text; the reason says what broke and where, never the file's text. */
 function parsedYaml(name: string, text: string): unknown {
   try {
     return parse(text);
   } catch (error) {
-    const [line = ''] = (error instanceof Error ? error.message : '').split('\n');
+    const at = error instanceof YAMLParseError ? error.linePos?.[0] : undefined;
+    const problem =
+      error instanceof YAMLParseError
+        ? `: ${error.code.toLowerCase().replaceAll('_', ' ')}${at !== undefined ? ` (line ${String(at.line)}, column ${String(at.col)})` : ''}`
+        : '';
 
-    throw new InvalidNoteFileError(
-      name,
-      `Not valid YAML: ${line.replace(/:$/u, '')}.`.slice(0, REASON_LENGTH_MAX),
-    );
+    throw new InvalidNoteFileError(name, `Not valid YAML${problem}.`);
   }
 }
 

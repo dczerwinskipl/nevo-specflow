@@ -119,3 +119,25 @@ describe('decision request files (#328 S2)', () => {
     ).toThrow(expect.objectContaining({ code: 'WORKFLOW_STATE_CORRUPT' }) as Error);
   });
 });
+
+describe('a file that is not YAML', () => {
+  it('is reported by the place it breaks at, never with its text', () => {
+    const texts = ['title: [secret-word\nbody: x\n', 'title: "secret-word\n'];
+    for (const text of texts) {
+      expect(() => parseAgentNote(text, NOTE)).toThrow(
+        expect.objectContaining({
+          code: 'WORKFLOW_STATE_CORRUPT',
+          reason: expect.stringMatching(
+            /^Not valid YAML: [a-z ]+ \(line \d+, column \d+\)\.$/u,
+          ) as string,
+          message: expect.not.stringContaining('secret-word') as string,
+        }) as Error,
+      );
+    }
+
+    // An alias of nothing: the parser gives no code or place.
+    expect(() => parseAgentNote('title: *secret-word\n', NOTE)).toThrow(
+      expect.objectContaining({ reason: 'Not valid YAML.' }) as Error,
+    );
+  });
+});

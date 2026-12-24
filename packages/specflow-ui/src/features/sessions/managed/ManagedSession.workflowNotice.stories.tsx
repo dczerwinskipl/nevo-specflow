@@ -1230,7 +1230,8 @@ export const StoppedAtProviderLimit: Story = {
 
 /**
  * Stopped by the provider's usage limit while still exhausted: Switch agent… leads and
- * the redundant "resume with a message" hint stays hidden.
+ * the redundant "resume with a message" hint stays hidden. The Runtime does not hold the agent, so
+ * Resume agent stays possible in the `⋯`, with the limit.
  */
 export const StoppedAtActiveLimit: Story = {
   args: {
@@ -1248,6 +1249,11 @@ export const StoppedAtActiveLimit: Story = {
     await expect(notice).not.toHaveTextContent('Możesz też wznowić wiadomością.');
     await expect(within(notice).getByRole('button', { name: 'Zmień agenta…' })).toBeEnabled();
     await expect(within(notice).queryByRole('button', { name: 'Wznów agenta' })).toBeNull();
+    await userEvent.click(within(notice).getByRole('button', { name: 'Inne sposoby wykonania' }));
+    const resume = await within(document.body).findByRole('menuitem', { name: /Wznów agenta/ });
+    await expect(resume).not.toHaveAttribute('aria-disabled', 'true');
+    await expect(resume).toHaveTextContent(/\d{1,2}:\d{2}/);
+    await userEvent.keyboard('{Escape}');
   },
 };
 

@@ -156,7 +156,7 @@ export function StepContinueNotice({
   );
 
   const view = projection?.agentAttempt;
-  // A stop at the provider's limit that is still exhausted: Switch agent… leads (round 4).
+  // The limit it stopped at still reads 100%: Switch agent… leads (round 4), Resume agent stays.
   const exhausted = useExhaustedLimit(specId, view?.turn.end, view?.provider, now);
   if (!current || !projection || !view || projection.position.kind !== 'active') {
     return null;
@@ -267,9 +267,8 @@ export function StepContinueNotice({
   const missing = continuable.stage.stage === 'session-missing';
   const { shown, answered } = shownContinueRefusal(view, commands.continueAttempt.error);
   // Still held by the limit it stopped at: the notice of the stop says why and until when.
-  const ownHold = missing ? undefined : ownLimitHold(view.turn.end, shown);
-  const limitHold = missing ? undefined : (ownHold ?? exhausted);
-  const refusal = ownHold ? undefined : shown;
+  const limitHold = missing ? undefined : ownLimitHold(view.turn.end, shown);
+  const refusal = limitHold ? undefined : shown;
   const failed =
     commands.continueAttempt.isError && !answered ? commands.continueAttempt.error : undefined;
   const continuing = commands.continueAttempt.isPending;
@@ -287,9 +286,12 @@ export function StepContinueNotice({
   const limitBlocks = limitHold !== undefined;
   // The provider refused to resume the conversation at the last Turn (ADR 0036): Switch agent…
   // leads while it can run; Resume agent stays available in the ⋯ with why (owner, #218 PR 2
-  // option a). When Switch agent… cannot run, Resume agent leads: it still can.
+  // option a). The same while the limit it stopped at still reads 100%. When Switch agent… cannot
+  // run, Resume agent leads: it still can.
   const switchFirst =
-    !missing && resumeRefused(view.turn.end) && view.interrupt.kind === 'available';
+    !missing &&
+    (exhausted !== undefined || resumeRefused(view.turn.end)) &&
+    view.interrupt.kind === 'available';
   // Switch agent… opens the same dialog as on the Task, here, without leaving the Session; it is
   // always reachable (the one button while resuming is blocked, else in the notice's ⋯).
   const switchCommand = (lead: boolean): RowCommand[] =>
@@ -385,7 +387,7 @@ export function StepContinueNotice({
       : undefined;
 
   // View-only: the Session's own bar says so; nothing here acts on the attempt. One button (Resume
-  // agent, or Switch agent… while the limit is still exhausted or the provider refused to resume),
+  // agent, or Switch agent… while its limit is used up or the provider refused to resume),
   // the other in the row's ⋯ with why it waits (owner round 4, as the Now row).
   const commandList: RowCommand[] = canManage
     ? [
@@ -412,7 +414,11 @@ export function StepContinueNotice({
               ? {
                   // Why it waits behind Switch agent…; while it is held for another continue,
                   // explain the composer hold rather than hiding the reason.
-                  hint: composerWaiting ?? t('switchAgent.resumeRefusedHint'),
+                  hint:
+                    composerWaiting ??
+                    (exhausted
+                      ? limitHint(t, view.turn.end, exhausted, i18n.language, now)
+                      : t('switchAgent.resumeRefusedHint')),
                   inMenu: true,
                 }
               : {}),

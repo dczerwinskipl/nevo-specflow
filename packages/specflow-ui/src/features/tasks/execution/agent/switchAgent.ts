@@ -7,7 +7,7 @@ import type {
   AgentInterruptUnavailableReason,
   AgentTurnEnd,
 } from '@nevo/specflow-contracts/workflow';
-import { providerLimitState } from '@nevo/specflow-contracts/sessions';
+import { providerLimitState, type ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
 import { useAppServices } from '../../../../app/useAppServices';
 import type { UnavailableAgent } from './agentOption';
 import {
@@ -23,7 +23,8 @@ import {
  * "Limit 100%" (`providerLimitState`). `resetsAt`: when it can be used again, when known. A reading the
  * picker does not have (none yet, refused, no window) blocks nothing: only a cause of the past is
  * then known, and Resume agent stays the way on (owner, 2026-12-15 round 4: the primary action
- * follows current availability, not the historical cause).
+ * follows current availability, not the historical cause). It is information and refuses nothing:
+ * whether an agent may run only the Runtime says (ADR 0030 decision 9).
  */
 export function exhaustedLimitOf(
   end: AgentTurnEnd | undefined,
@@ -72,10 +73,10 @@ export type StoppedLead = 'resume' | 'switch' | undefined;
 
 /**
  * The one button of a stopped attempt (owner, 2026-12-15 round 4): Resume agent unless resuming is
- * blocked now (the provider limit is still exhausted, or Continue was refused); then Switch agent…
- * when the interrupt can run. When both are blocked neither leads: the caller shows what removes
- * the blocker, if anything does. `preferSwitch` (the provider refused to resume, ADR 0036) puts
- * Switch agent… first while it can run; Resume agent still can, so it leads otherwise.
+ * blocked now (the Runtime refuses Continue); then Switch agent… when the interrupt can run. When
+ * both are blocked neither leads: the caller shows what removes the blocker, if anything does.
+ * `preferSwitch` (the provider refused to resume, ADR 0036, or its limit reads 100%) puts Switch
+ * agent… first while it can run; Resume agent still can, so it leads otherwise.
  */
 export function stoppedLead(input: {
   readonly resumeBlocked: boolean;
@@ -103,9 +104,9 @@ export const canInterrupt = (view: Pick<AgentAttemptView, 'interrupt'>) =>
   view.interrupt.kind === 'available';
 
 /**
- * The exhausted limit that blocks Resume agent of a stopped attempt now: read only when the attempt
- * stopped at its provider's limit, from the same limits reading the agent picker uses (no new limit
- * system, round 4). `undefined`: resuming is not blocked by a limit.
+ * The exhausted limit that puts Switch agent… before Resume agent of a stopped attempt: read only
+ * when the attempt stopped at its provider's limit, from the same limits reading the agent picker
+ * uses (round 4). Resume agent stays possible.
  */
 export function useExhaustedLimit(
   specId: string,
@@ -167,15 +168,24 @@ export function limitHint(
 export const resumeRefused = (end: AgentTurnEnd | undefined) =>
   end?.cause === 'native-resume-refused';
 
+/** Why Resume agent of a stopped row waits behind Switch agent…, and whether it is refused now. */
+export interface ResumeBehind {
+  readonly hint: string;
+  readonly held: boolean;
+}
+
+const providerOf = (work: { readonly actor: object }) =>
+  'provider' in work.actor ? String(work.actor.provider) : undefined;
+
 /** How often a held row asks whether its hold ended early, while the tab is visible. */
 const HOLD_REFRESH_MS = 60_000;
 
 /**
- * The Specification NOW's stopped rows: for each, the short reason Resume agent is blocked now.
- * First the Runtime's own answer whether the row's provider can start (`startHeld` of the provider
- * catalogue, the one every start is judged by): then no row of that provider resumes, whatever
- * stopped it. Else, as on the Task, the limit that stopped the attempt is still exhausted by the
- * limits reading. Both are read only while a row is stopped, and again when another one stops.
+ * The Specification NOW's stopped rows: for each, the short reason (`hint`) Resume agent does not
+ * lead now. `held`: the Runtime starts no agent of the row's provider (`startHeld` of the provider
+ * catalogue, the answer every start is judged by), so no row of that provider resumes, whatever
+ * stopped it. Else, as on the Task, the limit that stopped the attempt still reads 100%, and Resume
+ * agent stays possible. Both are read only while a row is stopped, and again when another one stops.
  */
 export function useResumeBlocked(
   specId: string,
@@ -189,7 +199,7 @@ export function useResumeBlocked(
   t: TFunction,
   locale: string,
   now: number,
-): (work: (typeof works)[number]) => string | undefined {
+): (work: (typeof works)[number]) => ResumeBehind | undefined {
   const { managedSessionsApi } = useAppServices();
   const stopped = works.filter((work) => work.state === 'stopped');
   const limits = useProviderLimitsState(
@@ -200,6 +210,9 @@ export function useResumeBlocked(
         }
       : undefined,
   );
+  // Another provider's hold is nothing to these rows.
+  const ofRows = (items: readonly ProviderDescriptor[] | undefined) =>
+    items?.filter((item) => stopped.some((work) => providerOf(work) === item.providerId));
   const providers = useQuery({
     queryKey: [
       'workflow',
@@ -212,12 +225,12 @@ export function useResumeBlocked(
     placeholderData: keepPreviousData,
     retry: false,
     refetchInterval: ({ state }) =>
-      state.data?.items.some((provider) => provider.startHeld) ? HOLD_REFRESH_MS : false,
+      ofRows(state.data?.items)?.some((provider) => provider.startHeld) ? HOLD_REFRESH_MS : false,
   });
-  useHoldEnd(providers.data?.items, providers.refetch);
+  useHoldEnd(ofRows(providers.data?.items), providers.refetch);
 
   return (work) => {
-    const providerId = 'provider' in work.actor ? String(work.actor.provider) : undefined;
+    const providerId = providerOf(work);
     if (work.state !== 'stopped' || providerId === undefined) {
       return undefined;
     }
@@ -225,16 +238,21 @@ export function useResumeBlocked(
     const hold = providers.data?.items.find((item) => item.providerId === providerId)?.startHeld;
     if (hold) {
       const until = hold.until === undefined ? {} : { resetsAt: hold.until };
-      if (hold.cause !== 'provider-limit') {
-        return t('create.provider.unavailableNow');
-      }
 
-      return limitHint(t, work.stop, until, locale, now);
+      return {
+        held: true,
+        hint:
+          hold.cause === 'provider-limit'
+            ? limitHint(t, work.stop, until, locale, now)
+            : t('create.provider.unavailableNow'),
+      };
     }
 
     const exhausted = exhaustedLimitOf(work.stop, limits.readings?.get(providerId), now);
 
-    return exhausted ? limitHint(t, work.stop, exhausted, locale, now) : undefined;
+    return exhausted
+      ? { held: false, hint: limitHint(t, work.stop, exhausted, locale, now) }
+      : undefined;
   };
 }
 

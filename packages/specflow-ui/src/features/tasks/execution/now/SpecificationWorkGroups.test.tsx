@@ -20,7 +20,7 @@ const commands = vi.hoisted(() => ({
   openSwitch: vi.fn(),
   resume: vi.fn(),
   startManual: vi.fn(),
-  resumeBlocked: new Map<string, string>(),
+  resumeBlocked: new Map<string, { hint: string; held: boolean }>(),
   starting: new Set<string>(),
   failures: new Map<string, unknown>(),
 }));
@@ -334,10 +334,10 @@ describe('SpecificationWorkGroups', () => {
     ]);
   });
 
-  // Owner round 4: while the provider limit that stopped it is still exhausted, Switch agent…
-  // leads; Resume agent waits in the ⋯ with the limit, and Switch agent… opens its dialog here.
-  it('leads a stopped row with Switch agent… while its limit is still exhausted', () => {
-    commands.resumeBlocked.set('T-3', 'Usage limit · 14:20');
+  // Switch agent… leads and opens its dialog here; Resume agent waits in the ⋯ with the limit,
+  // disabled only while the Runtime holds the provider, not by a limit reading of 100% alone.
+  it.each([true, false])('leads a stopped row with Switch agent… at a limit, held: %s', (held) => {
+    commands.resumeBlocked.set('T-3', { hint: 'Usage limit · 14:20', held });
     try {
       renderGroups({ activeWorks: [work('T-3', 'stopped')] });
       const row = screen.getByRole('link', { name: /Task T-3/ }).closest('li')!;
@@ -347,7 +347,10 @@ describe('SpecificationWorkGroups', () => {
           .map((button) => button.textContent),
       ).toEqual(['Switch agent…', '', '']);
       fireEvent.click(within(row).getByRole('button', { name: 'Switch agent…' }));
-      expect(commands.openSwitch).toHaveBeenCalledWith({ taskId: 'T-3' });
+      expect(commands.openSwitch).toHaveBeenCalledWith({
+        taskId: 'T-3',
+        ...(held ? {} : { whenUnavailable: expect.any(Function) as () => void }),
+      });
       fireEvent.pointerDown(
         within(row).getByRole('button', { name: 'Other ways to run this step' }),
         {
@@ -356,7 +359,7 @@ describe('SpecificationWorkGroups', () => {
         },
       );
       const resume = screen.getByRole('menuitem', { name: /Resume agent/ });
-      expect(resume.getAttribute('aria-disabled')).toBe('true');
+      expect(resume.getAttribute('aria-disabled') === 'true').toBe(held);
       expect(resume.textContent).toContain('Usage limit · 14:20');
     } finally {
       commands.resumeBlocked.clear();

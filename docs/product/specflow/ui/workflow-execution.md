@@ -968,8 +968,8 @@ Every other subject in the same checkout shows one note above its own content in
   10:00.", "… w środę o 10:00.") only when the provider reported the reset for that stop and it is
   still ahead. The note says what stopped the
   agent then; the row's one button follows what can run now (owner, 2026-12-15 round 4): Resume
-  agent, unless the provider limit that stopped it is still exhausted by the same limits reading
-  the agent picker shows, or Continue's own check (shown before the action) refuses it; then
+  agent, unless Continue's own check (shown before the action) refuses it, or the provider limit
+  that stopped it still reads 100% in the agent picker's limits reading; then
   Switch agent… leads ([Switch agent…](#switch-agent)). Then what Continue
   and Take over do; a quiet line "Kept so far: <documents as links> and N changed files. **See the
   attempt**", where a Task's documents are named with the Task's title ("Kept so far: Sign-in
@@ -1069,8 +1069,8 @@ is a sentence when it names a stop cause, so it wraps rather than being cut.
   phone, however many files changed.
 - **Switch agent… in the notice** follows the Now row's rule ([Switch agent…](#switch-agent)): one
   primary and a ⋯. Resume agent leads, with Switch agent… in the ⋯; while the limit that stopped
-  the attempt is still exhausted, Switch agent… leads and Resume agent stays in the ⋯, disabled,
-  with its reason on the item's second line ("Usage limit · 14:20"). While the agent cannot resume,
+  the attempt still reads 100%, Switch agent… leads and Resume agent stays in the ⋯ with the reason
+  on the item's second line ("Usage limit · 14:20"), disabled only when the Runtime refuses it. While the agent cannot resume,
   Check again stays a visible button (left of it, none when the Session no longer exists), and
   Switch agent… is the primary. The dialog opens over the Session.
 - **A suspension the agent proposed** waits for the owner (#328): "Implementation · Suspension
@@ -1636,11 +1636,12 @@ Specification's NOW and the Session's workflow notice (no navigation through the
 - **Which button leads** (owner, 2026-12-15 round 4): exactly one per stopped attempt, following
   what can run now, never only why it stopped. Resume agent leads; **Switch agent…** leads while
   resuming is blocked: the Runtime starts no agent of the attempt's provider because the
-  provider stopped a Turn on its limit (ADR 0030 decision 9), whatever stopped this attempt; or the
-  provider limit that stopped it is still exhausted (a fresh, non-model window of that provider at
-  100% in the limits reading the agent picker uses); or Continue was refused. The Specification's
-  NOW rows read the first from the provider catalogue, the answer every start is judged by. Once the
-  limit resets, Resume agent leads again. After
+  provider stopped a Turn on its limit (ADR 0030 decision 9), whatever stopped this attempt, or
+  Continue was refused for another reason. Only the Runtime's answer disables Resume agent; the
+  Specification's NOW rows read it from the provider catalogue. A limit that stopped the attempt and
+  still reads 100% (a fresh, non-model window of that provider in the agent picker's limits reading)
+  refuses nothing: Switch agent… leads while it can run, and Resume agent stays available in the ⋯
+  with the limit on its second line. Once the limit resets, Resume agent leads again. After
   a **refused resume** (the provider refused to resume the conversation at the last Turn, ADR
   0036: "Antigravity refused to resume the conversation." / "Antigravity odmówił wznowienia
   rozmowy."), Switch agent… leads on the Task's Now, the Specification's NOW row and the

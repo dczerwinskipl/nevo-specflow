@@ -115,10 +115,16 @@ export function SpecificationWorkGroups({
   const nextRows = next === 'failed' || next === undefined ? [] : next.rows;
 
   const workCommands = (work: ActiveWork) => {
-    // The provider refused to resume its conversation (ADR 0036): Switch agent… leads. The row
-    // cannot know whether the interrupt can run; when it cannot, Switch agent… opens the Task's
-    // Now, where Resume agent leads (it still can) and the note says why Switch agent… waits.
-    const refused = work.state === 'stopped' && resumeRefused(work.stop);
+    // The provider refused to resume its conversation (ADR 0036), or its limit reads 100%: Switch
+    // agent… leads. The row cannot know whether the interrupt can run; when it cannot, Switch
+    // agent… opens the Task's Now, where Resume agent leads (it still can) and the note says why
+    // Switch agent… waits.
+    const limit = rows.resumeBlockedOf(work);
+    const behind =
+      limit?.hint ??
+      (work.state === 'stopped' && resumeRefused(work.stop)
+        ? t('switchAgent.resumeRefusedHint')
+        : undefined);
 
     return taskWorkCommands(work, t, {
       openTask: () => onOpenTask(work.taskId, 'now'),
@@ -132,11 +138,12 @@ export function SpecificationWorkGroups({
       switchAgent: () =>
         rows.openSwitch.mutate({
           taskId: work.taskId,
-          ...(refused ? { whenUnavailable: () => onOpenTask(work.taskId, 'now') } : {}),
+          ...(behind && !limit?.held
+            ? { whenUnavailable: () => onOpenTask(work.taskId, 'now') }
+            : {}),
         }),
       switching: rows.openSwitch.isPending && rows.openSwitch.variables?.taskId === work.taskId,
-      resumeBlocked: rows.resumeBlockedOf(work),
-      ...(refused ? { resumeRefused: t('switchAgent.resumeRefusedHint') } : {}),
+      ...(limit?.held ? { resumeBlocked: limit.hint } : { resumeBehind: behind }),
     });
   };
 

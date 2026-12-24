@@ -18,6 +18,8 @@ import { TestServicesRouterContext } from '../../../../../test-support/app/TestS
 import { stubLayoutApis } from '../../../../../test-support/app/stubLayoutApis';
 import { pushedLocations } from '../../../../../test-support/app/pushedLocations';
 import { fakeTaskAuthoringApi } from '../../authoring/authoring.test-support';
+import type { ProviderLimits } from '@nevo/specflow-contracts/sessions';
+import { providerLimitsScenario } from '../../../sessions/limits/providerLimits.stories-support';
 import type { SecuredWork, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import type { CheckoutGitState } from '@nevo/specflow-contracts/documents';
 import type { WorkflowExecutionApi } from '../api';
@@ -66,6 +68,8 @@ function renderNow(
     readonly specification?: boolean;
     /** The checkout's Git state (`GET /api/specs/:specId/git`); unanswered when absent. */
     readonly git?: CheckoutGitState;
+    /** The providers' limits reading; unanswered when absent. */
+    readonly limits?: ProviderLimits;
   } = {},
 ) {
   stubLayoutApis();
@@ -83,6 +87,7 @@ function renderNow(
     managedSessionsApi: {
       ...defaults.managedSessionsApi,
       reconcile: (options.reconcile ?? vi.fn(never)) as never,
+      ...(options.limits ? { providerLimits: () => Promise.resolve(options.limits!) } : {}),
     },
     workflowExecutionApi: {
       start: vi.fn(never),
@@ -434,6 +439,20 @@ describe('an agent that stopped', () => {
     expect(
       screen.getByRole('menuitem', { name: /Resume agent/ }).getAttribute('aria-disabled'),
     ).toBe('true');
+  });
+
+  it('keeps Resume agent possible at a limit of 100% the Runtime does not hold the agent for', async () => {
+    const { container } = renderNow(
+      'stopped-limit',
+      {},
+      { limits: providerLimitsScenario('claudeAtLimit') },
+    );
+
+    await waitFor(() => expect(actions(container)).toEqual(['Switch agent…']));
+    expect(rowMenu(container)[0]).toMatch(/^Resume agentUsage limit · /);
+    expect(
+      screen.getByRole('menuitem', { name: /Resume agent/ }).getAttribute('aria-disabled'),
+    ).not.toBe('true');
   });
 
   it('names no limit to someone who may not see it when the agent cannot resume', () => {

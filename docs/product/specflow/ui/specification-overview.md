@@ -160,8 +160,9 @@ dashboard configuration). The Overview renders what the reads deliver.
   it is known ("Claude reached its usage limit. Limit resets at 6:00 PM.", "Stopped by you.",
   "Codex reported an error.", "Interrupted."); the reset only when the provider reported it for that stop and it is still ahead. It never says
   whether the provider is available now: the row's one button does (Resume agent, or Switch agent…
-  while that limit is still exhausted by the agent picker's limits reading, owner 2026-12-15 round
-  4; Resume agent then waits in the ⋯ with "Usage limit · 14:20"). A person's own attempt (started in person or taken over, issue
+  while the Runtime starts no agent of that provider or that limit still reads 100% in the agent
+  picker's limits reading; Resume agent then waits in the ⋯ with "Usage limit · 14:20", disabled only
+  in the first case). A person's own attempt (started in person or taken over, issue
   #252) is In progress, the person mark in the active tone without motion, "You're working on it"
   ("Ann is working on it" for someone else), never counted as needing you.
 
@@ -178,8 +179,8 @@ dashboard configuration). The Overview renders what the reads deliver.
   agent (in the row's ⋯ menu); stopping — Open session; waiting for your answer — Answer the question
   (the Session), Stop agent (⋯); ready for your confirmation — Review result (the Task, where Confirm and
   Reject are); stopped — Resume agent (continues the current attempt and opens its Session), or
-  Switch agent… while the limit
-  that stopped it is still exhausted, which opens the Switch agent dialog here; Switch agent… or
+  Switch agent… while its provider is held or the limit
+  that stopped it still reads 100%, which opens the Switch agent dialog here; Switch agent… or
   Resume agent, Take over… (the Task opened at its Now) and Open session in the row's ⋯; unknown outcome — Check outcome (asks the agent's Session again),
   Open session; a person's own attempt — Finish ‹step›… (the Task opened at its Now). A Next row
   offers **Run with agent**, which opens the agent start dialog for the step the Task can start (a

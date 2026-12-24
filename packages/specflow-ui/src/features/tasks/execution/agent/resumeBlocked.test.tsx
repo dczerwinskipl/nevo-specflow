@@ -4,7 +4,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, renderHook, waitFor } from '@testing-library/react';
 import type { TFunction } from 'i18next';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
+import type { ProviderDescriptor, ProviderLimits } from '@nevo/specflow-contracts/sessions';
 import { createSpecFlowQueryClient } from '../../../../app/queryClient';
 import { createSpecFlowI18n } from '../../../../i18n';
 import { createSpecFlowAppServices } from '../../../../services';
@@ -16,15 +16,24 @@ afterEach(cleanup);
 
 const NOW = Date.parse('2026-12-24T12:00:00Z');
 const UNTIL = '2026-12-24T17:00:00Z';
-const row = (taskId: string, provider: string, state = 'stopped') => ({
+const row = (
+  taskId: string,
+  provider: string,
+  state = 'stopped',
+  cause: 'owner-stopped' | 'provider-limit' = 'owner-stopped',
+) => ({
   taskId,
   state,
   activityAt: '2026-12-24T11:00:00Z',
-  stop: { cause: 'owner-stopped' as const },
+  stop: { cause },
   actor: { provider },
 });
 
-function blockedOf(startHeld: ProviderDescriptor['startHeld'], works: ReturnType<typeof row>[]) {
+function blockedOf(
+  startHeld: ProviderDescriptor['startHeld'],
+  works: ReturnType<typeof row>[],
+  limits?: ProviderLimits,
+) {
   const providers = vi.fn(() =>
     Promise.resolve({
       items: [
@@ -34,7 +43,10 @@ function blockedOf(startHeld: ProviderDescriptor['startHeld'], works: ReturnType
     }),
   );
   const services = createSpecFlowAppServices({
-    managedSessionsApi: { providers } as unknown as ManagedSessionsApi,
+    managedSessionsApi: {
+      providers,
+      providerLimits: () => (limits ? Promise.resolve(limits) : new Promise(() => undefined)),
+    } as unknown as ManagedSessionsApi,
   });
   const client = createSpecFlowQueryClient();
   const t = createSpecFlowI18n('en').t as TFunction;
@@ -55,9 +67,10 @@ describe('why Resume agent of a stopped row is blocked', () => {
     const { result } = blockedOf({ cause: 'provider-limit', until: UNTIL }, works);
 
     await waitFor(() =>
-      expect(result.current(works[0]!)).toBe(
-        `Provider limit · ${formatResetTime(UNTIL, 'en-GB', NOW)}`,
-      ),
+      expect(result.current(works[0]!)).toEqual({
+        held: true,
+        hint: `Provider limit · ${formatResetTime(UNTIL, 'en-GB', NOW)}`,
+      }),
     );
     expect(result.current(works[1]!)).toBeUndefined();
     expect(result.current(works[2]!)).toBeUndefined();
@@ -67,7 +80,56 @@ describe('why Resume agent of a stopped row is blocked', () => {
     const works = [row('T-1', 'claude')];
     const { result } = blockedOf({}, works);
 
-    await waitFor(() => expect(result.current(works[0]!)).toBe('Unavailable now'));
+    await waitFor(() =>
+      expect(result.current(works[0]!)).toEqual({ held: true, hint: 'Unavailable now' }),
+    );
+  });
+
+  it('is no refusal while the limit only reads 100% and the Runtime holds nothing', async () => {
+    const stopped = row('T-1', 'claude', 'stopped', 'provider-limit');
+
+    const { result } = blockedOf(undefined, [stopped], {
+      items: [
+        {
+          providerId: 'claude',
+          limits: {
+            status: 'available',
+            freshness: 'fresh',
+            observedAt: '2026-12-24T11:59:00Z',
+            source: 'provider-reported',
+            refreshable: true,
+            value: {
+              windows: [
+                {
+                  windowId: 'five-hours',
+                  scope: 'account',
+                  unit: 'percent',
+                  used: '100',
+                  windowSeconds: 18_000,
+                  resetsAt: UNTIL,
+                },
+              ],
+            },
+          },
+        },
+      ],
+    });
+
+    await waitFor(() => expect(result.current(stopped)).toMatchObject({ held: false }));
+  });
+
+  it("asks again every minute only for the hold of a stopped row's provider", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: NOW });
+    try {
+      const other = blockedOf({ cause: 'provider-limit', until: UNTIL }, [row('T-1', 'codex')]);
+      const own = blockedOf({ cause: 'provider-limit', until: UNTIL }, [row('T-2', 'claude')]);
+      await vi.advanceTimersByTimeAsync(61_000);
+
+      expect(other.providers).toHaveBeenCalledTimes(1);
+      expect(own.providers).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('asks nothing while no row is stopped', () => {

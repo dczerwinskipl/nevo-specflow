@@ -113,7 +113,7 @@ describe('the default of the start dialog', () => {
   it('warns about a Session at its limit with the reset, and still starts it', async () => {
     const { dialog, note, submit } = await opened(sessionAtLimit);
 
-    await waitFor(() => expect(note()).toMatch(/has used its limit.* Reset: \d/));
+    await waitFor(() => expect(note()).toMatch(/has used its limit.* Reset: .*\d/));
     expect(within(dialog).queryByText('Recommended')).toBeNull();
     expect(within(dialog).getAllByText('Limit 100%').length).toBe(1);
     expect(submit().disabled).toBe(false);
@@ -134,7 +134,7 @@ describe('the default of the start dialog', () => {
     await waitFor(async () => expect(await cardOf('Codex')).toContain('Limit 100%'));
     expect(await cardOf('Codex')).not.toContain('Available');
     expect(note()).toMatch(
-      /^All agents have used their limits\. You can still choose one, but it may add cost or fail\. Earliest reset: \d/,
+      /^All agents have used their limits\. You can still choose one, but it may add cost or fail\. Earliest reset: .*\d/,
     );
     expect(submit().disabled).toBe(true);
     expect(submit().className).not.toContain('bg-action-primary');
@@ -180,7 +180,7 @@ describe('the default of the start dialog', () => {
     const { dialog, agent, note, submit } = await opened(allStopped);
 
     expect((await agent('Codex')).disabled).toBe(true);
-    expect(note()).toMatch(/^No agent can start now\. Earliest reset: \d/);
+    expect(note()).toMatch(/^No agent can start now\. Earliest reset: .*\d/);
     expect(within(dialog).queryByText(/still choose/)).toBeNull();
     expect(within(dialog).queryByText('The agent is not ready')).toBeNull();
     expect(submit().disabled).toBe(true);

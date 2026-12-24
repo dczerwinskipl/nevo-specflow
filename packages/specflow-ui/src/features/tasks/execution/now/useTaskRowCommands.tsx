@@ -81,7 +81,7 @@ export function useTaskRowCommands(specId: string, activeWorks: readonly ActiveW
       { readonly requestId: string; readonly payload: string; outcomeUnknown: boolean }
     >(),
   );
-  // Resume agent of a stopped row is blocked while its provider cannot start an agent.
+  // Resume agent of a stopped row waits behind Switch agent… while the Runtime holds its provider.
   const resumeBlockedOf = useResumeBlocked(specId, activeWorks, t, i18n.language, now);
   // Every command says what happened when it fails (a typed refusal, or that the Task moved on), and
   // the page reads again; sending another clears it (explain before action, spec §5.6).
@@ -320,7 +320,7 @@ export function useTaskRowCommands(specId: string, activeWorks: readonly ActiveW
     startManual,
     openAgent,
     openSwitch,
-    /** Why a stopped row's Resume agent is blocked now ("Usage limit · 14:20"), if it is. */
+    /** Why a stopped row's Resume agent does not lead now ("Usage limit · 14:20"), if it does not. */
     resumeBlockedOf,
     /**
      * Whether the Task's start is in flight, or settled after `readAt` (the workspace read the row

@@ -396,7 +396,7 @@ function renderRouting(context: StepContext, scope: AgentWriteScope): string[] {
   const rows: (readonly [have: string, how: string, then: string])[] = [
     ...findingRows(context, judges, failing.length > 0 ? named(failing) : undefined),
     [
-      'What you did, each check with its command and outcome, open risks',
+      'What you did, each check with its command and outcome, every assumption you made, open risks',
       'The finish feedback: `--feedback`, or `--feedback-file` when it is long',
       'Finish',
     ],
@@ -413,12 +413,16 @@ function renderRouting(context: StepContext, scope: AgentWriteScope): string[] {
             'Before you finish',
           ] as const,
           [
-            'A mistake in the approved scope, design, requirements or Tasks, or another choice only the owner makes, and you can still finish',
-            'A decision request: `notes add --decision`, or `notes escalate` for an open note',
+            'A mistake in the approved scope, design, requirements or Tasks, or another choice only the owner makes, and your result does not depend on the answer',
+            `A decision request: \`notes add --decision\`, or \`notes escalate\` for an open note${
+              scope.taskId !== undefined
+                ? '; with `--recommend-return <step>` when it affects other Tasks too'
+                : ''
+            }`,
             'Finish normally; do not decide it yourself',
           ] as const,
           [
-            'The same, and you cannot finish without the decision',
+            'The same, and you cannot finish, or only by assuming the answer',
             escalating.length > 0
               ? 'The decision request, and why you stop in the finish feedback'
               : 'Ask in the Session',

@@ -41,13 +41,13 @@ export const defaultMultiSelectLabels: MultiSelectLabels = {
 
 export interface MultiSelectProps extends Pick<
   ComboboxProps,
-  'className' | 'disabled' | 'filter' | 'id' | 'invalid' | 'loading' | 'name' | 'placeholder'
+  'className' | 'disabled' | 'filter' | 'id' | 'invalid' | 'loading' | 'name'
 > {
   /** The chosen `ComboboxItem` values, in the order they are shown. */
   value: readonly string[];
   onValueChange: (value: string[]) => void;
-  /** The placeholder next to the chosen options, such as "Add…". Empty when nothing is left to add. */
-  addPlaceholder?: string;
+  /** Also shown next to the chosen options. Leave it out when nothing is left to choose. */
+  placeholder?: string;
   /** What is typed, to look options up elsewhere or to offer the typed text as a new option. */
   onInputChange?: (value: string) => void;
   labels?: Partial<MultiSelectLabels>;
@@ -62,7 +62,6 @@ export interface MultiSelectProps extends Pick<
 
 /** `Combobox` for several options: the chosen ones stay in the field and the list stays open. */
 export function MultiSelect({
-  addPlaceholder,
   'aria-describedby': ariaDescribedBy,
   'aria-invalid': ariaInvalid,
   'aria-label': ariaLabel,
@@ -116,7 +115,7 @@ export function MultiSelect({
         id={field.id}
         insideField={field.insideField}
         labels={labels}
-        placeholder={value.length > 0 ? addPlaceholder : placeholder}
+        placeholder={placeholder}
         value={value}
         onValueChange={onValueChange}
       />
@@ -178,12 +177,14 @@ function MultiSelectControl({
         }
       </AriaComboBoxValue>
       <AriaInput
-        className="h-control-height-inline min-w-20 flex-1 border-0 bg-transparent px-control-padding-inline py-0 font-sans text-body-md text-content-primary text-ellipsis outline-none placeholder:text-ellipsis placeholder:text-content-placeholder disabled:cursor-not-allowed"
+        className="h-control-height-inline min-w-20 flex-auto border-0 bg-transparent px-control-padding-inline py-0 font-sans text-body-md text-content-primary text-ellipsis outline-none placeholder:text-ellipsis placeholder:text-content-placeholder disabled:cursor-not-allowed"
         // The whole field shows the focus.
         data-focus-ring="delegated"
         id={id}
         placeholder={disabled && value.length > 0 ? undefined : placeholder}
         ref={input}
+        // Room for the whole placeholder: on the line of the chosen options or on the next one.
+        size={Math.max(placeholder?.length ?? 0, 8)}
         onClick={openList}
         // Enter takes the only match. React Aria needs an arrow key first and drops the typed text.
         onKeyDownCapture={(event: KeyboardEvent<HTMLInputElement>) => {

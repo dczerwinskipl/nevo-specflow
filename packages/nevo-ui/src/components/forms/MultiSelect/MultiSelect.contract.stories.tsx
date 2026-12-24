@@ -73,6 +73,10 @@ export const PointerKeepsTheListOpen: Story = {
     await userEvent.click(option('Wrocław')!);
     await until(() => chosen() === 'Kraków,Wrocław', 'the second option is added');
     assert(listbox(), 'The list stays open.');
+    assert(
+      field().placeholder === 'Choose cities',
+      'The placeholder is the same next to chosen options.',
+    );
     const list = listbox()!.parentElement!.getBoundingClientRect();
     const control = input.parentElement!.getBoundingClientRect();
     assert(

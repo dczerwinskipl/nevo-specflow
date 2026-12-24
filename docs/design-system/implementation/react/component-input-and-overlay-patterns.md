@@ -278,18 +278,15 @@ children, filter, `loading` and `labels` (plus `labels.remove(name)`), and `valu
 `onValueChange`.
 
 ```tsx
-<MultiSelect
-  value={ids}
-  onValueChange={setIds}
-  placeholder="Choose permissions…"
-  addPlaceholder="Add…"
->
+<MultiSelect value={ids} onValueChange={setIds} placeholder="Choose permissions…">
   <ComboboxItem value="invoices.read">View invoices</ComboboxItem>
 </MultiSelect>
 ```
 
 - Chosen options are shown in the field, wrap to more lines and have a remove button. In the list they have
   a check mark in place of the left accent, and choosing one again removes it. The list stays open.
+- The `placeholder` is the same with and without chosen options, so the field still reads as a field. Name what
+  is chosen ("Choose permissions…"), not an action ("Add…"), and leave it out when nothing is left to choose.
 - Keyboard: as `Combobox`; Enter also takes the only match of the typed text, and
   Backspace in an empty input removes the last chosen option. The remove buttons
   are no tab stops.

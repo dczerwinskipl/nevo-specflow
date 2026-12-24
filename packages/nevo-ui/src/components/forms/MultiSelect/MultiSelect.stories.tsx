@@ -35,7 +35,6 @@ function Permissions({
     <Field>
       <Field.Label>{label}</Field.Label>
       <MultiSelect
-        addPlaceholder="Add…"
         placeholder="Choose permissions…"
         value={value}
         onValueChange={setValue}
@@ -65,7 +64,11 @@ export const States: Story = {
     <div className="grid w-96 gap-6">
       <Permissions label="Empty" />
       <Permissions initial={['invoices.read']} label="One option" />
-      <Permissions initial={permissions.map(([id]) => id)} label="Several lines" />
+      <Permissions
+        initial={permissions.map(([id]) => id)}
+        label="Several lines"
+        placeholder={undefined}
+      />
       <Permissions initial={['invoices.read']} label="Invalid" invalid />
       <Permissions initial={['invoices.read', 'reports.export']} label="Disabled" disabled />
     </div>
@@ -109,7 +112,6 @@ export const NewValues: Story = {
     return (
       <div className="w-96">
         <MultiSelect
-          addPlaceholder="Add…"
           aria-label="Companies"
           value={value}
           onInputChange={setTyped}

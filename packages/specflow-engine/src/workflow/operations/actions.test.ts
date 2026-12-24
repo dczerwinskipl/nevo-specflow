@@ -246,7 +246,46 @@ describe('Specification positions', () => {
     const read = await inspectActionsWithCandidates(dependencies, specification);
     expect(sessionOf(read)).toEqual({
       ...sessionOf(shown),
-      candidates: [{ sessionId: 'session-a', roleOrder: 0, option: sessionOf(shown)?.reuse[0] }],
+      candidates: [
+        {
+          sessionId: 'session-a',
+          provider: 'claude',
+          roleOrder: 0,
+          option: sessionOf(shown)?.reuse[0],
+        },
+      ],
+      facts: {
+        archetype: 'spec-writer',
+        launches: expect.arrayContaining([
+          expect.objectContaining({ provider: 'claude', model: 'claude-opus-5-5' }),
+        ]) as unknown,
+        authors: [],
+        stepSessions: [],
+      },
+    });
+  });
+
+  it("gives the Runtime the role's agents before a first start too", async () => {
+    const read = await inspectActionsWithCandidates(memoryDependencies(catalogue), specification);
+
+    expect(read.position).toMatchObject({
+      kind: 'not-started',
+      next: {
+        agent: {
+          session: {
+            candidates: [],
+            facts: {
+              launches: [
+                { provider: 'claude' },
+                { provider: 'codex' },
+                { provider: 'antigravity' },
+              ],
+              authors: [],
+              stepSessions: [],
+            },
+          },
+        },
+      },
     });
   });
 

@@ -25,8 +25,12 @@ export interface AgentRuntimeFacts {
     readonly ready: boolean;
     readonly detail?: string;
     readonly checking?: true;
-    /** The provider is not enabled in this Runtime (not a check result of the provider's own). */
-    readonly cause?: 'provider-not-enabled';
+    /**
+     * `provider-not-enabled`: in this Runtime (not a check result of the provider's own);
+     * `provider-limit`: it stopped a Turn on its own limit, which resets at `until`.
+     */
+    readonly cause?: 'provider-not-enabled' | 'provider-limit';
+    readonly until?: string;
   };
   /**
    * Another agent holds the subject's checkout (its Turn is unsettled), with the agent attempt that
@@ -78,16 +82,20 @@ type Available = Extract<AgentOption, { kind: 'available' }>;
 
 /**
  * What an available option keeps when a Runtime reason blocks it: its launch and what that launch
- * leaves for the owner to choose (no agent or no model assigned). Whether the start can run now and
+ * leaves for the owner to choose (no agent or no model assigned), with what the default is worth. Whether the start can run now and
  * what is assigned are independent: a blocker never makes the role's settings look complete.
  */
-const launchOf = (
+export const launchOf = (
   option: AgentOption,
-): Pick<Unavailable, 'launch' | 'session' | 'providerRequired' | 'modelRequired'> =>
+): Pick<
+  Unavailable,
+  'launch' | 'session' | 'recommendation' | 'providerRequired' | 'modelRequired'
+> =>
   option.kind === 'available'
     ? {
         launch: option.launch,
         ...(option.session ? { session: option.session } : {}),
+        ...(option.recommendation ? { recommendation: option.recommendation } : {}),
         ...(option.providerRequired ? { providerRequired: true as const } : {}),
         ...(option.modelRequired ? { modelRequired: true as const } : {}),
       }
@@ -161,6 +169,7 @@ export function withRuntimeReasons(option: AgentOption, facts: AgentRuntimeFacts
       detail: facts.provider.detail ?? `The provider ${option.launch.provider} is not ready.`,
       ...(facts.provider.checking ? { checking: true as const } : {}),
       ...(facts.provider.cause ? { cause: facts.provider.cause } : {}),
+      ...(facts.provider.until !== undefined ? { until: facts.provider.until } : {}),
     });
   }
 
@@ -351,10 +360,16 @@ export function withReuseFacts(option: SessionReuseOption, facts: ReuseFacts): S
   }
 
   if (facts.provider && !facts.provider.ready) {
-    return refused(
-      'provider-not-ready',
-      facts.provider.detail ?? `The provider ${option.launch.provider} is not ready.`,
-    );
+    const { detail, cause, until } = facts.provider;
+
+    return {
+      ...refused(
+        'provider-not-ready',
+        detail ?? `The provider ${option.launch.provider} is not ready.`,
+      ),
+      ...(cause === 'provider-limit' ? { cause } : {}),
+      ...(until !== undefined ? { until } : {}),
+    };
   }
 
   return described;
@@ -362,7 +377,7 @@ export function withReuseFacts(option: SessionReuseOption, facts: ReuseFacts): S
 
 /**
  * The Session options as the Runtime judged them: the choice made again (`chosen`, the Engine's
- * `chooseSessions`), with each listed option judged; `canReuseCurrent` follows them.
+ * `recommendAgent`), with each listed option judged; `canReuseCurrent` follows them.
  */
 export function withReuseOptions(
   session: SessionOptions,

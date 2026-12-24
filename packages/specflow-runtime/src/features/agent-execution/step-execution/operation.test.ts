@@ -3,6 +3,7 @@ import type {
   AgentAttemptJournal,
   AppliedTurnSettings,
   CheckoutHold,
+  RecommendationFacts,
   WorkflowSubject,
 } from '@nevo/specflow-engine';
 import { describe, expect, it } from 'vitest';
@@ -18,6 +19,30 @@ import {
   requestOriginOf,
   type AgentStepSessions,
 } from './operation';
+
+const NOW = '2026-12-24T12:00:00.000Z';
+const RESETS = '2026-12-24T17:00:00.000Z';
+
+/** The stored limits of a provider's account with this percent used, read just now. */
+const limitsAt = (used: number) => ({
+  status: 'available' as const,
+  freshness: 'fresh' as const,
+  observedAt: NOW,
+  staleAt: '2026-12-24T12:05:00.000Z',
+  refreshable: false,
+  value: {
+    windows: [
+      {
+        windowId: 'five-hour',
+        scope: 'account' as const,
+        unit: 'percent' as const,
+        used: String(used),
+        windowSeconds: 18_000,
+        resetsAt: RESETS,
+      },
+    ],
+  },
+});
 
 /** A brief made of these sections, with its text. */
 const briefOf = (sections: BriefSection[]) => ({ sections, text: renderBriefSections(sections) });
@@ -142,6 +167,12 @@ function fakes(
     previousAttemptTurnIds?: string[];
     /** How every ended Turn ended, as its Session recorded it (default: no record). */
     turnEnding?: Awaited<ReturnType<AgentStepSessions['turnEnding']>>['ending'];
+    /** The used percent of each provider's stored limits, resetting at `RESETS`; read at `NOW`. */
+    used?: Record<string, number>;
+    /** The Turns the providers stopped on their own limit. */
+    limitStops?: { providerId: string; at: string; resetsAt: string }[];
+    /** The efforts of every model of the providers named, in place of `models`. */
+    offers?: Record<string, readonly string[]>;
   } = {},
 ) {
   const live: {
@@ -389,39 +420,57 @@ function fakes(
       provider !== '' &&
       options.notReady?.includes(provider) !== true,
     runsInvocation: (invocationId) => options.slots?.live.includes(invocationId) ?? true,
-    provider: () =>
-      options.providerUnchecked
-        ? ({ providerId: 'claude', title: 'Claude Code', readiness: 'unknown' } as never)
-        : options.models || options.autoFor
-          ? ({
-              title: 'Controlled',
-              models: (options.models ?? []).map((modelId) => ({
-                modelId,
-                title: modelId,
-                efforts: ['low', 'high'],
-                ...(options.resolved?.[modelId]
-                  ? { resolvedModelId: options.resolved[modelId] }
-                  : {}),
-              })),
-              providerModes: [
-                {
-                  modeId: 'acceptEdits',
-                  title: 'Accept edits',
-                  nativeMode: 'acceptEdits',
-                  mode: 'workspace-write',
-                  readiness: 'ready',
-                },
-                {
-                  modeId: 'auto',
-                  title: 'Auto',
-                  nativeMode: 'auto',
-                  mode: 'workspace-write',
-                  readiness: 'ready',
-                  modelIds: options.autoFor ?? [],
-                },
-              ],
-            } as never)
-          : undefined,
+    limitStops: () => Promise.resolve(options.limitStops ?? []),
+    telemetry: {
+      providerLimits: () =>
+        Promise.resolve(
+          Object.entries(options.used ?? {}).map(([providerId, used]) => ({
+            providerId,
+            limits: limitsAt(used),
+          })),
+        ),
+    },
+    provider: (id) =>
+      options.offers
+        ? options.offers[id] &&
+          ({
+            providerId: id,
+            title: id,
+            readiness: 'ready',
+            models: [{ modelId: 'm', title: 'M', efforts: options.offers[id] }],
+          } as never)
+        : options.providerUnchecked
+          ? ({ providerId: 'claude', title: 'Claude Code', readiness: 'unknown' } as never)
+          : options.models || options.autoFor
+            ? ({
+                title: 'Controlled',
+                models: (options.models ?? []).map((modelId) => ({
+                  modelId,
+                  title: modelId,
+                  efforts: ['low', 'high'],
+                  ...(options.resolved?.[modelId]
+                    ? { resolvedModelId: options.resolved[modelId] }
+                    : {}),
+                })),
+                providerModes: [
+                  {
+                    modeId: 'acceptEdits',
+                    title: 'Accept edits',
+                    nativeMode: 'acceptEdits',
+                    mode: 'workspace-write',
+                    readiness: 'ready',
+                  },
+                  {
+                    modeId: 'auto',
+                    title: 'Auto',
+                    nativeMode: 'auto',
+                    mode: 'workspace-write',
+                    readiness: 'ready',
+                    modelIds: options.autoFor ?? [],
+                  },
+                ],
+              } as never)
+            : undefined,
     validate(selection) {
       calls.push(`session.validate ${selection.providerId} ${selection.modelId ?? ''}`);
 
@@ -588,6 +637,7 @@ function fakes(
     execution: createAgentStepExecution({
       engine,
       sessions: () => sessions,
+      now: () => Date.parse(NOW),
       ...(options.projectId !== undefined ? { projectId: () => options.projectId } : {}),
       ...(options.sessionOwners ? { sessionOwners: () => options.sessionOwners } : {}),
       ...(options.slots ? { maxConcurrentAgents: options.slots.max } : {}),
@@ -634,18 +684,21 @@ const request = (requestId: string, overrides: { attempt?: number } = {}) => ({
 
 /**
  * The run is ready for the next step, which may continue these Sessions, newest first (ADR 0030);
- * `role`: those the step's role worked in, newest first.
+ * `role`: those the step's role worked in, newest first; `facts`: what the definitions and the
+ * history say about the agent; `providers`: the provider of a Session, where it is not the launch's.
  */
 const continuableFor = (
   role: readonly string[],
   sessionIds: readonly string[],
+  facts: Partial<RecommendationFacts> = {},
+  providers: Record<string, string> = {},
 ): ActionProjection => {
   const reuse = sessionIds.map((sessionId, index) => ({
     sessionId,
     source: index === 0 ? 'current' : 'earlier',
     origin: { step: 'plan', stepTitle: 'Plan', attempt: 1, at: 't1' },
     available: true,
-    launch: { ...launch, model: 'configured' },
+    launch: { ...launch, model: 'configured', provider: providers[sessionId] ?? launch.provider },
   }));
 
   return {
@@ -659,17 +712,25 @@ const continuableFor = (
           kind: 'available',
           launch,
           session: {
-            preferred: { kind: 'reuse', sessionId: role[0] },
+            preferred: role[0] ? { kind: 'reuse', sessionId: role[0] } : { kind: 'fresh' },
             canStartFresh: true,
             canReuseCurrent: true,
             reuse: reuse.slice(0, 20),
             candidates: reuse.map((option) => ({
               sessionId: option.sessionId,
+              provider: option.launch.provider,
               ...(role.includes(option.sessionId)
                 ? { roleOrder: role.indexOf(option.sessionId) }
                 : {}),
               option,
             })),
+            facts: {
+              archetype: launch.archetype,
+              launches: [],
+              authors: [],
+              stepSessions: [],
+              ...facts,
+            },
           },
         },
       },
@@ -2507,5 +2568,279 @@ describe('the Session a new agent attempt works in (ADR 0030)', () => {
       status: 'rejected',
       reason: { code: 'WORKFLOW_ATTEMPT_MISMATCH' },
     });
+  });
+});
+
+describe('the default of a start', () => {
+  const START = '00000000-0000-4000-8000-0000000000d1';
+  const agentOf = (provider: string, effort?: string) => ({
+    archetype: launch.archetype,
+    provider,
+    model: 'm',
+    ...(effort !== undefined ? { effort } : {}),
+  });
+  const launches = [agentOf('alpha', 'medium'), agentOf('beta', 'medium')];
+  const owner = { can: () => true } as unknown as RequestAuthorization;
+  const offers = { alpha: ['low', 'medium', 'high'], beta: ['low', 'medium', 'high'] };
+  const known = { projectId: 'project', offers, used: { alpha: 10, beta: 20 } };
+  const fresh = (provider: string, effort = 'medium') => ({
+    ...request(START),
+    authz: owner,
+    provider,
+    model: 'm',
+    effort,
+  });
+  /** The agent option of the projection and of the check. */
+  async function both(options: Parameters<typeof fakes>[0], authz = owner) {
+    const { execution } = fakes(options);
+    const { position } = await execution.decorate(subject, options!.before!, authz);
+    if (position.kind !== 'ready') {
+      throw new Error('The run is not ready.');
+    }
+
+    return [position.next.agent, (await execution.check(subject, authz)).agent] as const;
+  }
+
+  const refusalOf = async (start: Promise<unknown>) =>
+    start.then(
+      () => undefined,
+      (error: { option?: object }) => error.option,
+    );
+
+  it('is the same in the projection, the check and the start, and nothing internal is served', async () => {
+    const before = continuableFor([], [], { launches, authors: ['alpha'] });
+    const options = { ...known, before };
+    const [read, checked] = await both(options);
+
+    for (const agent of [read, checked]) {
+      expect(agent).toMatchObject({
+        kind: 'available',
+        launch: agentOf('beta', 'medium'),
+        session: { preferred: { kind: 'fresh' } },
+        recommendation: {
+          state: 'recommended',
+          reason: 'other-than-author',
+          excluded: [{ provider: 'alpha', reason: 'author' }],
+        },
+      });
+      expect(agent.session).not.toHaveProperty('facts');
+      expect(agent.session).not.toHaveProperty('candidates');
+    }
+
+    const { execution, attempt } = fakes(options);
+    await execution.startAgentStepExecution({ ...fresh('beta'), asRecommended: true });
+    expect(attempt()?.journal.actor.details).toMatchObject({ provider: 'beta', model: 'm' });
+
+    // A start that names no agent runs the default too.
+    const unnamed = fakes(options);
+    await unnamed.execution.startAgentStepExecution({ ...request(START), authz: owner });
+    expect(unnamed.attempt()?.journal.actor.details).toMatchObject({ provider: 'beta' });
+  });
+
+  it('is not recommended without limits: not known, or not visible to the caller', async () => {
+    const before = continuableFor([], [], { launches });
+    const nobody = { can: () => false } as unknown as RequestAuthorization;
+    const unknown = { launch: agentOf('alpha', 'medium'), recommendation: { state: 'default' } };
+
+    expect((await both({ projectId: 'project', offers, before }))[0]).toMatchObject(unknown);
+    // The used-up limit is not told by passing over its provider either.
+    const spent = {
+      ...known,
+      before,
+      used: { alpha: 100, beta: 20 },
+      limitStops: [{ providerId: 'alpha', at: '2026-12-24T11:00:00.000Z', resetsAt: RESETS }],
+    };
+    const [read] = await both(spent, nobody);
+    expect(read).toMatchObject(unknown);
+    expect(JSON.stringify(read)).not.toContain('limit');
+    expect((await both(spent))[0]).toMatchObject({
+      launch: { provider: 'beta' },
+      recommendation: { state: 'recommended' },
+    });
+  });
+
+  it("keeps the step's Session at a used-up limit, unmarked, and starts it", async () => {
+    const before = continuableFor(
+      ['newest', 'other'],
+      ['newest', 'other'],
+      { launches, stepSessions: ['newest'] },
+      { newest: 'alpha', other: 'beta' },
+    );
+    const options = {
+      ...known,
+      before,
+      existing: ['newest', 'other'],
+      used: { alpha: 100, beta: 20 },
+    };
+    const [read] = await both(options);
+    expect(read).toMatchObject({
+      kind: 'available',
+      session: {
+        preferred: { kind: 'reuse', sessionId: 'newest' },
+        reuse: [{ available: true }, { available: true }],
+      },
+      recommendation: { state: 'default', excluded: [] },
+    });
+
+    const { execution, attempt } = fakes(options);
+    await execution.startAgentStepExecution({
+      ...reusing(START, 'newest'),
+      authz: owner,
+      asRecommended: true,
+    });
+    expect(attempt()?.journal.actor.details.sessionId).toBe('newest');
+  });
+
+  it('names only a Session that still exists as the one a new Session replaces', async () => {
+    const role = ['newest', 'older'];
+    const options = {
+      ...known,
+      before: continuableFor(role, role, { launches }, { newest: 'alpha', older: 'alpha' }),
+      existing: role,
+      used: { alpha: 100, beta: 20 },
+    };
+    expect((await both(options))[0]).toMatchObject({
+      session: { preferred: { kind: 'fresh' } },
+      launch: { provider: 'beta' },
+      recommendation: { state: 'recommended', insteadOfSession: 'newest' },
+    });
+    expect((await both({ ...options, archived: new Set(['newest']) }))[0]).toMatchObject({
+      recommendation: { insteadOfSession: 'older' },
+    });
+  });
+
+  it('raises the effort after a finding came back, unless the order of efforts is not known', async () => {
+    const before = continuableFor([], [], {
+      launches,
+      repeated: { previous: { provider: 'alpha', model: 'm', effort: 'medium' } },
+    });
+    expect((await both({ ...known, before }))[0]).toMatchObject({
+      launch: agentOf('alpha', 'high'),
+      recommendation: { state: 'recommended', reason: 'repeated-finding' },
+    });
+
+    const odd = { ...offers, alpha: ['medium', 'extreme'] };
+    expect((await both({ ...known, offers: odd, before }))[0]).toMatchObject({
+      launch: agentOf('alpha', 'medium'),
+    });
+  });
+
+  it('preselects nothing when no agent can be proposed, and still starts the one the owner names', async () => {
+    const options = {
+      ...known,
+      before: continuableFor([], [], { launches }),
+      used: { alpha: 100, beta: 100 },
+    };
+    expect((await both(options))[1]).toMatchObject({
+      kind: 'available',
+      launch: { provider: '', model: '' },
+      providerRequired: true,
+      modelRequired: true,
+      recommendation: { state: 'none', cause: 'limits-used-up' },
+    });
+
+    const { execution, attempt } = fakes(options);
+    await expect(
+      execution.startAgentStepExecution({ ...request(START), authz: owner }),
+    ).rejects.toMatchObject({ code: 'WORKFLOW_INPUT_INVALID' });
+    await execution.startAgentStepExecution(fresh('alpha'));
+    expect(attempt()?.journal.actor.details).toMatchObject({ provider: 'alpha' });
+  });
+
+  it.each([
+    [
+      'provider',
+      fresh('alpha'),
+      { used: { alpha: 100, beta: 20 } },
+      { launch: agentOf('beta', 'medium') },
+    ],
+    ['effort', fresh('alpha', 'low'), {}, { launch: agentOf('alpha', 'medium') }],
+    [
+      'Session',
+      fresh('alpha'),
+      { before: continuableFor(['s'], ['s'], { launches }, { s: 'beta' }), existing: ['s'] },
+      { session: { preferred: { kind: 'reuse', sessionId: 's' } } },
+    ],
+  ])(
+    'refuses an accepted default whose %s changed, with the new one and nothing written; a choice by hand is kept',
+    async (_what, asked, change, now) => {
+      const options = { ...known, before: continuableFor([], [], { launches }), ...change };
+      const accepted = fakes(options);
+      expect(
+        await refusalOf(
+          accepted.execution.startAgentStepExecution({ ...asked, asRecommended: true }),
+        ),
+      ).toMatchObject({
+        kind: 'unavailable',
+        reason: 'recommendation-changed',
+        recommendation: { state: 'recommended' },
+        ...now,
+      });
+      expect(accepted.calls).toEqual([]);
+
+      const chosen = fakes(options);
+      await chosen.execution.startAgentStepExecution(asked);
+      expect(chosen.attempt()?.journal.actor.details).toMatchObject({ provider: 'alpha' });
+    },
+  );
+
+  it('finds the first start of a repeated request although the default changed since', async () => {
+    const used = { alpha: 10, beta: 20 };
+    const { execution, calls } = fakes({
+      ...known,
+      used,
+      before: continuableFor([], [], { launches }),
+    });
+    const asked = { ...fresh('alpha'), asRecommended: true as const };
+    const started = await execution.startAgentStepExecution(asked);
+    used.alpha = 100;
+
+    await expect(execution.startAgentStepExecution(asked)).resolves.toEqual(started);
+    expect(calls.filter((call) => call.startsWith('engine.start'))).toHaveLength(1);
+  });
+
+  it('needs the agent accepted for a new Session, and accepts nothing for Continue', async () => {
+    const { execution } = fakes({ ...known, before: continuableFor([], [], { launches }) });
+    const invalidInput = { code: 'WORKFLOW_INPUT_INVALID' };
+
+    await expect(
+      execution.startAgentStepExecution({ ...request(START), asRecommended: true }),
+    ).rejects.toMatchObject(invalidInput);
+    await execution.startAgentStepExecution(fresh('alpha'));
+    await expect(
+      execution.startAgentStepExecution({
+        ...request('00000000-0000-4000-8000-0000000000d2', { attempt: 1 }),
+        asRecommended: true,
+      }),
+    ).rejects.toMatchObject(invalidInput);
+  });
+
+  it('does not start an agent whose provider stopped on its limit, and says until when', async () => {
+    const stopped = { reason: 'provider-not-ready', cause: 'provider-limit', until: RESETS };
+    const options = {
+      ...known,
+      used: {},
+      existing: ['s'],
+      before: continuableFor(['s'], ['s'], { launches, stepSessions: ['s'] }, { s: 'alpha' }),
+      limitStops: [{ providerId: 'alpha', at: '2026-12-24T11:00:00.000Z', resetsAt: RESETS }],
+    };
+    expect((await both(options))[0]).toMatchObject({
+      launch: { provider: 'beta' },
+      session: { preferred: { kind: 'fresh' }, reuse: [{ available: false, ...stopped }] },
+      recommendation: {
+        state: 'default',
+        excluded: [{ provider: 'alpha', reason: 'provider-limit', until: RESETS }],
+        insteadOfSession: 's',
+      },
+    });
+
+    const { execution, calls } = fakes(options);
+    expect(await refusalOf(execution.startAgentStepExecution(fresh('alpha')))).toMatchObject(
+      stopped,
+    );
+    expect(
+      await refusalOf(execution.startAgentStepExecution({ ...reusing(START, 's'), authz: owner })),
+    ).toMatchObject({ ...stopped, reason: 'session-unavailable' });
+    expect(calls).not.toContain('engine.start new');
   });
 });

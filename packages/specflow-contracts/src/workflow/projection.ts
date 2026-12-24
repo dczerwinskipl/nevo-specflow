@@ -166,7 +166,9 @@ export const PinPreviewSchema = Type.Object({
  *   are working in other checkouts (`detail`); one can start when another stops;
  * - `profile-missing`: the agent profile the launch's archetype names is not a file the agent can
  *   read in the subject's checkout (`detail`: the Engine's sentence, with what to fix);
- * - `demo`: the demo Runtime runs no agent.
+ * - `demo`: the demo Runtime runs no agent;
+ * - `recommendation-changed`: only the refusal of a start with `asRecommended`: the default the owner
+ *   accepted is another one by now. Nothing was started; the option carries the default of now.
  *
  * And, from the Engine with Git on: `attempt-commit-pending` / `attempt-commit-failed`, an agent
  * attempt of the Specification waits for its own commit (`detail`: the failure's code; the
@@ -193,6 +195,7 @@ export const AGENT_UNAVAILABLE_REASONS = [
   'agent-limit',
   'profile-missing',
   'demo',
+  'recommendation-changed',
   'attempt-commit-pending',
   'attempt-commit-failed',
   'held-suspension',
@@ -266,6 +269,12 @@ export const SessionReuseOptionSchema = Type.Object({
   reason: Type.Optional(literals(SESSION_UNAVAILABLE_REASONS)),
   /** What blocks it, in plain words, when the Runtime knows more than the reason. */
   detail: Type.Optional(Type.String()),
+  /**
+   * `provider-not-ready` only: its provider stopped a Turn on its own limit, which resets at `until`
+   * (`AGENT_UNAVAILABLE_CAUSES`).
+   */
+  cause: Type.Optional(Type.Literal('provider-limit')),
+  until: Type.Optional(Type.String()),
   /** The agent the continued Session runs: its own provider, model and effort. */
   launch: AgentLaunchSchema,
   /** The provider work mode the continued Session runs in, with its title, when known. */
@@ -286,10 +295,12 @@ export type SessionReuseOption = Static<typeof SessionReuseOptionSchema>;
 /**
  * The Sessions a new agent attempt may work in, resolved for the step (ADR 0030): a new Session
  * (`canStartFresh`), and the run's Sessions the role may continue, newest first (`reuse`; bounded,
- * `omitted` counts the older ones left out). `preferred` is the newest Session of the same role (the
- * step's archetype, or a step of its session group) that is not archived, gone or last interrupted,
- * even when it cannot be continued now: nothing falls back to a new Session on its own; a new Session
- * while the role has none. `canStartFresh`: the
+ * `omitted` counts the older ones left out). `preferred` is the default: the newest Session of the
+ * same role (the step's archetype, or a step of its session group) that is not archived, gone or last
+ * interrupted, also while it is busy or its provider waits for a sign-in. When its provider has used
+ * its limit or is blocked by it, another Session of the role or a new one may be the default, and
+ * after a finding came back a new one is (ADR 0030); `recommendation` on the agent option says what
+ * the default is worth. A new Session while the role has none. `canStartFresh`: the
  * definitions let this start work in a new Session; it does not say whether the preselected agent is
  * ready (the owner may start a new Session with another ready agent the role allows, and the start
  * judges the agent chosen). `canReuseCurrent`: the `current` reuse option is available.
@@ -360,6 +371,8 @@ export type AgentWorkLeftBy = Static<typeof AgentWorkLeftBySchema>;
  *
  * - `sessions-disabled` (`provider-not-ready`): managed agent Sessions are off in this Runtime;
  * - `provider-not-enabled` (`provider-not-ready`): the provider the launch names is not enabled;
+ * - `provider-limit` (`provider-not-ready`): the provider stopped its last decisive Turn on its own
+ *   limit, which resets at `until`; no Turn succeeded and no newer reading shows it free since;
  * - `attempt-working` (`checkout-busy`): Continue while this attempt's agent still works;
  * - `attempt-outcome-unknown` (`checkout-busy`): Continue while SpecFlow cannot tell whether this
  *   attempt's agent still runs (its own Session is where to check);
@@ -369,6 +382,7 @@ export type AgentWorkLeftBy = Static<typeof AgentWorkLeftBySchema>;
 export const AGENT_UNAVAILABLE_CAUSES = [
   'sessions-disabled',
   'provider-not-enabled',
+  'provider-limit',
   'attempt-working',
   'attempt-outcome-unknown',
   'holder-outcome-unknown',
@@ -458,6 +472,8 @@ export const AgentUnavailableOptionSchema = Type.Object({
    * to fix; a client reads the option again by itself instead of asking the owner to fix it.
    */
   checking: Type.Optional(Type.Literal(true)),
+  /** `cause: provider-limit`: when the limit resets, as the provider reported it. */
+  until: Type.Optional(Type.String()),
   /**
    * `dirty-baseline`, `baseline-changed`, `owner-work-uncommitted`, `owner-state-uncommitted`: the
    * paths (the first of `count`), checkout-relative.
@@ -486,8 +502,8 @@ export const AgentOptionSchema = Type.Union([
   Type.Object({
     kind: Type.Literal('available'),
     /**
-     * The agent of a new Session, from the agent role's settings; the owner may change provider and
-     * model. For Continue of an active attempt: the attempt's own agent in its own Session.
+     * The agent proposed for a new Session, one of the agent role's (also while `session.preferred`
+     * is an existing Session); the owner may change provider and model. For Continue of an active attempt: the attempt's own agent in its own Session.
      */
     launch: AgentLaunchSchema,
     /**
@@ -510,7 +526,8 @@ export const AgentOptionSchema = Type.Union([
      */
     modelRequired: Type.Optional(Type.Literal(true)),
     /**
-     * The agent settings name no preferred agent for the role, so none is assigned:
+     * No agent is preselected, because the agent settings name no preferred one for the role or none
+     * of its agents can be proposed now (`recommendation.state` is `none`):
      * `launch.provider` and `launch.model` are empty (with `modelRequired`). The owner chooses an
      * agent and its model before the start; a start without them is refused.
      */

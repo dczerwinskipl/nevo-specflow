@@ -86,6 +86,59 @@ describe('agent step execution routes', () => {
     expect((await check(viewer)).statusCode).toBe(403);
   });
 
+  it('passes an accepted default on, and answers a changed one with the default of now', async () => {
+    const asked: unknown[] = [];
+    const agent = {
+      kind: 'unavailable' as const,
+      reason: 'recommendation-changed' as const,
+      launch,
+      session: {
+        preferred: { kind: 'fresh' as const },
+        canStartFresh: true,
+        canReuseCurrent: false,
+        reuse: [],
+      },
+      recommendation: {
+        state: 'recommended' as const,
+        excluded: [
+          {
+            provider: 'other',
+            reason: 'limit-used-up' as const,
+            until: '2026-12-24T17:00:00.000Z',
+          },
+        ],
+      },
+    };
+    const app = appWith({
+      startAgentStepExecution: (request) => {
+        asked.push(request.asRecommended);
+
+        return Promise.reject(new AgentUnavailableError(agent, 'The default changed.'));
+      },
+    });
+
+    const response = await app.inject({
+      method: 'POST',
+      url: `/api/specs/${SPEC}/workflow/agent-execution`,
+      payload: {
+        requestId: randomUUID(),
+        expected: { step: 'implement' },
+        session: { kind: 'fresh' },
+        provider: 'other',
+        model: 'm',
+        asRecommended: true,
+      },
+    });
+
+    expect(asked).toEqual([true]);
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({
+      code: 'WORKFLOW_AGENT_UNAVAILABLE',
+      details: { agent },
+    });
+    await app.close();
+  });
+
   it('explains an unavailable agent with its reason and paths (409, before anything starts)', async () => {
     const app = appWith({
       startAgentStepExecution: () =>

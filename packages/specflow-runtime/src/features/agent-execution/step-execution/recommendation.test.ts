@@ -1,0 +1,123 @@
+import type { ProviderLimits } from '@nevo/specflow-contracts/sessions';
+import { describe, expect, it } from 'vitest';
+
+import type { RequestAuthorization } from '../../auth';
+import {
+  ascendingEfforts,
+  canViewLimits,
+  chooseDefault,
+  readProviderLimits,
+} from './recommendation';
+
+const NOW = Date.parse('2026-12-24T12:00:00.000Z');
+const RESETS = '2026-12-24T17:00:00.000Z';
+const STOPPED = '2026-12-24T11:00:00.000Z';
+type Limits = ProviderLimits['items'][number]['limits'];
+
+const reading = (used: string, observedAt: string, freshness: 'fresh' | 'stale' = 'fresh') =>
+  ({
+    status: 'available',
+    freshness,
+    observedAt,
+    staleAt: new Date(Date.parse(observedAt) + 300_000).toISOString(),
+    refreshable: false,
+    value: {
+      windows: [
+        {
+          windowId: 'five-hour',
+          scope: 'account',
+          unit: 'percent',
+          used,
+          windowSeconds: 18_000,
+          resetsAt: RESETS,
+        },
+      ],
+    },
+  }) as Limits;
+
+const limitsOf = async (limits?: Limits) =>
+  (
+    await readProviderLimits(
+      {
+        telemetry: {
+          providerLimits: () => Promise.resolve(limits ? [{ providerId: 'p', limits }] : []),
+        },
+        limitStops: () => Promise.resolve([{ providerId: 'p', at: STOPPED, resetsAt: RESETS }]),
+      },
+      NOW,
+    )
+  )('p');
+
+describe('what the Runtime knows of a provider for the default of a start', () => {
+  it('holds a stop on the own limit until a newer reading showed it free, also once that is old', async () => {
+    const blocked = { blocked: { until: RESETS } };
+    expect(await limitsOf()).toEqual({ limit: { state: 'unknown' }, ...blocked });
+    expect(await limitsOf(reading('100', '2026-12-24T11:58:00.000Z'))).toMatchObject(blocked);
+    expect(await limitsOf(reading('50', '2026-12-24T10:59:00.000Z', 'stale'))).toMatchObject(
+      blocked,
+    );
+    expect(await limitsOf(reading('50', '2026-12-24T11:58:00.000Z'))).toEqual({
+      limit: { state: 'ok' },
+    });
+    expect(await limitsOf(reading('50', '2026-12-24T11:30:00.000Z', 'stale'))).toEqual({
+      limit: { state: 'unknown' },
+    });
+  });
+
+  it('knows no limits when they cannot be read', async () => {
+    const failing = () => Promise.reject(new Error('busy'));
+    const read = await readProviderLimits(
+      { telemetry: { providerLimits: failing }, limitStops: failing },
+      NOW,
+    );
+
+    expect(read('p')).toEqual({ limit: { state: 'unknown' } });
+  });
+
+  it('shows limits only to a caller who may see them in the Specification', () => {
+    const authz = {
+      can: ({ scope }: { scope: { specId?: string } }) => scope.specId === 'mine',
+    } as unknown as RequestAuthorization;
+
+    expect(canViewLimits(authz, 'project', 'mine')).toBe(true);
+    expect(canViewLimits(authz, 'project', 'other')).toBe(false);
+    expect(canViewLimits(undefined, 'project', 'mine')).toBe(false);
+  });
+
+  it('uses efforts only when their order is known to be lowest first', () => {
+    expect(ascendingEfforts(['low', 'medium', 'max'])).toEqual(['low', 'medium', 'max']);
+    expect(ascendingEfforts(['high', 'low'])).toEqual([]);
+    expect(ascendingEfforts(['low', 'extreme'])).toEqual([]);
+  });
+
+  it.each([
+    // Nobody waits for an agent that is not installed: the author's one is the default, unmarked.
+    ['EXECUTABLE_NOT_FOUND', { state: 'default' }],
+    ['AUTHENTICATION_REQUIRED', { state: 'none', cause: 'none-suitable' }],
+  ] as const)('weighs the only other agent by why it is not ready: %s', async (reasonCode, is) => {
+    const { recommendation } = await chooseDefault(
+      {
+        archetype: 'a',
+        launches: ['author', 'other'].map((provider) => ({
+          archetype: 'a',
+          provider,
+          model: 'm',
+        })),
+        authors: ['author'],
+        stepSessions: [],
+      },
+      [],
+      {
+        factsOf: (provider) => ({ ready: provider === 'author' }),
+        describe: (provider) => ({
+          models: [],
+          ...(provider === 'other' ? { reasonCode } : {}),
+        }),
+        limitsOf: () => ({ limit: { state: 'ok' } }),
+      },
+      () => Promise.resolve(false),
+    );
+
+    expect(recommendation).toMatchObject(is);
+  });
+});

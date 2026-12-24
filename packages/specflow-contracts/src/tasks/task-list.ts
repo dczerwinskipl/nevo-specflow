@@ -126,8 +126,9 @@ export const TaskListRowSchema = Type.Object({
    */
   changesRequested: Type.Optional(Type.Boolean()),
   /**
-   * Compact recommended execution for startable Tasks (same step/human/agent/session resolution
-   * as Task NOW), so Specification Next rows match Task NOW without per-task requests.
+   * How a startable Task would start, from the definitions and its run: the step, who may do it, the
+   * role's own agent and the newest Session of the role. Without what only the Runtime knows: no
+   * readiness, no usage limits and no recommendation, so Task NOW may propose another agent.
    */
   nextExecution: Type.Optional(StartableStepSchema),
   attention: RowAttention,

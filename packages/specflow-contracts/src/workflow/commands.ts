@@ -1003,7 +1003,10 @@ export const AgentStepExecutionRequestSchema = Type.Object(
     /**
      * The owner accepts the default they were shown (its Session, provider, model and effort) and
      * chose nothing else: the start is refused when the default is another one by now. Absent: the
-     * owner's own choice, which no changed default refuses.
+     * owner's own choice, which no changed default refuses. For a new Session, `provider` and `model`
+     * name what was shown (and `effort`, when one was). The refusal is `WORKFLOW_AGENT_UNAVAILABLE`
+     * with reason `recommendation-changed` and the default of now; nothing was started. Refused with
+     * Continue, which has no default.
      */
     asRecommended: Type.Optional(Type.Literal(true)),
     /**

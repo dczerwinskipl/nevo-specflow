@@ -277,6 +277,7 @@ export const ProviderDescriptorSchema = Type.Object(
         {
           modelId: choice(256),
           title: choice(512),
+          /** As the provider lists them, which is lowest first for every known provider. */
           efforts: Type.Array(choice(64), { maxItems: 16 }),
           /**
            * The model an alias runs, when the provider says so and it is another id (Claude's

@@ -3,7 +3,7 @@ import {
   type AgentPreviousEntry,
   type AgentPreviousPage,
 } from '@nevo/specflow-contracts/runtime';
-import type { ConversationEntry } from '@nevo/specflow-contracts/sessions';
+import { PROVIDER_LIMIT_REASON, type ConversationEntry } from '@nevo/specflow-contracts/sessions';
 import type { AgentPreviousChain, PreviousAgentAttempt } from '@nevo/specflow-engine';
 
 import { SessionError } from '../../sessions/errors';
@@ -268,7 +268,10 @@ function entryOf(entry: ConversationEntry): AgentPreviousEntry {
           ? {
               error: {
                 code: entry.error.code,
-                ...(entry.error.reason !== undefined ? { reason: entry.error.reason } : {}),
+                // Whoever may view the Session reads its answer: a limit is only for who may view limits.
+                ...(entry.error.reason !== undefined && entry.error.reason !== PROVIDER_LIMIT_REASON
+                  ? { reason: entry.error.reason }
+                  : {}),
               },
             }
           : {}),

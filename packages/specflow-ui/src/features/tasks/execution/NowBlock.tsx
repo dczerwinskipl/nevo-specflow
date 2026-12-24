@@ -590,7 +590,7 @@ export function NowBlock({
       ? (projection.actions.finish?.transitions ?? []).flatMap((transition) => {
           const decisions =
             transition.unavailable === 'decisions-open'
-              ? decisionsNotShown(transition.openDecisions ?? [], done, notesInNeedsYou)
+              ? decisionsNotShown(transition.openDecisions ?? [], notesInNeedsYou)
               : [];
 
           return decisions.length > 0 ? [{ transition, decisions }] : [];

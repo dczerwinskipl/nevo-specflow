@@ -148,7 +148,7 @@ function projectionOf(situation: Situation): WorkflowActionProjection {
             },
           ],
         },
-        allNotesGate(notesOf.acceptance),
+        allNotesGate([]),
       );
     case 'open-notes':
       return acceptanceProjection(
@@ -468,10 +468,11 @@ export const AcceptanceBlocked: Story = {
   play: async ({ canvasElement }) => {
     const now = await nowBlock(canvasElement);
     await within(now).findByText(new RegExp(ownerDecisionNote.note.title), {}, wait);
-    // One is in Needs you; the other waits for an agent, so only "Done when" can name it.
+    // One is in Needs you; the other waits for an agent, so only the line about
+    // the finish can name it. The gate never counts decision requests.
     await expect(timesNamed(now, ownerDecisionNote)).toBe(1);
     await expect(timesNamed(now, decidedDecisionNote)).toBe(1);
-    await expect(within(now).getByText(/1 more note is open/)).toBeVisible();
+    await expect(now.querySelector('[data-now-completion-held]')).toBeVisible();
   },
 };
 

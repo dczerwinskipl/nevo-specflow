@@ -4,9 +4,12 @@ import { isNotesGate, type RestOfNotesGate } from '../../../documents';
 import type { DoneWhen } from '../presentation';
 import { needsYouAttention, type AttentionEntry } from './AttentionWorkRow';
 
-/** What the block's Needs you rows already show about notes: the note ids and the broken files. */
+/** What the block's Needs you rows already show about notes: ids, and the paths of broken files. */
 export interface NotesInNeedsYou {
-  readonly notes: ReadonlySet<string>;
+  /** The open notes that hold the completion (`notes-open`), every one of them. */
+  readonly openNotes: ReadonlySet<string>;
+  /** Decision requests, which a `notes` gate never counts. */
+  readonly decisions: ReadonlySet<string>;
   readonly files: ReadonlySet<string>;
 }
 
@@ -16,8 +19,16 @@ export function notesInNeedsYou(
 ): NotesInNeedsYou {
   const items = needsYouAttention(attention, activeWorks).map(({ item }) => item);
 
+  const idsOf = (open: boolean) =>
+    new Set(
+      items
+        .filter((item) => (item.code === 'notes-open') === open)
+        .flatMap((item) => (item.notes ?? []).map((note) => note.noteId)),
+    );
+
   return {
-    notes: new Set(items.flatMap((item) => (item.notes ?? []).map((note) => note.noteId))),
+    openNotes: idsOf(true),
+    decisions: idsOf(false),
     files: new Set(items.flatMap((item) => (item.noteFiles ?? []).map((file) => file.path))),
   };
 }
@@ -29,12 +40,12 @@ export function notesInNeedsYou(
  */
 function restOf(gate: NotesGateStatus, shown: NotesInNeedsYou): NotesGateStatus | undefined {
   const named = gate.notes ?? [];
-  const notes = named.filter((note) => !shown.notes.has(note.noteId));
+  const notes = named.filter((note) => !shown.openNotes.has(note.noteId));
   const files = (gate.unreadable ?? []).filter((path) => !shown.files.has(path));
   const unnamed = Math.max((gate.openCount ?? named.length) - named.length, 0);
   const shownNamed = named.length - notes.length;
   const shownUnnamed =
-    gate.noteScope === 'all' ? Math.min(unnamed, shown.notes.size - shownNamed) : 0;
+    gate.noteScope === 'all' ? Math.min(unnamed, shown.openNotes.size - shownNamed) : 0;
   const openCount = notes.length + unnamed - shownUnnamed;
   if (openCount === 0 && files.length === 0) {
     return undefined;
@@ -80,21 +91,9 @@ export function doneWhenBeside(
   return groups.length === 0 && done.then === undefined ? undefined : { ...done, groups };
 }
 
-/** The open decision requests that neither Needs you nor a gate of "Done when" names. */
-export function decisionsNotShown(
+/** The open decision requests that Needs you does not name. */
+export const decisionsNotShown = (
   decisions: readonly OpenDecision[],
-  done: DoneWhen | undefined,
   shown: NotesInNeedsYou | undefined,
-): readonly OpenDecision[] {
-  const inGates = new Set(
-    (done?.groups ?? []).flatMap((group) =>
-      group.gates.flatMap((gate) =>
-        isNotesGate(gate) ? (gate.notes ?? []).map((note) => note.noteId) : [],
-      ),
-    ),
-  );
-
-  return decisions.filter(
-    ({ noteId }) => !inGates.has(noteId) && shown?.notes.has(noteId) !== true,
-  );
-}
+): readonly OpenDecision[] =>
+  decisions.filter(({ noteId }) => shown?.decisions.has(noteId) !== true);

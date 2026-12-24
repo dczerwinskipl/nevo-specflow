@@ -9,7 +9,7 @@ const NAMED = 5;
 
 /**
  * A result that would complete the Specification is refused while decision requests are open
- * (`decisions-open`, #328 S2): Now names those it shows nowhere else (Needs you, a `notes` gate) as
+ * (`decisions-open`, #328 S2): Now names those without a Needs you row as
  * links to their notes with their phase (the Notes page's words), in the `tasks-open` note's place.
  * The repair is on each note.
  */

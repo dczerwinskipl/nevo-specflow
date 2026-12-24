@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { NotesGateStatus } from '@nevo/specflow-contracts/workflow';
 import type { DoneWhen } from '../presentation';
-import { decisionsNotShown, doneWhenBeside, type NotesInNeedsYou } from './heldNotes';
+import { productIcons } from '../../../../shared/product-icons';
+import type { AttentionEntry } from './AttentionWorkRow';
+import {
+  decisionsNotShown,
+  doneWhenBeside,
+  notesInNeedsYou,
+  type NotesInNeedsYou,
+} from './heldNotes';
 
 const gate = (
   open: readonly string[],
@@ -26,8 +33,13 @@ interface GateOptions {
   readonly unreadable?: readonly string[];
 }
 
-const needsYou = (notes: readonly string[], files: readonly string[] = []): NotesInNeedsYou => ({
-  notes: new Set(notes),
+const needsYou = (
+  openNotes: readonly string[],
+  files: readonly string[] = [],
+  decisions: readonly string[] = [],
+): NotesInNeedsYou => ({
+  openNotes: new Set(openNotes),
+  decisions: new Set(decisions),
   files: new Set(files),
 });
 const beside = (value: NotesGateStatus, shown: NotesInNeedsYou | undefined) =>
@@ -61,6 +73,13 @@ describe('doneWhenBeside', () => {
     ).toMatchObject({ openCount: 1 });
   });
 
+  it('does not take decision requests, which it never counts, for its unnamed notes', () => {
+    const named = Array.from({ length: 20 }, (_, index) => `n${String(index)}`);
+    const open = gate(named, { more: 3 });
+    expect(open.openCount).toBe(23);
+    expect(beside(open, needsYou([], [], ['d1', 'd2', 'd3']))).toBe(open);
+  });
+
   it('changes nothing without such rows, and no gate that is met', () => {
     const open = gate(['a']);
     expect(beside(open, undefined)).toBe(open);
@@ -76,16 +95,34 @@ describe('doneWhenBeside', () => {
 });
 
 describe('decisionsNotShown', () => {
-  it('leaves the requests that neither Needs you nor "Done when" names', () => {
-    const requests = ['a', 'b', 'c'].map((noteId) => ({
+  it('leaves the requests that Needs you does not name', () => {
+    const requests = ['a', 'b'].map((noteId) => ({
       noteId,
       title: noteId,
       phase: 'awaiting-owner' as const,
     }));
-    const done: DoneWhen = { groups: [{ gates: [gate(['b'])] }] };
-    expect(decisionsNotShown(requests, done, needsYou(['a'])).map((note) => note.noteId)).toEqual([
-      'c',
-    ]);
-    expect(decisionsNotShown(requests, undefined, undefined)).toHaveLength(3);
+    expect(decisionsNotShown(requests, needsYou([], [], ['a']))).toEqual([requests[1]]);
+    expect(decisionsNotShown(requests, undefined)).toEqual(requests);
+  });
+});
+
+describe('notesInNeedsYou', () => {
+  it('keeps the open notes that hold the completion apart from decision requests', () => {
+    const entry = (code: string, noteIds: readonly string[]): AttentionEntry => ({
+      item: {
+        id: code,
+        kind: 'specification',
+        title: 'Specification',
+        reason: '',
+        actionLabel: '',
+        code,
+        notes: noteIds.map((noteId) => ({ noteId, title: noteId })),
+      },
+      icon: productIcons.specification.item,
+      renderKey: code,
+    });
+    expect(
+      notesInNeedsYou([entry('decision-required', ['d']), entry('notes-open', ['a', 'b'])], []),
+    ).toEqual(needsYou(['a', 'b'], [], ['d']));
   });
 });

@@ -1,3 +1,4 @@
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import type { TFunction } from 'i18next';
 import type {
   AgentAttemptView,
@@ -9,7 +10,12 @@ import type {
 import { providerLimitState } from '@nevo/specflow-contracts/sessions';
 import { useAppServices } from '../../../../app/useAppServices';
 import type { UnavailableAgent } from './agentOption';
-import { formatResetTime, useProviderLimitsState, type LimitsReading } from '../../../sessions';
+import {
+  formatResetTime,
+  useHoldEnd,
+  useProviderLimitsState,
+  type LimitsReading,
+} from '../../../sessions';
 
 /**
  * The provider limit that stopped an attempt is still exhausted now, by the same limits reading the
@@ -161,14 +167,21 @@ export function limitHint(
 export const resumeRefused = (end: AgentTurnEnd | undefined) =>
   end?.cause === 'native-resume-refused';
 
+/** How often a held row asks whether its hold ended early, while the tab is visible. */
+const HOLD_REFRESH_MS = 60_000;
+
 /**
- * The Specification NOW's stopped rows: for each, the short reason Resume agent is blocked now (its
- * provider's limit is still exhausted), from one limits reading for the page, read only while a row
- * stopped at a provider limit.
+ * The Specification NOW's stopped rows: for each, the short reason Resume agent is blocked now.
+ * First the Runtime's own answer whether the row's provider can start (`startHeld` of the provider
+ * catalogue, the one every start is judged by): then no row of that provider resumes, whatever
+ * stopped it. Else, as on the Task, the limit that stopped the attempt is still exhausted by the
+ * limits reading. Both are read only while a row is stopped, and again when another one stops.
  */
-export function useResumeBlockedByLimit(
+export function useResumeBlocked(
   specId: string,
   works: readonly {
+    readonly taskId: string;
+    readonly activityAt: string;
     readonly state: string;
     readonly stop?: AgentTurnEnd | undefined;
     readonly actor: object;
@@ -178,25 +191,48 @@ export function useResumeBlockedByLimit(
   now: number,
 ): (work: (typeof works)[number]) => string | undefined {
   const { managedSessionsApi } = useAppServices();
-  const limited = works.some(
-    (work) => work.state === 'stopped' && work.stop?.cause === 'provider-limit',
-  );
+  const stopped = works.filter((work) => work.state === 'stopped');
   const limits = useProviderLimitsState(
-    limited
+    stopped.some((work) => work.stop?.cause === 'provider-limit')
       ? {
           queryKey: [{ specId }],
           read: (signal) => managedSessionsApi.providerLimits({ specId }, signal),
         }
       : undefined,
   );
+  const providers = useQuery({
+    queryKey: [
+      'workflow',
+      'stopped-rows-providers',
+      specId,
+      stopped.map((work) => `${work.taskId}@${work.activityAt}`),
+    ],
+    queryFn: ({ signal }) => managedSessionsApi.providers({ specId }, signal),
+    enabled: stopped.length > 0,
+    placeholderData: keepPreviousData,
+    retry: false,
+    refetchInterval: ({ state }) =>
+      state.data?.items.some((provider) => provider.startHeld) ? HOLD_REFRESH_MS : false,
+  });
+  useHoldEnd(providers.data?.items, providers.refetch);
 
   return (work) => {
-    const provider = 'provider' in work.actor ? String(work.actor.provider) : undefined;
-    if (work.state !== 'stopped' || provider === undefined) {
+    const providerId = 'provider' in work.actor ? String(work.actor.provider) : undefined;
+    if (work.state !== 'stopped' || providerId === undefined) {
       return undefined;
     }
 
-    const exhausted = exhaustedLimitOf(work.stop, limits.readings?.get(provider), now);
+    const hold = providers.data?.items.find((item) => item.providerId === providerId)?.startHeld;
+    if (hold) {
+      const until = hold.until === undefined ? {} : { resetsAt: hold.until };
+      if (hold.cause !== 'provider-limit') {
+        return t('create.provider.unavailableNow');
+      }
+
+      return limitHint(t, work.stop, until, locale, now);
+    }
+
+    const exhausted = exhaustedLimitOf(work.stop, limits.readings?.get(providerId), now);
 
     return exhausted ? limitHint(t, work.stop, exhausted, locale, now) : undefined;
   };

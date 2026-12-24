@@ -219,7 +219,7 @@ export function taskWorkCommands(
     readonly switchAgent?: (() => void) | undefined;
     readonly switching?: boolean;
     /**
-     * Resume agent is blocked now (the provider limit that stopped it is still exhausted): its
+     * Resume agent is blocked now (its provider cannot start an agent, by its own limit): its
      * short reason ("Usage limit · 14:20"); Switch agent… then leads (owner, round 4).
      */
     readonly resumeBlocked?: string | undefined;

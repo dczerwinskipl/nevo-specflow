@@ -237,6 +237,21 @@ export const repeatedFinding: FixtureProps = {
     recommendation: {
       state: 'recommended',
       reason: 'repeated-finding',
+      raisedEffort: true,
+      excluded: [],
+      insteadOfSession: 's-1',
+    },
+  },
+};
+
+/** The same with the work's effort at the highest already. */
+export const repeatedAtHighestEffort: FixtureProps = {
+  ...repeatedFinding,
+  agent: {
+    ...repeatedFinding.agent,
+    recommendation: {
+      state: 'recommended',
+      reason: 'repeated-finding',
       excluded: [],
       insteadOfSession: 's-1',
     },

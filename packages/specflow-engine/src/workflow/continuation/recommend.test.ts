@@ -415,6 +415,30 @@ describe('the effort of repeated work', () => {
     expect(effortAfter(previous)).toBe(effort);
   });
 
+  it('says that it was raised only when it is above the known previous one', () => {
+    const raisedAfter = (previous: { model?: string; effort?: string } | undefined) =>
+      recommend(
+        { repeated: previous ? { previous: { provider: 'p1', model: 'm1', ...previous } } : {} },
+        { p1: { efforts } },
+      ).recommendation;
+
+    expect(raisedAfter({ effort: 'medium' })).toEqual({
+      state: 'recommended',
+      reason: 'repeated-finding',
+      raisedEffort: true,
+      excluded: [],
+    });
+    for (const previous of [
+      { effort: 'high' },
+      { effort: 'other' },
+      {},
+      { model: 'm9', effort: 'low' },
+      undefined,
+    ]) {
+      expect(raisedAfter(previous)).not.toHaveProperty('raisedEffort');
+    }
+  });
+
   it('is the role’s while the order of efforts is not known', () => {
     expect(effortAfter({ effort: 'medium' }, {})).toBe('medium');
   });

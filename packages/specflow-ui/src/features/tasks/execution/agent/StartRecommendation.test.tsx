@@ -21,6 +21,7 @@ import {
   otherProvider,
   preferredUsedUp,
   recommendedSession,
+  repeatedAtHighestEffort,
   repeatedFinding,
   safeDefault,
   sessionAtLimit,
@@ -275,9 +276,16 @@ describe('the default of the start dialog', () => {
     const { note, cardOf } = await opened(repeatedFinding);
 
     expect(await cardOf('Claude')).toContain(
-      'Recommended · New session, because the same finding came back.',
+      'Recommended · New session with higher effort because a finding returned.',
     );
     expect(note()).toBe('The context of the earlier session is not carried over.');
+    cleanup();
+
+    // Without a higher effort it names only the new session.
+    const highest = await opened(repeatedAtHighestEffort);
+    expect(await highest.cardOf('Claude')).toContain(
+      'Recommended · New session, because the same finding came back.',
+    );
   });
 
   it('shows what changed after a refused start, and starts nothing by itself', async () => {

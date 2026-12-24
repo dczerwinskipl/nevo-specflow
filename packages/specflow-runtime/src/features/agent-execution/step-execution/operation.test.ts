@@ -2836,7 +2836,11 @@ describe('the default of a start', () => {
     });
     expect((await both({ ...known, before }))[0]).toMatchObject({
       launch: agentOf('alpha', 'high'),
-      recommendation: { state: 'recommended', reason: 'repeated-finding' },
+      recommendation: {
+        state: 'recommended',
+        reason: 'repeated-finding',
+        raisedEffort: true,
+      },
     });
 
     const odd = { ...offers, alpha: ['medium', 'extreme'] };

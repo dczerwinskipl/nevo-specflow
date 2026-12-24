@@ -70,6 +70,7 @@ export interface ProviderExclusion {
 export interface AgentRecommendation {
   readonly state: 'recommended' | 'default' | 'none';
   readonly reason?: 'other-than-author' | 'repeated-finding';
+  readonly raisedEffort?: true;
   readonly cause?: 'none-suitable' | 'limits-used-up' | 'none-available';
   readonly excluded: readonly ProviderExclusion[];
   /** The role's Session a new one is the default instead of: its context is not carried over. */
@@ -331,6 +332,27 @@ function withRaisedEffort(
   return { ...launch, effort: order[Math.min(Math.max(before + 1, own), order.length - 1)]! };
 }
 
+/** Whether the launch runs the repeated work's agent with more effort than before, for certain. */
+function isRaised(
+  launch: AgentLaunch,
+  { previous }: RepeatedWork,
+  { efforts }: ProviderCondition,
+): boolean {
+  if (
+    previous?.provider !== launch.provider ||
+    previous.model !== launch.model ||
+    previous.effort === undefined ||
+    launch.effort === undefined
+  ) {
+    return false;
+  }
+
+  const order = efforts?.(launch.model) ?? [];
+  const before = order.indexOf(previous.effort);
+
+  return before !== -1 && order.indexOf(launch.effort) > before;
+}
+
 /** The Sessions of the start, with the default among them, and those of the role it is not. */
 function chooseSession<C extends RecommendationCandidate>(
   input: RecommendationInput<C>,
@@ -418,6 +440,12 @@ export function recommendAgent<C extends RecommendationCandidate>(
     recommendation: {
       state,
       ...(state === 'recommended' && reason ? { reason } : {}),
+      ...(state === 'recommended' &&
+      facts.repeated &&
+      launch &&
+      isRaised(launch, facts.repeated, condition(launch.provider))
+        ? { raisedEffort: true as const }
+        : {}),
       excluded,
       ...(passed[0] ? { insteadOfSession: passed[0].sessionId } : {}),
     },

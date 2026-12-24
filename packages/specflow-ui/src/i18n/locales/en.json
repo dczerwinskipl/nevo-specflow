@@ -2968,6 +2968,7 @@
           "other-than-author": "Another provider than the author of the changes.",
           "repeated-finding": "New session, because the same finding came back."
         },
+        "raisedEffort": "New session with higher effort because a finding returned.",
         "changed": "The recommendation changed.",
         "changedFrom": "The recommendation changed: earlier {{before}}, now {{now}}.",
         "startAgain": "Check the choice and start again.",

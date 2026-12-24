@@ -446,6 +446,8 @@ export const AgentRecommendationSchema = Type.Object({
   state: literals(AGENT_RECOMMENDATION_STATES),
   /** Only with `recommended`. */
   reason: Type.Optional(literals(AGENT_RECOMMENDATION_REASONS)),
+  /** Only with `repeated-finding`: the agent runs with more effort than the work before. */
+  raisedEffort: Type.Optional(Type.Literal(true)),
   /** Only with `none`. */
   cause: Type.Optional(literals(AGENT_RECOMMENDATION_CAUSES)),
   /** The providers passed over, each once. For diagnostics; `until`: when it ends, when known. */

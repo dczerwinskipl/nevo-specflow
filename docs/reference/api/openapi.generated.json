@@ -10137,6 +10137,12 @@
                                       }
                                     ]
                                   },
+                                  "raisedEffort": {
+                                    "type": "boolean",
+                                    "enum": [
+                                      true
+                                    ]
+                                  },
                                   "cause": {
                                     "anyOf": [
                                       {
@@ -10943,6 +10949,12 @@
                                           "repeated-finding"
                                         ]
                                       }
+                                    ]
+                                  },
+                                  "raisedEffort": {
+                                    "type": "boolean",
+                                    "enum": [
+                                      true
                                     ]
                                   },
                                   "cause": {
@@ -11927,6 +11939,12 @@
                                       }
                                     ]
                                   },
+                                  "raisedEffort": {
+                                    "type": "boolean",
+                                    "enum": [
+                                      true
+                                    ]
+                                  },
                                   "cause": {
                                     "anyOf": [
                                       {
@@ -12733,6 +12751,12 @@
                                           "repeated-finding"
                                         ]
                                       }
+                                    ]
+                                  },
+                                  "raisedEffort": {
+                                    "type": "boolean",
+                                    "enum": [
+                                      true
                                     ]
                                   },
                                   "cause": {
@@ -16488,6 +16512,12 @@
                                       }
                                     ]
                                   },
+                                  "raisedEffort": {
+                                    "type": "boolean",
+                                    "enum": [
+                                      true
+                                    ]
+                                  },
                                   "cause": {
                                     "anyOf": [
                                       {
@@ -17294,6 +17324,12 @@
                                           "repeated-finding"
                                         ]
                                       }
+                                    ]
+                                  },
+                                  "raisedEffort": {
+                                    "type": "boolean",
+                                    "enum": [
+                                      true
                                     ]
                                   },
                                   "cause": {
@@ -20490,6 +20526,12 @@
                                   }
                                 ]
                               },
+                              "raisedEffort": {
+                                "type": "boolean",
+                                "enum": [
+                                  true
+                                ]
+                              },
                               "cause": {
                                 "anyOf": [
                                   {
@@ -21296,6 +21338,12 @@
                                       "repeated-finding"
                                     ]
                                   }
+                                ]
+                              },
+                              "raisedEffort": {
+                                "type": "boolean",
+                                "enum": [
+                                  true
                                 ]
                               },
                               "cause": {
@@ -25666,6 +25714,12 @@
                               }
                             ]
                           },
+                          "raisedEffort": {
+                            "type": "boolean",
+                            "enum": [
+                              true
+                            ]
+                          },
                           "cause": {
                             "anyOf": [
                               {
@@ -26472,6 +26526,12 @@
                                   "repeated-finding"
                                 ]
                               }
+                            ]
+                          },
+                          "raisedEffort": {
+                            "type": "boolean",
+                            "enum": [
+                              true
                             ]
                           },
                           "cause": {
@@ -28577,6 +28637,12 @@
                               }
                             ]
                           },
+                          "raisedEffort": {
+                            "type": "boolean",
+                            "enum": [
+                              true
+                            ]
+                          },
                           "cause": {
                             "anyOf": [
                               {
@@ -29383,6 +29449,12 @@
                                   "repeated-finding"
                                 ]
                               }
+                            ]
+                          },
+                          "raisedEffort": {
+                            "type": "boolean",
+                            "enum": [
+                              true
                             ]
                           },
                           "cause": {
@@ -31525,6 +31597,12 @@
                               }
                             ]
                           },
+                          "raisedEffort": {
+                            "type": "boolean",
+                            "enum": [
+                              true
+                            ]
+                          },
                           "cause": {
                             "anyOf": [
                               {
@@ -32331,6 +32409,12 @@
                                   "repeated-finding"
                                 ]
                               }
+                            ]
+                          },
+                          "raisedEffort": {
+                            "type": "boolean",
+                            "enum": [
+                              true
                             ]
                           },
                           "cause": {
@@ -35008,6 +35092,12 @@
                                     "repeated-finding"
                                   ]
                                 }
+                              ]
+                            },
+                            "raisedEffort": {
+                              "type": "boolean",
+                              "enum": [
+                                true
                               ]
                             },
                             "cause": {
@@ -49960,6 +50050,12 @@
                                             }
                                           ]
                                         },
+                                        "raisedEffort": {
+                                          "type": "boolean",
+                                          "enum": [
+                                            true
+                                          ]
+                                        },
                                         "cause": {
                                           "anyOf": [
                                             {
@@ -50766,6 +50862,12 @@
                                                 "repeated-finding"
                                               ]
                                             }
+                                          ]
+                                        },
+                                        "raisedEffort": {
+                                          "type": "boolean",
+                                          "enum": [
+                                            true
                                           ]
                                         },
                                         "cause": {
@@ -52757,6 +52859,12 @@
                                                 }
                                               ]
                                             },
+                                            "raisedEffort": {
+                                              "type": "boolean",
+                                              "enum": [
+                                                true
+                                              ]
+                                            },
                                             "cause": {
                                               "anyOf": [
                                                 {
@@ -53563,6 +53671,12 @@
                                                     "repeated-finding"
                                                   ]
                                                 }
+                                              ]
+                                            },
+                                            "raisedEffort": {
+                                              "type": "boolean",
+                                              "enum": [
+                                                true
                                               ]
                                             },
                                             "cause": {
@@ -82663,6 +82777,12 @@
                                                         }
                                                       ]
                                                     },
+                                                    "raisedEffort": {
+                                                      "type": "boolean",
+                                                      "enum": [
+                                                        true
+                                                      ]
+                                                    },
                                                     "cause": {
                                                       "anyOf": [
                                                         {
@@ -83469,6 +83589,12 @@
                                                             "repeated-finding"
                                                           ]
                                                         }
+                                                      ]
+                                                    },
+                                                    "raisedEffort": {
+                                                      "type": "boolean",
+                                                      "enum": [
+                                                        true
                                                       ]
                                                     },
                                                     "cause": {
@@ -96170,6 +96296,12 @@
                                     }
                                   ]
                                 },
+                                "raisedEffort": {
+                                  "type": "boolean",
+                                  "enum": [
+                                    true
+                                  ]
+                                },
                                 "cause": {
                                   "anyOf": [
                                     {
@@ -96976,6 +97108,12 @@
                                         "repeated-finding"
                                       ]
                                     }
+                                  ]
+                                },
+                                "raisedEffort": {
+                                  "type": "boolean",
+                                  "enum": [
+                                    true
                                   ]
                                 },
                                 "cause": {
@@ -98490,6 +98628,12 @@
                                         }
                                       ]
                                     },
+                                    "raisedEffort": {
+                                      "type": "boolean",
+                                      "enum": [
+                                        true
+                                      ]
+                                    },
                                     "cause": {
                                       "anyOf": [
                                         {
@@ -99296,6 +99440,12 @@
                                             "repeated-finding"
                                           ]
                                         }
+                                      ]
+                                    },
+                                    "raisedEffort": {
+                                      "type": "boolean",
+                                      "enum": [
+                                        true
                                       ]
                                     },
                                     "cause": {
@@ -111819,6 +111969,12 @@
                                     }
                                   ]
                                 },
+                                "raisedEffort": {
+                                  "type": "boolean",
+                                  "enum": [
+                                    true
+                                  ]
+                                },
                                 "cause": {
                                   "anyOf": [
                                     {
@@ -112625,6 +112781,12 @@
                                         "repeated-finding"
                                       ]
                                     }
+                                  ]
+                                },
+                                "raisedEffort": {
+                                  "type": "boolean",
+                                  "enum": [
+                                    true
                                   ]
                                 },
                                 "cause": {
@@ -114123,6 +114285,12 @@
                                         }
                                       ]
                                     },
+                                    "raisedEffort": {
+                                      "type": "boolean",
+                                      "enum": [
+                                        true
+                                      ]
+                                    },
                                     "cause": {
                                       "anyOf": [
                                         {
@@ -114929,6 +115097,12 @@
                                             "repeated-finding"
                                           ]
                                         }
+                                      ]
+                                    },
+                                    "raisedEffort": {
+                                      "type": "boolean",
+                                      "enum": [
+                                        true
                                       ]
                                     },
                                     "cause": {
@@ -129840,6 +130014,12 @@
                                                                             }
                                                                           ]
                                                                         },
+                                                                        "raisedEffort": {
+                                                                          "type": "boolean",
+                                                                          "enum": [
+                                                                            true
+                                                                          ]
+                                                                        },
                                                                         "cause": {
                                                                           "anyOf": [
                                                                             {
@@ -130646,6 +130826,12 @@
                                                                                 "repeated-finding"
                                                                               ]
                                                                             }
+                                                                          ]
+                                                                        },
+                                                                        "raisedEffort": {
+                                                                          "type": "boolean",
+                                                                          "enum": [
+                                                                            true
                                                                           ]
                                                                         },
                                                                         "cause": {

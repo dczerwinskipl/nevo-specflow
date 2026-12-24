@@ -754,7 +754,13 @@ export function AgentStartDialog({
     marks.set(launch.provider, {
       recommended: true,
       ...(recommendation.reason
-        ? { text: t(`workflowExecution.agent.recommendation.reason.${recommendation.reason}`) }
+        ? {
+            text: t(
+              recommendation.raisedEffort
+                ? 'workflowExecution.agent.recommendation.raisedEffort'
+                : `workflowExecution.agent.recommendation.reason.${recommendation.reason}`,
+            ),
+          }
         : {}),
     });
   }

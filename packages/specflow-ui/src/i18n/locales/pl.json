@@ -2968,6 +2968,7 @@
           "other-than-author": "Inny dostawca niż autor zmian.",
           "repeated-finding": "Nowa sesja, bo ta sama uwaga wróciła."
         },
+        "raisedEffort": "Nowa sesja z wyższym effortem, bo uwaga wróciła.",
         "changed": "Rekomendacja się zmieniła.",
         "changedFrom": "Rekomendacja się zmieniła: wcześniej {{before}}, teraz {{now}}.",
         "startAgain": "Sprawdź wybór i uruchom ponownie.",

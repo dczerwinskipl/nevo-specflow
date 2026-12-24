@@ -39,7 +39,7 @@ export function StartNote({
   readonly changed: ChangedDefault | undefined;
   /** No agent is selected by default, and the owner chose none yet. */
   readonly none: AgentRecommendation | undefined;
-  /** With `none`: an agent the recommendation leaves out (not the author's) can still be chosen. */
+  /** With `none`: another agent than the ones its message speaks of can still be chosen. */
   readonly othersCanStart: boolean;
   /** The selected agent has used its limit; `until` when the choice does not show it. */
   readonly spentLimit: { readonly until?: string | undefined } | undefined;
@@ -59,6 +59,7 @@ export function StartNote({
   const othersOnly =
     othersCanStart &&
     (none?.cause === 'none-available' || (none?.cause === 'limits-used-up' && !choice));
+  const preferredSpent = othersCanStart && none?.cause === 'limits-used-up' && choice;
   const lines: string[] = [];
 
   if (changed) {
@@ -74,6 +75,8 @@ export function StartNote({
 
   if (othersOnly) {
     lines.push(t('workflowExecution.agent.recommendation.nonePreferred'));
+  } else if (preferredSpent) {
+    lines.push(t('workflowExecution.agent.recommendation.preferredUsedUp'));
   } else if (none?.cause === 'none-suitable') {
     lines.push(
       othersCanStart

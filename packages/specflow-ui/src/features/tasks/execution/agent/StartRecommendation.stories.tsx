@@ -6,11 +6,13 @@ import {
   allStopped,
   allUsedUp,
   changed,
+  changedWithEarlierEffort,
   noneAvailable,
   nonePreferred,
   noneSuitable,
   onlyAuthorWithinLimit,
   otherProvider,
+  preferredUsedUp,
   recommendedSession,
   repeatedFinding,
   safeDefault,
@@ -75,6 +77,10 @@ export const SessionAtLimitPolish: Story = { ...SessionAtLimit, decorators: pl }
 export const AllLimitsUsedUp: Story = { args: allUsedUp };
 export const AllLimitsUsedUpPolish: Story = { ...AllLimitsUsedUp, decorators: pl };
 
+/** Only the role's agents used their limits. */
+export const PreferredLimitsUsedUp: Story = { args: preferredUsedUp };
+export const PreferredLimitsUsedUpPolish: Story = { ...PreferredLimitsUsedUp, decorators: pl };
+
 /** Nobody can be chosen: every agent waits for its reset. */
 export const AllAgentsStopped: Story = { args: allStopped };
 export const AllAgentsStoppedPolish: Story = { ...AllAgentsStopped, decorators: pl };
@@ -110,6 +116,13 @@ export const Changed: Story = {
   },
 };
 export const ChangedPolish: Story = { ...Changed, decorators: pl };
+
+/** The same after an effort was taken over from earlier work. */
+export const ChangedWithEarlierEffort: Story = { ...Changed, args: changedWithEarlierEffort };
+export const ChangedWithEarlierEffortPolish: Story = {
+  ...ChangedWithEarlierEffort,
+  decorators: pl,
+};
 
 export const SwitchAgent: Story = { args: switching };
 export const SwitchAgentPolish: Story = { ...SwitchAgent, decorators: pl };

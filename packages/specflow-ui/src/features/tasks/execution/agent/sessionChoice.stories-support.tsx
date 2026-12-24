@@ -143,6 +143,7 @@ export function SessionChoiceFixture({
   catalogueFails = false,
   cataloguePending = false,
   limitsLater,
+  earlierEffort,
   changedTo,
   laterAgent,
   switchFrom,
@@ -154,6 +155,8 @@ export function SessionChoiceFixture({
   readonly agent?: OfferedAgent;
   readonly limits?: Parameters<typeof providerLimitsScenario>[0];
   readonly providers?: readonly ProviderDescriptor[];
+  /** The proposed agent already worked on this Specification, with this effort. */
+  readonly earlierEffort?: string;
   /** The agents' catalogue cannot be read. */
   readonly catalogueFails?: boolean;
   /** The agents' catalogue is still being read. */
@@ -196,15 +199,37 @@ export function SessionChoiceFixture({
                 sessions: {
                   state: 'available' as const,
                   data: {
-                    items: options.reuse.map(({ sessionId, origin, launch }) => ({
-                      id: sessionId,
-                      title: `${origin.stepTitle} · attempt ${String(origin.attempt)}`,
-                      status: 'quiet' as const,
-                      taskIds: [],
-                      providerId: launch.provider,
-                      updatedAt: origin.at,
-                      lastActivityAt: origin.at,
-                    })),
+                    items: [
+                      ...options.reuse.map(({ sessionId, origin, launch }) => ({
+                        id: sessionId,
+                        title: `${origin.stepTitle} · attempt ${String(origin.attempt)}`,
+                        status: 'quiet' as const,
+                        taskIds: [],
+                        providerId: launch.provider,
+                        updatedAt: origin.at,
+                        lastActivityAt: origin.at,
+                      })),
+                      ...(earlierEffort && agent?.launch
+                        ? [
+                            {
+                              id: 's-earlier',
+                              title: 'Review the solution · attempt 1',
+                              status: 'quiet' as const,
+                              taskIds: [],
+                              providerId: agent.launch.provider,
+                              modelId: agent.launch.model,
+                              effort: earlierEffort,
+                              agentStep: {
+                                stepId: 'solution-review',
+                                stepTitle: 'Review the solution',
+                                attempt: 1,
+                              },
+                              updatedAt: minutesAgo(60),
+                              lastActivityAt: minutesAgo(60),
+                            },
+                          ]
+                        : []),
+                    ],
                     attention: [],
                   },
                 },

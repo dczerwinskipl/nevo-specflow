@@ -91,6 +91,23 @@ export const allUsedUp: FixtureProps = {
   },
 };
 
+/** The same for the role's agents, while an enabled one outside the role has its limit left. */
+export const preferredUsedUp: FixtureProps = {
+  options: onlyFresh,
+  limits: 'antigravityLeft',
+  agent: {
+    ...nobody,
+    recommendation: {
+      state: 'none',
+      cause: 'limits-used-up',
+      excluded: [
+        { provider: 'claude', reason: 'limit-used-up', until: ahead(140) },
+        { provider: 'codex', reason: 'limit-used-up', until: ahead(65) },
+      ],
+    },
+  },
+};
+
 const signedOut = (...ids: readonly string[]) =>
   managedProviders.map((provider) =>
     ids.includes(provider.providerId)
@@ -221,6 +238,9 @@ export const changed: FixtureProps = {
     },
   },
 };
+
+/** The same, with the effort the default's agent last worked with here taken over. */
+export const changedWithEarlierEffort: FixtureProps = { ...changed, earlierEffort: 'max' };
 
 /** Switch agent… after Claude stopped on its usage limit. */
 export const switching: FixtureProps = {

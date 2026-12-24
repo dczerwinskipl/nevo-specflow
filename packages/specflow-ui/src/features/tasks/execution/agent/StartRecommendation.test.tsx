@@ -10,6 +10,7 @@ import {
   allStopped,
   allUsedUp,
   changed,
+  changedWithEarlierEffort,
   claude,
   codex,
   noneAvailable,
@@ -17,6 +18,7 @@ import {
   noneSuitable,
   onlyAuthorWithinLimit,
   otherProvider,
+  preferredUsedUp,
   recommendedSession,
   repeatedFinding,
   safeDefault,
@@ -133,6 +135,19 @@ describe('the default of the start dialog', () => {
     expect(request).not.toHaveProperty('asRecommended');
   });
 
+  it('says that only the preferred agents used their limits while another one is free', async () => {
+    const { agent, note, started } = await opened(preferredUsedUp);
+    await agent('Antigravity');
+
+    await waitFor(() =>
+      expect(note()).toBe(
+        'All preferred agents have used their limits. You can choose another agent.',
+      ),
+    );
+    fireEvent.click(await agent('Antigravity'));
+    expect(await started()).toMatchObject({ provider: 'antigravity' });
+  });
+
   it('says why nobody is selected: only the author can run, or nobody can', async () => {
     const suitable = await opened(noneSuitable);
     await suitable.agent('Claude');
@@ -166,7 +181,7 @@ describe('the default of the start dialog', () => {
 
     await waitFor(() =>
       expect(note()).toBe(
-        "Of the preferred agents, only the author's provider can start now within its limit. You can choose it or another one.",
+        "Of the preferred agents, only the author's provider is within its limit. You can choose it or another agent.",
       ),
     );
     fireEvent.click(await agent('Codex'));
@@ -252,6 +267,28 @@ describe('the default of the start dialog', () => {
     expect((await agent('Codex')).checked).toBe(true);
     expect(start).toHaveBeenCalledTimes(1);
     expect(await started()).toMatchObject({ provider: 'codex', asRecommended: true });
+  });
+
+  it('refuses a changed default also when it took over an effort from earlier work', async () => {
+    const { dialog, agent, start, started } = await opened(changedWithEarlierEffort);
+    await agent('Claude');
+    await waitFor(() => expect(within(dialog).getByText('max')).toBeTruthy());
+
+    // What runs is the effort shown; what is judged is the default's own.
+    expect(await started()).toMatchObject({ effort: 'max', asRecommended: { effort: 'high' } });
+    expect((await within(dialog).findByRole('alert')).textContent).toContain(
+      'The recommendation changed: earlier Claude · Opus 5.5 · max, now Codex · GPT-6.3-Astra · high.',
+    );
+    expect(start).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets no changed default refuse the default agent once the owner picked it by hand', async () => {
+    const { dialog, agent, started } = await opened(otherProvider);
+    fireEvent.click(await agent('Claude'));
+    fireEvent.click(await agent('Codex'));
+
+    expect(within(dialog).getByText('high')).toBeTruthy();
+    expect(await started()).not.toHaveProperty('asRecommended');
   });
 
   const { changedTo: laterAgent, ...before } = changed;

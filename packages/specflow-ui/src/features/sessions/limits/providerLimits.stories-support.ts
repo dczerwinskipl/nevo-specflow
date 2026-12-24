@@ -82,6 +82,7 @@ export function providerLimitsScenario(
     | 'nearAndAtLimit'
     | 'claudeAtLimit'
     | 'allAtLimit'
+    | 'antigravityLeft'
     | 'staleAll'
     | 'stalePartial'
     | 'hidden',
@@ -147,6 +148,15 @@ export function providerLimitsScenario(
           ]),
           antigravity: available([
             group('gemini-5h', gemini, '100', 5 * hour, minutesAhead(200)),
+            group('gemini-7d', gemini, '65', week, daysAheadAtNine(5)),
+          ]),
+        };
+      case 'antigravityLeft':
+        return {
+          claude: available([account('claude-5h', '100', 5 * hour, minutesAhead(140))]),
+          codex: available([account('codex-5h', '100', 5 * hour, minutesAhead(65))]),
+          antigravity: available([
+            group('gemini-5h', gemini, '45', 5 * hour, minutesAhead(90)),
             group('gemini-7d', gemini, '65', week, daysAheadAtNine(5)),
           ]),
         };

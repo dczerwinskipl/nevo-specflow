@@ -18,6 +18,7 @@ import {
   Typography,
 } from '@nevo/ui';
 import type {
+  AgentLaunch,
   AgentOption,
   SessionOptions,
   SessionReuseOption,
@@ -501,21 +502,23 @@ export function AgentStartDialog({
       : { status: 'loading' };
   // The effort the owner last ran this work with on the same model (Create's choice included) is
   // carried into this start; else the agent settings' effort.
-  const carried =
-    launch && catalogue.status === 'ready'
+  const carriedOf = ({ provider: providerId, model: modelId }: AgentLaunch) =>
+    catalogue.status === 'ready'
       ? carriedEffort(
           workspace?.sessions,
           subject,
-          { providerId: launch.provider, modelId: launch.model },
+          { providerId, modelId },
           catalogue.providers
-            .find((provider) => provider.providerId === launch.provider)
-            ?.models.find((model) => model.modelId === launch.model)?.efforts,
+            .find((provider) => provider.providerId === providerId)
+            ?.models.find((model) => model.modelId === modelId)?.efforts,
         )
       : undefined;
   // After a finding came back the Runtime asks for more effort: what ran before is not carried.
   const recommendation = option?.recommendation;
   const launchEffort =
-    recommendation?.reason === 'repeated-finding' ? launch?.effort : (carried ?? launch?.effort);
+    recommendation?.reason === 'repeated-finding'
+      ? launch?.effort
+      : ((launch && carriedOf(launch)) ?? launch?.effort);
   const choice: FreshChoice =
     chosen ??
     (launch
@@ -525,6 +528,18 @@ export function AgentStartDialog({
           ...(launchEffort ? { effort: launchEffort } : {}),
         }
       : { providerId: '', modelId: '' });
+  // A default by the effort the dialog shows for it, not the one it would have without earlier work.
+  const defaultLabel = (value: StartDefault, reason?: string) => {
+    const effort =
+      value.kind === 'agent' && reason !== 'repeated-finding' ? carriedOf(value.launch) : undefined;
+
+    return startDefaultLabel(
+      t,
+      value.kind === 'agent' && effort ? { ...value, launch: { ...value.launch, effort } } : value,
+      catalogue,
+    );
+  };
+
   const providerDrafts = useProviderDrafts<FreshChoice>((remembered) =>
     catalogue.status === 'ready'
       ? restoreProviderDraft(
@@ -557,18 +572,6 @@ export function AgentStartDialog({
     fresh &&
     agentUnassigned &&
     (option?.kind === 'available' || option?.reason === 'provider-not-ready');
-  // Another agent than the author's can be chosen: one that used its limit or one outside the role.
-  const othersCanStart =
-    option?.kind === 'available' &&
-    (recommendation?.cause !== 'none-suitable' ||
-      (catalogue.status === 'ready' &&
-        catalogue.catalogue.providers.some(
-          ({ id }) =>
-            agentCanStart(catalogue.catalogue, id) &&
-            !recommendation.excluded.some(
-              ({ provider, reason }) => provider === id && reason === 'author',
-            ),
-        )));
   const modelUnassigned =
     fresh &&
     (chosenProvider === undefined
@@ -653,6 +656,24 @@ export function AgentStartDialog({
 
     return state === 'used-up' ? { ...(until ? { until } : {}) } : undefined;
   };
+
+  // Whether an agent the message about nobody being selected does not speak of can still be chosen: next
+  // to the author's any other one, next to used-up limits one outside the role that has not used its own.
+  const someUsedUp = recommendation?.excluded.some(({ reason }) => reason === 'limit-used-up');
+  const othersCanStart =
+    option?.kind === 'available' &&
+    (recommendation?.cause === 'none-available' ||
+      (catalogue.status === 'ready' &&
+        catalogue.catalogue.providers.some(({ id }) => {
+          const passed = recommendation?.excluded.find(({ provider }) => provider === id);
+
+          return (
+            agentCanStart(catalogue.catalogue, id) &&
+            (recommendation?.cause === 'none-suitable'
+              ? passed?.reason !== 'author'
+              : passed === undefined && (!someUsedUp || usedUpOf(id) === undefined))
+          );
+        })));
 
   // A limit that was used up or renewed may change the default: the check is read again. It never
   // starts anything and never replaces a choice of the owner.
@@ -923,7 +944,12 @@ export function AgentStartDialog({
       recommendation !== undefined &&
       (selection?.kind === 'reuse'
         ? preferred.kind === 'reuse' && preferred.sessionId === selection.sessionId
-        : fresh && preferred.kind === 'fresh' && sameAsLaunch && choice.effort === launch?.effort);
+        : fresh && preferred.kind === 'fresh' && sameAsLaunch);
+    // An effort taken over from earlier work is no choice: the default is still judged, by its own.
+    const accepted =
+      selection?.kind === 'reuse' || choice.effort === launch?.effort
+        ? true
+        : { ...(launch?.effort ? { effort: launch.effort } : {}) };
     start.mutate(
       {
         // The agent the dialog shows, also while the catalogue is loading or could not be read.
@@ -935,7 +961,7 @@ export function AgentStartDialog({
               ...(choice.effort ? { effort: choice.effort } : {}),
             }
           : session),
-        ...(acceptsDefault ? { asRecommended: true as const } : {}),
+        ...(acceptsDefault ? { asRecommended: accepted } : {}),
       },
       {
         // Following the start is the intent's (settled by the start itself); this only closes.
@@ -1295,8 +1321,9 @@ export function AgentStartDialog({
                     <StartNote
                       changed={
                         change && {
-                          before: change.before && startDefaultLabel(t, change.before, catalogue),
-                          now: currentDefault && startDefaultLabel(t, currentDefault, catalogue),
+                          before: change.before && defaultLabel(change.before),
+                          now:
+                            currentDefault && defaultLabel(currentDefault, recommendation?.reason),
                           refused: change.refused,
                         }
                       }

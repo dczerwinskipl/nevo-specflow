@@ -398,20 +398,22 @@ or decided and not carried out, no transition reaches `terminal {completed}`:
   note names the Task whose escalating attempt wrote the request, and the owner is asked to resume or cancel
   them ([Held Tasks](workflow-continuation-and-attention.md#continuation-and-attention)).
 - **Settling.** An agent of a Specification step or of a Specification Session carries out the owner's
-  decision and resolves the note naming it; the owner may resolve or reject it at any time. Decision
+  decision and resolves the note naming it, or gives it back to the owner with `notes escalate` and the
+  reason, and it waits for the owner again; the owner may resolve or reject it at any time. Decision
   requests are not counted by `notes` gates.
 - **Resolved into a Task.** A request resolved `task-created` or `task-updated` waits again, and holds the
-  completion, when that Task ends without a statement about it. The Task's agent may answer it, decided
-  or not, with what was decided and why. An answer a later attempt of the Task takes back goes to the
+  completion, when that Task is cancelled, removed or ends without a statement about it. Only the owner
+  and the agents of that Task may answer it, decided or not, with what was decided and why. An answer a later attempt of the Task takes back goes to the
   owner, not to the Task.
 
 ### Open notes and the completion guard
 
-Every open note nobody accounted for holds `terminal {completed}` as an open decision request does, one
-postponed for later (`until: later`) too: `WORKFLOW_NOTES_OPEN` (`NotesOpenError`) with
+Unless the workflow allows open notes (below), every open note nobody accounted for, one postponed for
+later (`until: later`) too, holds `terminal {completed}` as an open decision request does: `WORKFLOW_NOTES_OPEN` (`NotesOpenError`) with
 `openNotes: [{noteId, title}]`, oldest first. The check runs after the decision requests and applies to
 the same writes, so an agent whose result would complete the Specification is refused too. Each note is
-resolved or rejected; the owner can also give it to a Task or postpone it outside the Specification. A
+resolved or rejected; the owner can also give it to a Task or postpone it outside the Specification, but
+not for later, since it would come back at once. A
 note planned in a Task that still works is not listed: that open Task holds the completion. Closed notes
 and notes outside the Specification never hold it, and Abandon is never held.
 

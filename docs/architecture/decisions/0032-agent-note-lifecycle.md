@@ -270,7 +270,8 @@ problem was handled. Now only a recorded statement closes a note, never the end 
 
 1. **Two events, the owner's only.** `plan {taskIds, reason?}` gives an open note to 1 to 10 Tasks.
    `postpone {until, reason?}` puts it off: `until: later` keeps it open and it comes back once every
-   Task of the Specification but drafts ended; `until: outside` gives it the status `outside`, needs a
+   Task of the Specification but drafts ended, or while open notes hold the completion (item 6), and it is
+   refused when the note would come back at once; `until: outside` gives it the status `outside`, needs a
    reason, and nothing waits for the note any more. An agent is refused both
    (`WORKFLOW_OWNER_DECISION_REQUIRED`). Until a postponed note comes back, an agent neither resolves it
    into a Task nor escalates it. A batch command (HTTP and CLI) changes up to 100 notes with one commit
@@ -298,9 +299,9 @@ problem was handled. Now only a recorded statement closes a note, never the end 
    refused. A note given while the attempt runs never holds its finish; the answer names it. A person who
    finishes a Task is asked nothing. A note whose Task ends without a statement, is cancelled or is
    removed needs the owner again (`reopened`, with the reason).
-6. **The completion of the Specification.** While an open note is unaccounted for, postponed ones
-   included, no transition to `terminal completed` is taken, on every workflow: the finish of the owner
-   or an agent and Confirm are refused `WORKFLOW_NOTES_OPEN` with the notes, and a wait that would
+6. **The completion of the Specification.** Unless the workflow allows open notes
+   (`openNotesAtCompletion: allow`, below), an open note nobody accounted for, one postponed for later
+   too, holds every transition to `terminal completed`: the finish of the owner or an agent and Confirm are refused `WORKFLOW_NOTES_OPEN` with the notes, and a wait that would
    complete stays in place. A note planned in a Task that still works is covered by that open Task.
    Abandon is never held. A Specification workflow may allow open notes with
    `openNotesAtCompletion: allow`; they then stay open and readable, and the finish says how many are
@@ -323,7 +324,10 @@ problem was handled. Now only a recorded statement closes a note, never the end 
 10. **A note file that cannot be read.** It is never skipped silently and never stops work that does not
     depend on it. The note is left out with its whole history, since a part of a history says something
     else, and every read names each file (`unreadable`: the note, the path in the repository, why), also
-    a change whose note file is missing. The other notes stay usable. While such a file exists, whatever
+    a change whose note file is missing, and every change of a note whose changes follow each other in a
+    circle (by `previous` or `supersedes`). A change that names an unknown earlier change stays readable:
+    the history was merged only in part. An agent's brief names the files and leaves the
+    repair to the owner. The other notes stay usable. While such a file exists, whatever
     the step, the Specification has one attention item, `notes-unreadable`. What the note says is
     unknown, so any such file, of a closed note too, holds the completion (`WORKFLOW_STATE_CORRUPT`, a
     wait that would complete stays in place) and leaves a `notes` gate unsatisfied; `openNotesAtCompletion`

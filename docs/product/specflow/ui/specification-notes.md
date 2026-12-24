@@ -136,7 +136,8 @@ Read top to bottom as an item the owner manages, not as a document:
    the note's own Task, or **Agent conversation** for an ad-hoc Turn); **Recorded by** for an owner's
    note; **Recorded**; and **Related to** for a closed note. A Session the Specification does not list
    is not linked: the line then says only what recorded it.
-3. The banner that says why the note came back (with a link to the Task, and the reason its agent gave) or the **Changed in two
+3. The banner that says why the note came back (with a link to the Task, and the reason its agent gave), or
+   that an agent gave the owner's decision back (**An agent gave the decision back to you**, with who and why), or the **Changed in two
    places** banner (both changes, made independently and later merged), so the reason to act is read
    before the actions. The banner does not list the actions: they are right below it.
 4. The actions. Under them a planned note has **Given to a Task** (or **Given to N Tasks**) with how
@@ -177,8 +178,9 @@ Every action needs `spec.manage`. One main action, the rest in the menu beside i
 - **Give to Task** plans the note in one Task that can still handle it; cancelled and finished Tasks
   are not offered.
 - **Postpone** asks until when. **Later in this Specification** moves the note to Planned until no Task
-  has work left; it is unavailable, with the reason, when none has. **Outside this Specification**
-  lets the Specification be completed without it. The reason is optional.
+  has work left; it is unavailable, with the reason, when none has and while open notes hold the
+  completion of the Specification, because the note would come back at once. **Outside this
+  Specification** lets the Specification be completed without it, and requires a reason.
 - **Bring back** returns the note to Needs attention at once; from outside the Specification it asks
   for a reason.
 
@@ -263,7 +265,11 @@ or a specification session you start`). When no step will carry the decision out
   needed, a decision given is cleared).
 - **Handed to a Task.** The owner may resolve a request into a Task; that Task's agent then answers it. The
   agent carries the decision out, saying what was decided and why, or gives it back with a reason, and then
-  it waits for the owner again. An agent never passes it on to another Task or another agent.
+  it waits for the owner again. No other agent settles it, and an agent never passes it on.
+- **Given back.** An agent of the Specification may give a decided request back too. It waits for the
+  owner again, first in Needs attention and in Needs you. The banner says who gave it back and why, **To
+  decide** keeps the original question, and History has **Decision given back**, with the earlier decision
+  marked as no longer in force.
 - **Decide dialog.** **Your instruction** (required) first, then where the decision is carried out,
   with the recommended checkpoint as the first option right under the instruction. On a short
   viewport (a phone with the keyboard open) the dialog's description steps aside and the note's title
@@ -296,13 +302,14 @@ session**. The row does not hide Next. A result that would complete the Specific
 are open is unavailable: Now lists the open requests as links with their phase, and the Finish menu
 says the result becomes available once every request is settled.
 
-Every other open note nobody accounted for holds the completion too, postponed ones included. While the
+Unless the workflow allows open notes at completion (`openNotesAtCompletion`), every other open note
+nobody accounted for, one postponed for later too, holds the completion as well. While the
 step the Specification is at can complete it, Needs you has one entry for all of them, like its
 neighbours: "2 unaccounted notes", "They block completing the specification", and **Review**, which opens
 Notes with the default filter. Now does not repeat them. The Finish menu says that the result becomes
 available once every open note is accounted for, a refused finish links to the same place with
 **Review**, and when they hold the end of the last wait, **End wait** is not offered. When
-the workflow allows open notes at completion (`openNotesAtCompletion`), there is no such entry; the
+the workflow allows them, there is no such entry; the
 finish dialog says how many notes stay open.
 
 A note file that cannot be read has its own entry in Needs you, whatever step the Specification is at:

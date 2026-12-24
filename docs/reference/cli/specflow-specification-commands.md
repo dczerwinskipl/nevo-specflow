@@ -435,20 +435,20 @@ tasks-undecided`, with `undecided task <id>: <cause> (<what decides it>)` for ea
     needs its text: how it was done (for a decision request what was decided, and why), or why it was not. A note given to the Task
     later is only named in the answer. `notes list <spec-id> --target-task <task-id>` lists the Task's notes. A person
     who finishes a Task is asked nothing.
-  - Every open note nobody accounted for holds the completion of the Specification, one postponed without
-    `--outside` too. `workflow actions` shows the transition as `unavailable: notes-open` with
+  - Unless the workflow allows open notes (`openNotesAtCompletion: allow`), every open note nobody accounted for,
+    one postponed without `--outside` too, holds the completion of the Specification. `workflow actions` shows the transition as `unavailable: notes-open` with
     `open note <note-id>: "<title>"` lines, and the finish is refused `WORKFLOW_NOTES_OPEN` with the same lines;
     `--json` adds `error.openNotes [{noteId, title}]`. `notes resolve` and `notes reject` settle a note; the owner
-    can also use `notes plan` or `notes postpone --outside`. When the workflow declares
-    `openNotesAtCompletion: allow`, the finish goes through, the notes stay open, and the CLI prints
+    can also use `notes plan` or `notes postpone --outside`. When the workflow allows open notes, the finish goes through, the notes stay open, and the CLI prints
     `Notes left open: <n>` (`openNotesLeft` in `--json`). An open decision request always holds the completion.
   - A note file that cannot be read is named by `notes list` (`Cannot read <path>: <why>`; `unreadable` in `--json`),
-    whatever the filter, and the other notes are listed. It stops no Task, but the completion of the
+    whatever the filter, and the other notes are listed. So is every change of a note whose changes follow each
+    other in a circle. It stops no Task, but the completion of the
     Specification (`WORKFLOW_STATE_CORRUPT`, `unavailable: notes-unreadable` in `workflow actions`) and a `notes` gate
     (`cannot read <path>`) wait until the file is restored or corrected.
   - `notes postpone <spec-id> <note-id...> [--outside] [--reason <text> | --reason-file <file>]` puts open notes off.
     Without `--outside` they stay open and come back once every Task of the Specification ended (refused when no Task
-    has work left); with it they get the status `outside`, nothing waits for them, and the reason is required.
+    has work left, and while open notes hold the completion, because the note would come back at once); with it they get the status `outside`, nothing waits for them, and the reason is required.
   - Both take up to 100 notes, make one commit, and are the owner's only (refused inside an agent Turn). A note that
     cannot be changed, for example a decision request, is refused alone with its reason on stderr; the others are
     changed, and the exit code is 1. `--request-id <id>` makes the same command again the same change.
@@ -465,10 +465,12 @@ tasks-undecided`, with `undecided task <id>: <cause> (<what decides it>)` for ea
     `decisions.returns`); outside one the owner records it (no `--recommend-return`), and `--request-id <uuid>` makes
     the same command again the same note. Without `--decision`, outside a Turn, the owner adds an ordinary note.
   - `notes escalate <spec-id> <note-id> (--reason <text> | --reason-file <file>) [--recommend-return <step>]` turns an
-    open ordinary note into a decision request (an agent, or the owner without `--recommend-return`).
+    open ordinary note into a decision request (an agent, or the owner without `--recommend-return`). An agent of the
+    Specification also gives a request the owner decided back with it: the reason says why, the request waits for the
+    owner again, and the earlier decision is no longer in force.
   - `notes decide <spec-id> <note-id> (--instruction <text> | --instruction-file <file>) [--return <step>]
-[--request-id <uuid>]` is the owner's decision on a decision request (a note never escalated is
-    refused `WORKFLOW_NOTE_STATE_INVALID`: escalate it first); with `--return` the Specification returns to that checkpoint in the
+[--request-id <uuid>]` is the owner's decision on a decision request, or on an open ordinary note, which becomes
+    one about the whole Specification; with `--return` the Specification returns to that checkpoint in the
     same change, with the decision as the return's feedback. Refused inside an agent Turn; refused
     `WORKFLOW_POSITION_INVALID` while a result awaits confirmation or the active attempt is an agent's, and
     `WORKFLOW_SPECIFICATION_BUSY` while an agent Turn holds the checkout.
@@ -476,7 +478,8 @@ tasks-undecided`, with `undecided task <id>: <cause> (<what decides it>)` for ea
     agent, refused for a replaced or conflicting decision). An agent cannot resolve, reject or retarget a request that
     waits for the owner (`WORKFLOW_OWNER_DECISION_REQUIRED`). The agent of a Task the owner resolved a request into
     answers it (`notes resolve --as implemented|already-addressed --reason <what was decided, and why>`) or gives it
-    back to the owner (`notes reopen --reason <why>`); it never passes it on, for example into another Task.
+    back to the owner (`notes reopen --reason <why>`); it never passes it on, for example into another Task. Every
+    other agent, a Session or a Specification attempt too, is refused `WORKFLOW_OWNER_DECISION_REQUIRED`.
   - `notes list --decision [awaiting-owner|awaiting-execution|any]` lists the open decision requests (`any`, the
     default, lists both phases); a plain `notes list` adds a `Decision requests: <n> wait for the owner, <n> decided and
 not carried out.` line when there are any; `notes read` prints the

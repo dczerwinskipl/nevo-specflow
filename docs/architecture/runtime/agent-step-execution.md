@@ -312,7 +312,7 @@ carries its commit state (`commit`).
 under the broker operation id, judged on the note's effective status (a note whose Task resolution
 lost its Task is open again and can be resolved directly). An attempt of a Task subject changes only
 the notes about its Task (`WORKFLOW_NOTE_OUT_OF_SCOPE`); a Specification-subject attempt and an
-ad-hoc Turn change any note of the Specification. A Task resolution's `taskId` is not the Turn's
+ad-hoc Turn change any note of the Specification but a decision request handed to a Task. A Task resolution's `taskId` is not the Turn's
 subject, so the broker does not judge it as one. Events are committed like notes: an attempt's with
 its attempt commit, an ad-hoc Turn's by the commit policy (its result carries `commit`).
 
@@ -337,7 +337,8 @@ with both commands and how to list the rest. The check (`notes/accounting.ts`) r
 submits: a replay of the same finish, a confirmation and a finalization of an accepted result are never
 refused for it. A result of an earlier step, and a note given to the Task after the attempt started, get
 a notice (`notes-unaccounted`) in the finish answer instead. A note file that cannot be read
-stops no result of a Task; the answer names it, because its note was not checked. An escalating result asks nothing. The brief says all this at its start
+stops no result of a Task; the answer names it, because its note was not checked. The brief's `notes`
+names such files too and leaves the repair to the owner. An escalating result asks nothing. The brief says all this at its start
 ("Agent notes this Task has to answer for"), with the number of notes and the command that lists every one,
 also when it shortens the list. "Given before the attempt started" compares the recorded times, so a wrong
 clock can leave a note out of the check; it can never close one.
@@ -357,8 +358,10 @@ recommended return must be one of the run's `decisions.returns`. There is no `no
 agent: the broker refuses it, and an agent's resolve, reject or reopen of a request that waits for
 the owner is `WORKFLOW_OWNER_DECISION_REQUIRED`. After the owner decided, a Specification-subject
 attempt or an ad-hoc Turn resolves it naming the decision (`decision`: the `decide` event id; a
-replaced or conflicting one is refused); a Task subject's attempt cannot, since a decision request is
-never about its Task. A decision request grants no other right.
+replaced or conflicting one is refused), or gives it back to the owner with `notes.escalate` and the
+reason, and the decision is then no longer in force. A Task subject's attempt can do neither, except for
+a request the owner resolved into its Task: only the agents of that Task answer it, or give it back with
+`notes.reopen`. A decision request grants no other right.
 
 A Task drafted in an attempt is recorded with origin `produced` by that step and attempt; an agent
 edits, removes and rewrites the documents of only the drafts its step produced, in any attempt of
@@ -519,7 +522,8 @@ notes in scope; it is a reminder, not a gate. Ad-hoc Turns get no brief: `nevo-s
 the owner, `[decision request · waits for the owner · recommended return: …] Leave it open; do not
 work around it.` (and when two decisions conflict, that neither applies); once decided,
 `[decision request · owner decided <date>: in place | returned to <step> · decision <id>]` with the
-owner's instruction, fenced like the note. `decision-requests` holds
+owner's instruction, fenced like the note, and the command that gives it back to the owner when the
+scope has it. `decision-requests` holds
 `AGENT_DECISION_REQUEST_CARRY_OUT_INSTRUCTIONS` verbatim (never to settle one that waits for the
 owner, carry out a decision then resolve with `--decision`, no extra rights) for every attempt whose
 scope has `notes.add`; when to raise one is in `routing`. `notes --help` prints both parts

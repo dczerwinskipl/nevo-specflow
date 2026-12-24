@@ -146,11 +146,17 @@ statement closes a note.
   removed, the request waits again and holds the completion.
 - **A decision handed to an agent is carried out or given back, never passed on.** This is the general
   rule, whatever command is used: whoever received the decision either does it, with the decision and the
-  reason recorded, or gives it back to the owner with a reason. So an agent of a Task cannot resolve the
+  reason recorded, or gives it back to the owner with a reason. Who may answer follows from whom the
+  owner handed the request to, not from the kind of agent that asks: a request handed to a Task, decided
+  or not, is only for the agents of that Task (also after one of them answered it), so an agent of
+  another Task, a Session and an attempt of a Specification step are refused
+  (`WORKFLOW_OWNER_DECISION_REQUIRED`). A decided request not handed to a Task is for the agents of the
+  Specification. So an agent of a Task cannot resolve the
   request into another Task (existing or new), reject it, move, plan or postpone it, decide it, or
   escalate it again; one change of several notes is the owner's only. A request that was given back, or
   whose answer was taken back, waits for the owner again, and an earlier decision is no longer in force, so
-  no other agent carries it out instead. An agent of the Specification never settles a request that waits
+  no other agent carries it out instead. An agent of the Specification gives a decided request back with
+  `escalate` and the reason; the earlier decision stays in the history. It never settles a request that waits
   for the owner. The owner keeps every right.
 - **The Task's agent answers it.** An agent of that Task may resolve it, also when the owner had not
   decided it: the question was delegated with the Task. The text of the resolution says what was decided

@@ -440,21 +440,154 @@ describe('the Session', () => {
     }
   });
 
-  it.each<[string, Partial<ProviderCondition>]>([
-    ['limit-used-up', usedUp],
-    ['provider-limit', { blocked: { until: UNTIL } }],
-  ])('of a provider at its limit is passed over and stays listed (%s)', (reason, condition) => {
-    const start = recommend({}, { p1: condition }, candidates);
-    expect(start.session.preferred).toEqual({ kind: 'reuse', sessionId: 'older' });
-    expect(start.session.reuse.map((entry) => entry.sessionId)).toEqual(listed);
-    expect(start.recommendation).toEqual({
-      state: 'recommended',
-      excluded: [{ provider: 'p1', reason, until: UNTIL }],
+  describe('of a provider at its limit', () => {
+    const blocked = { blocked: { until: UNTIL } } as const;
+    const kept = (sessionId: string) => ({ kind: 'reuse', sessionId });
+    const fresh = { kind: 'fresh' };
+    const both = ['newer', 'older'];
+
+    it.each<
+      [
+        string,
+        Conditions,
+        readonly string[],
+        object,
+        object,
+        string | undefined,
+        string | undefined,
+      ]
+    >([
+      // name, conditions, Sessions of this step, default, state, agent of a new one, instead of
+      [
+        'another can work',
+        { p1: usedUp },
+        both,
+        kept('older'),
+        { state: 'recommended' },
+        'p2',
+        undefined,
+      ],
+      [
+        'another can work, blocked',
+        { p1: blocked },
+        [],
+        kept('older'),
+        { state: 'recommended' },
+        'p2',
+        undefined,
+      ],
+      [
+        'another, limits unknown',
+        { p1: usedUp, p2: unknown },
+        both,
+        kept('older'),
+        { state: 'default' },
+        'p2',
+        undefined,
+      ],
+      [
+        'none can, it did this step',
+        { p1: usedUp, p2: usedUp },
+        both,
+        kept('newer'),
+        { state: 'default' },
+        'p3',
+        undefined,
+      ],
+      [
+        'none can, only the older did',
+        { p1: usedUp, p2: usedUp },
+        ['older'],
+        kept('older'),
+        { state: 'default' },
+        'p3',
+        undefined,
+      ],
+      [
+        'the other waits for a sign-in',
+        { p1: usedUp, p2: down },
+        both,
+        kept('newer'),
+        { state: 'default' },
+        'p3',
+        undefined,
+      ],
+      [
+        'none did this step',
+        { p1: usedUp, p2: usedUp },
+        [],
+        fresh,
+        { state: 'recommended' },
+        'p3',
+        'newer',
+      ],
+      [
+        'blocked, it did this step',
+        { p1: blocked, p2: blocked },
+        both,
+        fresh,
+        { state: 'recommended' },
+        'p3',
+        'newer',
+      ],
+      [
+        'blocked, the other did this step',
+        { p1: blocked, p2: usedUp },
+        both,
+        kept('older'),
+        { state: 'default' },
+        'p3',
+        undefined,
+      ],
+      [
+        'nobody can, none did this step',
+        { p1: usedUp, p2: usedUp, p3: down },
+        [],
+        fresh,
+        { state: 'none', cause: 'limits-used-up' },
+        '',
+        undefined,
+      ],
+    ])('%s', (_name, conditions, stepSessions, preferred, expected, agent, instead) => {
+      const start = recommend({ stepSessions }, conditions, candidates);
+      expect(start.session.preferred).toEqual(preferred);
+      expect(start.session.reuse.map((entry) => entry.sessionId)).toEqual(listed);
+      expect(start.recommendation).toMatchObject(expected);
+      expect(start.recommendation?.reason).toBeUndefined();
+      expect(start.recommendation?.insteadOfSession).toBe(instead);
+      expect(start.launch?.provider).toBe(agent);
     });
 
-    const both = recommend({}, { p1: condition, p2: condition }, candidates);
-    expect(both.session.preferred).toEqual({ kind: 'fresh' });
-    expect(both.launch?.provider).toBe('p3');
+    it('names the provider that was passed over, never the one kept', () => {
+      expect(recommend({}, { p1: usedUp }, candidates).recommendation?.excluded).toEqual([
+        { provider: 'p1', reason: 'limit-used-up', until: UNTIL },
+      ]);
+      expect(
+        recommend({ stepSessions: listed }, { p1: usedUp, p2: usedUp }, candidates).recommendation
+          ?.excluded,
+      ).toEqual([]);
+    });
+
+    it('is one of this step when an agent worked on the step in it', () => {
+      expect(factsOf('amber', run).stepSessions).toEqual(['older', 'newer']);
+      expect(factsOf('dune', run).stepSessions).toEqual([]);
+    });
+  });
+
+  it('of a provider the role does not list is the default like any other', () => {
+    const other = runOf(['amber', 'p9', 'onward', { session: 'own-choice' }]);
+    const start = recommendAgent({
+      facts: factsOf('amber', other),
+      candidates: sessionCandidates({
+        run: other,
+        definition,
+        step: at('amber'),
+        archetype: maker,
+      }),
+      condition: conditionOf({}),
+    });
+    expect(start.session.preferred).toEqual({ kind: 'reuse', sessionId: 'own-choice' });
+    expect(start.recommendation).toEqual({ state: 'recommended', excluded: [] });
   });
 
   it('of an author’s provider stays the default of the judge', () => {
@@ -473,6 +606,7 @@ describe('the Session', () => {
       state: 'recommended',
       reason: 'repeated-finding',
       excluded: [],
+      insteadOfSession: 'newer',
     });
   });
 

@@ -21,8 +21,8 @@ import {
  * (`recommendationFacts`); whether a provider can run and what its usage limits say only the Runtime
  * knows, so it calls `recommendAgent`.
  *
- * It only chooses the default. It refuses no start and disables no agent: what the definitions
- * require is judged by the start itself.
+ * It only chooses the default. It refuses no start and disables no agent: the role's providers and
+ * everything weighed here are preferences, and what the definitions require is judged by the start.
  */
 
 /** What the definitions and the run's history say about the agent of a new attempt. */
@@ -37,6 +37,8 @@ export interface RecommendationFacts {
   readonly authors: readonly string[];
   /** Set when the attempt repeats work because a finding came back. */
   readonly repeated?: RepeatedWork;
+  /** The Sessions an agent already worked on this step in, for the same subject. */
+  readonly stepSessions: readonly string[];
 }
 
 /** What only the Runtime knows about a provider now. */
@@ -69,6 +71,8 @@ export interface AgentRecommendation {
   readonly reason?: 'other-than-author' | 'repeated-finding';
   readonly cause?: 'none-suitable' | 'limits-used-up' | 'none-available';
   readonly excluded: readonly ProviderExclusion[];
+  /** The role's Session a new one is the default instead of: its context is not carried over. */
+  readonly insteadOfSession?: string;
 }
 
 type RecommendationCandidate = Pick<
@@ -132,6 +136,15 @@ export function recommendationFacts(input: {
     launches: roleLaunches(archetype),
     authors: judgedWorkAuthors(definition, run, step),
     ...(repeated ? { repeated } : {}),
+    stepSessions: [
+      ...new Set(
+        (run?.attempts ?? []).flatMap(({ step: worked, actor }) =>
+          worked === step.id && actor?.class === 'agent' && actor.details.sessionId !== undefined
+            ? [actor.details.sessionId]
+            : [],
+        ),
+      ),
+    ],
   };
 }
 
@@ -150,19 +163,43 @@ function spentLimit({
     : undefined;
 }
 
+/** Whether an agent of the provider could start now, or once a check that is running has passed. */
+const canWork = (condition: ProviderCondition): boolean =>
+  (condition.readiness === 'ready' || condition.readiness === 'checking') &&
+  spentLimit(condition) === undefined;
+
 /**
- * Whether the default passes over a Session the role could continue; it stays listed.
+ * The default among the role's Sessions the definitions allow (newest first); `undefined`: a new
+ * Session. The newest one, also while it is busy or its provider waits for a sign-in: that passes.
+ * Only when its provider has used its limit or is blocked by it, which can last for days:
  *
- * - Its provider has used its limit: yes. Waiting for the limit can take days, and another Session or
- *   a new one can work now, without this one's context.
- * - Its provider did the judged work: no. The Session holds the earlier judgement, which is worth more
- *   here than another provider; only a new Session prefers one.
+ * 1. the next Session of the role whose provider can work;
+ * 2. else the newest one that took part in this step's work: its context, above all in a later
+ *    review round, is worth more than an agent that can start at once. Never one whose provider is
+ *    blocked for certain;
+ * 3. else a new Session.
+ *
+ * A Session of an author's provider is not passed over: the judge is another agent than the author,
+ * and another provider is only preferred for a new Session.
  */
-function passesOverSession(
-  session: RecommendationCandidate,
+function defaultSession<C extends RecommendationCandidate>(
+  allowed: readonly C[],
+  { stepSessions }: RecommendationFacts,
   condition: RecommendationInput['condition'],
-): boolean {
-  return spentLimit(condition(session.provider)) !== undefined;
+): C | undefined {
+  const [newest] = allowed;
+  if (!newest || !spentLimit(condition(newest.provider))) {
+    return newest;
+  }
+
+  return (
+    allowed.find((entry) => canWork(condition(entry.provider))) ??
+    allowed.find((entry) => {
+      const { blocked, limit } = condition(entry.provider);
+
+      return !blocked && limit.state === 'used-up' && stepSessions.includes(entry.sessionId);
+    })
+  );
 }
 
 /**
@@ -188,7 +225,7 @@ type FreshChoice =
 
 /** Whether everything the recommendation of a provider rests on is known. */
 const isKnown = ({ readiness, limit }: ProviderCondition): boolean =>
-  readiness === 'ready' && limit.state !== 'unknown';
+  readiness === 'ready' && limit.state !== 'unknown' && limit.state !== 'used-up';
 
 /** The agent of a new Session, among the role's. */
 function chooseFresh(
@@ -272,34 +309,34 @@ function withRaisedEffort(
   return { ...launch, effort: order[Math.min(Math.max(before + 1, own), order.length - 1)]! };
 }
 
-/** The Sessions of the start, the default among them passing over those it should not continue. */
+/** The Sessions of the start, with the default among them, and those of the role it is not. */
 function chooseSession<C extends RecommendationCandidate>(
   input: RecommendationInput<C>,
 ): { readonly session: SessionChoices<C>; readonly passed: readonly C[] } {
-  const { facts, candidates, gone = new Set<string>() } = input;
-  const inOrder = defaultOrder(candidates).filter((entry) => !gone.has(entry.sessionId));
-  if (facts.repeated) {
-    // The same Session already failed to fix it: a new one, whichever Sessions there are.
-    const all = new Set([...gone, ...inOrder.map((entry) => entry.sessionId)]);
-
-    return { session: chooseSessions(candidates, all), passed: [] };
+  const { facts, candidates, condition, gone = new Set<string>() } = input;
+  const ofRole = defaultOrder(candidates).filter((entry) => !gone.has(entry.sessionId));
+  const allowed = ofRole.filter((entry) => entry.refusal === undefined);
+  if (allowed.length === 0) {
+    // The definitions refuse all of them: the owner decides, nothing starts new on its own.
+    return { session: chooseSessions(candidates, gone), passed: [] };
   }
 
-  const passed = inOrder.filter(
-    (entry) => entry.refusal === undefined && passesOverSession(entry, input.condition),
-  );
-  // A Session the definitions refuse is the default only when they refuse all of them, never as a
-  // replacement of one that is passed over.
-  const over = passed.length === 0 ? [] : inOrder.filter((entry) => entry.refusal !== undefined);
-  const skipped = [...passed, ...over].map((entry) => entry.sessionId);
+  // After a finding came back the same Session already failed to fix it: a new one.
+  const chosen = facts.repeated ? undefined : defaultSession(allowed, facts, condition);
+  const others = ofRole.filter((entry) => entry !== chosen).map((entry) => entry.sessionId);
 
-  return { session: chooseSessions(candidates, new Set([...gone, ...skipped])), passed };
+  return {
+    session: chooseSessions(candidates, new Set([...gone, ...others])),
+    // Those before the chosen one: it is the default instead of them.
+    passed: chosen ? allowed.slice(0, allowed.indexOf(chosen)) : allowed,
+  };
 }
 
 /**
- * The default Session and agent of a new attempt, in this order: what can run, usage limits, a
- * finding that came back (a new Session with more effort), the role's newest Session, another
- * provider than the judged work's authors, a provider not near its limit, the role's own order.
+ * The default Session and agent of a new attempt. The Session: a new one after a finding came back
+ * (with more effort), else the role's (`defaultSession`), else a new one. The agent of a new one, in
+ * this order: what can run and has not used its limit, another provider than the judged work's
+ * authors, a provider not near its limit, the role's own order.
  */
 export function recommendAgent<C extends RecommendationCandidate>(
   input: RecommendationInput<C>,
@@ -323,7 +360,8 @@ export function recommendAgent<C extends RecommendationCandidate>(
       return start;
     }
 
-    const excluded = [...new Set(passed.map((entry) => entry.provider))].flatMap((provider) => {
+    const over = passed.map((entry) => entry.provider).filter((id) => id !== chosen.provider);
+    const excluded = [...new Set(over)].flatMap((provider) => {
       const spent = spentLimit(condition(provider));
 
       return spent ? [{ provider, ...spent }] : [];
@@ -359,6 +397,7 @@ export function recommendAgent<C extends RecommendationCandidate>(
       state,
       ...(state === 'recommended' && reason ? { reason } : {}),
       excluded,
+      ...(passed[0] ? { insteadOfSession: passed[0].sessionId } : {}),
     },
   };
 }

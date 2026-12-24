@@ -405,7 +405,8 @@ export type AgentUnavailableCause = (typeof AGENT_UNAVAILABLE_CAUSES)[number];
  * disables no agent: the owner may always choose another one.
  *
  * - `recommended`: the default can run, and its model and usage limits are known;
- * - `default`: a default without a recommendation, something about it is not known;
+ * - `default`: a default without a recommendation: something about it is not known, or it is a
+ *   Session kept for its context although its provider has used its limit;
  * - `none`: nothing is preselected, `cause` says why.
  */
 export const AGENT_RECOMMENDATION_STATES = ['recommended', 'default', 'none'] as const;
@@ -461,6 +462,11 @@ export const AgentRecommendationSchema = Type.Object({
       until: Type.Optional(Type.String()),
     }),
   ),
+  /**
+   * A new Session is the default although the role has this one: its context is not carried over,
+   * which a client says beside the choice.
+   */
+  insteadOfSession: Type.Optional(Type.String()),
 });
 export type AgentRecommendation = Static<typeof AgentRecommendationSchema>;
 

@@ -5418,7 +5418,7 @@
         "task-updated": "An existing Task's scope was updated to cover it.",
         "already-addressed": "Nothing more to do: it was handled already."
       },
-      "noTasks": "Not available: the specification has no Task that is not cancelled.",
+      "noTasks": "Not available: the specification has no Task that can still handle a note.",
       "taskLabel": "Task",
       "taskPlaceholder": "Choose a Task",
       "taskCreatedHint": "The Task created to address this note.",
@@ -5433,7 +5433,7 @@
       "taskRequired": "Choose the Task.",
       "sameTarget": "The note is already related to this. Choose another target.",
       "reasonRequired": "Enter a reason.",
-      "cancelledHint": "Cancelled Tasks cannot be chosen.",
+      "endedHint": "Cancelled and finished Tasks cannot be chosen.",
       "failed": {
         "stateChanged": "The note changed in the meantime.",
         "stateChangedHelp": "Its current status is shown again. Close this dialog and check it before you change it.",
@@ -5668,10 +5668,10 @@
       "title_few": "Given to {{count}} Tasks",
       "title_many": "Given to {{count}} Tasks",
       "title_other": "Given to {{count}} Tasks",
-      "help_one": "The note is not done yet. The agent of the Task has to say whether it did it, and how. The note comes back to Needs attention if the agent did not do it, the Task ends without an answer or is cancelled, or your decision is needed.",
-      "help_few": "The note is not done yet. The agent of each Task has to say whether it did its part, and how. The note comes back to Needs attention if one did not do it, a Task ends without an answer or is cancelled, or your decision is needed.",
-      "help_many": "The note is not done yet. The agent of each Task has to say whether it did its part, and how. The note comes back to Needs attention if one did not do it, a Task ends without an answer or is cancelled, or your decision is needed.",
-      "help_other": "The note is not done yet. The agent of each Task has to say whether it did its part, and how. The note comes back to Needs attention if one did not do it, a Task ends without an answer or is cancelled, or your decision is needed."
+      "help_one": "The note is not done yet. The end of the Task does not close it: somebody has to record that it is done. The note comes back to Needs attention if the Task ends without that or is cancelled, the agent did not do it, or your decision is needed.",
+      "help_few": "The note is not done yet. The end of a Task does not close it: somebody has to record that each part is done. The note comes back to Needs attention if a Task ends without that or is cancelled, an agent did not do its part, or your decision is needed.",
+      "help_many": "The note is not done yet. The end of a Task does not close it: somebody has to record that each part is done. The note comes back to Needs attention if a Task ends without that or is cancelled, an agent did not do its part, or your decision is needed.",
+      "help_other": "The note is not done yet. The end of a Task does not close it: somebody has to record that each part is done. The note comes back to Needs attention if a Task ends without that or is cancelled, an agent did not do its part, or your decision is needed."
     },
     "postponedHelp": {
       "later": "It comes back when no Task has work left, before you complete this Specification, or when you bring it back.",
@@ -5735,10 +5735,10 @@
         "title_few": "Give {{count}} notes to a Task",
         "title_many": "Give {{count}} notes to a Task",
         "title_other": "Give {{count}} notes to a Task",
-        "description_one": "The note moves to Planned. The agent of that Task has to say whether it did it.",
-        "description_few": "The notes move to Planned. The agent of that Task has to say for each one whether it did it.",
-        "description_many": "The notes move to Planned. The agent of that Task has to say for each one whether it did it.",
-        "description_other": "The notes move to Planned. The agent of that Task has to say for each one whether it did it.",
+        "description_one": "The note moves to Planned. The end of the Task does not close it: somebody has to record that it is done.",
+        "description_few": "The notes move to Planned. The end of the Task does not close them: somebody has to record for each one that it is done.",
+        "description_many": "The notes move to Planned. The end of the Task does not close them: somebody has to record for each one that it is done.",
+        "description_other": "The notes move to Planned. The end of the Task does not close them: somebody has to record for each one that it is done.",
         "submit_one": "Give to Task",
         "submit_few": "Give to Task",
         "submit_many": "Give to Task",

@@ -579,7 +579,7 @@ export const ResolveTaskPicker: Story = {
     const dialog = await openOverflowDialog(canvasElement, 'Resolve');
     await userEvent.click(within(dialog).getByRole('radio', { name: /Task created/ }));
     await within(dialog).findByText(/The Task created to address this note\./);
-    await within(dialog).findByText(/Cancelled Tasks cannot be chosen\./);
+    await within(dialog).findByText(/Cancelled and finished Tasks cannot be chosen\./);
   },
 };
 

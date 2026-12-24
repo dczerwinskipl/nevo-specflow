@@ -35,7 +35,10 @@ import type { ExecutionSnapshot } from './store';
  *   `plan` → `open`, given to its Tasks; `postpone` → `open` (later) or `outside`; both
  *   replace the outcome, target and earlier plan, and every later change but a Task's own part
  *   (below) ends them. A `resolve` by an agent of one planned Task, while another has not handled
- *   its part, only marks that part handled.
+ *   its part, only marks that part handled. A `retarget` takes a note out of the Task it was
+ *   resolved into (from event version 3 on; an earlier resolution keeps its status).
+ * - A `reopen` by an agent of a Task whose agent stated the outcome takes that statement back: the
+ *   note is the Task's work again (its part of the plan, or about the Task), not the owner's.
  * - A fork (two heads, from changes made in two checkouts and merged) is never decided by time. The
  *   heads agree only when their status, resolution and its Task are all equal: then that outcome
  *   holds (one of the agreeing events decides it, so a derived reopen still works); otherwise the
@@ -112,6 +115,8 @@ interface RecordedPlan {
   readonly taskIds: readonly string[];
   readonly titles: readonly string[];
   readonly handled: readonly { readonly taskId: string; readonly eventId: string }[];
+  /** The statements an agent of their Task took back: a merge does not bring them back. */
+  readonly takenBack: readonly string[];
 }
 
 interface RecordedState {
@@ -136,6 +141,13 @@ interface RecordedState {
   readonly plan?: RecordedPlan;
   /** The Task a `task-created`/`task-updated` resolution in force gave the note to. */
   readonly givenTo?: string;
+  /** That resolution is of a version whose Task never closes the note by ending. */
+  readonly needsStatement?: true;
+  /**
+   * The outcome is what an agent of a Task the note was given to said: the plan it closed the last
+   * part of, or the Task a resolution gave it to. {@link withdrawn} takes it back.
+   */
+  readonly stated?: { readonly plan: RecordedPlan } | { readonly taskId: string };
   /** The change with which an agent of a Task said it did not do the note, until any later one. */
   readonly declined?: {
     readonly taskId: string;
@@ -151,18 +163,45 @@ interface RecordedState {
 const planOutcome = (plan: RecordedPlan): string =>
   `open|plan:${plan.taskIds.join(',')}|handled:${plan.handled.map((part) => part.taskId).join(',')}`;
 
-/** The state with more parts of its plan handled; `undefined` once every Task's part is. */
-function withHandled(
-  prior: RecordedState & { readonly plan: RecordedPlan },
-  parts: RecordedPlan['handled'],
-): RecordedState | undefined {
-  const all = [...prior.plan.handled, ...parts];
-  const handled = prior.plan.taskIds.flatMap((id) => all.find((part) => part.taskId === id) ?? []);
-  const plan = { ...prior.plan, handled };
+/** The plan with more parts handled. */
+function withHandled(plan: RecordedPlan, parts: RecordedPlan['handled']): RecordedPlan {
+  const all = [...plan.handled, ...parts].filter((part) => !plan.takenBack.includes(part.eventId));
 
-  return handled.length === plan.taskIds.length
-    ? undefined
-    : { ...prior, plan, outcome: planOutcome(plan) };
+  return {
+    ...plan,
+    handled: plan.taskIds.flatMap((id) => all.find((part) => part.taskId === id) ?? []),
+  };
+}
+
+const allHandled = (plan: RecordedPlan): boolean => plan.handled.length === plan.taskIds.length;
+
+/**
+ * What a reopening by an agent of `taskId` leaves when an agent of that Task stated the outcome (or
+ * its part): the note is the Task's work again. `undefined` when none did, so also for an outcome
+ * the owner or anyone else decided.
+ */
+function withdrawn(state: RecordedState, taskId: string): RecordedState | undefined {
+  const { stated } = state;
+  const plan = state.plan ?? (stated !== undefined && 'plan' in stated ? stated.plan : undefined);
+  if (plan?.handled.some((part) => part.taskId === taskId)) {
+    const own = plan.handled.filter((part) => part.taskId === taskId);
+    const left = {
+      ...plan,
+      handled: plan.handled.filter((part) => part.taskId !== taskId),
+      takenBack: [...plan.takenBack, ...own.map((part) => part.eventId)],
+    };
+
+    return { status: 'open', outcome: planOutcome(left), target: {}, plan: left };
+  }
+
+  return stated !== undefined && 'taskId' in stated && stated.taskId === taskId
+    ? {
+        ...OPEN,
+        outcome: withDecision(OPEN.outcome, state.decision),
+        target: { taskId },
+        ...(state.decision !== undefined ? { decision: state.decision } : {}),
+      }
+    : undefined;
 }
 
 /** The outcome with the decision in force: an ordinary note's outcome is unchanged. */
@@ -217,14 +256,18 @@ function combined(states: readonly RecordedState[], base: RecordedState): Record
     // Tasks of one plan handled their parts in two checkouts: the parts add up.
     const parts = states.flatMap((state) => state.plan?.handled ?? []);
 
-    return (
-      withHandled({ ...first, plan }, parts) ?? {
-        status: 'done',
-        outcome: `done:${plan.eventId}`,
-        target: first.target,
-        statusEventId: parts.map((part) => part.eventId).sort()[0]!,
-      }
-    );
+    const takenBack = states.flatMap((state) => state.plan?.takenBack ?? []);
+    const sum = withHandled({ ...plan, takenBack }, parts);
+
+    return allHandled(sum)
+      ? {
+          status: 'done',
+          outcome: `done:${plan.eventId}`,
+          target: first.target,
+          statusEventId: parts.map((part) => part.eventId).sort()[0]!,
+          stated: { plan: sum },
+        }
+      : { ...first, plan: sum, outcome: planOutcome(sum) };
   }
 
   const agree = rest.every((state) => state.outcome === first.outcome);
@@ -245,8 +288,12 @@ function combined(states: readonly RecordedState[], base: RecordedState): Record
     };
   }
 
-  // Agreeing states decide alike; the lowest event id stands for them, whatever their order.
+  // Agreeing states decide alike; the lowest event id stands for them, whatever their order. Of
+  // resolutions into one Task, one that needs a statement goes first: the note must not close
+  // without it.
+  const needsStatement = states.some((state) => state.needsStatement);
   const [statusEventId] = states
+    .filter((state) => !needsStatement || state.needsStatement)
     .flatMap((state) => (state.statusEventId !== undefined ? [state.statusEventId] : []))
     .sort();
 
@@ -258,6 +305,11 @@ function combined(states: readonly RecordedState[], base: RecordedState): Record
     ...(first.decision !== undefined ? { decision: first.decision } : {}),
     ...(first.plan !== undefined ? { plan: first.plan } : {}),
     ...(first.givenTo !== undefined ? { givenTo: first.givenTo } : {}),
+    ...(needsStatement ? { needsStatement } : {}),
+    // A Task takes back only what its agents said: an outcome the owner also decided stays theirs.
+    ...(first.stated !== undefined && rest.every((state) => state.stated !== undefined)
+      ? { stated: first.stated }
+      : {}),
     ...(first.declined !== undefined &&
     rest.every((state) => state.declined?.eventId === first.declined?.eventId)
       ? { declined: first.declined }
@@ -284,12 +336,36 @@ function declinedBy(event: AgentNoteEvent): Pick<RecordedState, 'declined'> {
     : {};
 }
 
+/** The plan with the part of the change's author handled; `undefined` when it has none. */
+function handledBy(
+  event: AgentNoteEvent,
+  plan: RecordedPlan | undefined,
+): RecordedPlan | undefined {
+  const taskId = authorTaskId(event);
+
+  return plan !== undefined && taskId !== undefined && plan.taskIds.includes(taskId)
+    ? withHandled(plan, [{ taskId, eventId: event.id }])
+    : undefined;
+}
+
+/** Whether a change that closes a note is a statement of an agent of the Task it was given to. */
+function statedBy(event: AgentNoteEvent, prior: RecordedState): Pick<RecordedState, 'stated'> {
+  const plan = handledBy(event, prior.plan);
+  const taskId = authorTaskId(event);
+  if (plan !== undefined) {
+    return { stated: { plan } };
+  }
+
+  return taskId !== undefined && prior.givenTo === taskId ? { stated: { taskId } } : {};
+}
+
 function applied(event: AgentNoteEvent, prior: RecordedState): RecordedState {
   const change = event.change;
   const {
     conflict: _settled,
     disputed: _joined,
     declined: _before,
+    stated: _said,
     plan,
     postponed,
     ...rest
@@ -302,13 +378,9 @@ function applied(event: AgentNoteEvent, prior: RecordedState): RecordedState {
   const decision = prior.decision !== undefined ? { decision: prior.decision } : {};
   switch (change.kind) {
     case 'resolve': {
-      const part = authorTaskId(event);
-      const pending =
-        plan !== undefined && part !== undefined
-          ? withHandled({ ...prior, plan }, [{ taskId: part, eventId: event.id }])
-          : undefined;
-      if (pending !== undefined && plan?.taskIds.includes(part!)) {
-        return pending;
+      const handled = handledBy(event, plan);
+      if (handled !== undefined && !allHandled(handled)) {
+        return { ...prior, plan: handled, outcome: planOutcome(handled) };
       }
 
       return {
@@ -316,7 +388,14 @@ function applied(event: AgentNoteEvent, prior: RecordedState): RecordedState {
         outcome: withDecision(`done:${change.resolution}:${change.taskId ?? ''}`, prior.decision),
         target: prior.target,
         statusEventId: event.id,
-        ...(change.taskId !== undefined ? { givenTo: change.taskId } : {}),
+        ...(change.taskId !== undefined
+          ? {
+              givenTo: change.taskId,
+              ...(event.schemaVersion === AGENT_NOTE_PLANNING_EVENT_SCHEMA_VERSION
+                ? { needsStatement: true as const }
+                : {}),
+            }
+          : statedBy(event, prior)),
         ...decision,
       };
     }
@@ -328,8 +407,15 @@ function applied(event: AgentNoteEvent, prior: RecordedState): RecordedState {
         outcome: 'rejected',
         target: prior.target,
         statusEventId: event.id,
+        ...statedBy(event, prior),
       };
-    case 'reopen':
+    case 'reopen': {
+      const author = authorTaskId(event);
+      const again = author !== undefined ? withdrawn(prior, author) : undefined;
+      if (again !== undefined) {
+        return { ...again, statusEventId: event.id };
+      }
+
       return {
         ...OPEN,
         outcome: withDecision(OPEN.outcome, prior.decision),
@@ -340,10 +426,16 @@ function applied(event: AgentNoteEvent, prior: RecordedState): RecordedState {
         ...declinedBy(event),
         ...decision,
       };
+    }
+
     case 'retarget':
-      // Keeps the status and the event that decided it: never restores or loses an outcome.
+      // Keeps the status and the event that decided it: never restores or loses an outcome. A Task
+      // resolution is no outcome: the note leaves that Task.
       return {
-        ...base,
+        ...(prior.needsStatement
+          ? { ...OPEN, outcome: withDecision(OPEN.outcome, prior.decision), ...decision }
+          : base),
+        ...(prior.needsStatement ? { statusEventId: event.id } : {}),
         target: change.targetTaskId === null ? {} : { taskId: change.targetTaskId },
         ...declinedBy(event),
       };
@@ -376,6 +468,7 @@ function applied(event: AgentNoteEvent, prior: RecordedState): RecordedState {
         taskIds: change.taskIds,
         titles: change.taskTitles,
         handled: [],
+        takenBack: [],
       };
 
       return {
@@ -629,10 +722,16 @@ type PlanTaskFacts = Pick<
   'progress' | 'inWork'
 >;
 
-/** When a note about a Task became that Task's work: its last move or reopening, else its creation. */
-const aboutTaskSince = (note: AgentNote, own: readonly AgentNoteEvent[]): string =>
-  own.findLast(({ change }) => change.kind === 'retarget' || change.kind === 'reopen')?.at ??
-  note.createdAt;
+/**
+ * When a note about `taskId` became that Task's work: its last move or reopening, else its creation.
+ * An agent of the Task that reopens it takes back what its Task said: the work was the Task's before.
+ */
+const aboutTaskSince = (note: AgentNote, own: readonly AgentNoteEvent[], taskId: string): string =>
+  own.findLast(
+    (event) =>
+      event.change.kind === 'retarget' ||
+      (event.change.kind === 'reopen' && authorTaskId(event) !== taskId),
+  )?.at ?? note.createdAt;
 
 /** Whether nothing is left to work on: the Specification has Tasks, and every one of them ended. */
 export const everyTaskEnded = (tasks: AgentNoteTasks): boolean =>
@@ -776,7 +875,9 @@ export function foldAgentNote(
     ) {
       plan = {
         by: 'target',
-        tasks: [{ taskId, taskTitle: task.title, ...planTaskOf(task, aboutTaskSince(note, own)) }],
+        tasks: [
+          { taskId, taskTitle: task.title, ...planTaskOf(task, aboutTaskSince(note, own, taskId)) },
+        ],
       };
     }
   }
@@ -841,6 +942,24 @@ export function foldAgentNote(
   };
 
   return { note, state, events: own };
+}
+
+/**
+ * Whether an agent of `taskId` stated the outcome of a note given to that Task, or its part of the
+ * plan, and nothing changed it since: an agent of the Task may take it back (`reopen`).
+ */
+export function statedByTask(
+  note: AgentNote,
+  events: readonly AgentNoteEvent[],
+  taskId: string,
+): boolean {
+  const own = events.filter((event) => event.noteId === note.id);
+  const recorded = combined(noteHeads(own).map(recordedStates(note, own)), {
+    ...OPEN,
+    target: note.target,
+  });
+
+  return withdrawn(recorded, taskId) !== undefined;
 }
 
 /** How far a Task's run is, from its position (none: it never started) and its attempts. */

@@ -382,8 +382,8 @@ exitGates:
   under review" group (reject reasons, resolutions with their Task, moves to a Task).
 - **Planned and postponed notes.** A note the owner gave to Tasks is about the first of them that has
   a part left, so only `all` counts it. A note resolved `task-created` or `task-updated` counts for
-  neither scope while its Task works: it is settled for the gate, and the Task's agent has to say what
-  happened to it before its run ends. A note postponed for later in the Specification counts for `all`, and for `specification`
+  neither scope while its Task works: it is settled for the gate, and an agent that completes the
+  Task has to say what happened to it. A note postponed for later in the Specification counts for `all`, and for `specification`
   only once every Task of the Specification ended. A note postponed outside the Specification never
   counts. The completion of the Specification waits for notes postponed for later on every workflow,
   with or without a gate ([workflow-tasks](workflow-tasks.md#postponed-notes-and-the-completion-guard)).

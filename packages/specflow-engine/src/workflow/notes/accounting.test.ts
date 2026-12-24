@@ -1,4 +1,4 @@
-import type { AgentNoteChange } from '@nevo/specflow-contracts/documents';
+import type { AgentNoteChange, AgentNoteEvent } from '@nevo/specflow-contracts/documents';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { createDefaultDefinitionRegistry } from '../../definitions/shipped-registry';
@@ -10,6 +10,7 @@ import { memoryAgentDependencies } from '../agent/memory.test-support';
 import { proposeAgentFinish } from '../agent/proposal/propose';
 import { startAgentAttempt } from '../agent/start';
 import { resolveExecutionCatalogue, type ExecutionCatalogue } from '../definitions/catalogue';
+import { WorkflowError } from '../errors';
 import { inspectActions } from '../operations/actions';
 import {
   SPEC,
@@ -24,6 +25,7 @@ import type { AgentActor } from '../state/model';
 import { agentNote, agentNoteEvent } from '../state/store-contract.test-support';
 import { changeAgentNote, type AgentNoteChanger } from './change';
 import { listAgentNotes } from './read';
+import { selectStepNotes } from './step-notes';
 
 /** The seed definitions; `confirmed`: the owner confirms the review that completes a Task. */
 let catalogue: ExecutionCatalogue;
@@ -103,6 +105,34 @@ async function withTasks(definitions = catalogue, step: 'implement' | 'review' =
     byOwner: (note: number, given: AgentNoteChange) => change(byOwner, note, given),
     byAgent: (note: number, given: AgentNoteChange) =>
       change({ ...turn, sessionId: 'session-r' }, note, given),
+    /** The change as an earlier attempt of `taskId` recorded it. */
+    byEarlier: async (note: number, taskId: string, given: AgentNoteChange) => {
+      const { events } = (await listAgentNotes(workflow, SPEC)).notes.find(
+        (entry) => entry.note.id === id(note),
+      )!;
+
+      return workflow.store.apply(SPEC, {
+        noteEvents: [
+          {
+            ...agentNoteEvent(
+              id((event += 1)),
+              id(note),
+              workflow.now().toISOString(),
+              given as AgentNoteEvent['change'],
+              events.at(-1)?.id ?? null,
+            ),
+            author: {
+              kind: 'attempt',
+              step: 'implement',
+              attempt: 1,
+              attemptId: `earlier-${taskId}`,
+              sessionId: 'session-i',
+              taskId,
+            },
+          },
+        ],
+      });
+    },
     submit: (result = 'pass') => proposeAgentFinish(dependencies, { turn, input: { result } }),
     finalize: () => {
       state.claimDispatched = false;
@@ -380,4 +410,157 @@ describe('the notes of a Task an agent completes', () => {
     // The question is the owner's now, so the Task owes no statement about it.
     await f.submit();
   });
+
+  it('refuses a Task’s agent that names its own Task instead of saying what happened', async () => {
+    const f = await withTasks();
+    await f.note(1);
+    await f.byOwner(1, intoApi);
+    await f.note(2, 'api');
+    await f.start();
+    for (const n of [1, 2]) {
+      await expect(f.byAgent(n, intoApi)).rejects.toMatchObject({
+        code: 'WORKFLOW_INPUT_INVALID',
+        message: expect.stringContaining('implemented or already-addressed') as string,
+      });
+    }
+
+    await expect(f.submit()).rejects.toMatchObject({ code: 'WORKFLOW_NOTES_UNACCOUNTED' });
+  });
+
+  it('stops only a result that completes the Task while the notes cannot be read', async () => {
+    const unreadable = async (step: 'implement' | 'review') => {
+      const f = await withTasks(catalogue, step);
+      await f.start();
+      const readNotes = f.workflow.store.readNotes.bind(f.workflow.store);
+      // The narrow read of the completion check (`only`) is another one, with its own rules.
+      f.workflow.store.readNotes = (specId, only) =>
+        only !== undefined
+          ? readNotes(specId, only)
+          : Promise.reject(new WorkflowError('WORKFLOW_STATE_CORRUPT', 'A note is not readable.'));
+
+      return f;
+    };
+
+    expect(await (await unreadable('implement')).submit('done')).toMatchObject({
+      kind: 'recorded',
+      notices: [],
+    });
+    await expect((await unreadable('review')).submit()).rejects.toMatchObject({
+      code: 'WORKFLOW_STATE_CORRUPT',
+    });
+  });
+});
+
+describe('a statement a later attempt of the Task takes back', () => {
+  const takeBack: AgentNoteChange = { kind: 'reopen', reason: 'The fix is not there.' };
+  /** The two ways the owner gives a note about the whole Specification to `api`. */
+  const given: [string, AgentNoteChange][] = [
+    ['planned in it', { kind: 'plan', taskIds: ['api'] }],
+    ['resolved into it', intoApi],
+  ];
+
+  /** Note 1 given to `api`, stated `implemented` by the implementing attempt; its review runs. */
+  async function stated(change: AgentNoteChange, statement: AgentNoteChange = done) {
+    const f = await withTasks();
+    await f.note(1);
+    await f.byOwner(1, change);
+    await f.byEarlier(1, 'api', statement);
+    await f.start();
+
+    return f;
+  }
+
+  it.each(given)('gives a note %s back to the Task', async (_how, change) => {
+    const f = await stated(change);
+    expect(await f.states()).toEqual({ 'Note 1': ['done', undefined] });
+
+    await f.byAgent(1, takeBack);
+    const state = await f.noteState(1);
+    expect(state).toMatchObject({
+      status: 'open',
+      target: { taskId: 'api' },
+      plan: { tasks: [{ taskId: 'api', inWork: true }] },
+    });
+    expect(state.attention).toBeUndefined();
+    expect(state.declined).toBeUndefined();
+    // The next attempt of the Task reads it as open, with the reason.
+    const { notes } = await listAgentNotes(f.workflow, SPEC);
+    expect(
+      selectStepNotes({
+        entries: notes,
+        subject: task('api'),
+        run: (await f.workflow.store.read(SPEC)).runs.find(({ value }) => value.taskId === 'api')!
+          .value.run,
+        step: 'review',
+        attempt: 1,
+      }),
+    ).toMatchObject({
+      open: [{ openAgain: { kind: 'reopened', reason: 'The fix is not there.', by: 'agent' } }],
+      toAccount: 1,
+    });
+    // Its agents are asked about it again.
+    await expect(f.submit()).rejects.toMatchObject({ code: 'WORKFLOW_NOTES_UNACCOUNTED' });
+    await f.byAgent(1, done);
+    await f.submit();
+  });
+
+  it('keeps the other Tasks’ parts, whether the note was done or waited for them', async () => {
+    const f = await withTasks();
+    for (const n of [1, 2]) {
+      await f.note(n);
+      await f.byOwner(n, { kind: 'plan', taskIds: ['api', 'screen'] });
+      await f.byEarlier(n, 'api', done);
+    }
+
+    await f.byEarlier(2, 'screen', done);
+    await f.start();
+    expect(await f.states()).toEqual({
+      'Note 1': ['open', undefined],
+      'Note 2': ['done', undefined],
+    });
+
+    for (const n of [1, 2]) {
+      await f.byAgent(n, takeBack);
+    }
+
+    expect((await f.noteState(1)).plan?.tasks.map((part) => part.handled)).toEqual([
+      undefined,
+      undefined,
+    ]);
+    expect((await f.noteState(2)).plan?.tasks.map((part) => part.handled)).toEqual([
+      undefined,
+      true,
+    ]);
+  });
+
+  it('refuses an agent of another Task', async () => {
+    const f = await withTasks();
+    await f.note(1);
+    await f.byOwner(1, { kind: 'plan', taskIds: ['screen'] });
+    await f.note(2);
+    await f.byOwner(2, { ...intoApi, taskId: 'screen' });
+    await f.start();
+    for (const n of [1, 2]) {
+      await f.byEarlier(n, 'screen', done);
+      await expect(f.byAgent(n, takeBack)).rejects.toMatchObject({
+        code: 'WORKFLOW_NOTE_OUT_OF_SCOPE',
+      });
+    }
+  });
+
+  it.each(given)(
+    'leaves what the owner decided on a note %s to the owner',
+    async (_how, change) => {
+      const rejected: AgentNoteChange = { kind: 'reject', reason: 'Not worth it.' };
+      for (const decision of [done, rejected]) {
+        const f = await stated(change);
+        await f.byOwner(1, { kind: 'reopen', reason: 'Let me look.' });
+        await f.byOwner(1, change);
+        await f.byOwner(1, decision);
+        await expect(f.byAgent(1, takeBack)).rejects.toMatchObject({
+          code: 'WORKFLOW_NOTE_OUT_OF_SCOPE',
+        });
+      }
+    },
+  );
 });

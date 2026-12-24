@@ -175,8 +175,8 @@ Every action needs `spec.manage`. One main action, the rest in the menu beside i
   for a reason.
 
 Resolve, Reject and Reopen require a reason; Change target takes an optional one. Resolve asks how the note was handled; Task created and Task updated ask
-for the Task, never a cancelled one (the field says so), and are unavailable, with the reason, when
-the Specification has no Task that is not cancelled. Change target never changes the status. A
+for the Task, never a cancelled or finished one (the field says so), and are unavailable, with the
+reason, when the Specification has no Task that can still handle the note. Change target never changes the status. A
 refused change is explained in the dialog by its reason (the note changed, the Task is no longer
 open, the Specification ended or is busy, the agent's work awaits its commit, the project lock),
 with what was entered kept. A change whose answer was lost says so and that pressing again is safe:

@@ -5418,7 +5418,7 @@
         "task-updated": "Zakres istniejącego zadania obejmuje to teraz.",
         "already-addressed": "Nic więcej do zrobienia: to już rozwiązane."
       },
-      "noTasks": "Niedostępne: specyfikacja nie ma zadania, które nie jest anulowane.",
+      "noTasks": "Niedostępne: specyfikacja nie ma zadania, które może jeszcze zająć się notatką.",
       "taskLabel": "Zadanie",
       "taskPlaceholder": "Wybierz zadanie",
       "taskCreatedHint": "Zadanie utworzone, aby zająć się tą notatką.",
@@ -5433,7 +5433,7 @@
       "taskRequired": "Wybierz zadanie.",
       "sameTarget": "Notatka już tego dotyczy. Wybierz coś innego.",
       "reasonRequired": "Wpisz powód.",
-      "cancelledHint": "Nie można wybrać anulowanych zadań.",
+      "endedHint": "Nie można wybrać anulowanych ani zakończonych zadań.",
       "failed": {
         "stateChanged": "Notatka zmieniła się w międzyczasie.",
         "stateChangedHelp": "Jej aktualny status jest już widoczny. Zamknij to okno i sprawdź go, zanim ją zmienisz.",
@@ -5668,10 +5668,10 @@
       "title_few": "Przekazana do {{count}} zadań",
       "title_many": "Przekazana do {{count}} zadań",
       "title_other": "Przekazana do {{count}} zadania",
-      "help_one": "Notatka nie jest jeszcze rozwiązana. Agent zadania musi odpowiedzieć, czy ją wykonał i jak. Notatka wróci do widoku Wymagają uwagi, jeśli jej nie wykona, zadanie zakończy się bez odpowiedzi lub zostanie anulowane albo będzie potrzebna Twoja decyzja.",
-      "help_few": "Notatka nie jest jeszcze rozwiązana. Agent każdego z zadań musi odpowiedzieć, czy wykonał swoją część i jak. Notatka wróci do widoku Wymagają uwagi, jeśli któryś jej nie wykona, zadanie zakończy się bez odpowiedzi lub zostanie anulowane albo będzie potrzebna Twoja decyzja.",
-      "help_many": "Notatka nie jest jeszcze rozwiązana. Agent każdego z zadań musi odpowiedzieć, czy wykonał swoją część i jak. Notatka wróci do widoku Wymagają uwagi, jeśli któryś jej nie wykona, zadanie zakończy się bez odpowiedzi lub zostanie anulowane albo będzie potrzebna Twoja decyzja.",
-      "help_other": "Notatka nie jest jeszcze rozwiązana. Agent każdego z zadań musi odpowiedzieć, czy wykonał swoją część i jak. Notatka wróci do widoku Wymagają uwagi, jeśli któryś jej nie wykona, zadanie zakończy się bez odpowiedzi lub zostanie anulowane albo będzie potrzebna Twoja decyzja."
+      "help_one": "Notatka nie jest jeszcze rozwiązana. Zakończenie zadania jej nie zamyka: ktoś musi zapisać, że jest wykonana. Notatka wróci do widoku Wymagają uwagi, jeśli zadanie zakończy się bez tego lub zostanie anulowane, agent jej nie wykona albo będzie potrzebna Twoja decyzja.",
+      "help_few": "Notatka nie jest jeszcze rozwiązana. Zakończenie zadania jej nie zamyka: ktoś musi zapisać, że każda część jest wykonana. Notatka wróci do widoku Wymagają uwagi, jeśli któreś zadanie zakończy się bez tego lub zostanie anulowane, agent nie wykona swojej części albo będzie potrzebna Twoja decyzja.",
+      "help_many": "Notatka nie jest jeszcze rozwiązana. Zakończenie zadania jej nie zamyka: ktoś musi zapisać, że każda część jest wykonana. Notatka wróci do widoku Wymagają uwagi, jeśli któreś zadanie zakończy się bez tego lub zostanie anulowane, agent nie wykona swojej części albo będzie potrzebna Twoja decyzja.",
+      "help_other": "Notatka nie jest jeszcze rozwiązana. Zakończenie zadania jej nie zamyka: ktoś musi zapisać, że każda część jest wykonana. Notatka wróci do widoku Wymagają uwagi, jeśli któreś zadanie zakończy się bez tego lub zostanie anulowane, agent nie wykona swojej części albo będzie potrzebna Twoja decyzja."
     },
     "postponedHelp": {
       "later": "Wróci, gdy żadne zadanie nie będzie już miało pracy, zanim ukończysz tę specyfikację, albo gdy ją przywrócisz.",
@@ -5735,10 +5735,10 @@
         "title_few": "Przekaż {{count}} notatki do zadania",
         "title_many": "Przekaż {{count}} notatek do zadania",
         "title_other": "Przekaż {{count}} notatki do zadania",
-        "description_one": "Notatka przejdzie do zaplanowanych. Agent tego zadania musi odpowiedzieć, czy ją wykonał.",
-        "description_few": "Notatki przejdą do zaplanowanych. Agent tego zadania musi odpowiedzieć przy każdej, czy ją wykonał.",
-        "description_many": "Notatki przejdą do zaplanowanych. Agent tego zadania musi odpowiedzieć przy każdej, czy ją wykonał.",
-        "description_other": "Notatki przejdą do zaplanowanych. Agent tego zadania musi odpowiedzieć przy każdej, czy ją wykonał.",
+        "description_one": "Notatka przejdzie do zaplanowanych. Zakończenie zadania jej nie zamknie: ktoś musi zapisać, że jest wykonana.",
+        "description_few": "Notatki przejdą do zaplanowanych. Zakończenie zadania ich nie zamknie: ktoś musi zapisać przy każdej, że jest wykonana.",
+        "description_many": "Notatki przejdą do zaplanowanych. Zakończenie zadania ich nie zamknie: ktoś musi zapisać przy każdej, że jest wykonana.",
+        "description_other": "Notatki przejdą do zaplanowanych. Zakończenie zadania ich nie zamknie: ktoś musi zapisać przy każdej, że jest wykonana.",
         "submit_one": "Przekaż do zadania",
         "submit_few": "Przekaż do zadania",
         "submit_many": "Przekaż do zadania",

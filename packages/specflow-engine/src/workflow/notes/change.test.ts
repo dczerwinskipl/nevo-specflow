@@ -15,6 +15,7 @@ import {
   specificationWithTasks,
   startSpecification,
   task,
+  work,
 } from '../operations/operations.test-support';
 import type { OwnerChangeEvent } from '../operations/post-actions';
 import { setTaskStatus } from '../operations/task-status';
@@ -445,6 +446,56 @@ describe('changeAgentNote', () => {
     expect((await change(workflow, id(5), reopen)).entry.state.attention).toEqual({
       kind: 'review',
       reason: 'reopened',
+    });
+  });
+
+  it('refuses to resolve a note into a Task that finished, naming what closes it', async () => {
+    const { workflow } = await withNote({ tasks: true });
+    for (let run = 0; run < 2; run += 1) {
+      await work(workflow, task('api'), run === 0 ? {} : { result: 'pass' }, owner);
+    }
+
+    await expect(
+      change(workflow, id(1), {
+        kind: 'resolve',
+        resolution: 'task-updated',
+        taskId: 'api',
+        reason: 'In api.',
+      }),
+    ).rejects.toMatchObject({
+      code: 'WORKFLOW_INPUT_INVALID',
+      message: expect.stringMatching(/has finished.*implemented or already-addressed/) as string,
+    });
+  });
+
+  it('moves a note out of the Task it was resolved into, and says why when an agent of it does', async () => {
+    const intoApi: AgentNoteChange = {
+      kind: 'resolve',
+      resolution: 'task-created',
+      taskId: 'api',
+      reason: 'In api.',
+    };
+    const { workflow } = await withNote({ tasks: true });
+    await change(workflow, id(1), intoApi);
+    const moved = await change(workflow, id(2), { kind: 'retarget', targetTaskId: 'screen' });
+    expect(moved.entry.state).toMatchObject({
+      storedStatus: 'open',
+      target: { taskId: 'screen' },
+      plan: { by: 'target', tasks: [{ taskId: 'screen' }] },
+    });
+
+    // One stored before the end of a Task stopped closing notes keeps its reading: reopen it.
+    const older = await withNote({ tasks: true });
+    await older.workflow.store.apply(SPEC, {
+      noteEvents: [
+        { ...agentNoteEvent(id(1), NOTE, '2026-12-10T09:00:00.000Z', intoApi), schemaVersion: 1 },
+      ],
+    });
+    await expect(
+      change(older.workflow, id(2), { kind: 'retarget', targetTaskId: 'screen' }),
+    ).rejects.toMatchObject({
+      code: 'WORKFLOW_NOTE_STATE_INVALID',
+      message: expect.stringContaining('reopen it first') as string,
     });
   });
 

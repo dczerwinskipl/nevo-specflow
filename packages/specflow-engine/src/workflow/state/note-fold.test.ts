@@ -546,6 +546,54 @@ describe('foldAgentNote: planned and postponed notes', () => {
     ).toBeUndefined();
   });
 
+  it('ends a Task resolution when the note is moved, and names the Task whose agent moved it', () => {
+    const given = {
+      ...event(1, resolve('task-created', 'api'), null),
+      schemaVersion: 3 as const,
+    };
+    expect(foldAgentNote(note, [given, event(2, retarget('web'), 1)], live).state).toMatchObject({
+      storedStatus: 'open',
+      plan: { by: 'target', tasks: [{ taskId: 'web' }] },
+    });
+    const back = byTask(
+      'api',
+      event(2, { kind: 'retarget', targetTaskId: null, reason: 'Needs a schema.' }, 1),
+    );
+    expect(foldAgentNote(note, [given, back], live).state).toMatchObject({
+      status: 'open',
+      target: {},
+      declined: { taskId: 'api', reason: 'Needs a schema.' },
+    });
+  });
+
+  it('keeps a part an agent took back open through a merge with another Task’s part', () => {
+    const history = [
+      event(1, plan('api', 'web', 'cli'), null),
+      byTask('api', event(2, resolve(), 1)),
+      byTask('api', event(3, reopen, 2)),
+      byTask('web', event(4, resolve(), 2)),
+    ];
+    const tasks = tasksWith({ api: 'ready', web: 'ready', cli: 'ready' });
+    expect(
+      foldAgentNote(note, history, tasks).state.plan?.tasks.map((task) => task.handled),
+    ).toEqual([undefined, true, undefined]);
+  });
+
+  it('needs a statement when one of two merged resolutions into a Task does', () => {
+    const older = event(1, resolve('task-created', 'api'), null);
+    const newer = {
+      ...event(2, resolve('task-created', 'api'), null),
+      schemaVersion: 3 as const,
+    };
+    expect(foldAgentNote(note, [older, newer], tasksWith({ api: 'finished' })).state).toMatchObject(
+      {
+        status: 'open',
+        statusEventId: id(2),
+        reopened: { reason: 'task-finished', taskId: 'api' },
+      },
+    );
+  });
+
   it('postpones a note until every Task ended, or outside the Specification for good', () => {
     const later = [event(1, postpone('later'), null)];
     const postponed = foldAgentNote(note, later, live).state;

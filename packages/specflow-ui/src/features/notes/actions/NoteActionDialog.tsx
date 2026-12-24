@@ -269,9 +269,10 @@ function ActionBody({
   const [target, setTarget] = useState(currentTarget);
   const [reason, setReason] = useState('');
   const [submitted, setSubmitted] = useState(false);
-  // Cancelled Tasks are never offered (the Runtime refuses them); the hint says so.
-  const eligible = tasks.filter((task) => !task.cancelled);
-  const someCancelled = eligible.length < tasks.length;
+  // No agent of a cancelled or finished Task handles a note, so none is offered (the Runtime
+  // refuses them); the hint says so.
+  const eligible = tasks.filter((task) => !task.cancelled && !task.finished);
+  const someEnded = eligible.length < tasks.length;
   const reasonRequired = action !== 'retarget';
 
   const errors = {
@@ -418,7 +419,7 @@ function ActionBody({
                     ? 'agentNotes.dialog.taskCreatedHint'
                     : 'agentNotes.dialog.taskUpdatedHint',
                 )}
-                {someCancelled ? ` ${t('agentNotes.dialog.cancelledHint')}` : null}
+                {someEnded ? ` ${t('agentNotes.dialog.endedHint')}` : null}
               </Field.Description>
               {shown(errors.task) ? <Field.Error>{errors.task}</Field.Error> : null}
             </Field>
@@ -435,18 +436,18 @@ function ActionBody({
                   <SelectItem value={SPECIFICATION}>
                     {t('agentNotes.dialog.wholeSpecification')}
                   </SelectItem>
-                  {/* The current target stays listed (a cancelled one too) so the picker shows it. */}
+                  {/* The current target stays listed (an ended one too) so the picker shows it. */}
                   {tasks
-                    .filter((task) => !task.cancelled || task.id === currentTarget)
+                    .filter((task) => eligible.includes(task) || task.id === currentTarget)
                     .map((task) => (
-                      <SelectItem key={task.id} value={task.id} disabled={task.cancelled}>
+                      <SelectItem key={task.id} value={task.id} disabled={!eligible.includes(task)}>
                         {task.title}
                       </SelectItem>
                     ))}
                 </SelectContent>
               </Select>
-              {someCancelled ? (
-                <Field.Description>{t('agentNotes.dialog.cancelledHint')}</Field.Description>
+              {someEnded ? (
+                <Field.Description>{t('agentNotes.dialog.endedHint')}</Field.Description>
               ) : null}
               {shown(errors.target) ? <Field.Error>{errors.target}</Field.Error> : null}
             </Field>

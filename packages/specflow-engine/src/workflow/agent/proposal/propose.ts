@@ -293,11 +293,20 @@ async function judgedTaskNotes(
     return undefined;
   }
 
-  const notes = unaccountedNotes(
-    await readAgentNoteEntries(workflow.store, subject.specId, snapshot),
-    subject.taskId,
-  );
   const completing = completes(transition.target);
+  let entries: Awaited<ReturnType<typeof readAgentNoteEntries>>;
+  try {
+    entries = await readAgentNoteEntries(workflow.store, subject.specId, snapshot);
+  } catch (error) {
+    // Notes that cannot be read stop only the result that has to account for them.
+    if (completing) {
+      throw error;
+    }
+
+    return undefined;
+  }
+
+  const notes = unaccountedNotes(entries, subject.taskId);
   if (completing) {
     assertNotesAccounted(subject.specId, subject.taskId, notes);
   }

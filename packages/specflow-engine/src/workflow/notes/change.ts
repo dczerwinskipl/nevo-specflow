@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { activeAttempt } from '@nevo/workflow';
 
 import {
+  AGENT_NOTE_PLANNING_EVENT_SCHEMA_VERSION,
   AGENT_NOTE_TASK_RESOLUTIONS,
   AgentNoteChangeSchema,
   isAgentNoteRefPath,
@@ -36,6 +37,7 @@ import {
   noteTasksOf,
   notHandledBy,
   onlyDraftsLeft,
+  statedByTask,
   type AgentNoteTasks,
 } from '../state/note-fold';
 
@@ -301,11 +303,14 @@ const statusWords = {
  * - `plan` and `postpone` are the owner's only, on an open note that is no decision request; only
  *   the owner reopens or moves a postponed note, and moves or rejects one several Tasks have a part
  *   of. An agent resolves a postponed note into a Task or escalates it only once it came back.
- * - `task-created`/`task-updated` name a registered Task that is not cancelled (a draft counts, also
- *   one this attempt drafted).
+ * - `task-created`/`task-updated` name a registered Task that will still handle the note (a draft
+ *   counts, also one this attempt drafted), and never the Task whose attempt makes the change: that
+ *   would say nothing about the note. A retarget ends such a resolution (one of an earlier event
+ *   version is reopened first).
  * - An attempt's Turn only while its attempt is active (`WORKFLOW_ATTEMPT_MISMATCH`); a Task subject
  *   only notes whose effective target is its Task (`WORKFLOW_NOTE_OUT_OF_SCOPE`; it may retarget
- *   them away). A note that fell back to the Specification from a removed, cancelled or finished
+ *   them away), and to reopen one also a note whose outcome an agent of that Task stated: it is the
+ *   Task's work again. A note that fell back to the Specification from a removed, cancelled or finished
  *   Task is a Specification-level note here too. Never for a Specification whose workflow ended (`WORKFLOW_SPECIFICATION_ENDED`).
  * - The author (and an agent's actor) come from the changer, never from the input. A change grants
  *   nothing else: no Task status, approval or document changes with it.
@@ -459,17 +464,19 @@ export function judgedEvent(
         ? { kind: 'session', sessionId: by.sessionId }
         : { kind: 'attempt', ...attemptSource(dependencies, snapshot, by) };
   const { state } = foldAgentNote(note, own, tasks);
+  // The Task whose attempt makes the change, and whether it takes back what that Task's agents said.
+  const byTask =
+    by.kind !== 'owner' && by.kind !== 'session' && by.subject.kind === 'task'
+      ? by.subject.taskId
+      : undefined;
+  const takesBack =
+    change.kind === 'reopen' && byTask !== undefined && statedByTask(note, own, byTask);
   const partOf = state.plan?.by === 'plan' ? state.plan.tasks.filter((task) => !task.handled) : [];
 
-  if (
-    by.kind !== 'owner' &&
-    by.kind !== 'session' &&
-    by.subject.kind === 'task' &&
-    !concernsTask(state, own, by.subject.taskId)
-  ) {
+  if (byTask !== undefined && !takesBack && !concernsTask(state, own, byTask)) {
     throw new WorkflowError(
       'WORKFLOW_NOTE_OUT_OF_SCOPE',
-      `This Turn works on Task ${by.subject.taskId}; the agent note "${noteId}" is about ${
+      `This Turn works on Task ${byTask}; the agent note "${noteId}" is about ${
         state.target.taskId !== undefined
           ? `Task ${state.target.taskId}`
           : state.fallback !== undefined
@@ -478,13 +485,6 @@ export function judgedEvent(
       }, so its agents or the owner handle it.`,
     );
   }
-
-  const registered = (taskId: string, what: string) => {
-    const status = tasks.get(taskId)?.status;
-    if (status === undefined || status === 'cancelled') {
-      invalid(`The Specification has no open Task "${taskId}"; ${what}.`);
-    }
-  };
 
   const decision = state.decision;
   const owner = by.kind === 'owner';
@@ -505,10 +505,8 @@ export function judgedEvent(
     decision?.current === undefined &&
     decision?.conflict === undefined &&
     state.plan?.by === 'resolution' &&
-    by.kind !== 'owner' &&
-    by.kind !== 'session' &&
-    by.subject.kind === 'task' &&
-    state.target.taskId === by.subject.taskId;
+    byTask !== undefined &&
+    state.target.taskId === byTask;
 
   const ownerOnly = (what: string): never => {
     throw new WorkflowError(
@@ -546,7 +544,18 @@ export function judgedEvent(
             ownersPlan('gives a note they postponed to a Task');
           }
 
-          registered(change.taskId, 'name the Task that addresses the note');
+          const why = notHandledBy(tasks.get(change.taskId));
+          if (why !== undefined) {
+            invalid(
+              `Task "${change.taskId}" ${why}, so no agent of it will handle the note; name a Task that will still handle it, or resolve the note as implemented or already-addressed when the work is done.`,
+            );
+          }
+
+          if (change.taskId === byTask) {
+            invalid(
+              `This Turn works on Task ${byTask}, so naming it says nothing about the agent note "${noteId}"; resolve it as implemented or already-addressed when the work is done.`,
+            );
+          }
         }
 
         assertDecisionResolution(noteId, decision, change.decision, owner || statesOutcome);
@@ -564,12 +573,18 @@ export function judgedEvent(
         stateInvalid(`The agent note "${noteId}" is open already.`);
       }
 
-      if (!owner && (state.postponed !== undefined || state.plan?.by === 'plan')) {
+      if (!owner && !takesBack && (state.postponed !== undefined || state.plan?.by === 'plan')) {
         ownersPlan('brings back a note they planned or postponed');
       }
 
       // An agent reopens a decision request only to say its decision was not carried out enough.
-      if (decision !== undefined && decision.current === undefined && !owner && !statesOutcome) {
+      if (
+        decision !== undefined &&
+        decision.current === undefined &&
+        !owner &&
+        !statesOutcome &&
+        !takesBack
+      ) {
         ownerOnly('reopens it');
       }
 
@@ -591,6 +606,17 @@ export function judgedEvent(
         ownersPlan('moves a note they postponed');
       }
 
+      // One stored before a Task's end stopped closing notes keeps its reading through a move.
+      if (
+        state.plan?.by === 'resolution' &&
+        own.find((event) => event.id === state.statusEventId)?.schemaVersion !==
+          AGENT_NOTE_PLANNING_EVENT_SCHEMA_VERSION
+      ) {
+        stateInvalid(
+          `The agent note "${noteId}" was resolved into Task ${state.target.taskId ?? ''} by an earlier version; reopen it first (with the reason) to move it.`,
+        );
+      }
+
       // An agent of one of several planned Tasks may say its Task does not do its part (the whole
       // note comes back to the owner), never give the owner's plan to another Task.
       if (!owner && partOf.length > 1 && change.targetTaskId !== null) {
@@ -598,9 +624,7 @@ export function judgedEvent(
       }
 
       if (
-        by.kind !== 'owner' &&
-        by.kind !== 'session' &&
-        by.subject.kind === 'task' &&
+        byTask !== undefined &&
         change.targetTaskId === null &&
         state.plan !== undefined &&
         change.reason === undefined

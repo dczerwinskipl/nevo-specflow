@@ -327,11 +327,16 @@ work left.
 refused `WORKFLOW_NOTES_UNACCOUNTED` while an open note given to the Task before the attempt started
 has no statement from it. The two statements are `notes.resolve`, and `notes.retarget` to the
 Specification with a reason (`notes.reopen` for a note resolved into the Task and for a decision
-request), which sends the note back to the owner as `task-declined`. The refusal names up to 20 notes
+request), which sends the note back to the owner as `task-declined`. An agent cannot answer by resolving
+the note into its own Task again. A later attempt of the Task, its review for example, takes a statement
+back with `notes.reopen`: the note is that Task's work again, other Tasks' parts stay handled, and the
+check asks about it again (a decision request goes back to the owner). What the owner resolved or rejected
+stays the owner's. The refusal names up to 20 notes
 with both commands and how to list the rest. The check (`notes/accounting.ts`) runs only when the agent
 submits: a replay of the same finish, a confirmation and a finalization of an accepted result are never
 refused for it. A result of an earlier step, and a note given to the Task after the attempt started, get
-a notice (`notes-unaccounted`) in the finish answer instead. An escalating result asks nothing. The brief says all this at its start
+a notice (`notes-unaccounted`) in the finish answer instead. Notes that cannot be read stop only a result
+that completes the Task. An escalating result asks nothing. The brief says all this at its start
 ("Agent notes this Task has to answer for"), with the number of notes and the command that lists every one,
 also when it shortens the list. "Given before the attempt started" compares the recorded times, so a wrong
 clock can leave a note out of the check; it can never close one.

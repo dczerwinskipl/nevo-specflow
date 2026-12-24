@@ -134,18 +134,24 @@ function labelOf(
  * Next, composed from the Tasks list read (the Tasks page's rows in its order): a Task is eligible
  * when its next step can start (`facts.startable`) and its pinned workflow did not change. A ready
  * step of a started Task is a continuation, a Task not started a fresh start; continuations come
- * first, each kind in the list's order.
+ * first, each kind in the list's order. A Task in `leftToOwner` has its one row in Needs you.
  */
 export function nextWorkOf(
   list: TaskListResponse | undefined,
   recent: readonly RecentResult[],
   stepTitleOf: (typeId: string, stepId: string) => string | undefined = () => undefined,
+  leftToOwner: ReadonlySet<string> = new Set(),
 ): NextWork {
   const continuations: NextRow[] = [];
   const fresh: NextRow[] = [];
   for (const group of list?.groups ?? []) {
     for (const task of group.tasks) {
-      if (!('facts' in task) || !task.facts.startable || task.facts.definitionChanged) {
+      if (
+        !('facts' in task) ||
+        !task.facts.startable ||
+        task.facts.definitionChanged ||
+        leftToOwner.has(task.id)
+      ) {
         continue;
       }
 
@@ -200,15 +206,15 @@ export function nextWorkOf(
 /** One row offered to the primary rule: its key and whether it has an available command now. */
 export interface PrimaryCandidate {
   readonly key: string;
-  readonly group: NowGroupId | 'blocker';
+  readonly group: NowGroupId | 'blocker' | 'automation';
   readonly available: boolean;
 }
 
 /**
  * The one primary (filled) command of a page, over its rows in NOW order: none while the page is
  * stale or any agent's outcome is unknown; else the first Needs you row with an available command,
- * then the checkout blocker's Commit changes…, then the first In progress row with one, then the
- * first Next row with one. A candidate without an available command passes it on.
+ * then the checkout blocker's Commit changes…, then the first In progress row with one, then what
+ * automation needs to go on, then the first Next row with one. A candidate without an available command passes it on.
  */
 export function primaryKeyOf(
   candidates: readonly PrimaryCandidate[],
@@ -222,6 +228,7 @@ export function primaryKeyOf(
     'needs-you',
     'blocker',
     'in-progress',
+    'automation',
     'next',
   ];
   for (const group of order) {

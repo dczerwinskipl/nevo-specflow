@@ -450,4 +450,17 @@ describe('Tasks page', () => {
     expect(t02?.textContent).toContain(expectedLabel);
     expect(t02?.querySelector('[data-task-work-state]')).not.toBeNull();
   });
+
+  it('names the state of automation on its button and the Tasks it starts', () => {
+    const onOpen = vi.fn();
+    const { container } = renderPage({
+      automation: { label: 'Automation is on…', onOpen },
+      queued: new Set(['T-02']),
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Automation is on…' }));
+
+    expect(onOpen).toHaveBeenCalledOnce();
+    expect(row(container, 'T-02')?.textContent).toContain('Queued for automation');
+    expect(row(container, 'T-03')?.textContent).not.toContain('Queued for automation');
+  });
 });

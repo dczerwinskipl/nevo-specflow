@@ -8,6 +8,10 @@ import type {
   TaskOverview,
 } from '@nevo/specflow-contracts/specs/workspace';
 import { useSpecificationWorkspace, type TaskProgressData } from '../../../specs/read-model';
+import { TextAction } from '../../../../shared/actions';
+import { useCheckoutGitState } from '../../../git/read-model';
+import { leftToOwnerOf, openRequestOf } from '../automation/automationModel';
+import { useAutomationControls } from '../automation/useAutomationControls';
 import { useOverviewTaskList } from '../../list/useOverviewTaskList';
 import { terminalSummary } from '../../overview/progress';
 import { NowTaskProgress, TaskProgress, taskWorkStatesOf } from '../progress/TaskProgress';
@@ -76,6 +80,8 @@ export interface SpecificationNowProps {
   readonly onOpenNotes?: (noteId?: string) => void;
   /** A note's address, so an unmet `notes` gate links each note it names. */
   readonly noteHref?: (noteId: string) => string;
+  /** Opens the Repository page (automation's "Review changes"). */
+  readonly onOpenRepository?: () => void;
   /** Opens an attempt commit's Changes viewer (the last hand-off's and a result's View changes). */
   readonly onViewChanges?: OpenCommitChanges;
 }
@@ -163,6 +169,7 @@ function SpecificationNowBlock({
   onOpenFindings,
   onOpenNotes,
   noteHref,
+  onOpenRepository,
   onViewChanges,
   documentName,
   projection,
@@ -177,9 +184,39 @@ function SpecificationNowBlock({
   const list = useOverviewTaskList(specId, taskListDigestOf({ groups: taskGroups, activeWorks }));
   // Idle Tasks' steps by title, from the task types the Specification projection lists.
   const stepTitleOf = taskStepTitlesOf(projection.specification?.taskTypes);
+  const { position } = projection;
+  const terminal = position.kind === 'terminal';
+  const git = useCheckoutGitState(specId);
+  const items = attention.map(({ item }) => item);
+  const request = openRequestOf(items);
+  const automation = useAutomationControls({
+    specId,
+    enabled: !terminal,
+    waiting: position.kind === 'waiting',
+    step: projection.outline?.current?.title,
+    activeWorks,
+    request:
+      request && onOpenNotes
+        ? { title: request.title, onOpen: () => onOpenNotes(request.noteId) }
+        : undefined,
+    onOpenTask: (taskId) => onOpenTask(taskId),
+    ...(git.state && onOpenRepository ? { onReviewChanges: onOpenRepository } : {}),
+  });
+  // Off, and nothing to say about it: the Tasks' own line offers it.
+  const automate =
+    automation.open && !automation.look ? (
+      <TextAction className="text-body-sm" onClick={automation.open}>
+        {t('automation.open.off')}
+      </TextAction>
+    ) : undefined;
   const next =
     list.data !== undefined
-      ? nextWorkOf(list.data, recentResults, stepTitleOf)
+      ? nextWorkOf(
+          list.data,
+          recentResults,
+          stepTitleOf,
+          leftToOwnerOf(items, automation.automation),
+        )
       : list.isError
         ? ('failed' as const)
         : undefined;
@@ -190,8 +227,6 @@ function SpecificationNowBlock({
   // command refuses every agent start (`checkout-busy`) until it is settled.
   const startHeld = projection.checkoutHold !== undefined;
 
-  const { position } = projection;
-  const terminal = position.kind === 'terminal';
   const abandonment = terminal ? position.abandonment : undefined;
   const phases = terminal ? undefined : phaseBarOf(projection.outline);
   const taskLink = (task: StuckTask) => (
@@ -225,12 +260,14 @@ function SpecificationNowBlock({
             ownerWorking={ownerWorking}
             started={started}
             ready={readyCount}
+            action={automate}
           />
         ) : (
           <TaskProgress
             progress={progress}
             {...(ready ? { ready } : {})}
             {...(inProgress ? { inProgress } : {})}
+            action={automate}
           />
         )
       ) : null}
@@ -250,6 +287,8 @@ function SpecificationNowBlock({
         onOpenTask={onOpenTask}
         {...(onOpenReadyTasks ? { onOpenReadyTasks } : {})}
         startHeld={startHeld}
+        automation={automation.row}
+        queued={automation.queued}
       />
       {stuck && stuck.length > 0 ? (
         <InlineNote tone="attention" icon="circle-alert" data-now-stuck="">
@@ -265,9 +304,13 @@ function SpecificationNowBlock({
       ) : null}
     </>
   );
-  // Away from the wait step the Tasks' open attempts still show, after the step's own lines.
+  // Away from the wait step the Tasks' open attempts still show, after the step's own lines; so does
+  // automation, except that it finished.
+  const rowElsewhere = automation.look === 'finished' ? undefined : automation.row;
   const otherWork =
-    position.kind !== 'waiting' && !terminal && (activeWorks.length > 0 || attention.length > 0) ? (
+    position.kind !== 'waiting' &&
+    !terminal &&
+    (activeWorks.length > 0 || attention.length > 0 || rowElsewhere) ? (
       <SpecificationWorkGroups
         specId={specId}
         activeWorks={activeWorks}
@@ -277,6 +320,7 @@ function SpecificationNowBlock({
         readAt={workspace.dataUpdatedAt}
         fullTaskHref={fullTaskHref}
         onOpenTask={onOpenTask}
+        automation={rowElsewhere}
       />
     ) : undefined;
   const terminalText =
@@ -333,83 +377,86 @@ function SpecificationNowBlock({
     ) : undefined;
 
   return (
-    <WorkflowNow
-      subject={{ specId }}
-      projection={projection}
-      headingId={SPECIFICATION_NOW_HEADING}
-      links={{
-        tasks: () => workflow.openTasks(),
-        attempt: onOpenHistory,
-        feedback: (ref) => onOpenFeedback(ref),
-        findings: onOpenFindings,
-        ...(onViewChanges ? { changes: onViewChanges } : {}),
-      }}
-      primaryAction={
-        terminal && projection.specification?.exit ? (
-          projection.specification.exit.close.kind === 'unavailable' ? (
-            <Typography as="p" variant="body-sm" className="text-content-muted">
-              {t('workflowExecution.close.noRepository')}
-            </Typography>
-          ) : (
-            <Button onClick={() => workflow.openExit('close')}>
-              {t('workflowExecution.close.action')}
-            </Button>
-          )
-        ) : undefined
-      }
-      artifactOptions={documents}
-      gateAction={gateAction}
-      gateTask={{
-        href: fullTaskHref,
-        onOpen: (taskId) => onOpenTask(taskId),
-        ...(onOpenNotes && noteHref
-          ? { note: { href: noteHref, onOpen: (noteId: string) => onOpenNotes(noteId) } }
-          : {}),
-      }}
-      gateDocument={(gate) =>
-        gate.type === 'document' && gate.scope.kind === 'specification' && gate.documentId
-          ? documentName(gate.documentId)
-          : undefined
-      }
-      {...(onOpenWorkflow ? { onOpenWorkflow } : {})}
-      {...(summary ? { summary } : {})}
-      {...(phases
-        ? {
-            phase: {
-              title: projection.outline?.current?.title ?? t('workflowExecution.now.heading'),
-              content: (
-                <PhaseBar
-                  phases={phases}
-                  stepLabel={t('workflowExecution.now.track.current', {
-                    position: projection.outline?.current?.position,
-                    total: projection.outline?.stepCount,
-                    title: projection.outline?.current?.title,
-                  })}
-                />
-              ),
-            },
-          }
-        : {})}
-      {...(lastCompleted ? { lastCompleted } : {})}
-      specification={{
-        specId,
-        ...(workflow.openNewTask ? { onNewTask: workflow.openNewTask } : {}),
-        waitingContent,
-        ...(heldBy !== undefined ? { agentHeldBy: heldBy } : {}),
-        ...(otherWork ? { activeWorks: otherWork } : {}),
-        notesInNeedsYou: notesInNeedsYou(attention, activeWorks),
-        ...(abandonment
+    <>
+      {automation.panel}
+      <WorkflowNow
+        subject={{ specId }}
+        projection={projection}
+        headingId={SPECIFICATION_NOW_HEADING}
+        links={{
+          tasks: () => workflow.openTasks(),
+          attempt: onOpenHistory,
+          feedback: (ref) => onOpenFeedback(ref),
+          findings: onOpenFindings,
+          ...(onViewChanges ? { changes: onViewChanges } : {}),
+        }}
+        primaryAction={
+          terminal && projection.specification?.exit ? (
+            projection.specification.exit.close.kind === 'unavailable' ? (
+              <Typography as="p" variant="body-sm" className="text-content-muted">
+                {t('workflowExecution.close.noRepository')}
+              </Typography>
+            ) : (
+              <Button onClick={() => workflow.openExit('close')}>
+                {t('workflowExecution.close.action')}
+              </Button>
+            )
+          ) : undefined
+        }
+        artifactOptions={documents}
+        gateAction={gateAction}
+        gateTask={{
+          href: fullTaskHref,
+          onOpen: (taskId) => onOpenTask(taskId),
+          ...(onOpenNotes && noteHref
+            ? { note: { href: noteHref, onOpen: (noteId: string) => onOpenNotes(noteId) } }
+            : {}),
+        }}
+        gateDocument={(gate) =>
+          gate.type === 'document' && gate.scope.kind === 'specification' && gate.documentId
+            ? documentName(gate.documentId)
+            : undefined
+        }
+        {...(onOpenWorkflow ? { onOpenWorkflow } : {})}
+        {...(summary ? { summary } : {})}
+        {...(phases
           ? {
-              // One archive icon, on the title; the reason under it, said once.
-              titleNote: (
-                <Typography as="p" variant="body-sm" className="text-content-primary">
-                  {abandonment.reason}
-                </Typography>
-              ),
+              phase: {
+                title: projection.outline?.current?.title ?? t('workflowExecution.now.heading'),
+                content: (
+                  <PhaseBar
+                    phases={phases}
+                    stepLabel={t('workflowExecution.now.track.current', {
+                      position: projection.outline?.current?.position,
+                      total: projection.outline?.stepCount,
+                      title: projection.outline?.current?.title,
+                    })}
+                  />
+                ),
+              },
             }
-          : {}),
-      }}
-    />
+          : {})}
+        {...(lastCompleted ? { lastCompleted } : {})}
+        specification={{
+          specId,
+          ...(workflow.openNewTask ? { onNewTask: workflow.openNewTask } : {}),
+          waitingContent,
+          ...(heldBy !== undefined ? { agentHeldBy: heldBy } : {}),
+          ...(otherWork ? { activeWorks: otherWork } : {}),
+          notesInNeedsYou: notesInNeedsYou(attention, activeWorks),
+          ...(abandonment
+            ? {
+                // One archive icon, on the title; the reason under it, said once.
+                titleNote: (
+                  <Typography as="p" variant="body-sm" className="text-content-primary">
+                    {abandonment.reason}
+                  </Typography>
+                ),
+              }
+            : {}),
+        }}
+      />
+    </>
   );
 }
 

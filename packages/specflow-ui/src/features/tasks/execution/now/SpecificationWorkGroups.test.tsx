@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ActiveWork } from '@nevo/specflow-contracts/specs/workspace';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../../i18n';
 import type { AttentionItem } from '../../../specs/read-model';
+import type { AutomationInNow } from '../automation/AutomationRow';
 import type { AttentionEntry } from './AttentionWorkRow';
 import { needsYouAttention } from './AttentionWorkRow';
 import type { NextWork } from './nowModel';
@@ -109,6 +110,9 @@ function renderGroups(
     readonly next?: NextWork | 'failed';
     readonly ownRow?: ReactNode;
     readonly onOpenTask?: (taskId: string, section?: 'now') => void;
+    readonly automation?: AutomationInNow;
+    readonly queued?: ReadonlySet<string>;
+    readonly startHeld?: boolean;
   },
   stale = false,
 ) {
@@ -125,6 +129,9 @@ function renderGroups(
           fullTaskHref={(taskId) => `/specs/spec-1/tasks/${taskId}`}
           onOpenTask={props.onOpenTask ?? vi.fn()}
           onOpenReadyTasks={vi.fn()}
+          startHeld={props.startHeld ?? false}
+          automation={props.automation}
+          {...(props.queued ? { queued: props.queued } : {})}
         />
       </NowStaleProvider>
     </LocalizationProvider>,
@@ -576,5 +583,50 @@ describe('RowCommands', () => {
       pointerType: 'mouse',
     });
     expect(screen.getByRole('menuitem', { name: 'Take over…' })).toBeTruthy();
+  });
+});
+
+describe('automation in the groups', () => {
+  const row = (look: AutomationInNow['view']['look'], leads: boolean): AutomationInNow => ({
+    view: { look, title: 'Automation', facts: ['2 of 6 chosen tasks done'] },
+    commands: {
+      leads,
+      commands: [{ id: 'go', label: 'Continue automation', onPress: vi.fn(), act: true }],
+    },
+  });
+  const next: NextWork = { rows: [fresh('a'), fresh('b')], count: 2 };
+
+  it('offers no start for a queued Task, nor why starts wait when every row is queued', () => {
+    renderGroups({
+      next,
+      queued: new Set(['a', 'b']),
+      automation: row('on', false),
+      startHeld: true,
+    });
+
+    expect(within(group('Next')!).queryAllByRole('button')).toEqual([]);
+    expect(within(group('Next')!).getAllByText('Queued for automation')).toHaveLength(2);
+    expect(document.querySelector('[data-now-next-held]')).toBeNull();
+    expect(filled()).toEqual([]);
+  });
+
+  it('takes the primary before Next when the owner continues it', () => {
+    renderGroups({ next, automation: row('paused', true) });
+
+    expect(filled().map((button) => button.textContent)).toEqual(['Continue automation']);
+  });
+
+  it('stands last in Needs you once the owner is next', () => {
+    renderGroups({
+      attention: [entry({ id: 'x', code: 'task-broken', targetId: 'T-1' })],
+      automation: row('cannot-go-on', true),
+    });
+    const rows = within(group('Needs you')!).getAllByRole('listitem');
+
+    expect(rows.map((item) => item.dataset.nowRow)).toEqual([
+      'attention:task-broken',
+      'automation:cannot-go-on',
+    ]);
+    expect(filled().map((button) => button.textContent)).toEqual(['Act']);
   });
 });

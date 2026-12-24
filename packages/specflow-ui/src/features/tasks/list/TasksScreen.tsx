@@ -5,6 +5,8 @@ import type { SpecificationWorkspaceData } from '../../specs/read-model';
 import { NewTaskDialog } from '../authoring/NewTaskDialog';
 import { taskStepTitlesOf, useSpecificationActions } from '../read-model';
 import { emptyTasks } from '../overview/tasksStepLine';
+import { openRequestOf } from '../execution/automation/automationModel';
+import { useAutomationControls } from '../execution/automation/useAutomationControls';
 import { activeWorkStateOf } from './activeWorkState';
 import { TasksPage } from './TasksPage';
 import { useTaskListState } from './useTaskListState';
@@ -18,6 +20,8 @@ export interface TasksScreenProps {
   readonly fullTaskHref: (taskId: string) => string;
   readonly onOpenTask: (taskId: string) => void;
   readonly onClearFilter: () => void;
+  /** Opens a note on the Notes page (the decision request automation's panel names). */
+  readonly onOpenNote: (noteId: string) => void;
 }
 
 /**
@@ -34,6 +38,7 @@ export function TasksScreen({
   fullTaskHref,
   onOpenTask,
   onClearFilter,
+  onOpenNote,
 }: TasksScreenProps) {
   const { t } = useTranslation();
   // One filter at a time (the route keeps them apart): blocking, else a group.
@@ -46,6 +51,17 @@ export function TasksScreen({
   const specification = actions.data?.specification;
   // The same empty line as the Overview's Tasks.
   const empty = emptyTasks(t, actions.data);
+
+  const request = openRequestOf(data.attentionItems);
+  const automation = useAutomationControls({
+    specId,
+    enabled: actions.data !== undefined && actions.data.position.kind !== 'terminal',
+    waiting: actions.data?.position.kind === 'waiting',
+    step: actions.data?.outline?.current?.title,
+    activeWorks: data.activeWorks ?? [],
+    request: request && { title: request.title, onOpen: () => onOpenNote(request.noteId) },
+    onOpenTask,
+  });
 
   const inProgress = data.taskOverview?.rows.find((row) => row.groupId === 'in-progress')?.count;
   const ready = data.taskOverview?.rows.find((row) => row.groupId === 'ready')?.count;
@@ -63,6 +79,15 @@ export function TasksScreen({
         stepTitleOf={taskStepTitlesOf(specification?.taskTypes)}
         workStateOf={activeWorkStateOf(data.activeWorks)}
         choiceScope={specId}
+        queued={automation.queued}
+        {...(automation.open
+          ? {
+              automation: {
+                label: t(`automation.open.${automation.look ?? 'off'}`),
+                onOpen: automation.open,
+              },
+            }
+          : {})}
         {...(inProgress !== undefined ? { inProgress } : {})}
         {...(ready !== undefined ? { ready } : {})}
         empty={empty}
@@ -83,6 +108,7 @@ export function TasksScreen({
           ) : null
         }
       />
+      {automation.panel}
       {specification ? (
         <NewTaskDialog
           specId={specId}

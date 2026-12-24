@@ -20,7 +20,8 @@ export interface TaskRowLines {
   /**
    * The supporting text: the hold reason verbatim, else the dependencies ("after T-02"). With an
    * overlay only a hold reason stays (the reason the Task is held is never hidden by the attention
-   * it causes), and not for an escalation, whose overlay already quotes it.
+   * it causes), and not for an escalation, whose overlay already quotes it. Without any of them, that
+   * automation starts the Task.
    */
   readonly text?: string;
   /** The status line says more than the status's name (the Tasks it waits for). */
@@ -52,6 +53,7 @@ export function taskRowLines(
   t: TFunction,
   specificationTitle?: string,
   titleOf?: (taskId: string) => string | undefined,
+  queued = false,
 ): TaskRowLines {
   const overlay = taskAttentionOverlay(
     {
@@ -85,7 +87,7 @@ export function taskRowLines(
     ? row.attention?.reason === 'task-escalated'
       ? undefined
       : holdReason
-    : (holdReason ?? after);
+    : (holdReason ?? after ?? (queued ? t('automation.queued') : undefined));
 
   return {
     status: taskStatusSupporting(row.statusId, label),

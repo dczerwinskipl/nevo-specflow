@@ -307,6 +307,19 @@ export function repeatsOf(
   };
 }
 
+/**
+ * The work was sent back as often as the workflow allows and nobody is at it: that is the whole
+ * introduction, as the Overview says it. Someone's turn comes first otherwise.
+ */
+export const returnedTooOften = (
+  projection: WorkflowActionProjection,
+  turn: FindingsTurn | undefined,
+): FindingSignal | undefined =>
+  (turn === undefined || turn.key === 'ready' || turn.key === 'blocked') &&
+  decisionHoldOf(projection) !== 'ended'
+    ? projection.findings?.signals?.find(({ kind }) => kind === 'returned-repeatedly')
+    : undefined;
+
 /** Where the introduction leads: only while something is expected of the owner. */
 export function introWayOf(
   projection: WorkflowActionProjection,

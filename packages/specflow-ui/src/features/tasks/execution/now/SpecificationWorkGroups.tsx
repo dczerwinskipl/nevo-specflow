@@ -6,6 +6,11 @@ import { DisclosureToggle, TextAction } from '../../../../shared/actions';
 import { productIcons } from '../../../../shared/product-icons';
 import { CommitPanel } from '../../../git';
 import { useCheckoutGitState } from '../../../git/read-model';
+import {
+  AutomationRow,
+  automationNeedsYou,
+  type AutomationInNow,
+} from '../automation/AutomationRow';
 import { useOpenSession } from '../agent/useOpenSession';
 import { offersAgent } from '../agent/agentOption';
 import { ExecutionSplitButton } from '../agent/ExecutionSplitButton';
@@ -70,13 +75,20 @@ export interface SpecificationWorkGroupsProps {
    * once above its rows.
    */
   readonly startHeld?: boolean;
+  /** Automation, while it has something to say. */
+  readonly automation?: AutomationInNow | undefined;
+  /** The Tasks it starts itself: their Next rows offer no start. */
+  readonly queued?: ReadonlySet<string>;
 }
+
+const NONE: ReadonlySet<string> = new Set();
 
 /**
  * The Specification's work at its wait step (spec §5.3, §5.4): Needs you (its own row, then the
  * Tasks' open attempts that need the owner, then the attention items that are their own rows),
  * In progress (the other open attempts, 4 then "Show N more"), Next (at most 3 Tasks that can
- * start, continuations first). An empty group never renders; one command on the page is the
+ * start, continuations first). The row of automation leads the groups; once the owner is next in it
+ * it stands last in Needs you. An empty group never renders; one command on the page is the
  * primary (`primaryKeyOf`). The checkout blocker leads when agents wait for a clean checkout.
  */
 export function SpecificationWorkGroups({
@@ -91,6 +103,8 @@ export function SpecificationWorkGroups({
   onOpenTask,
   onOpenReadyTasks,
   startHeld = false,
+  automation,
+  queued = NONE,
 }: SpecificationWorkGroupsProps) {
   const { t } = useTranslation();
   const stale = useNowStale();
@@ -227,12 +241,18 @@ export function SpecificationWorkGroups({
         )
       : undefined;
 
-  const nexts = nextRows.map((row) => ({
-    key: `next:${row.taskId}`,
-    row,
-    target: nextTargetOf(row),
-    commands: nextCommands(row),
-  }));
+  const nexts = nextRows.map((row) => {
+    const isQueued = queued.has(row.taskId);
+
+    return {
+      key: `next:${row.taskId}`,
+      row,
+      queued: isQueued,
+      target: isQueued ? undefined : nextTargetOf(row),
+      commands: isQueued ? [] : nextCommands(row),
+    };
+  });
+  const automationNeedsOwner = automation !== undefined && automationNeedsYou(automation);
   const candidates: PrimaryCandidate[] = [
     ...(ownRow || ownPrimary ? [{ key: 'own', group: 'needs-you' as const, available: true }] : []),
     ...[...needsYou, ...attentionItems].map(({ key, commands }) => ({
@@ -240,6 +260,15 @@ export function SpecificationWorkGroups({
       group: 'needs-you' as const,
       available: hasAvailableCommand(commands, stale),
     })),
+    ...(automation?.commands.leads
+      ? [
+          {
+            key: 'automation',
+            group: automationNeedsOwner ? ('needs-you' as const) : ('automation' as const),
+            available: hasAvailableCommand(automation.commands.commands, stale),
+          },
+        ]
+      : []),
     ...(blockerFiles !== undefined
       ? [{ key: 'blocker', group: 'blocker' as const, available: !stale }]
       : []),
@@ -298,7 +327,13 @@ export function SpecificationWorkGroups({
   const shownInProgress = expanded ? inProgress : inProgress.slice(0, IN_PROGRESS_VISIBLE);
   const hiddenInProgress = inProgress.slice(IN_PROGRESS_VISIBLE);
   const hiddenNeedYou = hiddenInProgress.filter(({ work }) => work.needsOwner).length;
-  const needsYouCount = (ownRow ? 1 : 0) + needsYou.length + attentionItems.length;
+  const needsYouCount =
+    (ownRow ? 1 : 0) + needsYou.length + attentionItems.length + (automationNeedsOwner ? 1 : 0);
+  const automationRow = automation ? (
+    <AutomationRow automation={automation} primary={primary === 'automation'} stale={stale} />
+  ) : null;
+  // Why the starts wait is said only where a row offers one.
+  const startsWait = heldReason !== undefined && nexts.some((row) => !row.queued);
   const nextCount = next !== undefined && next !== 'failed' ? next.count : 0;
 
   return (
@@ -326,6 +361,9 @@ export function SpecificationWorkGroups({
           </span>
         </InlineNote>
       ) : null}
+      {automationRow && !automationNeedsOwner ? (
+        <ul className="grid min-w-0">{automationRow}</ul>
+      ) : null}
       {needsYouCount > 0 ? (
         <NowGroup
           group="needs-you"
@@ -337,6 +375,7 @@ export function SpecificationWorkGroups({
           {attentionItems.map(({ key, entry, commands }) => (
             <AttentionWorkRow key={key} entry={entry} commands={commandsOf(key, commands)} />
           ))}
+          {automationNeedsOwner ? automationRow : null}
         </NowGroup>
       ) : null}
       {inProgress.length > 0 ? (
@@ -388,7 +427,7 @@ export function SpecificationWorkGroups({
               </TextAction>
             ) : undefined
           }
-          {...(heldReason
+          {...(startsWait
             ? {
                 lead: (
                   <Typography
@@ -407,7 +446,7 @@ export function SpecificationWorkGroups({
               }
             : {})}
         >
-          {nexts.map(({ key, row, target, commands }) => {
+          {nexts.map(({ key, row, target, commands, queued: isQueued }) => {
             const starting = rows.starting(row.taskId, readAt);
             const opening =
               rows.openAgent.isPending &&
@@ -422,6 +461,7 @@ export function SpecificationWorkGroups({
                 row={row}
                 target={target}
                 starting={starting}
+                queued={isQueued}
                 href={fullTaskHref(row.taskId)}
                 onOpenTask={() => onOpenTask(row.taskId)}
                 commands={
@@ -486,6 +526,7 @@ function NextWorkRow({
   row,
   target,
   starting,
+  queued,
   href,
   onOpenTask,
   commands,
@@ -495,6 +536,8 @@ function NextWorkRow({
   readonly row: NextRow;
   readonly target?: ExecutionTargetSummary | undefined;
   readonly starting: boolean;
+  /** Automation starts it: that says when, so the row does not say that it can start. */
+  readonly queued: boolean;
   readonly href: string;
   readonly onOpenTask: () => void;
   readonly commands: ReactNode;
@@ -506,7 +549,7 @@ function NextWorkRow({
     ? { text: t('workflowExecution.nowGrammar.creatingSession'), tone: 'info' as const }
     : label.kind === 'changes-requested'
       ? { text: t('workflowExecution.nowGrammar.changesRequested'), tone: 'attention' as const }
-      : label.kind === 'fresh'
+      : label.kind === 'fresh' || queued
         ? undefined
         : t('taskOverview.row.readyToContinue');
 
@@ -525,7 +568,13 @@ function NextWorkRow({
       facts={
         <div className="grid min-w-0 gap-0.5">
           <span className="min-w-0">
-            <NowFacts parts={[row.stepTitle ?? row.typeTitle, state]} />
+            <NowFacts
+              parts={[
+                row.stepTitle ?? row.typeTitle,
+                state,
+                queued && !starting ? t('automation.queued') : undefined,
+              ]}
+            />
           </span>
           {target && !starting ? (
             <ExecutionTargetLine

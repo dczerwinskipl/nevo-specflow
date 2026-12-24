@@ -28,11 +28,12 @@ function item(fields: Partial<AttentionItem>): AttentionItem {
   };
 }
 
-function entryOf(fields: Partial<AttentionItem>) {
+function entryOf(fields: Partial<AttentionItem>, source: typeof data = data) {
   const actions = createFakeWorkspaceRuntime({
     openTask: vi.fn(),
     openTasks: vi.fn(),
     openFindings: vi.fn(),
+    openFeedback: vi.fn(),
     openNotes: vi.fn(),
     noteHref: (noteId: string) => `/specs/${specId}/notes/${noteId}`,
     openNewSession: vi.fn(),
@@ -40,7 +41,11 @@ function entryOf(fields: Partial<AttentionItem>) {
   const requests: TaskAttentionRequest[] = [];
   unsubscribe.push(subscribeTaskAttention(specId, (request) => requests.push(request) > 0));
 
-  return { entry: taskAttentionEntry(item(fields), { specId, data, actions }), actions, requests };
+  return {
+    entry: taskAttentionEntry(item(fields), { specId, data: source, actions }),
+    actions,
+    requests,
+  };
 }
 
 describe('Requires attention: a workflow item maps its action to the existing flow', () => {
@@ -398,5 +403,22 @@ describe('findings that repeat', () => {
 
     entry.action!.onClick();
     expect(actions.openFindings).toHaveBeenCalledWith(undefined, []);
+  });
+
+  it('view-result opens the feedback of the result that sent the work back', () => {
+    const result = {
+      subject: { kind: 'task', taskId: 'TASK-03' },
+      step: { id: 'review', title: 'Review' },
+      attempt: 3,
+      transition: { id: 'changes', label: 'Changes requested', verdict: 'returns' },
+      hasFeedback: true,
+    };
+    const { entry, actions } = entryOf({ code: 'findings-repeat', action: 'view-result' }, {
+      ...data,
+      recentResults: { items: [result] },
+    } as never);
+    entry.action!.onClick();
+
+    expect(actions.openFeedback).toHaveBeenCalledWith({ step: 'review', attempt: 3 }, 'TASK-03');
   });
 });

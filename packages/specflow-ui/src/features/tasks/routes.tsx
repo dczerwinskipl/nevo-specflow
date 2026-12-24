@@ -89,6 +89,13 @@ function SpecificationTasksRouteScreen() {
               },
             })
           }
+          onOpenNote={(noteId) =>
+            void navigate({
+              to: '/specs/$specId/notes/$noteId',
+              params: { specId, noteId },
+              search: { collection },
+            })
+          }
           // Clearing the filter replaces the entry Review tasks or "N more" pushed.
           onClearFilter={() => void navigate({ search: { collection }, replace: true })}
         />

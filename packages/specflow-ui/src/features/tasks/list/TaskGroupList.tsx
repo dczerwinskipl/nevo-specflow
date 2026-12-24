@@ -17,6 +17,8 @@ export interface TaskGroupListProps {
   readonly specificationTitle?: string;
   readonly stepTitleOf?: TaskStepTitle;
   readonly workStateOf?: (taskId: string) => ActiveWorkState | undefined;
+  /** The Tasks automation starts itself. */
+  readonly queued?: ReadonlySet<string>;
   /**
    * Visit-scoped key prefix (e.g. `specId`) so group expand/collapse state persists across
    * Overview and Tasks navigation during the visit.
@@ -64,6 +66,7 @@ export function TaskGroupList({
   specificationTitle,
   stepTitleOf,
   workStateOf,
+  queued,
   choiceScope,
   searching = false,
   focusGroup,
@@ -91,6 +94,7 @@ export function TaskGroupList({
                 {...(titleOf ? { titleOf } : {})}
                 {...(stepTitleOf ? { stepTitleOf } : {})}
                 {...(workStateOf ? { workStateOf } : {})}
+                {...(queued?.has(row.id) ? { queued: true } : {})}
                 inGroup={!showTaskKey}
               />
             ))}

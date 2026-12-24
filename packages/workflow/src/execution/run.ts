@@ -47,6 +47,12 @@ export type AttemptOutcome =
       readonly result?: string;
       readonly feedback?: string;
       readonly artifacts: readonly string[];
+      /**
+       * What the host recorded with the result (for example what the attempt found); the core keeps
+       * it and never interprets it. While the transition waits for a confirmation, or once it was
+       * rejected, the host decides what that means for it.
+       */
+      readonly hostData?: unknown;
     }
   /** The owner returned the run to an earlier step while this attempt was active. */
   | { readonly kind: 'returned'; readonly to: string; readonly feedback?: string }

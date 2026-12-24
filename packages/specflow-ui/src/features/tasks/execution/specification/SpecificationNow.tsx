@@ -68,6 +68,8 @@ export interface SpecificationNowProps {
   readonly onOpenWorkflow?: () => void;
   /** Opens the shared Feedback view at an attempt: the Specification's, or a Task's (`taskId`). */
   readonly onOpenFeedback: (ref: FeedbackRef, taskId?: string) => void;
+  /** Opens the Specification's own review findings ("View findings"). */
+  readonly onOpenFindings: () => void;
   /** Opens the Notes page on the open notes (an unmet `notes` gate's fix), or on one of them. */
   readonly onOpenNotes?: (noteId?: string) => void;
   /** A note's address, so an unmet `notes` gate links each note it names. */
@@ -156,6 +158,7 @@ function SpecificationNowBlock({
   onOpenHistory,
   onOpenWorkflow,
   onOpenFeedback,
+  onOpenFindings,
   onOpenNotes,
   noteHref,
   onViewChanges,
@@ -336,6 +339,7 @@ function SpecificationNowBlock({
         tasks: () => workflow.openTasks(),
         attempt: onOpenHistory,
         feedback: (ref) => onOpenFeedback(ref),
+        findings: onOpenFindings,
         ...(onViewChanges ? { changes: onViewChanges } : {}),
       }}
       primaryAction={

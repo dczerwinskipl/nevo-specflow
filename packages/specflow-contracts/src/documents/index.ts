@@ -12,6 +12,7 @@ export * from './errors';
 export * from './operations';
 export * from './task-resource-files';
 export * from './agent-note-files';
+export * from './review-findings';
 export * from './tree';
 export * from './uncommitted';
 export * from './checkout-git';

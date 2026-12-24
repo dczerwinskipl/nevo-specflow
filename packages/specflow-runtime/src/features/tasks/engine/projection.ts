@@ -11,6 +11,7 @@ import type {
   WorkflowStep,
   WorkflowTransition,
 } from '@nevo/specflow-engine';
+import { transitionVerdict } from '@nevo/specflow-engine';
 import type { TaskResourceFacts } from '@nevo/specflow-contracts/tasks';
 import { summarizeTaskDocument } from '../detail/task-summary';
 
@@ -192,15 +193,18 @@ function destination(
 
 function transitionFacts(
   definition: WorkflowDefinition,
+  step: WorkflowStep,
   transition: WorkflowTransition,
 ): TransitionFacts | undefined {
   const target = destination(definition, transition);
+  const verdict = transitionVerdict(step, transition);
 
   return target
     ? {
         id: transition.id,
         ...(transition.result !== undefined ? { result: transition.result } : {}),
         ...(transition.label !== undefined ? { label: transition.label } : {}),
+        ...(verdict !== undefined ? { verdict } : {}),
         feedbackRequired: transition.feedback === 'required',
         target,
       }
@@ -209,7 +213,7 @@ function transitionFacts(
 
 function transitionsOf(definition: WorkflowDefinition, step: WorkflowStep): TransitionFacts[] {
   return step.transitions.flatMap((transition) => {
-    const facts = transitionFacts(definition, transition);
+    const facts = transitionFacts(definition, step, transition);
 
     return facts ? [facts] : [];
   });

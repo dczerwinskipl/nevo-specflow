@@ -53,10 +53,10 @@ function attempt(
             kind: 'transition' as const,
             transition: result.label,
             artifacts: [],
-            ...(result.fail ? { result: 'fail' } : {}),
             ...(result.feedback ? { feedback: result.feedback } : {}),
           },
           transitionLabel: result.label,
+          ...(result.fail ? { transitionVerdict: 'returns' as const } : {}),
           transitionTarget: result.to
             ? { kind: 'step' as const, step: result.to.id, stepTitle: result.to.title }
             : { kind: 'terminal' as const, outcome: 'completed' as const },
@@ -94,7 +94,7 @@ export const taskSteps: readonly InspectorStep[] = [
     purpose: 'Review the change against the task.',
     transitions: [
       { label: 'Approved', to: { kind: 'end' } },
-      { label: 'Changes requested', result: 'fail', to: to(implement) },
+      { label: 'Changes requested', verdict: 'returns', to: to(implement) },
     ],
   },
 ];

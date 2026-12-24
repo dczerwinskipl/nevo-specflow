@@ -6,6 +6,8 @@ import {
   subscribeTaskAttention,
   type TaskAttentionRequest,
 } from '../../overview/attentionRequests';
+import { createSpecFlowI18n } from '../../../../i18n';
+import { translateMessage } from '../../../../i18n/message';
 import { taskAttentionEntry } from './attentionEntries';
 import { takePreparedSessionMessage } from '../../../sessions';
 
@@ -30,6 +32,7 @@ function entryOf(fields: Partial<AttentionItem>) {
   const actions = createFakeWorkspaceRuntime({
     openTask: vi.fn(),
     openTasks: vi.fn(),
+    openFindings: vi.fn(),
     openNotes: vi.fn(),
     noteHref: (noteId: string) => `/specs/${specId}/notes/${noteId}`,
     openNewSession: vi.fn(),
@@ -248,5 +251,109 @@ describe('Requires attention: a decision request (#328 S2)', () => {
       values: { specId, noteId: 'n-1', title: notes[0]!.title },
     });
     expect(takePreparedSessionMessage(specId)).toBeUndefined();
+  });
+});
+
+describe('findings that repeat', () => {
+  it.each([
+    [{ kind: 'still-open-after-fixes', findings: ['F1'], rounds: 2 }, 'findingStillOpen'],
+    [{ kind: 'same-place', findings: ['F1', 'F4'], rounds: 3, place: 'a.ts' }, 'findingsSamePlace'],
+    [{ kind: 'no-progress', findings: ['F1'], rounds: 1 }, 'findingsNoProgress'],
+  ] as const)('name what repeats and open the findings: %o', (signal, key) => {
+    const { entry, actions } = entryOf({
+      code: 'findings-repeat',
+      action: 'review-findings',
+      secondaryAction: 'return-to-step',
+      findingSignals: [{ ...signal, step: 'review', findings: [...signal.findings] }],
+    });
+
+    expect(entry.reason).toMatchObject({
+      key: `taskOverview.attention.reason.${key}`,
+      values: { count: signal.rounds },
+    });
+    expect(entry.action?.label).toMatchObject({
+      key: 'taskOverview.attention.action.review-findings',
+    });
+    entry.action!.onClick();
+    expect(actions.openFindings).toHaveBeenCalledWith(entry.item.targetId, [signal.findings]);
+  });
+
+  it.each([
+    [
+      { kind: 'still-open-after-fixes', findings: ['F2'], rounds: 2 },
+      'F2 is still open after 2 reported fixes',
+      'F2 nadal otwarta po 2 zgłoszonych poprawkach',
+    ],
+    [
+      { kind: 'still-open-after-fixes', findings: ['F2'], rounds: 1 },
+      'F2 is still open after 1 reported fix',
+      'F2 nadal otwarta po 1 zgłoszonej poprawce',
+    ],
+    [
+      { kind: 'same-place', findings: ['F1', 'F4', 'F7'], rounds: 3, place: 'a.ts' },
+      'In 3 rounds, a.ts got blocking findings',
+      'W 3 rundach zgłoszono do a.ts blokujące uwagi',
+    ],
+    [
+      { kind: 'no-progress', findings: ['F2', 'F5'], rounds: 1 },
+      'No progress on F2 and F5 in the last round',
+      'Bez postępu w ostatniej rundzie: F2 i F5',
+    ],
+    [
+      { kind: 'no-progress', findings: ['F2'], rounds: 5 },
+      'No progress on F2 in the last 5 rounds',
+      'Bez postępu w ostatnich 5 rundach: F2',
+    ],
+  ] as const)('say it in one plain sentence: %o', (signal, en, pl) => {
+    const { entry } = entryOf({
+      code: 'findings-repeat',
+      action: 'review-findings',
+      findingSignals: [{ ...signal, step: 'review', findings: [...signal.findings] }],
+    });
+
+    const read = (locale: 'en' | 'pl') =>
+      translateMessage(createSpecFlowI18n(locale).t, entry.reason!, locale);
+    expect(read('en')).toBe(en);
+    expect(read('pl')).toBe(pl);
+  });
+
+  it('say how many more there are, and open the list at every finding they name', () => {
+    const more = { kind: 'same-place' as const, step: 'review', findings: ['F2', 'F6'], rounds: 3 };
+    const { entry, actions } = entryOf({
+      code: 'findings-repeat',
+      action: 'review-findings',
+      findingSignals: [
+        { kind: 'still-open-after-fixes', step: 'review', findings: ['F2'], rounds: 2 },
+        { ...more, place: 'a.ts' },
+        { ...more, place: 'b.ts' },
+      ],
+    });
+
+    const read = (locale: 'en' | 'pl') =>
+      translateMessage(createSpecFlowI18n(locale).t, entry.reason!, locale);
+    expect(read('en')).toBe(
+      'F2 is still open after 2 reported fixes, and 2 more signals in the list',
+    );
+    expect(read('pl')).toBe(
+      'F2 nadal otwarta po 2 zgłoszonych poprawkach (i jeszcze 2 sygnały na liście)',
+    );
+    entry.action!.onClick();
+    expect(actions.openFindings).toHaveBeenCalledWith(entry.item.targetId, [
+      ['F2'],
+      ['F2', 'F6'],
+      ['F2', 'F6'],
+    ]);
+  });
+
+  it('open the Specification’s own findings without a Task', () => {
+    const { entry, actions } = entryOf({
+      kind: 'specification',
+      targetId: undefined,
+      code: 'findings-repeat',
+      action: 'review-findings',
+    });
+
+    entry.action!.onClick();
+    expect(actions.openFindings).toHaveBeenCalledWith(undefined, []);
   });
 });

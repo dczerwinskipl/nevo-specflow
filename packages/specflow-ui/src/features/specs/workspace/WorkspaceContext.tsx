@@ -1,5 +1,5 @@
 import { createContext, useContext, type ReactNode } from 'react';
-import type { CommitChangesTarget, FeedbackRef } from '../../tasks';
+import type { CommitChangesTarget, FeedbackRef, NamedFindings } from '../../tasks';
 
 /** A Full Task section an action lands on (its heading takes focus). */
 export type TaskSection = 'context' | 'dependencies' | 'now';
@@ -33,6 +33,8 @@ export interface WorkspaceRuntime {
   readonly openWorkflow: () => void;
   /** Opens a hand-off's feedback in the shared Feedback view ("View feedback"); a Task's with `taskId`. */
   readonly openFeedback: (ref: FeedbackRef, taskId?: string) => void;
+  /** Opens the review findings of the Specification or of a Task (`taskId`), at the `named` ones. */
+  readonly openFindings: (taskId?: string, named?: NamedFindings) => void;
   /** Opens an attempt commit's Changes viewer (NOW's "View changes"); Back or Close returns. */
   readonly openCommitChanges: (target: CommitChangesTarget) => void;
   /** Opens the Specification's New Session; its entry points are gated by `startSession`. */
@@ -86,6 +88,7 @@ export function createFakeWorkspaceRuntime(
     openHistory: noop,
     openWorkflow: noop,
     openFeedback: noop,
+    openFindings: noop,
     openCommitChanges: noop,
     openNewSession: noop,
     refresh: noop,

@@ -317,6 +317,7 @@ function FullOverviewWithActivityHarness() {
           startedAt: hoursAgo(4),
           endedAt: hoursAgo(3.2),
           transitionLabel: 'Changes requested',
+          transitionVerdict: 'returns',
           outcome: {
             kind: 'transition',
             transition: 'changes-requested',

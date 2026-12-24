@@ -345,6 +345,7 @@ retired) and added Uncommitted files (FileDiff), again checked against every pai
 | File read             | Glasses                        | A file an agent read (a Work row), not a Document.        |
 | Changed files         | Diff                           | The repository files an attempt changed.                  |
 | Review                | ScanEye                        | A result waits for the owner's review (Eye: preview).     |
+| Review findings       | ListChecks                     | The problems a review found, open or closed.              |
 | Instructions          | ScrollText                     | Standing instructions (an agent's, a step's).             |
 | Artifacts             | Package                        | Files an agent produced.                                  |
 | Environment           | Container                      | Where a Session runs.                                     |

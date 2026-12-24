@@ -3,7 +3,10 @@ import { createHash } from 'node:crypto';
 import { Type } from 'typebox';
 import { Value } from 'typebox/value';
 
-import { ERROR_DETAIL_PATHS_MAX } from '@nevo/specflow-contracts/documents';
+import {
+  ERROR_DETAIL_PATHS_MAX,
+  FINDINGS_PER_FINISH_MAX_BYTES,
+} from '@nevo/specflow-contracts/documents';
 import { AGENT_OWNER_NOTE_MAX_LENGTH } from '@nevo/specflow-contracts/documents';
 import type { AttemptWaitAction } from '@nevo/specflow-contracts/documents';
 
@@ -25,6 +28,8 @@ import type { AgentActor, OwnerActor, WorkflowSubject } from '../../state/model'
  */
 
 export const AGENT_ATTEMPT_JOURNAL_VERSION = 1;
+/** The refusal of a proposal the owner's return overtook. A journal-only code, not a workflow error code. */
+export const RETURN_REQUESTED_CODE = 'WORKFLOW_RETURN_REQUESTED';
 export const AGENT_ATTEMPT_RELATIVE_DIR = 'engine/operations/agent-attempt';
 /** Execution authority recorded with a queued owner message; provider-neutral. */
 export type AgentWorkMode = 'read-only' | 'workspace-write' | 'unrestricted';
@@ -46,10 +51,11 @@ export const AGENT_DIRTY_PATH_LENGTH_MAX = 1024;
 export const AGENT_COMMITTED_PATHS_MAX = 200;
 export const AGENT_COMMITTED_PATHS_CHARACTERS_MAX = 64 * 1024;
 /**
- * A proposal holds one finish input, whose records fit the stored run record's budget, and the last
- * Turn's dirty set at most {@link AGENT_DIRTY_PATHS_MAX} paths.
+ * What a proposal holds: 1 MiB for the finish input and the last Turn's dirty set (at most
+ * {@link AGENT_DIRTY_PATHS_MAX} paths), and the findings, whose indented JSON takes less than three
+ * times the size a finish is measured with (the shortest entry takes 69 bytes for 27).
  */
-const AGENT_ATTEMPT_JOURNAL_MAX_BYTES = 4 * RESOURCE_BYTES_MAX;
+const AGENT_ATTEMPT_JOURNAL_MAX_BYTES = 4 * RESOURCE_BYTES_MAX + 3 * FINDINGS_PER_FINISH_MAX_BYTES;
 
 /**
  * The trusted binding of one Turn of the attempt, recorded before it is dispatched: the Runtime

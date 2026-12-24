@@ -163,7 +163,7 @@ In reading order:
    screen (the subject on the Overview), one facts line "result · executor · age" (on the Overview
    "step · result · executor · age": the same information in the same form on both screens; the
    executor is the agent's tool or the person; a rejection reads "Rejected by ‹person›", never as
-   done, without a separate executor; a `fail` result in the attention tone), then **View changes
+   done, without a separate executor; a result that returns the work in the attention tone), then **View changes
    ›** only when the result's attempt committed (see [The attempt's changes](#the-attempts-changes)),
    **View result ›** only when the result has feedback and **Session** when the attempt has a
    Session the viewer may open. "N earlier results" on the label line expands the
@@ -184,12 +184,19 @@ In reading order:
    hand-off left feedback, which opens the shared [Feedback view](#feedback) directly. The
    feedback is never previewed here: no fade, no cut fragment, no nested Show/Open (owner review,
    PR 169: one kind of information has one place of detailed presentation, with any number of
-   direct entry points). A hand-off the next attempt must act on (a `fail` result such as a review
+   direct entry points). A hand-off the next attempt must act on (a result that returns the work such as a review
    that requested changes, or a return) is marked in the attention tone (its status mark and
    `data-handoff-tone="blocking"`), with the same one View feedback. One rule decides that tone
    wherever a result appears (the Specification's and the Task's Now, the history and the
-   Feedback view): the definition's `fail` result, never the result's label. The Now of a terminal
+   Feedback view): the verdict of the result (`returns`), never its name or label. The Now of a terminal
    run shows no hand-off.
+   **Review findings** follow either of them, last in Now, under a divider: "3 open review
+   findings", "2 blocking" (else "Non-blocking"; "Left open when the workflow ended" once it did) and **View findings ›**, which opens the
+   [Review findings](#review-findings) screen. With no finding open the same row says
+   "3 closed review findings" without a second line, also after the workflow ended, so an accepted
+   risk stays reachable. Findings that only a result or a held suspension waiting for confirmation raises are named
+   before the owner confirms it: "2 new findings, not confirmed yet", or, beside open ones, "2 new, not
+   confirmed yet" at the end of the second line. A run that never had a finding has no row.
 8. **The main action**, with at most one button-styled secondary, for the Specification and the Task
    alike (one rule, `nowActionPlan`). Finish step is the main action while some result can be taken.
    When every result waits for an unmet gate whose document exists, opening it is the main action
@@ -285,6 +292,24 @@ opened by the header's history toggle.
   to untick those drafts instead of naming them as open. A refused finish (the Tasks changed after
   the projection was read) shows the same explanation. Abandon remains the way to end a
   Specification with open Tasks.
+- **Findings of another step.** The dialog has no field to answer them. An owner who finishes the step
+  that corrected them says what was done in the feedback; the findings show "no answer" until the step
+  that raised them checks them. The CLI takes answers with `--findings-file`.
+- **Open findings.** A result that waits for blocking findings of this step (`openFindings`) can be
+  chosen, and Finish step stays the main action. The dialog then lists those findings between the
+  gates and the feedback as the compact rows of [Review findings](#review-findings), each with an
+  outcome: Verified, Unfounded or Risk accepted. The hint says to choose another result when one is
+  still not fixed. The footer counts how many are decided ("3 of 12 decided"; one that still needs its
+  reason is not), above the reason why Finish cannot run, so the count stays while the list scrolls. It
+  is beside the buttons on Wide; on Narrow the order is the count, Finish step, Cancel. Nothing is preselected; a reason field appears
+  only for Unfounded and Risk accepted, which need one. Finish stays enabled: a submit without an outcome or a reason names it at the finding and focuses the first
+  one. The outcomes go with the finish. Another result sends none, and what was chosen stays in the
+  draft. A finding the projection names without its data gets no outcome: the row has its id and says
+  that its text is loading or could not be read, one Retry for the list reads the projection again, and
+  until then a submit of that result leads to the Retry. An answer given before counts again once the
+  same finding is back. A finding that changed after its answer asks again; one that was closed is no
+  longer listed or sent. A finding marked Verified is recorded with the text "Marked as verified when finishing the
+  step, without a note.", since the dialog asks for none.
 - **Undecided Tasks.** A result that leads to a step that only waits for Tasks is unavailable while a
   Task is a draft or escalated (`tasks-undecided`). The dialog and the Now block name those Tasks and
   say to approve, resume or cancel each one, or, for drafts of this step, to untick them. A waiting
@@ -336,7 +361,7 @@ stepper of the declared steps in declared order, never drawn as progress.
   projection's wait counts a cancelled Task as closed over every Task); without that read, the
   Tasks that keep it waiting ("7 tasks still open"), and
   "Continues when all tasks are done or cancelled.", on a second attempt why it came back (the
-  hand-off's result, "Changes requested", in the attention tone for a `fail` result) with
+  hand-off's result, "Changes requested", in the attention tone for a result that returns the work) with
   **View feedback** when it left feedback, the agent's proposed result with "Confirm or reject it
   in Now." (Confirm and Reject stay in Now), **Earlier attempts N** (collapsed) and Return.
 - **Return** is the only operation: "Return to Design…" for one target, "Return to an earlier
@@ -1057,7 +1082,7 @@ its divider; row 1 is always there.
    A viewer gets the same menu. The marks are the Last hand-off's (`done` circle-check success,
    `blocking` circle-alert attention, `waiting` clock info) plus `ended` (a quiet circle-minus: the
    attempt ended without a result) and `continues` (circle-arrow-right, info: the attempt did not
-   end). A `fail` result is `blocking`, as everywhere a result appears.
+   end). A result that returns the work is `blocking`, as everywhere a result appears.
 2. **The commit**, only for a commit that is `committed` with a `sha`: the Commit icon, the short
    sha in mono and **View changes ›**, which opens the commit in the
    [Changes viewer](changes-viewer.md) (a root tab beside the conversation, the same tab again on a
@@ -1141,7 +1166,7 @@ workflow took the result:
   rows and the ⋯. The Now block keeps Confirm and Reject too: the Session adds a path, it does not
   move it.
 - **The step is done and the workflow moved on**: row 1 "Implementation · Done" (the step and the
-  result as the workflow definition names them; a `fail` result has the `blocking` mark), row 2 the
+  result as the workflow definition names them; a result that returns the work has the `blocking` mark), row 2 the
   commit, row 3 "Next: Review" (it opens the step's preview, below) and who does it: the role
   ("Reviewer"), "Reviewer or manually" when the owner may do the step too, "You do this step." Role,
   step and result names come from the project's configuration and are not translated. At most two
@@ -1431,6 +1456,71 @@ history, and Back returns to the history. It is not a route.
 - A feedback the history no longer holds (cut off as older) says so instead of showing anything
   stale.
 
+### Review findings
+
+The findings of one run ([workflow-findings](../../../architecture/workflow/workflow-findings.md)), a
+Task's or the Specification's own, on one Secondary screen (`findingsStack`), as the Feedback view. On Wide it takes half of the workspace, on
+the Overview and on the Task page (`useSecondarySplit`); its width cannot be dragged.
+It opens from Now's **View findings ›** and from the Needs you row about findings that repeat.
+
+- **Introduction**: whose turn it is and what the owner has to do, only where the action projection
+  states it for certain (`findingsTurnOf`): an agent works, waits for an answer or stopped without a
+  result; a person or the reader works on the step; a result waits for confirmation; the next step
+  can be started or is blocked; Tasks run; the workflow ended; every finding is closed. In any other
+  state it gives the reason why a decision has to wait (`decisionHoldOf`, the same text as the row's
+  menu: a failed or waiting commit, Stash or Discard is named as what it is), or what the list is. It names the step by its title, never by its id.
+- **What repeats, in the introduction.** While findings repeat, the introduction never says that the
+  owner has nothing to do (`repeatsOf`). After whose turn it is it adds "Some findings keep coming
+  back" and what is possible now: accept the risk or reject them from their menu, or let the work
+  continue; or, while an agent works, that they can decide once it stops. That is a state of the
+  whole screen, so no finding repeats it.
+- **The way there.** The sentence says only what is going on. While something is expected of the
+  owner, a text action under it leads there (`introWayOf`, `useFindingsWay`): "Go to the step" and
+  "See why" (Now of the Task or Specification), "Go to the commit" (its Retry; a Stash or Discard is led to by "Go to the step"), or "Open the agent's
+  session". A target on the same screen is scrolled to and focused; findings that cover the screen
+  close first. Without a known target only the sentence stays. No action means nothing to do.
+- **Groups**, with the shared group header: "Blocking", "Non-blocking", "New, not confirmed yet" and
+  "Closed". The blocking and the unconfirmed ones are open; without a blocking one, the first group
+  that has any is. An empty group is not shown. Once the workflow ended, the open ones are one
+  group, "Open": nothing can be solved any more.
+- **A row** is compact: the problem in at most two lines, what repeats with it, its state in one
+  line, then the id, the title of the step that raised it (only that step verifies it) and the file with
+  its line or anchor ("refresh.ts:48"). That is one line with Details at its end; a long name is cut
+  before its line number. The whole path is in the details and for assistive technology. A place that
+  is not a path stays as written. The states are "Not fixed yet"
+  (the latest check kept it open), "Disputed by the agent" (or by the person who answered), "To be
+  verified" (a fix is reported) and "Waiting for an answer"; "Verified" is only said of a closed one.
+  Once the workflow ended, every open finding says "Left open when the workflow ended".
+- **Details** opens in place: the whole problem, what repeats, the state with the last answer or check in
+  full, then, apart and muted, the attempts that raised, answered and checked it and the whole place.
+  Text is Markdown.
+- **What repeats** (the projection's `signals`) is said on each finding it names, however the screen
+  was opened: "Still open after 3 reported fixes", "src/session.ts got blocking findings in 3 rounds"
+  or "No progress in the last 2 rounds". Opened from the Needs you row, the screen opens the
+  group and the details of the one finding the row's sentence names and focuses it, scrolling only as
+  far as needed; for a sentence about a place, that is the first open finding there, or a closed one
+  when none is open.
+- **A result that waits for confirmation** changes nothing yet: a finding it raises is in "New, not
+  confirmed yet", and a finding it changes stays in its group with "If you confirm the result, it is
+  closed as verified" (or what else the result says about it). A held suspension shows what its
+  Confirm changes (`heldSuspension.findings`) in the same way, here and in Now's row, also when the
+  run has no other finding.
+- **The row's menu**: Accept the risk and Reject as unfounded, each in a dialog with a required
+  reason. While the Engine would refuse the decision (an agent works in the checkout, its outcome is
+  unknown, its work is not committed) both are unavailable, the menu says why and offers the way
+  there as an item. An ended workflow offers no menu. A refusal stays in the dialog with the typed
+  reason. Cancel and Escape return the focus to the menu's button, a decision moves it to the
+  introduction. When the commit of the decision failed or held files back, a note under the
+  introduction says so (`CommitResultNote`, as for notes).
+- **Closed findings** are read when the screen opens (`GET .../workflow/findings`); the projection
+  only counts them. Each says Verified, Unfounded or Risk accepted; its details give the reason and
+  the attempt that closed it or "Closed by the owner". A failed read leaves the open findings in
+  place and offers Retry in the group.
+- **History**: who answered and the titles of the steps come from the workflow history, read again
+  when the polled projection shows a newer attempt, answer or closed finding.
+- A run that cannot be read (a changed workflow, a broken Task) says that its findings cannot be
+  shown, never that there are none, and leads to the reason in Now.
+
 ### Switch agent…
 
 Switch agent… (ADR 0036) ends the stopped attempt as `interrupted`, commits its work as work in
@@ -1624,7 +1714,7 @@ Specification's NOW and the Session's workflow notice (no navigation through the
   attempt is marked "Result rejected" (circle-alert, attention). Each agent entry is
   marked by how the attempt ended, with the marks of the Now block's Last hand-off: completed
   (circle-check, success; the line names the result, "Breakdown approved", or "Completed"),
-  waiting for your confirmation (clock, info), changes requested (a `fail` result), result rejected and a commit that
+  waiting for your confirmation (clock, info), changes requested (a result that returns the work), result rejected and a commit that
   failed ("Finished, but not committed") (circle-alert, attention), running (spinner), taken over
   or returned (undo, neutral), abandoned (close, neutral). Then the step as its title, the outcome
   line and the lines above. Three levels: the entry by default; the rows open to the files and

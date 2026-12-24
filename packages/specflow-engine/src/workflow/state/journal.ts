@@ -2,6 +2,7 @@ import { sha256Hex } from '../../hash';
 import { foldPathKey, validateDocumentPath } from '../../specs/document-rules/document-paths';
 import { TASK_MANIFEST_FILE } from '../../tasks/resource/model';
 import { WorkflowError } from '../errors';
+import { isFindingId } from './finding-decision';
 import { isValidTaskId, JOURNAL_GUARD_BYTES } from '../limits';
 
 /**
@@ -15,7 +16,8 @@ import { isValidTaskId, JOURNAL_GUARD_BYTES } from '../limits';
  * Targets: the state of the Specification run (`.execution/specification.yaml`) or of a Task run
  * (`.execution/tasks/<id>.yaml`), an entry of a run's history
  * (`.execution/history/specification/<sequence>.yaml`,
- * `.execution/history/tasks/<id>/<sequence>.yaml`), the Task index (`tasks/index.yaml`), a Task manifest
+ * `.execution/history/tasks/<id>/<sequence>.yaml`), the owner's decision about a finding beside those
+ * entries (`<finding>.decision.yaml`, created only, ADR 0040), the Task index (`tasks/index.yaml`), a Task manifest
  * (`tasks/<id>/task.yaml`) and a file of a Task folder (`tasks/<id>/<path>`, the initial `task.md`
  * or a removal), an agent note (`.execution/notes/<id>.yaml`, created only) and an event of a note's
  * lifecycle (`.execution/notes/<noteId>.<eventId>.yaml`, created only, ADR 0032). Only Task targets
@@ -35,6 +37,8 @@ export type JournalTarget =
   | { readonly target: 'task-run'; readonly taskId: string }
   /** Without `taskId`: an entry of the Specification run. */
   | { readonly target: 'run-entry'; readonly taskId?: string; readonly sequence: number }
+  /** The owner's decision about a finding; without `taskId`: of the Specification run. */
+  | { readonly target: 'finding-decision'; readonly taskId?: string; readonly finding: string }
   | { readonly target: 'task-index' }
   | { readonly target: 'task-manifest'; readonly taskId: string }
   | { readonly target: 'task-document'; readonly taskId: string; readonly path: string }
@@ -87,6 +91,8 @@ export function targetKey(target: JournalTarget): string {
       return `${target.target}:${target.taskId}`;
     case 'run-entry':
       return `${target.target}:${target.taskId ?? ''}:${String(target.sequence)}`;
+    case 'finding-decision':
+      return `${target.target}:${target.taskId ?? ''}:${target.finding}`;
     case 'task-document':
       return `${target.target}:${target.taskId}:${foldPathKey(target.path)}`;
     case 'note':
@@ -231,6 +237,16 @@ function isJournalWrite(value: unknown): value is JournalWrite {
         typeof write.sequence === 'number' &&
         Number.isSafeInteger(write.sequence) &&
         write.sequence > 0
+      );
+    case 'finding-decision':
+      // Created only: it replaces no file.
+      return (
+        expected &&
+        write.expected === null &&
+        typeof write.text === 'string' &&
+        (write.taskId === undefined || taskId) &&
+        typeof write.finding === 'string' &&
+        isFindingId(write.finding)
       );
     case 'task-document':
       return (

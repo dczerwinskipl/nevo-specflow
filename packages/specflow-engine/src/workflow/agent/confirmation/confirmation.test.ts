@@ -37,6 +37,8 @@ import { memoryAgentDependencies } from '../memory.test-support';
 import { proposeAgentFinish } from '../proposal/propose';
 import { startAgentAttempt } from '../start';
 import { readWorkflowHistory } from '../history/workflow';
+import { abandonSpecification } from '../../operations/abandon';
+import { decideFinding, listFindings } from '../../operations/decide-finding';
 import { addAgentNote } from '../../notes/add';
 import { changeAgentNote } from '../../notes/change';
 import { confirmAgentResult, rejectAgentResult } from './confirmation';
@@ -803,6 +805,157 @@ describe('an agent result that waits for the owner (D17)', () => {
       expect.objectContaining({ type: 'document', status: 'unsatisfied' }),
     ]);
     expect(fixture.state.ownerPostActions).toEqual([]);
+  });
+
+  it.each(['confirm', 'reject'] as const)(
+    'applies its findings with the owner’s decision only: %s (ADR 0040)',
+    async (decision) => {
+      const fixture = await reviewAwaitingOwner({
+        result: 'pass',
+        findings: [{ place: 'overview.md', severity: 'minor', text: 'The title is vague.' }],
+      });
+      const findings = async () => (await inspectActions(fixture.workflow, specification)).findings;
+      expect(await findings()).toMatchObject({ open: [], pending: [{ id: 'F1' }] });
+      await expect(
+        decideFinding(fixture.workflow, {
+          subject: specification,
+          finding: 'F1',
+          state: 'rejected',
+          reason: 'Fine.',
+          actor: owner,
+        }),
+      ).rejects.toMatchObject({ code: 'WORKFLOW_FINDING_STATE_INVALID' });
+
+      if (decision === 'confirm') {
+        await confirmAgentResult(fixture.dependencies, await confirmShown(fixture));
+        const after = await findings();
+        expect(after).toMatchObject({ open: [{ id: 'F1', state: 'open' }] });
+        expect(after).not.toHaveProperty('pending');
+      } else {
+        await rejectAgentResult(fixture.dependencies, {
+          ...REVIEW,
+          actor: owner,
+          requestId: REQUEST_1,
+          feedback: 'Look again.',
+        });
+        expect(await findings()).toBeUndefined();
+      }
+    },
+  );
+
+  it('says nothing about findings any more once the workflow is abandoned, in either read', async () => {
+    const fixture = await reviewAwaitingOwner({
+      result: 'pass',
+      findings: [{ place: 'overview.md', severity: 'minor', text: 'The title is vague.' }],
+    });
+    expect((await listFindings(fixture.workflow, specification)).pending).toHaveLength(1);
+    await abandonSpecification(fixture.workflow, {
+      specId: SPEC,
+      reason: 'Dropped.',
+      actor: owner,
+    });
+
+    expect((await inspectActions(fixture.workflow, specification)).findings).toBeUndefined();
+    expect(await listFindings(fixture.workflow, specification)).toMatchObject({
+      findings: [],
+      pending: [],
+    });
+  });
+
+  it('gives the step the findings of a result the owner rejected, as not in effect', async () => {
+    const fixture = await reviewAwaitingOwner({
+      result: 'pass',
+      findings: [{ place: 'overview.md', severity: 'minor', text: 'The title is vague.' }],
+    });
+    await rejectAgentResult(fixture.dependencies, {
+      ...REVIEW,
+      actor: owner,
+      requestId: REQUEST_1,
+      feedback: 'Look again.',
+    });
+
+    const again = await startSpecification(fixture.workflow, owner);
+    if (again.kind === 'terminal') {
+      throw new Error('Nothing to start.');
+    }
+
+    expect(again.context.previousAttempt).toMatchObject({
+      attempt: 1,
+      confirmation: 'rejected',
+      rejectedFindings: [
+        { id: 'F1', change: 'raised', place: 'overview.md', text: 'The title is vague.' },
+      ],
+    });
+    expect(again.context.findings).toBeUndefined();
+  });
+
+  it('changes no finding the owner decided while the result waited (ADR 0040)', async () => {
+    const fixture = await reviewAwaitingOwner();
+    const { workflow, dependencies } = fixture;
+    await rejectAgentResult(dependencies, {
+      ...REVIEW,
+      actor: owner,
+      requestId: REQUEST_1,
+      feedback: 'Look again.',
+    });
+    await work(
+      workflow,
+      specification,
+      {
+        result: 'fail',
+        feedback: 'See the finding.',
+        findings: [{ place: 'overview.md', severity: 'blocking', text: 'No limits.' }],
+      },
+      owner,
+    );
+    await work(workflow, specification, { tasks: TWO_TASKS });
+
+    // The third review verifies F1; its result waits for the owner, who accepts the risk first.
+    const other: AgentActor = {
+      class: 'agent',
+      details: { ...reviewer.details, sessionId: 'session-o' },
+    };
+    const third = { ...REVIEW, attempt: 3 };
+    const waiting = { ...dependencies, newId: () => ATTEMPT_2 };
+    fixture.claims.set(INVOCATION_2, { phase: 'dispatched' });
+    fixture.state.claimDispatched = true;
+    await startAgentAttempt(waiting, {
+      subject: specification,
+      archetype: 'feature',
+      actor: other,
+      expected: { step: 'breakdown-review' },
+      workspaceId: WORKSPACE,
+      turn: { invocationId: INVOCATION_2, turnId: 'turn-2' },
+    });
+    await proposeAgentFinish(waiting, {
+      turn: { attemptId: ATTEMPT_2, invocationId: INVOCATION_2, actor: other, ...third },
+      input: { result: 'pass', findings: [{ id: 'F1', verified: 'Read it.' }] },
+    });
+    fixture.state.claimDispatched = false;
+    await finalizeAgentAttempt(waiting, {
+      attemptId: ATTEMPT_2,
+      intent: { operationId: INVOCATION_2, ownerId: 'session-o', binding: 'c'.repeat(64) },
+      receipt: { invocationId: INVOCATION_2, process: 'stopped', outcome: 'completed' },
+    });
+    await decideFinding(workflow, {
+      subject: specification,
+      finding: 'F1',
+      state: 'risk-accepted',
+      reason: 'Known.',
+      actor: owner,
+    });
+    const before = (await listFindings(workflow, specification)).findings;
+    expect(before).toMatchObject([
+      { state: 'risk-accepted', closed: { by: { kind: 'owner', during: true } } },
+    ]);
+
+    await confirmAgentResult(waiting, {
+      ...third,
+      actor: owner,
+      requestId: REQUEST_2,
+      confirmsDigest: (await shown(fixture)).confirmsDigest,
+    });
+    expect((await listFindings(workflow, specification)).findings).toEqual(before);
   });
 
   it('goes back to the step on the owner’s Reject; the next agent attempt starts clean', async () => {

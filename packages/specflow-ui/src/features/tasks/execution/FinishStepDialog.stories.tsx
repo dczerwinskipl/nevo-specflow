@@ -35,6 +35,7 @@ function Fixture({
     feedback: '',
     artifacts,
     droppedDrafts: [],
+    findings: {},
   });
 
   return (

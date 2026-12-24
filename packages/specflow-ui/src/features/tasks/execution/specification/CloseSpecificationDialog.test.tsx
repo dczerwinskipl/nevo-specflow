@@ -86,6 +86,8 @@ function renderDialog({
     startAgentExecution: vi.fn(never),
     closePreview,
     stopAgentExecution: vi.fn(never),
+    findings: vi.fn(never),
+    decideFinding: vi.fn(never),
     retryAttemptCommit,
     confirmResult: vi.fn(never),
     takeOverAgentExecution: vi.fn(never),

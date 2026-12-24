@@ -4,6 +4,7 @@ import type {
   WorkflowGateContent,
   WorkflowGateScope,
   WorkflowNotesGateScope,
+  TransitionVerdict,
 } from '@nevo/specflow-contracts/documents';
 
 import type * as core from '@nevo/workflow';
@@ -75,9 +76,26 @@ export type EntryGate = DocumentGate | NotesGate;
 /** Only for the transitions of these results; absent: every transition of the step. */
 export type ExitGate = EntryGate & { readonly when?: readonly string[] };
 
+/**
+ * From how many rounds of a judging step a pattern in its findings is signalled to the owner
+ * (`../findings/signals`, ADR 0040). It changes nothing else about the run.
+ */
+export interface FindingSignalThresholds {
+  /** A finding still open after this many rounds that followed an `addressed` answer. */
+  readonly addressedRounds?: number;
+  /** Blocking findings at one place in this many rounds. */
+  readonly samePlaceRounds?: number;
+  /** This many latest rounds that closed nothing while nobody answered. */
+  readonly roundsWithoutProgress?: number;
+}
+
 /** What SpecFlow declares on a workflow, beyond the neutral definition. */
 export interface SpecFlowAnnotations extends core.HostAnnotations {
-  readonly definition: { readonly subject: WorkflowSubjectKind };
+  readonly definition: {
+    readonly subject: WorkflowSubjectKind;
+    /** When repeated findings are signalled; absent (or a field absent): the defaults. */
+    readonly findingSignals?: FindingSignalThresholds;
+  };
   readonly work: {
     /** The preferred agent archetype; named exactly when an agent may do the step. */
     readonly archetype?: string;
@@ -106,6 +124,12 @@ export interface SpecFlowAnnotations extends core.HostAnnotations {
     readonly effects: readonly WorkflowEffect[];
     /** Task workflows only: the finish puts the Task on hold and escalates to the Specification. */
     readonly escalate: boolean;
+    /**
+     * What the result says about the work the step judged, as the file declares it. Read only through
+     * `judgingResults` and `transitionVerdict`. Absent when the file declares none, so a workflow
+     * without it keeps its revision.
+     */
+    readonly verdict?: TransitionVerdict;
     /**
      * `owner`: an agent's proposal for this transition waits for the owner's confirmation. Absent
      * when the file declares none, so a workflow without it keeps its revision.

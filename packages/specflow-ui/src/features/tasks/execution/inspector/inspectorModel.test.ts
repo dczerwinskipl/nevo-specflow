@@ -34,7 +34,7 @@ const finished = (
   attempt: number,
   label: string,
   to: { step: string; title: string },
-  result?: string,
+  verdict?: 'passes' | 'returns',
 ): WorkflowHistory['items'][number] => ({
   kind: 'attempt',
   sequence,
@@ -48,9 +48,9 @@ const finished = (
     kind: 'transition',
     transition: label,
     artifacts: [],
-    ...(result ? { result } : {}),
   },
   transitionLabel: label,
+  ...(verdict ? { transitionVerdict: verdict } : {}),
   transitionTarget: { kind: 'step', step: to.step, stepTitle: to.title },
 });
 
@@ -70,7 +70,7 @@ const buildSteps: readonly InspectorStep[] = [
       { label: 'Approved', to: { kind: 'end' } },
       {
         label: 'Changes requested',
-        result: 'fail',
+        verdict: 'returns',
         to: { kind: 'step', id: 'implement', title: 'Implementation' },
       },
     ],
@@ -142,7 +142,7 @@ describe('the Workflow stepper', () => {
           1,
           'Changes requested',
           { step: 'implement', title: 'Implementation' },
-          'fail',
+          'returns',
         ),
         finished(2, 'implement', 'Implementation', 1, 'Ready for review', {
           step: 'review',

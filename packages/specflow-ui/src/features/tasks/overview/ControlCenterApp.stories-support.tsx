@@ -9,6 +9,7 @@ import type {
 import type { ArchetypeCatalogue } from '@nevo/specflow-contracts/documents';
 import type {
   AgentStepExecutionCheck,
+  FindingList,
   WorkflowActionProjection,
   WorkflowHistory,
 } from '@nevo/specflow-contracts/workflow';
@@ -57,6 +58,8 @@ export interface ControlCenterSource {
   readonly documents?: DocumentApi;
   /** The document type catalogue (type titles and icons of the rows). */
   readonly catalogue?: ArchetypeCatalogue;
+  /** Every finding of the Specification's run (its closed ones); absent: never answers. */
+  readonly findings?: () => FindingList;
   /** The checkout's Git (the Repository block); absent: Git is off. */
   readonly git?: CheckoutGitApi;
   /** The agent notes of the Specification (their list read and the owner's changes); absent: none. */
@@ -124,6 +127,8 @@ function services(source: ControlCenterSource) {
       startAgentExecution: never,
       closePreview: never,
       stopAgentExecution: never,
+      findings: source.findings ? () => Promise.resolve(source.findings!()) : never,
+      decideFinding: never,
       retryAttemptCommit: never,
       confirmResult: never,
       takeOverAgentExecution: never,

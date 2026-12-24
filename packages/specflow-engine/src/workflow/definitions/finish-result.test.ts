@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import type { ExecutionCatalogue } from './catalogue';
-import { finishResultOf, transitionWithoutResult } from './finish-result';
+import { finishResultOf, transitionVerdict, transitionWithoutResult } from './finish-result';
 import type { WorkflowStep } from './model';
 import { inspectActions } from '../operations/actions';
 import { finishStep } from '../operations/finish';
@@ -29,6 +29,123 @@ const step = (...transitions: [id: string, result: string | undefined, escalate:
       annotations: { escalate },
     })),
   }) as unknown as WorkflowStep;
+
+describe('what a result says about the judged work', () => {
+  type Declared = [
+    id: string,
+    feedback: 'optional' | 'required',
+    escalate: boolean,
+    verdict?: 'passes' | 'returns',
+  ];
+  const verdicts = (...transitions: Declared[]) => {
+    const declared = {
+      id: 'check',
+      kind: 'work',
+      transitions: transitions.map(([id, feedback, escalate, verdict]) => ({
+        id,
+        feedback,
+        annotations: { escalate, ...(verdict ? { verdict } : {}) },
+      })),
+    } as unknown as WorkflowStep;
+
+    return transitions.map(([id]) => transitionVerdict(declared, { id }));
+  };
+
+  it.each<[string, Declared[], (string | undefined)[]]>([
+    [
+      'the result that needs feedback sends the work back, an escalation says nothing',
+      [
+        ['ok', 'optional', false],
+        ['no', 'required', false],
+        ['up', 'required', true],
+      ],
+      ['passes', 'returns', undefined],
+    ],
+    [
+      'a single ordinary result judges nothing',
+      [
+        ['done', 'optional', false],
+        ['up', 'required', true],
+      ],
+      [undefined, undefined],
+    ],
+    [
+      'every result needs feedback',
+      [
+        ['a', 'required', false],
+        ['b', 'required', false],
+      ],
+      [undefined, undefined],
+    ],
+    [
+      'no result needs feedback',
+      [
+        ['a', 'optional', false],
+        ['b', 'optional', false],
+      ],
+      [undefined, undefined],
+    ],
+    [
+      'declared verdicts, when every result needs feedback',
+      [
+        ['ok', 'required', false, 'passes'],
+        ['no', 'required', false, 'returns'],
+      ],
+      ['passes', 'returns'],
+    ],
+    [
+      'declared verdicts, when no result needs feedback',
+      [
+        ['ok', 'optional', false, 'passes'],
+        ['no', 'optional', false, 'returns'],
+      ],
+      ['passes', 'returns'],
+    ],
+    [
+      'declared verdicts against what the feedback would say',
+      [
+        ['ok', 'required', false, 'passes'],
+        ['no', 'optional', false, 'returns'],
+      ],
+      ['passes', 'returns'],
+    ],
+    [
+      'a neutral result beside both declared ones',
+      [
+        ['ok', 'optional', false, 'passes'],
+        ['no', 'required', false, 'returns'],
+        ['later', 'required', false],
+      ],
+      ['passes', 'returns', undefined],
+    ],
+    [
+      'only `returns` declared: the other result is not filled in',
+      [
+        ['ok', 'optional', false],
+        ['no', 'required', false, 'returns'],
+      ],
+      [undefined, 'returns'],
+    ],
+    [
+      'only `passes` declared: the other result is not filled in',
+      [
+        ['ok', 'optional', false, 'passes'],
+        ['no', 'required', false],
+      ],
+      ['passes', undefined],
+    ],
+    [
+      'a single declared result',
+      [
+        ['ok', 'optional', false, 'passes'],
+        ['up', 'required', true],
+      ],
+      ['passes', undefined],
+    ],
+  ])('%s', (_name, declared, expected) => {
+    expect(verdicts(...declared)).toEqual(expected);
+  });
+});
 
 describe('rule B: the transition of a finish without a result', () => {
   it.each([

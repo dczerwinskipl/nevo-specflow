@@ -27,6 +27,7 @@ import {
   type WorkflowSubject,
 } from '@nevo/specflow-engine';
 import { readCurrentAgentBrief } from '@nevo/specflow-runtime';
+import type { FindingEntry } from '@nevo/specflow-contracts/documents';
 import { Command, Option } from 'commander';
 
 import type { AgentBrokerTransport, BrokerOperation } from '../agent-broker/client';
@@ -38,6 +39,7 @@ import { runExecution, type ExecutionOutput, type ExecutionSession } from '../ex
 import { localOwner } from '../local-actor';
 import { projectDocumentLookup } from '../project-document-lookup';
 import { parsePositiveInt, readStructuredFile } from '../structured-input';
+import { addFindingsCommands } from './findings';
 import {
   actionLines,
   confirmLines,
@@ -109,6 +111,7 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
     readonly feedback?: string;
     readonly feedbackFile?: string;
     readonly artifact: string[];
+    readonly findingsFile?: string;
     readonly tasksFile?: string;
     readonly taskDecisionsFile?: string;
   }): Promise<FinishStepInput['input']> => ({
@@ -121,6 +124,16 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
         }
       : {}),
     ...(options.artifact.length > 0 ? { artifacts: options.artifact } : {}),
+    ...(options.findingsFile !== undefined
+      ? {
+          findings: (await readStructuredFile(
+            context.cwd,
+            options.findingsFile,
+            '--findings-file',
+            context.stderr,
+          )) as FindingEntry[],
+        }
+      : {}),
     ...(options.tasksFile !== undefined
       ? {
           tasks: (await readStructuredFile(
@@ -329,6 +342,10 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
         '--feedback-file <path>',
         'The feedback, read from this file (for a long one); the same limits as --feedback',
       )
+      .option(
+        '--findings-file <path>',
+        'Findings of this finish: a YAML/JSON list. A new finding has place (one line), severity (blocking or minor) and text. A change names the id of a finding and exactly one of verified, rejected, still-open (the step that raised it), addressed, disputed (any other step) or risk-accepted (the owner only) with its reason, for example [{"id": "F2", "addressed": "The guard covers it now."}]. One bad entry refuses the finish',
+      )
       .option('--artifact <ref>', 'An artifact to hand over (repeatable)', collect, [] as string[])
       .option(
         '--tasks-file <path>',
@@ -384,6 +401,7 @@ carried out (for example a file Git cannot secure exactly) waits for the owner i
         feedback?: string;
         feedbackFile?: string;
         artifact: string[];
+        findingsFile?: string;
         tasksFile?: string;
         taskDecisionsFile?: string;
         changed: string[];
@@ -686,6 +704,8 @@ carried out (for example a file Git cannot secure exactly) waits for the owner i
         ]);
       });
     });
+
+  addFindingsCommands(workflow, { common, run, emit, subjectOf, owner });
 
   // The agents' set-aside and discarded work (ADR 0037): list it, Restore it at the next start of its step, or
   // Drop it. Only the owner restores or drops.

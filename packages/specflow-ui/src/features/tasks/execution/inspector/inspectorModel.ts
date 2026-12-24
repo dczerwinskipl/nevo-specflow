@@ -1,3 +1,4 @@
+import type { TransitionVerdict } from '@nevo/specflow-contracts/documents';
 import type { WorkflowActionProjection, WorkflowOutline } from '@nevo/specflow-contracts/workflow';
 import type { SpecificationTaskResponse } from '@nevo/specflow-contracts/tasks';
 import { agentStageOf } from '../agent/agentAttempt';
@@ -16,8 +17,8 @@ export type InspectorTarget =
 
 export interface InspectorTransitionTarget {
   readonly label: string;
-  /** The definition's result (`fail`: a result the next attempt must act on). */
-  readonly result?: string;
+  /** What the result says about the work the step judged; absent when nothing. */
+  readonly verdict?: TransitionVerdict;
   readonly to: InspectorTarget;
 }
 
@@ -58,7 +59,7 @@ export function definitionSteps(work: TaskWork | undefined): readonly InspectorS
       ...(purpose ? { purpose } : {}),
       transitions: transitions.map((transition) => ({
         label: transitionLabel(transition),
-        ...(transition.result ? { result: transition.result } : {}),
+        ...(transition.verdict ? { verdict: transition.verdict } : {}),
         to:
           transition.target.kind === 'step'
             ? {

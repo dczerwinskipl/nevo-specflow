@@ -120,8 +120,43 @@ export function attentionReason(
 
     case 'decision-unexecuted':
       return message('taskOverview.attention.reason.decisionUnexecuted');
+    // Findings that repeat (ADR 0040): the first pattern and how many more there are; its action
+    // opens their list, where each finding has its own reason.
+    case 'findings-repeat': {
+      const [signal, ...more] = item.findingSignals ?? [];
+      if (!signal) {
+        return undefined;
+      }
+
+      const reason = findingSignalReason(signal);
+
+      return more.length > 0
+        ? message('taskOverview.attention.reason.findingsMore', { reason, count: more.length })
+        : reason;
+    }
+
     default:
       return undefined;
+  }
+}
+
+type FindingSignal = NonNullable<AttentionItem['findingSignals']>[number];
+
+/** What repeats in the findings of a run. */
+function findingSignalReason({ kind, findings, rounds, place }: FindingSignal): Message {
+  switch (kind) {
+    case 'still-open-after-fixes':
+      return message('taskOverview.attention.reason.findingStillOpen', { findings, count: rounds });
+    case 'same-place':
+      return message('taskOverview.attention.reason.findingsSamePlace', {
+        count: rounds,
+        place: place ?? '',
+      });
+    case 'no-progress':
+      return message('taskOverview.attention.reason.findingsNoProgress', {
+        findings,
+        count: rounds,
+      });
   }
 }
 

@@ -81,7 +81,7 @@ export const AGENT_OWNER_NOTE_MAX_LENGTH = 4000;
 
 /**
  * Where an agent writes the files it passes with `--content-file`, `--feedback-file`,
- * `--tasks-file` and the like: inside its
+ * `--findings-file`, `--tasks-file` and the like: inside its
  * worktree (its file tools reach nothing outside), under `.nevo/local/`, which a Project Home must
  * have Git-ignored, so the files never count as changes nor land in a commit.
  */
@@ -125,6 +125,12 @@ export const AGENT_COMMANDS: Readonly<Record<string, AgentCommandEntry>> = {
     placement: 'read',
     form: (c) => `workflow context ${c.specId}${task(c)}`,
     purpose: 'See the step context.',
+  },
+  'workflow findings list': {
+    placement: 'read',
+    form: (c) => `workflow findings list ${c.specId}${task(c)}`,
+    purpose:
+      'List every finding of the run, open and closed, with its answers, remarks and how it was closed.',
   },
   'workflow brief': {
     placement: 'read',
@@ -293,7 +299,7 @@ export const AGENT_COMMANDS: Readonly<Record<string, AgentCommandEntry>> = {
     form: (c) =>
       `workflow finish ${c.specId}${task(c)} --step ${c.attempt?.step ?? '<step-id>'} --attempt ${
         c.attempt !== undefined ? String(c.attempt.attempt) : '<number>'
-      }${finishResult(c)} [--feedback <text> | --feedback-file <file>] [--artifact <ref>]${
+      }${finishResult(c)} [--feedback <text> | --feedback-file <file>] [--findings-file <file>] [--artifact <ref>]${
         c.draftTasks ? ' --tasks-file <file>' : ''
       }${c.taskDecisions ? ' [--task-decisions-file <file>]' : ''}`,
     purpose:

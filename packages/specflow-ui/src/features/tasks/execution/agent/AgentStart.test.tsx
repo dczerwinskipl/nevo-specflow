@@ -74,6 +74,8 @@ function renderNow(
       reevaluateWait: vi.fn(never),
       abandon: vi.fn(never),
       stopAgentExecution: vi.fn(never),
+      findings: vi.fn(never),
+      decideFinding: vi.fn(never),
       retryAttemptCommit: vi.fn(never),
       confirmResult: vi.fn(never),
       takeOverAgentExecution: vi.fn(never),

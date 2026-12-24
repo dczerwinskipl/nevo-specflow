@@ -28,12 +28,12 @@ related:
 Each kind of definition is a directory under `.nevo/definitions/`. The product ships seeds of each kind
 in `packages/specflow-engine/definitions/`.
 
-| Kind                      | Holds                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `workflow`                | `subject: specification \| task`, `entryStep`, `steps[]`, `returns[]`. A step is `work` (fields `executors: [agent, human]` (one or both), `archetype`, `interaction`, optional `sessionGroup` (ADR 0030), optional `produces: tasks`, in a Task workflow optional `taskScope: edit` (see "Task scope"), `entryGates`, `exitGates`; see "Gates") or `wait-for-tasks`. A transition has `result?`, `to: {step} \| {terminal}`, `continuation: auto \| owner-action`, `feedback`, `effects`, `confirmation: owner`, in a Task workflow `escalate` (with optional `work: { delegated: [...] }`, see "Delegated work of a suspension"), and on a wait step `on`.                      |
-| `agent-archetype`         | Who works on a step: an optional agent `profile` (the repository-relative path of the profile's instructions file; refused at load when absolute, with a `..`, `.` or empty segment, a backslash, a `:` or glob characters, and resolved in the attempt's checkout at every agent start and Continue, where a missing file refuses the Turn), `instructions`, `sessionPolicy: any \| own \| fresh` (default `any`; ADR 0030), `preferredProvider`, and `providers[]` with an optional `model`, `effort` and `permissions.allow` (the provider allowlist of an agent step Turn, opaque to the Engine) each. An entry without a model means "known provider, model not chosen yet". |
-| `task-type`               | What a Task is (`description`, `useWhen`, `instructions`) and the Task `workflow` it runs.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `specification-archetype` | Gains an optional `execution: {workflow, taskTypes?}`. `taskTypes` defaults to `['*']`, meaning every task type is allowed. Resolved when execution starts.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| Kind                      | Holds                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `workflow`                | `subject: specification \| task`, `entryStep`, `steps[]`, `returns[]`, optional `findingSignals`. A step is `work` (fields `executors: [agent, human]` (one or both), `archetype`, `interaction`, optional `sessionGroup` (ADR 0030), optional `produces: tasks`, in a Task workflow optional `taskScope: edit` (see "Task scope"), `entryGates`, `exitGates`; see "Gates") or `wait-for-tasks`. A transition has `result?`, `to: {step} \| {terminal}`, `continuation: auto \| owner-action`, `feedback`, `effects`, `confirmation: owner`, in a Task workflow `escalate` (with optional `work: { delegated: [...] }`, see "Delegated work of a suspension"), and on a wait step `on`. |
+| `agent-archetype`         | Who works on a step: an optional agent `profile` (the repository-relative path of the profile's instructions file; refused at load when absolute, with a `..`, `.` or empty segment, a backslash, a `:` or glob characters, and resolved in the attempt's checkout at every agent start and Continue, where a missing file refuses the Turn), `instructions`, `sessionPolicy: any \| own \| fresh` (default `any`; ADR 0030), `preferredProvider`, and `providers[]` with an optional `model`, `effort` and `permissions.allow` (the provider allowlist of an agent step Turn, opaque to the Engine) each. An entry without a model means "known provider, model not chosen yet".       |
+| `task-type`               | What a Task is (`description`, `useWhen`, `instructions`) and the Task `workflow` it runs.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `specification-archetype` | Gains an optional `execution: {workflow, taskTypes?}`. `taskTypes` defaults to `['*']`, meaning every task type is allowed. Resolved when execution starts.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 
 A workflow and a Specification archetype are separate definitions. The archetype only refers to a
 workflow. The adapter compiles a workflow file into a core definition (`definitions/model.ts`): a
@@ -67,7 +67,7 @@ Validate each workflow at load. Reject the complete invalid workflow, not the re
 
 - **Graph:** unique IDs, all targets present; each step has one unconditional transition or distinct result labels.
 - **Executors:** agent-capable steps name an archetype; human-only steps do not. A `sessionGroup` is allowed on agent-capable steps only, never on a step whose archetype is `fresh`, and a group that holds a step of an `own` archetype holds no step of another archetype (ADR 0030). A transition naming `session` is invalid. `confirmation: owner` is allowed on work-step transitions only.
-- **Kind:** only Specification workflows produce or wait for Tasks or apply Task effects. Only Task workflows may escalate; escalation requires `feedback: required` and a step target, and on a work step a `result` (a finish takes an escalation only when it names that result, see "Finish without a result"). Only an escalating transition of a work step may declare `work`: it lets the agent's suspension commit its unfinished work at once instead of waiting for the owner's Confirm. Only a work step of a Task workflow may declare `taskScope`.
+- **Kind:** only Specification workflows produce or wait for Tasks or apply Task effects. Only Task workflows may escalate; escalation requires `feedback: required` and a step target, and on a work step a `result` (a finish takes an escalation only when it names that result, see "Finish without a result"). Only an escalating transition of a work step may declare `work`: it lets the agent's suspension commit its unfinished work at once instead of waiting for the owner's Confirm. Only a work step of a Task workflow may declare `taskScope`. Only a transition of a work step that has a `result` and does not escalate may declare `verdict`.
 - **Wait steps:** entered only by Engine, never as an entry/return target. Transitions select Task events (`on: tasks-finished | task-escalated`), not results. Missing `on` means `tasks-finished` for legacy definitions. Require exactly one `tasks-finished` without required feedback; allow at most one `task-escalated`, with required feedback and a work-step target. No Session reuse, result or wait-to-wait transition.
 - **Titles:** nonblank single-line titles for workflows, steps, transitions and returns. Projection carries stable ID plus `title`, `firstStepTitle`, `targetTitle` or `stepTitle` as appropriate; Task reads also display titles.
 - **Gates:** only work steps have them. IDs unique per step; `when` exists only for exit gates and names a declared result. Only `document` gates are supported; referenced `documentType` must be defined. A missing type is `reference-missing`; an invalid type definition does not invalidate an otherwise valid workflow.
@@ -160,6 +160,63 @@ transition's `escalate`, never from a step, result or target name.
 For the shipped Task workflows this means `implement` finishes without `--result` as before (it
 takes `implemented`, result `done`), and its escalating `needs-spec-change` is taken only when named.
 `review` (`pass`, `fail` and the escalating `needs-spec-change`) still needs its result.
+
+### Results that judge work
+
+A result of a work step may declare what it says about the work the step judged:
+
+```yaml
+transitions:
+  - {
+      id: approved,
+      result: approved,
+      verdict: passes,
+      to: { terminal: completed },
+      feedback: required,
+    }
+  - { id: rework, result: rework, verdict: returns, to: { step: implement }, feedback: required }
+```
+
+`verdict` is `passes` or `returns`. It does not depend on `feedback`: either verdict may need feedback
+or not. One function reads it (`judgingResults`), and every surface takes the answer from there:
+
+| Verdicts in the step               | Reading                                                                                   |
+| ---------------------------------- | ----------------------------------------------------------------------------------------- |
+| At least one result declares it    | Only declared verdicts count. A result without one judges nothing and is never filled in. |
+| No result declares it              | Read from feedback: the results that need it return the work, beside one that does not.   |
+| None declared, all need feedback   | The step judges work, but its results do not tell which passes it. Nothing is held back.  |
+| None declared, none needs feedback | The step judges no work.                                                                  |
+
+Only results that do not escalate count. The reading from feedback exists for definitions written before
+`verdict` ([ADR 0040](../decisions/0040-findings-of-a-workflow-run.md#decision)); new ones declare it. A
+step whose results do not judge work, such as `implement`, declares none.
+
+A passing result is refused while a blocking
+[finding](workflow-findings.md#results-that-open-findings-hold-back) of the step is open
+(`WORKFLOW_FINDINGS_OPEN`). The projections, the agent brief and the CLI show the verdict of a result as
+`verdict`, and the UI marks a result that returns the work by it.
+
+`definitions validate` and the catalogue warn with `verdict-unclear`, and still load the workflow, when:
+
+- a step declares only one side. Without `passes` no result is held back by open findings; without
+  `returns` none sends the work back. A result without a verdict beside both sides is not reported;
+- a step declares none, its feedback does not tell the results apart, and one of its results sends the
+  work back while another lets it go on. That is read from where the results lead: the run comes to the
+  step again from the target of one and not of the other. When it comes back from both, a target that can
+  be passed before the step is first reached is the way back. A result that repeats the step is ignored.
+
+The second case can name a step that is not a review, for example an implementation that may go back to
+the design. The warning is then answered by declaring verdicts, or left as it is.
+
+Adding `verdict` is a new revision of the workflow, like any other change of it: a run in progress that
+is pinned to the old one is refused (`WORKFLOW_DEFINITION_CHANGED`,
+[pinned definition](workflow-runs-and-handoffs.md#pinned-definition-and-handoff)). A SpecFlow version
+from before `verdict` rejects a workflow that declares it as `schema-invalid`.
+
+The optional
+`findingSignals` of a workflow sets when
+[findings that repeat](workflow-findings.md#signals-about-findings-that-repeat) are signalled to the
+owner; absent, a workflow keeps its revision and the defaults apply.
 
 ### Delegated work of a suspension
 

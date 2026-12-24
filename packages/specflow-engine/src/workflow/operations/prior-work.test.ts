@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'vitest';
 
-import type { ReturnRecord } from '@nevo/workflow';
+import { canonicalJson, type ReturnRecord } from '@nevo/workflow';
 
+import { sha256Hex } from '../../hash';
 import type { AttemptRecord, ExecutionTask, WorkflowActor, WorkflowRun } from '../state/model';
 import { attemptCommitOf, withAttemptCommits } from '../agent/context/attempt-commits';
 import type { AgentAttemptJournal } from '../agent/journal/model';
-import { compilePriorWork, PRIOR_WORK_BRIEF_LIMITS, type PriorAttemptCommit } from './prior-work';
+import type { UnrecordedFinding } from '../findings/model';
+import {
+  compilePriorWork,
+  PRIOR_WORK_BRIEF_LIMITS,
+  type PriorAttemptCommit,
+  type PriorWorkInput,
+} from './prior-work';
 import type { StepContext } from './step-context';
 
 const agent = (model = 'opus'): WorkflowActor => ({
@@ -637,5 +644,131 @@ describe('attempt commits', () => {
     await withAttemptCommits(source, context);
     expect(batches).toHaveLength(2);
     expect(batches[1]).toHaveLength(14);
+  });
+});
+
+describe('the unconfirmed findings of attempts that ended without a result', () => {
+  /** `review` may suspend itself with `blocked`; every other transition is an ordinary finish. */
+  const definition = {
+    id: 'wf',
+    version: 1,
+    steps: [
+      {
+        id: 'review',
+        kind: 'work',
+        transitions: [
+          { id: 'blocked', annotations: { escalate: true } },
+          { id: 'failed', annotations: {} },
+        ],
+      },
+    ],
+  } as unknown as NonNullable<ReturnType<PriorWorkInput['catalogue']['workflow']>>;
+  const described: PriorWorkInput['catalogue'] = { workflow: () => definition };
+  const raised = (text: string): UnrecordedFinding => ({
+    change: 'raised',
+    place: 'a.ts',
+    severity: 'minor',
+    text,
+  });
+  const recording = (entry: UnrecordedFinding): Partial<AttemptRecord> => ({
+    outcome: {
+      kind: 'transition',
+      transition: 'blocked',
+      artifacts: [],
+      hostData: { kind: 'findings', findings: [{ id: 'F1', ...entry }] },
+    },
+  });
+  const unconfirmed = async (
+    { run, attempt }: { run: WorkflowRun; attempt: number },
+    said: Readonly<Record<string, readonly UnrecordedFinding[]>>,
+    open: readonly string[] = [],
+  ) => {
+    const context = {
+      subject: { kind: 'specification', specId: 'spec' },
+      findings: { open: open.map((id) => ({ id })) },
+      ...compilePriorWork({
+        run: {
+          ...run,
+          workflow: { ...run.workflow, revision: sha256Hex(canonicalJson(definition)) },
+        },
+        step: 'review',
+        attempt,
+        catalogue: described,
+        tasks: [],
+        broken: [],
+      }),
+    } as unknown as StepContext;
+    const filled = await withAttemptCommits(
+      {
+        attemptCommits: () => Promise.resolve(new Map()),
+        refusedFindings: (_specId, ids) =>
+          Promise.resolve(
+            new Map(
+              ids.flatMap((id) =>
+                said[id] ? [[id, { refused: 'owner-rejected' as const, findings: said[id] }]] : [],
+              ),
+            ),
+          ),
+      },
+      context,
+    );
+    expect(filled).not.toHaveProperty('endedWithoutResult');
+
+    return filled.unconfirmedFindings?.map((entry) => [
+      entry.attempt,
+      entry.ended,
+      entry.findings.map((finding) => finding.text),
+    ]);
+  };
+
+  it('come from the whole chain, each entry once, across the work of other steps', async () => {
+    const active = history()
+      .ended('review', agent(), 'interrupted')
+      .finish('implement', agent(), 'implemented')
+      .ended('review', agent(), 'taken-over')
+      .ended('review', agent(), 'interrupted')
+      .active('review');
+
+    expect(
+      await unconfirmed(active, {
+        'review-1': [raised('A'), raised('B')],
+        'review-3': [raised('B'), raised('C')],
+      }),
+    ).toEqual([
+      [3, 'interrupted', ['B', 'C']],
+      [1, 'interrupted', ['A']],
+    ]);
+  });
+
+  it('end with the next ordinary finish of the step', async () => {
+    const active = history()
+      .ended('review', agent(), 'interrupted')
+      .finish('review', agent(), 'failed')
+      .active('review');
+
+    expect(await unconfirmed(active, { 'review-1': [raised('A')] })).toBeUndefined();
+  });
+
+  it('go on behind a suspension, without what it recorded', async () => {
+    const active = history()
+      .ended('review', agent(), 'interrupted')
+      .finish('review', agent(), 'blocked', undefined, recording(raised('A')))
+      .active('review');
+
+    expect(await unconfirmed(active, { 'review-1': [raised('A'), raised('B')] })).toEqual([
+      [1, 'interrupted', ['B']],
+    ]);
+  });
+
+  it('leave out a change of a finding that is closed by now', async () => {
+    const active = history().ended('review', agent(), 'interrupted').active('review');
+    const said = {
+      'review-1': [
+        { id: 'F1', change: 'verified' as const, text: 'Open one.' },
+        { id: 'F2', change: 'verified' as const, text: 'Closed one.' },
+      ],
+    };
+
+    expect(await unconfirmed(active, said, ['F1'])).toEqual([[1, 'interrupted', ['Open one.']]]);
   });
 });

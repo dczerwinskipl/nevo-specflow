@@ -14,7 +14,7 @@ import {
   documentGateFix,
   draftsGateFix,
   doneWhen,
-  isFailResult,
+  returnsWork,
   nowActionPlan,
   personLabel,
   progressLine,
@@ -64,14 +64,10 @@ describe('recorded actor labels', () => {
 });
 
 describe('result tone', () => {
-  it('reads the fail result (Changes requested) as one the next attempt must act on', () => {
-    expect(isFailResult('fail')).toBe(true);
-  });
-
-  it('reads pass, a custom result and no result as done, whatever the label says', () => {
-    expect(isFailResult('pass')).toBe(false);
-    expect(isFailResult('changes-requested')).toBe(false);
-    expect(isFailResult(undefined)).toBe(false);
+  it('is the attention tone for a result whose verdict returns the work, whatever its name', () => {
+    expect(returnsWork('returns')).toBe(true);
+    expect(returnsWork('passes')).toBe(false);
+    expect(returnsWork(undefined)).toBe(false);
   });
 });
 

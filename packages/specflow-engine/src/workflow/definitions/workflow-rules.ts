@@ -1,6 +1,7 @@
 import type { DefinitionIssue } from '../../specs/definitions/kind-registry';
 import { checkDefinition } from '@nevo/workflow';
 import type { SessionPolicy } from '@nevo/specflow-contracts/documents';
+import { stepJudgement } from './finish-result';
 import type { EntryGate, ExitGate, WorkStep, WorkflowDefinition, WorkflowStep } from './model';
 
 /**
@@ -24,7 +25,20 @@ function transitionIssues(
   const subject = workflow.annotations.subject;
   step.transitions.forEach((transition, index) => {
     const location = `${at}/transitions/${index}`;
-    const { effects, escalate, confirmation, work } = transition.annotations;
+    const { effects, escalate, confirmation, verdict, work } = transition.annotations;
+    // A verdict is what a chosen result says: nothing chosen, or an escalation, says nothing.
+    if (
+      verdict !== undefined &&
+      (step.kind !== 'work' || transition.result === undefined || escalate)
+    ) {
+      issues.push(
+        invalid(
+          `${location}/verdict`,
+          'Only a transition of a work step with a `result`, and without `escalate`, says whether the work passes. Remove `verdict`, or give the transition a `result`.',
+        ),
+      );
+    }
+
     // A suspension's work disposition belongs to an escalating Task work-step transition.
     if (work !== undefined && (!escalate || step.kind !== 'work')) {
       issues.push(
@@ -284,6 +298,103 @@ export function sessionGroupIssues(
   });
 
   return issues;
+}
+
+/** The steps that can come after the step `from`, without continuing past the step `past`. */
+function stepsAfter(workflow: WorkflowDefinition, from: string, past?: string): Set<string> {
+  const found = new Set<string>();
+  const waiting = [from];
+  for (let id = waiting.pop(); id !== undefined; id = waiting.pop()) {
+    if (found.has(id) || id === past) {
+      continue;
+    }
+
+    found.add(id);
+    const step = workflow.steps.find((candidate) => candidate.id === id);
+    for (const { target } of step?.transitions ?? []) {
+      if (target.kind === 'step') {
+        waiting.push(target.step);
+      }
+    }
+  }
+
+  return found;
+}
+
+/**
+ * Whether the ordinary results of a step split into some that send the work back and some that let
+ * it go on, by where they lead. A result sends it back when the run comes to this step again from its
+ * target, while from another result's target it does not; when it does from all of them (a later step
+ * may return too), when its target can be passed before this step is reached for the first time. A
+ * result that repeats the step itself is neither.
+ */
+function sendsWorkBack(workflow: WorkflowDefinition, step: WorkStep): boolean {
+  const others = step.transitions.filter(
+    ({ annotations, target }) =>
+      !annotations.escalate && !(target.kind === 'step' && target.step === step.id),
+  );
+  const comesBack = others.filter(
+    ({ target }) => target.kind === 'step' && stepsAfter(workflow, target.step).has(step.id),
+  );
+  if (comesBack.length < others.length) {
+    return comesBack.length > 0;
+  }
+
+  const before = stepsAfter(workflow, workflow.entryStep, step.id);
+  const earlier = others.filter(({ target }) => target.kind === 'step' && before.has(target.step));
+
+  return earlier.length > 0 && earlier.length < others.length;
+}
+
+/**
+ * Warnings about what the results of a step say (`verdict`); the workflow stays valid. Whether a
+ * step judges work is read from its results and where they lead, never from a name:
+ *
+ * - one side declared only: without `passes` no result is held back by open blocking findings, and
+ *   without `returns` no result sends the work back;
+ * - none declared in a step that can send the work back or let it go on, while the feedback its
+ *   results need does not tell which is which.
+ */
+export function verdictWarnings(workflow: WorkflowDefinition): DefinitionIssue[] {
+  return workflow.steps.flatMap((step, index): DefinitionIssue[] => {
+    if (step.kind !== 'work') {
+      return [];
+    }
+
+    const warning = (message: string): DefinitionIssue[] => [
+      {
+        code: 'verdict-unclear',
+        location: `/steps/${String(index)}/transitions`,
+        message: `Step "${step.id}": ${message}`,
+      },
+    ];
+    const ordinary = step.transitions.filter(({ annotations }) => !annotations.escalate);
+    const ids = (transitions: readonly { readonly id: string }[]) =>
+      transitions.map(({ id }) => id).join(', ');
+    const judged = stepJudgement(step);
+    if (ordinary.some(({ annotations }) => annotations.verdict !== undefined)) {
+      const undeclared = ordinary.filter(({ annotations }) => annotations.verdict === undefined);
+      const rest = undeclared.length > 0 ? ` Undeclared: ${ids(undeclared)}.` : '';
+
+      return judged?.passing.length === 0
+        ? warning(
+            `only \`verdict: returns\` is declared (${ids(judged.failing)}), so open blocking findings hold no result back. Add \`verdict: passes\` to the result that passes the work.${rest}`,
+          )
+        : judged?.failing.length === 0
+          ? warning(
+              `only \`verdict: passes\` is declared (${ids(judged.passing)}), so no result returns the work. Add \`verdict: returns\` to the result that does.${rest}`,
+            )
+          : [];
+    }
+
+    const told = judged !== undefined && judged.passing.length > 0;
+
+    return !told && sendsWorkBack(workflow, step)
+      ? warning(
+          `its results (${ids(ordinary)}) do not tell which passes the work and which returns it, so open blocking findings hold none back. Add \`verdict: passes\` or \`verdict: returns\` to each that judges the work.`,
+        )
+      : [];
+  });
 }
 
 export function checkWorkflow(workflow: WorkflowDefinition): DefinitionIssue[] {

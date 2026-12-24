@@ -43,7 +43,14 @@ const flow = {
       id: 'implement',
       title: 'Implement',
       kind: 'work',
-      transitions: [{ id: 'done', label: 'Ready', target: { kind: 'step', step: 'review' } }],
+      transitions: [
+        {
+          id: 'done',
+          label: 'Ready',
+          target: { kind: 'step', step: 'review' },
+          annotations: { verdict: 'passes' },
+        },
+      ],
     },
     { id: 'review', title: 'Review', kind: 'work', transitions: [] },
   ],
@@ -135,7 +142,7 @@ describe('workspaceRecentResultsOf', () => {
     expect(manual).not.toHaveProperty('sessionId');
     expect(byAgent).toMatchObject({
       step: { id: 'implement', title: 'Implement' },
-      transition: { id: 'done', label: 'Ready' },
+      transition: { id: 'done', label: 'Ready', verdict: 'passes' },
       target: { kind: 'step', step: { id: 'review', title: 'Review' } },
       actor: {
         provider: 'claude',

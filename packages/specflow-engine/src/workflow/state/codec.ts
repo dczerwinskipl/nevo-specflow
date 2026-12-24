@@ -5,7 +5,14 @@ import { Type, type TSchema } from 'typebox';
 import { Value } from 'typebox/value';
 import { parse, stringify } from 'yaml';
 
-import { CATALOGUE_ID_PATTERN } from '@nevo/specflow-contracts/documents';
+import {
+  CATALOGUE_ID_PATTERN,
+  FINDING_CHANGES,
+  FINDING_PLACE_MAX_LENGTH,
+  FINDING_TEXT_MAX_LENGTH,
+  FindingIdSchema,
+  FindingSeveritySchema,
+} from '@nevo/specflow-contracts/documents';
 
 import { sha256Hex } from '../../hash';
 import { WorkflowError } from '../errors';
@@ -14,10 +21,12 @@ import {
   ARTIFACTS_MAX,
   ARTIFACT_MAX,
   FEEDBACK_MAX,
+  RESOURCE_BYTES_MAX,
   RUN_RECORD_GUARD_BYTES,
   TASK_ID_PATTERN_SOURCE,
   TASKS_PER_SPECIFICATION_MAX,
 } from '../limits';
+import type { FindingDecision } from './finding-decision';
 import type { SpecificationExecutionRecord, TaskRunRecord, WorkflowRun } from './model';
 import { parsedOnce } from './parsed-texts';
 import { openPersistedSchema } from './persisted-schema';
@@ -31,6 +40,8 @@ import { runEntryFileName, splitRun, type RunEntry, type RunState } from './run-
  * - An entry (`.execution/history/specification/<sequence>.yaml`,
  *   `.execution/history/tasks/<id>/<sequence>.yaml`): one ended attempt or one return, with whose run
  *   it belongs to.
+ * - A finding decision (`<finding>.decision.yaml` beside those entries, ADR 0040): what the owner
+ *   decided about one finding of the run outside a finish.
  *
  * Reads validate required fields, known property types, and bounds while tolerating unknown or retired
  * keys; a file that fails those checks is `WORKFLOW_STATE_CORRUPT`. On read-modify-write, both
@@ -148,6 +159,31 @@ const ConfirmationSchema = Type.Union([
   }),
 ]);
 
+/**
+ * What a finished attempt's result says about findings (`AttemptFindings`, ADR 0040): the findings it
+ * raised, with the ids the Engine gave them, and its changes of the run's findings.
+ */
+const AttemptFindingsSchema = closed({
+  kind: Type.Literal('findings'),
+  findings: Type.Array(
+    Type.Union([
+      closed({
+        id: FindingIdSchema,
+        change: Type.Literal('raised'),
+        place: text(FINDING_PLACE_MAX_LENGTH),
+        severity: FindingSeveritySchema,
+        text: text(FINDING_TEXT_MAX_LENGTH),
+      }),
+      closed({
+        id: FindingIdSchema,
+        change: Type.Union(FINDING_CHANGES.map((change) => Type.Literal(change))),
+        text: text(FINDING_TEXT_MAX_LENGTH),
+      }),
+    ]),
+    { minItems: 1 },
+  ),
+});
+
 const OutcomeSchema = Type.Union([
   closed({
     kind: Type.Literal('transition'),
@@ -155,6 +191,7 @@ const OutcomeSchema = Type.Union([
     result: optional(id()),
     feedback: optional(text(FEEDBACK_MAX)),
     artifacts: Type.Array(text(ARTIFACT_MAX), { maxItems: ARTIFACTS_MAX }),
+    hostData: optional(AttemptFindingsSchema),
   }),
   closed({ kind: Type.Literal('returned'), to: id(), feedback: optional(text(FEEDBACK_MAX)) }),
   closed({ kind: Type.Literal('abandoned') }),
@@ -239,6 +276,19 @@ const EntryFileSchema = Type.Union([
   }),
 ]);
 
+/** The owner's decision about a finding of the run its folder belongs to (`FindingDecision`). */
+const FindingDecisionFileSchema = closed({
+  ...entryProperties,
+  kind: Type.Literal('finding-decision'),
+  finding: FindingIdSchema,
+  state: Type.Union([Type.Literal('rejected'), Type.Literal('risk-accepted')]),
+  reason: text(FINDING_TEXT_MAX_LENGTH),
+  at: timestamp(),
+  actor: ActorSchema,
+  after: sequence(),
+  during: optional(Type.Literal(true)),
+});
+
 function corrupt(what: string): never {
   throw new WorkflowError('WORKFLOW_STATE_CORRUPT', `The stored ${what} is not valid.`);
 }
@@ -316,6 +366,7 @@ function checkedText(
 const SpecificationReadSchema = openPersistedSchema(SpecificationFileSchema);
 const TaskRunReadSchema = openPersistedSchema(TaskRunFileSchema);
 const EntryReadSchema = openPersistedSchema(EntryFileSchema);
+const FindingDecisionReadSchema = openPersistedSchema(FindingDecisionFileSchema);
 
 /** A record with the state of its run in place of the whole run: what its state file holds. */
 export type StateOf<T extends RunRecord> = Omit<T, 'run'> & { readonly run: RunState };
@@ -457,4 +508,43 @@ export function serializeRunRecord(record: RunRecord, stored?: WorkflowRun): Run
         ),
       })),
   };
+}
+
+const FINDING_DECISION = 'finding decision';
+
+/** The decision of a file named after `finding` in the history folder of `owner`; any other one is corrupt. */
+export function parseFindingDecision(
+  source: string,
+  owner: EntryOwner,
+  finding: string,
+): FindingDecision {
+  const {
+    specId,
+    kind: _kind,
+    ...decision
+  } = withoutVersion<FindingDecision & { readonly specId: string; readonly kind: string }>(
+    decode(FindingDecisionReadSchema, parseYaml(source, FINDING_DECISION), FINDING_DECISION),
+  );
+  if (
+    specId !== owner.specId ||
+    decision.taskId !== owner.taskId ||
+    decision.finding !== finding ||
+    decision.actor.class !== 'human'
+  ) {
+    corrupt(FINDING_DECISION);
+  }
+
+  return decision;
+}
+
+export function serializeFindingDecision(specId: string, decision: FindingDecision): string {
+  const { taskId, ...rest } = decision;
+  const owner: EntryOwner = { specId, ...(taskId !== undefined ? { taskId } : {}) };
+
+  return checkedText(
+    yamlOf({ version: EXECUTION_STATE_VERSION, ...owner, kind: 'finding-decision', ...rest }),
+    RESOURCE_BYTES_MAX,
+    (text) => parseFindingDecision(text, owner, decision.finding),
+    FINDING_DECISION,
+  );
 }

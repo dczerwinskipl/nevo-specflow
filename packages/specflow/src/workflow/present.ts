@@ -1,4 +1,5 @@
 import type {
+  FindingChange,
   AbandonSpecificationResult,
   AgentInterruptFacts,
   SecuredWork,
@@ -28,10 +29,12 @@ import type {
   UndecidedTask,
   WorkflowSubject,
   TakeOverAgentAttemptResult,
+  UnconfirmedFindings,
 } from '@nevo/specflow-engine';
 import { draftGateLines } from '@nevo/specflow-engine';
 import type { AgentBrokerResult, AgentBrokerScope } from '@nevo/specflow-contracts/runtime';
 
+import { runFindingsLines } from './findings-summary';
 import { TASK_DECISIONS_IN_FINISH, mayProposeTaskDecisions } from '../agent-broker/turn-scope';
 
 /** A step as a person reads it: `Title (id)`, or the id alone when there is no title. */
@@ -198,6 +201,20 @@ export function attentionLine(item: AttentionItem): string {
 /** Git's message is at most three lines; a sentence takes them as one. */
 const oneLine = (text: string): string => text.replaceAll('\n', '; ');
 
+/** What a result says about findings, whole. */
+const findingChangeLines = (
+  changes: readonly (FindingChange | UnconfirmedFindings['findings'][number])[],
+  depth: string,
+): string[] =>
+  changes.flatMap((entry) =>
+    indented(
+      entry.change === 'raised'
+        ? `${'id' in entry ? `${entry.id} ` : ''}new, ${entry.severity}, ${entry.place}: ${entry.text}`
+        : `${entry.id} ${entry.change}: ${entry.text}`,
+      depth,
+    ),
+  );
+
 const SETTLEMENT_WORDS: Readonly<Record<UndecidedTask['settledBy'][number], string>> = {
   approve: 'approve it',
   resume: 'resume it',
@@ -318,6 +335,7 @@ export function actionLines(projection: ActionProjection, reader?: AgentReader):
   }
 
   lines.push(...positionLines(projection.position));
+  lines.push(...runFindingsLines(projection.findings));
   if (projection.attention) {
     lines.push(attentionLine(projection.attention));
     const wait = projection.attention.waitAttempt;
@@ -377,6 +395,7 @@ export function actionLines(projection: ActionProjection, reader?: AgentReader):
             : '') +
           ` (${transition.id}${transition.escalates ? ', escalates to the Specification' : transition.targetTitle !== undefined ? `, to ${transition.targetTitle}` : ''}` +
           `${transition.withoutResult && transition.result !== undefined ? `, or --result ${transition.result}` : ''}` +
+          `${transition.verdict ? `, ${transition.verdict} the work` : ''}` +
           `${transition.feedback === 'required' ? ', feedback required' : ''}` +
           `${transition.unavailable ? `, unavailable: ${transition.unavailable}` : ''})`,
       );
@@ -414,6 +433,12 @@ export function actionLines(projection: ActionProjection, reader?: AgentReader):
       }
 
       lines.push(...(transition.gates ?? []).map((gate) => `  ${gateLine(gate)}`));
+      if (transition.openFindings) {
+        lines.push(
+          `  open blocking findings: ${transition.openFindings.join(', ')}`,
+          '  hint: settle each one with --findings-file in the finish (verified, rejected or risk-accepted), or before it with "workflow findings accept-risk" or "reject"',
+        );
+      }
     }
   }
 
@@ -489,6 +514,9 @@ export function actionLines(projection: ActionProjection, reader?: AgentReader):
         ? [
             `The agent proposes: ${WORK_WORDS[held.proposedWork]}. Confirm does this unless you choose another with --work commit, set-aside or discard.`,
           ]
+        : []),
+      ...(held.findings
+        ? ['Confirm also applies to the findings:', ...findingChangeLines(held.findings, '  ')]
         : []),
       `Action: confirm "${held.step}" attempt ${String(held.attempt)} --confirms-digest ${held.confirmsDigest}${held.proposedWork === 'discard' ? ' --yes' : ''} (${WORK_WORDS[held.proposedWork ?? 'commit']} and suspends the step)`,
       `Action: reject "${held.step}" attempt ${String(held.attempt)} --rejects-digest ${held.confirmsDigest} --feedback <text> (the same attempt continues with your reason)`,
@@ -603,6 +631,7 @@ export function startLines(result: StartResult): string[] {
     lines.push(
       `Finish with: ${transition.result === undefined ? '(no result)' : transition.withoutResult ? `(no result) or --result ${transition.result}` : `--result ${transition.result}`}` +
         ` -> ${transition.id}${transition.escalates ? ' (escalates to the Specification)' : transition.targetTitle !== undefined ? ` (to ${transition.targetTitle})` : ''}` +
+        `${transition.verdict ? ` (${transition.verdict} the work)` : ''}` +
         `${transition.feedback === 'required' ? ' (feedback required)' : ''}`,
     );
   }
@@ -697,6 +726,12 @@ function priorAttemptLines(attempt: PriorAttempt, depth: string): string[] {
     ...(attempt.feedback
       ? [`${depth}Feedback:`, ...indented(attempt.feedback, `${depth}  `)]
       : [`${depth}Feedback: none`]),
+    ...(attempt.rejectedFindings
+      ? [
+          `${depth}Findings of this rejected result, not in effect:`,
+          ...findingChangeLines(attempt.rejectedFindings, `${depth}  `),
+        ]
+      : []),
   ];
 }
 
@@ -733,6 +768,13 @@ function priorWorkLines(context: StepContext): string[] {
     );
   }
 
+  for (const attempt of context.unconfirmedFindings ?? []) {
+    lines.push(
+      `Unconfirmed findings of attempt ${String(attempt.attempt)} (${attempt.ended}, its finish ${attempt.refused}), never in effect:`,
+      ...findingChangeLines(attempt.findings, '  '),
+    );
+  }
+
   const dependencies = context.dependencies ?? [];
   if (dependencies.length > 0) {
     lines.push(`Dependencies (${String(dependencies.length)}):`);
@@ -758,6 +800,7 @@ export function contextLines(context: StepContext): string[] {
   const lines = [
     `Context: ${subjectLabel(context.subject)}, step ${named(context.step)} (attempt ${context.attempt})`,
     ...handoffLines(context),
+    ...runFindingsLines(context.findings),
     ...priorWorkLines(context),
   ];
   const agent = context.agent;

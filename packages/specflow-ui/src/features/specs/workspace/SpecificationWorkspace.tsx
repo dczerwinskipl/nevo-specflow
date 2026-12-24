@@ -1,8 +1,9 @@
 import { RefreshStatus } from '../../../app/loading/RefreshStatus';
 import { ApplicationLocationIdentity } from '../../../app/navigation/ApplicationLocation';
 import { WorkspaceRouteLeaveGuard } from '../../../app/navigation/WorkspaceRouteLeaveGuard';
+import { useSecondarySplit } from '../../../app/navigation/useSecondarySplit';
 import { useWorkspaceLabels } from '../../../app/navigation/useWorkspaceLabels';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo } from 'react';
 import {
   Alert,
   AppContent,
@@ -41,10 +42,12 @@ import {
   SpecificationWorkflowProvider,
   useSpecificationExitActions,
   feedbackStack,
+  findingsStack,
   SpecificationInspectorHistory,
   specificationInspectorStack,
   type CommitChangesTarget,
   type FeedbackRef,
+  type NamedFindings,
   type PushSecondaryStack,
 } from '../../tasks';
 import { productIcons } from '../../../shared/product-icons';
@@ -144,21 +147,9 @@ function SpecificationWorkspaceInner({
     data.activityEvents.some((event) => !isSpecificationCreatedEvent(event)),
   );
 
-  // The flow the Overview last opened is a document preview: it takes half of the workspace (the
-  // Overview reads in one column beside it); every other Secondary keeps the Overview's share.
-  // Recorded only once the open succeeded (a leave guard can refuse it), and only by the latest
-  // open: an earlier one that settles late never decides the split.
-  const [documentOpened, setDocumentOpened] = useState(false);
-  const latestOpen = useRef(0);
-  const split = documentOpened && secondaryNavigation.isOpen ? 'balanced' : 'primary';
-  const recordOpen = useCallback((opening: Promise<boolean>, document: boolean) => {
-    const request = ++latestOpen.current;
-    void opening.then((opened) => {
-      if (opened && request === latestOpen.current) {
-        setDocumentOpened(document);
-      }
-    });
-  }, []);
+  // A document preview and the review findings take half of the workspace (the Overview reads in one
+  // column beside them); every other Secondary keeps the Overview's share.
+  const { split, recordOpen } = useSecondarySplit();
 
   const handleOpenHistory = useCallback(() => {
     recordOpen(secondaryNavigation.open(historyStack, { specId }), false);
@@ -180,6 +171,21 @@ function SpecificationWorkspaceInner({
       recordOpen(
         secondaryNavigation.open(feedbackStack, { specId, ...(taskId ? { taskId } : {}), ref }),
         false,
+      );
+    },
+    [secondaryNavigation, specId, recordOpen],
+  );
+
+  // The review findings of the Specification or of one of its Tasks, as the Feedback view.
+  const handleOpenFindings = useCallback(
+    (taskId?: string, named?: NamedFindings) => {
+      recordOpen(
+        secondaryNavigation.open(findingsStack, {
+          specId,
+          ...(taskId ? { taskId } : {}),
+          ...(named ? { named } : {}),
+        }),
+        true,
       );
     },
     [secondaryNavigation, specId, recordOpen],
@@ -267,6 +273,7 @@ function SpecificationWorkspaceInner({
       openHistory: handleOpenHistory,
       openWorkflow: handleOpenWorkflow,
       openFeedback: handleOpenFeedback,
+      openFindings: handleOpenFindings,
       openCommitChanges: handleOpenCommitChanges,
       openNewSession: () => onNewSession?.(),
       refresh: () => {
@@ -290,6 +297,7 @@ function SpecificationWorkspaceInner({
       handleOpenHistory,
       handleOpenWorkflow,
       handleOpenFeedback,
+      handleOpenFindings,
       handleOpenCommitChanges,
       onOpenTasks,
       secondaryNavigation,

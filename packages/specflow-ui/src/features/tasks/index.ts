@@ -15,6 +15,8 @@ export type { AttemptRef } from './execution/StartBlockerLines';
 export type { FeedbackRef } from './execution/feedback/feedbackRef';
 export type { CommitChangesTarget, OpenCommitChanges } from './execution/changes/commitChanges';
 export { feedbackStack } from './execution/feedback/feedbackStack';
+export { findingsStack } from './execution/findings/findingsStack';
+export type { NamedFindings } from './execution/findings/findingsModel';
 export {
   SpecificationInspectorHistory,
   specificationInspectorStack,

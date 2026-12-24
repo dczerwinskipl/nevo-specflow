@@ -560,7 +560,7 @@ describe('documents contract schemas', () => {
     expect(
       Value.Check(ArchetypeCatalogueSchema, withProblems([{ ...problem, severity: 'info' }])),
     ).toBe(false);
-    expect([...DEFINITION_PROBLEM_CODES]).toHaveLength(17);
+    expect([...DEFINITION_PROBLEM_CODES]).toHaveLength(18);
   });
 
   it('accepts the new error details and rejects loose ones', () => {

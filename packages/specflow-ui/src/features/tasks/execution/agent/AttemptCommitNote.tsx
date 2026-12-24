@@ -51,6 +51,7 @@ function RetryButton({
       onClick={onRetry}
       disabled={retrying}
       aria-busy={retrying}
+      data-attempt-commit-retry=""
     >
       {retrying
         ? t('workflowExecution.attemptCommit.retrying')

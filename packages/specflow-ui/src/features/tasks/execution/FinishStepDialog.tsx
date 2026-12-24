@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Button,
@@ -20,8 +20,18 @@ import {
   TextArea,
   Typography,
 } from '@nevo/ui';
-import { TASK_STATUS_REASON_MAX_LENGTH } from '@nevo/specflow-contracts/documents';
-import type { GateStatus, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
+import {
+  FINDING_TEXT_MAX_LENGTH,
+  TASK_STATUS_REASON_MAX_LENGTH,
+} from '@nevo/specflow-contracts/documents';
+import type {
+  Finding,
+  GateStatus,
+  WorkflowActionProjection,
+  WorkflowHistory,
+} from '@nevo/specflow-contracts/workflow';
+import { FinishFindings } from './findings/FinishFindings';
+import { findingAnswersOf, type FindingOutcomeDraft } from './findings/findingsModel';
 import {
   closableInFinishDialog,
   FinishTasksOpenNote,
@@ -46,6 +56,8 @@ export interface FinishDraft {
   readonly artifacts: readonly string[];
   /** Drafts this step produced earlier that the owner unticked: the finish cancels them. */
   readonly droppedDrafts: readonly string[];
+  /** What the owner said of the open findings a result waits for, by finding. */
+  readonly findings: Readonly<Record<string, FindingOutcomeDraft>>;
 }
 
 export interface ArtifactOption {
@@ -98,6 +110,12 @@ export interface FinishStepDialogProps {
   readonly finish: Finish;
   readonly draft: FinishDraft;
   readonly onDraftChange: (draft: FinishDraft) => void;
+  /** The open findings of the run: a result that waits for some of them asks for their outcomes. */
+  readonly findings?: readonly Finding[];
+  /** Reads them again when the projection names a finding without its data. */
+  readonly findingsRead?: { readonly reading: boolean; readonly retry: () => void };
+  /** Says who answered those findings. */
+  readonly history?: WorkflowHistory | undefined;
   /** Reopened after a gate action: the gates were read again, the draft is as it was left. */
   readonly rechecked: boolean;
   readonly artifactOptions: readonly ArtifactOption[];
@@ -118,10 +136,24 @@ export interface FinishStepDialogProps {
   readonly onCommitFirst?: () => void;
 }
 
+/** The footer's own breakpoint (`sm`): below it the buttons are stacked. */
+const SIDE_BY_SIDE = '(min-width: 40rem)';
+const subscribeSideBySide = (changed: () => void) => {
+  const media = window.matchMedia(SIDE_BY_SIDE);
+  media.addEventListener('change', changed);
+
+  return () => media.removeEventListener('change', changed);
+};
+
+const useSideBySide = () =>
+  useSyncExternalStore(subscribeSideBySide, () => window.matchMedia(SIDE_BY_SIDE).matches);
+
 /**
  * Finish the active attempt: one result of the projection's transitions, feedback (required when
  * the result demands it), optional artifacts and the exit gates of the chosen result. Finish stays
- * disabled while a gate of that result is unmet; other results stay available. A submit in
+ * disabled while a gate of that result is unmet; other results stay available. A result that waits
+ * for open findings asks what became of each one and says what is missing on submit; while the data of
+ * one is not there, it cannot be sent. A submit in
  * progress cannot be repeated; after a lost answer the same finish may be sent again (the Engine
  * returns the recorded result).
  */
@@ -132,6 +164,9 @@ export function FinishStepDialog({
   finish,
   draft,
   onDraftChange,
+  findings = [],
+  findingsRead,
+  history,
   rechecked,
   artifactOptions,
   gateActionFor,
@@ -145,12 +180,16 @@ export function FinishStepDialog({
   onCommitFirst,
 }: FinishStepDialogProps) {
   const { t } = useTranslation();
+  const sideBySide = useSideBySide();
   const formId = useId();
   const resultLabelId = useId();
   const feedbackRef = useRef<HTMLTextAreaElement>(null);
   const [artifactQuery, setArtifactQuery] = useState('');
   const focusAttached = useRef<string | undefined>(undefined);
   const focusArtifactPicker = useRef(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  // A submit without every outcome: each missing one is named at its finding from then on.
+  const [outcomesAsked, setOutcomesAsked] = useState(false);
   const selected = finish.transitions.find((transition) => transition.id === draft.transitionId);
   const feedbackRequired = selected?.feedback === 'required';
   const feedbackLength = draft.feedback.trim().length;
@@ -172,11 +211,18 @@ export function FinishStepDialog({
     stillOpenAfterFinish(selected, draft.droppedDrafts).length === 0 &&
     !gatesUnmet;
   const gatesMetHere = unavailable === 'gate-unsatisfied' && !gatesUnmet;
+  // The findings this result waits for, whatever else holds it back: the finish carries an outcome
+  // for each of them, and any other result carries none.
+  const openFindings = selected?.openFindings ?? [];
+  const answers = findingAnswersOf(openFindings, findings, draft.findings, FINDING_TEXT_MAX_LENGTH);
+  const undecided = answers.filter(({ problem }) => problem !== undefined);
+  const unread = undecided.some(({ problem }) => problem === 'unread');
+  const missingOutcome = undecided[0]?.id;
   const blocked =
     !selected ||
     feedbackMissing ||
     feedbackTooLong ||
-    (unavailable !== undefined && !closedHere && !gatesMetHere);
+    (unavailable !== undefined && unavailable !== 'findings-open' && !closedHere && !gatesMetHere);
   // Why Finish is disabled, next to it: the detail stays where the form shows it.
   const blockedReason = (() => {
     if (!selected) {
@@ -202,6 +248,14 @@ export function FinishStepDialog({
       return t('workflowExecution.finish.blocked.unavailable');
     }
 
+    if (unread) {
+      return t('workflowExecution.findings.finish.unread.blocked');
+    }
+
+    if (outcomesAsked && missingOutcome !== undefined) {
+      return t('workflowExecution.findings.finish.missing');
+    }
+
     return undefined;
   })();
   const blockedReasonId = useId();
@@ -219,6 +273,24 @@ export function FinishStepDialog({
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (blocked || pending) {
+      return;
+    }
+
+    if (unread) {
+      formRef.current?.querySelector<HTMLElement>('[data-finish-unread] button')?.focus();
+
+      return;
+    }
+
+    if (missingOutcome !== undefined) {
+      setOutcomesAsked(true);
+      const fields = formRef.current?.querySelector(`[data-finish-finding="${missingOutcome}"]`);
+      // The reason once the outcome is chosen, else the choice itself.
+      (
+        fields?.querySelector<HTMLElement>('textarea') ??
+        fields?.querySelector<HTMLElement>('[role="combobox"]')
+      )?.focus();
+
       return;
     }
 
@@ -248,6 +320,23 @@ export function FinishStepDialog({
     onOpenChange(nextOpen);
   };
 
+  const cancel = (
+    <Button key="cancel" variant="secondary" onClick={() => changeOpen(false)}>
+      {t('common.cancel')}
+    </Button>
+  );
+  const submitButton = (
+    <Button
+      key="submit"
+      type="submit"
+      form={formId}
+      disabled={blocked || pending}
+      aria-describedby={blockedReason && !pending ? blockedReasonId : undefined}
+    >
+      {pending ? t('workflowExecution.finish.finishing') : t('workflowExecution.finish.submit')}
+    </Button>
+  );
+
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogContent
@@ -267,7 +356,7 @@ export function FinishStepDialog({
           </DialogDescription>
         </DialogHeader>
         <DialogBody>
-          <form id={formId} noValidate onSubmit={submit} className="grid gap-6">
+          <form ref={formRef} id={formId} noValidate onSubmit={submit} className="grid gap-6">
             {error ? <WorkflowRefusalAlert error={error} retrySafe /> : null}
             <div className="grid gap-2">
               <Typography as="p" variant="label-sm" id={resultLabelId}>
@@ -323,6 +412,18 @@ export function FinishStepDialog({
               <Typography as="p" variant="body-sm" className="text-content-secondary">
                 {t('workflowExecution.finish.documentChangePending')}
               </Typography>
+            ) : null}
+            {selected && openFindings.length > 0 ? (
+              <FinishFindings
+                answers={answers}
+                reading={findingsRead?.reading ?? false}
+                onRead={() => findingsRead?.retry()}
+                history={history}
+                drafts={draft.findings}
+                onChange={(outcomes) => onDraftChange({ ...draft, findings: outcomes })}
+                result={transitionLabel(selected)}
+                showProblems={outcomesAsked}
+              />
             ) : null}
             <Field invalid={feedbackMissing || feedbackTooLong}>
               <Field.Label>
@@ -506,25 +607,30 @@ export function FinishStepDialog({
             ) : null}
           </form>
         </DialogBody>
-        <DialogFooter>
-          {blockedReason && !pending ? (
-            <InlineNote id={blockedReasonId} className="mr-auto min-w-0">
-              {blockedReason}
-            </InlineNote>
+        {/* Stacked, the count comes first and Finish before Cancel, in the DOM too. */}
+        <DialogFooter className="flex-col sm:items-center">
+          {openFindings.length > 0 || (blockedReason && !pending) ? (
+            <div className="grid min-w-0 gap-1 sm:flex-1 sm:self-center">
+              {openFindings.length > 0 ? (
+                <Typography
+                  as="p"
+                  variant="body-sm"
+                  role="status"
+                  className="text-content-secondary"
+                  data-finish-decided=""
+                >
+                  {t('workflowExecution.findings.finish.decided', {
+                    count: openFindings.length - undecided.length,
+                    total: openFindings.length,
+                  })}
+                </Typography>
+              ) : null}
+              {blockedReason && !pending ? (
+                <InlineNote id={blockedReasonId}>{blockedReason}</InlineNote>
+              ) : null}
+            </div>
           ) : null}
-          <Button variant="secondary" onClick={() => changeOpen(false)}>
-            {t('common.cancel')}
-          </Button>
-          <Button
-            type="submit"
-            form={formId}
-            disabled={blocked || pending}
-            aria-describedby={blockedReason && !pending ? blockedReasonId : undefined}
-          >
-            {pending
-              ? t('workflowExecution.finish.finishing')
-              : t('workflowExecution.finish.submit')}
-          </Button>
+          {sideBySide ? [cancel, submitButton] : [submitButton, cancel]}
         </DialogFooter>
       </DialogContent>
     </Dialog>

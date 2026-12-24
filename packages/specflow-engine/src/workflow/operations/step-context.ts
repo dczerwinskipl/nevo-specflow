@@ -7,7 +7,10 @@ import {
   type WorkflowStep,
 } from '../definitions/model';
 import { delegatedWorkOf, type SuspensionWork } from '../definitions/delegated-work';
-import { transitionWithoutResult } from '../definitions/finish-result';
+import type { FindingDecision } from '../state/finding-decision';
+import { stepFindings, type StepFindings } from '../findings/read';
+import { transitionVerdict, transitionWithoutResult } from '../definitions/finish-result';
+import type { TransitionVerdict } from '@nevo/specflow-contracts/documents';
 import {
   handoffOf,
   type ExecutorClass,
@@ -55,6 +58,8 @@ export interface TransitionDescription {
   readonly feedback: 'required' | 'optional';
   /** The finish takes this transition when it names no result (`transitionWithoutResult`). */
   readonly withoutResult?: true;
+  /** What the result says about the work the step judged (`transitionVerdict`); absent: nothing. */
+  readonly verdict?: TransitionVerdict;
   /**
    * An escalating Task transition: the finish suspends the Task and escalates to its
    * Specification instead of moving on; it is taken only when its result is named.
@@ -98,6 +103,7 @@ export function describeTransitions(
   return step.transitions.map((transition) => {
     const goal = transition.target.kind === 'step' ? transition.target.step : undefined;
     const target = definition.steps.find((candidate) => candidate.id === goal);
+    const verdict = transitionVerdict(step, transition);
 
     return {
       id: transition.id,
@@ -107,6 +113,7 @@ export function describeTransitions(
       ...(target ? { targetTitle: target.title } : {}),
       feedback: transition.feedback,
       ...(transition === implicit ? { withoutResult: true as const } : {}),
+      ...(verdict !== undefined ? { verdict } : {}),
       ...(transition.annotations.escalate ? { escalates: true as const } : {}),
       ...(transition.annotations.escalate && transition.annotations.work !== undefined
         ? delegationOf(transition.annotations.work.delegated)
@@ -337,6 +344,11 @@ export interface StepContext extends PriorWork {
    */
   readonly notes?: StepNotes;
   /**
+   * The findings of the run (ADR 0040): every open one with how it was answered, the closed ones
+   * counted. Absent while the run has none.
+   */
+  readonly findings?: StepFindings;
+  /**
    * An agent attempt whose start restored set-aside or discarded work (ADR 0037): the work it starts
    * with. Set by the agent start, never by the compile.
    */
@@ -372,6 +384,8 @@ export interface StepContextInput {
   readonly definition: WorkflowDefinition;
   readonly step: WorkflowStep;
   readonly attempt: number;
+  /** The owner's finding decisions of the subject's run (`findingDecisionsOf`). */
+  readonly findingDecisions: readonly FindingDecision[];
   readonly catalogue: ExecutionCatalogue;
   readonly task?: ExecutionTask;
   readonly allowedTaskTypes: TaskTypes;
@@ -393,6 +407,7 @@ export function compileStepContext(input: StepContextInput): StepContext {
       (record) => !(record.step === step.id && record.attempt === input.attempt),
     ),
   });
+  const findings = stepFindings(input.run, input.findingDecisions, step.id);
   const task = input.task;
   const type = task ? catalogue.taskType(task.type) : undefined;
   const handoffStep =
@@ -433,6 +448,7 @@ export function compileStepContext(input: StepContextInput): StepContext {
           },
         }
       : {}),
+    ...(findings ? { findings } : {}),
     ...(archetype
       ? {
           archetype: {

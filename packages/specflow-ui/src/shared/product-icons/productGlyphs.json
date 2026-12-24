@@ -23,6 +23,7 @@
     "Home",
     "Library",
     "Lightbulb",
+    "ListChecks",
     "ListOrdered",
     "LocateFixed",
     "MessageSquare",
@@ -47,7 +48,7 @@
     "Workflow",
     "Wrench"
   ],
-  "retired": ["BookUser", "FileCheck", "FolderGit2", "ListChecks"],
+  "retired": ["BookUser", "FileCheck", "FolderGit2"],
   "registryNames": [
     "book-open",
     "book-user",

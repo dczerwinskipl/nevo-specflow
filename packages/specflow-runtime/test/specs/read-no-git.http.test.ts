@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { openWorkflow, startSpecificationExecution } from '@nevo/specflow-engine';
 import {
   bootstrapProjectHome,
   createSpecificationFromRequestForTesting as createSpecificationFromRequest,
@@ -31,10 +32,11 @@ describe('read endpoints never spawn Git (HTTP regression guard)', () => {
     ['overview archive', () => '/api/specs/overview?collection=archive'],
     ['workspace', (specId: string) => `/api/specs/${specId}/workspace`],
     ['create-options', () => '/api/specs/create-options'],
+    ['workflow findings', (specId: string) => `/api/specs/${specId}/workflow/findings`],
     ['workflow actions', (specId: string) => `/api/specs/${specId}/workflow/actions`],
   ])(
     '%s spawns zero Git processes with git.enabled false',
-    async (_name, url) => {
+    async (name, url) => {
       const root = await realpath(await mkdtemp(join(tmpdir(), 'specflow-read-nogit-')));
       roots.push(root);
       git(root, 'init', '-q');
@@ -59,6 +61,14 @@ describe('read endpoints never spawn Git (HTTP regression guard)', () => {
         title: 'Guarded HTTP read',
         target: { kind: 'existing', workspaceId: engine.workspace.workspaceId },
       });
+      if (name === 'workflow findings') {
+        await startSpecificationExecution(await openWorkflow(engine), {
+          specId: created.specId,
+          archetype: 'minimal',
+          actor: { class: 'human', details: { actorId: 'owner', trust: 'local' } },
+        });
+      }
+
       const config = passwordConfig();
       const app = await createRuntimeApp(
         { ...config, authentication: { ...config.authentication, mode: 'none' as const } },

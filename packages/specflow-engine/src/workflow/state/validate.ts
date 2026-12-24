@@ -6,6 +6,7 @@ import {
 } from '../../tasks/resource/validate';
 import { foldPathKey } from '../../specs/document-rules/document-paths';
 import { WorkflowError } from '../errors';
+import { isFindingId, type FindingDecision } from './finding-decision';
 import { isValidTaskId, RESOURCE_BYTES_MAX, TASKS_PER_SPECIFICATION_MAX } from '../limits';
 import { isTaskDocumentPath } from './journal';
 import type {
@@ -180,6 +181,14 @@ function invalidChange(message: string): never {
   throw new WorkflowError('WORKFLOW_STATE_CORRUPT', message);
 }
 
+/** A decision is created only, so a finding is decided at most once outside a finish. */
+export function decidedAlready(decision: Pick<FindingDecision, 'finding'>): WorkflowError {
+  return new WorkflowError(
+    'WORKFLOW_STATE_CONFLICT',
+    `The finding ${decision.finding} was decided already.`,
+  );
+}
+
 /**
  * The identity rules of a change, before anything is planned: every Task target names a valid Task
  * id once per kind, a written record holds the Task it is written for, and a document path is a
@@ -224,6 +233,19 @@ export function assertChangeIdentity(change: ExecutionChange): void {
     }
   }
 
+  for (const decision of change.findingDecisions ?? []) {
+    if (
+      !isFindingId(decision.finding) ||
+      (decision.taskId !== undefined && !isValidTaskId(decision.taskId))
+    ) {
+      invalidChange('A finding decision names an invalid finding or Task.');
+    }
+  }
+
+  unique(
+    'finding decision',
+    (change.findingDecisions ?? []).map((entry) => `${entry.taskId ?? ''}/${entry.finding}`),
+  );
   unique(
     'Task run',
     (change.runs ?? []).map((write) => write.taskId),

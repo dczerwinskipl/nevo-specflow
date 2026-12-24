@@ -30,6 +30,14 @@ describe("the owner's workflow state a new agent attempt starts from", () => {
     );
   });
 
+  it("is never blocked by an owner's decision about a finding (ADR 0040)", () => {
+    const decision = 'specs/active/s/.execution/history/tasks/a/F1.decision.yaml';
+    const entry = 'specs/active/s/.execution/history/tasks/a/000001.yaml';
+
+    expect(() => assertOwnerStateCommittable(facts([decision]), [decision], [])).not.toThrow();
+    expect(() => assertOwnerStateCommittable(facts([entry]), [entry], [])).toThrow();
+  });
+
   it('is never blocked by a note lifecycle event an ended attempt left (ADR 0032)', () => {
     const dirty = facts([NOTE, EVENT]);
 

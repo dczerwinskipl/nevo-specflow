@@ -16,7 +16,8 @@ import {
   serializeAgentNote,
   serializeAgentNoteEvent,
 } from './note-codec';
-import { serializeRunRecord } from './codec';
+import { byRunAndFinding, type FindingDecision } from './finding-decision';
+import { serializeFindingDecision, serializeRunRecord } from './codec';
 import type { SpecificationExecutionRecord, TaskRunRecord } from './model';
 import type {
   AgentNoteFiles,
@@ -27,6 +28,7 @@ import type {
 } from './store';
 import {
   assertChangeIdentity,
+  decidedAlready,
   assertNoNewIssues,
   nextExecutionState,
   stateOfSnapshot,
@@ -41,6 +43,8 @@ interface SpecState {
   runs: Map<string, Versioned<TaskRunRecord>>;
   /** The other files of the Task folders: Task id → folded path → text. */
   documents: Map<string, Map<string, string>>;
+  /** The owner's finding decisions by `<taskId>/<finding>` (an empty Task id: the Specification). */
+  findingDecisions: Map<string, FindingDecision>;
   /** The agent notes by id, as stored (their text). */
   notes: Map<string, string>;
   /** The events of the notes' lifecycle by `<noteId>.<eventId>`, as stored (their text). */
@@ -51,6 +55,9 @@ const versioned = <T>(value: T): Versioned<T> => ({
   value: structuredClone(value),
   revision: sha256Hex(canonicalJson(value)),
 });
+
+const decisionKey = (decision: Pick<FindingDecision, 'taskId' | 'finding'>): string =>
+  `${decision.taskId ?? ''}/${decision.finding}`;
 
 /** Run `operation` so that a failure rejects, as the filesystem store's do. */
 const settled = <T>(operation: () => T): Promise<T> => Promise.resolve().then(operation);
@@ -76,6 +83,7 @@ export function createMemoryWorkflowStore(): WorkflowStore & {
     manifests: new Map(),
     runs: new Map(),
     documents: new Map(),
+    findingDecisions: new Map(),
     notes: new Map(),
     noteEvents: new Map(),
   });
@@ -121,6 +129,9 @@ export function createMemoryWorkflowStore(): WorkflowStore & {
       runs: [...state.runs.values()].sort((left, right) =>
         left.value.taskId < right.value.taskId ? -1 : 1,
       ),
+      ...(state.findingDecisions.size > 0
+        ? { findingDecisions: [...state.findingDecisions.values()].sort(byRunAndFinding) }
+        : {}),
       folders: folderIds(state),
       issues: [],
     });
@@ -205,6 +216,14 @@ export function createMemoryWorkflowStore(): WorkflowStore & {
           }
         }
 
+        for (const decision of change.findingDecisions ?? []) {
+          if (state.findingDecisions.has(decisionKey(decision))) {
+            throw decidedAlready(decision);
+          }
+
+          serializeFindingDecision(specId, decision);
+        }
+
         for (const note of change.notes ?? []) {
           if (state.notes.has(note.id)) {
             throw new WorkflowError(
@@ -284,6 +303,10 @@ export function createMemoryWorkflowStore(): WorkflowStore & {
           state.runs.set(write.taskId, versioned(write.next));
         }
 
+        for (const decision of change.findingDecisions ?? []) {
+          state.findingDecisions.set(decisionKey(decision), structuredClone(decision));
+        }
+
         for (const [id, text] of noteTexts) {
           state.notes.set(id, text);
         }
@@ -299,6 +322,7 @@ export function createMemoryWorkflowStore(): WorkflowStore & {
           (change.manifests ?? []).length > 0 ||
           (change.runs ?? []).length > 0 ||
           (change.documents ?? []).length > 0 ||
+          (change.findingDecisions ?? []).length > 0 ||
           noteTexts.length > 0 ||
           eventTexts.length > 0;
 

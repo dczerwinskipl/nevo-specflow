@@ -14,6 +14,7 @@ import {
   EXECUTION_DIRECTORY,
   EXECUTION_SPECIFICATION_FILE,
   isAgentNotePathOf,
+  isFindingDecisionPath,
   runRecordPath,
 } from '../execution-paths';
 import { closureOf, closureUnprovableError, type ClosureEntry } from '../manual-commit';
@@ -242,6 +243,27 @@ export function orphanNoteOperationsOf(
 }
 
 /**
+ * The operations of the owner's finding decisions (ADR 0040) whose own commit did not run (Git refused
+ * it, a stop): every later owner's commit takes them along, so the record of an accepted risk never
+ * depends on one commit. `entries` are folded (`foldRunRecords`): a decision that waits with its run is
+ * not among them. One an agent's Turn wrote, or whose operation wrote anything else, never qualifies.
+ */
+export function leftDecisionOperationsOf(entries: readonly LedgerEntry[]): string[] {
+  const paths = new Map<string, number>();
+  for (const id of entries.flatMap((entry) => entry.operationIds)) {
+    paths.set(id, (paths.get(id) ?? 0) + 1);
+  }
+
+  return entries.flatMap((entry) =>
+    isFindingDecisionPath(entry.path) &&
+    ledgerAuthorsOf(entry).executions.length === 0 &&
+    entry.operationIds.every((id) => paths.get(id) === 1)
+      ? entry.operationIds
+      : [],
+  );
+}
+
+/**
  * What the start's own commit takes, as far as the ledger tells (no working tree, no Git):
  * {@link planOwnerCommit} of {@link startOperationsOf}, without what an attempt's work holds. It
  * takes nothing (no `operationIds` either) when a shared file of it would be held, when an earlier
@@ -251,7 +273,8 @@ export function orphanNoteOperationsOf(
  * cannot be attributed: the owner commits those from Repository. The start's commit itself also
  * holds edited paths and the index's HEAD consistency; a path held that way stays uncommitted and
  * refuses the start after the commit. The agent notes ended attempts left go along
- * (`orphanNoteOperationsOf`), also when the owner has no operation of their own to commit.
+ * (`orphanNoteOperationsOf`), and the finding decisions left uncommitted (`leftDecisionOperationsOf`),
+ * also when the start has no operation of its own to commit.
  * `ledger` are the Specification's ledger entries as they are, and `paths` are paths of it.
  */
 export function startCommitPathsOf({
@@ -270,6 +293,7 @@ export function startCommitPathsOf({
     ...new Set([
       ...startOperationsOf(input.entries, input.directory, input.subject),
       ...orphanNoteOperationsOf(input.entries, input.directory, input.pending),
+      ...leftDecisionOperationsOf(input.entries),
     ]),
   ];
   if (operationIds.length === 0) {

@@ -66,6 +66,13 @@ export const WORKFLOW_ERROR_CODES = [
    */
   'WORKFLOW_DECISIONS_OPEN',
   /**
+   * A result that passes the judged work while blocking findings the step raised are open
+   * (ADR 0040); the message names each one and what settles it.
+   */
+  'WORKFLOW_FINDINGS_OPEN',
+  /** The owner's decision about a finding that is not open any more. */
+  'WORKFLOW_FINDING_STATE_INVALID',
+  /**
    * An agent's finish proposal takes a decision only the owner takes: a transition with an
    * owner-authority effect or `confirmation: owner`, or status decisions on Tasks.
    */

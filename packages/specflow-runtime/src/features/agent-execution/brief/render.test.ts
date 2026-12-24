@@ -9,14 +9,13 @@ import {
 
 import { renderOwnerAnswers, renderOwnerMessages } from './owner-messages';
 import {
-  BRIEF_CUT_SLACK,
-  BRIEF_TEXT_BUDGET,
   composeAgentBrief,
   renderAgentBrief,
   renderBriefSections,
   type BriefInput,
   type InterruptedTurnEnding,
 } from './render';
+import { BRIEF_CUT_SLACK, BRIEF_TEXT_BUDGET } from './text';
 
 const base = {
   workflow: { id: 'w', version: 1 },
@@ -83,7 +82,7 @@ describe('agent brief', () => {
 
       ## Operations you may call in this Turn
       Writes (Specification S1): \`specs documents add\`, \`specs documents save\`, \`specs documents classify\`, \`specs documents accept-initial\`, \`specs documents authoring\`, \`notes add\`, \`notes resolve\`, \`notes reject\`, \`notes reopen\`, \`notes edit\`, \`notes escalate\`.
-      Reads: \`specs list\`, \`specs documents list\`, \`specs documents read\`, \`specs documents validate\`, \`tasks list\`, \`tasks inspect\`, \`workflow actions\`, \`workflow context\`, \`workflow brief\`, \`notes list\`, \`notes read\`, \`docs get\`, \`docs find\`, \`docs search\`.
+      Reads: \`specs list\`, \`specs documents list\`, \`specs documents read\`, \`specs documents validate\`, \`tasks list\`, \`tasks inspect\`, \`workflow actions\`, \`workflow context\`, \`workflow findings list\`, \`workflow brief\`, \`notes list\`, \`notes read\`, \`docs get\`, \`docs find\`, \`docs search\`.
       Other product CLI commands are refused. Each form follows under "Operation syntax".
 
       [operation syntax]
@@ -95,7 +94,7 @@ describe('agent brief', () => {
       - The files you change in this worktree during the attempt are your work: never revert or set aside your own changes (\`git checkout\`, \`git restore\`, \`git reset\`, \`git stash\`, \`git clean\`). To compare with an earlier state, read it without touching the worktree (\`git diff\`, \`git show <commit>:<path>\`) or copy what you need under \`.nevo/local/scratch/\`.
       - SpecFlow's own records change during the attempt too: in the Specification folder, the manifest \`specification.yaml\`, everything under \`.execution/\` (the run records) and the Task records \`tasks/index.yaml\` and \`tasks/<task-id>/task.yaml\`. They are SpecFlow's records of this attempt, not your work, and SpecFlow commits them itself: never edit, revert or declare them as your changes. Documents and Tasks change only through the operations of this brief.
       - Save with the revision you read; if it changed, read again before writing.
-      - A shell command may be at most 7000 bytes; a longer one is refused before it runs. Write document text with your file tool to a file under \`.nevo/local/scratch/\` in this worktree (Git ignores it; SpecFlow never commits it; your file tools reach nothing outside the worktree) and pass it with \`--content-file <file>\` (long feedback with \`--feedback-file <file>\`, Task lists with \`--tasks-file <file>\`) instead of putting it in the command.
+      - A shell command may be at most 7000 bytes; a longer one is refused before it runs. Write document text with your file tool to a file under \`.nevo/local/scratch/\` in this worktree (Git ignores it; SpecFlow never commits it; your file tools reach nothing outside the worktree) and pass it with \`--content-file <file>\` (long feedback with \`--feedback-file <file>\`, findings with \`--findings-file <file>\`, Task lists with \`--tasks-file <file>\`) instead of putting it in the command.
       - Document paths (\`--path\`) are relative to the Specification folder (or the Task folder with \`--task\`), for example \`architecture.md\`; never start them with \`specs/\`.
       "
     `);
@@ -229,7 +228,7 @@ describe('agent brief', () => {
 
         ## Operations you may call in this Turn
         Writes (Specification S1): \`specs documents add\`, \`specs documents save\`, \`specs documents classify\`, \`specs documents accept-initial\`, \`specs documents authoring\`, \`notes add\`, \`notes resolve\`, \`notes reject\`, \`notes reopen\`, \`notes edit\`, \`notes escalate\`.
-        Reads: \`specs list\`, \`specs documents list\`, \`specs documents read\`, \`specs documents validate\`, \`tasks list\`, \`tasks inspect\`, \`workflow actions\`, \`workflow context\`, \`workflow brief\`, \`notes list\`, \`notes read\`, \`docs get\`, \`docs find\`, \`docs search\`.
+        Reads: \`specs list\`, \`specs documents list\`, \`specs documents read\`, \`specs documents validate\`, \`tasks list\`, \`tasks inspect\`, \`workflow actions\`, \`workflow context\`, \`workflow findings list\`, \`workflow brief\`, \`notes list\`, \`notes read\`, \`docs get\`, \`docs find\`, \`docs search\`.
         Other product CLI commands are refused. Each form follows under "Operation syntax".
 
         [operation syntax]
@@ -241,7 +240,7 @@ describe('agent brief', () => {
         - The files you change in this worktree during the attempt are your work: never revert or set aside your own changes (\`git checkout\`, \`git restore\`, \`git reset\`, \`git stash\`, \`git clean\`). To compare with an earlier state, read it without touching the worktree (\`git diff\`, \`git show <commit>:<path>\`) or copy what you need under \`.nevo/local/scratch/\`.
         - SpecFlow's own records change during the attempt too: in the Specification folder, the manifest \`specification.yaml\`, everything under \`.execution/\` (the run records) and the Task records \`tasks/index.yaml\` and \`tasks/<task-id>/task.yaml\`. They are SpecFlow's records of this attempt, not your work, and SpecFlow commits them itself: never edit, revert or declare them as your changes. Documents and Tasks change only through the operations of this brief.
         - Save with the revision you read; if it changed, read again before writing.
-        - A shell command may be at most 7000 bytes; a longer one is refused before it runs. Write document text with your file tool to a file under \`.nevo/local/scratch/\` in this worktree (Git ignores it; SpecFlow never commits it; your file tools reach nothing outside the worktree) and pass it with \`--content-file <file>\` (long feedback with \`--feedback-file <file>\`, Task lists with \`--tasks-file <file>\`) instead of putting it in the command.
+        - A shell command may be at most 7000 bytes; a longer one is refused before it runs. Write document text with your file tool to a file under \`.nevo/local/scratch/\` in this worktree (Git ignores it; SpecFlow never commits it; your file tools reach nothing outside the worktree) and pass it with \`--content-file <file>\` (long feedback with \`--feedback-file <file>\`, findings with \`--findings-file <file>\`, Task lists with \`--tasks-file <file>\`) instead of putting it in the command.
         - Document paths (\`--path\`) are relative to the Specification folder (or the Task folder with \`--task\`), for example \`architecture.md\`; never start them with \`specs/\`.
         "
       `);
@@ -487,11 +486,11 @@ describe('agent brief', () => {
 
       expect(routing).toMatchInlineSnapshot(`
         "## Where each message belongs
-        Write each finding once. A note id in the feedback is only a pointer: what the next step must do is in the feedback itself.
+        Write each finding once, in \`--findings-file\`. The feedback is the summary: it never repeats a finding, and a note id in it is only a pointer.
         | You have | Do this | Then |
         | --- | --- | --- |
-        | A blocking finding about the work this step judges | A numbered entry in the finish feedback: place, severity, expected fix | Finish with \`--result rework\` |
-        | What you did, each check with its command and outcome, other findings about this step's work, open risks | The finish feedback: \`--feedback\`, or \`--feedback-file\` when it is long | Finish |
+        | A finding about the work this step judges | A new entry in \`--findings-file\`: place, severity, text with the expected fix | When it is blocking, finish with \`--result rework\`; a minor one alone does not require it |
+        | What you did, each check with its command and outcome, open risks | The finish feedback: \`--feedback\`, or \`--feedback-file\` when it is long | Finish |
         | A defect or an idea outside this step's work | \`notes add --kind issue\` or \`idea\`, with \`--target-task\` when a Task should handle it | Continue |
         | An open note you handled | \`notes resolve\` or \`notes reject\`, with the evidence | Before you finish |
         | A mistake in the approved scope, design, requirements or Tasks, or another choice only the owner makes, and you can still finish | A decision request: \`notes add --decision\`, or \`notes escalate\` for an open note | Finish normally; do not decide it yourself |
@@ -502,16 +501,16 @@ describe('agent brief', () => {
       `);
     });
 
-    it('keeps the blocking finding when every result needs feedback, naming no result', () => {
+    it('keeps the finding when every result needs feedback, naming no result', () => {
       const { routing } = step(undefined, {
         transitions: [{ ...go, feedback: 'required' }, back],
       });
 
       expect(routing).toContain(
-        '| A blocking finding about the work this step judges | A numbered entry in the finish feedback: place, severity, expected fix | Finish with the result that sends the work back |',
+        '| A finding about the work this step judges | A new entry in `--findings-file`: place, severity, text with the expected fix | When it is blocking, finish with the result that sends the work back; a minor one alone does not require it |',
       );
       // One result leaves nothing to choose.
-      expect(step(undefined, { transitions: [back] }).routing).not.toContain('blocking finding');
+      expect(step(undefined, { transitions: [back] }).routing).not.toContain('A finding about');
     });
 
     it('is where the refusal of a read-only Task scope sends the agent, with no advice of its own', () => {
@@ -527,7 +526,7 @@ describe('agent brief', () => {
       const { routing, brief } = step('T1', { transitions: [go, stop] });
 
       // No result sends the work back: nothing here is judged.
-      expect(routing).not.toContain('blocking finding');
+      expect(routing).not.toContain('A finding about');
       expect(routing).toContain(
         '| The same, and you cannot finish without the decision | The decision request, and why you stop in the finish feedback | Finish with `--result blocked`, which suspends this Task |',
       );
@@ -576,7 +575,7 @@ describe('agent brief', () => {
     expect(brief).toContain('This attempt in `workflow finish`: `--step draft --attempt 1`.');
     expect(brief).toMatch(/workflow finish S1 --step <step-id> --attempt <number> \[--feedback/);
     expect(brief).toContain(
-      'Your finish command for this attempt: `nevo-specflow workflow finish S1 --step draft --attempt 1 [--feedback <text> | --feedback-file <file>] [--artifact <ref>]`.',
+      'Your finish command for this attempt: `nevo-specflow workflow finish S1 --step draft --attempt 1 [--feedback <text> | --feedback-file <file>] [--findings-file <file>] [--artifact <ref>]`.',
     );
     // SpecFlow takes the changed files; an explicit list is optional and validated.
     expect(brief).not.toMatch(/`nevo-specflow workflow finish [^`]*--changed/);
@@ -1116,7 +1115,7 @@ describe('agent brief: sections that apply to the Turn', () => {
     expect(text('operations-allowed')).toMatchInlineSnapshot(`
       "## Operations you may call in this Turn
       Writes (Task txn-spi of Specification spec-1): \`specs documents add\`, \`specs documents save\`, \`specs documents classify\`, \`specs documents accept-initial\`, \`workflow finish\`, \`notes add\`, \`notes resolve\`, \`notes reject\`, \`notes reopen\`, \`notes edit\`, \`notes escalate\`.
-      Reads: \`specs list\`, \`specs documents list\`, \`specs documents read\`, \`specs documents validate\`, \`tasks list\`, \`tasks inspect\`, \`workflow actions\`, \`workflow context\`, \`workflow brief\`, \`notes list\`, \`notes read\`, \`docs get\`, \`docs find\`, \`docs search\`.
+      Reads: \`specs list\`, \`specs documents list\`, \`specs documents read\`, \`specs documents validate\`, \`tasks list\`, \`tasks inspect\`, \`workflow actions\`, \`workflow context\`, \`workflow findings list\`, \`workflow brief\`, \`notes list\`, \`notes read\`, \`docs get\`, \`docs find\`, \`docs search\`.
       Other product CLI commands are refused. Each form follows under "Operation syntax"."
     `);
     const brief = renderAgentBrief(input);

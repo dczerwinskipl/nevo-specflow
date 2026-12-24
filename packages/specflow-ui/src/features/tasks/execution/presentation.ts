@@ -15,7 +15,7 @@ import type {
   WorkflowOutline,
 } from '@nevo/specflow-contracts/workflow';
 import type { ProgressPosition } from '@nevo/ui';
-import { TASK_MAIN_DOCUMENT } from '@nevo/specflow-contracts/documents';
+import { TASK_MAIN_DOCUMENT, type TransitionVerdict } from '@nevo/specflow-contracts/documents';
 import { translateMessage } from '../../../i18n/message';
 import { draftsGateNeed } from '../../documents';
 
@@ -111,13 +111,13 @@ export function transitionLabel(transition: {
 }
 
 /**
- * Whether a result is one the next attempt must act on: the workflow definition's `fail` result,
- * such as a review that requested changes. It reads in the attention tone wherever it appears (the
- * Last hand-off, the attempt history and the Feedback view); any other result reads as done. The
- * label never decides it: a project names its results as it likes.
+ * Whether a result sends the judged work back, such as a review that requested changes: the next
+ * attempt must act on it. It reads in the attention tone wherever it appears (the Last hand-off, the
+ * attempt history and the Feedback view); any other result reads as done. The Engine's verdict alone
+ * decides it, never the result's name, its label or the feedback it needs.
  */
-export function isFailResult(result: string | undefined): boolean {
-  return result === 'fail';
+export function returnsWork(verdict: TransitionVerdict | undefined): boolean {
+  return verdict === 'returns';
 }
 
 const sameDay = (a: Date, b: Date) =>

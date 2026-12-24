@@ -1,6 +1,6 @@
 import { activeAttempt, WorkflowError as CoreWorkflowError } from '@nevo/workflow';
 
-import { isAgentNotePath } from '../../../specs/execution-paths';
+import { isStandaloneRecordPath } from '../../../specs/execution-paths';
 import { WorkflowError } from '../../errors';
 import { loadSubject } from '../../operations/loaded-execution';
 import type { ExpectedPosition } from '../../operations/start';
@@ -192,13 +192,15 @@ export function assertOwnerStateCommittable(
  * over) must not block the retry. The owner's commits take such notes when they can
  * (`orphanNoteOperationsOf`); one they cannot take stays uncommitted for Repository or Close. They
  * stay in the owner's workflow state (`ownerWorkflowState`), which Hand to agent allows
- * (`assertNoOwnerWork`).
+ * (`assertNoOwnerWork`). The same holds for an owner's decision about a finding (ADR 0040), committed
+ * when it is made: one whose commit failed goes with the next owner's commit, this start's included
+ * (`leftDecisionOperationsOf`), and never blocks another Task's attempt.
  */
 export function assertOwnerStateCommitted(
   facts: AttributionFacts | undefined,
   owned: readonly string[],
 ): void {
-  const pending = owned.filter((path) => !isAgentNotePath(path));
+  const pending = owned.filter((path) => !isStandaloneRecordPath(path));
   if (facts === undefined || pending.length === 0) {
     return;
   }

@@ -28,6 +28,13 @@ import {
   WorkflowSubjectSchema,
   TERMINAL_OUTCOMES,
 } from './projection';
+import { TransitionVerdictSchema } from '../documents/workflow-definition-files';
+import {
+  FINDING_TEXT_MAX_LENGTH,
+  FindingEntriesSchema,
+  FindingIdSchema,
+} from '../documents/review-findings';
+import { FindingChangeSchema, FindingSchema } from './findings';
 import { AGENT_OWNER_NOTE_MAX_LENGTH } from '../documents/agent-commands';
 
 /**
@@ -122,6 +129,11 @@ export const FinishWorkflowRequestSchema = Type.Object(
     result: Type.Optional(Type.String({ maxLength: 200 })),
     feedback: Type.Optional(Type.String({ maxLength: 20_000 })),
     artifacts: Type.Optional(Type.Array(Type.String({ maxLength: 1000 }), { maxItems: 100 })),
+    /**
+     * The findings this finish raises, and what it says about the run's findings. They are recorded
+     * with the result and take effect with it. An entry that does not hold refuses the finish.
+     */
+    findings: Type.Optional(FindingEntriesSchema),
     /**
      * Required by, and only allowed for, a step that produces Tasks (`produces: tasks` in the
      * projection): the complete list of the Specification's draft Tasks after the finish, possibly
@@ -458,6 +470,39 @@ export const RejectWorkflowResultSchema = Type.Object({
 export type RejectWorkflowResult = Static<typeof RejectWorkflowResultSchema>;
 
 /**
+ * The owner decides an open finding of the subject's run outside a finish (ADR 0040): it is not a
+ * problem (`rejected`), or its risk is accepted. Either closes the finding for good.
+ */
+export const DecideFindingRequestSchema = Type.Object(
+  {
+    finding: FindingIdSchema,
+    state: Type.Union([Type.Literal('rejected'), Type.Literal('risk-accepted')]),
+    reason: Type.String({ minLength: 1, maxLength: FINDING_TEXT_MAX_LENGTH }),
+  },
+  { additionalProperties: false },
+);
+export type DecideFindingRequest = Static<typeof DecideFindingRequestSchema>;
+
+export const DecideFindingResultSchema = Type.Object({
+  subject: WorkflowSubjectSchema,
+  finding: FindingSchema,
+  /** The same decision was recorded already; nothing changed. */
+  replayed: Type.Optional(Type.Literal(true)),
+  /** The owner's commit of the decision (`commit-execution-state`); absent where none runs. */
+  postActions: Type.Optional(Type.Array(PostActionResultSchema)),
+});
+export type DecideFindingResult = Static<typeof DecideFindingResultSchema>;
+
+/** Every finding of a subject's run, the closed ones included, in the order it was raised. */
+export const FindingListSchema = Type.Object({
+  subject: WorkflowSubjectSchema,
+  findings: Type.Array(FindingSchema),
+  /** What a result waiting for the owner's confirmation says about findings. */
+  pending: Type.Array(FindingChangeSchema),
+});
+export type FindingList = Static<typeof FindingListSchema>;
+
+/**
  * What the owner's Return did (D19): `returned`, the run moved back now; `return-requested`, an
  * agent's Turn of the active attempt may still run: the return is recorded on the attempt, the
  * Runtime stopped the Turn, and the return applies once the agent's process is proven stopped (the
@@ -548,6 +593,8 @@ export const WORKFLOW_ERROR_CODES = [
   'WORKFLOW_TASKS_UNDECIDED',
   /** A Specification cannot complete while decision requests are open (#328 S2): `openDecisions`. */
   'WORKFLOW_DECISIONS_OPEN',
+  'WORKFLOW_FINDINGS_OPEN',
+  'WORKFLOW_FINDING_STATE_INVALID',
   'WORKFLOW_OWNER_DECISION_REQUIRED',
   /**
    * What the owner's Confirm of an agent's result would apply (the drafts it approves, their content,
@@ -1409,6 +1456,8 @@ export const WorkflowHistorySchema = Type.Object(
           outcome: Type.Optional(AttemptOutcomeSchema),
           /** The workflow's label of the transition the attempt took ("Breakdown approved"). */
           transitionLabel: Type.Optional(Type.String()),
+          /** What the result taken said about the work the step judged; absent when nothing. */
+          transitionVerdict: TransitionVerdictSchema,
           /**
            * Where the transition the attempt took handed the work, from the definition the run is
            * pinned to: the step it went to, or the end of the workflow. Only for a performed

@@ -298,6 +298,10 @@ describe('who may act, and why an action is unavailable', () => {
         paths: [],
         count: 0,
         confirmsDigest: 'd',
+        findings: [
+          { id: 'F1', change: 'addressed', text: 'Added a guard.' },
+          { id: 'F2', change: 'raised', place: 'a.ts', severity: 'minor', text: 'Misleads.' },
+        ],
       },
       actions: {
         start: { step: 'review', firstStart: false, unavailable },
@@ -318,6 +322,13 @@ describe('who may act, and why an action is unavailable', () => {
     expect(lines).toContain(
       "  hold unavailable: the agent's suspension waits: confirm or reject it first",
     );
+    const also = lines.indexOf('Confirm also applies to the findings:');
+    expect(lines.slice(also, also + 4)).toEqual([
+      'Confirm also applies to the findings:',
+      '  F1 addressed: Added a guard.',
+      '  F2 new, minor, a.ts: Misleads.',
+      expect.stringContaining('Action: confirm "review"'),
+    ]);
     expect(lines.filter((line) => line.startsWith('Action: start'))).toEqual([]);
     expect(lines.filter((line) => line.startsWith('Action: return'))).toEqual([]);
   });
@@ -764,9 +775,20 @@ describe('contextLines', () => {
         feedback: 'Did A.',
         artifacts: [],
         confirmation: 'rejected',
+        rejectedFindings: [
+          { id: 'F4', change: 'raised', place: 'a.md', severity: 'minor', text: 'Vague.' },
+        ],
         agentAttemptId: 'att-2',
         commit: { state: 'unknown' },
       },
+      unconfirmedFindings: [
+        {
+          attempt: 3,
+          ended: 'interrupted',
+          refused: 'owner-rejected',
+          findings: [{ change: 'raised', place: 'b.md', severity: 'blocking', text: 'Lost.' }],
+        },
+      ],
       dependencies: [
         {
           id: 'api',
@@ -800,6 +822,10 @@ describe('contextLines', () => {
       '  Commit: not recorded here; git log --grep "Nevo-Attempt: att-2"',
       '  Feedback:',
       '    Did A.',
+      '  Findings of this rejected result, not in effect:',
+      '    F4 new, minor, a.md: Vague.',
+      'Unconfirmed findings of attempt 3 (interrupted, its finish owner-rejected), never in effect:',
+      '  new, blocking, b.md: Lost.',
       'Dependencies (1):',
       '  api API: ready, terminal (completed)',
       '    implement attempt 1 by agent claude/opus, transition done',

@@ -225,6 +225,7 @@ export const AgentBrokerOperationSchema = Type.Union([
       result: AgentFinishProposalRequestSchema.properties.result,
       feedback: AgentFinishProposalRequestSchema.properties.feedback,
       artifacts: AgentFinishProposalRequestSchema.properties.artifacts,
+      findings: AgentFinishProposalRequestSchema.properties.findings,
       tasks: AgentFinishProposalRequestSchema.properties.tasks,
       taskDecisions: AgentFinishProposalRequestSchema.properties.taskDecisions,
       changes: AgentFinishProposalRequestSchema.properties.changes,

@@ -650,6 +650,7 @@ function handoffHistory(projection: WorkflowActionProjection): WorkflowHistory {
               artifacts: handoff.artifacts,
             },
             ...(handoff.label ? { transitionLabel: handoff.label } : {}),
+            ...(handoff.verdict ? { transitionVerdict: handoff.verdict } : {}),
           },
         ]
       : handoff?.kind === 'return'
@@ -894,6 +895,8 @@ function services(
           )
         : never(),
     stopAgentExecution: never,
+    findings: never,
+    decideFinding: never,
     retryAttemptCommit: never,
     confirmResult: never,
     takeOverAgentExecution: never,

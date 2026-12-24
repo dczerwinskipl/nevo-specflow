@@ -544,7 +544,9 @@ export const AgentOptionSchema = Type.Union([
      * No agent is preselected, because the agent settings name no preferred one for the role or none
      * of its agents can be proposed now (`recommendation.state` is `none`):
      * `launch.provider` and `launch.model` are empty (with `modelRequired`). The owner chooses an
-     * agent and its model before the start; a start without them is refused.
+     * agent and its model before the start; a start without them is refused. When none of the role's
+     * agents can run, also not one chosen by hand, the option is `unavailable` instead
+     * (`provider-not-ready`), with this flag kept.
      */
     providerRequired: Type.Optional(Type.Literal(true)),
     /**

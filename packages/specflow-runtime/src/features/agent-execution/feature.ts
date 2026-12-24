@@ -191,9 +191,10 @@ export function createAgentExecutionFeature(
       return { sessionId: result.sessionId, attemptId: result.attemptId };
     },
     refusal: firstStepRefusal,
-    redact: (result, authz) =>
+    redact: (result, { authz, specId }) =>
       redactFirstStepNotStarted(result, {
         authz,
+        specId,
         projectId: options.projectId?.(),
         sessionOwners: options.sessionOwners?.(),
       }),

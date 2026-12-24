@@ -521,6 +521,27 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
       : facts;
   }
 
+  /**
+   * Why nobody can start when no agent is preselected: none of the role's agents can run now, also not
+   * one the owner chooses. `undefined` while one of them can (used-up limits, only the author), or for
+   * a role that prefers none. The earliest reset is said when a limit stops one of them.
+   */
+  function nobodyRunnable(
+    launches: readonly AgentLaunch[],
+    limitsOf: ProviderLimitsOf,
+  ): AgentRuntimeFacts['provider'] {
+    const facts = launches.map(({ provider }) => runnableFacts(provider, limitsOf));
+    if (facts.some((entry) => !entry || entry.ready || entry.checking)) {
+      return undefined;
+    }
+
+    const [earliest] = facts
+      .filter((entry) => entry?.cause === 'provider-limit')
+      .sort((a, b) => Date.parse(a?.until ?? '') - Date.parse(b?.until ?? ''));
+
+    return earliest ?? facts[0];
+  }
+
   /** The limits a start for `subject` is judged with; unknown for a caller who may not see them. */
   async function limitsFor(
     subject: WorkflowSubject,
@@ -809,7 +830,9 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     const launchProvider =
       judgedOption.launch.provider !== '' && selection?.kind !== 'reuse'
         ? runnableFacts(judgedOption.launch.provider, limitsOf)
-        : undefined;
+        : judgedOption.launch.provider === '' && selection === undefined
+          ? nobodyRunnable(given.session?.facts?.launches ?? [], limitsOf)
+          : undefined;
     // The preselected agent of a new Session not being ready does not block a Session that can be
     // continued: the option stays available, and the dialog's agent picker says which agents are
     // ready. A new Session stays possible (`canStartFresh` is the definitions' word, not the default
@@ -822,7 +845,8 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     const max = dependencies.maxConcurrentAgents;
     const facts: AgentRuntimeFacts = {
       sessions: dependencies.sessions() !== undefined,
-      // No agent preselected (`providerRequired`): the owner's choice is judged at the start.
+      // No agent preselected (`providerRequired`): the owner's choice is judged at the start, and
+      // there is none when none of the role's agents can run.
       ...(launchProvider && !freshBlocked ? { provider: launchProvider } : {}),
       ...(workspaceId !== undefined
         ? {
@@ -2323,7 +2347,8 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
           archetype: launch.archetype,
           provider: launch.provider,
           ...(providerTitle !== undefined ? { providerTitle } : {}),
-          model: launch.model,
+          // Not known for a continued Session that names none.
+          ...(launch.model !== '' ? { model: launch.model } : {}),
           ...(modelTitle !== undefined ? { modelTitle } : {}),
           sessionId:
             selection.kind === 'reuse'

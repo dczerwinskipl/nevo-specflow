@@ -133,7 +133,7 @@ function fakes(
     /** Sessions that exist already, and the model and effort every Session runs. */
     existing?: readonly string[];
     sessionModel?: {
-      readonly modelId: string;
+      readonly modelId?: string;
       readonly effort?: string;
       readonly providerModeId?: string;
     };
@@ -692,13 +692,19 @@ const continuableFor = (
   sessionIds: readonly string[],
   facts: Partial<RecommendationFacts> = {},
   providers: Record<string, string> = {},
+  /** The model the attempt that ran the Session recorded; empty when it recorded none. */
+  recordedModel = 'configured',
 ): ActionProjection => {
   const reuse = sessionIds.map((sessionId, index) => ({
     sessionId,
     source: index === 0 ? 'current' : 'earlier',
     origin: { step: 'plan', stepTitle: 'Plan', attempt: 1, at: 't1' },
     available: true,
-    launch: { ...launch, model: 'configured', provider: providers[sessionId] ?? launch.provider },
+    launch: {
+      ...launch,
+      model: recordedModel,
+      provider: providers[sessionId] ?? launch.provider,
+    },
   }));
 
   return {
@@ -2709,6 +2715,19 @@ describe('the default of a start', () => {
     });
   });
 
+  it('records no model for a continued Session that names none, never one of the role', async () => {
+    const { execution, attempt } = fakes({
+      ...known,
+      existing: ['s'],
+      sessionModel: {},
+      before: continuableFor(['s'], ['s'], { launches }, { s: 'alpha' }, ''),
+    });
+
+    await execution.startAgentStepExecution({ ...reusing(START, 's'), authz: owner });
+    expect(attempt()?.journal.actor.details).toMatchObject({ provider: 'alpha' });
+    expect(attempt()?.journal.actor.details).not.toHaveProperty('model');
+  });
+
   it('raises the effort after a finding came back, unless the order of efforts is not known', async () => {
     const before = continuableFor([], [], {
       launches,
@@ -2745,6 +2764,41 @@ describe('the default of a start', () => {
     ).rejects.toMatchObject({ code: 'WORKFLOW_INPUT_INVALID' });
     await execution.startAgentStepExecution(fresh('alpha'));
     expect(attempt()?.journal.actor.details).toMatchObject({ provider: 'alpha' });
+  });
+
+  it('says that nobody can start when no agent of the role can run, also not by hand', async () => {
+    const before = continuableFor([], [], { launches });
+    const stop = (providerId: string, resetsAt: string) => ({
+      providerId,
+      at: '2026-12-24T11:00:00.000Z',
+      resetsAt,
+    });
+    const nobody = {
+      kind: 'unavailable',
+      reason: 'provider-not-ready',
+      launch: { archetype: 'task-planner', provider: '', model: '' },
+      providerRequired: true,
+    };
+
+    for (const agent of await both({ ...known, before, notReady: ['alpha', 'beta'] })) {
+      expect(agent).toMatchObject({ ...nobody, recommendation: { cause: 'none-available' } });
+      expect(agent).not.toHaveProperty('cause');
+    }
+
+    const later = '2026-12-24T23:00:00.000Z';
+    const stops = {
+      ...known,
+      used: {},
+      before,
+      limitStops: [stop('alpha', later), stop('beta', RESETS)],
+    };
+    for (const agent of await both(stops)) {
+      expect(agent).toMatchObject({ ...nobody, cause: 'provider-limit', until: RESETS });
+    }
+
+    // One the owner may still choose keeps the start open.
+    const [open] = await both({ ...known, before, notReady: ['beta'], used: { alpha: 100 } });
+    expect(open).toMatchObject({ kind: 'available', providerRequired: true });
   });
 
   it.each([

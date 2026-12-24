@@ -617,6 +617,15 @@ describe('the Session', () => {
       expect(preferred(blocked)).toEqual(kept('oldest'));
     });
 
+    it('is never one at its limit whose provider is not ready: it cannot be started by hand', () => {
+      const preferred = (p1: Partial<ProviderCondition>) =>
+        recommend({ stepSessions: ['newer'] }, { p1: { ...usedUp, ...p1 } }, candidates).session
+          .preferred;
+      expect(preferred({ readiness: 'checking' })).toEqual(kept('newer'));
+      expect(preferred(down)).toEqual(kept('older'));
+      expect(preferred(absent)).toEqual(kept('older'));
+    });
+
     it('is one of this step when an agent worked on the step in it', () => {
       expect(factsOf('amber', run).stepSessions).toEqual(['older', 'newer']);
       expect(factsOf('dune', run).stepSessions).toEqual([]);

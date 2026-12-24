@@ -84,8 +84,8 @@ proposes one default, and the archetype's providers are a preference that refuse
    - the default cannot be continued **now** (a Turn runs in it or may still run, its provider is not
      ready): it stays the default and says why; no other Session takes its place;
    - the provider of the newest Session of the role has **used its limit** (amended 2026-12-24): a
-     Session that took part in this step is the default: one that can work, else one at its limit,
-     without a recommendation, because the loss of its context weighs more. Only when none took part,
+     Session that took part in this step is the default: one that can work, else one at its limit whose
+     provider is ready (the owner can still start it), without a recommendation, because the loss of its context weighs more. Only when none took part,
      another Session of the role that can work is, else a new one. A Session whose provider is
      confirmed to be blocked (decision 9) is never the default;
    - a finding came back after it was reported fixed: preferred new for the step that corrects it
@@ -170,7 +170,9 @@ launch, workMode?, context?}`; `source` is `current` (the run's latest agent att
    - The agent of a new Session, in this order: one that can run and has not used its limit; for a step
      that judges work, another provider than the ones that did the work in this run; one not near its
      limit; the archetype's own order. When only the author's provider can run and another one is set
-     up here, nothing is preselected.
+     up here, nothing is preselected. When none of the archetype's agents can run, also not one chosen
+     by hand, the option is `unavailable` (`provider-not-ready`), so that nobody takes the step for one
+     that can start.
    - When a finding came back after it was reported fixed, the default of the step that corrects it is
      a new Session with the next higher effort.
    - Usage limits are the stored readings: choosing a default asks no provider and starts nothing. An
@@ -183,6 +185,13 @@ launch, workMode?, context?}`; `source` is `current` (the run's latest agent att
      also when the owner chose it by hand. The option names such providers (`stoppedProviders`). A stop
      without a reported reset is only a past event and blocks nothing, so no provider is locked for
      good. Continue of an open attempt is not judged by it.
+   - A caller without `session.view-provider-limits` is not refused on a stopped provider, because the
+     refusal would tell them the limit; the provider itself then stops the Turn again. For the same
+     reason a stored refusal (Create's first step) is shown to them as a provider that is not ready.
+   - Known limitation: a stop is recorded for the provider, not for the limit that caused it. After a
+     stop on the limit of one model, the whole provider is held until a newer reading, a completed Turn
+     or the reset; and a newer reading of the account's limits releases it although that model is still
+     limited.
    - The answer is data (`recommendation` on the agent option: `state`, `reason`, `cause`, `excluded`,
      `insteadOfSession`); clients word it. A start sends `asRecommended` while the owner changed
      nothing; when the default is another one by then, it is refused with `recommendation-changed` and

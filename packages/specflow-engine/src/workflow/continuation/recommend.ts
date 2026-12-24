@@ -163,10 +163,12 @@ function spentLimit({
     : undefined;
 }
 
+const isReady = ({ readiness }: ProviderCondition): boolean =>
+  readiness === 'ready' || readiness === 'checking';
+
 /** Whether an agent of the provider could start now, or once a check that is running has passed. */
 const canWork = (condition: ProviderCondition): boolean =>
-  (condition.readiness === 'ready' || condition.readiness === 'checking') &&
-  spentLimit(condition) === undefined;
+  isReady(condition) && spentLimit(condition) === undefined;
 
 /**
  * The default among the role's Sessions the definitions allow (newest first); `undefined`: a new
@@ -174,7 +176,8 @@ const canWork = (condition: ProviderCondition): boolean =>
  * Only when its provider has used its limit or is blocked by it, which can last for days:
  *
  * 1. the newest that took part in this step's work and whose provider can work;
- * 2. else the newest that took part in it and whose provider has only used its limit: its context,
+ * 2. else the newest that took part in it and whose provider is ready and has only used its limit, so
+ *    that the owner can still start it: its context,
  *    above all in a later review round, is worth more than an agent that can start at once;
  * 3. else the newest whose provider can work;
  * 4. else a new Session.
@@ -200,9 +203,9 @@ function defaultSession<C extends RecommendationCandidate>(
   return (
     ofStep.find(works) ??
     ofStep.find((entry) => {
-      const { blocked, limit } = condition(entry.provider);
+      const state = condition(entry.provider);
 
-      return !blocked && limit.state === 'used-up';
+      return isReady(state) && !state.blocked && state.limit.state === 'used-up';
     }) ??
     allowed.find(works)
   );

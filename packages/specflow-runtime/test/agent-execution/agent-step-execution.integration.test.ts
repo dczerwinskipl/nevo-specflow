@@ -231,7 +231,7 @@ it('runs an agent attempt: a document, a Task draft and a finish proposal, final
   const agentExecution = await runtime(engine, checkout, driver);
   const subject = { kind: 'specification', specId } as const;
 
-  // The projection explains the defaults: the planner's provider is not enabled here.
+  // None of the planner's providers is enabled here: nobody is preselected and nobody can start.
   const projection = await agentExecution.agentAvailability(
     subject,
     await inspectActionsForRead(await openWorkflow(engine), subject),
@@ -243,7 +243,9 @@ it('runs an agent attempt: a document, a Task draft and a finish proposal, final
       agent: {
         kind: 'unavailable',
         reason: 'provider-not-ready',
-        launch: { archetype: 'task-planner', provider: 'claude' },
+        launch: { archetype: 'task-planner', provider: '', model: '' },
+        providerRequired: true,
+        recommendation: { state: 'none', cause: 'none-available' },
         session: { preferred: { kind: 'fresh' }, canStartFresh: true, reuse: [] },
       },
     },

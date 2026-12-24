@@ -55,7 +55,8 @@ the same file to another revision, which stopped two runs whose files were uncha
    |                                                                                           | title and instructions of a Task type and a document type |
 
    What is current must not change the contract of the pinned workflow. A changed session policy changes
-   which Sessions are offered, never the step, the transition or the result.
+   which Sessions are offered and whether the agent may read the conversation of the attempt it
+   continues, never the step, the transition or the result.
 
 3. **Every agent attempt records the configuration it used:** the archetype, its instructions, the text
    of its profile, the session policy, the tool rules and the work mode, beside the provider, model and
@@ -72,6 +73,11 @@ the same file to another revision, which stopped two runs whose files were uncha
    changed, or that Git cannot confirm, is left out: the record has its path (or the archetype), its hash
    and `textLeftOut`. Each Turn is judged alone, and a text confirmed later is not added to an earlier
    record. A text that is left out refuses and delays nothing.
+
+   The history shows what the Turns were started with, not every edit of the project's definitions. A
+   session policy changed while a Turn runs decides at once whether its agent may read an earlier
+   conversation (`workflow previous`), but the history shows it with the next Turn, and not at all when
+   no Turn follows.
 
 4. **Incompatible data is a matter of its version.** A state file of a run with a definition has a new
    version. A file whose version is above the known one is refused with one message: it was written by a

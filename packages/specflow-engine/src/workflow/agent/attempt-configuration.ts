@@ -144,8 +144,8 @@ function said(
   return isDeepStrictEqual(last[key], next[key]);
 }
 
-/** What a brief says about the agent's role; a Turn can be without each of them. */
-const BRIEFED = ['archetype', 'instructions', 'profile'] as const;
+/** What a Turn has of the agent's role; it can be without each of them. */
+const OF_ROLE = ['archetype', 'instructions', 'profile', 'sessionPolicy'] as const;
 const APPLIED = ['permissions', 'workMode'] as const;
 
 /** What `next` is started with that the attempt's record does not say; `undefined` when nothing. */
@@ -164,8 +164,8 @@ function changeOf(
 
   const differs = (key: keyof AgentAttemptConfiguration) =>
     next[key] !== undefined && !said(key, last, next);
-  const changed = [...BRIEFED, ...APPLIED].filter(differs);
-  const removed = BRIEFED.filter((key) => last[key] !== undefined && next[key] === undefined);
+  const changed = [...OF_ROLE, ...APPLIED].filter(differs);
+  const removed = OF_ROLE.filter((key) => last[key] !== undefined && next[key] === undefined);
 
   return changed.length + removed.length === 0
     ? undefined

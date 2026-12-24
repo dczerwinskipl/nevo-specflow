@@ -1546,6 +1546,8 @@ const turnConfiguration = {
       title: Type.Optional(Type.String()),
     }),
   ),
+  /** Which Sessions the role could work in. */
+  sessionPolicy: Type.Optional(literals(SESSION_POLICIES)),
 };
 
 /**
@@ -1556,8 +1558,6 @@ const turnConfiguration = {
  */
 export const AgentAttemptConfigurationSchema = Type.Object({
   ...turnConfiguration,
-  /** Which Sessions the role could work in. */
-  sessionPolicy: Type.Optional(literals(SESSION_POLICIES)),
   /** The effort chosen for the attempt. */
   effort: Type.Optional(Type.String()),
   /**
@@ -1570,7 +1570,7 @@ export const AgentAttemptConfigurationSchema = Type.Object({
         at: Type.String(),
         ...turnConfiguration,
         removed: Type.Optional(
-          Type.Array(literals(['archetype', 'instructions', 'profile'] as const)),
+          Type.Array(literals(['archetype', 'instructions', 'profile', 'sessionPolicy'] as const)),
         ),
       }),
     ),

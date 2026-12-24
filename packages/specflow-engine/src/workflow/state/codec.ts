@@ -165,6 +165,7 @@ const turnConfiguration = {
       title: optional(Type.String()),
     }),
   ),
+  sessionPolicy: optional(Type.Union(SESSION_POLICIES.map((policy) => Type.Literal(policy)))),
 };
 
 /** The host data of an agent attempt started for agent step execution (`AgentAttemptBinding`). */
@@ -181,12 +182,7 @@ const AgentAttemptBindingSchema = closed({
   ),
   // Only in a run that carries its definition: the state version of such a run keeps out a SpecFlow
   // that does not know the field, so the entries keep their version.
-  configuration: optional(
-    closed({
-      ...turnConfiguration,
-      sessionPolicy: optional(Type.Union(SESSION_POLICIES.map((policy) => Type.Literal(policy)))),
-    }),
-  ),
+  configuration: optional(closed(turnConfiguration)),
   configurationChanges: optional(
     Type.Array(
       closed({
@@ -198,6 +194,7 @@ const AgentAttemptBindingSchema = closed({
               Type.Literal('archetype'),
               Type.Literal('instructions'),
               Type.Literal('profile'),
+              Type.Literal('sessionPolicy'),
             ]),
           ),
         ),

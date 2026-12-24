@@ -131,7 +131,10 @@ export interface AgentAttemptConfiguration {
     readonly sha256: string;
     readonly textLeftOut?: true;
   };
-  /** The session policy the Session of the attempt was judged with. */
+  /**
+   * The archetype's session policy (`any` when it names none): the Session of the attempt was judged
+   * with it, and it decides whether the agent may read an earlier attempt's conversation.
+   */
   readonly sessionPolicy?: SessionPolicy;
   /**
    * The tool rules the Turn was allowed without a prompt: the archetype's for the provider, or the
@@ -151,13 +154,13 @@ export interface AgentAttemptConfiguration {
 
 /**
  * What a later Turn of an agent attempt (Continue, or the first one completed after a crash) was
- * started with that the record before it does not say: only the settings that differ. The session
- * policy is judged once, for the attempt.
+ * started with that the record before it does not say: only the settings that differ. A changed session
+ * policy is recorded too, although the Session was chosen with the first one.
  */
-export interface AgentConfigurationChange extends Omit<AgentAttemptConfiguration, 'sessionPolicy'> {
+export interface AgentConfigurationChange extends AgentAttemptConfiguration {
   readonly at: string;
   /** What the record before names and this Turn was started without. */
-  readonly removed?: readonly ('archetype' | 'instructions' | 'profile')[];
+  readonly removed?: readonly ('archetype' | 'instructions' | 'profile' | 'sessionPolicy')[];
 }
 
 /** The binding of an attempt started for agent step execution; `undefined` for any other attempt. */

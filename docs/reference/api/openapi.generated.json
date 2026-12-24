@@ -31431,6 +31431,28 @@
                                   }
                                 }
                               },
+                              "sessionPolicy": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "any"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "own"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "fresh"
+                                    ]
+                                  }
+                                ]
+                              },
                               "removed": {
                                 "type": "array",
                                 "items": {
@@ -31451,6 +31473,12 @@
                                       "type": "string",
                                       "enum": [
                                         "profile"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "sessionPolicy"
                                       ]
                                     }
                                   ]

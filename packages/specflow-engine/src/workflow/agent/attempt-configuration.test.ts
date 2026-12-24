@@ -62,6 +62,8 @@ function setup() {
       instructions: 'Ask before you assume.',
       sessionPolicy: 'own',
     } as Partial<AgentArchetype>,
+    /** The project no longer defines the archetype. */
+    gone: false,
     /** The profile file in the checkout. */
     text: '# Writer\r\nFirst version.\r\n',
     /** The file at the time its text is read, when it differs from the one briefed. */
@@ -76,6 +78,10 @@ function setup() {
       ...seeded,
       archetype: (id) => {
         const found = seeded.archetype(id);
+
+        if (now.gone) {
+          return undefined;
+        }
 
         return found && id === 'spec-writer' ? { ...found, ...now.archetype } : found;
       },
@@ -243,6 +249,7 @@ describe('the configuration an agent attempt records', () => {
       at: expect.any(String) as string,
       instructions: role('Decide yourself.'),
       profile,
+      sessionPolicy: 'fresh',
       workMode: { mode: 'read-only' },
     };
     expect(await recorded()).toEqual({ ...first, configurationChanges: [change] });
@@ -264,7 +271,7 @@ describe('the configuration an agent attempt records', () => {
         (await workflow.store.read(SPEC)).specification!.value.run.attempts.at(-1),
       )?.configurationChanges;
     const permissions = { source: 'default', allow: ['Bash(git status *)'] } as const;
-    now.archetype = { instructions: 'Ask before you assume.' };
+    now.archetype = { instructions: 'Ask before you assume.', sessionPolicy: 'own' };
     const retry = () =>
       resumeAgentTurnContext(dependencies, {
         subject: specification,
@@ -280,6 +287,56 @@ describe('the configuration an agent attempt records', () => {
     // The same retry again starts it with the same settings.
     await retry();
     expect(await recorded()).toEqual(changes);
+  });
+
+  it('records the session policy of each later Turn that is started with another one', async () => {
+    const { now, start, workflow, dependencies } = setup();
+    await start('requirements', 0);
+    const recorded = async () =>
+      agentAttemptBindingOf(
+        (await workflow.store.read(SPEC)).specification!.value.run.attempts.at(-1),
+      )!;
+    // A retried dispatch of the same Turn, with the project's archetype as it is then.
+    const turn = async (archetype: Partial<AgentArchetype>) => {
+      now.archetype = { ...now.archetype, ...archetype };
+      await resumeAgentTurnContext(dependencies, {
+        subject: specification,
+        attemptId: ATTEMPTS[0],
+        invocationId: INVOCATIONS[0],
+        applied,
+      });
+    };
+
+    const at = expect.any(String) as string;
+
+    await turn({ sessionPolicy: 'own' });
+    expect(await recorded()).not.toHaveProperty('configurationChanges');
+
+    await turn({ sessionPolicy: 'fresh' });
+    // An edit no Turn is started with is not part of the history.
+    const { sessionPolicy: _policy, ...rest } = now.archetype;
+    now.archetype = rest;
+    await turn({ sessionPolicy: 'own' });
+    // Taken out of the definition: the default applies.
+    now.archetype = rest;
+    await turn({});
+    await turn({});
+    expect(await recorded()).toMatchObject({
+      configuration: { sessionPolicy: 'own' },
+      configurationChanges: [
+        { at, sessionPolicy: 'fresh' },
+        { at, sessionPolicy: 'own' },
+        { at, sessionPolicy: 'any' },
+      ],
+    });
+
+    // The archetype itself is gone.
+    now.gone = true;
+    await turn({});
+    expect((await recorded()).configurationChanges?.at(-1)).toEqual({
+      at,
+      removed: ['archetype', 'instructions', 'profile', 'sessionPolicy'],
+    });
   });
 
   it('refuses to brief a Turn of an attempt that is no longer the active one, and records nothing', async () => {

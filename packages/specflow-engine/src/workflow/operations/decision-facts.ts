@@ -9,7 +9,7 @@ import { decisionEntriesOf } from '../state/decision-requests';
 import type { WorkflowRun } from '../state/model';
 import { noteTasksOf } from '../state/note-fold';
 import type { ExecutionSnapshot, WorkflowStore } from '../state/store';
-import { pinnedDefinitionIfUnchanged } from './pinned-definition';
+import { pinnedDefinitionIfUnchanged } from '../state/pinned-definition';
 
 /**
  * The decision-request facts of a Specification (#328 S2), derived from its pinned workflow and

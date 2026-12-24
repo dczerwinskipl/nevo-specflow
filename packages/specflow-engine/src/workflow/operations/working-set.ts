@@ -14,7 +14,7 @@ import {
 } from '../state/model';
 import type { ExecutionChange, ExecutionSnapshot } from '../state/store';
 import { executionTasks, findTask } from './loaded-execution';
-import { carryingDefinition } from './pinned-definition';
+import { carryingDefinition } from '../state/pinned-definition';
 
 /**
  * The records one operation reads and rewrites, collected into a single {@link ExecutionChange}.

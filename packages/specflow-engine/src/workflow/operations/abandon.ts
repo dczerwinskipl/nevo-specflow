@@ -16,7 +16,7 @@ import {
 import type { ExecutionChange, ExecutionSnapshot } from '../state/store';
 import { assertNoHeldSuspension } from './held-suspension';
 import { executionTasks, findTask, isoNow, type WorkflowDependencies } from './loaded-execution';
-import { carryingDefinition } from './pinned-definition';
+import { carryingDefinition } from '../state/pinned-definition';
 import { exitStateOf } from './specification-exit';
 
 export interface AbandonSpecificationInput {

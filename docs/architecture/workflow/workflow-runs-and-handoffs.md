@@ -52,7 +52,7 @@ Readiness, Task facts and statuses are derived from these, never stored.
   Its first start stores the compiled definition [with its history](workflow-storage-and-recovery.md#storage-layout-and-revisions),
   and the run is executed, read and shown with it. Changing, installing, merging or deleting definitions
   does not affect it. A Task started for the first time takes the current workflow of its type. One
-  function answers which definition a run has: `definitionOfRun` (`operations/pinned-definition.ts`).
+  function answers which definition a run has: `definitionOfRun` (`state/pinned-definition.ts`).
 - **A run from before that** carries none. It is read with the loaded definition while that has the
   pinned revision, and its next change stores it. When the loaded one is missing or has another revision,
   the run stops with `WORKFLOW_DEFINITION_CHANGED` and the attention item `definition-changed`. Restoring

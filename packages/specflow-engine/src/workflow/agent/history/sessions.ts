@@ -2,7 +2,7 @@ import { findStep } from '@nevo/workflow';
 
 import { runReadRequest } from '../../../project/request-verification-memo';
 import type { WorkflowDependencies } from '../../operations/loaded-execution';
-import { definitionOfRun } from '../../operations/pinned-definition';
+import { definitionOfRun } from '../../state/pinned-definition';
 import {
   agentAttemptBindingOf,
   type AgentAttemptBinding,

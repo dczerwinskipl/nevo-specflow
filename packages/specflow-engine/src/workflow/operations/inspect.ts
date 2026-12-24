@@ -13,7 +13,7 @@ import {
 import { specificationDecisionEntries } from './decision-facts';
 import { deriveAttention } from './attention';
 import { pinnedDefinitionIfUnchanged } from './loaded-execution';
-import { carryingDefinition } from './pinned-definition';
+import { carryingDefinition } from '../state/pinned-definition';
 import type { ExecutionSnapshot } from '../state/store';
 import { forOneRead } from './task-references';
 

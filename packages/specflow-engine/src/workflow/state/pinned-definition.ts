@@ -3,7 +3,7 @@ import { assertPinned, assertPositionJustified, isPinnedTo } from '@nevo/workflo
 import type { ExecutionCatalogue } from '../definitions/catalogue';
 import type { WorkflowDefinition } from '../definitions/model';
 import { WorkflowError } from '../errors';
-import type { WorkflowRun } from '../state/model';
+import type { WorkflowRun } from './model';
 
 /**
  * The definition a run is executed and read with, the only lookup of it (ADR 0041): the one the run

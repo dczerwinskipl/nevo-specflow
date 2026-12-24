@@ -18,7 +18,7 @@ import {
 } from '../../../specs/execution-paths';
 import { listUncleanPaths } from '../../../specs/lifecycle/preflight';
 import { resolveExecutionCatalogue, type ExecutionCatalogue } from '../../definitions/catalogue';
-import { carryingDefinition } from '../../operations/pinned-definition';
+import { carryingDefinition } from '../pinned-definition';
 import { createFilesystemWorkflowStore } from '../filesystem-store';
 import type { WorkflowRun } from '../model';
 import type { ExecutionChange, ExecutionSnapshot } from '../store';

@@ -12,7 +12,7 @@ import {
 
 import type { ExecutionCatalogue } from '../definitions/catalogue';
 import { recordedFindingsOf, type FindingChange, type UnrecordedFinding } from '../findings/model';
-import { definitionOfRun } from './pinned-definition';
+import { definitionOfRun } from '../state/pinned-definition';
 import {
   agentAttemptBindingOf,
   taskPosition,

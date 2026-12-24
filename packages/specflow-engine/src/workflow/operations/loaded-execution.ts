@@ -2,7 +2,7 @@ import { isPositionJustified } from '@nevo/workflow';
 import type { ExecutionCatalogue } from '../definitions/catalogue';
 import type { WorkflowDefinition } from '../definitions/model';
 import { WorkflowError } from '../errors';
-import { carryingDefinition, definitionOfRun, pinnedDefinition } from './pinned-definition';
+import { carryingDefinition, definitionOfRun, pinnedDefinition } from '../state/pinned-definition';
 import {
   brokenTask,
   executionTaskOf,
@@ -93,7 +93,7 @@ export interface LoadedSubject {
   readonly task?: ExecutionTask;
 }
 
-export { pinnedDefinition, pinnedDefinitionIfUnchanged } from './pinned-definition';
+export { pinnedDefinition, pinnedDefinitionIfUnchanged } from '../state/pinned-definition';
 
 /** The Tasks of a snapshot: the usable ones and the broken ones. */
 export interface ExecutionTasks {

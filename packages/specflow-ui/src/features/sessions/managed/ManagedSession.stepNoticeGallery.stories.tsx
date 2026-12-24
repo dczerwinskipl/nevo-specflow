@@ -129,7 +129,12 @@ const twoStarts: AgentOption = {
       {
         sessionId: SESSION_ID,
         source: 'current',
-        origin: { step: 'implement', stepTitle: 'Implementation', attempt: 2 },
+        origin: {
+          step: 'implement',
+          stepTitle: 'Implementation',
+          attempt: 2,
+          at: '2026-12-23T10:00:00.000Z',
+        },
         available: true,
         launch: { archetype: 'technical-writer', ...OPUS },
       },

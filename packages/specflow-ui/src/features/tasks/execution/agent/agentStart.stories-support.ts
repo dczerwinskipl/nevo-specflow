@@ -12,7 +12,7 @@ import type {
 
 export const SESSION_ID = 's-7f3a';
 export const SESSION_TITLE = 'Implement token exchange';
-/** An earlier Session of the same Task's workflow (the step group's), not the one in view. */
+/** An earlier Session of the same Task's workflow (the role's own), not the one in view. */
 export const EARLIER_SESSION_ID = 's-41b0';
 export const EARLIER_SESSION_TITLE = 'Review · attempt 1';
 
@@ -40,7 +40,12 @@ export function reuseOption(
   return {
     sessionId,
     source,
-    origin: { step: 'implement', stepTitle: 'Implementation', attempt: 2 },
+    origin: {
+      step: 'implement',
+      stepTitle: 'Implementation',
+      attempt: 2,
+      at: '2026-12-23T10:00:00.000Z',
+    },
     available: true,
     launch: { ...fresh, model: 'sonnet', effort: 'high' },
     ...extra,
@@ -55,11 +60,49 @@ export const onlyFresh: SessionOptions = {
   reuse: [],
 };
 
-/** The reviewer's own policy refuses the author's Session: it is listed, never offered. */
-const authorRefused = reuseOption(SESSION_ID, 'current', {
-  available: false,
-  reason: 'session-policy',
-});
+/**
+ * What the Runtime answers for `option` while the listed Session at `index` holds the checkout with a
+ * Turn of its own, or with one whose outcome is unknown. The shape is the real one, asserted by the
+ * Runtime's `agent-step-execution.integration.test.ts`: the whole option is unavailable, its holder is
+ * not named (such a Turn has no agent attempt), and the Session says that it is busy.
+ */
+export function checkoutHeldBySession(
+  option: AgentOption,
+  index: number,
+  outcome: 'working' | 'unknown' = 'working',
+): AgentOption {
+  const { launch, session, providerRequired, modelRequired } = option;
+  const unknown = outcome === 'unknown';
+  const reuse = session!.reuse.map((entry, position) =>
+    position === index
+      ? {
+          ...entry,
+          available: false,
+          reason: unknown ? ('session-outcome-unknown' as const) : ('session-busy' as const),
+          detail: unknown
+            ? 'SpecFlow cannot tell whether the last Turn of this Session still runs; check its outcome first.'
+            : 'A Turn is running in this Session now; it can be continued once it ends.',
+        }
+      : entry,
+  );
+
+  return {
+    kind: 'unavailable',
+    reason: 'checkout-busy',
+    detail: unknown
+      ? 'SpecFlow cannot tell whether an agent is still running; nothing can be saved in this checkout until that is known.'
+      : "An agent is working in this checkout; wait until it stops. Agents in other Specifications' worktrees do not block this one.",
+    ...(unknown ? { cause: 'holder-outcome-unknown' as const } : {}),
+    ...(launch ? { launch } : {}),
+    session: {
+      ...session!,
+      canReuseCurrent: reuse.some((entry) => entry.source === 'current' && entry.available),
+      reuse,
+    },
+    ...(providerRequired ? { providerRequired } : {}),
+    ...(modelRequired ? { modelRequired } : {}),
+  };
+}
 
 /** The step each case is about: a review's cases are a Review, the others are Implementation. */
 export function stepOfAgentCase(agentCase: AgentCase): { id: string; title: string } {
@@ -112,7 +155,7 @@ export const agentOptions: Record<AgentCase, AgentOption> = {
     // The Runtime names the work mode a new Session of this launch runs in.
     workMode: { providerModeId: 'auto', title: 'Auto' },
   },
-  // The step's group continues the Session in view (and it is the run's latest one).
+  // The step's role continues the Session in view (and it is the run's latest one).
   reuse: {
     kind: 'available',
     launch: fresh,
@@ -124,7 +167,7 @@ export const agentOptions: Record<AgentCase, AgentOption> = {
     },
     baseline: 'unchecked',
   },
-  // No group: a new Session is preferred, the latest one may be continued.
+  // The role's first attempt: a new Session is preferred, the latest one may be continued.
   'fresh-or-current': {
     kind: 'available',
     launch: fresh,
@@ -136,7 +179,7 @@ export const agentOptions: Record<AgentCase, AgentOption> = {
     },
     baseline: 'unchecked',
   },
-  // A re-review: the reviewer's own earlier Session is preferred; the author's is never its own.
+  // A re-review: the reviewer's own earlier Session is preferred; the author's is never listed.
   'fresh-or-earlier': {
     kind: 'available',
     launch: { ...fresh, archetype: 'reviewer' },
@@ -145,15 +188,19 @@ export const agentOptions: Record<AgentCase, AgentOption> = {
       canStartFresh: true,
       canReuseCurrent: false,
       reuse: [
-        authorRefused,
-        reuseOption(EARLIER_SESSION_ID, 'group', {
-          origin: { step: 'review', stepTitle: 'Review', attempt: 1 },
+        reuseOption(EARLIER_SESSION_ID, 'earlier', {
+          origin: {
+            step: 'review',
+            stepTitle: 'Review',
+            attempt: 1,
+            at: '2026-12-23T10:00:00.000Z',
+          },
         }),
       ],
     },
     baseline: 'unchecked',
   },
-  // A second implementation after a review: the review's Session is the latest, the group's is the
+  // A second implementation after a review: the review's Session is the latest, the role's is the
   // implementation's earlier one; the owner may choose either, or a new Session.
   'three-options': {
     kind: 'available',
@@ -164,38 +211,44 @@ export const agentOptions: Record<AgentCase, AgentOption> = {
       canReuseCurrent: true,
       reuse: [
         reuseOption(SESSION_ID, 'current', {
-          origin: { step: 'review', stepTitle: 'Review', attempt: 1 },
+          origin: {
+            step: 'review',
+            stepTitle: 'Review',
+            attempt: 1,
+            at: '2026-12-23T10:00:00.000Z',
+          },
         }),
-        reuseOption(EARLIER_SESSION_ID, 'group', {
-          origin: { step: 'implement', stepTitle: 'Implementation', attempt: 1 },
-        }),
-      ],
-    },
-    baseline: 'unchecked',
-  },
-  // The group's Session is preferred but a Turn runs in it now: no silent new Session.
-  'reuse-busy': {
-    kind: 'available',
-    launch: fresh,
-    session: {
-      preferred: { kind: 'reuse', sessionId: EARLIER_SESSION_ID },
-      canStartFresh: true,
-      canReuseCurrent: false,
-      reuse: [
-        reuseOption(EARLIER_SESSION_ID, 'group', {
-          available: false,
-          reason: 'session-busy',
-          detail: 'A Turn is running in this Session now; it can be continued once it ends.',
+        reuseOption(EARLIER_SESSION_ID, 'earlier', {
+          origin: {
+            step: 'implement',
+            stepTitle: 'Implementation',
+            attempt: 1,
+            at: '2026-12-23T10:00:00.000Z',
+          },
         }),
       ],
     },
     baseline: 'unchecked',
   },
+  // The role's Session is preferred but a Turn runs in it now, which holds the checkout.
+  'reuse-busy': checkoutHeldBySession(
+    {
+      kind: 'available',
+      launch: fresh,
+      session: {
+        preferred: { kind: 'reuse', sessionId: EARLIER_SESSION_ID },
+        canStartFresh: true,
+        canReuseCurrent: false,
+        reuse: [reuseOption(EARLIER_SESSION_ID, 'earlier')],
+      },
+    },
+    0,
+  ),
   // The reviewer (`own`): the author's Session is not its own, so a new one is the only choice.
   review: {
     kind: 'available',
     launch: { ...fresh, archetype: 'reviewer' },
-    session: { ...onlyFresh, reuse: [authorRefused] },
+    session: onlyFresh,
     baseline: 'unchecked',
   },
   // #317: a review whose role names its agent but no model for it: the picker asks for the model
@@ -203,7 +256,7 @@ export const agentOptions: Record<AgentCase, AgentOption> = {
   'review-model-unassigned': {
     kind: 'available',
     launch: { ...fresh, archetype: 'reviewer', model: '' },
-    session: { ...onlyFresh, reuse: [authorRefused] },
+    session: onlyFresh,
     modelRequired: true,
     baseline: 'unchecked',
   },
@@ -211,7 +264,7 @@ export const agentOptions: Record<AgentCase, AgentOption> = {
   'review-agent-unassigned': {
     kind: 'available',
     launch: { archetype: 'reviewer', provider: '', model: '' },
-    session: { ...onlyFresh, reuse: [authorRefused] },
+    session: onlyFresh,
     providerRequired: true,
     modelRequired: true,
     baseline: 'unchecked',
@@ -253,7 +306,7 @@ export const agentOptions: Record<AgentCase, AgentOption> = {
     modelRequired: true,
     baseline: 'unchecked',
   },
-  // The group's Session no longer exists: said, and a new Session only by the owner's choice.
+  // The role's Session no longer exists: said, and a new Session only by the owner's choice.
   'session-gone': {
     kind: 'available',
     launch: fresh,

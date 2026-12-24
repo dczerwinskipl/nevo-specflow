@@ -1,5 +1,3 @@
-import type { AgentNoteEntry } from '@nevo/specflow-contracts/documents';
-
 import { TASK_MAIN_DOCUMENT } from '../../tasks/resource/model';
 import type { EntryGate } from '../definitions/model';
 import { WorkflowError } from '../errors';
@@ -14,6 +12,7 @@ import {
   type GateStatus,
   type NotesGateStatus,
 } from './evaluate';
+import type { CompletionNotes } from '../state/completion-notes';
 import { evaluateNotesGate, type GateNotes } from './notes';
 
 /**
@@ -58,7 +57,7 @@ export async function evaluateGates(
 ): Promise<GateStatus[]> {
   const { drafts } = sources;
   const statuses: GateStatus[] = [];
-  let notes: readonly AgentNoteEntry[] | undefined;
+  let notes: CompletionNotes | undefined;
   for (const gate of gates) {
     if (gate.type === 'notes') {
       if (sources.notes === undefined) {
@@ -68,7 +67,7 @@ export async function evaluateGates(
         );
       }
 
-      notes ??= await sources.notes.entries();
+      notes ??= await sources.notes.read();
       statuses.push(evaluateNotesGate(gate, subject.specId, notes));
       continue;
     }
@@ -243,6 +242,15 @@ const FALLBACK_WORDS = {
  * it (it stays open there).
  */
 function notesRefusalText(gate: NotesGateStatus): string {
+  const files = gate.unreadable ?? [];
+  const broken =
+    files.length > 0
+      ? `${String(files.length)} agent note file${files.length === 1 ? '' : 's'} cannot be read (${files.slice(0, 5).join(', ')}${files.length > 5 ? ` and ${String(files.length - 5)} more` : ''}); restore or correct ${files.length === 1 ? 'it' : 'them'}`
+      : undefined;
+  if (broken !== undefined && (gate.openCount ?? 0) === 0) {
+    return `${gate.label}: ${broken}`;
+  }
+
   const specId = gate.scope.specId;
   const listed = (gate.notes ?? []).map((note) => {
     const about =
@@ -258,7 +266,7 @@ function notesRefusalText(gate: NotesGateStatus): string {
   const more = count > listed.length ? ` and ${String(count - listed.length)} more` : '';
   const list = `notes list ${specId} --status open${gate.noteScope === 'all' ? '' : ' --specification'}`;
 
-  return `${gate.label}: ${String(count)} open note${count === 1 ? '' : 's'} (${listed.join(', ')}${more}; \`${list}\`). Handle each one: resolve it (\`notes resolve ${specId} <note-id> --as <resolution> --reason <text>\`), reject it with the reason (\`notes reject ${specId} <note-id> --reason <text>\`)${gate.noteScope === 'all' ? '' : `, or move it to the Task that will do it (\`notes edit ${specId} <note-id> --target-task <task-id>\`)`}`;
+  return `${gate.label}: ${broken !== undefined ? `${broken}; ` : ''}${String(count)} open note${count === 1 ? '' : 's'} (${listed.join(', ')}${more}; \`${list}\`). Handle each one: resolve it (\`notes resolve ${specId} <note-id> --as <resolution> --reason <text>\`), reject it with the reason (\`notes reject ${specId} <note-id> --reason <text>\`)${gate.noteScope === 'all' ? '' : `, or move it to the Task that will do it (\`notes edit ${specId} <note-id> --target-task <task-id>\`)`}`;
 }
 
 /** `WORKFLOW_GATE_UNSATISFIED`: the start or finish is refused before anything is written. */

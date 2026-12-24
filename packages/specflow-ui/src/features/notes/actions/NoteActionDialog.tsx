@@ -34,14 +34,16 @@ import { useApplicationCollection } from '../../../app/navigation/ApplicationLoc
 import { apiErrorCode, writeOutcomeUnknown } from '../../../shared/http/apiErrorCode';
 import { refusalMessageKey, taskRefusalOf } from '../../tasks/authoring/refusal';
 import { focusInitial } from '../../tasks/execution/focusInitial';
-import type { NoteActionKind } from '../page/NoteDetails';
+import type { NoteDialogActionKind } from '../page/noteActionKinds';
 import type { NoteChangeInput } from './useNoteChange';
 
-/** A Task the dialog may name: the Specification's Tasks with whether they are cancelled. */
+/** A Task a dialog may name: the Specification's Tasks with what they can still take. */
 export interface NoteDialogTask {
   readonly id: string;
   readonly title: string;
   readonly cancelled: boolean;
+  /** Its workflow has ended: no agent of it will handle another note. */
+  readonly finished: boolean;
 }
 
 const SPECIFICATION = '-specification';
@@ -64,6 +66,7 @@ const focusableIn = (field: string) =>
  */
 const noteRefusalKeys = {
   WORKFLOW_NOTE_STATE_INVALID: 'agentNotes.dialog.failed.stateChanged',
+  WORKFLOW_NOTE_CHANGED: 'agentNotes.dialog.failed.stateChanged',
   WORKFLOW_STATE_CONFLICT: 'agentNotes.dialog.failed.stateChanged',
   WORKFLOW_SPECIFICATION_ENDED: 'agentNotes.actions.specificationEnded',
   WORKFLOW_SUBJECT_NOT_FOUND: 'agentNotes.dialog.failed.notFound',
@@ -87,7 +90,7 @@ const refusalKeyOf = (error: Error) => {
 };
 
 export interface NoteActionDialogProps {
-  readonly action: NoteActionKind | null;
+  readonly action: NoteDialogActionKind | null;
   readonly entry: AgentNoteEntry | undefined;
   readonly tasks: readonly NoteDialogTask[];
   /** The Specification has ended: its notes cannot be changed. */
@@ -163,7 +166,7 @@ function EndedBody({
   action,
   onDone,
 }: {
-  readonly action: NoteActionKind;
+  readonly action: NoteDialogActionKind;
   readonly onDone: () => void;
 }) {
   const { t } = useTranslation();
@@ -232,7 +235,7 @@ function ActionBody({
   onSubmit,
   onCancel,
 }: {
-  readonly action: NoteActionKind;
+  readonly action: NoteDialogActionKind;
   readonly entry: AgentNoteEntry;
   readonly tasks: readonly NoteDialogTask[];
   readonly pending: boolean;
@@ -241,8 +244,10 @@ function ActionBody({
   readonly onCancel: () => void;
 }) {
   const { t } = useTranslation();
-  // A decision request's Resolve (decided and done by the owner) and Reject (no decision needed, a
-  // decision given is cleared) say what they mean for it (#328 S2).
+  const [kind, setKind] = useState<AgentNoteResolution | ''>('');
+  // A decision request's Resolve and Reject (no decision needed, a decision given is cleared) say
+  // what they mean for it (#328 S2). Resolve says it for the chosen outcome: the owner settles it,
+  // or the chosen Task's agent does and completion waits for that.
   const decision = entry.state.decision;
   const decisionText =
     decision && (action === 'resolve' || action === 'reject')
@@ -251,14 +256,17 @@ function ActionBody({
           description:
             action === 'reject'
               ? t('agentNotes.decision.reject.description')
-              : decision.current
-                ? t('agentNotes.decision.resolve.decided')
-                : t('agentNotes.decision.resolve.awaiting'),
+              : kind === ''
+                ? t('agentNotes.decision.resolve.choose')
+                : needsTask(kind)
+                  ? t('agentNotes.decision.resolve.task')
+                  : decision.current
+                    ? t('agentNotes.decision.resolve.decided')
+                    : t('agentNotes.decision.resolve.awaiting'),
         }
       : undefined;
   const formId = useId();
   const formRef = useRef<HTMLFormElement>(null);
-  const [kind, setKind] = useState<AgentNoteResolution | ''>('');
   const [taskId, setTaskId] = useState('');
   // The recorded target: a note that fell back to the Specification (its Task was removed,
   // cancelled or finished) may be moved to the Specification explicitly, as the Engine compares.
@@ -266,9 +274,10 @@ function ActionBody({
   const [target, setTarget] = useState(currentTarget);
   const [reason, setReason] = useState('');
   const [submitted, setSubmitted] = useState(false);
-  // Cancelled Tasks are never offered (the Runtime refuses them); the hint says so.
-  const eligible = tasks.filter((task) => !task.cancelled);
-  const someCancelled = eligible.length < tasks.length;
+  // No agent of a cancelled or finished Task handles a note, so none is offered (the Runtime
+  // refuses them); the hint says so.
+  const eligible = tasks.filter((task) => !task.cancelled && !task.finished);
+  const someEnded = eligible.length < tasks.length;
   const reasonRequired = action !== 'retarget';
 
   const errors = {
@@ -343,7 +352,9 @@ function ActionBody({
           {decisionText
             ? decisionText.description
             : action === 'retarget'
-              ? t(`agentNotes.dialog.retarget.description.${entry.state.status}`)
+              ? t(
+                  `agentNotes.dialog.retarget.description.${entry.state.status === 'rejected' ? 'rejected' : 'done'}`,
+                )
               : t(`agentNotes.dialog.${action}.description`)}
         </DialogDescription>
       </DialogHeader>
@@ -413,7 +424,7 @@ function ActionBody({
                     ? 'agentNotes.dialog.taskCreatedHint'
                     : 'agentNotes.dialog.taskUpdatedHint',
                 )}
-                {someCancelled ? ` ${t('agentNotes.dialog.cancelledHint')}` : null}
+                {someEnded ? ` ${t('agentNotes.dialog.endedHint')}` : null}
               </Field.Description>
               {shown(errors.task) ? <Field.Error>{errors.task}</Field.Error> : null}
             </Field>
@@ -430,18 +441,18 @@ function ActionBody({
                   <SelectItem value={SPECIFICATION}>
                     {t('agentNotes.dialog.wholeSpecification')}
                   </SelectItem>
-                  {/* The current target stays listed (a cancelled one too) so the picker shows it. */}
+                  {/* The current target stays listed (an ended one too) so the picker shows it. */}
                   {tasks
-                    .filter((task) => !task.cancelled || task.id === currentTarget)
+                    .filter((task) => eligible.includes(task) || task.id === currentTarget)
                     .map((task) => (
-                      <SelectItem key={task.id} value={task.id} disabled={task.cancelled}>
+                      <SelectItem key={task.id} value={task.id} disabled={!eligible.includes(task)}>
                         {task.title}
                       </SelectItem>
                     ))}
                 </SelectContent>
               </Select>
-              {someCancelled ? (
-                <Field.Description>{t('agentNotes.dialog.cancelledHint')}</Field.Description>
+              {someEnded ? (
+                <Field.Description>{t('agentNotes.dialog.endedHint')}</Field.Description>
               ) : null}
               {shown(errors.target) ? <Field.Error>{errors.target}</Field.Error> : null}
             </Field>

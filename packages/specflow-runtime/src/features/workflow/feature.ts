@@ -12,6 +12,7 @@ import type { RuntimeFeature } from '../runtime-feature';
 import type { RequestAuthorization } from '../auth';
 import type { ProjectIdSource } from '../specs';
 import { createEngineWorkflowPort } from './engine-port';
+import { withoutSessionCandidates } from './session-candidates';
 import type { WorkflowPort } from './port';
 import { workflowEndpoint } from './routes';
 
@@ -76,9 +77,10 @@ export function createWorkflowFeature(
         projection: ActionProjection,
         authz?: RequestAuthorization,
       ) => {
-        const available = availability
-          ? await availability(subject, projection, authz)
-          : projection;
+        // The last step for every position, the demo included: what only the Runtime reads goes.
+        const available = withoutSessionCandidates(
+          availability ? await availability(subject, projection, authz) : projection,
+        );
         if (!notStarted || subject.kind !== 'specification') {
           return available;
         }
@@ -97,12 +99,8 @@ export function createWorkflowFeature(
       const port: WorkflowPort | undefined = base
         ? {
             ...base,
-            ...(availability || notStarted
-              ? {
-                  actions: async (subject, authz) =>
-                    decorated(subject, await base.actions(subject, authz), authz),
-                }
-              : {}),
+            actions: async (subject, authz) =>
+              decorated(subject, await base.actions(subject, authz), authz),
             ...(agentReturn ? { return: agentReturn } : {}),
           }
         : base;

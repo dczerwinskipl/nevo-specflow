@@ -10,12 +10,15 @@ import {
   disputed,
   elsewhereHolds,
   endedWithFindings,
+  fifteenFindings,
   notFixed,
   reportedFixed,
   reviewWithFindings,
   runFindings,
   unanswered,
+  withAnswers,
   you,
+  yourWorkWithFindings,
 } from './findings.stories-support';
 import {
   MARKED_VERIFIED,
@@ -53,7 +56,7 @@ describe('what repeats, for the introduction', () => {
     );
 
   it.each([
-    ['an agent works', agent('working'), { key: 'later', count: 1, idle: 'agentWorking' }],
+    ['an agent works', agent('working'), { key: 'later', count: 1 }],
     ['an agent waits for an answer', agent('waiting-for-owner'), { key: 'later', count: 1 }],
     ['an agent is being stopped', agent('stopping'), { key: 'known', count: 1 }],
     ['an agent stopped', agent('stopped'), { key: 'decide', count: 1 }],
@@ -191,7 +194,7 @@ it('marks a newer attempt, answer or closed finding, and nothing else', () => {
 
   expect(findingsMarkOf({ ...review })).toBe(mark);
   expect(findingsMarkOf(agent('working'))).not.toBe(mark);
-  expect(findingsMarkOf(reviewWithFindings(runFindings([notFixed])))).toBe(mark);
+  expect(findingsMarkOf(reviewWithFindings(runFindings([notFixed, disputed])))).toBe(mark);
   expect(
     findingsMarkOf(
       reviewWithFindings(
@@ -210,21 +213,41 @@ it('marks a newer attempt, answer or closed finding, and nothing else', () => {
   ).not.toBe(mark);
 });
 
+it('marks an answer saved, replaced or removed in the open attempt, whose number stays', () => {
+  const said = (...answers: { readonly at: string; readonly fixed: true }[]) =>
+    findingsMarkOf(
+      yourWorkWithFindings(
+        answers.reduce((all, one) => withAnswers(all, { F1: one }), fifteenFindings),
+      ),
+    );
+  const first = { at: '2026-12-22T09:00:00.000Z', fixed: true } as const;
+  const marks = [said(), said(first), said({ ...first, at: '2026-12-22T09:05:00.000Z' })];
+
+  expect(new Set(marks).size).toBe(3);
+});
+
 it('reads where a finding stands from what was said last', () => {
   expect(findingStandingOf(notFixed)).toMatchObject({ kind: 'not-fixed' });
-  expect(findingStandingOf(disputed)).toMatchObject({ kind: 'disputed', by: { attempt: 2 } });
+  expect(findingStandingOf(disputed)).toMatchObject({ kind: 'disputed', answer: { attempt: 2 } });
   expect(findingStandingOf(reportedFixed)).toMatchObject({ kind: 'reported-fixed' });
   expect(findingStandingOf(unanswered)).toEqual({ kind: 'waiting' });
   // Answered again after the remark: the answer counts.
+  const again = {
+    ...{ step: 'implement', attempt: 3, sequence: 5, kind: 'addressed' as const },
+    actor: you,
+    at: '2026-12-22T09:00:00.000Z',
+  };
   expect(
     findingStandingOf({
       ...notFixed,
-      answers: [
-        ...notFixed.answers,
-        { step: 'implement', attempt: 3, sequence: 5, kind: 'addressed', text: 'Now both.' },
-      ],
+      answers: [...notFixed.answers, { ...again, text: 'Now both.' }],
     }),
-  ).toEqual({ kind: 'reported-fixed', text: 'Now both.' });
+  ).toMatchObject({ kind: 'reported-fixed', answer: { text: 'Now both.' } });
+  // The owner may mark it fixed without a note.
+  expect(findingStandingOf({ ...unanswered, answers: [again] })).toEqual({
+    kind: 'reported-fixed',
+    answer: again,
+  });
 });
 
 it('sends one entry per finding, trimmed, with a record for one marked fixed', () => {

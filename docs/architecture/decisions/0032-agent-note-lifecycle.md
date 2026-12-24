@@ -17,7 +17,9 @@ summary: >
   the CLI. Event files are committed exactly like note files, so an `implemented` resolution is
   trustworthy only when it was committed by its attempt's commit together with the fix. An agent
   attempt's brief carries the notes in its scope and the owner's handling instructions (S3); an
-  ad-hoc Session gets them from `notes --help`.
+  ad-hoc Session gets them from `notes --help`. Amended 2026-12-23: the owner gives notes to Tasks or
+  postpones them (`plan`, `postpone`), only a recorded statement closes a note, and every open note
+  nobody accounted for holds the Specification's completion unless its workflow allows it.
 related:
   - adr.0031-agent-notes
   - adr.0026-agent-step-execution
@@ -41,7 +43,10 @@ operations each). How the owner handles notes in the UI (S2) is not part of this
 notes reach agents (S3, same day) is recorded under "Delivery to agents" below. The amendment of
 2026-12-14 (issue 374, S1) adds the effective target fallback, the `notes` gate, the Task origin
 context and the planner's moves in the work under review; it is recorded under "Amendment: notes
-accountability" below.
+accountability" below. The amendment of 2026-12-23 (owner decisions on the agent execution package,
+Rounds 9 and 15) adds planning and postponing, the accounting at the end of a Task and the completion
+guard; it is recorded under "Amendment: planned and postponed notes, accounting" below and replaces
+what Decision 2 says about a `task-*` resolution, and the "no attention item" of the delivery section.
 
 ## Context
 
@@ -258,8 +263,88 @@ reaches it, and a workflow may require the notes to be settled before a step fin
    fallback. A Task must exist before a note is moved to it or resolved `task-created` with it: a
    draft that only a finish's Task list would create cannot be named, and the brief says so.
 
+## Amendment: planned and postponed notes, accounting (2026-12-23)
+
+A note given to a Task used to read `done` as soon as it was linked, so nobody had to say whether the
+problem was handled. Now only a recorded statement closes a note, never the end of a Task.
+
+1. **Two events, the owner's only.** `plan {taskIds, reason?}` gives an open note to 1 to 10 Tasks.
+   `postpone {until, reason?}` puts it off: `until: later` keeps it open and it comes back once every
+   Task of the Specification but drafts ended, or while open notes hold the completion (item 6), and it is
+   refused when the note would come back at once; `until: outside` gives it the status `outside`, needs a
+   reason, and nothing waits for the note any more. An agent is refused both
+   (`WORKFLOW_OWNER_DECISION_REQUIRED`). Until a postponed note comes back, an agent neither resolves it
+   into a Task nor escalates it. A batch command (HTTP and CLI) changes up to 100 notes with one commit
+   and refuses each note that cannot be changed on its own.
+2. **A Task resolution is a plan.** A note resolved `task-created` or `task-updated` reads `open` and
+   planned in that Task, whatever event version stored it, until its outcome is recorded. This replaces
+   the reading as `done` in Decision 2. The Task origin context (item 4 of the previous amendment)
+   carries such a note while it works in that Task. An open note recorded about a Task that still works
+   counts as planned in it too, since its agents read it.
+3. **Statements.** An agent of the Task says "done" with `resolve` or "rejected" with `reject`, or "not
+   done" with a move to the whole Specification (`retarget` with a reason; `reopen` for a note resolved
+   into the Task). Each needs a text: how it was done (for a delegated question the decision and its
+   reason), why it is rejected, or why it was not done; a blank one is refused. "Done" closes the part
+   of that Task, and the last part closes the note. While other Tasks have a part left, an agent cannot
+   reject the note or move it to another Task, and it never resolves a note into its own Task. "Not done" sends the whole note back to the owner
+   with the Task and its reason (`declined`).
+4. **Taking a statement back.** A later attempt of the same Task, its review for example, may reopen what
+   an agent of that Task stated. The note is that Task's work again; the parts of other Tasks stay
+   handled. The exception is a decision request
+   ([ADR 0034](0034-decision-requests-are-escalated-agent-notes.md)): it goes to the owner, not to the
+   Task. What the owner resolved or rejected stays the owner's.
+5. **The end of a Task.** An agent's result that completes its Task is refused
+   `WORKFLOW_NOTES_UNACCOUNTED` while a note given to the Task before the attempt started has no
+   statement. The check runs at submission only: a replay, a confirmation or a finalization is not
+   refused. A note given while the attempt runs never holds its finish; the answer names it. A person who
+   finishes a Task is asked nothing. A note whose Task ends without a statement, is cancelled or is
+   removed needs the owner again (`reopened`, with the reason).
+6. **The completion of the Specification.** Unless the workflow allows open notes
+   (`openNotesAtCompletion: allow`, below), an open note nobody accounted for, one postponed for later
+   too, holds every transition to `terminal completed`: the finish of the owner or an agent and Confirm are refused `WORKFLOW_NOTES_OPEN` with the notes, and a wait that would
+   complete stays in place. A note planned in a Task that still works is covered by that open Task.
+   Abandon is never held. A Specification workflow may allow open notes with
+   `openNotesAtCompletion: allow`; they then stay open and readable, and the finish says how many are
+   left. The setting never covers decision requests. The `notes` gate keeps its meaning: at which step,
+   and for which scope.
+7. **Attention.** The state carries two derived facts for every reader: `plan` (each Task, whether its
+   part is done, whether an agent started on it) and `attention` (why the note needs the owner). While
+   the step the Specification is at can complete it and no open Task holds that, the unaccounted notes
+   are one attention item, `notes-open`, beside the workflow item. Every note it counts needs the owner's
+   attention, so a note postponed for later counts as due exactly while the item is raised; in every
+   other state it stays put off. Nothing is asked for a Specification that ended.
+8. **Taking a plan back.** `reopen` (with a reason) or a move to the whole Specification ends a plan or a
+   postponement for later; a note `outside` needs `reopen`. The note is open and needs the owner again.
+   Only the owner takes back a plan or postponement of theirs; an agent of a planned Task says "not done"
+   instead.
+9. **Versions.** `plan`, `postpone` and every Task resolution are written with event `schemaVersion: 3`,
+   so an older program refuses them instead of misreading them. Task resolutions stored with version 1 or
+   2 stay readable, are not rewritten and have no reading of their own: there is no migration. An old
+   note whose Task completed without a statement is therefore open again, with that reason.
+10. **A note file that cannot be read.** It is never skipped silently and never stops work that does not
+    depend on it. The note is left out with its whole history, since a part of a history says something
+    else, and every read names each file (`unreadable`: the note, the path in the repository, why), also
+    a change whose note file is missing, a change that names a missing earlier change (`previous` or
+    `supersedes`; the reason names that file and the repair: restore it from Git or from the checkout where it was
+    made, as when the owner's commit holds a change that follows the uncommitted one of a running attempt; if it
+    cannot be recovered, the history of the note needs a manual repair), and every change of a note whose changes
+    follow each other in a circle. A note with a missing change is damaged as a whole: its state is never
+    reconstructed from an incomplete history, and no message advises removing the change that names the missing
+    one, since later changes or parallel branches can depend on it. It holds the completion, not unrelated Tasks,
+    and once the file is back the state is recalculated by itself. A lost last change, which no other names, cannot be
+    detected. An agent's brief names the files and leaves the repair to the owner. The other notes stay usable. While such a file exists, whatever
+    the step, the Specification has one attention item, `notes-unreadable`. What the note says is
+    unknown, so any such file, of a closed note too, holds the completion (`WORKFLOW_STATE_CORRUPT`, a
+    wait that would complete stays in place) and leaves a `notes` gate unsatisfied; `openNotesAtCompletion`
+    does not lift that. A Task's finish or status change is not refused; an agent's answer names the file.
+    Work on that note itself is refused with the file named. The program does not repair files.
+
 ## Consequences
 
+- An older program cannot read a Specification's notes once one is planned, postponed or resolved into a
+  Task.
+- A Specification in progress may be asked for statements about notes that used to read `done`. Several
+  are closed at once with the batch command (`already-addressed`).
 - Stored notes read unchanged; a list read costs one file per note and per event. Measured on a
   Windows host (filesystem store, sequential reads): 500 notes without events about 0.25 s, with 2
   events each about 0.8 s, with 4 about 1.2 s; the fold and the snapshot read stay under 20 ms even

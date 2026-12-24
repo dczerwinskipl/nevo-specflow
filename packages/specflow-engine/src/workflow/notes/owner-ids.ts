@@ -18,6 +18,11 @@ export function ownerNoteId(specId: string, requestId: string): string {
   return nameBasedId('nevo-specflow/agent-note/owner-note', specId, requestId);
 }
 
+/** The operation id of the owner's one change of several notes: over the Specification and the request id. */
+export function ownerNotesOperationId(specId: string, requestId: string): string {
+  return nameBasedId('nevo-specflow/agent-note/owner-batch', specId, requestId);
+}
+
 function nameBasedId(namespace: string, scope: string, requestId: string): string {
   const hash = createHash('sha256')
     .update(`${namespace}\0`)

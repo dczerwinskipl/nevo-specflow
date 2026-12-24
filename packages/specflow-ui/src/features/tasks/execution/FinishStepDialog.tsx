@@ -30,6 +30,8 @@ import type {
   WorkflowActionProjection,
   WorkflowHistory,
 } from '@nevo/specflow-contracts/workflow';
+import { answerSummaryOf } from './findings/answersModel';
+import { FinishAnswers } from './findings/FinishAnswers';
 import { FinishFindings } from './findings/FinishFindings';
 import { findingAnswersOf, type FindingOutcomeDraft } from './findings/findingsModel';
 import {
@@ -106,6 +108,8 @@ export function gateAfterFinish(gate: GateStatus, droppedDrafts: readonly string
 export interface FinishStepDialogProps {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
+  /** The Specification of the step: a refusal over its open notes leads to them. */
+  readonly specId?: string;
   readonly stepTitle: string;
   readonly finish: Finish;
   readonly draft: FinishDraft;
@@ -134,6 +138,8 @@ export interface FinishStepDialogProps {
    */
   readonly uncommitted?: readonly string[];
   readonly onCommitFirst?: () => void;
+  /** Opens the findings, led by the first of the named ones (the draft is kept). */
+  readonly onOpenFindings?: (ids: readonly string[]) => void;
 }
 
 /** The footer's own breakpoint (`sm`): below it the buttons are stacked. */
@@ -160,6 +166,7 @@ const useSideBySide = () =>
 export function FinishStepDialog({
   open,
   onOpenChange,
+  specId,
   stepTitle,
   finish,
   draft,
@@ -178,6 +185,7 @@ export function FinishStepDialog({
   onSubmit,
   uncommitted = [],
   onCommitFirst,
+  onOpenFindings,
 }: FinishStepDialogProps) {
   const { t } = useTranslation();
   const sideBySide = useSideBySide();
@@ -214,6 +222,9 @@ export function FinishStepDialog({
   // The findings this result waits for, whatever else holds it back: the finish carries an outcome
   // for each of them, and any other result carries none.
   const openFindings = selected?.openFindings ?? [];
+  // What the person answered to the findings of another step; a result that asks for outcomes shows
+  // the same findings with their state.
+  const given = openFindings.length === 0 ? answerSummaryOf(findings, finish) : undefined;
   const answers = findingAnswersOf(openFindings, findings, draft.findings, FINDING_TEXT_MAX_LENGTH);
   const undecided = answers.filter(({ problem }) => problem !== undefined);
   const unread = undecided.some(({ problem }) => problem === 'unread');
@@ -305,9 +316,18 @@ export function FinishStepDialog({
             title: transition.targetTitle ?? transition.target.step,
           });
 
-    return transition.feedback === 'required'
-      ? `${target} · ${t('workflowExecution.finish.feedbackRequiredShort')}`
-      : target;
+    return [
+      target,
+      // The workflow lets it complete with open notes: how many stay open.
+      ...(transition.openNotes?.length &&
+      transition.unavailable !== 'notes-open' &&
+      transition.unavailable !== 'notes-unreadable'
+        ? [t('agentNotes.completion.leavesOpen', { count: transition.openNotes.length })]
+        : []),
+      ...(transition.feedback === 'required'
+        ? [t('workflowExecution.finish.feedbackRequiredShort')]
+        : []),
+    ].join(' · ');
   };
 
   const changeOpen = (nextOpen: boolean) => {
@@ -357,7 +377,7 @@ export function FinishStepDialog({
         </DialogHeader>
         <DialogBody>
           <form ref={formRef} id={formId} noValidate onSubmit={submit} className="grid gap-6">
-            {error ? <WorkflowRefusalAlert error={error} retrySafe /> : null}
+            {error ? <WorkflowRefusalAlert error={error} retrySafe specId={specId} /> : null}
             <div className="grid gap-2">
               <Typography as="p" variant="label-sm" id={resultLabelId}>
                 {t('workflowExecution.finish.result')}
@@ -425,6 +445,7 @@ export function FinishStepDialog({
                 showProblems={outcomesAsked}
               />
             ) : null}
+            {given ? <FinishAnswers summary={given} onOpen={onOpenFindings} /> : null}
             <Field invalid={feedbackMissing || feedbackTooLong}>
               <Field.Label>
                 {feedbackRequired

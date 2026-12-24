@@ -13,6 +13,12 @@ export {
   type ChangeAgentNoteRequest,
   type ChangeAgentNoteResult,
 } from './change';
+export {
+  changeAgentNotes,
+  type ChangeAgentNotesRequest,
+  type ChangeAgentNotesResult,
+  type ChangedAgentNote,
+} from './batch';
 export { listAgentNotes, readAgentNote, type AgentNoteFilter, type AgentNoteList } from './read';
 export { foldAgentNote } from '../state/note-fold';
 export { ownerNoteEventId, ownerNoteId } from './owner-ids';

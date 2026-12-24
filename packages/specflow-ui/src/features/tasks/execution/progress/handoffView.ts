@@ -2,6 +2,7 @@ import type { TFunction } from 'i18next';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import type { AttemptCommitView } from '../agent/AttemptCommitNote';
 import {
+  nameAlone,
   actorLabel,
   formatWhen,
   returnsWork,
@@ -50,7 +51,7 @@ export function handoffView(
   const lines = [
     handoff.from.title || undefined,
     handoff.from.actor
-      ? actorLabel(t, handoff.from.actor, context.viewer, context.titles)
+      ? nameAlone(t, actorLabel(t, handoff.from.actor, context.viewer, context.titles))
       : undefined,
     handoff.from.at ? when(handoff.from.at) : undefined,
   ].filter((line): line is string => Boolean(line));

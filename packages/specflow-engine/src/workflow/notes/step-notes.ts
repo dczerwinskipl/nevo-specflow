@@ -7,6 +7,8 @@ import type {
   StepNotes,
 } from '../operations/step-notes';
 import { agentAttemptBindingOf, type WorkflowRun, type WorkflowSubject } from '../state/model';
+import type { UnreadableNoteFile } from '../state/store';
+import { unaccountedNotes } from './accounting';
 
 /**
  * The agent notes an attempt's step context carries (#350 S3, ADR 0032): what the brief shows the
@@ -16,8 +18,11 @@ import { agentAttemptBindingOf, type WorkflowRun, type WorkflowSubject } from '.
  * - *open*: effective status `open` (a derived reopen and an unresolved conflict included) about the
  *   subject: a Task subject the notes whose effective target is its Task; a Specification subject
  *   the notes about the whole Specification (no target). Relevance is the target, not what the scope
- *   may change: the agent still reads and changes any other note through the CLI;
- * - *resolved in the work under review*: a `done` or `rejected` note, whatever its target, whose
+ *   may change: the agent still reads and changes any other note through the CLI. A note the owner
+ *   gave to several Tasks is open for each one that has not handled its part. Left out: a note
+ *   resolved into a Task that still works (handled; its origin below) and one the owner postponed,
+ *   until it is due;
+ * - *resolved in the work under review*: a resolved or rejected note, whatever its target, whose
  *   deciding event an agent attempt of this run recorded before the current attempt: that decision
  *   is part of the work under review (a breakdown review checks the planner's `task-created`
  *   resolutions, also of a note about a Task), so the run window, not the target, makes it relevant.
@@ -33,10 +38,14 @@ import { agentAttemptBindingOf, type WorkflowRun, type WorkflowSubject } from '.
  *   (an escalating transition, #328) is marked `suspended`, and one the owner interrupted (ADR 0036)
  *   `interrupted`: what it committed is unfinished, unverified work in progress.
  *
- * - *origin* (a Task subject only): a `done` note whose deciding event resolved it `task-created` or
+ * - *origin* (a Task subject only): a note, not open again, whose deciding event resolved it `task-created` or
  *   `task-updated` naming this Task, by anyone: why the Task exists or what it was changed to cover.
- *   Context, never open work (`task.md` stays the scope); a note already in the resolved group is
- *   not repeated. Oldest decided first.
+ *   `task.md` stays the scope; a note already in the resolved group is not repeated. Oldest decided
+ *   first.
+ * - `toAccount` (a Task subject only): how many notes the finish that completes the Task has to state
+ *   the outcome of (`unaccountedNotes`), whatever group they are in.
+ * - `unreadable`: the note files that do not read back, whatever they are about: nobody knows whether
+ *   the note is the subject's, so its agent is told instead of working as if there were none.
  *
  * An open note about the whole Specification includes one that fell back from a removed, cancelled
  * or finished Task (`fallback`, ADR 0032), so it reaches a Specification step instead of nobody, and
@@ -53,6 +62,8 @@ export const STEP_NOTES_BRIEF_LIMITS = { open: 20, resolved: 20, origin: 10 } as
 
 export interface StepNotesInput {
   readonly entries: readonly AgentNoteEntry[];
+  /** The note files that do not read back. */
+  readonly unreadable?: readonly UnreadableNoteFile[];
   readonly subject: WorkflowSubject;
   /** The subject's run and its active attempt (the one the context is for). */
   readonly run: WorkflowRun;
@@ -64,6 +75,17 @@ export interface StepNotesInput {
 
 function openAgainOf(entry: AgentNoteEntry): StepNoteOpenAgain | undefined {
   const { state } = entry;
+  if (state.declined !== undefined) {
+    const { taskId, taskTitle, reason } = state.declined;
+
+    return {
+      kind: 'declined',
+      taskId,
+      ...(taskTitle !== undefined ? { taskTitle } : {}),
+      reason,
+    };
+  }
+
   if (state.reopened !== undefined) {
     return {
       kind: state.reopened.reason,
@@ -88,10 +110,12 @@ function openAgainOf(entry: AgentNoteEntry): StepNoteOpenAgain | undefined {
   return undefined;
 }
 
-/** The step notes of an active attempt, or `undefined` when no note is open or resolved in scope. */
+/**
+ * The step notes of an active attempt, or `undefined` when no note is open or resolved in scope and
+ * every note file reads back.
+ */
 export function selectStepNotes(input: StepNotesInput): StepNotes | undefined {
   const taskId = input.subject.kind === 'task' ? input.subject.taskId : undefined;
-  const about = input.entries.filter((entry) => entry.state.target.taskId === taskId);
   const current = input.run.attempts.find(
     (record) => record.step === input.step && record.attempt === input.attempt,
   );
@@ -106,23 +130,28 @@ export function selectStepNotes(input: StepNotesInput): StepNotes | undefined {
     }),
   );
 
-  const open = about.flatMap((entry): StepNote[] => {
-    if (entry.state.status !== 'open') {
+  const open = input.entries.flatMap((entry): StepNote[] => {
+    if (!isOpenFor(entry, taskId)) {
       return [];
     }
 
     const openAgain = openAgainOf(entry);
     const fallback = entry.state.fallback;
     const decisionRequest = entry.state.decision;
+    const { plan } = entry.state;
+    const others = plan?.by === 'plan' ? plan.tasks.filter((task) => task.taskId !== taskId) : [];
 
     return [
       {
         note: entry.note,
         status: 'open',
-        target: entry.state.target,
+        target: taskId !== undefined ? { taskId } : entry.state.target,
         ...(openAgain !== undefined ? { openAgain } : {}),
         ...(fallback !== undefined ? { fallback } : {}),
         ...(decisionRequest !== undefined ? { decisionRequest } : {}),
+        ...(others.length > 0
+          ? { sharedWith: others.map(({ taskId: id, taskTitle }) => ({ taskId: id, taskTitle })) }
+          : {}),
       },
     ];
   });
@@ -138,7 +167,7 @@ export function selectStepNotes(input: StepNotesInput): StepNotes | undefined {
   const inOpen = new Set(open.map((entry) => entry.note.id));
   const resolved = input.entries
     .flatMap((entry): { note: StepNote; sequence: number; at: string; id: string }[] => {
-      const decided = settlingEvent(entry);
+      const decided = settlingEvent(entry, taskId);
       const { author } = decided ?? {};
       const record = author?.kind === 'attempt' ? window.get(author.attemptId) : undefined;
       if (
@@ -165,7 +194,7 @@ export function selectStepNotes(input: StepNotesInput): StepNotes | undefined {
           id: decided.id,
           note: {
             note: entry.note,
-            status: entry.state.status,
+            status: intoTask(entry) ? entry.state.storedStatus : entry.state.status,
             target: entry.state.target,
             decision: {
               change: decided.change,
@@ -200,7 +229,16 @@ export function selectStepNotes(input: StepNotesInput): StepNotes | undefined {
       ? []
       : originNotes(input.entries, taskId).filter((entry) => !inResolved.has(entry.note.id));
 
-  if (open.length === 0 && resolved.length === 0 && origin.length === 0) {
+  const toAccount =
+    taskId === undefined ? 0 : unaccountedNotes(input.entries, taskId).inWork.length;
+
+  const unreadable = input.unreadable ?? [];
+  if (
+    open.length === 0 &&
+    resolved.length === 0 &&
+    origin.length === 0 &&
+    unreadable.length === 0
+  ) {
     return undefined;
   }
 
@@ -218,17 +256,49 @@ export function selectStepNotes(input: StepNotesInput): StepNotes | undefined {
           },
         }
       : {}),
+    ...(toAccount > 0 ? { toAccount } : {}),
+    ...(unreadable.length > 0 ? { unreadable } : {}),
   };
+}
+
+/** Whether a note was resolved into a Task that still works: handled, and not open work. */
+const intoTask = (entry: AgentNoteEntry): boolean => entry.state.plan?.by === 'resolution';
+
+/** Whether a note is open work of the subject: a Task, or (`undefined`) the whole Specification. */
+function isOpenFor(entry: AgentNoteEntry, taskId: string | undefined): boolean {
+  const { state } = entry;
+  if (state.status !== 'open' || intoTask(entry)) {
+    return false;
+  }
+
+  if (state.plan?.by === 'plan') {
+    return state.plan.tasks.some((task) => task.taskId === taskId && !task.handled);
+  }
+
+  return (
+    state.target.taskId === taskId &&
+    (state.postponed === undefined || state.postponed.due === true)
+  );
 }
 
 /**
  * The event that settled a note for the work under review: its deciding `resolve` or `reject` (a
- * closed note), else its latest change when that is a `retarget` (a move keeps the status). None
- * for an open note moved by nobody, a reopened one, or one in a conflict.
+ * closed note, or one resolved into a Task that still works), the subject Task's own part of a note
+ * several Tasks close, else its latest change when that is a `retarget` (a move keeps the status).
+ * None for an open note moved by nobody, a reopened one, or one in a conflict.
  */
-function settlingEvent(entry: AgentNoteEntry) {
+function settlingEvent(entry: AgentNoteEntry, taskId: string | undefined) {
   const { state } = entry;
-  if (state.status !== 'open') {
+  if (state.plan?.by === 'plan') {
+    return state.plan.tasks.some((task) => task.taskId === taskId && task.handled)
+      ? entry.events.findLast(
+          ({ author, change }) =>
+            change.kind === 'resolve' && author.kind === 'attempt' && author.taskId === taskId,
+        )
+      : undefined;
+  }
+
+  if (state.status !== 'open' || intoTask(entry)) {
     const decided = entry.events.find((event) => event.id === state.statusEventId);
 
     return decided?.change.kind === 'resolve' || decided?.change.kind === 'reject'
@@ -242,8 +312,8 @@ function settlingEvent(entry: AgentNoteEntry) {
 }
 
 /**
- * The notes resolved `task-created`/`task-updated` naming `taskId` that still hold (effective
- * status `done`, so not a derived reopen), oldest decided first.
+ * The notes resolved `task-created`/`task-updated` naming `taskId` that still hold (the
+ * Task still works or completed, so not a derived reopen), oldest decided first.
  */
 function originNotes(entries: readonly AgentNoteEntry[], taskId: string): StepNoteOrigin[] {
   return entries
@@ -251,7 +321,7 @@ function originNotes(entries: readonly AgentNoteEntry[], taskId: string): StepNo
       const decided = entry.events.find((event) => event.id === entry.state.statusEventId);
       const change = decided?.change;
       if (
-        entry.state.status !== 'done' ||
+        (entry.state.status !== 'done' && !intoTask(entry)) ||
         decided === undefined ||
         change?.kind !== 'resolve' ||
         (change.resolution !== 'task-created' && change.resolution !== 'task-updated') ||

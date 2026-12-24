@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import {
   agentLimitDetail,
   chosenLaunch,
+  neverContinuable,
   withReuseFacts,
   withReuseOptions,
   withRuntimeReasons,
@@ -165,14 +166,31 @@ describe('the agent option with the Runtime reasons', () => {
   });
 
   it('names the first blocker an owner resolves first', () => {
+    const baseline = { reason: 'dirty-baseline' as const, paths: [], count: 1 };
+    const provider = { ready: false };
+    expect(withRuntimeReasons(available, { sessions: true, provider, baseline })).toMatchObject({
+      reason: 'provider-not-ready',
+    });
+    // No other agent could start in a busy checkout either.
     expect(
       withRuntimeReasons(available, {
         sessions: true,
-        provider: { ready: false },
+        provider,
         busy: { detail: 'x' },
-        baseline: { reason: 'dirty-baseline', paths: [], count: 1 },
+        baseline,
       }),
-    ).toMatchObject({ reason: 'provider-not-ready' });
+    ).toMatchObject({ reason: 'checkout-busy', detail: 'x' });
+  });
+
+  it('names the demo and Sessions that are off before the busy checkout', () => {
+    const busy = { detail: 'x' };
+    expect(withRuntimeReasons(available, { ...ready, demo: true, busy })).toMatchObject({
+      reason: 'demo',
+    });
+    expect(withRuntimeReasons(available, { sessions: false, busy })).toMatchObject({
+      reason: 'provider-not-ready',
+      cause: 'sessions-disabled',
+    });
   });
 
   it('starts below the limit, and names the busy checkout before the limit', () => {
@@ -247,7 +265,12 @@ describe('a Session a new attempt could continue, as the Runtime judges it (ADR 
   const option: SessionReuseOption = {
     sessionId: 's1',
     source: 'current',
-    origin: { step: 'implement', stepTitle: 'Implement', attempt: 1 },
+    origin: {
+      step: 'implement',
+      stepTitle: 'Implement',
+      attempt: 1,
+      at: '2026-12-23T10:00:00.000Z',
+    },
     available: true,
     launch: { ...launch, effort: 'high' },
   };
@@ -269,7 +292,13 @@ describe('a Session a new attempt could continue, as the Runtime judges it (ADR 
 
   it.each<[string, Parameters<typeof withReuseFacts>[1], SessionReuseOption['reason']]>([
     ['a Session that no longer exists', { exists: false }, 'session-missing'],
+    ['an archived Session', { exists: true, archived: true }, 'session-archived'],
     ['a Session a Turn runs in', { exists: true, busy: true }, 'session-busy'],
+    [
+      'a Session whose Turn may still run',
+      { exists: true, busy: 'unknown' },
+      'session-outcome-unknown',
+    ],
     [
       'a Session whose provider cannot run',
       { exists: true, provider: { ready: false, detail: 'Not signed in.' } },
@@ -279,20 +308,46 @@ describe('a Session a new attempt could continue, as the Runtime judges it (ADR 
     expect(withReuseFacts(option, facts)).toMatchObject({ available: false, reason });
   });
 
+  it('says how full the context is, also of a Session that cannot be continued now', () => {
+    const context = { occupiedTokens: 120_000, capacityTokens: 200_000 };
+    expect(withReuseFacts(option, { exists: true, context })).toEqual({ ...option, context });
+    expect(withReuseFacts(option, { exists: true, busy: true, context })).toMatchObject({
+      available: false,
+      context,
+    });
+  });
+
+  it.each<[string, Parameters<typeof neverContinuable>[0], boolean]>([
+    ['gone', { exists: false }, true],
+    ['archived', { exists: true, archived: true }, true],
+    ['busy', { exists: true, busy: true }, false],
+    ['with a last Turn that may still run', { exists: true, busy: 'unknown' }, false],
+    ['whose provider is not ready', { exists: true, provider: { ready: false } }, false],
+  ])('a Session %s: never continuable is %s', (_name, facts, never) => {
+    expect(neverContinuable(facts)).toBe(never);
+  });
+
   it("keeps the definitions' reason first", () => {
     const refused = { ...option, available: false, reason: 'session-policy' as const };
     expect(withReuseFacts(refused, { exists: false })).toEqual(refused);
   });
 
   it('offers Continue here only while the current Session can be continued', () => {
-    const group: SessionReuseOption = { ...option, sessionId: 's2', source: 'group' };
+    const group: SessionReuseOption = { ...option, sessionId: 's2', source: 'earlier' };
     const busy = withReuseFacts(option, { exists: true, busy: true });
-    expect(withReuseOptions({ ...sessionOptions, canReuseCurrent: true }, [busy, group])).toEqual({
+    const preferred = { kind: 'reuse' as const, sessionId: 's2' };
+    expect(
+      withReuseOptions({ ...sessionOptions, canReuseCurrent: true, omitted: 1 }, { preferred }, [
+        busy,
+        group,
+      ]),
+    ).toEqual({
       ...sessionOptions,
+      preferred,
       canReuseCurrent: false,
       reuse: [busy, group],
     });
-    expect(withReuseOptions(sessionOptions, [option]).canReuseCurrent).toBe(true);
+    expect(withReuseOptions(sessionOptions, sessionOptions, [option]).canReuseCurrent).toBe(true);
   });
 });
 

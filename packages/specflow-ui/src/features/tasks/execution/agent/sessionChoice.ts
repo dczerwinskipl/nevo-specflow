@@ -10,10 +10,8 @@ import type {
  * UI never derives it from the definitions.
  */
 
-export function sameSelection(a: SessionSelection, b: SessionSelection): boolean {
-  return a.kind === 'fresh'
-    ? b.kind === 'fresh'
-    : b.kind === 'reuse' && a.sessionId === b.sessionId;
+export function reuseSelection(entry: SessionReuseOption): SessionSelection {
+  return { kind: 'reuse', sessionId: entry.sessionId };
 }
 
 /** The reuse option a selection names, when it names one. */
@@ -26,85 +24,64 @@ export function reuseOf(
     : undefined;
 }
 
-/** Reasons a Session cannot be continued that pass: it may be continued again in a moment. */
-const TRANSIENT_REASONS: readonly string[] = ['session-busy', 'provider-not-ready'];
+/** Reasons that pass: the Session is only not continuable now. */
+const TEMPORARY_REASONS: readonly SessionReuseOption['reason'][] = [
+  'session-busy',
+  'session-outcome-unknown',
+  'provider-not-ready',
+];
+
+/** Whether the Session cannot be continued only for now: it stays a choice, and the default. */
+export function temporarilyUnavailable(entry: SessionReuseOption): boolean {
+  return !entry.available && TEMPORARY_REASONS.includes(entry.reason);
+}
+
+/** Whether the owner may select the Session: it can be continued now, or later. */
+export function choosable(entry: SessionReuseOption): boolean {
+  return entry.available || temporarilyUnavailable(entry);
+}
 
 /**
- * The Sessions offered to continue: those that can be continued now, and the preferred one while it
- * cannot only for now (busy, its provider not ready: its reason is said, and nothing falls back to a
- * new Session on its own). A Session that can never be continued (not the role's own, its provider
- * not allowed, gone) is not offered at all, nor is one that is not preferred and cannot be
- * continued now. An explicit choice the owner made is kept by the start dialog itself.
+ * The Sessions a menu beside the main action names: the run's latest one and the preferred one, when
+ * they can be continued now. The start dialog lists all of them.
  */
-export function shownReuse(options: SessionOptions): readonly SessionReuseOption[] {
+export function menuReuse(options: SessionOptions): readonly SessionReuseOption[] {
   return options.reuse.filter(
-    (entry) =>
-      entry.available ||
-      (sameSelection(options.preferred, reuseSelection(entry)) &&
-        entry.reason !== undefined &&
-        TRANSIENT_REASONS.includes(entry.reason)),
+    (entry) => entry.available && (entry.source === 'current' || entry === preferredOf(options)),
   );
 }
 
-export function reuseSelection(entry: SessionReuseOption): SessionSelection {
-  return { kind: 'reuse', sessionId: entry.sessionId };
-}
+const preferredOf = (options: SessionOptions) => reuseOf(options, options.preferred);
 
 /**
- * How a Session to continue is named: `here` the Session the owner looks at; otherwise `earlier`,
- * or `latest` for the run's latest Session when an earlier one is offered beside it.
+ * The Session that opens when the owner turns to the existing ones: the preferred one, else the
+ * newest that can be continued now, else the newest that can be continued later.
  */
-export type ReuseName = 'here' | 'latest' | 'earlier';
+export function initialReuse(options: SessionOptions): SessionReuseOption | undefined {
+  const preferred = preferredOf(options);
 
-export function reuseName(
-  options: SessionOptions,
-  entry: SessionReuseOption,
-  viewedSessionId: string | undefined,
-): ReuseName {
-  if (entry.sessionId === viewedSessionId) {
-    return 'here';
-  }
-
-  return entry.source === 'current' &&
-    shownReuse(options).some(
-      (other) => other.sessionId !== entry.sessionId && other.sessionId !== viewedSessionId,
-    )
-    ? 'latest'
-    : 'earlier';
-}
-
-/** The Sessions that can be continued now. */
-export function availableReuse(options: SessionOptions): readonly SessionReuseOption[] {
-  return options.reuse.filter((entry) => entry.available);
+  return preferred && choosable(preferred)
+    ? preferred
+    : (options.reuse.find((entry) => entry.available) ?? options.reuse.find(choosable));
 }
 
 /**
- * Whether the workflow's preferred Session can be continued now. A preferred Session that cannot
- * is said, and starting a new one instead is the owner's explicit choice (ADR 0030 decision 3).
- */
-export function preferredUsable(options: SessionOptions): boolean {
-  const { preferred } = options;
-
-  return preferred.kind === 'fresh'
-    ? options.canStartFresh
-    : availableReuse(options).some((entry) => entry.sessionId === preferred.sessionId);
-}
-
-/**
- * The choice selected first when nothing was picked: the preferred one when it can start; else a
- * new Session; else the first Session that can be continued; else the preferred one (said as
- * blocked). Never a choice that cannot start while another can.
+ * The choice selected first when nothing was picked: the preferred one, also while it cannot be
+ * continued only for now (it is said why, and nothing falls back to a new Session by itself). Only
+ * when the preferred Session can never be continued: a new Session, else one that can be continued.
  */
 export function initialSelection(options: SessionOptions): SessionSelection {
-  if (preferredUsable(options)) {
-    return options.preferred;
+  const { preferred, canStartFresh } = options;
+  const reuse = preferredOf(options);
+  if (preferred.kind === 'fresh' ? canStartFresh : reuse !== undefined && choosable(reuse)) {
+    return preferred;
   }
 
-  if (options.canStartFresh) {
+  if (canStartFresh) {
     return { kind: 'fresh' };
   }
 
-  const first = availableReuse(options)[0];
+  const other = initialReuse(options);
 
-  return first ? reuseSelection(first) : options.preferred;
+  return other ? reuseSelection(other) : preferred;
 }

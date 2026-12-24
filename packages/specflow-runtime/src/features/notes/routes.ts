@@ -12,8 +12,12 @@ import {
   AgentNoteParamsSchema,
   AgentNoteResponseSchema,
   ChangeAgentNoteResultSchema,
+  ChangeAgentNotesBodySchema,
+  ChangeAgentNotesResultSchema,
   DecideAgentNoteBodySchema,
   EscalateAgentNoteBodySchema,
+  PlanAgentNoteBodySchema,
+  PostponeAgentNoteBodySchema,
   RejectAgentNoteBodySchema,
   ReopenAgentNoteBodySchema,
   ResolveAgentNoteBodySchema,
@@ -76,7 +80,7 @@ async function answering(reply: FastifyReply, read: () => Promise<unknown>): Pro
  * The routes of a Specification's agent notes (ADR 0031, lifecycle ADR 0032): the list (by effective
  * status and target, with the counts of the whole Specification) and one note with its history, both
  * `spec.view`; the owner's notes and changes (add, resolve, reject, reopen, retarget, escalate,
- * decide), `spec.manage`, the actor the authenticated caller. Agents add notes through the broker.
+ * decide, plan, postpone, and one change of several notes), `spec.manage`, the actor the authenticated caller. Agents add notes through the broker.
  */
 export const agentNotesEndpoint: FastifyPluginCallback<AgentNotesRoutesOptions> = (
   app,
@@ -114,7 +118,7 @@ export const agentNotesEndpoint: FastifyPluginCallback<AgentNotesRoutesOptions> 
         tags,
         summary: "List a Specification's agent notes",
         description:
-          'The non-blocking observations agents recorded (ADR 0031), each with its state and history (ADR 0032), oldest first. The list holds every matching note and is never cut. status filters by the effective status (default all; a note whose Task resolution lost its Task reads open); targetTaskId keeps the notes about that Task, scope=specification those about the whole Specification (not both: 422 WORKFLOW_INPUT_INVALID); decision keeps the decision requests (#328 S2): open ones awaiting-owner or awaiting-execution, or any. counts cover every note of the Specification by effective status, and the open decision requests by phase (counts.decisions), whatever the filters. Requires spec.view at trusted Specification scope. Cache-Control: no-store.',
+          'The non-blocking observations agents recorded (ADR 0031), each with its state and history (ADR 0032), oldest first. The list holds every matching note and is never cut. status filters by the effective status (default all; a note resolved by creating or updating a Task reads open and planned in it until somebody records what happened to it, and open again when the Task ends without that or is gone); view keeps the open notes that need the owner (attention: state.attention says why) or the other open ones (planned: they are given to Tasks, a step carries out their decision, or they are postponed); targetTaskId keeps the notes about that Task, scope=specification those about the whole Specification (not both: 422 WORKFLOW_INPUT_INVALID); decision keeps the decision requests (#328 S2): open ones awaiting-owner or awaiting-execution, or any. counts cover every note of the Specification by effective status (attention and planned split the open ones), and the open decision requests by phase (counts.decisions), whatever the filters. unreadable names the note files that do not read back (their path in the repository and why), whatever the filters: their notes are in neither the list nor the counts, and they hold the completion of the Specification. Requires spec.view at trusted Specification scope. Cache-Control: no-store.',
         params: AgentNoteListParamsSchema,
         querystring: AgentNoteListQuerySchema,
         response: { 200: AgentNoteListResponseSchema, ...errors },
@@ -122,15 +126,20 @@ export const agentNotesEndpoint: FastifyPluginCallback<AgentNotesRoutesOptions> 
     },
     (request, reply) =>
       answering(reply, async () => {
-        const { status, targetTaskId, scope, decision } = request.query;
-        const { notes, counts } = await backend().list(request.params.specId, {
+        const { status, view, targetTaskId, scope, decision } = request.query;
+        const { notes, counts, unreadable } = await backend().list(request.params.specId, {
           ...(status !== undefined ? { status } : {}),
+          ...(view !== undefined ? { view } : {}),
           ...(targetTaskId !== undefined ? { targetTaskId } : {}),
           ...(scope !== undefined ? { scope } : {}),
           ...(decision !== undefined ? { decision } : {}),
         });
 
-        return { notes: [...notes], counts };
+        return {
+          notes: [...notes],
+          counts,
+          ...(unreadable.length > 0 ? { unreadable: [...unreadable] } : {}),
+        };
       }),
   );
 
@@ -173,14 +182,14 @@ export const agentNotesEndpoint: FastifyPluginCallback<AgentNotesRoutesOptions> 
       body: ReopenAgentNoteBodySchema,
       summary: 'Reopen an agent note',
       description:
-        'Open a resolved or rejected note again with a required reason. 409 WORKFLOW_NOTE_STATE_INVALID when it is effectively open.',
+        'Open a resolved, rejected or outside note again with a required reason, or take back the plan or postponement of an open one. 409 WORKFLOW_NOTE_STATE_INVALID when it is open without either.',
     },
     {
       action: 'retarget',
       body: RetargetAgentNoteBodySchema,
       summary: 'Change what an agent note is about',
       description:
-        'Move a note to a registered Task (targetTaskId) or the whole Specification (null), with an optional reason. It keeps its status: an open note stays open. 409 WORKFLOW_NOTE_STATE_INVALID when it is about that target already, or for a decision request (always about the whole Specification).',
+        'Move a note to a registered Task (targetTaskId) or the whole Specification (null), with an optional reason. It keeps its status: an open note stays open, no longer planned elsewhere or postponed. 409 WORKFLOW_NOTE_STATE_INVALID when it is about that target already, or for a decision request (always about the whole Specification).',
     },
     {
       action: 'escalate',
@@ -196,7 +205,51 @@ export const agentNotesEndpoint: FastifyPluginCallback<AgentNotesRoutesOptions> 
       description:
         "The owner's decision on an open decision request (#328 S2; an escalated note): the instruction the agent that carries it out follows, and the route: in-place (the next Specification agent step or a Specification Session carries it out; decisions.executor of the action projection says which), or return to a checkpoint (decisions.returns), applied with the decision in one change, the instruction as the return's feedback. Deciding again replaces the current decision. 409 WORKFLOW_NOTE_STATE_INVALID unless the note is open and escalated; with a return: 409 WORKFLOW_RETURN_NOT_ALLOWED for another step, WORKFLOW_POSITION_INVALID while a result waits for confirmation or an agent attempt is active (take it over or return it first).",
     },
+    {
+      action: 'plan',
+      body: PlanAgentNoteBodySchema,
+      summary: 'Give an agent note to Tasks',
+      description:
+        'Name the Tasks (taskIds, 1 to 10, each one that will still handle it) that will close an open note: the agent of each resolves its part, and the last one closes the note. Replaces an earlier plan, Task resolution or postponement. The note comes back to the owner when one of the Tasks is removed, cancelled or ends without its part. 409 WORKFLOW_NOTE_STATE_INVALID unless the note is open and not a decision request.',
+    },
+    {
+      action: 'postpone',
+      body: PostponeAgentNoteBodySchema,
+      summary: 'Postpone an agent note',
+      description:
+        'Put an open note off: until later in this Specification (it stays open and needs attention again once every Task of the Specification ended), or outside it, with a required reason (status outside: no gate or completion waits for it). 409 WORKFLOW_NOTE_STATE_INVALID unless the note is open and not a decision request, or for later when no Task has work left.',
+    },
   ] as const;
+
+  typed.post(
+    '/api/specs/:specId/notes/changes',
+    {
+      onRequest: manage,
+      bodyLimit: CHANGE_BODY_LIMIT_BYTES,
+      schema: {
+        tags,
+        summary: 'Change several agent notes at once',
+        description:
+          "The owner's one change (plan, postpone, resolve or reject) of 1 to 100 notes, without an agent, by the rules of the single change. Each note names the state.revision the caller saw: one that changed since is refused alone (WORKFLOW_NOTE_CHANGED), as is one its state does not allow, and the others go through; the answer says for each note recorded, replayed or refused with why. One document operation (operationId), so one commit. Refused as a whole, with nothing written: an invalid change or a Task that will not handle the notes (422 WORKFLOW_INPUT_INVALID), WORKFLOW_SPECIFICATION_ENDED, WORKFLOW_SPECIFICATION_BUSY while an agent Turn holds its checkout. requestId makes the request idempotent: once it recorded anything, repeating it writes nothing more. Requires spec.manage at trusted Specification scope; the actor is the authenticated caller. Cache-Control: no-store.",
+        params: AgentNoteListParamsSchema,
+        body: ChangeAgentNotesBodySchema,
+        response: { 200: ChangeAgentNotesResultSchema, ...errors },
+      },
+    },
+    (request, reply) =>
+      answering(reply, async () => {
+        const port = backend();
+        if (port.changeMany === undefined) {
+          throw new WorkflowUnavailableError();
+        }
+
+        return port.changeMany({
+          specId: request.params.specId,
+          body: request.body,
+          actor: ownerActorOf(request.authz.readContext().subject),
+        });
+      }),
+  );
 
   typed.post(
     '/api/specs/:specId/notes',

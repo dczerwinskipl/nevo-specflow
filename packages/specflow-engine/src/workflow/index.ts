@@ -76,6 +76,8 @@ export {
   type LaunchBlocker,
 } from './continuation/resolve';
 export {
+  chooseSessions,
+  defaultOrder,
   sessionChoices,
   type SessionCandidate,
   type SessionChoices,
@@ -108,6 +110,7 @@ export {
   type AgentWorkLeftBy,
   type AgentOption,
   type AgentUnavailableReason,
+  type SessionOptionCandidate,
   type SessionOptions,
   type SessionReuseOption,
   type SessionUnavailableReason,
@@ -152,6 +155,11 @@ export {
 } from './operations/abandon';
 export { readSpecificationExitState } from './operations/specification-exit';
 export * from './findings';
+export {
+  answerFinding,
+  type AnswerFindingInput,
+  type AnswerFindingResult,
+} from './operations/answer-finding';
 export {
   decideFinding,
   listFindings,
@@ -383,6 +391,7 @@ export { INTERRUPTED_CHAIN_MAX } from './operations/prior-work';
 export {
   addAgentNote,
   changeAgentNote,
+  changeAgentNotes,
   foldAgentNote,
   listAgentNotes,
   readAgentNote,
@@ -399,7 +408,11 @@ export {
   type AgentNoteTurn,
   type ChangeAgentNoteRequest,
   type ChangeAgentNoteResult,
+  type ChangeAgentNotesRequest,
+  type ChangeAgentNotesResult,
+  type ChangedAgentNote,
 } from './notes';
+export { NotesOpenError, type OpenNote } from './state/completion-notes';
 export { DecisionsOpenError, openDecisionsOf, type OpenDecision } from './state/decision-requests';
 export {
   decisionFactsOf,

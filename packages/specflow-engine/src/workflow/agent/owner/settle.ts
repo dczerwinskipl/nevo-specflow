@@ -2,7 +2,7 @@ import { activeAttempt } from '@nevo/workflow';
 
 import { WorkflowError } from '../../errors';
 import { loadSubject } from '../../operations/loaded-execution';
-import { planReturn, returnDecisions } from '../../operations/return';
+import { planReturn, readReturnNotes } from '../../operations/return';
 import type { ExecutionSnapshot } from '../../state/store';
 import { agentAttemptBindingOf } from '../../state/model';
 import type { AgentAttemptDependencies } from '../dependencies';
@@ -81,7 +81,7 @@ export async function settleOwnerOutcome(
       workflow,
       snapshot,
       returning,
-      await returnDecisions(workflow, snapshot, returning),
+      await readReturnNotes(workflow, snapshot, returning),
     );
     await workflow.store.apply(journal.subject.specId, plan.change);
 

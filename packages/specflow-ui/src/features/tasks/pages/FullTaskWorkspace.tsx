@@ -267,9 +267,13 @@ function FullTaskWithHistory(props: Parameters<typeof FullTaskWorkspace>[0]) {
           false,
         )
       }
-      onOpenFindings={() =>
+      onOpenFindings={(named) =>
         recordOpen(
-          navigation.open(findingsStack, { specId: props.specId, taskId: props.task.id }),
+          navigation.open(findingsStack, {
+            specId: props.specId,
+            taskId: props.task.id,
+            ...(named ? { named } : {}),
+          }),
           true,
         )
       }

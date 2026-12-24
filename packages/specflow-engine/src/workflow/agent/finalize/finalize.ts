@@ -12,7 +12,7 @@ import { SpecificationBusyError, WorkflowError } from '../../errors';
 import { planFinish, type FinishStepResult } from '../../operations/finish';
 import { isoNow, loadSubject } from '../../operations/loaded-execution';
 import type { PostActionResult } from '../../operations/post-actions';
-import { planReturn, returnDecisions } from '../../operations/return';
+import { planReturn, readReturnNotes } from '../../operations/return';
 import { agentAttemptBindingOf } from '../../state/model';
 import type { ExecutionSnapshot, WorkflowStore } from '../../state/store';
 import { assertAgentFinishAttribution, type AttributionFacts } from '../boundary';
@@ -674,7 +674,7 @@ async function publishReturn(
       workflow,
       snapshot,
       returning,
-      await returnDecisions(workflow, snapshot, returning),
+      await readReturnNotes(workflow, snapshot, returning),
     );
     await store.apply(journal.subject.specId, plan.change);
     await dependencies.finalize.faults?.('step-published');

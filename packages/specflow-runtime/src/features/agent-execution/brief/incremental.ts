@@ -53,6 +53,7 @@ export const BRIEF_SECTION_TITLES: Readonly<Record<BriefSectionId, string>> = {
   archetype: 'Archetype',
   role: 'Your role',
   task: 'Task',
+  'notes-accounting': 'Agent notes this Task has to answer for',
   dependencies: "What this Task's dependencies delivered",
   handoff: 'Handoff from the previous step',
   'previous-attempt': "This step's previous attempt",

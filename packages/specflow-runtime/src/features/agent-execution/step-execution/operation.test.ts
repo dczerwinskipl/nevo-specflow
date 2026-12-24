@@ -125,6 +125,12 @@ function fakes(
     providerUnchecked?: boolean;
     /** Sessions a Turn runs in now (the owner's own chat in them, for one). */
     busy?: Set<string>;
+    /** Archived Sessions. */
+    archived?: Set<string>;
+    /** Sessions deleted between the check that they exist and the read of them. */
+    deletedMeanwhile?: Set<string>;
+    /** How full each Session's context is, when known. */
+    context?: Record<string, { occupiedTokens: number; capacityTokens: number }>;
     /** Providers that are not ready (signed out, not installed). */
     notReady?: readonly string[];
     /** The full brief's sections the Engine renders now (each start and retry). */
@@ -156,6 +162,8 @@ function fakes(
   const created = new Set<string>(options.existing);
   let failCreate = options.failFirstCreate === true;
   const calls: string[] = [];
+  /** The Sessions whose snapshot was read. */
+  const reads: string[] = [];
   /** The message of every Turn the Sessions started, in order. */
   const messages: string[] = [];
   const startedModes: { readonly mode?: string; readonly providerModeId?: string }[] = [];
@@ -457,6 +465,11 @@ function fakes(
       return Promise.resolve({ turnId });
     },
     snapshot: (sessionId) => {
+      reads.push(sessionId);
+      if (options.deletedMeanwhile?.has(sessionId)) {
+        return Promise.reject(new SessionError('SESSION_NOT_FOUND', 'Session not found.'));
+      }
+
       const turnId = attempt?.journal.turns.at(-1)?.turnId;
 
       return Promise.resolve({
@@ -474,11 +487,17 @@ function fakes(
           providerId: 'controlled',
           mode: selectedSessionMode,
           ...(options.sessionModel ?? { modelId: 'm' }),
+          ...(options.archived?.has(sessionId) ? { archivedAt: 't0' } : {}),
         },
       } as never);
     },
     associateTasks: () => Promise.resolve(),
     hasSession: (sessionId) => Promise.resolve(created.has(sessionId)),
+    contextFill: (sessionId) => {
+      calls.push(`session.context ${sessionId}`);
+
+      return Promise.resolve(options.context?.[sessionId]);
+    },
     hasTurn: (_sessionId, turnId) => Promise.resolve(turns.has(turnId)),
     undeliveredAnswers: (_sessionId, turnId) =>
       Promise.resolve(options.undelivered?.[turnId] ?? []),
@@ -537,6 +556,7 @@ function fakes(
 
   return {
     calls,
+    reads,
     operations,
     messages,
     startedModes,
@@ -595,9 +615,23 @@ const request = (requestId: string, overrides: { attempt?: number } = {}) => ({
   ...(overrides.attempt === undefined ? { session: { kind: 'fresh' as const } } : {}),
 });
 
-/** The run is ready for the next step, which may continue these Sessions (ADR 0030). */
-const continuable = (...sessionIds: readonly string[]): ActionProjection =>
-  ({
+/**
+ * The run is ready for the next step, which may continue these Sessions, newest first (ADR 0030);
+ * `role`: those the step's role worked in, newest first.
+ */
+const continuableFor = (
+  role: readonly string[],
+  sessionIds: readonly string[],
+): ActionProjection => {
+  const reuse = sessionIds.map((sessionId, index) => ({
+    sessionId,
+    source: index === 0 ? 'current' : 'earlier',
+    origin: { step: 'plan', stepTitle: 'Plan', attempt: 1, at: 't1' },
+    available: true,
+    launch: { ...launch, model: 'configured' },
+  }));
+
+  return {
     subject,
     position: {
       kind: 'ready',
@@ -608,22 +642,28 @@ const continuable = (...sessionIds: readonly string[]): ActionProjection =>
           kind: 'available',
           launch,
           session: {
-            preferred: { kind: 'reuse', sessionId: sessionIds.at(-1) },
+            preferred: { kind: 'reuse', sessionId: role[0] },
             canStartFresh: true,
             canReuseCurrent: true,
-            reuse: sessionIds.map((sessionId, index) => ({
-              sessionId,
-              source: index === 0 ? 'current' : 'group',
-              origin: { step: 'plan', stepTitle: 'Plan', attempt: 1 },
-              available: true,
-              launch: { ...launch, model: 'configured' },
+            reuse: reuse.slice(0, 20),
+            candidates: reuse.map((option) => ({
+              sessionId: option.sessionId,
+              ...(role.includes(option.sessionId)
+                ? { roleOrder: role.indexOf(option.sessionId) }
+                : {}),
+              option,
             })),
           },
         },
       },
     },
     actions: {},
-  }) as unknown as ActionProjection;
+  } as unknown as ActionProjection;
+};
+
+/** The same, the role's Session being the last of them. */
+const continuable = (...sessionIds: readonly string[]): ActionProjection =>
+  continuableFor(sessionIds.slice(-1), sessionIds);
 
 /** A new attempt that continues `sessionId`. */
 const reusing = (requestId: string, sessionId: string) => ({
@@ -2169,6 +2209,7 @@ describe('the Session a new agent attempt works in (ADR 0030)', () => {
       { existing: ['current'], busy: new Set(['current']) },
       'session-busy',
     ],
+    ['is archived', { existing: ['current'], archived: new Set(['current']) }, 'session-archived'],
   ])(
     'refuses a Session that %s, and never starts another one instead',
     async (_name, given, reason) => {
@@ -2193,6 +2234,114 @@ describe('the Session a new agent attempt works in (ADR 0030)', () => {
     },
   );
 
+  describe('the default among the Sessions of the role (ADR 0030 decision 3)', () => {
+    const role = ['newest', 'older', 'oldest'];
+    const optionsOf = async (given: Parameters<typeof fakes>[0], projection: ActionProjection) => {
+      const { execution } = fakes({ ...given, before: projection });
+      const decorated = await execution.decorate(subject, projection);
+      const checked = (await execution.check(subject)).agent.session;
+      const projected =
+        decorated.position.kind === 'ready' ? decorated.position.next.agent.session : undefined;
+      // One rule: the check says what the projection says.
+      expect(checked).toEqual(projected);
+
+      return projected;
+    };
+
+    it.each<[string, Parameters<typeof fakes>[0], string]>([
+      ['archived', { existing: role, archived: new Set(['newest']) }, 'session-archived'],
+      ['gone', { existing: ['older', 'oldest'] }, 'session-missing'],
+      [
+        'deleted while it is read',
+        { existing: role, deletedMeanwhile: new Set(['newest']) },
+        'session-missing',
+      ],
+    ])('passes over one that is %s, which stays listed', async (_name, given, reason) => {
+      expect(await optionsOf(given, continuableFor(role, role))).toMatchObject({
+        preferred: { kind: 'reuse', sessionId: 'older' },
+        reuse: [
+          { sessionId: 'newest', available: false, reason },
+          { sessionId: 'older', available: true },
+          { sessionId: 'oldest', available: true },
+        ],
+      });
+    });
+
+    it('stays one that only cannot be continued now, with its reason', async () => {
+      expect(
+        await optionsOf({ existing: role, busy: new Set(['newest']) }, continuableFor(role, role)),
+      ).toMatchObject({
+        preferred: { kind: 'reuse', sessionId: 'newest' },
+        reuse: [{ available: false, reason: 'session-busy' }, {}, {}],
+      });
+      expect(
+        await optionsOf({ existing: role, notReady: ['controlled'] }, continuableFor(role, role)),
+      ).toMatchObject({ preferred: { kind: 'reuse', sessionId: 'newest' } });
+    });
+
+    it('is a new Session when none of the role can ever be continued', async () => {
+      const options = await optionsOf(
+        { existing: ['other', 'older'], archived: new Set(['older']) },
+        continuableFor(['newest', 'older'], ['other', 'newest', 'older']),
+      );
+
+      expect(options).toMatchObject({ preferred: { kind: 'fresh' }, canReuseCurrent: true });
+      expect(options).not.toHaveProperty('candidates');
+    });
+
+    it('is listed also when it is older than the bounded list', async () => {
+      const others = Array.from({ length: 20 }, (_, index) => `other-${String(index)}`);
+      const options = await optionsOf(
+        { existing: [...others, 'older'] },
+        continuableFor(['newest', 'older'], ['newest', ...others, 'older']),
+      );
+
+      expect(options?.preferred).toEqual({ kind: 'reuse', sessionId: 'older' });
+      expect(options?.reuse).toHaveLength(20);
+      expect(options?.reuse.at(-1)?.sessionId).toBe('older');
+      expect(options?.omitted).toBe(2);
+    });
+  });
+
+  it('reads only the Session a start names, and none for a new one', async () => {
+    const projection = continuable('current', 'group');
+    const continued = fakes({ before: projection, existing: ['current', 'group'] });
+    await continued.execution.startAgentStepExecution(reusing(START, 'group'));
+    expect(new Set(continued.reads)).toEqual(new Set(['group']));
+
+    const fresh = fakes({ before: projection, existing: ['current', 'group'] });
+    await fresh.execution.startAgentStepExecution(request(START));
+    expect(fresh.reads.filter((id) => id === 'current' || id === 'group')).toEqual([]);
+  });
+
+  it('continues a Session of the run beyond the bounded list', async () => {
+    const ids = Array.from({ length: 22 }, (_, index) => `s-${String(index)}`);
+    const { execution } = fakes({ before: continuableFor(['s-0'], ids), existing: ids });
+
+    await expect(execution.startAgentStepExecution(reusing(START, 's-21'))).resolves.toMatchObject({
+      kind: 'started',
+      sessionId: 's-21',
+      session: 'reuse',
+    });
+  });
+
+  it('says how full a Session is only in the explicit check, and only when it is known', async () => {
+    const context = { occupiedTokens: 50_000, capacityTokens: 200_000 };
+    const { calls, execution } = fakes({
+      before: continuable('current', 'group'),
+      existing: ['current', 'group'],
+      context: { group: context },
+    });
+
+    await execution.decorate(subject, continuable('current', 'group'));
+    expect(calls.filter((call) => call.startsWith('session.context'))).toEqual([]);
+
+    const { agent } = await execution.check(subject);
+    const reuse = agent.session?.reuse;
+    expect(reuse?.[0]).not.toHaveProperty('context');
+    expect(reuse?.[1]).toMatchObject({ sessionId: 'group', context });
+  });
+
   it('judges the Session again at the start: one that became busy after the dialog opened is refused', async () => {
     const busy = new Set<string>();
     const { execution, calls } = fakes({
@@ -2215,13 +2364,13 @@ describe('the Session a new agent attempt works in (ADR 0030)', () => {
   it('refuses a Session the step cannot continue, and a reason the definitions gave', async () => {
     const refused = continuable('current');
     const next = (
-      refused.position as unknown as { next: { agent: { session: { reuse: object[] } } } }
+      refused.position as unknown as {
+        next: { agent: { session: { candidates: { refusal?: string; option: object }[] } } };
+      }
     ).next;
-    next.agent.session.reuse[0] = {
-      ...next.agent.session.reuse[0],
-      available: false,
-      reason: 'session-policy',
-    };
+    const candidate = next.agent.session.candidates[0]!;
+    candidate.refusal = 'session-policy';
+    candidate.option = { ...candidate.option, available: false, reason: 'session-policy' };
     const { execution } = fakes({ before: refused, existing: ['current', 'other'] });
 
     await expect(execution.startAgentStepExecution(reusing(START, 'other'))).rejects.toMatchObject({

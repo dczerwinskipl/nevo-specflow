@@ -42,6 +42,32 @@ async function setup(
 }
 
 describe('Session coordinator', () => {
+  it('says how full the context of a Session is, only when its provider reported both numbers', async () => {
+    let value: object | undefined;
+    const { sessionId } = await setup(undefined, undefined, (store) => ({
+      ...store,
+      async call<T>(command: StoreCommand): Promise<T> {
+        const result = await store.call<T>(command);
+
+        // What the store recorded of the Session's last context observation.
+        return command.op === 'telemetry' && value !== undefined
+          ? { ...result, context: { status: 'available', freshness: 'stale', value } }
+          : result;
+      },
+    }));
+    expect(await runtime!.contextFill(sessionId)).toBeUndefined();
+
+    value = { contextGeneration: 'a', occupiedTokens: 200 };
+    expect(await runtime!.contextFill(sessionId)).toBeUndefined();
+
+    value = { contextGeneration: 'a', occupiedTokens: 200, capacityTokens: 1000 };
+    expect(await runtime!.contextFill(sessionId)).toEqual({
+      occupiedTokens: 200,
+      capacityTokens: 1000,
+    });
+    // A Session that cannot be read is no answer, never an error of the check.
+    expect(await runtime!.contextFill(randomUUID())).toBeUndefined();
+  });
   it('records a provider limit stop with its structured limit and reads it back as the Turn ending', async () => {
     const limit = { kind: 'usage' as const, resetsAt: '2026-12-15T18:00:00.000Z' };
     const { sessionId } = await setup(() =>

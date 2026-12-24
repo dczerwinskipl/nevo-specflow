@@ -151,7 +151,8 @@ In reading order:
    document that declares both says both too ("behaviour.md is written and has an Acceptance
    section"). Results that need different gates get one list each ("Done with Approved
    when"); a result that waits for open Tasks is left out (see Open Tasks). Where the work goes next
-   is the Workflow panel's, not a "Then" line. A step with no document gates (the shipped workflows
+   is the Workflow panel's, not a "Then" line. A `notes` gate leaves out the notes and files that Needs you
+   shows, and is left out itself when nothing else is in it ([Notes](specification-notes.md)). A step with no document gates (the shipped workflows
    declare none) has no "Done when" at all, never an empty heading; no document carries a relation
    label then, only its content state.
 5. **Blocking reasons**, one line each with a link to where it is fixed (a missing required
@@ -191,7 +192,7 @@ In reading order:
    Feedback view): the verdict of the result (`returns`), never its name or label. The Now of a terminal
    run shows no hand-off.
    **Review findings** follow either of them, last in Now, under a divider: "3 open review
-   findings", "2 blocking" (else "Non-blocking"; "Left open when the workflow ended" once it did) and **View findings ›**, which opens the
+   findings", "2 blocking" (else "Non-blocking"; "Left open when the workflow ended" once it did; while you work on a step that answers them "14 review findings need your answer", "4 blocking · 15 open", then "Every review finding has an answer") and **View findings ›**, which opens the
    [Review findings](#review-findings) screen. With no finding open the same row says
    "3 closed review findings" without a second line, also after the workflow ended, so an accepted
    risk stays reachable. Findings that only a result or a held suspension waiting for confirmation raises are named
@@ -292,9 +293,13 @@ opened by the header's history toggle.
   to untick those drafts instead of naming them as open. A refused finish (the Tasks changed after
   the projection was read) shows the same explanation. Abandon remains the way to end a
   Specification with open Tasks.
-- **Findings of another step.** The dialog has no field to answer them. An owner who finishes the step
-  that corrected them says what was done in the feedback; the findings show "no answer" until the step
-  that raised them checks them. The CLI takes answers with `--findings-file`.
+- **Findings of another step** (`FinishAnswers`). The dialog says what the finish hands over: how many
+  findings are marked as fixed and how many are disputed. The blocking findings without an answer are
+  counted apart, in an attention note: they stay open, and the review must settle them before the work
+  can be accepted. Non-blocking ones without an answer are one quiet line. "Go to the unanswered
+  findings" closes the dialog, keeps its draft and opens the [Review findings](#review-findings) at the
+  first of them. Missing answers never make Finish step unavailable. The dialog has no field to answer
+  a finding: that is done on the finding.
 - **Open findings.** A result that waits for blocking findings of this step (`openFindings`) can be
   chosen, and Finish step stays the main action. The dialog then lists those findings between the
   gates and the feedback as the compact rows of [Review findings](#review-findings), each with an
@@ -698,7 +703,10 @@ when the catalogue cannot be read.
 
 - One split button: the recommended way to run the step, with the other ways in its menu. An agent's
   step leads with **Run with agent…** or **Continue with agent…**; when the agent cannot start now
-  and a person may do the step, **Execute manually** leads and the agent moves to the menu. A step
+  and a person may do the step, **Execute manually** leads and the agent moves to the menu. An agent
+  working in the checkout is no such case: the start only waits, so the agent's action stays the main
+  one and its dialog waits (below). While nobody can tell whether that agent still runs, checking its
+  outcome comes first and the agent's action does not lead. A step
   the agent does not do shows **Execute manually** alone. Run with agent only starts an attempt: it
   is never offered during a person's active attempt.
 - Run with agent stays enabled when the agent is unavailable (no agent chosen, not ready, a dirty
@@ -708,7 +716,9 @@ when the catalogue cannot be read.
   a new session…**. The button in that dialog has none and starts the agent.
 - The button keeps its name when an agent or model is still to be chosen; the line beside it says so.
   A preferred earlier Session names its own agent and model, so the button stays **Continue with
-  agent…** even when a new Session would still need a choice.
+  agent…** even when a new Session would still need a choice, and also while that Session cannot be
+  continued only for now (a Turn runs in it): the dialog says why and waits for it. The menu names at
+  most the run's latest Session and the preferred one; the dialog lists all of them.
 
 **Action placement rule.** In every Run with agent dialog and Now block state, an action that
 resolves a blocker lives inside that blocker's alert or note (**Check again**, **Retry commit**). A
@@ -731,7 +741,7 @@ action order. Then, in order:
 1. **What blocks the start**, only when something does: one attention alert per precondition with
    what, why and what to do, and **Check again** at the bottom of the alert. The footer stays
    **Cancel** and **Run with agent** (primary, disabled while anything blocks; "Starting…" while it
-   is sent). A refusal of the start that names the agent or the dirty checkout is shown as the same
+   is sent; in the secondary look while it only waits, for the checkout or the selected session, below). A refusal of the start that names the agent or the dirty checkout is shown as the same
    blocker (announced as an alert); any other refusal is explained in its own words and code.
    - **Commit or undo these changes first** (uncommitted changes): the files changed outside
      SpecFlow and are not committed; the agent starts from a committed checkout so that everything
@@ -765,46 +775,64 @@ action order. Then, in order:
      takes a few seconds, and this page checks again by itself." The dialog and the Now's Continue
      read again by themselves until the check ends; **Check again** stays.
    - **The session to continue cannot be continued** (gone, busy with another turn, or not one
-     this role may continue): the workflow prefers that session and SpecFlow does not start another
-     in its place on its own. The Session section shows it with the reason (a gone title struck
-     through); choose **New session** to start anyway, or do the step with **Start step**.
+     this role may continue): SpecFlow does not start another one in its place on its own. This is no
+     alert: the session's card says why (below). A start the Runtime refused for it adds the alert
+     "The agent did not start", and the list is read again.
+   - **The checkout is busy**: no alert but one note for the whole dialog, the same whatever is
+     selected, because an agent holds its whole checkout: "An agent is working in this checkout. You
+     can start once it finishes." The card of the session that agent works in does not repeat it. The
+     sessions, **New session** and its agent can be chosen meanwhile, and the start becomes available
+     by itself for whatever is selected then. When nobody can tell whether that agent still runs, the
+     note says so and points at **Check outcome** in its session, with a link to it when the session
+     is known. There is no **Check again**, because the dialog follows the state itself; it stays
+     where nothing does: Switch agent…, Resume agent and the progress page of Create. A start refused
+     because an agent took the checkout first says "The agent did not start" with the same sentence,
+     and waits the same way. Once the checkout is free it says that the start can run
+     now; when something else blocks the start by then, only that is said.
    - **The project is busy**: another change is being saved; wait, then check again.
    - **Agents do not run in the demo**: do the step yourself with **Start step** (no Check again).
    - **An agent cannot run this step now**: the step changed since it was opened, or no agent does
      it; check again to read it once more.
 2. **Session** (ADR 0030). The Runtime resolves which sessions may be chosen; the dialog shows
-   them and never derives them from the workflow. With only a new session there is no choice; with
-   more, a `SegmentedControl` labelled "Session" lists **New session** and the sessions to continue:
-   **Continue here** (the session in view), otherwise **Earlier session**, or **Latest session** for
-   the run's latest one when an earlier one is offered beside it. At most two sessions are offered:
-   the run's latest one and the one the step's session group prefers. The workflow's preferred
-   choice is selected when the dialog opens; a notice action preselects its own (**Continue here**
-   the session in view). A session the owner chose (in the notice or in the dialog) stays selected:
-   when the check no longer offers it, or it becomes busy or gone while the dialog is open, it stays
-   as a disabled segment with its reason, the start is disabled, and **New session** is one click
-   away; the dialog never switches to another choice by itself. A session the check stops listing
-   is shown as it was last seen (its own agent, model and title, never the new session's agent). A session that can never be
-   continued (not the role's own, its agent not allowed, gone) is not listed; with nothing else to
-   choose there is no switch at all, only the new session. The preferred one is listed while it
-   cannot be continued only for now (busy, its agent not ready): then it is a disabled segment with its reason under the control ("Earlier session: …"),
-   and **New session** is selected, so the dialog never ends on a disabled start for it. **New
-   session** is the owner's explicit start; automatic continuation still never starts one in its
-   place.
+   them and never derives them from the workflow. A `SegmentedControl` labelled "Session" chooses
+   **New session** or **Existing session**; with no session that could be continued, now or later,
+   there is no choice at all, only the new session. The workflow's preferred choice (the newest
+   session of the step's role) is selected when the dialog opens; a notice action preselects its own.
+
+   A session that cannot be continued **only for now** (an agent works in it, nobody can tell whether
+   its last turn still runs, its agent is not ready) stays a choice and stays the default. While it
+   is selected the start is disabled in the secondary look, and it becomes available by itself, with
+   the choice kept and the change announced: the dialog follows the events of that session (of the
+   one whose agent holds the checkout, when that is what it waits for and it is known) and reads the
+   check when they are connected and again when its turn ends. It also reads the check when the owner comes back to the
+   window and every 10 s while the window is visible, for what sends no event (an agent that became
+   ready, the commit after an attempt's turn, a lost connection). The Runtime still judges the
+   session at the start.
+
+   A session the owner chose stays selected whatever the check says later; when it is archived, gone
+   or no longer offered, its card says so, the start is disabled and another choice is one click
+   away. One the check stops listing is shown as it was last seen, never with the new session's agent.
    - **New session**: the shared provider cards and separate compact Model/Effort triggers
      ([Starting a Session](full-session.md#starting-a-session)), with each agent's own account limits.
      The visual component is the same as New Session and Create; the choice is preselected from the
      agent role's settings ("Your choice applies to this attempt only"). While the agents load it
      says so; when they cannot be listed it says the attempt starts with the preselected agent.
-   - **A session to continue**: read-only, the selected session itself: its agent (the provider's
-     icon and name) with "model · effort · work mode" under it (the mode by the provider's title, when
-     the provider still lists it), then the session icon and its title as a link (its own title, else
-     "Implementation · attempt 2") and, when it cannot be continued now, why. The summary always
-     describes the selected segment. A new session names its
-     mode on the selected agent's card ("Work mode: Auto"), for the agent and model chosen there.
-3. **Commit disclosure**, always once the check is read: an info note with the commit icon, "When
-   the agent finishes, SpecFlow commits its work on `<branch>` as one commit; changes of others are
-   never included." (the specification's branch when its name is not known). A branch name is never
-   broken inside.
+   - **Existing session**: the sessions the step may continue, newest first, on the agent picker's
+     card (`ChoiceTile`): the provider's mark, the last work in the session ("Review the solution ·
+     attempt 3") and its model, effort, age and how full its context is. The context is information
+     only and is left out when the provider did not report it. The provider's name is said to
+     assistive technology only. The selected card has the frame, with no radio mark; the list is one
+     radio group with the arrow keys. A card says why its session cannot be continued: "An agent is
+     working in this session.", and on the selected one also what to do: "Wait or choose another.".
+     That is the case of a session busy in another checkout, where another choice can start now; one
+     that holds this checkout is the note's (above). One that can never be continued (archived, gone) is
+     greyed out and cannot be selected.
+     The three newest and the selected one show first, then **Show N more** (the Runtime lists at most
+     20, and the dialog says how many older ones it left out). The list scrolls inside the dialog
+     with the footer in reach. **Open the selected session** is under the list.
+
+     A new session names its mode on the selected agent's card ("Work mode: Auto"), for the agent and
+     model chosen there; a session to continue keeps its own.
 
 When the start goes through, the dialog closes and the agent's Session opens, as a new entry in the
 browser history, so Back returns to the Specification or Task, whose Now block shows the agent's
@@ -1179,11 +1207,11 @@ workflow took the result:
   submit) leads with the start mark, a circled play (`circle-play`): the agent starts or resumes the
   work. The owner's own **Start <step>** has no icon, so it reads apart from Run with agent beside
   it; what only opens something (Open the Task, Open session), Confirm and Reject have no icon
-  either. The start dialog's Session choice keeps its own labels. Only starts that are available
-  are offered. When the preferred session cannot be continued now (the dialog says why), **New
-  session** is primary and another session that can be continued is offered beside it (with none,
-  **Run in a new session** alone); when no new session may start, the notice continues the session
-  that can be continued. "A new session may start" is the definitions' answer, not the preselected
+  either. The start dialog's Session choice keeps its own labels. The preferred
+  session stays primary while it cannot be continued only for now: the dialog says why and waits
+  for it; the other starts offered are ones available now. When it can never be continued, **New
+  session** is primary; when no new session may start either, the notice continues the session that
+  can be continued. "A new session may start" is the definitions' answer, not the preselected
   agent's readiness: a down agent is the dialog's to explain, where another agent can be picked.
   Each opens the start dialog with its own choice selected; a third choice is only in the dialog.
   Two actions share one row (secondary left, primary right) and stack only when their labels do not
@@ -1479,6 +1507,26 @@ It opens from Now's **View findings ›** and from the Needs you row about findi
   "See why" (Now of the Task or Specification), "Go to the commit" (its Retry; a Stash or Discard is led to by "Go to the step"), or "Open the agent's
   session". A target on the same screen is scrolled to and focused; findings that cover the screen
   close first. Without a known target only the sentence stays. No action means nothing to do.
+- **Your answers to findings** (`FindingAnswerActions`, `answersModel`). In the reader's own started step,
+  every open finding of another step has **Mark as fixed** and **Dispute** under its row. Mark as fixed
+  saves at once and asks for nothing; Dispute opens a dialog with a required reason. An answered finding
+  has one **Change answer** menu instead: add or edit the note, edit the reason, give the other answer,
+  or Remove your answer (only an answer of this attempt; an earlier one stays in the history and is
+  answered again). When an agent disputed the reader's fix, both direct actions are offered again.
+  Before the step is started the introduction says to start it first and there are no actions; in an
+  agent's step there are none either. An answer closes nothing: the finding stays open for the review.
+- **What still needs an answer** (`AnswerSummaryBar`), in the same step only: "Need an answer 3 · 2
+  blocking" and "Saved answers 4", with the filter **Need an answer** / **All**. A finding needs one
+  while it waits for an answer or the latest check kept it open. It is a reading of the findings for this
+  step, not a state of its own. The screen opens on Need an answer, or on All when nothing needs one or
+  the finding it was opened for is answered. Once its answer is saved, a finding leaves Need an answer
+  and the focus goes to the next one; All still has it, with Change answer. A finding whose answer is
+  being saved, or was not saved, stays.
+- **An answer that is not saved** says why at the finding, or in the dialog with the typed text kept: it
+  changed elsewhere in the meantime (the newer answer is shown, saving again replaces it), the step ended
+  (the text can be copied), the finding was closed, or SpecFlow did not respond (saving again is safe).
+  After a lost response the next read tells what is stored: when it is that answer, the message goes and
+  the dialog closes.
 - **Groups**, with the shared group header: "Blocking", "Non-blocking", "New, not confirmed yet" and
   "Closed". The blocking and the unconfirmed ones are open; without a blocking one, the first group
   that has any is. An empty group is not shown. Once the workflow ended, the open ones are one
@@ -1488,11 +1536,11 @@ It opens from Now's **View findings ›** and from the Needs you row about findi
   its line or anchor ("refresh.ts:48"). That is one line with Details at its end; a long name is cut
   before its line number. The whole path is in the details and for assistive technology. A place that
   is not a path stays as written. The states are "Not fixed yet"
-  (the latest check kept it open), "Disputed by the agent" (or by the person who answered), "To be
-  verified" (a fix is reported) and "Waiting for an answer"; "Verified" is only said of a closed one.
+  (the latest check kept it open), "Disputed by the agent" (or by you, or the person who answered), "To
+  be verified" (a fix is reported, with who reported it and when) and "Waiting for an answer"; "Verified" is only said of a closed one.
   Once the workflow ended, every open finding says "Left open when the workflow ended".
 - **Details** opens in place: the whole problem, what repeats, the state with the last answer or check in
-  full, then, apart and muted, the attempts that raised, answered and checked it and the whole place.
+  full, the earlier answers with their author and time, then, apart and muted, the attempts that raised, answered and checked it and the whole place.
   Text is Markdown.
 - **What repeats** (the projection's `signals`) is said on each finding it names, however the screen
   was opened: "Still open after 3 reported fixes", "src/session.ts got blocking findings in 3 rounds"
@@ -1513,11 +1561,14 @@ It opens from Now's **View findings ›** and from the Needs you row about findi
   introduction. When the commit of the decision failed or held files back, a note under the
   introduction says so (`CommitResultNote`, as for notes).
 - **Closed findings** are read when the screen opens (`GET .../workflow/findings`); the projection
-  only counts them. Each says Verified, Unfounded or Risk accepted; its details give the reason and
-  the attempt that closed it or "Closed by the owner". A failed read leaves the open findings in
+  only counts them. Each says Verified, Unfounded or Risk accepted; its details give the reason,
+  when it was closed and by which attempt or "Closed by the owner", then everything that was said about
+  it before, newest first: every answer and every reason a review kept it open. The details of an open
+  finding hold the same history. A failed read leaves the open findings in
   place and offers Retry in the group.
-- **History**: who answered and the titles of the steps come from the workflow history, read again
-  when the polled projection shows a newer attempt, answer or closed finding.
+- **History**: every answer names its author and time itself. The titles of the steps come from the
+  workflow history, read again when the polled projection shows a newer attempt, a newer or changed
+  answer, or a closed finding.
 - A run that cannot be read (a changed workflow, a broken Task) says that its findings cannot be
   shown, never that there are none, and leads to the reason in Now.
 
@@ -1650,7 +1701,9 @@ Specification's NOW and the Session's workflow notice (no navigation through the
 - It opens the Run with agent dialog with its own words: "Hand to agent: <step>", "Your attempt N of
   this step ends here, and the agent goes on with the step in a new attempt: …", the primary **Hand
   to agent** ("Handing over…"). Everything else is Run with agent's: the check when it opens, the
-  blockers, the Session and the commit note. No reason is asked.
+  blockers, the Session and the commit note. No reason is asked. When findings have answers of the
+  owner, it says that the agent gets them, how many are marked as fixed and disputed, and how many are
+  left for the agent.
 - **Commit or undo your changes first**: the checkout has uncommitted changes besides SpecFlow's own
   workflow state (the owner's work in the step, a document not committed yet). The agent's attempt
   would count them as its own work, so they are named before anything is sent (five paths, then "and

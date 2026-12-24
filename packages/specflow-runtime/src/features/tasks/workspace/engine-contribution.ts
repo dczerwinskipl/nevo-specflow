@@ -180,15 +180,28 @@ export function workspaceAttentionOf(
     };
   }
 
-  // The Specification's decision item (#328 S2) is its own row beside the workflow item.
+  // The Specification's decision item (#328 S2) and its open notes are rows of their own beside the
+  // workflow item, and both may be there.
   if (item.notes !== undefined) {
     return {
-      id: 'specification-decision',
+      id: item.reason === 'notes-open' ? 'specification-notes' : 'specification-decision',
       kind: 'specification',
       title: item.notes[0]?.title ?? 'Specification',
       priority: 'normal',
       ...common,
       notes: item.notes.map((note) => ({ ...note })),
+    };
+  }
+
+  // So are its note files that do not read back.
+  if (item.noteFiles !== undefined) {
+    return {
+      id: 'specification-note-files',
+      kind: 'specification',
+      title: 'Specification',
+      priority: 'normal',
+      ...common,
+      noteFiles: item.noteFiles.map((file) => ({ ...file })),
     };
   }
 

@@ -42,7 +42,10 @@ import {
   type SessionCoordinator,
 } from '../../src/features/sessions/lifecycle/coordinator';
 import { openSessionStore } from '../../src/features/sessions/persistence/store';
-import { createWritableTestDriver } from '../../src/features/sessions/providers/mock-write.test-support';
+import {
+  createWritableTestDriver,
+  undecidableProcess,
+} from '../../src/features/sessions/providers/mock-write.test-support';
 import { createSpecificationWorkspaceResolver } from '../../src/features/sessions/workspace/specification-workspace';
 
 let root = '';
@@ -392,4 +395,130 @@ it('returns during an agent attempt: the Turn is cancelled, a late proposal refu
   const after = await inspectActionsForRead(await openWorkflow(engine), subject);
   expect(after.position).toMatchObject({ kind: 'ready', next: { step: { id: 'solution' } } });
   expect(await readFile(join(checkout, 'specs/active/hand/plan.md'), 'utf8')).toBe('# Plan\n');
+}, 180_000);
+
+it('a Turn in one of the Sessions of the run holds the checkout: both are said, and no Session can start until it ends', async () => {
+  const { checkout, specId, engine } = await project();
+  // The planner runs the test provider, so nothing else but the Turn keeps it from starting.
+  const planner = join(checkout, '.nevo/definitions/agent-archetype/task-planner.yaml');
+  await writeFile(
+    planner,
+    (await readFile(planner, 'utf8'))
+      .replace(/^preferredProvider: .*$/mu, 'preferredProvider: controlled')
+      .replace(/^providers:$/mu, '$&\n  - provider: controlled\n    model: mock-model'),
+  );
+  execFileSync('git', ['commit', '-qam', 'planner'], { cwd: checkout, windowsHide: true });
+  const working = Promise.withResolvers<void>();
+  let chat: PromiseWithResolvers<'ended' | 'lost'> | undefined;
+  const driver = createWritableTestDriver(
+    async (_invocation, _emit, signal) => {
+      if (chat) {
+        if ((await chat.promise) === 'lost') {
+          throw new Error('The provider was lost.');
+        }
+
+        return;
+      }
+
+      working.resolve();
+      await new Promise<void>((resolve) => {
+        signal.addEventListener('abort', () => resolve(), { once: true });
+      });
+    },
+    { process: undecidableProcess() },
+  );
+  const agentExecution = await runtime(engine, checkout, driver);
+  const execution = agentExecution.agentStepExecution;
+  const subject = { kind: 'specification', specId } as const;
+  const { sessionId } = await execution.startAgentStepExecution({
+    subject,
+    principal: 'owner',
+    requestId: randomUUID(),
+    expected: { step: 'breakdown' },
+    session: { kind: 'fresh' },
+    provider: 'controlled',
+    model: 'mock-model',
+  });
+  // The owner returns the step and does the one before it by hand: the planner's Session is the
+  // default of the next breakdown.
+  await working.promise;
+  await execution.returnStep(
+    { subject, step: 'solution', feedback: 'Rethink.', actor: owner },
+    'owner',
+  );
+  const workflow = await openWorkflow(engine);
+  const stepIs = (step: string) =>
+    vi.waitFor(
+      async () => {
+        const { position } = await inspectActionsForRead(await openWorkflow(engine), subject);
+        expect(position).toMatchObject({ kind: 'ready', next: { step: { id: step } } });
+      },
+      { timeout: 60_000 },
+    );
+  await stepIs('solution');
+  const redone = await startSpecificationExecution(workflow, {
+    specId,
+    archetype: 'minimal',
+    actor: owner,
+  });
+  await finishStep(workflow, {
+    subject,
+    step: 'solution',
+    attempt: redone.kind === 'terminal' ? 0 : redone.context.attempt,
+    input: {},
+    actor: owner,
+  });
+  await stepIs('breakdown');
+  const check = async () => (await execution.check(subject)).agent;
+  const becomes = (expected: object) =>
+    vi.waitFor(async () => expect(await check()).toMatchObject(expected), { timeout: 60_000 });
+  const theSession = (extra: object) => ({
+    preferred: { kind: 'reuse', sessionId },
+    canStartFresh: true,
+    reuse: [{ sessionId, ...extra }],
+  });
+  await becomes({ kind: 'available', session: theSession({ available: true }) });
+
+  // The owner writes in that Session: a Turn of its own, with no agent attempt, so the checkout's
+  // holder is not named; the Session that is busy is.
+  const writeInSession = async () => {
+    chat = Promise.withResolvers();
+    await coordinator!.start('owner', sessionId, { requestId: randomUUID(), message: 'Why?' });
+  };
+
+  const busy = {
+    kind: 'unavailable',
+    reason: 'checkout-busy',
+    session: theSession({ available: false, reason: 'session-busy' }),
+  };
+
+  await writeInSession();
+  await becomes(busy);
+  expect(await check()).not.toHaveProperty('holder');
+  expect(await check()).not.toHaveProperty('cause');
+  // A new Session cannot start either, and the refusal says the same as the check.
+  for (const session of [{ kind: 'fresh' }, { kind: 'reuse', sessionId }] as const) {
+    await expect(
+      execution.startAgentStepExecution({
+        subject,
+        principal: 'owner',
+        requestId: randomUUID(),
+        expected: { step: 'breakdown' },
+        session,
+        ...(session.kind === 'fresh' ? { provider: 'controlled', model: 'mock-model' } : {}),
+      }),
+    ).rejects.toMatchObject({ option: busy });
+  }
+
+  chat!.resolve('ended');
+  await becomes({ kind: 'available', session: theSession({ available: true }) });
+
+  await writeInSession();
+  chat!.resolve('lost');
+  await becomes({
+    kind: 'unavailable',
+    reason: 'checkout-busy',
+    cause: 'holder-outcome-unknown',
+    session: theSession({ available: false, reason: 'session-outcome-unknown' }),
+  });
 }, 180_000);

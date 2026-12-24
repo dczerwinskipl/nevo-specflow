@@ -204,6 +204,9 @@ export function parseWorkflowFile(file: WorkflowDefinitionFile): WorkflowDefinit
       subject: file.subject,
       // Omitted when absent: a workflow that does not declare it keeps its revision.
       ...(file.findingSignals !== undefined ? { findingSignals: file.findingSignals } : {}),
+      ...(file.openNotesAtCompletion !== undefined
+        ? { openNotesAtCompletion: file.openNotesAtCompletion }
+        : {}),
     },
   };
 }

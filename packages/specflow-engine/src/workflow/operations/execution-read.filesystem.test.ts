@@ -98,7 +98,7 @@ describe('the execution read on the filesystem store', () => {
       const reading = await readExecution(dependencies, SPEC, { tasks: 'all' });
       const overview = performance.now() - started;
       expect(reading.facts.size).toBe(COUNT);
-      expect(Object.fromEntries(storeCalls)).toEqual({ read: 1 });
+      expect(Object.fromEntries(storeCalls)).toEqual({ read: 1, readNotes: 1 });
       // Each lookup once per read, whatever the number of Tasks.
       for (const [method, calls] of referenceCalls) {
         expect([method, calls]).toEqual([method, 1]);
@@ -110,7 +110,7 @@ describe('the execution read on the filesystem store', () => {
       await inspectActions(dependencies, { kind: 'task', specId: SPEC, taskId: id(199) });
       const detail = performance.now() - detailStarted;
       // The detail lists its own folder once (the files `remove` refuses).
-      expect(Object.fromEntries(storeCalls)).toEqual({ read: 1, taskFiles: 1 });
+      expect(Object.fromEntries(storeCalls)).toEqual({ read: 1, readNotes: 1, taskFiles: 1 });
 
       console.info(
         `filesystem store, ${COUNT} Tasks: execution read ${overview.toFixed(1)} ms, ` +

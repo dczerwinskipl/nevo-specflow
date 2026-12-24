@@ -56,6 +56,9 @@ export const REFUSED: ReadonlySet<string> = new Set([
   'init',
   // The owner's decision on a decision request (#328 S2): never an agent's.
   'notes decide',
+  // Giving notes to Tasks and postponing them is the owner's (ADR 0032): never an agent's.
+  'notes plan',
+  'notes postpone',
   'project bootstrap',
   'specs abandon',
   // The owner's branch update (#264): the owner concludes it, never an agent (a resolver Turn
@@ -89,8 +92,12 @@ export const REFUSED: ReadonlySet<string> = new Set([
   'start',
   'tasks status',
   'workflow confirm',
-  // The owner's decisions about findings (ADR 0040): never an agent's.
+  // The owner's decisions about findings and the answers they save in their own step (ADR 0040):
+  // never an agent's, which answers with its finish.
   'workflow findings accept-risk',
+  'workflow findings clear-answer',
+  'workflow findings dispute',
+  'workflow findings mark-fixed',
   'workflow findings reject',
   // The owner's interrupt of an agent attempt (ADR 0036): never an agent's.
   'workflow interrupt',

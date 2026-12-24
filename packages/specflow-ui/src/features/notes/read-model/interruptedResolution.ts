@@ -27,28 +27,37 @@ export function decidingAttemptOf(
     : undefined;
 }
 
-/** The notes an attempt resolved (done, decided by it), oldest first, by title. */
+/** Closed, or planned in the Task a resolution names: what the deciding change says holds. */
+const isDecided = ({ state }: AgentNoteEntry): boolean =>
+  state.status !== 'open' || state.plan?.by === 'resolution';
+
+/**
+ * The notes an attempt resolved (done, or planned in the Task its resolution names), oldest first,
+ * by title.
+ */
 export function notesResolvedBy(
   entries: readonly AgentNoteEntry[],
   attemptId: string,
 ): readonly string[] {
   return entries
     .filter(
-      (entry) => entry.state.status === 'done' && decidingAttemptOf(entry)?.attemptId === attemptId,
+      (entry) =>
+        (entry.state.status === 'done' || entry.state.plan?.by === 'resolution') &&
+        decidingAttemptOf(entry)?.attemptId === attemptId,
     )
     .map((entry) => entry.note.title);
 }
 
 /**
- * The mark of a decided note (done or rejected) whose deciding attempt ended `interrupted`, read
- * from its run's history; `undefined` for an open note (a derived reopen included) and for any
+ * The mark of a decided note (closed, or planned by its resolution) whose deciding attempt ended `interrupted`, read
+ * from its run's history; `undefined` for any other open note (a derived reopen included) and for any
  * other decider.
  */
 export function interruptedResolutionOf(
   entry: AgentNoteEntry,
   items: WorkflowHistory['items'] | undefined,
 ): InterruptedResolution | undefined {
-  const decider = entry.state.status === 'open' ? undefined : decidingAttemptOf(entry);
+  const decider = isDecided(entry) ? decidingAttemptOf(entry) : undefined;
   const agent =
     decider === undefined
       ? undefined
@@ -88,7 +97,7 @@ export function useInterruptedResolutions(
 ): ReadonlyMap<string, InterruptedResolution> {
   const { workflowExecutionApi } = useAppServices();
   const decided = entries.flatMap((entry) => {
-    const decider = entry.state.status === 'open' ? undefined : decidingAttemptOf(entry);
+    const decider = isDecided(entry) ? decidingAttemptOf(entry) : undefined;
 
     return decider ? [{ entry, taskId: decider.taskId }] : [];
   });

@@ -9,6 +9,7 @@ export { TaskDocumentEditorHost, taskDocumentStack } from './task/TaskDocumentEd
 export { taskDocumentScope } from './api';
 export { documentRelations, documentStateLabel } from './workflow/documentState';
 export { draftsGateNeed, gateLabel, gateLine, isNotesGate } from './workflow/gateLabel';
+export type { RestOfNotesGate } from './workflow/gateLabel';
 export { useDocumentStateRow } from './workflow/useDocumentStateRow';
 export { reasonFragment, reasonRemedy } from './catalogue/documentTypePolicy';
 export { documentMutationError } from './mutationErrors';

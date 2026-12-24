@@ -31,7 +31,11 @@ import {
   storyUsageLimit,
   type AttemptCase,
 } from '../../tasks/execution/agent/agentAttempt.stories-support';
-import { SESSION_ID, agentOptions } from '../../tasks/execution/agent/agentStart.stories-support';
+import {
+  SESSION_ID,
+  agentOptions,
+  checkoutHeldBySession,
+} from '../../tasks/execution/agent/agentStart.stories-support';
 import {
   RESULT_ARTIFACTS,
   resultAttemptHistory,
@@ -216,8 +220,18 @@ function reuseOf(
   };
 }
 
-const THIS_IMPLEMENTATION = { step: 'implement', stepTitle: 'Implementation', attempt: 2 };
-const FIRST_REVIEW = { step: 'review', stepTitle: 'Review', attempt: 1 };
+const THIS_IMPLEMENTATION = {
+  step: 'implement',
+  stepTitle: 'Implementation',
+  attempt: 2,
+  at: '2026-12-23T10:00:00.000Z',
+};
+const FIRST_REVIEW = {
+  step: 'review',
+  stepTitle: 'Review',
+  attempt: 1,
+  at: '2026-12-23T10:00:00.000Z',
+};
 
 /** This Session is the implementer's: the reviewer (`own`) may never continue it. */
 const authorsSession = reuseOf('reviewer', SESSION_ID, 'current', THIS_IMPLEMENTATION, {
@@ -261,7 +275,7 @@ const reReviewNext = (group: Partial<SessionReuseOption> = {}) =>
     preferred: { kind: 'reuse', sessionId: REVIEW_SESSION_ID },
     canStartFresh: true,
     canReuseCurrent: false,
-    reuse: [authorsSession, reuseOf('reviewer', REVIEW_SESSION_ID, 'group', FIRST_REVIEW, group)],
+    reuse: [reuseOf('reviewer', REVIEW_SESSION_ID, 'earlier', FIRST_REVIEW, group)],
   });
 
 /**
@@ -281,8 +295,13 @@ const frontendNext = (archetype: string, group: Partial<SessionReuseOption> | 'g
             reuseOf(
               archetype,
               FRONTEND_SESSION_ID,
-              'group',
-              { step: 'frontend', stepTitle: 'Frontend', attempt: 1 },
+              'earlier',
+              {
+                step: 'frontend',
+                stepTitle: 'Frontend',
+                attempt: 1,
+                at: '2026-12-23T10:00:00.000Z',
+              },
               group,
             ),
           ]),
@@ -357,7 +376,7 @@ function projectionAfter(next: Next): WorkflowActionProjection {
       // The check no longer lists the Frontend group's Session.
       return nextAs(FRONTEND_STEP, frontendNext('implementer-ui', 'gone'));
     case 'session-busy':
-      return nextWith(reReviewNext({ available: false, reason: 'session-busy' }));
+      return nextWith(checkoutHeldBySession(reReviewNext(), 0));
     case 'session-not-own':
       return nextWith(notOwnNext);
     case 'session-long-names':
@@ -2044,7 +2063,7 @@ export const SessionThreeChoicesMobile: Story = {
   globals: NARROW_VIEWPORT,
 };
 
-/** The dialog the primary action opens: three Session choices, the preferred one selected. */
+/** The dialog the primary action opens: a new Session or one of two, the preferred one selected. */
 export const SessionThreeChoicesDialog: Story = {
   ...SessionThreeChoices,
   args: { ...SessionThreeChoices.args, owner: 'workflow-step-story-session-three-dialog' },
@@ -2052,14 +2071,10 @@ export const SessionThreeChoicesDialog: Story = {
     const notice = await within(canvasElement).findByRole('region', { name: 'Implementation' });
     await userEvent.click(within(notice).getByRole('button', { name: 'Kontynuuj z agentem…' }));
     const dialog = await within(document.body).findByRole('dialog');
-    const choice = await within(dialog).findByRole('radiogroup', { name: 'Sesja' });
-    await expect(
-      within(choice)
-        .getAllByRole('radio')
-        .map((segment) => segment.textContent),
-    ).toEqual(['Nowa sesja', 'Kontynuuj tutaj', 'Wcześniejsza sesja']);
-    await expect(within(choice).getByRole('radio', { name: 'Wcześniejsza sesja' })).toBeChecked();
-    // The summary names the Session it continues.
+    const list = await within(dialog).findByRole('radiogroup', { name: 'Istniejąca sesja' });
+    await expect(within(list).getAllByRole('radio')).toHaveLength(2);
+    await expect(within(list).getByRole('radio', { name: 'Frontend · próba 1' })).toBeChecked();
+    // The link opens the selected Session.
     await expect(await within(dialog).findByRole('link')).toHaveAttribute(
       'href',
       expect.stringContaining(FRONTEND_SESSION_ID),
@@ -2074,8 +2089,8 @@ export const SessionThreeChoicesDialogMobile: Story = {
 };
 
 /**
- * The preferred Session (the Frontend group's) has a Turn running, this one may be continued: a new
- * Session is primary (nothing takes the lost preference's place), Continue here beside it.
+ * The preferred Session (the Frontend group's) has a Turn running, this one may be continued: the
+ * preferred one stays the main action (its dialog says why it waits), the others are in the menu.
  */
 export const SessionPreferredLost: Story = {
   args: {
@@ -2085,7 +2100,7 @@ export const SessionPreferredLost: Story = {
   },
   globals: WIDE_VIEWPORT,
   play: async ({ canvasElement }) => {
-    await expect(await noticeButtons(canvasElement)).toEqual(['Uruchom agenta…']);
+    await expect(await noticeButtons(canvasElement)).toEqual(['Kontynuuj z agentem…']);
   },
 };
 
@@ -2114,9 +2129,7 @@ export const SessionKeptUnavailableDialog: Story = {
     await expect(
       await within(dialog).findByText(/Ten krok nie może już kontynuować tej sesji/),
     ).toBeVisible();
-    const choice = await within(dialog).findByRole('radiogroup', { name: 'Sesja' });
-    await expect(within(choice).getByRole('radio', { name: 'Wcześniejsza sesja' })).toBeChecked();
-    await expect(within(dialog).getByText('Frontend · próba 1')).toBeVisible();
+    await expect(within(dialog).getByRole('radio', { name: 'Frontend · próba 1' })).toBeChecked();
     await expect(
       within(dialog).getByRole('button', { name: 'Kontynuuj z agentem' }),
     ).toBeDisabled();
@@ -2143,10 +2156,8 @@ export const SessionContinueHereDialog: Story = {
       await within(document.body).findByRole('menuitem', { name: /^Kontynuuj/ }),
     );
     const dialog = await within(document.body).findByRole('dialog');
-    await expect(
-      await within(dialog).findByRole('radio', { name: 'Kontynuuj tutaj' }),
-    ).toBeChecked();
-    // The summary is this Session's, not the group's earlier one.
+    await within(dialog).findByRole('radiogroup', { name: 'Istniejąca sesja' });
+    // The selected Session is this one, not the group's earlier one.
     await expect(await within(dialog).findByRole('link')).toHaveAttribute(
       'href',
       expect.stringContaining(fixtureSessionId),
@@ -2155,8 +2166,8 @@ export const SessionContinueHereDialog: Story = {
 };
 
 /**
- * The re-review's own earlier Session is busy: the notice offers only a new Session (the owner's
- * explicit choice, never a start of its own); the dialog says why the earlier one cannot be continued.
+ * The re-review's own earlier Session is busy: it stays the main action, never replaced by a new
+ * Session on its own; the dialog says why it waits.
  */
 export const SessionUnavailable: Story = {
   args: {
@@ -2166,7 +2177,7 @@ export const SessionUnavailable: Story = {
   },
   globals: WIDE_VIEWPORT,
   play: async ({ canvasElement }) => {
-    await expect(await noticeButtons(canvasElement)).toEqual(['Uruchom agenta…']);
+    await expect(await noticeButtons(canvasElement)).toEqual(['Kontynuuj z agentem…']);
   },
 };
 
@@ -2176,23 +2187,24 @@ export const SessionUnavailableMobile: Story = {
   globals: NARROW_VIEWPORT,
 };
 
-/** Opens the dialog from the notice's only start: a new Session selected, the other one disabled. */
-const playFreshInstead = async (canvasElement: HTMLElement, disabled: string, why: RegExp) => {
-  const notice = await within(canvasElement).findByRole('region', { name: 'Implementation' });
-  await userEvent.click(within(notice).getByRole('button', { name: 'Uruchom agenta…' }));
-  const dialog = await within(document.body).findByRole('dialog');
-  const choice = await within(dialog).findByRole('radiogroup', { name: 'Sesja' });
-  await expect(within(choice).getByRole('radio', { name: 'Nowa sesja' })).toBeChecked();
-  await expect(within(choice).getByRole('radio', { name: disabled })).toBeDisabled();
-  await expect(await within(dialog).findByText(why)).toBeVisible();
-};
-
-/** The dialog: a new Session selected; the busy Session in view, disabled, with why. */
+/** The dialog: the busy Session stays selected, with why; the start waits for it. */
 export const SessionUnavailableDialog: Story = {
   ...SessionUnavailable,
   args: { ...SessionUnavailable.args, owner: 'workflow-step-story-session-busy-dialog' },
   play: async ({ canvasElement }) => {
-    await playFreshInstead(canvasElement, 'Wcześniejsza sesja', /W tej sesji trwa teraz tura/);
+    const notice = await within(canvasElement).findByRole('region', { name: 'Implementation' });
+    await userEvent.click(within(notice).getByRole('button', { name: 'Kontynuuj z agentem…' }));
+    const dialog = await within(document.body).findByRole('dialog');
+    await expect(
+      await within(dialog).findByText(
+        'Agent pracuje w tym katalogu. Uruchomienie będzie możliwe po zakończeniu jego pracy.',
+      ),
+    ).toBeVisible();
+    const list = within(dialog).getByRole('radiogroup', { name: 'Istniejąca sesja' });
+    await expect(within(list).getByRole('radio')).toBeChecked();
+    await expect(
+      within(dialog).getByRole('button', { name: 'Kontynuuj z agentem' }),
+    ).toBeDisabled();
   },
 };
 

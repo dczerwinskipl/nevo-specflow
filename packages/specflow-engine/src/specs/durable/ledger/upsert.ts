@@ -45,11 +45,46 @@ function sortedByPath(entries: readonly LedgerEntry[]): LedgerEntry[] {
   );
 }
 
+const writtenElsewhere = (
+  entries: ReadonlyMap<string, LedgerEntry>,
+  operationId: string,
+  path: string,
+): boolean =>
+  [...entries.values()].some(
+    (entry) => entry.path !== path && entry.operationIds.includes(operationId),
+  );
+
+/**
+ * The operation ids an entry keeps, at most {@link LEDGER_MAX_OPERATION_IDS}. An operation that left
+ * only this path (`alone`) ties no files together, so a later such operation of the same author stands
+ * for it: it goes first and is not counted (`represented`). A path saved any number of times on its own
+ * therefore never makes the closure of a commit unprovable. Only when there is none is the oldest id
+ * forgotten; it stays in `operationCount`.
+ */
+function boundedOperations(
+  ids: readonly string[],
+  factsOf: (id: string) => { readonly alone: boolean; readonly author: string | undefined },
+): { readonly operationIds: readonly string[]; readonly represented: number } {
+  const operationIds = [...ids];
+  let represented = 0;
+  while (operationIds.length > LEDGER_MAX_OPERATION_IDS) {
+    const facts = operationIds.map(factsOf);
+    const spare = facts.findIndex(
+      ({ alone, author }, index) =>
+        alone && facts.slice(index + 1).some((later) => later.alone && later.author === author),
+    );
+    represented += spare === -1 ? 0 : 1;
+    operationIds.splice(Math.max(0, spare), 1);
+  }
+
+  return { operationIds, represented };
+}
+
 /**
  * The record after an operation recorded its paths. Pure and idempotent by operation id: a path whose
  * entry already lists the operation is left as it is, so a re-run after a stop adds nothing twice.
- * Updating a path replaces its post-image and appends the id (the newest 50 are kept, the count is
- * the true number); an entry exists exactly once per path. A write that would add a distinct path
+ * Updating a path replaces its post-image and appends the id (at most 50 are kept,
+ * {@link boundedOperations}); an entry exists exactly once per path. A write that would add a distinct path
  * beyond the limit ({@link exceedsLedgerLimit}) throws {@link LedgerLimitError} and changes nothing.
  * Returns the same object when nothing changed.
  */
@@ -73,8 +108,15 @@ export function applyLedgerUpsert(
     }
 
     changed = true;
-    const operationIds = [...(known?.operationIds ?? []), upsert.operationId].slice(
-      -LEDGER_MAX_OPERATION_IDS,
+    const { operationIds, represented } = boundedOperations(
+      [...(known?.operationIds ?? []), upsert.operationId],
+      (id) => {
+        const made = known?.executions?.find((execution) => execution.operationId === id);
+
+        return id === upsert.operationId
+          ? { alone: upsert.paths.length === 1, author: upsert.executionId }
+          : { alone: !writtenElsewhere(entries, id, change.path), author: made?.executionId };
+      },
     );
     // Kept only for the operations the entry still lists.
     const executions = [
@@ -87,7 +129,7 @@ export function applyLedgerUpsert(
       path: change.path,
       postSha256: change.postSha256,
       operationIds,
-      operationCount: (known?.operationCount ?? 0) + 1,
+      operationCount: (known?.operationCount ?? 0) + 1 - represented,
       recordedAt: upsert.recordedAt,
       reason: upsert.reason,
       ...(executions.length > 0 ? { executions } : {}),

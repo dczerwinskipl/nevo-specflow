@@ -9,7 +9,7 @@ import type { TFunction } from 'i18next';
 import { agentDisplayName } from '../../../../shared/agents/agentDisplayName';
 import { offersAgent, type UnavailableAgent } from './agentOption';
 import type { useAgentTitles } from './modelTitles';
-import { availableReuse, initialSelection, reuseOf } from './sessionChoice';
+import { initialSelection, menuReuse, reuseOf } from './sessionChoice';
 
 export type PrimaryExecutionKind =
   'run-with-agent' | 'continue-with-agent' | 'configure-agent' | 'execute-manually';
@@ -23,6 +23,19 @@ function needsAgentConfiguration(agent: AgentOption): boolean {
     (agent.kind === 'unavailable' && CONFIG_REASONS.has(agent.reason)) ||
     agent.providerRequired === true ||
     agent.modelRequired === true
+  );
+}
+
+/**
+ * A working agent holds the checkout: the start only waits, and its dialog follows that wait (ADR 0030
+ * decision 8). While the holder's outcome is unknown waiting does not help; that is resolved first.
+ */
+function waitsForCheckout(agent: AgentOption): boolean {
+  return (
+    agent.kind === 'unavailable' &&
+    agent.reason === 'checkout-busy' &&
+    agent.cause === undefined &&
+    agent.holder?.kind !== 'agent-outcome-unknown'
   );
 }
 
@@ -135,7 +148,8 @@ export function resolveExecutionTarget(
 
   const agentNeedsConfiguration = needsAgentConfiguration(next.agent);
   const agentAvailable = next.agent.kind === 'available' && agentAllowed;
-  const canOpenAgentDialog = agentAllowed && agentNeedsConfiguration;
+  const canOpenAgentDialog =
+    agentAllowed && (agentNeedsConfiguration || waitsForCheckout(next.agent));
 
   const sessionOptions = next.agent.session;
   const sessionSelection: SessionSelection | undefined = sessionOptions
@@ -153,9 +167,7 @@ export function resolveExecutionTarget(
           : 'existing-session';
 
   const mode: 'agent' | 'manual' =
-    agentAvailable || (agentNeedsConfiguration && canOpenAgentDialog) || !manualAvailable
-      ? 'agent'
-      : 'manual';
+    agentAvailable || canOpenAgentDialog || !manualAvailable ? 'agent' : 'manual';
   const canExecutePrimary =
     mode === 'manual' ? manualAvailable : agentAvailable || canOpenAgentDialog;
   const primary: PrimaryExecutionKind =
@@ -188,7 +200,7 @@ export function resolveExecutionTarget(
       : undefined;
 
   const alternativeSessions = sessionOptions
-    ? availableReuse(sessionOptions).filter(
+    ? menuReuse(sessionOptions).filter(
         (entry) =>
           !(sessionSelection?.kind === 'reuse' && entry.sessionId === sessionSelection.sessionId),
       )

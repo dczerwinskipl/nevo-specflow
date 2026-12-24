@@ -415,10 +415,9 @@ Runtime stops), and its documents, Sessions and history are the demo data
 - **Documents** and **Sessions** come from the Engine's document registry and the Session
   association registry, independently of Tasks.
 - **Agent notes** (after Tasks, in the same slot as before; only when the Specification has
-  notes) is a preview of the [Notes page](specification-notes.md): "N open · M total", **All notes**
-  and at most three rows, open notes first (latest change first), else the most recently closed.
-  Rows are the Notes page's simplified rows, the title held to two lines. No actions, no disclosure:
-  notes are neither attention items nor gates.
+  notes) is a preview of the [Notes page](specification-notes.md): "N of M need attention" (only M when none does), **All
+  notes** and at most three rows in the Notes page's order, what needs the owner first.
+  Rows are the Notes page's simplified rows, the title held to two lines. No actions, no disclosure.
 - **Repository** reads the checkout's Git state (`GET /api/specs/:specId/git`); its header's
   **Open repository** opens the [Repository page](specification-repository.md). The Changes page
   needs a repository projection, which project mode does not have, and is hidden there. Under "N uncommitted files" one

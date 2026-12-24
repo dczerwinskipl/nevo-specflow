@@ -94,6 +94,7 @@ async function renderAt(
         stopAgentExecution: vi.fn(),
         findings: vi.fn(),
         decideFinding: vi.fn(),
+        answerFinding: vi.fn(),
         retryAttemptCommit: vi.fn(),
         confirmResult: vi.fn(),
         takeOverAgentExecution: vi.fn(),

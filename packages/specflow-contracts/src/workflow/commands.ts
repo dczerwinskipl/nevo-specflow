@@ -5,6 +5,7 @@ import {
   TASKS_PER_SPECIFICATION_MAX,
 } from '../documents/task-resource-files';
 import { SpecIdSchema, TaskIdSchema } from '../identifiers';
+import { WorkflowActorSchema } from './actor';
 import {
   ATTENTION_REASONS,
   AgentAttemptWorkSchema,
@@ -21,7 +22,7 @@ import {
   OpenTaskSchema,
   UndecidedTaskSchema,
   OpenDecisionSchema,
-  WorkflowActorSchema,
+  OpenNoteSchema,
   WorkflowAttemptRefSchema,
   WorkflowRunPositionSchema,
   WorkflowStepSchema,
@@ -84,9 +85,17 @@ export type StartWorkflowRequest = Static<typeof StartWorkflowRequestSchema>;
 
 export const ReevaluateWaitRequestSchema = WorkflowAttemptRefSchema;
 export type ReevaluateWaitRequest = Static<typeof ReevaluateWaitRequestSchema>;
+/** Notes a completed Specification left open; only a workflow with `openNotesAtCompletion` does. */
+const OpenNotesLeftSchema = Type.Integer({
+  minimum: 1,
+  description:
+    'The Specification completed with this many agent notes open, which its workflow allows; they stay open and readable.',
+});
+
 export const ReevaluateWaitResultSchema = Type.Object({
   ...WorkflowAttemptRefSchema.properties,
   status: literals(['settled', 'already-settled'] as const),
+  openNotesLeft: Type.Optional(OpenNotesLeftSchema),
 });
 export type ReevaluateWaitResult = Static<typeof ReevaluateWaitResultSchema>;
 
@@ -248,6 +257,10 @@ export const WorkflowContinuationSchema = Type.Union([
        * requests are open (#328 S2): it stays on the wait step until they are settled.
        */
       Type.Literal('decisions-open'),
+      /** The same while files of the agent notes do not read back. */
+      Type.Literal('notes-unreadable'),
+      /** The same while notes nobody accounted for are open. */
+      Type.Literal('notes-open'),
     ]),
   }),
   Type.Object({
@@ -355,6 +368,7 @@ export const FinishWorkflowResultSchema = Type.Object({
   continuation: WorkflowContinuationSchema,
   createdTasks: Type.Array(TaskIdSchema),
   specification: Type.Optional(WorkflowContinuationSchema),
+  openNotesLeft: Type.Optional(OpenNotesLeftSchema),
   /** The request repeated the last finish: nothing changed, the result is the recorded one. */
   replayed: Type.Optional(
     Type.Literal(true, {
@@ -493,6 +507,51 @@ export const DecideFindingResultSchema = Type.Object({
 });
 export type DecideFindingResult = Static<typeof DecideFindingResultSchema>;
 
+/**
+ * A person answers an open finding of another step in the attempt they work on, before they finish it:
+ * they fixed it (the text is optional), or they dispute it with a reason. `answer: null` removes their
+ * own answer. The answer closes nothing and stays however the attempt ends.
+ */
+export const AnswerFindingRequestSchema = Type.Object(
+  {
+    step: StepId,
+    attempt: Type.Integer({ minimum: 1 }),
+    finding: FindingIdSchema,
+    answer: Type.Union([
+      Type.Object(
+        {
+          kind: Type.Literal('addressed'),
+          text: Type.Optional(Type.String({ maxLength: FINDING_TEXT_MAX_LENGTH })),
+        },
+        { additionalProperties: false },
+      ),
+      Type.Object(
+        {
+          kind: Type.Literal('disputed'),
+          text: Type.String({ minLength: 1, maxLength: FINDING_TEXT_MAX_LENGTH }),
+        },
+        { additionalProperties: false },
+      ),
+      Type.Null(),
+    ]),
+    /**
+     * The `at` of the finding's latest answer of this attempt as the client shows it, `null` when it
+     * shows none. Another one is refused (`WORKFLOW_STATE_CONFLICT`): it was saved elsewhere since.
+     */
+    expectedAt: Type.Union([Type.String({ maxLength: 40 }), Type.Null()]),
+  },
+  { additionalProperties: false },
+);
+export type AnswerFindingRequest = Static<typeof AnswerFindingRequestSchema>;
+
+export const AnswerFindingResultSchema = Type.Object({
+  subject: WorkflowSubjectSchema,
+  finding: FindingSchema,
+  /** The answer was saved, or removed, already; nothing changed. */
+  replayed: Type.Optional(Type.Literal(true)),
+});
+export type AnswerFindingResult = Static<typeof AnswerFindingResultSchema>;
+
 /** Every finding of a subject's run, the closed ones included, in the order it was raised. */
 export const FindingListSchema = Type.Object({
   subject: WorkflowSubjectSchema,
@@ -575,6 +634,8 @@ export const WORKFLOW_ERROR_CODES = [
   'WORKFLOW_NOTE_EXISTS',
   /** The note's effective status does not allow the change (resolve or reject an open note, reopen a closed one). */
   'WORKFLOW_NOTE_STATE_INVALID',
+  /** The note changed since the caller read it (another revision); nothing of it was changed. */
+  'WORKFLOW_NOTE_CHANGED',
   /** A Task attempt's Turn changes only the notes about its own Task. */
   'WORKFLOW_NOTE_OUT_OF_SCOPE',
   'WORKFLOW_TASK_TYPE_NOT_ALLOWED',
@@ -593,6 +654,10 @@ export const WORKFLOW_ERROR_CODES = [
   'WORKFLOW_TASKS_UNDECIDED',
   /** A Specification cannot complete while decision requests are open (#328 S2): `openDecisions`. */
   'WORKFLOW_DECISIONS_OPEN',
+  /** A Specification cannot complete while notes nobody accounted for are open: `openNotes`. */
+  'WORKFLOW_NOTES_OPEN',
+  /** An agent's finish completes its Task without saying what happened to a note given to it. */
+  'WORKFLOW_NOTES_UNACCOUNTED',
   'WORKFLOW_FINDINGS_OPEN',
   'WORKFLOW_FINDING_STATE_INVALID',
   'WORKFLOW_OWNER_DECISION_REQUIRED',
@@ -775,7 +840,8 @@ export type WorkflowAttribution = Static<typeof WorkflowAttributionSchema>;
  * (`WORKFLOW_EXIT_BLOCKED`), `details.openTasks` the Tasks a completion waits for
  * (`WORKFLOW_TASKS_OPEN`), `details.undecidedTasks` the Tasks a wait step waits to be decided
  * (`WORKFLOW_TASKS_UNDECIDED`), `details.openDecisions` the decision requests it waits for
- * (`WORKFLOW_DECISIONS_OPEN`), `details.cause` (and `sessionId`) what holds a busy Specification
+ * (`WORKFLOW_DECISIONS_OPEN`), `details.openNotes` the open notes it waits for
+ * (`WORKFLOW_NOTES_OPEN`), `details.cause` (and `sessionId`) what holds a busy Specification
  * (`WORKFLOW_SPECIFICATION_BUSY`).
  */
 export const WorkflowErrorSchema = Type.Object(
@@ -861,6 +927,11 @@ export const WorkflowErrorSchema = Type.Object(
          * while decision requests are open; every one of them (waiting for the owner first).
          */
         openDecisions: Type.Optional(Type.Array(OpenDecisionSchema)),
+        /**
+         * `WORKFLOW_NOTES_OPEN`: a Specification transition to `terminal completed` refused
+         * while notes nobody accounted for are open; every one of them, oldest first.
+         */
+        openNotes: Type.Optional(Type.Array(OpenNoteSchema)),
         /** An agent step execution attribution refusal: the paths it names ({@link WorkflowAttributionSchema}). */
         attribution: Type.Optional(WorkflowAttributionSchema),
         /** `WORKFLOW_AGENT_UNAVAILABLE`: why an agent cannot do the step now. */

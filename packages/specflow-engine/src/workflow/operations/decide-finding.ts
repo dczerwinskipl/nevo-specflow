@@ -145,7 +145,7 @@ export async function decideFinding(
   });
 }
 
-function findingOf(findings: readonly Finding[], id: string): Finding {
+export function findingOf(findings: readonly Finding[], id: string): Finding {
   const finding = findings.find((candidate) => candidate.id === id);
   if (!finding) {
     throw new WorkflowError(

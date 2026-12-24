@@ -5,7 +5,7 @@ import { assertOwner } from '../../operations/actors';
 import { isoNow, loadSubject } from '../../operations/loaded-execution';
 import {
   planReturn,
-  returnDecisions,
+  readReturnNotes,
   withReturnCommitted,
   type ReturnToStepInput,
   type ReturnToStepResult,
@@ -120,7 +120,7 @@ function returnInSection(
       workflow,
       snapshot,
       request,
-      await returnDecisions(workflow, snapshot, request),
+      await readReturnNotes(workflow, snapshot, request),
     );
     const claim = journal ? await currentTurnClaim(dependencies, journal) : undefined;
     const at = isoNow(workflow);

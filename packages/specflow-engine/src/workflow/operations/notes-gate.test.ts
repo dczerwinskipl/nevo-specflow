@@ -234,6 +234,26 @@ describe('the notes gate of the breakdown (scope: specification)', () => {
     });
   });
 
+  it('reads the notes once for one projection, for the attention and the gate alike', async () => {
+    const dependencies = memoryDependencies(catalogue);
+    await toBreakdown(dependencies);
+    await seedWrittenDrafts(dependencies, ['api']);
+    await record(dependencies, [note(1)]);
+    const readNotes = dependencies.store.readNotes.bind(dependencies.store);
+    let reads = 0;
+    dependencies.store.readNotes = (specId) => {
+      reads += 1;
+
+      return readNotes(specId);
+    };
+
+    for (const expected of [1, 2]) {
+      const { actions } = await inspectActions(dependencies, specification);
+      expect(JSON.stringify(actions?.finish)).toContain(noteId(1));
+      expect(reads).toBe(expected);
+    }
+  });
+
   it('judges a note past the first 500', async () => {
     const dependencies = memoryDependencies(catalogue);
     await toBreakdown(dependencies);
@@ -267,12 +287,13 @@ describe('the notes gate of the breakdown (scope: specification)', () => {
 describe('the notes gate of the acceptance (scope: all)', () => {
   it('refuses the acceptance while a note about a finished Task is open, and passes once it is rejected', async () => {
     // The seed without the breakdown's gates (the drafts and the notes gate): this case is about
-    // the acceptance's own gate.
+    // the acceptance's own gate, in a workflow that lets the run complete with open notes (else the
+    // completion guard answers first).
     const files = await shippedSeedDefinitionFiles();
-    files[SEED_BREAKDOWN_WORKFLOW] = withoutWorkflowGates(files[SEED_BREAKDOWN_WORKFLOW] ?? '', [
+    files[SEED_BREAKDOWN_WORKFLOW] = `${withoutWorkflowGates(files[SEED_BREAKDOWN_WORKFLOW] ?? '', [
       'draft-scopes',
       'specification-notes',
-    ]);
+    ]).trimEnd()}\nopenNotesAtCompletion: allow\n`;
     const loaded = await loadDefinitions(
       new MemoryDefinitionSource(files),
       createDefaultDefinitionRegistry(),

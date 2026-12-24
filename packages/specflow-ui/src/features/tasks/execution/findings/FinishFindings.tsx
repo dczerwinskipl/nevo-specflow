@@ -21,7 +21,7 @@ import {
   findingVersionOf,
   mentionsOf,
   stepTitleIn,
-  type FindingAnswer,
+  type OutcomeAnswer,
   type FindingOutcome,
   type FindingOutcomeDraft,
 } from './findingsModel';
@@ -44,7 +44,7 @@ export function FinishFindings({
   showProblems,
 }: {
   /** The findings the result waits for, as the Engine names them. */
-  readonly answers: readonly FindingAnswer[];
+  readonly answers: readonly OutcomeAnswer[];
   /** The findings are being read again. */
   readonly reading: boolean;
   readonly onRead: () => void;
@@ -173,8 +173,8 @@ export function FinishFindings({
               place={finding.place}
               stepTitle={stepTitleIn(history, finding.step)}
               size="sm"
-              state={<FindingStanding finding={finding} history={history} />}
-              details={<FindingStanding finding={finding} full history={history} />}
+              state={<FindingStanding finding={finding} />}
+              details={<FindingStanding finding={finding} full />}
               mentions={mentionsOf(finding)}
               history={history}
               open={details.isOpen(id)}

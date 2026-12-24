@@ -143,7 +143,7 @@ export const AGENT_COMMANDS: Readonly<Record<string, AgentCommandEntry>> = {
     form: (c) =>
       `notes list ${c.specId} [--status (open | done | rejected | all)] [--target-task <task-id> | --specification]`,
     purpose:
-      "List the Specification's agent notes with their status and what they are about (open includes a note that needs handling again).",
+      "List the Specification's agent notes with their status and what they are about (open includes a note that needs handling again, and one planned in a Task or postponed by the owner, each marked so).",
   },
   'notes read': {
     placement: 'read',
@@ -252,7 +252,7 @@ export const AGENT_COMMANDS: Readonly<Record<string, AgentCommandEntry>> = {
     form: (c) =>
       `notes resolve ${c.specId} <note-id> --as (implemented | task-created | task-updated | already-addressed) (--reason <text> | --reason-file <file>) [--task <task-id>] [--decision <decision-id>] [--ref <path[:line[-endLine]]>]`,
     purpose:
-      'Record how an open agent note was handled, with the reason: implemented (fixed in code in this work), task-created (a Task was created to address it; --task names it), task-updated (an existing Task was actually changed to cover it; --task names it), already-addressed (nothing is left to do). Changing what a note is about (notes edit) does not resolve it. A decision request is resolved only after the owner decided it: --decision names the decision you carried out.',
+      'Record how an open agent note was handled, with the reason: implemented (fixed in code in this work), task-created (a Task was created to address it; --task names it), task-updated (an existing Task was actually changed to cover it; --task names it), already-addressed (nothing is left to do). Changing what a note is about (notes edit) does not resolve it. A decision request is resolved only after the owner decided it: --decision names the decision you carried out; one the owner gave to your Task undecided is yours to settle, and the reason says what you decided and why.',
   },
   'notes reject': {
     placement: 'brokered',
@@ -267,7 +267,7 @@ export const AGENT_COMMANDS: Readonly<Record<string, AgentCommandEntry>> = {
     operation: 'notes.reopen',
     form: (c) => `notes reopen ${c.specId} <note-id> (--reason <text> | --reason-file <file>)`,
     purpose:
-      'Open a resolved or rejected agent note again, with the reason (for example: the fix its resolution names is not there).',
+      'Open a resolved or rejected agent note again, with the reason (for example: the fix its resolution names is not there). For a note your Task was created or updated for, it says that your Task did not do it, and why: the note goes back to the owner.',
   },
   'notes edit': {
     placement: 'brokered',
@@ -275,7 +275,7 @@ export const AGENT_COMMANDS: Readonly<Record<string, AgentCommandEntry>> = {
     form: (c) =>
       `notes edit ${c.specId} <note-id> (--target-task <task-id> | --specification) [--reason <text>]`,
     purpose:
-      'Change what an agent note is about: a Task, or the whole Specification. It does not close the note: it stays open and reaches the agents of that Task or of the Specification. A decision request cannot be moved.',
+      'Change what an agent note is about: a Task, or the whole Specification. It does not close the note: it stays open and reaches the agents of that Task or of the Specification. For a note given to your Task, --specification with --reason says that your Task did not do it, and why: the note goes back to the owner. A decision request cannot be moved.',
   },
   'notes escalate': {
     placement: 'brokered',
@@ -283,7 +283,7 @@ export const AGENT_COMMANDS: Readonly<Record<string, AgentCommandEntry>> = {
     form: (c) =>
       `notes escalate ${c.specId} <note-id> (--reason <text> | --reason-file <file>) [--recommend-return <step>]`,
     purpose:
-      'Turn an open note into a decision request for the owner, with what is to be decided: it moves to the whole Specification, and the Specification cannot complete until it is settled. A Task attempt escalates only the notes about its Task.',
+      'Turn an open note into a decision request for the owner, with what is to be decided: it moves to the whole Specification, and the Specification cannot complete until it is settled. A Task attempt escalates only the notes about its Task. An agent of the Specification also gives a request the owner decided back to them this way, with why; the decision is then no longer in force.',
   },
   'workflow previous': {
     placement: 'brokered-read',

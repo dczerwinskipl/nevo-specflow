@@ -7,7 +7,7 @@ import { agentNameParts } from '../../../../shared/agents/agentDisplayName';
 import { formatRelativeTime, useNow } from '../../../../shared/operations/panel/relativeTime';
 import { useAgentTitles } from '../agent/modelTitles';
 import { useOpenSession } from '../agent/useOpenSession';
-import { personLabel, returnsWork, transitionLabel } from '../presentation';
+import { nameAlone, personLabel, returnsWork, transitionLabel } from '../presentation';
 import { useViewer } from '../useViewer';
 import { ViewChangesAction, useChangesViewerOffered } from '../../../git';
 import type { CommitChangesTarget, OpenCommitChanges } from '../changes/commitChanges';
@@ -116,7 +116,7 @@ export function NowLastCompleted({
             parts={[
               showSubject ? step : undefined,
               rejected || fail ? { text: outcome, tone: 'attention' } : outcome,
-              rejected ? undefined : actorName(item.actor),
+              rejected ? undefined : nameAlone(t, actorName(item.actor)),
               formatRelativeTime(item.at, now, i18n.language),
             ]}
           />

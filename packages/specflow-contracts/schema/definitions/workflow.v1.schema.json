@@ -834,6 +834,10 @@
         }
       },
       "additionalProperties": false
+    },
+    "openNotesAtCompletion": {
+      "type": "string",
+      "const": "allow"
     }
   },
   "additionalProperties": false

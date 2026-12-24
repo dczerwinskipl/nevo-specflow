@@ -91,8 +91,9 @@ sequenceDiagram
 1. **Refuse before anything exists.** `startAgentStepExecution`
    (`step-execution/operation.ts`) checks the position the owner was shown (`expected.step`, and
    `expected.attempt` for Continue), the projection's agent option and the Runtime's reasons
-   (`availability.ts`, in this order: the definitions' reason, `demo`, `provider-not-ready`,
-   `checkout-busy` (another agent works in the subject's checkout), `agent-limit` (as many agents
+   (`availability.ts`, in this order: the definitions' reason, `demo`, Sessions that are
+   off, `checkout-busy` (another agent works in the subject's checkout), `provider-not-ready`,
+   `agent-limit` (as many agents
    as the project allows work elsewhere, `sessions.maxConcurrentAgents`), and, from the checkout
    read with the baseline, `profile-missing` (the archetype's agent profile is not a file the agent
    can read there; `detail` is the Engine's sentence), `dirty-baseline` or `baseline-changed`). A refusal is
@@ -311,9 +312,42 @@ carries its commit state (`commit`).
 under the broker operation id, judged on the note's effective status (a note whose Task resolution
 lost its Task is open again and can be resolved directly). An attempt of a Task subject changes only
 the notes about its Task (`WORKFLOW_NOTE_OUT_OF_SCOPE`); a Specification-subject attempt and an
-ad-hoc Turn change any note of the Specification. A Task resolution's `taskId` is not the Turn's
+ad-hoc Turn change any note of the Specification but a decision request handed to a Task. A Task resolution's `taskId` is not the Turn's
 subject, so the broker does not judge it as one. Events are committed like notes: an attempt's with
 its attempt commit, an ad-hoc Turn's by the commit policy (its result carries `commit`).
+
+Giving a note to Tasks (`plan`) and postponing it (`postpone`) are the owner's only: the broker has no
+operation for them, and the Engine refuses them for an agent (`WORKFLOW_OWNER_DECISION_REQUIRED`). An
+agent of a Task the owner gave a note to resolves its Task's part; it cannot reject the note or
+move it to another Task while other Tasks have a part left. An agent never moves or reopens a note the owner postponed. It can
+resolve one into a Task or escalate it only once the note came back, because no Task but drafts has
+work left.
+
+**Accounting for notes at the end of a Task.** An agent's result whose transition completes its Task is
+refused `WORKFLOW_NOTES_UNACCOUNTED` while an open note given to the Task before the attempt started
+has no statement from it. The two statements are `notes.resolve`, and `notes.retarget` to the
+Specification with a reason (`notes.reopen` for a note resolved into the Task and for a decision
+request), which sends the note back to the owner as `task-declined`. Each needs its text: how it was done (for a
+delegated decision request what was decided, and why), or why it was not. An agent cannot answer by resolving
+the note into its own Task again. A later attempt of the Task, its review for example, takes a statement
+back with `notes.reopen`: the note is that Task's work again, other Tasks' parts stay handled, and the
+check asks about it again (a decision request goes back to the owner). What the owner resolved or rejected
+stays the owner's. The refusal names up to 20 notes
+with both commands and how to list the rest. The check (`notes/accounting.ts`) runs only when the agent
+submits: a replay of the same finish, a confirmation and a finalization of an accepted result are never
+refused for it. A result of an earlier step, and a note given to the Task after the attempt started, get
+a notice (`notes-unaccounted`) in the finish answer instead. A note file that cannot be read
+stops no result of a Task; the answer names it, because its note was not checked. The brief's `notes`
+names such files too and leaves the repair to the owner. An escalating result asks nothing. The brief says all this at its start
+("Agent notes this Task has to answer for"), with the number of notes and the command that lists every one,
+also when it shortens the list. "Given before the attempt started" compares the recorded times, so a wrong
+clock can leave a note out of the check; it can never close one.
+
+**Open notes at the end of the Specification.** An agent's result that would complete the Specification is
+refused `WORKFLOW_NOTES_OPEN` while open notes nobody accounted for hold it
+([the completion guard](../workflow/workflow-tasks.md#open-notes-and-the-completion-guard)). When the
+workflow allows open notes, the result is accepted and the finish answer has the notice
+`notes-left-open` with their number.
 
 **Decision requests** ([ADR 0034](../decisions/0034-decision-requests-are-escalated-agent-notes.md)).
 `notes.add` with `decision` (`{recommendedReturn?}`) records a decision request: the note and its
@@ -324,8 +358,10 @@ recommended return must be one of the run's `decisions.returns`. There is no `no
 agent: the broker refuses it, and an agent's resolve, reject or reopen of a request that waits for
 the owner is `WORKFLOW_OWNER_DECISION_REQUIRED`. After the owner decided, a Specification-subject
 attempt or an ad-hoc Turn resolves it naming the decision (`decision`: the `decide` event id; a
-replaced or conflicting one is refused); a Task subject's attempt cannot, since a decision request is
-never about its Task. A decision request grants no other right.
+replaced or conflicting one is refused), or gives it back to the owner with `notes.escalate` and the
+reason, and the decision is then no longer in force. A Task subject's attempt can do neither, except for
+a request resolved into its Task: only the agents of that Task answer it, or give it back with
+`notes.reopen`. A decision request grants no other right.
 
 A Task drafted in an attempt is recorded with origin `produced` by that step and attempt; an agent
 edits, removes and rewrites the documents of only the drafts its step produced, in any attempt of
@@ -429,8 +465,8 @@ and that a `notes` gate counts the note where the step declares one. The owner's
 (`notes-handling`) stands beside the table unchanged.
 
 **Findings.** Two sections (`brief/findings.ts`, ADR 0040). `findings` lists the open
-[findings](../workflow/workflow-findings.md), blocking first, each with its last answer and latest
-remarks, and counts the closed ones. Its first line names the attempt that last changed an open one, so
+[findings](../workflow/workflow-findings.md), blocking first, each with its last answer (its author, attempt and
+time), the owner's last answer when an agent answered after it, and its latest remarks, and counts the closed ones. Its first line names the attempt that last changed an open one, so
 that a change of a finding that is not shown sends the list again. A text over its budget is cut and says so, and findings that do not
 fit are counted; `workflow findings list` prints everything. The list is left out of a Turn whose
 conversation holds it unchanged ([incremental brief](#incremental-brief)). `findings-handling` says what
@@ -443,6 +479,9 @@ step that may send work back, so the text states the condition where the two dif
 - **Another step raised them:** a step whose results do not judge fixes each one or disputes it with a
   reason. A step that may send work back fixes them and answers `addressed` if it changes that work;
   otherwise it leaves them or disputes one with a reason. Neither can close them.
+- **The owner answered last:** those findings are listed apart. What the owner reported fixed is not fixed
+  again; the agent disputes it with a reason only when the fix does not hold. What the owner disputed is
+  left to the step that raised it or to the owner. A later remark of the raising step ends this.
 - **The owner rejected the step's previous result:** its entries are in `previous-attempt`, fenced, at
   most 4 000 characters, as not in effect. The step passes again what still holds.
 - **An earlier attempt ended without a result after its finish was refused:** its entries are in
@@ -483,7 +522,8 @@ notes in scope; it is a reminder, not a gate. Ad-hoc Turns get no brief: `nevo-s
 the owner, `[decision request · waits for the owner · recommended return: …] Leave it open; do not
 work around it.` (and when two decisions conflict, that neither applies); once decided,
 `[decision request · owner decided <date>: in place | returned to <step> · decision <id>]` with the
-owner's instruction, fenced like the note. `decision-requests` holds
+owner's instruction, fenced like the note, and the command that gives it back to the owner when the
+scope has it. `decision-requests` holds
 `AGENT_DECISION_REQUEST_CARRY_OUT_INSTRUCTIONS` verbatim (never to settle one that waits for the
 owner, carry out a decision then resolve with `--decision`, no extra rights) for every attempt whose
 scope has `notes.add`; when to raise one is in `routing`. `notes --help` prints both parts
@@ -571,8 +611,8 @@ Session's brief delivery registry (`briefDeliveries`: the last delivered sha256 
 A change of `task.md` (a new revision) changes `task` (its revision), `task-context` (the file's
 digest, and with it the context digest) and `documents`, so the next Turn sends the three again
 marked updated. The registry belongs to the Session's native conversation, not to an attempt or a
-step, so this holds the same for the next Turn of the attempt, a retry and another step that reuses
-the Session (`sessionGroup`).
+step, so this holds the same for the next Turn of the attempt, a retry and any later attempt that
+continues the Session, whichever step it is of (ADR 0030).
 
 The `delivery` notice follows the header: which sections are left out (each still applies) and the
 read that prints them, `nevo-specflow workflow brief <spec> [--task <id>]`; it is absent from a full

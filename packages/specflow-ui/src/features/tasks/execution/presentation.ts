@@ -28,22 +28,31 @@ export interface Viewer {
   readonly localActorId?: string;
 }
 
+/** Whether a recorded person is the one who looks. */
+export const isViewer = (actorId: string, viewer: Viewer): boolean =>
+  actorId === TRUSTED_LOCAL_ACTOR ||
+  (viewer.userId !== undefined && actorId === `user:${viewer.userId}`) ||
+  (viewer.localActorId !== undefined && actorId === viewer.localActorId);
+
 /**
  * A person as recorded (`user:ann`, `local:ann`): "you" for the viewer (their user id, or, without
  * required authentication, the CLI's `local:<os-user>` of this machine) or the trusted local person,
  * else the id without its identity-source prefix (the id itself is shown as it is).
  */
 export function personLabel(t: TFunction, actorId: string, viewer: Viewer = {}): string {
-  if (
-    actorId === TRUSTED_LOCAL_ACTOR ||
-    (viewer.userId !== undefined && actorId === `user:${viewer.userId}`) ||
-    (viewer.localActorId !== undefined && actorId === viewer.localActorId)
-  ) {
+  if (isViewer(actorId, viewer)) {
     return t('workflowExecution.actor.you');
   }
 
   return actorId.replace(/^(local|user):/, '');
 }
+
+/**
+ * A name that stands alone ("Approved · you · 2 minutes ago"). The shared "you" is worded to follow
+ * "by" ("przez ciebie"), so the viewer gets the word for this place.
+ */
+export const nameAlone = (t: TFunction, name: string): string =>
+  name === t('workflowExecution.actor.you') ? t('workflowExecution.actor.youAlone') : name;
 
 /** The titles a Session carries for what it ran, as the Runtime names them. */
 export interface SessionTitles {
@@ -415,9 +424,11 @@ export function notesGateFix(
   return {
     label: t('workflowExecution.now.openNotes'),
     hint: t(
-      gate.noteScope === 'all'
-        ? 'workflowExecution.now.notesToFinishAll'
-        : 'workflowExecution.now.notesToFinishSpecification',
+      gate.unreadable?.length && !gate.openCount
+        ? 'workflowExecution.now.notesToFinishUnreadable'
+        : gate.noteScope === 'all'
+          ? 'workflowExecution.now.notesToFinishAll'
+          : 'workflowExecution.now.notesToFinishSpecification',
     ),
   };
 }

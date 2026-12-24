@@ -36,6 +36,33 @@ describe('agent note event files', () => {
   });
 });
 
+describe('planning event files', () => {
+  it('read and write a plan or a postponement only as schema version 3', () => {
+    const stored = [
+      'schemaVersion: 3',
+      `id: ${EVENT}`,
+      `noteId: ${NOTE}`,
+      'previous: null',
+      'at: 2026-12-10T09:00:00.000Z',
+      'author: { kind: owner, actorId: "local:ann", trust: local }',
+      'change: { kind: plan, taskIds: [api], taskTitles: [Login API] }',
+      '',
+    ].join('\n');
+    const event = parseAgentNoteEvent(stored, NOTE, EVENT);
+
+    expect(serializeAgentNoteEvent(event)).toContain('schemaVersion: 3');
+    for (const version of ['1', '2']) {
+      expect(() =>
+        parseAgentNoteEvent(
+          stored.replace('schemaVersion: 3', `schemaVersion: ${version}`),
+          NOTE,
+          EVENT,
+        ),
+      ).toThrow(expect.objectContaining({ code: 'WORKFLOW_STATE_CORRUPT' }) as Error);
+    }
+  });
+});
+
 describe('decision request files (#328 S2)', () => {
   const escalate = (version: number) =>
     [
@@ -90,5 +117,27 @@ describe('decision request files (#328 S2)', () => {
     expect(() =>
       parseAgentNote(stored.replace('schemaVersion: 2', 'schemaVersion: 1'), NOTE),
     ).toThrow(expect.objectContaining({ code: 'WORKFLOW_STATE_CORRUPT' }) as Error);
+  });
+});
+
+describe('a file that is not YAML', () => {
+  it('is reported by the place it breaks at, never with its text', () => {
+    const texts = ['title: [secret-word\nbody: x\n', 'title: "secret-word\n'];
+    for (const text of texts) {
+      expect(() => parseAgentNote(text, NOTE)).toThrow(
+        expect.objectContaining({
+          code: 'WORKFLOW_STATE_CORRUPT',
+          reason: expect.stringMatching(
+            /^Not valid YAML: [a-z ]+ \(line \d+, column \d+\)\.$/u,
+          ) as string,
+          message: expect.not.stringContaining('secret-word') as string,
+        }) as Error,
+      );
+    }
+
+    // An alias of nothing: the parser gives no code or place.
+    expect(() => parseAgentNote('title: *secret-word\n', NOTE)).toThrow(
+      expect.objectContaining({ reason: 'Not valid YAML.' }) as Error,
+    );
   });
 });

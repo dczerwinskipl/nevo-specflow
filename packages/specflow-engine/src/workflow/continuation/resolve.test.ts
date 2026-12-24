@@ -118,7 +118,26 @@ describe('resolveContinuation', () => {
     });
   });
 
-  it('the first attempt of a group starts a new Session, not a fallback', () => {
+  it("continues the role's Session from another step, without a session group", () => {
+    expect(
+      resolveContinuation({
+        transition: transition(),
+        next: review,
+        archetypes,
+        agentFinished: true,
+        run: runOf(
+          ['design-review', 'reviewer', 'claude', 's-1'],
+          ['implement', 'implementer', 'codex', 's-2'],
+        ),
+        definition,
+      }),
+    ).toMatchObject({
+      kind: 'continue',
+      launch: { provider: 'claude', session: { kind: 'reuse', sessionId: 's-1' } },
+    });
+  });
+
+  it('the first attempt of a role starts a new Session, not a fallback', () => {
     expect(
       resolveContinuation({
         transition: transition(),
@@ -131,7 +150,7 @@ describe('resolveContinuation', () => {
     ).toMatchObject({ kind: 'continue', launch: { session: { kind: 'fresh' } } });
   });
 
-  it("never replaces the group's Session the role may not continue with a new one", () => {
+  it("never replaces the role's own Session it may not continue any more with a new one", () => {
     // An implementer worked in the reviewer's Session: `own` refuses it.
     const run = runOf(
       ['review', 'reviewer', 'claude', 's-1'],

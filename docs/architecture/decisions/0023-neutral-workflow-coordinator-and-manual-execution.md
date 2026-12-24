@@ -66,7 +66,7 @@ Behaviour: [Workflow kernel](../workflow/workflow-kernel.md). HTTP:
    `WORKFLOW_ATTEMPT_MISMATCH`.
 8. **No Session to reuse (D10).** After a person finishes into `session: reuse`, the agent option is
    `session-unavailable`; nothing falls back to a fresh Session. (Amended by ADR 0030 on 2026-12-08:
-   `session: reuse` is gone. A step's session group prefers the Session of its latest agent attempt;
+   `session: reuse` is gone. The step's role prefers its newest Session of the run;
    with none yet a new Session is a normal first start, and a preferred Session that cannot be
    continued is still never replaced by a new one on its own.)
 9. **Attention is a projection with an actor and actions.** It also covers broken Tasks, changed

@@ -10,7 +10,7 @@ import { useTranslation } from 'react-i18next';
 import type { TaskSnapshot } from '@nevo/specflow-contracts/specs/workspace';
 import { TaskSourceState } from './TaskSourceState';
 import { useTaskHistory } from '../useTaskPages';
-import { formatWhen, personLabel } from '../../execution/presentation';
+import { formatWhen, nameAlone, personLabel } from '../../execution/presentation';
 import { useViewer } from '../../execution/useViewer';
 import {
   AgentAttemptHistory,
@@ -52,7 +52,7 @@ export function TaskHistory({
   ) =>
     actor
       ? actor.class === 'human' && actor.actorId
-        ? personLabel(t, actor.actorId, viewer)
+        ? nameAlone(t, personLabel(t, actor.actorId, viewer))
         : t(`taskDetails.executor.${actor.class}`)
       : undefined;
   const titleOf = (step: {

@@ -9,16 +9,16 @@ import {
 } from '../definitions/model';
 import type { WorkflowRun } from '../state/model';
 import {
-  sessionChoices,
+  chooseSessions,
+  sessionCandidates,
   type SessionCandidate,
-  type SessionChoices,
   type SessionSelection,
 } from './sessions';
 
 /**
  * What happens after a step finished: the Runtime continues on its own, the owner must act, or there
  * is nothing to run. Pure. The Engine only decides; starting a Session is the Runtime's job, and a
- * decision it cannot carry out (no model for the provider, a Session the step's group prefers that
+ * decision it cannot carry out (no model for the provider, a Session the step's role prefers that
  * cannot be continued) always becomes an attention item for the owner instead of a question to the
  * agent, never a new Session in its place.
  */
@@ -48,9 +48,9 @@ export const ATTENTION_REASONS = [
   /** The provider to use has no model chosen in the archetype. */
   'model-missing',
   /**
-   * The step's session group prefers a Session its archetype may not continue (its `sessionPolicy`
-   * refuses it, or it does not list the Session's provider): the Engine never starts a new Session
-   * in its place on its own; the owner chooses.
+   * The step's role has Sessions in the run but may continue none of them (its `sessionPolicy`
+   * refuses them, or it does not list their provider): the Engine never starts a new Session in
+   * their place on its own; the owner chooses.
    */
   'session-unavailable',
   /**
@@ -166,7 +166,10 @@ export type ContinuationDecision =
         | 'on-hold'
         | 'awaiting-confirmation'
         /** A wait step that would complete the Specification while decision requests are open. */
-        | 'decisions-open';
+        | 'decisions-open'
+        | 'notes-unreadable'
+        /** The same while notes nobody accounted for are open. */
+        | 'notes-open';
     }
   | { readonly kind: 'continue'; readonly step: string; readonly launch: ContinuationLaunch }
   | {
@@ -207,20 +210,20 @@ export interface ContinuationInput {
   readonly definition?: WorkflowDefinition;
 }
 
-/** The Session choices of a step an agent may do, from the run's history. */
-export function stepSessionChoices(
+/** The Sessions a new attempt of a step an agent may do is judged against, from the run's history. */
+export function stepSessionCandidates(
   input: Pick<ContinuationInput, 'run' | 'definition'>,
   step: WorkStep,
   archetype: AgentArchetype,
-): SessionChoices {
+): SessionCandidate[] {
   return input.definition
-    ? sessionChoices({
+    ? sessionCandidates({
         ...(input.run ? { run: input.run } : {}),
         definition: input.definition,
         step,
         archetype,
       })
-    : { preferred: { kind: 'fresh' }, reuse: [] };
+    : [];
 }
 
 export function resolveContinuation(input: ContinuationInput): ContinuationDecision {
@@ -246,9 +249,11 @@ export function resolveContinuation(input: ContinuationInput): ContinuationDecis
   // step waits for that person, and the blocker only explains the agent option.
   const configuration = automatic && input.agentFinished === true;
 
-  // The group's Session, once it has one: continued, or the owner decides; never a new Session in
+  // The role's Session, once it has one: continued, or the owner decides; never a new Session in
   // its place. The owner may still choose a new one: the agent option offers it.
-  const choices = archetype ? stepSessionChoices(input, next, archetype) : undefined;
+  const choices = archetype
+    ? chooseSessions(stepSessionCandidates(input, next, archetype))
+    : undefined;
   const preferred = choices?.preferred;
   if (archetype && choices && preferred?.kind === 'reuse') {
     const candidate = choices.reuse.find((entry) => entry.sessionId === preferred.sessionId)!;

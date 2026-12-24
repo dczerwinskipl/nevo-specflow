@@ -1,6 +1,7 @@
 import { Type, type Static } from 'typebox';
 
 import {
+  AGENT_NOTE_BATCH_MAX,
   AddAgentNoteInputSchema,
   AgentNoteCountsSchema,
   AgentNoteEntrySchema,
@@ -9,6 +10,8 @@ import {
   AgentNoteStateSchema,
   DecideAgentNoteInputSchema,
   EscalateAgentNoteInputSchema,
+  PlanAgentNoteInputSchema,
+  PostponeAgentNoteInputSchema,
   RejectAgentNoteInputSchema,
   ReopenAgentNoteInputSchema,
   ResolveAgentNoteInputSchema,
@@ -17,6 +20,7 @@ import {
 import { CommitInfoSchema } from '../documents/operations';
 import { SpecIdSchema, TaskIdSchema } from '../identifiers';
 import { PostActionResultSchema } from '../workflow/commands';
+import { NoteFileCauseSchema } from '../workflow/projection';
 
 /**
  * The broker result and HTTP schemas of agent notes (ADR 0031, lifecycle ADR 0032). The stored
@@ -64,9 +68,15 @@ export const AgentNoteListQuerySchema = Type.Object(
         Type.Literal('open'),
         Type.Literal('done'),
         Type.Literal('rejected'),
+        Type.Literal('outside'),
         Type.Literal('all'),
       ]),
     ),
+    /**
+     * Only the open notes that need the owner's attention, or the open ones that do not (`planned`: in
+     * Tasks, carried out by a step, or postponed).
+     */
+    view: Type.Optional(Type.Union([Type.Literal('attention'), Type.Literal('planned')])),
     targetTaskId: Type.Optional(TaskIdSchema),
     scope: Type.Optional(Type.Literal('specification')),
     /**
@@ -90,12 +100,26 @@ export const AgentNoteParamsSchema = Type.Object(
 
 /**
  * Every note of a Specification matching the query, oldest first; the list is never cut. `counts`
- * cover every note of the Specification, whatever the query.
+ * cover every note of the Specification, whatever the query. `unreadable`: the note files that do not
+ * read back, whatever the query; their notes are in neither. Absent when every file reads.
  */
 export const AgentNoteListResponseSchema = Type.Object(
   {
     notes: Type.Array(AgentNoteEntrySchema),
     counts: AgentNoteCountsSchema,
+    unreadable: Type.Optional(
+      Type.Array(
+        Type.Object(
+          {
+            noteId: AgentNoteIdSchema,
+            path: Type.String(),
+            reason: Type.String(),
+            cause: Type.Optional(NoteFileCauseSchema),
+          },
+          { additionalProperties: false },
+        ),
+      ),
+    ),
   },
   { additionalProperties: false },
 );
@@ -202,3 +226,98 @@ export const AddOwnerAgentNoteResultSchema = Type.Object(
   { additionalProperties: false },
 );
 export type AddOwnerAgentNoteResult = Static<typeof AddOwnerAgentNoteResultSchema>;
+
+export const PlanAgentNoteBodySchema = Type.Object(
+  { requestId: RequestIdSchema, ...PlanAgentNoteInputSchema.properties },
+  { additionalProperties: false },
+);
+export const PostponeAgentNoteBodySchema = Type.Object(
+  { requestId: RequestIdSchema, ...PostponeAgentNoteInputSchema.properties },
+  { additionalProperties: false },
+);
+export type PlanAgentNoteBody = Static<typeof PlanAgentNoteBodySchema>;
+export type PostponeAgentNoteBody = Static<typeof PostponeAgentNoteBodySchema>;
+
+/**
+ * The owner's one change of several notes at once, without an agent: `plan` (give them to Tasks),
+ * `postpone`, `resolve` or `reject`. `revision` is the note's `state.revision` the owner saw: a note
+ * changed since is refused alone, the others go through.
+ */
+export const ChangeAgentNotesBodySchema = Type.Object(
+  {
+    requestId: RequestIdSchema,
+    notes: Type.Array(
+      Type.Object(
+        {
+          noteId: AgentNoteIdSchema,
+          revision: AgentNoteStateSchema.properties.revision,
+        },
+        { additionalProperties: false },
+      ),
+      { minItems: 1, maxItems: AGENT_NOTE_BATCH_MAX },
+    ),
+    change: Type.Union([
+      Type.Object(
+        { kind: Type.Literal('plan'), ...PlanAgentNoteInputSchema.properties },
+        { additionalProperties: false },
+      ),
+      Type.Object(
+        { kind: Type.Literal('postpone'), ...PostponeAgentNoteInputSchema.properties },
+        { additionalProperties: false },
+      ),
+      Type.Object(
+        {
+          kind: Type.Literal('resolve'),
+          resolution: ResolveAgentNoteInputSchema.properties.resolution,
+          reason: ResolveAgentNoteInputSchema.properties.reason,
+          taskId: ResolveAgentNoteInputSchema.properties.taskId,
+        },
+        { additionalProperties: false },
+      ),
+      Type.Object(
+        { kind: Type.Literal('reject'), reason: RejectAgentNoteInputSchema.properties.reason },
+        { additionalProperties: false },
+      ),
+    ]),
+  },
+  { additionalProperties: false },
+);
+export type ChangeAgentNotesBody = Static<typeof ChangeAgentNotesBodySchema>;
+
+/**
+ * The result of a batch change, one entry per note in the order of the request: `recorded`,
+ * `replayed` (the same request again) or `refused` with why; nothing of a refused note changed.
+ * `commit`: the state of the batch's one document operation (`operationId`), and `postActions` the
+ * owner's commit after it, as for a single change; both absent when nothing was recorded.
+ */
+export const ChangeAgentNotesResultSchema = Type.Object(
+  {
+    operationId: Type.String({ minLength: 1 }),
+    notes: Type.Array(
+      Type.Union([
+        Type.Object(
+          {
+            noteId: AgentNoteIdSchema,
+            kind: Type.Union([Type.Literal('recorded'), Type.Literal('replayed')]),
+            eventId: AgentNoteEventIdSchema,
+            state: AgentNoteStateSchema,
+          },
+          { additionalProperties: false },
+        ),
+        Type.Object(
+          {
+            noteId: AgentNoteIdSchema,
+            kind: Type.Literal('refused'),
+            code: Type.String({ minLength: 1 }),
+            message: Type.String({ minLength: 1 }),
+          },
+          { additionalProperties: false },
+        ),
+      ]),
+    ),
+    commit: Type.Optional(CommitInfoSchema),
+    postActions: Type.Optional(Type.Array(PostActionResultSchema)),
+  },
+  { $id: 'ChangeAgentNotesResult', additionalProperties: false },
+);
+export type ChangeAgentNotesResult = Static<typeof ChangeAgentNotesResultSchema>;

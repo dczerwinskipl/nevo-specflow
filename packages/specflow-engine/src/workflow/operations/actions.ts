@@ -1,4 +1,4 @@
-import type { AgentNoteEntry, FindingEntry } from '@nevo/specflow-contracts/documents';
+import type { FindingEntry } from '@nevo/specflow-contracts/documents';
 import {
   activeAttempt,
   awaitingAttempt,
@@ -11,15 +11,25 @@ import {
 import {
   resolveAgentLaunch,
   reuseLaunch,
-  stepSessionChoices,
+  stepSessionCandidates,
   type AttentionReason,
   type AgentLaunch,
   type LaunchBlocker,
 } from '../continuation/resolve';
-import type { SessionChoices, SessionSelection } from '../continuation/sessions';
+import {
+  chooseSessions,
+  type SessionCandidate,
+  type SessionSelection,
+} from '../continuation/sessions';
 import type { SpecificationLifecycleActions } from '../close/blockers';
 import { resolveSpecificationExecution, type ExecutionCatalogue } from '../definitions/catalogue';
-import type { TaskTypes, WorkflowDefinition, WorkflowStep } from '../definitions/model';
+import type {
+  AgentArchetype,
+  TaskTypes,
+  WorkflowDefinition,
+  WorkflowStep,
+  WorkStep,
+} from '../definitions/model';
 import { transitionVerdict } from '../definitions/finish-result';
 import type { TransitionVerdict } from '@nevo/specflow-contracts/documents';
 import { WorkflowError } from '../errors';
@@ -58,7 +68,7 @@ import { enteredWaitStep, waitDecision } from './advance';
 import { confirmsDigestOf, resultConfirmsOf } from './confirms';
 import {
   decisionFactsOf,
-  specificationDecisionEntries,
+  specificationCompletionNotes,
   type DecisionFacts,
 } from './decision-facts';
 import { deriveAttention, startBlockerAttention } from './attention';
@@ -98,6 +108,7 @@ import {
 import { entryGatesOf, exitGatesFor, type GateStatus } from '../gates/evaluate';
 import { gateDraftsOf } from '../gates/drafts';
 import { gateNotesOf, type GateNotes } from '../gates/notes';
+import { openNotesOf, type CompletionNotes, type OpenNote } from '../state/completion-notes';
 import { openDecisionsOf, type OpenDecision } from '../state/decision-requests';
 import { evaluateGates, type GateDocuments, type GateDrafts } from '../gates/read';
 import type { StartBlocker } from './start-blockers';
@@ -203,25 +214,39 @@ export type SessionUnavailableReason =
   | 'session-policy'
   | 'provider-not-allowed'
   | 'session-missing'
+  | 'session-archived'
   | 'session-busy'
+  | 'session-outcome-unknown'
   | 'provider-not-ready';
 
 /**
  * An existing Session of the run a new attempt could continue (`current`: the run's latest agent
- * attempt's; `group`: the step's group's, when another one), whether it can be now, and the agent
- * it runs. The Engine judges the definitions (`session-policy`, `provider-not-allowed`); the Runtime
- * adds what only it knows (missing, busy, provider not ready).
+ * attempt's; `earlier`: any other), whether it can be now, and the agent it runs. The Engine judges
+ * the definitions (`session-policy`, `provider-not-allowed`); the Runtime adds what only it knows
+ * (missing, archived, busy, outcome unknown, provider not ready, how full its context is).
  */
 export interface SessionReuseOption {
   readonly sessionId: string;
-  readonly source: 'current' | 'group';
-  readonly origin: { readonly step: string; readonly stepTitle: string; readonly attempt: number };
+  readonly source: 'current' | 'earlier';
+  readonly origin: {
+    readonly step: string;
+    readonly stepTitle: string;
+    readonly attempt: number;
+    readonly at: string;
+  };
   readonly available: boolean;
   readonly reason?: SessionUnavailableReason;
   readonly detail?: string;
   readonly launch: AgentLaunch;
   readonly workMode?: { readonly providerModeId: string; readonly title: string };
+  readonly context?: { readonly occupiedTokens: number; readonly capacityTokens: number };
 }
+
+/** A Session of the run as the choice reads it, with what a client would get of it. */
+export type SessionOptionCandidate = Pick<
+  SessionCandidate,
+  'sessionId' | 'refusal' | 'roleOrder'
+> & { readonly option: SessionReuseOption };
 
 /** The Sessions a new agent attempt may work in (ADR 0030), resolved for clients. */
 export interface SessionOptions {
@@ -229,6 +254,13 @@ export interface SessionOptions {
   readonly canStartFresh: boolean;
   readonly canReuseCurrent: boolean;
   readonly reuse: readonly SessionReuseOption[];
+  readonly omitted?: number;
+  /**
+   * Only in the Runtime's own read (`inspectActionsForRead`), never in `inspectActions` or on the
+   * wire: every Session of the run, so that the Runtime can choose again (`chooseSessions`) without
+   * those it knows are gone, and judge one a start names beyond the list.
+   */
+  readonly candidates?: readonly SessionOptionCandidate[];
 }
 
 /**
@@ -703,7 +735,9 @@ export interface WorkflowActions {
        * Taking it now is refused: an escalating Task transition writes the Task's `task.yaml`
        * while one of its documents has a pending change (`WORKFLOW_TASK_BUSY`), a Specification
        * transition to `terminal completed` while Tasks are open (`tasks-open`, `WORKFLOW_TASKS_OPEN`)
-       * or decision requests are (`decisions-open`, `WORKFLOW_DECISIONS_OPEN`, #328 S2), a
+       * or decision requests are (`decisions-open`, `WORKFLOW_DECISIONS_OPEN`, #328 S2)
+       * or note files do not read back (`notes-unreadable`, `WORKFLOW_STATE_CORRUPT`)
+       * or notes nobody accounted for (`notes-open`, `WORKFLOW_NOTES_OPEN`), a
        * Specification transition into a wait step while a Task is a draft or escalated
        * (`tasks-undecided`, `WORKFLOW_TASKS_UNDECIDED`), one of its exit gates does not hold
        * (`WORKFLOW_GATE_UNSATISFIED`), or it passes the judged work while blocking findings of the
@@ -713,6 +747,8 @@ export interface WorkflowActions {
         | 'task-document-change'
         | 'tasks-open'
         | 'decisions-open'
+        | 'notes-unreadable'
+        | 'notes-open'
         | 'tasks-undecided'
         | 'gate-unsatisfied'
         | 'findings-open';
@@ -735,6 +771,12 @@ export interface WorkflowActions {
        * `tasks-open`, which wins.
        */
       readonly openDecisions?: readonly OpenDecision[];
+      /**
+       * A Specification transition to `terminal completed` while notes nobody accounted for are open:
+       * every one of them, oldest first. With `notes-open`, or with a reason that wins over it;
+       * without either, the workflow allows them (`openNotesAtCompletion`).
+       */
+      readonly openNotes?: readonly OpenNote[];
       /**
        * For `tasks-open`: the finish's own input can close every open Task (it judges the state
        * after its Task list, `taskDecisions` and effects, `finishClosingOpenTasks`), so it may
@@ -1193,27 +1235,63 @@ export function inspectActions(
   outer: ActionDependencies,
   subject: WorkflowSubject,
 ): Promise<ActionProjection> {
+  return readActions(outer, subject, (projection) => projection);
+}
+
+/**
+ * {@link inspectActions} for the Runtime, which judges the Sessions itself: each agent option also
+ * carries every Session of the run (`SessionOptions.candidates`).
+ */
+export function inspectActionsWithCandidates(
+  outer: ActionDependencies,
+  subject: WorkflowSubject,
+): Promise<ActionProjection> {
+  return readActions(outer, subject, (projection, snapshot) =>
+    withSessionCandidates(projection, snapshot, outer.catalogue),
+  );
+}
+
+/** The dependencies of ONE read whose attention and `notes` gates judge the same read of the notes. */
+function withNotesReadOnce(dependencies: ActionDependencies): ActionDependencies {
+  const { store } = dependencies;
+  let files: ReturnType<typeof store.readNotes> | undefined;
+
+  // The read is about one Specification.
+  return {
+    ...dependencies,
+    store: { ...store, readNotes: (specId) => (files ??= store.readNotes(specId)) },
+  };
+}
+
+function readActions(
+  outer: ActionDependencies,
+  subject: WorkflowSubject,
+  extend: (projection: ActionProjection, snapshot: ExecutionSnapshot) => ActionProjection,
+): Promise<ActionProjection> {
   return outer.serialize(async () => {
-    // One read: every reference lookup is asked once (`readScopedReferences`).
-    const dependencies = forOneRead(outer);
+    // One read: every reference lookup is asked once (`readScopedReferences`), and the notes too.
+    const dependencies = withNotesReadOnce(forOneRead(outer));
     const snapshot = await dependencies.store.read(subject.specId);
     const wait = await outer.holds?.attemptCommit?.(subject.specId);
     const held = (await outer.holds?.heldSuspensions?.(subject.specId)) ?? [];
     const derived = deriveAttention(
       dependencies.catalogue,
       snapshot,
-      await specificationDecisionEntries(dependencies.store, snapshot),
+      await specificationCompletionNotes(dependencies.store, snapshot),
       held.map((hold) => hold.wait),
     );
-    const settled = <P extends ActionProjection>(projection: P): P =>
-      withHeldSuspensions(withAttemptCommitWait(projection, wait), held, (entries) =>
-        entries.length === 0
-          ? []
-          : proposedFindingChanges(
-              loadSubject(dependencies.catalogue, snapshot, subject).run,
-              findingDecisionsOf(snapshot, subject),
-              entries,
-            ),
+    const settled = (projection: ActionProjection): ActionProjection =>
+      extend(
+        withHeldSuspensions(withAttemptCommitWait(projection, wait), held, (entries) =>
+          entries.length === 0
+            ? []
+            : proposedFindingChanges(
+                loadSubject(dependencies.catalogue, snapshot, subject).run,
+                findingDecisionsOf(snapshot, subject),
+                entries,
+              ),
+        ),
+        snapshot,
       );
     if (subject.kind === 'specification') {
       return settled(await specificationProjection(dependencies, snapshot, subject, derived));
@@ -1328,30 +1406,97 @@ interface SessionHistory {
   readonly definition: WorkflowDefinition;
 }
 
-/** The Session choices as clients get them: each reuse candidate with its availability and agent. */
-export function sessionOptionsOf(
-  choices: SessionChoices,
-  archetype: Parameters<typeof reuseLaunch>[0],
-  definition: WorkflowDefinition,
-): SessionOptions {
-  const reuse = choices.reuse.map((candidate): SessionReuseOption => ({
+/** The Sessions a new attempt of `step` is judged against, each with what a client would get. */
+function sessionOptionCandidates(
+  history: SessionHistory,
+  step: WorkStep,
+  archetype: AgentArchetype,
+): SessionOptionCandidate[] {
+  const { definition } = history;
+  const optionOf = (candidate: SessionCandidate): SessionReuseOption => ({
     sessionId: candidate.sessionId,
     source: candidate.source,
     origin: {
       step: candidate.origin.step,
       stepTitle: findStep(definition, candidate.origin.step)?.title ?? candidate.origin.step,
       attempt: candidate.origin.attempt,
+      at: candidate.origin.at,
     },
     available: candidate.refusal === undefined,
     ...(candidate.refusal !== undefined ? { reason: candidate.refusal } : {}),
     launch: reuseLaunch(archetype, candidate),
+  });
+
+  return stepSessionCandidates(history, step, archetype).map((candidate) => ({
+    sessionId: candidate.sessionId,
+    ...(candidate.refusal !== undefined ? { refusal: candidate.refusal } : {}),
+    ...(candidate.roleOrder !== undefined ? { roleOrder: candidate.roleOrder } : {}),
+    option: optionOf(candidate),
   }));
+}
+
+/** The Session options of the candidates, as the definitions and the run's history decide them. */
+function sessionOptionsOf(candidates: readonly SessionOptionCandidate[]): SessionOptions {
+  const choices = chooseSessions(candidates);
+  const reuse = choices.reuse.map((candidate) => candidate.option);
 
   return {
     preferred: choices.preferred,
     canStartFresh: true,
     canReuseCurrent: reuse.some((entry) => entry.source === 'current' && entry.available),
     reuse,
+    ...(choices.omitted !== undefined ? { omitted: choices.omitted } : {}),
+  };
+}
+
+/** The projection with every Session of the run on the agent options a new attempt would start from. */
+function withSessionCandidates(
+  projection: ActionProjection,
+  snapshot: ExecutionSnapshot,
+  catalogue: ExecutionCatalogue,
+): ActionProjection {
+  const { subject, position, actions } = projection;
+  const run =
+    subject.kind === 'specification'
+      ? snapshot.specification?.value.run
+      : snapshot.runs.find(({ value }) => value.taskId === subject.taskId)?.value.run;
+  const definition = run && pinnedDefinitionIfUnchanged(catalogue, run);
+  if (!definition) {
+    return projection;
+  }
+
+  const extended = (option: AgentOption, stepId: string): AgentOption => {
+    const step = findStep(definition, stepId);
+    const archetype =
+      step?.kind === 'work' ? catalogue.archetype(step.annotations.archetype ?? '') : undefined;
+    if (!option.session || step?.kind !== 'work' || !archetype) {
+      return option;
+    }
+
+    const candidates = sessionOptionCandidates({ run, definition }, step, archetype);
+
+    return { ...option, session: { ...option.session, candidates } };
+  };
+
+  const hand = actions.handToAgent;
+
+  return {
+    ...projection,
+    position:
+      'next' in position && position.next
+        ? {
+            ...position,
+            next: {
+              ...position.next,
+              agent: extended(position.next.agent, position.next.step.id),
+            },
+          }
+        : position,
+    ...(hand
+      ? {
+          actions: { ...actions, handToAgent: { ...hand, agent: extended(hand.agent, hand.step) } },
+        }
+      : {}),
   };
 }
 
@@ -1383,11 +1528,7 @@ function agentOptionOf(
     return { kind: 'unavailable', reason: 'archetype-missing' };
   }
 
-  const session = sessionOptionsOf(
-    stepSessionChoices(history, step, archetype),
-    archetype,
-    history.definition,
-  );
+  const session = sessionOptionsOf(sessionOptionCandidates(history, step, archetype));
   if (fresh.kind === 'launch') {
     return { kind: 'available', launch: fresh.launch, session };
   }
@@ -1435,9 +1576,9 @@ interface GateReading {
 
 /** The notes of `notes`, read once however many gates of the projection judge them. */
 function onceGateNotes(notes: GateNotes): GateNotes {
-  let read: Promise<readonly AgentNoteEntry[]> | undefined;
+  let read: Promise<CompletionNotes> | undefined;
 
-  return { entries: () => (read ??= notes.entries()) };
+  return { read: () => (read ??= notes.read()) };
 }
 
 /** The drafts a `drafts` gate of `step` judges now; none for a step that produces no Tasks. */
@@ -1655,14 +1796,17 @@ async function finishTransitions(
     }
   }
 
-  // The open decision requests a Specification completion waits for, read once when one may complete.
+  // The notes a Specification completion waits for, read once when one may complete.
   const completing = (target: StepExit['target']) =>
     input.gates.subject.kind === 'specification' &&
     target.kind === 'terminal' &&
     target.outcome === 'completed';
-  const decisions = exits.some((transition) => completing(transition.target))
-    ? openDecisionsOf(await input.gates.notes.entries())
-    : [];
+  const notes = exits.some((transition) => completing(transition.target))
+    ? await input.gates.notes.read()
+    : undefined;
+  const decisions = openDecisionsOf(notes?.entries ?? []);
+  const unaccounted = openNotesOf(notes?.entries ?? []);
+  const allowed = input.definition.annotations.openNotesAtCompletion === 'allow';
 
   const blocking = blockingOf(
     foldFindings(input.run, findingDecisionsOf(input.snapshot, input.gates.subject)),
@@ -1674,6 +1818,7 @@ async function finishTransitions(
     const openFindings = transitionVerdict(step, transition) === 'passes' ? blocking : [];
     const gates = transition.gates ?? [];
     const openDecisions = completing(transition.target) ? decisions : [];
+    const openNotes = completing(transition.target) ? unaccounted : [];
     // The finish asks the same rule (`advance`) on the state after its own input, so a finish
     // whose own Task list, decisions or effects can close every open Task may still complete.
     const open = tasksOpenAtCompletion(
@@ -1714,19 +1859,24 @@ async function finishTransitions(
           ? ('tasks-open' as const)
           : openDecisions.length > 0
             ? ('decisions-open' as const)
-            : undecided.length > 0
-              ? ('tasks-undecided' as const)
-              : gates.some((gate) => gate.status === 'unsatisfied')
-                ? ('gate-unsatisfied' as const)
-                : openFindings.length > 0
-                  ? ('findings-open' as const)
-                  : undefined;
+            : completing(transition.target) && (notes?.unreadable.length ?? 0) > 0
+              ? ('notes-unreadable' as const)
+              : openNotes.length > 0 && !allowed
+                ? ('notes-open' as const)
+                : undecided.length > 0
+                  ? ('tasks-undecided' as const)
+                  : gates.some((gate) => gate.status === 'unsatisfied')
+                    ? ('gate-unsatisfied' as const)
+                    : openFindings.length > 0
+                      ? ('findings-open' as const)
+                      : undefined;
 
     return {
       ...transition,
       ...(unavailable ? { unavailable } : {}),
       ...(open.length > 0 ? { openTasks: open } : {}),
       ...(openDecisions.length > 0 ? { openDecisions } : {}),
+      ...(openNotes.length > 0 ? { openNotes } : {}),
       ...(openFindings.length > 0 ? { openFindings } : {}),
       ...(undecided.length > 0 ? { undecidedTasks: undecided } : {}),
       ...(resolvable ? { resolvableByFinish: true as const } : {}),
@@ -2080,6 +2230,8 @@ function taskTypeOptions(catalogue: ExecutionCatalogue, allowedTypes: TaskTypes)
 const BESIDE_REASONS: ReadonlySet<AttentionItem['reason']> = new Set([
   'decision-required',
   'decision-unexecuted',
+  'notes-open',
+  'notes-unreadable',
   'findings-repeat',
 ]);
 
@@ -2099,8 +2251,8 @@ function ownAttention(
   derived: readonly AttentionItem[],
   subject: WorkflowSubject,
 ): Pick<ActionProjection, 'attention'> {
-  // A decision item (#328 S2) or a findings item (ADR 0040) is not its workflow item: the workspace
-  // reads them (`findings.signals` has the latter in the projection).
+  // An item of `BESIDE_REASONS` (decisions, #328 S2, notes, findings, ADR 0040) is not its workflow
+  // item: the workspace reads them (`findings.signals` has the latter in the projection).
   const own = derived.find(
     (item) =>
       !BESIDE_REASONS.has(item.reason) &&

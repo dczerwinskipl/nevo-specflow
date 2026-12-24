@@ -178,6 +178,8 @@ export function workflowRefusalKey(refusal: WorkflowRefusal) {
       return 'workflowExecution.refusal.tasksOpen';
     case 'WORKFLOW_TASKS_UNDECIDED':
       return 'workflowExecution.refusal.tasksUndecided';
+    case 'WORKFLOW_NOTES_OPEN':
+      return 'workflowExecution.refusal.notesOpen';
     case 'WORKFLOW_TASK_TYPE_NOT_ALLOWED':
       return 'workflowExecution.refusal.typeNotAllowed';
     case 'WORKFLOW_DEFINITION_MISSING':

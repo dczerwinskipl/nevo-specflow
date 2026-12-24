@@ -3,7 +3,15 @@ import { isDeepStrictEqual } from 'node:util';
 import { activeAttempt, findStep } from '@nevo/workflow';
 
 import { WorkflowError } from '../../errors';
+import {
+  assertNotesAccounted,
+  unaccountedNotes,
+  unaccountedNotesMessage,
+} from '../../notes/accounting';
+import { readAgentNotes } from '../../notes/read';
+import { unreadableNoteFilesCount, unreadableNoteFilesText } from '../../state/note-files';
 import { finishDigest } from '../../operations/actors';
+import { completes } from '../../operations/advance';
 import { planFinish, type FinishStepInput } from '../../operations/finish';
 import { executionTasks, isoNow, loadSubject } from '../../operations/loaded-execution';
 import {
@@ -56,8 +64,12 @@ export interface ProposeAgentFinishInput {
 
 /** An informational notice of a finish proposal; it never refuses it. */
 export interface AgentFinishNotice {
-  /** `whitespace-only`: accepted files whose change is only whitespace or line endings. */
-  readonly code: 'whitespace-only';
+  /**
+   * `whitespace-only`: accepted files whose change is only whitespace or line endings (`paths`);
+   * `notes-unaccounted`: open notes given to the Task that nobody said the outcome of yet;
+   * `notes-left-open`: the result completes the Specification with notes open (its workflow allows it).
+   */
+  readonly code: 'whitespace-only' | 'notes-unaccounted' | 'notes-left-open';
   readonly paths: readonly string[];
   readonly message: string;
 }
@@ -101,7 +113,8 @@ function mismatch(message: string): never {
  * Record the agent's finish proposal for its own attempt (D12). The input is validated completely at
  * submission with the rules of an owner's finish (`planFinish`: legal transition, feedback, exit
  * gates, open Tasks, draft conflicts), with what only the owner decides (D17,
- * `WORKFLOW_OWNER_DECISION_REQUIRED`) and with the attribution of the checkout's uncommitted work
+ * `WORKFLOW_OWNER_DECISION_REQUIRED`), with a statement about each note in the Task's work when the
+ * result completes the Task (`WORKFLOW_NOTES_UNACCOUNTED`) and with the attribution of the checkout's uncommitted work
  * against the declared `changes` (B6, B3: `judgeAgentFinishChanges`); a refusal throws its
  * reasons to the agent and records nothing. With no `changes` the proposal carries the changed files
  * the Engine detects (the set an explicit list must equal); the result names the files it carries,
@@ -130,8 +143,8 @@ export async function proposeAgentFinish(
     );
   }
 
-  const { kind, proposal, resolved, workspaceId, escalation } = await workflow.serialize(
-    async () => {
+  const { kind, proposal, resolved, workspaceId, escalation, notes, openNotesLeft } =
+    await workflow.serialize(async () => {
       const journal = await dependencies.journal.read(turn.attemptId);
       // A late proposal of an attempt the owner returned or took over is refused as such, whether or
       // not its Turn's claim still admits it.
@@ -163,6 +176,8 @@ export async function proposeAgentFinish(
           proposal: recorded,
           ...section,
           escalation: escalationIn(workflow, replayed, turn, recorded.transition),
+          notes: undefined,
+          openNotesLeft: undefined,
         };
       }
 
@@ -204,6 +219,8 @@ export async function proposeAgentFinish(
         );
       }
 
+      const notes = await judgedTaskNotes(workflow, snapshot, turn, plan.transition);
+
       const proposal: AgentFinishProposal = {
         requestDigest,
         invocationId: turn.invocationId,
@@ -223,9 +240,10 @@ export async function proposeAgentFinish(
         proposal,
         ...section,
         escalation: escalationIn(workflow, snapshot, turn, plan.transition),
+        notes,
+        openNotesLeft: plan.result.openNotesLeft,
       };
-    },
-  );
+    });
 
   return {
     kind,
@@ -236,7 +254,21 @@ export async function proposeAgentFinish(
       gitEnabled: resolved.facts !== undefined,
     },
     // Outside the control lock: informational, read from the checkout as the proposal judged it.
-    notices: await finishNotices(dependencies, workspaceId, resolved),
+    notices: [
+      ...(await finishNotices(dependencies, workspaceId, resolved)),
+      ...(notes !== undefined
+        ? [{ code: 'notes-unaccounted' as const, paths: [], message: notes }]
+        : []),
+      ...(openNotesLeft !== undefined
+        ? [
+            {
+              code: 'notes-left-open' as const,
+              paths: [],
+              message: `The Specification completes with ${String(openNotesLeft)} open ${openNotesLeft === 1 ? 'note' : 'notes'}; the workflow allows it and nothing is closed. Name them in the summary.`,
+            },
+          ]
+        : []),
+    ],
     ...(escalation !== undefined
       ? {
           escalates: true as const,
@@ -247,6 +279,49 @@ export async function proposeAgentFinish(
         }
       : {}),
   };
+}
+
+/**
+ * The open notes given to the attempt's Task, judged at submission: a result that completes the Task
+ * is refused while one in its work has no statement; the rest are told in the answer (the returned
+ * message). A result that escalates leaves the Task unfinished, so nothing is asked.
+ */
+async function judgedTaskNotes(
+  workflow: AgentAttemptDependencies['workflow'],
+  snapshot: Awaited<ReturnType<AgentAttemptDependencies['workflow']['store']['read']>>,
+  turn: ProposeAgentFinishInput['turn'],
+  transitionId: string,
+): Promise<string | undefined> {
+  const { subject } = turn;
+  if (subject.kind !== 'task') {
+    return undefined;
+  }
+
+  const { definition } = loadSubject(workflow.catalogue, snapshot, subject);
+  const transition = findStep(definition, turn.step)?.transitions.find(
+    ({ id }) => id === transitionId,
+  );
+  if (transition === undefined || transition.annotations.escalate === true) {
+    return undefined;
+  }
+
+  const completing = completes(transition.target);
+  // A file that does not read back stops no Task: it holds the Specification's completion, and its
+  // note comes back to the owner once the file is repaired. The answer names it.
+  const { entries, unreadable } = await readAgentNotes(workflow.store, subject.specId, snapshot);
+  const notes = unaccountedNotes(entries, subject.taskId);
+  if (completing) {
+    assertNotesAccounted(subject.specId, subject.taskId, notes);
+  }
+
+  const messages = [
+    unaccountedNotesMessage(subject.specId, subject.taskId, notes, completing),
+    unreadable.length > 0
+      ? `${unreadableNoteFilesCount(unreadable)}, so they were not checked: ${unreadableNoteFilesText(unreadable)}. Leave the repair to the owner.`
+      : undefined,
+  ].filter((message) => message !== undefined);
+
+  return messages.length > 0 ? messages.join('\n') : undefined;
 }
 
 /** The proposal's `taskHolds`: the holds its Task decisions are made against. */

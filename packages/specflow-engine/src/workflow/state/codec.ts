@@ -80,6 +80,14 @@ const PositionSchema = Type.Union([
   }),
 ]);
 
+const OwnerActorSchema = closed({
+  class: Type.Literal('human'),
+  details: closed({
+    actorId: text(200),
+    trust: Type.Union([Type.Literal('local'), Type.Literal('authenticated')]),
+  }),
+});
+
 /** An actor: its class and the details SpecFlow records for it (`AgentActor`, `OwnerActor`). */
 export const ActorSchema = Type.Union([
   closed({
@@ -93,13 +101,7 @@ export const ActorSchema = Type.Union([
       sessionId: optional(text(200)),
     }),
   }),
-  closed({
-    class: Type.Literal('human'),
-    details: closed({
-      actorId: text(200),
-      trust: Type.Union([Type.Literal('local'), Type.Literal('authenticated')]),
-    }),
-  }),
+  OwnerActorSchema,
 ]);
 
 const uuid = () =>
@@ -116,6 +118,27 @@ const AgentAttemptBindingSchema = closed({
       session: Type.Union([Type.Literal('fresh'), Type.Literal('reuse')]),
       effort: optional(Type.String({ minLength: 1, maxLength: 64 })),
     }),
+  ),
+});
+
+/** The host data of a person's attempt: the answers to findings they saved in it (`FindingProgress`). */
+const markProperties = { finding: FindingIdSchema, at: timestamp(), actor: OwnerActorSchema };
+const FindingProgressSchema = closed({
+  kind: Type.Literal('finding-progress'),
+  marks: Type.Array(
+    Type.Union([
+      closed({
+        ...markProperties,
+        kind: Type.Literal('addressed'),
+        text: optional(text(FINDING_TEXT_MAX_LENGTH)),
+      }),
+      closed({
+        ...markProperties,
+        kind: Type.Literal('disputed'),
+        text: text(FINDING_TEXT_MAX_LENGTH),
+      }),
+    ]),
+    { minItems: 1 },
   ),
 });
 
@@ -205,7 +228,7 @@ const attemptProperties = {
   sequence: sequence(),
   startedAt: timestamp(),
   actor: optional(ActorSchema),
-  hostData: optional(AgentAttemptBindingSchema),
+  hostData: optional(Type.Union([AgentAttemptBindingSchema, FindingProgressSchema])),
 };
 
 const RunStateSchema = closed({

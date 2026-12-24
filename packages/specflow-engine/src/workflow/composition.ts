@@ -23,7 +23,7 @@ import {
   type CloseBlocker,
   type SpecificationLifecycleActions,
 } from './close/blockers';
-import { inspectActions, type SpecificationExitPort } from './operations/actions';
+import { inspectActionsWithCandidates, type SpecificationExitPort } from './operations/actions';
 import { listFindings } from './operations/decide-finding';
 import {
   assertNoForeignExecutionClaim,
@@ -106,6 +106,13 @@ async function specificationDirectory(engine: SpecFlowEngine, specId: string): P
   return dirname(
     join(found.workspaceRoot, ...found.specification.relativeManifestPath.split(/[\\/]/u)),
   );
+}
+
+/** That directory relative to the checkout root, with `/` separators. */
+async function specificationPath(engine: SpecFlowEngine, specId: string): Promise<string> {
+  const { specification } = await availableSpecification(engine, specId);
+
+  return specification.relativeManifestPath.split(/[\\/]/u).slice(0, -1).join('/');
 }
 
 /** The registered checkout that owns a Specification (its workspace or worktree). */
@@ -290,6 +297,7 @@ export function engineExecutionStore(
       createFilesystemWorkflowStore({
         stateRoot: engine.context.project.stateRoot,
         specificationDirectory: (specId) => specificationDirectory(engine, specId),
+        specificationPath: (specId) => specificationPath(engine, specId),
         commits: {
           admit: (specId, paths, operationId) =>
             admitExecutionStateChange(engine, specId, paths, operationId, {
@@ -378,8 +386,11 @@ export const readSpecificationListingForRead = asReadRequest(readSpecificationLi
 /** {@link readSpecificationListings} without Git (the whole Specs list, one short lock per row). */
 export const readSpecificationListingsForRead = asReadRequest(readSpecificationListings);
 
-/** {@link inspectActions} without Git (the workflow `actions` read). */
-export const inspectActionsForRead = asReadRequest(inspectActions);
+/**
+ * The action projection for the Runtime, without Git (the workflow `actions` read): it carries the
+ * Session candidates the Runtime judges, which the Runtime never passes on.
+ */
+export const inspectActionsForRead = asReadRequest(inspectActionsWithCandidates);
 
 /** {@link listFindings} without Git (the findings of a run, ADR 0040). */
 export const listFindingsForRead = asReadRequest(listFindings);

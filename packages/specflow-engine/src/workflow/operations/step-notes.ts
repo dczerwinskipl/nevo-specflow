@@ -7,6 +7,8 @@ import type {
   AgentNoteStatus,
 } from '@nevo/specflow-contracts/documents';
 
+import type { UnreadableNoteFile } from '../state/store';
+
 /**
  * The agent notes part of the step context (`StepContext.notes`, ADR 0032 "Delivery to agents"):
  * the contract the step context owns. The notes slice selects them (`selectStepNotes`) and imports
@@ -17,9 +19,16 @@ import type {
 export type StepNoteOpenAgain =
   /** A reopen event: its reason, by the owner or an agent. */
   | { readonly kind: 'reopened'; readonly reason: string; readonly by: 'owner' | 'agent' }
-  /** Its `task-created`/`task-updated` resolution's Task was removed or cancelled (derived). */
+  /** An agent of a Task it was given to said that Task did not do it, and why. */
   | {
-      readonly kind: 'task-removed' | 'task-cancelled';
+      readonly kind: 'declined';
+      readonly taskId: string;
+      readonly taskTitle?: string;
+      readonly reason: string;
+    }
+  /** Its `task-created`/`task-updated` resolution's Task was removed, cancelled or ended without a statement about it (derived). */
+  | {
+      readonly kind: 'task-removed' | 'task-cancelled' | 'task-finished';
       readonly taskId: string;
       readonly taskTitle?: string;
     }
@@ -61,6 +70,7 @@ export interface StepNoteFallback {
 
 export interface StepNote {
   readonly note: AgentNote;
+  /** Effective, but `done` for a note resolved into a Task that still works: handled for this work. */
   readonly status: AgentNoteStatus;
   /** The effective target: a Task, or (no `taskId`) the whole Specification. */
   readonly target: { readonly taskId?: string };
@@ -68,6 +78,8 @@ export interface StepNote {
   readonly openAgain?: StepNoteOpenAgain;
   /** Open notes only: the Task it was recorded about, when it falls back to the Specification. */
   readonly fallback?: StepNoteFallback;
+  /** Open notes only: the other Tasks the owner gave the note to; each closes its own part of it. */
+  readonly sharedWith?: readonly { readonly taskId: string; readonly taskTitle: string }[];
   /** Resolved group only. */
   readonly decision?: StepNoteDecision;
   /**
@@ -79,7 +91,8 @@ export interface StepNote {
 
 /**
  * A note resolved `task-created`/`task-updated` naming the attempt's Task: why the Task exists or
- * what it was changed to cover. Context only, never open work; `task.md` stays the Task's scope.
+ * what it was changed to cover. `task.md` stays the Task's scope, and the Task's finish has to say
+ * whether the note is done.
  */
 export interface StepNoteOrigin {
   readonly note: AgentNote;
@@ -106,4 +119,11 @@ export interface StepNotes {
   readonly resolvedOmitted: readonly string[];
   /** A Task attempt: the notes resolved by creating or updating its Task, when there are any. */
   readonly origin?: { readonly notes: readonly StepNoteOrigin[]; readonly total: number };
+  /**
+   * A Task attempt: how many notes are in the Task's work with no statement yet, in any group and
+   * past every cap. The finish that completes the Task has to account for all of them.
+   */
+  readonly toAccount?: number;
+  /** The note files that do not read back, when there are any: their notes are in no group. */
+  readonly unreadable?: readonly UnreadableNoteFile[];
 }

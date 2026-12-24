@@ -109,6 +109,16 @@ export function attentionReason(
       return message('workflowExecution.now.waitTransitionMissing');
     case 'wait-ready-to-settle':
       return message('workflowExecution.now.waitReadyToSettle');
+    // Open notes nobody accounted for hold the completion: one row for all of them.
+    case 'notes-open':
+      return message('taskOverview.attention.reason.notesOpen', {
+        count: item.notes?.length ?? 1,
+      });
+    // Note files that do not read back: one row for all of them; the Notes page names each file.
+    case 'notes-unreadable':
+      return message('taskOverview.attention.reason.notesUnreadable', {
+        count: unreadableNotes(item),
+      });
     // Decision requests (#328 S2): one row per Specification, titled by the first request.
     case 'decision-required': {
       const more = (item.notes?.length ?? 1) - 1;
@@ -140,6 +150,10 @@ export function attentionReason(
   }
 }
 
+/** How many notes the files of a `notes-unreadable` item belong to. */
+const unreadableNotes = (item: AttentionItem): number =>
+  new Set(item.noteFiles?.map((file) => file.noteId)).size || 1;
+
 type FindingSignal = NonNullable<AttentionItem['findingSignals']>[number];
 
 /** What repeats in the findings of a run. */
@@ -160,8 +174,20 @@ function findingSignalReason({ kind, findings, rounds, place }: FindingSignal): 
   }
 }
 
-/** `tasks-stuck` states the intervention: "Resolve 2 blocking tasks". */
-export function attentionStuckTitle(item: AttentionItem): Message | undefined {
+/**
+ * The title of an item about several things: `tasks-stuck` states the intervention ("Resolve 2
+ * blocking tasks"), `notes-open` how many notes nobody accounted for ("2 unaccounted notes"),
+ * `notes-unreadable` how many notes cannot be read.
+ */
+export function attentionCountTitle(item: AttentionItem): Message | undefined {
+  if (item.code === 'notes-open' && item.notes?.length) {
+    return message('taskOverview.attention.notesOpenTitle', { count: item.notes.length });
+  }
+
+  if (item.code === 'notes-unreadable') {
+    return message('agentNotes.unreadable.title', { count: unreadableNotes(item) });
+  }
+
   return item.code === 'tasks-stuck' && (item.taskIds?.length ?? 0) > 0
     ? message('taskOverview.attention.stuckTitle', { count: item.taskIds!.length })
     : undefined;
@@ -169,16 +195,16 @@ export function attentionStuckTitle(item: AttentionItem): Message | undefined {
 
 /**
  * What a Specifications list row leads with for the item the Overview lists first, in the
- * Overview's words: the intervention of a stuck wait ("Resolve 2 blocking tasks"), else the item's
+ * Overview's words: its counted title ("Resolve 2 blocking tasks", "2 unaccounted notes"), else the item's
  * action ("Start Review the breakdown", for a Task with its title: "Resume · API"), else its reason.
  */
 export function attentionHeadline(
   item: AttentionItem,
   titles: Readonly<Record<string, string>> | undefined,
 ): Message | string {
-  const stuck = attentionStuckTitle(item);
-  if (stuck) {
-    return stuck;
+  const counted = attentionCountTitle(item);
+  if (counted) {
+    return counted;
   }
 
   const code = item.action && attentionActionHasFlow(item.action) ? item.action : undefined;

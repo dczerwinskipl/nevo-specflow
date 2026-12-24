@@ -30,7 +30,8 @@ related:
 Current. Owner decisions of issue 328 (S2), rounds 2 and 3, 2026-12-14. It amends
 [ADR 0031](0031-agent-notes.md) (a note may come from the owner),
 [ADR 0032](0032-agent-note-lifecycle.md) (two event kinds, their permissions and fold) and the
-scope of [ADR 0026](0026-agent-step-execution.md#scope-of-an-attempt) (`notes.escalate`).
+scope of [ADR 0026](0026-agent-step-execution.md#scope-of-an-attempt) (`notes.escalate`). The amendment
+of 2026-12-23 (requests and Tasks) is recorded under "Amendment: decision requests and Tasks" below.
 
 ## Context
 
@@ -70,7 +71,7 @@ of a forked history conflict: neither is in force and the request waits for the 
 Specification Session carries out the instruction and resolves the note naming the decision it
 carried out (`--decision`). A resolution naming a replaced, conflicting or missing decision is
 refused; so is any agent resolution, rejection or retarget while the request waits for the owner.
-Task agents get no extra rights, and a decision request grants none: an agent may change the approved
+Task agents get no extra rights (but see the amendment below for a request resolved into their Task), and a decision request grants none: an agent may change the approved
 scope only as far as the owner decided, within its own scope (`taskScope`, permissions and review
 are unchanged). The owner may resolve or reject a decision request at any time.
 
@@ -81,11 +82,11 @@ adds it or escalates an open note; a recommendation from the owner is refused
 
 **One definition.** A note is a decision request when any event of its history uses the decision
 vocabulary (`escalate`, `decide`, a resolution naming a decision: `isDecisionEventChange`). The fold,
-the Store's narrow read, the completion guard, attention and the `notes` gate all use this one
+the completion guard, attention and the `notes` gate all use this one
 predicate, so a partial or inconsistent history (a `decide` without its `escalate`, from a fork or
 an older write) still counts as a request and blocks completion: fail closed. A decision event whose
 note file is missing cannot be folded: the completion guard refuses with `WORKFLOW_STATE_CORRUPT`
-(as for a note that does not read back), while read-only attention leaves it out.
+(as for a note that does not read back), and attention names the file (`notes-unreadable`).
 
 **Derived phase.** The fold derives four states from the history: an ordinary open note, a request
 waiting for the owner (`awaiting-owner`), decided and not carried out (`awaiting-execution`), and
@@ -133,6 +134,39 @@ later escalation or hold it can only be rejected, and the Task has its own item 
 a resolution naming a decision) are `schemaVersion: 2`. A binary that does not know version 2
 refuses the file instead of reading a decision request as an ordinary note.
 
+## Amendment: decision requests and Tasks (2026-12-23)
+
+Follows the amendment of the same date in [ADR 0032](0032-agent-note-lifecycle.md): only a recorded
+statement closes a note.
+
+- **Not planned or postponed.** `plan` and `postpone` are refused for a decision request: the owner
+  decides, resolves or rejects it.
+- **Resolved into a Task.** A request resolved `task-created` or `task-updated` is that Task's work and
+  no longer waits for the owner. When the Task ends without a statement about it, is cancelled or is
+  removed, the request waits again and holds the completion.
+- **A decision handed to an agent is carried out or given back, never passed on.** This is the general
+  rule, whatever command is used: whoever received the decision either does it, with the decision and the
+  reason recorded, or gives it back to the owner with a reason. Who may answer follows from whom the
+  request was handed to, not from the kind of agent that asks: a request handed to a Task, decided
+  or not, by the owner or, once decided, by an agent of the Specification that resolved it into the Task, is only for the agents of that Task (also after one of them answered it), so an agent of
+  another Task, a Session and an attempt of a Specification step are refused
+  (`WORKFLOW_OWNER_DECISION_REQUIRED`). A decided request not handed to a Task is for the agents of the
+  Specification. So an agent of a Task cannot resolve the
+  request into another Task (existing or new), reject it, move, plan or postpone it, decide it, or
+  escalate it again; one change of several notes is the owner's only. A request that was given back, or
+  whose answer was taken back, waits for the owner again, and an earlier decision is no longer in force, so
+  no other agent carries it out instead. An agent of the Specification gives a decided request back with
+  `escalate` and the reason; the earlier decision stays in the history. It never settles a request that waits
+  for the owner. The owner keeps every right.
+- **The Task's agent answers it.** An agent of that Task may resolve it, also when the owner had not
+  decided it: the question was delegated with the Task. The text of the resolution says what was decided
+  and why. "Not done" is `reopen` with a reason, which sends it back to the owner. The finish that
+  completes the Task requires one of the two, as for any note of the Task.
+- **Taken back.** When a later attempt of the Task takes such an answer back, the request goes to the
+  owner and not to the Task, unlike an ordinary note: a request is always about the whole Specification.
+- **Always holds the completion.** `openNotesAtCompletion: allow` lets a Specification complete with
+  open ordinary notes, never with an open decision request.
+
 ## Consequences
 
 - Questions only the owner can answer are visible (Notes, Needs you, the blocked completion) and
@@ -146,11 +180,11 @@ refuses the file instead of reading a decision request as an ordinary note.
   operations (a decide with a return needs the checkout free of agent Turns). Nothing queues them
   now; see [workflow-tasks](../workflow/workflow-tasks.md#decision-requests-and-the-completion-guard).
 - An older binary cannot read a Specification's notes once it holds a decision request.
-- The completion guard, the projection's decision facts and attention read only decision requests:
-  the Store lists the notes folder, reads the event files and then only the notes that hold an
-  `escalate` event. Nothing is cached. The guard fails closed on an unreadable file; a read-only
-  projection treats an unreadable note as no decision item instead of failing the whole
-  Specification.
+- The completion guard and attention read every note of the Specification (amended 2026-12-24; before, only
+  the ones a completion may wait for), because a file that cannot be read must show whatever the note says.
+  Nothing is cached. Measured on a Windows host with closed notes only: 50 notes 27 → 30 ms, 200 notes
+  77 → 101 ms, 500 notes 178 → 240 ms. The guard runs only when the change may complete the
+  Specification and fails closed on an unreadable file; a projection names the file instead of failing.
 
 ## Alternatives considered
 

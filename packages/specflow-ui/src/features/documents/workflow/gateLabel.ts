@@ -36,12 +36,15 @@ export function isNotesGate(
   return 'type' in gate && gate.type === 'notes';
 }
 
+/** A `notes` gate that lists only the notes the page does not show elsewhere (the count too). */
+export type RestOfNotesGate = NotesGateStatus & { readonly restOnly?: true };
+
 /**
  * A `notes` gate's line: the declared label, else what it needs by its note scope ("No agent note
  * about the whole specification is open"); unmet, how many notes are open (the page lists the ones
  * the gate names under the line). An open item: resolving, rejecting or moving notes meets it.
  */
-function notesGateLine(gate: NotesGateStatus): GateLine {
+function notesGateLine(gate: RestOfNotesGate): GateLine {
   const label = gate.labelDeclared
     ? gate.label
     : message(
@@ -56,9 +59,16 @@ function notesGateLine(gate: NotesGateStatus): GateLine {
   return {
     label,
     namesDocument: false,
-    detail: message('workflowExecution.gate.notesOpen', {
-      count: gate.openCount ?? gate.notes?.length ?? 0,
-    }),
+    // No note is open, but one that cannot be read may be.
+    detail:
+      gate.unreadable?.length && !gate.openCount
+        ? message('workflowExecution.gate.notesUnreadable')
+        : message(
+            gate.restOnly
+              ? 'workflowExecution.gate.notesOpenMore'
+              : 'workflowExecution.gate.notesOpen',
+            { count: gate.openCount ?? gate.notes?.length ?? 0 },
+          ),
     open: true,
   };
 }

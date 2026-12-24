@@ -1,0 +1,165 @@
+import { isDeepStrictEqual } from 'node:util';
+
+import { activeAttempt, findStep } from '@nevo/workflow';
+
+import { sessionPolicyOf, type WorkStep } from '../definitions/model';
+import { WorkflowError } from '../errors';
+import type { AgentStepContext } from '../operations/agent-step-context';
+import { isoNow, loadSubject, ofSubject } from '../operations/loaded-execution';
+import { changeFor, profilesOf } from '../operations/start';
+import {
+  agentAttemptBindingOf,
+  type AgentAttemptBinding,
+  type AgentAttemptConfiguration,
+  type AgentConfigurationChange,
+  type WorkflowSubject,
+} from '../state/model';
+import { runProfileOf, type RunProfile } from '../state/run-profile';
+import type { AgentContextSource } from './context/gather';
+import type { AgentAttemptDependencies } from './dependencies';
+
+/**
+ * What the agent attempts of a run worked with, as the run records it (ADR 0041): the configuration
+ * their first Turn was started with, and a dated entry for each later Turn started with another one.
+ */
+
+/** What the Runtime starts a Turn with, recorded with what the Engine briefs it with. */
+export type AppliedTurnSettings = Pick<AgentAttemptConfiguration, 'permissions' | 'workMode'>;
+
+export interface TurnConfiguration {
+  readonly configuration: AgentAttemptConfiguration;
+  /** The text of the profile `configuration` names. */
+  readonly profile?: RunProfile;
+}
+
+/**
+ * The configuration of a Turn of `step`, from the values it is started with: the archetype and the
+ * profile its brief is rendered from, and what the Runtime applies. The profile text is the file whose
+ * digest the brief names; one that changed in between refuses the Turn, so the record never says
+ * something else than the agent was told. Writes nothing.
+ */
+export async function configurationOf(
+  catalogue: AgentAttemptDependencies['workflow']['catalogue'],
+  source: AgentContextSource,
+  subject: WorkflowSubject,
+  step: WorkStep,
+  briefed: AgentStepContext['profile'],
+  applied: AppliedTurnSettings | undefined,
+): Promise<TurnConfiguration> {
+  const archetype = catalogue.archetype(step.annotations.archetype ?? '');
+  const text =
+    briefed && (await source.singleFileText(subject.specId, briefed.path, briefed.sha256));
+  if (briefed && text === undefined) {
+    throw new WorkflowError(
+      'WORKFLOW_STATE_CONFLICT',
+      `The agent profile ${briefed.path} changed while the step was starting. Start it again.`,
+    );
+  }
+
+  const profile = text === undefined ? undefined : runProfileOf(text);
+
+  return {
+    configuration: {
+      ...(archetype
+        ? {
+            archetype: { id: archetype.id, title: archetype.title },
+            ...(archetype.instructions !== undefined
+              ? { instructions: archetype.instructions }
+              : {}),
+            sessionPolicy: sessionPolicyOf(archetype),
+          }
+        : {}),
+      ...(briefed && profile ? { profile: { path: briefed.path, sha256: profile.sha256 } } : {}),
+      ...applied,
+    },
+    ...(profile ? { profile } : {}),
+  };
+}
+
+/** What a brief says about the agent's role; a Turn can be without each of them. */
+const BRIEFED = ['archetype', 'instructions', 'profile'] as const;
+const APPLIED = ['permissions', 'workMode'] as const;
+
+/** What `next` is started with that the attempt's record does not say; `undefined` when nothing. */
+function changeOf(
+  binding: AgentAttemptBinding,
+  next: AgentAttemptConfiguration,
+): Omit<AgentConfigurationChange, 'at'> | undefined {
+  let last: AgentAttemptConfiguration = binding.configuration ?? {};
+  for (const { at: _at, removed = [], ...changed } of binding.configurationChanges ?? []) {
+    last = { ...last, ...changed };
+    for (const key of removed) {
+      const { [key]: _removed, ...rest } = last;
+      last = rest;
+    }
+  }
+
+  const differs = (key: keyof AgentAttemptConfiguration) =>
+    next[key] !== undefined && !isDeepStrictEqual(last[key], next[key]);
+  const changed = [...BRIEFED, ...APPLIED].filter(differs);
+  const removed = BRIEFED.filter((key) => last[key] !== undefined && next[key] === undefined);
+
+  return changed.length + removed.length === 0
+    ? undefined
+    : {
+        ...Object.fromEntries(changed.map((key) => [key, next[key]])),
+        ...(removed.length > 0 ? { removed } : {}),
+      };
+}
+
+/**
+ * Records in the active attempt what the Turn `invocationId` is started with, when that differs from
+ * the attempt's record; writes nothing otherwise. For a Turn that is bound already, in the `serialize`
+ * section and before its dispatch: a dispatch that is cut off and retried compares again.
+ */
+export async function recordTurnConfiguration(
+  dependencies: AgentAttemptDependencies,
+  turn: { readonly subject: WorkflowSubject; readonly invocationId: string },
+  { configuration, profile }: TurnConfiguration,
+): Promise<void> {
+  const { workflow } = dependencies;
+  const { subject } = turn;
+  const snapshot = await workflow.store.read(subject.specId);
+  const loaded = loadSubject(workflow.catalogue, snapshot, subject);
+  const active = activeAttempt(loaded.run);
+  const binding = agentAttemptBindingOf(active);
+  const change = binding && changeOf(binding, configuration);
+  if (!active || !change) {
+    return;
+  }
+
+  const hostData: AgentAttemptBinding = {
+    ...binding,
+    configurationChanges: [
+      ...(binding.configurationChanges ?? []),
+      { at: isoNow(workflow), ...change },
+    ],
+  };
+  const run = {
+    ...loaded.run,
+    attempts: loaded.run.attempts.map((record) =>
+      record === active ? { ...record, hostData } : record,
+    ),
+  };
+  // Attributed to the Turn, so the commit of the attempt takes it.
+  await dependencies.attributedStore(turn.invocationId).apply(subject.specId, {
+    ...changeFor(snapshot, loaded, run, loaded.revision),
+    ...profilesOf(subject, change.profile && profile ? { profile } : undefined),
+    summary: `record what the agent works with in step ${active.step}${ofSubject(subject)} (attempt ${String(active.attempt)})`,
+  });
+}
+
+/** The work step of the subject's active attempt; `undefined` when none is active. */
+export async function activeWorkStep(
+  { workflow }: AgentAttemptDependencies,
+  subject: WorkflowSubject,
+): Promise<WorkStep | undefined> {
+  const { run, definition } = loadSubject(
+    workflow.catalogue,
+    await workflow.store.read(subject.specId),
+    subject,
+  );
+  const step = findStep(definition, activeAttempt(run)?.step ?? '');
+
+  return step?.kind === 'work' ? step : undefined;
+}

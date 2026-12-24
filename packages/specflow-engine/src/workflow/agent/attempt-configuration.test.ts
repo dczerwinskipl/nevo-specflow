@@ -17,7 +17,8 @@ import { readWorkflowHistory } from './history/workflow';
 import { memoryAgentDependencies } from './memory.test-support';
 import { finalizeAgentAttempt } from './finalize/finalize';
 import { proposeAgentFinish } from './proposal/propose';
-import { startAgentAttempt } from './start';
+import type { AppliedTurnSettings } from './attempt-configuration';
+import { resumeAgentTurnContext, startAgentAttempt } from './start';
 
 const WORKSPACE = '1f0c6a52-6a43-4c55-9d3e-1b7a5d2f8c01';
 const ATTEMPTS = [
@@ -27,6 +28,7 @@ const ATTEMPTS = [
 const INVOCATIONS = [
   '3b2e8c74-8c65-4e77-9f5a-3d9c7f4bae03',
   '3b2e8c74-8c65-4e77-9f5a-3d9c7f4bae04',
+  '3b2e8c74-8c65-4e77-9f5a-3d9c7f4bae05',
 ] as const;
 const PROFILE = '.agents/skills/spec-writer/SKILL.md';
 const applied = {
@@ -52,6 +54,8 @@ function setup() {
     text: '# Writer\r\nFirst version.\r\n',
     /** The file at the time its text is read, when it differs from the one briefed. */
     textAtRead: undefined as string | undefined,
+    /** What the Runtime starts a Turn with. */
+    applied: applied as AppliedTurnSettings,
   };
   const fixture = memoryAgentDependencies(
     {
@@ -73,9 +77,9 @@ function setup() {
     return Promise.resolve(sha256Hex(text) === sha256 ? text : undefined);
   };
 
-  const start = async (step: string, index: 0 | 1, attempt?: number) => {
+  const start = async (step: string, index: 0 | 1 | 2, attempt?: number) => {
     const invocationId = INVOCATIONS[index];
-    Object.assign(dependencies, { newId: () => ATTEMPTS[index] });
+    Object.assign(dependencies, { newId: () => ATTEMPTS[index === 1 ? 1 : 0] });
     claims.set(invocationId, { phase: 'dispatched' });
     state.claimDispatched = true;
     const actor: AgentActor = {
@@ -93,9 +97,8 @@ function setup() {
       expected: { step, ...(attempt !== undefined ? { attempt } : {}) },
       workspaceId: WORKSPACE,
       turn: { invocationId, turnId: `turn-${String(index)}` },
-      ...(attempt === undefined
-        ? { launch: { session: { kind: 'fresh' }, effort: 'high', configuration: applied } }
-        : {}),
+      ...(attempt === undefined ? { launch: { session: { kind: 'fresh' }, effort: 'high' } } : {}),
+      applied: now.applied,
     });
 
     return { result, actor, invocationId };
@@ -195,21 +198,66 @@ describe('the configuration an agent attempt records', () => {
     expect(agent).toHaveProperty('configuration.instructions', 'Ask before you assume.');
   });
 
-  it('stays as recorded when the attempt is continued with other settings', async () => {
-    const { now, start, workflow } = setup();
+  it('keeps the start and adds what a continued Turn was started with instead, once', async () => {
+    const { now, start, history, workflow } = setup();
+    await start('requirements', 0);
+    const stored = async () => (await workflow.store.read(SPEC)).specification!;
+    const recorded = async () => agentAttemptBindingOf((await stored()).value.run.attempts.at(-1))!;
+    const first = await recorded();
+    expect(first.configuration?.instructions).toBe('Ask before you assume.');
+
+    // Nothing differs: nothing is written.
+    const { revision } = await stored();
+    expect((await start('requirements', 1, 1)).result.kind).toBe('resumed');
+    expect((await stored()).revision).toBe(revision);
+
+    now.archetype = { instructions: 'Decide yourself.', sessionPolicy: 'fresh', profile: PROFILE };
+    now.text = 'Another profile.';
+    now.applied = { ...applied, workMode: { mode: 'read-only' } };
+    await start('requirements', 2, 1);
+
+    const profile = { path: PROFILE, sha256: sha256Hex('Another profile.') };
+    const change = {
+      at: expect.any(String) as string,
+      instructions: 'Decide yourself.',
+      profile,
+      workMode: { mode: 'read-only' },
+    };
+    expect(await recorded()).toEqual({ ...first, configurationChanges: [change] });
+    const [item] = await history();
+    expect(item).toMatchObject({
+      configuration: {
+        instructions: 'Ask before you assume.',
+        profile: { text: lf('# Writer\r\nFirst version.\r\n') },
+        changes: [{ ...change, profile: { ...profile, text: 'Another profile.' } }],
+      },
+    });
+  });
+
+  it('adds what the first Turn is started with when its dispatch is completed after a change', async () => {
+    const { now, start, workflow, dependencies } = setup();
     await start('requirements', 0);
     const recorded = async () =>
       agentAttemptBindingOf(
         (await workflow.store.read(SPEC)).specification!.value.run.attempts.at(-1),
-      )?.configuration;
-    const before = await recorded();
-    expect(before?.instructions).toBe('Ask before you assume.');
+      )?.configurationChanges;
+    const permissions = { source: 'default', allow: ['Bash(git status *)'] } as const;
+    now.archetype = { instructions: 'Ask before you assume.' };
+    const retry = () =>
+      resumeAgentTurnContext(dependencies, {
+        subject: specification,
+        attemptId: ATTEMPTS[0],
+        invocationId: INVOCATIONS[0],
+        applied: { ...applied, permissions },
+      });
 
-    now.archetype = { ...now.archetype, instructions: 'Decide yourself.' };
-    now.text = 'Another profile.';
-    expect((await start('requirements', 1, 1)).result.kind).toBe('resumed');
+    await retry();
+    const changes = [{ at: expect.any(String) as string, permissions, removed: ['profile'] }];
+    expect(await recorded()).toEqual(changes);
 
-    expect(await recorded()).toEqual(before);
+    // The same retry again starts it with the same settings.
+    await retry();
+    expect(await recorded()).toEqual(changes);
   });
 
   it('refuses a start whose profile changed after the agent was told about it', async () => {

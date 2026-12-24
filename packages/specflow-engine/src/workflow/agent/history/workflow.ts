@@ -18,6 +18,7 @@ import type { WorkflowDefinition, WorkflowTransition } from '../../definitions/m
 import {
   agentAttemptBindingOf,
   type AgentAttemptConfiguration,
+  type AgentConfigurationChange,
   type AttemptRecord,
   type WorkflowActor,
   type WorkflowSubject,
@@ -71,10 +72,16 @@ export type WorkflowHistoryItem =
       readonly feedback?: string;
     };
 
+/** `text`: absent when the run no longer holds the profile's file. */
+type ProfileWithText = NonNullable<AgentAttemptConfiguration['profile']> & {
+  readonly text?: string;
+};
+
 export interface WorkflowHistoryConfiguration extends AgentAttemptConfiguration {
-  /** `text`: absent when the run no longer holds the profile's file. */
-  readonly profile?: NonNullable<AgentAttemptConfiguration['profile']> & { readonly text?: string };
+  readonly profile?: ProfileWithText;
   readonly effort?: string;
+  /** What later Turns of the attempt were started with instead, oldest first. */
+  readonly changes?: readonly (AgentConfigurationChange & { readonly profile?: ProfileWithText })[];
 }
 
 /** The target of a performed transition, as {@link WorkflowHistoryItem} names it. */
@@ -167,25 +174,39 @@ async function configurationsOf(
 ): Promise<ReadonlyMap<number, WorkflowHistoryConfiguration>> {
   const texts = new Map<string, string | undefined>();
   const found = new Map<number, WorkflowHistoryConfiguration>();
-  for (const record of attempts) {
-    const binding = agentAttemptBindingOf(record);
-    const configuration = binding?.configuration;
-    if (!configuration) {
-      continue;
+  const withText = async <T extends Pick<AgentAttemptConfiguration, 'profile'>>(settings: T) => {
+    const { profile } = settings;
+    if (!profile) {
+      return settings;
     }
 
-    const { profile, ...rest } = configuration;
-    if (profile && !texts.has(profile.sha256)) {
+    if (!texts.has(profile.sha256)) {
       const run = subject.kind === 'task' ? { taskId: subject.taskId } : {};
       texts.set(profile.sha256, await store.readRunProfile(subject.specId, run, profile.sha256));
     }
 
-    const text = profile && texts.get(profile.sha256);
-    const effort = binding.launch?.effort;
+    const text = texts.get(profile.sha256);
+
+    return { ...settings, profile: { ...profile, ...(text !== undefined ? { text } : {}) } };
+  };
+
+  for (const record of attempts) {
+    const binding = agentAttemptBindingOf(record);
+    const { configuration, configurationChanges } = binding ?? {};
+    if (!configuration && !configurationChanges) {
+      continue;
+    }
+
+    const changes = [];
+    for (const change of configurationChanges ?? []) {
+      changes.push(await withText(change));
+    }
+
+    const effort = binding?.launch?.effort;
     found.set(record.sequence, {
-      ...rest,
-      ...(profile ? { profile: { ...profile, ...(text !== undefined ? { text } : {}) } } : {}),
+      ...(await withText(configuration ?? {})),
       ...(effort !== undefined ? { effort } : {}),
+      ...(changes.length > 0 ? { changes } : {}),
     });
   }
 

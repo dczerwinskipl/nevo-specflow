@@ -128,6 +128,32 @@ export const ActorSchema = Type.Union([
 const uuid = () =>
   Type.String({ pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' });
 
+/** What a Turn of an agent attempt was started with (`AgentAttemptConfiguration`). */
+const turnConfiguration = {
+  archetype: optional(closed({ id: Type.String(), title: Type.String() })),
+  instructions: optional(Type.String()),
+  profile: optional(
+    closed({ path: Type.String(), sha256: Type.String({ pattern: '^[0-9a-f]{64}$' }) }),
+  ),
+  permissions: optional(
+    closed({
+      source: Type.Union([Type.Literal('archetype'), Type.Literal('default')]),
+      allow: Type.Array(Type.String()),
+    }),
+  ),
+  workMode: optional(
+    closed({
+      mode: Type.Union(
+        (['read-only', 'workspace-write', 'unrestricted'] satisfies AgentWorkMode[]).map((mode) =>
+          Type.Literal(mode),
+        ),
+      ),
+      providerModeId: optional(Type.String()),
+      title: optional(Type.String()),
+    }),
+  ),
+};
+
 /** The host data of an agent attempt started for agent step execution (`AgentAttemptBinding`). */
 const AgentAttemptBindingSchema = closed({
   kind: Type.Literal('agent-attempt'),
@@ -144,30 +170,26 @@ const AgentAttemptBindingSchema = closed({
   // that does not know the field, so the entries keep their version.
   configuration: optional(
     closed({
-      archetype: optional(closed({ id: Type.String(), title: Type.String() })),
-      instructions: optional(Type.String()),
-      profile: optional(
-        closed({ path: Type.String(), sha256: Type.String({ pattern: '^[0-9a-f]{64}$' }) }),
-      ),
+      ...turnConfiguration,
       sessionPolicy: optional(Type.Union(SESSION_POLICIES.map((policy) => Type.Literal(policy)))),
-      permissions: optional(
-        closed({
-          source: Type.Union([Type.Literal('archetype'), Type.Literal('default')]),
-          allow: Type.Array(Type.String()),
-        }),
-      ),
-      workMode: optional(
-        closed({
-          mode: Type.Union(
-            (['read-only', 'workspace-write', 'unrestricted'] satisfies AgentWorkMode[]).map(
-              (mode) => Type.Literal(mode),
-            ),
-          ),
-          providerModeId: optional(Type.String()),
-          title: optional(Type.String()),
-        }),
-      ),
     }),
+  ),
+  configurationChanges: optional(
+    Type.Array(
+      closed({
+        at: timestamp(),
+        ...turnConfiguration,
+        removed: optional(
+          Type.Array(
+            Type.Union([
+              Type.Literal('archetype'),
+              Type.Literal('instructions'),
+              Type.Literal('profile'),
+            ]),
+          ),
+        ),
+      }),
+    ),
   ),
 });
 

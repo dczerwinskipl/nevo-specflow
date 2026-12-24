@@ -17,7 +17,6 @@ import {
   agentAttemptBindingOf,
   type AgentActor,
   type AgentAttemptBinding,
-  type AgentAttemptConfiguration,
   type WorkflowRun,
   type WorkflowSubject,
 } from '../state/model';
@@ -26,9 +25,15 @@ import {
   continuesInterrupted,
   type SessionSelection,
 } from '../continuation/sessions';
-import { sessionPolicyOf, type WorkflowDefinition, type WorkStep } from '../definitions/model';
-import { runProfileOf, type RunProfile } from '../state/run-profile';
+import type { WorkflowDefinition, WorkStep } from '../definitions/model';
 import { assertNoAttemptCommitWait } from '../attempt-commit-admission';
+import {
+  activeWorkStep,
+  configurationOf,
+  recordTurnConfiguration,
+  type AppliedTurnSettings,
+  type TurnConfiguration,
+} from './attempt-configuration';
 import { admitAgentTurn, assertOwnerStateCommitted } from './boundary';
 import {
   agentContextInSection,
@@ -53,6 +58,7 @@ import {
   planPendingRestore,
   restoredWorkOf,
   settleRestore,
+  withRestoredFiles,
   type PendingRestore,
 } from './work-snapshot/restore';
 
@@ -100,9 +106,9 @@ export interface StartAgentAttemptInput {
   readonly launch?: {
     readonly session: SessionSelection;
     readonly effort?: string;
-    /** What the Runtime starts the first Turn with, recorded with the attempt's configuration. */
-    readonly configuration?: Pick<AgentAttemptConfiguration, 'permissions' | 'workMode'>;
   };
+  /** What the Runtime starts the Turn with, recorded with the attempt (`recordTurnConfiguration`). */
+  readonly applied?: AppliedTurnSettings;
 }
 
 export interface StartAgentAttemptResult {
@@ -313,8 +319,12 @@ async function startInOperation(
             const pending = handOver
               ? undefined
               : await pendingRestoreOf(dependencies, input.workspaceId, subject, step.id);
-            if (pending && !(await inheritedBy(dependencies, before.run, pending.sha))) {
-              await planPendingRestore(pending);
+            const restoring =
+              pending && !(await inheritedBy(dependencies, before.run, pending.sha))
+                ? pending
+                : undefined;
+            if (restoring) {
+              await planPendingRestore(restoring);
             }
 
             await admitAgentTurn(dependencies, {
@@ -327,7 +337,7 @@ async function startInOperation(
             // A profile the agent could not read refuses here, before the owner's commit.
             await resolveStepProfile(
               workflow.catalogue,
-              dependencies.context,
+              restoring ? withRestoredFiles(dependencies.context, restoring) : dependencies.context,
               subject.specId,
               step,
             );
@@ -357,6 +367,7 @@ async function startInOperation(
 
   return workflow.serialize(async () => {
     let agent: AgentStepContext | undefined;
+    let applied: TurnConfiguration | undefined;
     let restored:
       { readonly pending: PendingRestore; readonly inherited: AgentInheritedWork } | undefined;
     const started: StartResult = await runStart({
@@ -399,7 +410,19 @@ async function startInOperation(
           );
         }
 
-        agent = await agentContextInSection(workflow, dependencies.context, subject, step);
+        // The agent reads its profile after the restore, so that text is briefed and recorded.
+        const source = restoring
+          ? withRestoredFiles(dependencies.context, restoring)
+          : dependencies.context;
+        agent = await agentContextInSection(workflow, source, subject, step);
+        applied = await configurationOf(
+          workflow.catalogue,
+          source,
+          subject,
+          step,
+          agent.profile,
+          input.applied,
+        );
         if (pending && settledAlready) {
           await settleRestore(pending);
         } else if (restoring) {
@@ -413,10 +436,6 @@ async function startInOperation(
         }
 
         const contextDigest = agent.taskContext?.digest;
-        // A continued attempt keeps what its start recorded.
-        const applied = fresh
-          ? await configurationOf(dependencies, input, step, agent.profile)
-          : undefined;
         const attemptData: AgentAttemptBinding = {
           kind: 'agent-attempt',
           attemptId,
@@ -430,10 +449,10 @@ async function startInOperation(
                 },
               }
             : {}),
-          ...(applied ? { configuration: applied.configuration } : {}),
+          configuration: applied.configuration,
         };
 
-        return { attemptData, ...(applied?.profile ? { profile: applied.profile } : {}) };
+        return { attemptData, ...(applied.profile ? { profile: applied.profile } : {}) };
       },
     });
 
@@ -450,6 +469,14 @@ async function startInOperation(
     );
     if (restored) {
       await settleRestore(restored.pending);
+    }
+
+    if (started.kind === 'resumed' && applied) {
+      await recordTurnConfiguration(
+        dependencies,
+        { subject, invocationId: input.turn.invocationId },
+        applied,
+      );
     }
 
     // The commits of the agent attempts its prior work names, from their local journals.
@@ -479,48 +506,6 @@ async function startInOperation(
       binding,
     };
   });
-}
-
-/**
- * What a new attempt works with (`AgentAttemptConfiguration`), taken from the values this start uses:
- * the archetype and the profile its brief is rendered from, and what the Runtime starts the Turn
- * with. The profile text is the file whose digest the brief names; one that changed in between
- * refuses the start, so the record never says something else than the agent was told.
- */
-async function configurationOf(
-  { workflow, context }: AgentAttemptDependencies,
-  input: StartAgentAttemptInput,
-  step: WorkStep,
-  briefed: AgentStepContext['profile'],
-): Promise<{ readonly configuration: AgentAttemptConfiguration; readonly profile?: RunProfile }> {
-  const archetype = workflow.catalogue.archetype(step.annotations.archetype ?? '');
-  const text =
-    briefed && (await context.singleFileText(input.subject.specId, briefed.path, briefed.sha256));
-  if (briefed && text === undefined) {
-    throw new WorkflowError(
-      'WORKFLOW_STATE_CONFLICT',
-      `The agent profile ${briefed.path} changed while the step was starting. Start it again.`,
-    );
-  }
-
-  const profile = text === undefined ? undefined : runProfileOf(text);
-
-  return {
-    configuration: {
-      ...(archetype
-        ? {
-            archetype: { id: archetype.id, title: archetype.title },
-            ...(archetype.instructions !== undefined
-              ? { instructions: archetype.instructions }
-              : {}),
-            sessionPolicy: sessionPolicyOf(archetype),
-          }
-        : {}),
-      ...(briefed && profile ? { profile: { path: briefed.path, sha256: profile.sha256 } } : {}),
-      ...input.launch?.configuration,
-    },
-    ...(profile ? { profile } : {}),
-  };
 }
 
 /**
@@ -699,23 +684,36 @@ export interface AgentTurnContextInput {
 /**
  * The step context to brief a bound Turn with when its dispatch is completed later (a retry after a
  * failure between the start and the dispatch): read now, and refused (`WORKFLOW_STATE_CONFLICT`)
- * unless its Task context digest is the one the Turn was bound with. Read-only.
+ * unless its Task context digest is the one the Turn was bound with. Records what the Turn is started
+ * with now (`applied` by the Runtime) when that is not what the attempt records.
  */
-export async function readAgentTurnContext(
+export async function resumeAgentTurnContext(
   dependencies: AgentAttemptDependencies,
-  input: AgentTurnContextInput,
+  input: AgentTurnContextInput & { readonly applied?: AppliedTurnSettings },
 ): Promise<StepContext & { readonly agent: AgentStepContext }> {
-  const { context, contextChanged } = await readTurnContext(dependencies, input);
-  if (contextChanged) {
-    assertBriefedContext(context.turn, context.agent.taskContext?.digest);
-  }
+  const { workflow, context: source } = dependencies;
+  const { subject } = input;
 
-  return context.value;
+  return workflow.serialize(async () => {
+    const { context } = await turnContextInSection(dependencies, input);
+    const { profile, taskContext } = context.agent;
+    assertBriefedContext(context.turn, taskContext?.digest);
+    const step = await activeWorkStep(dependencies, subject);
+    if (step) {
+      await recordTurnConfiguration(
+        dependencies,
+        input,
+        await configurationOf(workflow.catalogue, source, subject, step, profile, input.applied),
+      );
+    }
+
+    return context.value;
+  });
 }
 
 /**
  * The step context of a bound Turn read now, for `workflow brief` (the agent's read of its current
- * brief): like {@link readAgentTurnContext}, but a Task context that changed since the Turn was bound
+ * brief): like {@link resumeAgentTurnContext}, but a Task context that changed since the Turn was bound
  * is reported (`contextChanged`) instead of refused, so the agent reads the current one. Read-only.
  */
 export async function readCurrentAgentTurnContext(
@@ -725,42 +723,44 @@ export async function readCurrentAgentTurnContext(
   readonly context: StepContext & { readonly agent: AgentStepContext };
   readonly contextChanged: boolean;
 }> {
-  const { context, contextChanged } = await readTurnContext(dependencies, input);
+  const { context, contextChanged } = await dependencies.workflow.serialize(() =>
+    turnContextInSection(dependencies, input),
+  );
 
   return { context: context.value, contextChanged };
 }
 
-function readTurnContext(dependencies: AgentAttemptDependencies, input: AgentTurnContextInput) {
+async function turnContextInSection(
+  dependencies: AgentAttemptDependencies,
+  input: AgentTurnContextInput,
+) {
   const { workflow } = dependencies;
-
-  return workflow.serialize(async () => {
-    const journal = await dependencies.journal.read(input.attemptId);
-    const turn = journal?.turns.find((entry) => entry.invocationId === input.invocationId);
-    if (!journal || !turn || journal.subject.specId !== input.subject.specId) {
-      throw new WorkflowError(
-        'WORKFLOW_ATTEMPT_MISMATCH',
-        'This Turn is not bound to the agent attempt.',
-      );
-    }
-
-    const context = await stepContextInSection(
-      workflow,
-      dependencies.context,
-      input.subject,
-      PRIOR_WORK_BRIEF_LIMITS,
+  const journal = await dependencies.journal.read(input.attemptId);
+  const turn = journal?.turns.find((entry) => entry.invocationId === input.invocationId);
+  if (!journal || !turn || journal.subject.specId !== input.subject.specId) {
+    throw new WorkflowError(
+      'WORKFLOW_ATTEMPT_MISMATCH',
+      'This Turn is not bound to the agent attempt.',
     );
-    const agent = context.agent!;
-    const restoredWork = journal.inherited
-      ? await restoredWorkOf(dependencies, journal.inherited)
-      : undefined;
+  }
 
-    return {
-      context: {
-        turn,
-        agent,
-        value: { ...context, agent, ...(restoredWork ? { restoredWork } : {}) },
-      },
-      contextChanged: turn.contextDigest !== agent.taskContext?.digest,
-    };
-  });
+  const context = await stepContextInSection(
+    workflow,
+    dependencies.context,
+    input.subject,
+    PRIOR_WORK_BRIEF_LIMITS,
+  );
+  const agent = context.agent!;
+  const restoredWork = journal.inherited
+    ? await restoredWorkOf(dependencies, journal.inherited)
+    : undefined;
+
+  return {
+    context: {
+      turn,
+      agent,
+      value: { ...context, agent, ...(restoredWork ? { restoredWork } : {}) },
+    },
+    contextChanged: turn.contextDigest !== agent.taskContext?.digest,
+  };
 }

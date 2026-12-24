@@ -29,6 +29,7 @@ import {
   type SessionSelection,
   type WorkflowSubject,
   type AgentAttemptConfiguration,
+  type AppliedTurnSettings,
   type AgentAttemptJournal,
   type AgentOwnerMessage,
   pendingAgentOwnerMessages,
@@ -206,6 +207,27 @@ function staleSent(journal: AgentAttemptJournal) {
 
 function sameWorkMode(left: AgentOwnerMessage, right: AgentOwnerMessage): boolean {
   return left.mode === right.mode && left.providerModeId === right.providerModeId;
+}
+
+/** `selection` as a Turn runs it whose request names its own mode (a queued owner message's). */
+function inMode(
+  selection: SessionTurnSelection | undefined,
+  { mode, providerModeId }: Pick<AgentStepExecutionRequest, 'mode' | 'providerModeId'>,
+): SessionTurnSelection | undefined {
+  if (!selection || (mode === undefined && providerModeId === undefined)) {
+    return selection;
+  }
+
+  // The Session's own provider mode stays only with its own mode, as the Session starts the Turn.
+  const { providerModeId: own, ...rest } = selection;
+  const effective =
+    providerModeId ?? (mode === undefined || mode === selection.mode ? own : undefined);
+
+  return {
+    ...rest,
+    ...(mode ? { mode } : {}),
+    ...(effective !== undefined ? { providerModeId: effective } : {}),
+  };
 }
 
 /** Why a continuation with queued messages was refused, as the Composer says it. */
@@ -1209,15 +1231,14 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
   }
 
   /**
-   * What a new attempt's first Turn is started with, as the attempt records it: the rules the
-   * Runtime applies (one it does not recognise is ignored by the Turn, `planPermissionAllowlist`)
-   * and the mode of its Session.
+   * What a Turn is started with, as the attempt records it: the rules the Runtime applies (one it
+   * does not recognise is ignored by the Turn, `planPermissionAllowlist`) and the mode it runs in.
    */
-  function startConfigurationOf(
+  function appliedSettingsOf(
     sessions: AgentStepSessions,
     permissions: AttemptPermissions,
     selection: SessionTurnSelection | undefined,
-  ): Pick<AgentAttemptConfiguration, 'permissions' | 'workMode'> {
+  ): AppliedTurnSettings {
     const title =
       selection &&
       sessionWorkMode(sessions.provider(selection.providerId), selection.providerModeId)?.title;
@@ -1644,6 +1665,26 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     );
   }
 
+  /** What a Turn of an existing Session runs with unless its request says otherwise. */
+  async function sessionSelection(
+    sessions: AgentStepSessions,
+    sessionId: string,
+  ): Promise<SessionTurnSelection | undefined> {
+    if (!sessionId || !(await sessions.hasSession(sessionId))) {
+      return undefined;
+    }
+
+    const { session } = await sessions.snapshot(sessionId, RUNTIME_ACTOR);
+
+    return {
+      providerId: session.providerId,
+      mode: session.mode,
+      ...(session.providerModeId ? { providerModeId: session.providerModeId } : {}),
+      ...(session.modelId ? { modelId: session.modelId } : {}),
+      ...(session.effort ? { effort: session.effort } : {}),
+    };
+  }
+
   /**
    * Prevent at the boundary: the provider refuses the Turn's provider, mode and model before the
    * Engine starts an attempt, so a refusal leaves no attempt without a Session. A fresh Session is
@@ -1660,26 +1701,15 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     },
   ): Promise<SessionTurnSelection | undefined> {
     const { launch, actor, subject, fresh } = turn;
-    const sessionId = actor.details.sessionId ?? '';
-    let selection: SessionTurnSelection | undefined;
-    if (fresh) {
-      selection = {
-        providerId: launch.provider,
-        mode: freshWorkMode(sessions, actor).mode ?? 'workspace-write',
-        ...freshWorkMode(sessions, actor),
-        ...(launch.model ? { modelId: launch.model } : {}),
-        ...(launch.effort !== undefined ? { effort: launch.effort } : {}),
-      };
-    } else if (sessionId && (await sessions.hasSession(sessionId))) {
-      const { session } = await sessions.snapshot(sessionId, RUNTIME_ACTOR);
-      selection = {
-        providerId: session.providerId,
-        mode: session.mode,
-        ...(session.providerModeId ? { providerModeId: session.providerModeId } : {}),
-        ...(session.modelId ? { modelId: session.modelId } : {}),
-        ...(session.effort ? { effort: session.effort } : {}),
-      };
-    }
+    const selection: SessionTurnSelection | undefined = fresh
+      ? {
+          providerId: launch.provider,
+          mode: freshWorkMode(sessions, actor).mode ?? 'workspace-write',
+          ...freshWorkMode(sessions, actor),
+          ...(launch.model ? { modelId: launch.model } : {}),
+          ...(launch.effort !== undefined ? { effort: launch.effort } : {}),
+        }
+      : await sessionSelection(sessions, actor.details.sessionId ?? '');
 
     if (!selection) {
       return undefined;
@@ -1765,7 +1795,21 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     // A Turn that was dispatched already is the recorded result: it is never briefed again, so a
     // resend while its agent changes files stays idempotent.
     if (!(await sessions.hasTurn(sessionId, turnId))) {
-      const brief = bound.brief ?? (await engine.brief(subject, bound.attemptId, invocationId));
+      const mode = request.mode ?? bound.mode;
+      const providerModeId = request.providerModeId ?? bound.providerModeId;
+      const permissions = bound.permissions ?? (await permissionsOf(bound.actor));
+      const brief =
+        bound.brief ??
+        (await engine.brief(
+          subject,
+          bound.attemptId,
+          invocationId,
+          appliedSettingsOf(
+            sessions,
+            permissions,
+            inMode(await sessionSelection(sessions, sessionId), { mode, providerModeId }),
+          ),
+        ));
       const carried = bound.carried ?? [];
       const answers = bound.previousTurnId
         ? await sessions.undeliveredAnswers(sessionId, bound.previousTurnId)
@@ -1804,18 +1848,14 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
         {
           requestId: derivedId(request.requestId, 'turn-request'),
           message,
-          ...((request.mode ?? bound.mode) ? { mode: request.mode ?? bound.mode } : {}),
-          ...((request.providerModeId ?? bound.providerModeId)
-            ? { providerModeId: request.providerModeId ?? bound.providerModeId }
-            : {}),
+          ...(mode ? { mode } : {}),
+          ...(providerModeId ? { providerModeId } : {}),
         },
         {
           ids: { turnId, invocationId },
           agentAttempt: { attemptId: bound.attemptId },
           // Only for this Turn.
-          agentPermissions: {
-            allow: (bound.permissions ?? (await permissionsOf(bound.actor))).allow,
-          },
+          agentPermissions: { allow: permissions.allow },
           // The request is SpecFlow's brief, marked so a client shows it as such (the agent's
           // message is unchanged).
           origin: {
@@ -2168,9 +2208,9 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
             launch: {
               session: request.session ?? { kind: 'fresh' },
               ...(launch.effort !== undefined ? { effort: launch.effort } : {}),
-              configuration: startConfigurationOf(sessions, permissions, selection),
             },
           }),
+      applied: appliedSettingsOf(sessions, permissions, inMode(selection, request)),
     });
 
     return dispatch(sessions, request, progress, {

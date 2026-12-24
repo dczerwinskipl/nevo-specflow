@@ -15,7 +15,7 @@ import type { ContextFileFact } from '../operations/agent-step-context';
 import type { AgentActor } from '../state/model';
 import { memoryAgentDependencies } from './memory.test-support';
 import { agentProfileProblem } from './context/read';
-import { readAgentTurnContext, startAgentAttempt, type StartAgentAttemptInput } from './start';
+import { resumeAgentTurnContext, startAgentAttempt, type StartAgentAttemptInput } from './start';
 
 const WORKSPACE = '1f0c6a52-6a43-4c55-9d3e-1b7a5d2f8c01';
 const ATTEMPT_ID = '2a1d7b63-7b54-4d66-8e4f-2c8b6e3a9d02';
@@ -103,7 +103,7 @@ describe('the agent profile of an agent attempt', () => {
     expect(continued.kind).toBe('resumed');
     expect(continued.context.agent.profile).toEqual(expected);
 
-    const retried = await readAgentTurnContext(dependencies, {
+    const retried = await resumeAgentTurnContext(dependencies, {
       subject: specification,
       attemptId: ATTEMPT_ID,
       invocationId: INVOCATION_2,

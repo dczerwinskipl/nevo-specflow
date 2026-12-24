@@ -1435,12 +1435,7 @@ export const AgentAttemptHistorySchema = Type.Object({
 });
 export type AgentAttemptHistory = Static<typeof AgentAttemptHistorySchema>;
 
-/**
- * What an agent attempt worked with, recorded when it started and never read from the definitions
- * again: the instructions and settings of its agent role as they were then. The provider, the model
- * and the Session are the attempt's `actor`. No secret and no environment value is in it.
- */
-export const AgentAttemptConfigurationSchema = Type.Object({
+const turnConfiguration = {
   /** The agent role (agent archetype) with the title it had. */
   archetype: Type.Optional(Type.Object({ id: Type.String(), title: Type.String() })),
   /** The role's own instructions given in the brief. */
@@ -1456,8 +1451,6 @@ export const AgentAttemptConfigurationSchema = Type.Object({
       text: Type.Optional(Type.String()),
     }),
   ),
-  /** Which Sessions the role could work in. */
-  sessionPolicy: Type.Optional(literals(SESSION_POLICIES)),
   /** The tool rules allowed without a prompt, from the role's definition or the product's default. */
   permissions: Type.Optional(
     Type.Object({
@@ -1473,8 +1466,34 @@ export const AgentAttemptConfigurationSchema = Type.Object({
       title: Type.Optional(Type.String()),
     }),
   ),
+};
+
+/**
+ * What an agent attempt worked with, recorded when it started and never read from the definitions
+ * again: the instructions and settings of its agent role as they were then. The provider, the model
+ * and the Session are the attempt's `actor`. No secret and no environment value is in it.
+ */
+export const AgentAttemptConfigurationSchema = Type.Object({
+  ...turnConfiguration,
+  /** Which Sessions the role could work in. */
+  sessionPolicy: Type.Optional(literals(SESSION_POLICIES)),
   /** The effort chosen for the attempt. */
   effort: Type.Optional(Type.String()),
+  /**
+   * What later Turns of the attempt were started with instead, oldest first: each names only what
+   * differs from the record before it, and in `removed` what that Turn no longer had.
+   */
+  changes: Type.Optional(
+    Type.Array(
+      Type.Object({
+        at: Type.String(),
+        ...turnConfiguration,
+        removed: Type.Optional(
+          Type.Array(literals(['archetype', 'instructions', 'profile'] as const)),
+        ),
+      }),
+    ),
+  ),
 });
 
 /** The query of `GET .../workflow/history`. */

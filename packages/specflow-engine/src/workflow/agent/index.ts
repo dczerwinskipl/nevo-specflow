@@ -109,7 +109,7 @@ export {
   type ProposeAgentFinishResult,
 } from './proposal/propose';
 export {
-  readAgentTurnContext,
+  resumeAgentTurnContext,
   readCurrentAgentTurnContext,
   startAgentAttempt,
   type AgentTurnContextInput,
@@ -158,3 +158,4 @@ export {
   type TakeOverAgentAttemptInput,
   type TakeOverAgentAttemptResult,
 } from './owner/take-over';
+export type { AppliedTurnSettings } from './attempt-configuration';

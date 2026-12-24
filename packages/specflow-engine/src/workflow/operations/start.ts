@@ -310,7 +310,7 @@ async function handOverSubject(
   };
 }
 
-function profilesOf(
+export function profilesOf(
   subject: WorkflowSubject,
   admitted: AdmittedStart | void,
 ): Pick<ExecutionChange, 'profiles'> {
@@ -323,7 +323,7 @@ function profilesOf(
     : {};
 }
 
-function changeFor(
+export function changeFor(
   snapshot: ExecutionSnapshot,
   loaded: LoadedSubject,
   run: LoadedSubject['run'],

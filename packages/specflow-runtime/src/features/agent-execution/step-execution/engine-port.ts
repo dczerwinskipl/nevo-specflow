@@ -13,7 +13,7 @@ import {
   recordAgentContinueRefusal,
   recordAgentOwnerMessage,
   readAgentAttemptWork,
-  readAgentTurnContext,
+  resumeAgentTurnContext,
   readCurrentAgentTurnContext,
   readExecutionSnapshotForRead,
   resolveSpecificationForRead,
@@ -61,7 +61,7 @@ import {
   type StepContext,
   type WorkflowDependencies,
   type WorkflowSubject,
-  type AgentAttemptConfiguration,
+  type AppliedTurnSettings,
 } from '@nevo/specflow-engine';
 
 import {
@@ -150,9 +150,9 @@ export interface AgentStepEngine {
     readonly launch?: {
       readonly session: SessionSelection;
       readonly effort?: string;
-      /** What the first Turn is started with here, recorded with the attempt. */
-      readonly configuration?: Pick<AgentAttemptConfiguration, 'permissions' | 'workMode'>;
     };
+    /** What the Turn is started with here, recorded with the attempt. */
+    readonly applied: AppliedTurnSettings;
   }): Promise<{ readonly attemptId: string; readonly brief: AgentBrief }>;
   /**
    * Records an owner message to the open attempt before it reaches the agent: `sent` to the running
@@ -213,8 +213,14 @@ export interface AgentStepEngine {
   /**
    * The brief of a bound Turn whose dispatch is completed later (a retry): rendered from the context
    * now, refused (`WORKFLOW_STATE_CONFLICT`) unless it is the context the Turn was bound with.
+   * `applied`: what the Turn is started with now, recorded when the attempt says something else.
    */
-  brief(subject: WorkflowSubject, attemptId: string, invocationId: string): Promise<AgentBrief>;
+  brief(
+    subject: WorkflowSubject,
+    attemptId: string,
+    invocationId: string,
+    applied: AppliedTurnSettings,
+  ): Promise<AgentBrief>;
 }
 
 /** The brief of one Turn: the step it works on and the text the agent is sent. */
@@ -648,14 +654,14 @@ export function createAgentStepEngine(dependencies: {
       interruptOptionOf(await dependencies.openAttempts(), journal),
     interruptedAttempt: async (subject) =>
       interruptedAttemptOf(await dependencies.openAttempts(), subject),
-    async brief(subject, attemptId, invocationId) {
+    async brief(subject, attemptId, invocationId, applied) {
       const attempts = await dependencies.openAttempts();
 
       return inOperation(attempts, async () =>
         rendered(
           attempts,
           attemptId,
-          await readAgentTurnContext(attempts, { subject, attemptId, invocationId }),
+          await resumeAgentTurnContext(attempts, { subject, attemptId, invocationId, applied }),
         ),
       );
     },

@@ -30422,28 +30422,6 @@
                             }
                           }
                         },
-                        "sessionPolicy": {
-                          "anyOf": [
-                            {
-                              "type": "string",
-                              "enum": [
-                                "any"
-                              ]
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "own"
-                              ]
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "fresh"
-                              ]
-                            }
-                          ]
-                        },
                         "permissions": {
                           "type": "object",
                           "required": [
@@ -30511,8 +30489,172 @@
                             }
                           }
                         },
+                        "sessionPolicy": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "any"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "own"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "fresh"
+                              ]
+                            }
+                          ]
+                        },
                         "effort": {
                           "type": "string"
+                        },
+                        "changes": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "at"
+                            ],
+                            "properties": {
+                              "at": {
+                                "type": "string"
+                              },
+                              "archetype": {
+                                "type": "object",
+                                "required": [
+                                  "id",
+                                  "title"
+                                ],
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              "instructions": {
+                                "type": "string"
+                              },
+                              "profile": {
+                                "type": "object",
+                                "required": [
+                                  "path",
+                                  "sha256"
+                                ],
+                                "properties": {
+                                  "path": {
+                                    "type": "string"
+                                  },
+                                  "sha256": {
+                                    "type": "string"
+                                  },
+                                  "text": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              "permissions": {
+                                "type": "object",
+                                "required": [
+                                  "source",
+                                  "allow"
+                                ],
+                                "properties": {
+                                  "source": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "archetype"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "default"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "allow": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  }
+                                }
+                              },
+                              "workMode": {
+                                "type": "object",
+                                "required": [
+                                  "mode"
+                                ],
+                                "properties": {
+                                  "mode": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "read-only"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "workspace-write"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "unrestricted"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "providerModeId": {
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              "removed": {
+                                "type": "array",
+                                "items": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "archetype"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "instructions"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "profile"
+                                      ]
+                                    }
+                                  ]
+                                }
+                              }
+                            }
+                          }
                         }
                       }
                     }

@@ -96,6 +96,8 @@ export interface AgentAttemptBinding {
   readonly launch?: { readonly session: 'fresh' | 'reuse'; readonly effort?: string };
   /** What the attempt worked with; absent for an attempt started before it was recorded. */
   readonly configuration?: AgentAttemptConfiguration;
+  /** What later Turns of the attempt were started with instead, oldest first; absent when nothing. */
+  readonly configurationChanges?: readonly AgentConfigurationChange[];
 }
 
 /** Execution authority of an agent's Session; provider-neutral. */
@@ -105,7 +107,9 @@ export type AgentWorkMode = 'read-only' | 'workspace-write' | 'unrestricted';
  * The execution configuration an agent attempt started with, besides its actor (provider and model)
  * and `launch` (effort, Session): recorded once, from the values its first Turn was started with, and
  * never read from the definitions again (ADR 0041), so the history tells how the agent was
- * instructed also after they change. It holds no secret and no environment value.
+ * instructed also after they change. A later Turn started with other settings adds an
+ * {@link AgentConfigurationChange}. SpecFlow puts no secret and no environment value in it; the texts
+ * are those of the archetype and the profile file, as their authors wrote them.
  */
 export interface AgentAttemptConfiguration {
   /** The agent archetype of the step, with the title it had. */
@@ -130,6 +134,17 @@ export interface AgentAttemptConfiguration {
     readonly providerModeId?: string;
     readonly title?: string;
   };
+}
+
+/**
+ * What a later Turn of an agent attempt (Continue, or the first one completed after a crash) was
+ * started with that the record before it does not say: only the settings that differ. The session
+ * policy is judged once, for the attempt.
+ */
+export interface AgentConfigurationChange extends Omit<AgentAttemptConfiguration, 'sessionPolicy'> {
+  readonly at: string;
+  /** What the record before names and this Turn was started without. */
+  readonly removed?: readonly ('archetype' | 'instructions' | 'profile')[];
 }
 
 /** The binding of an attempt started for agent step execution; `undefined` for any other attempt. */

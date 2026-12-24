@@ -16,6 +16,7 @@ import {
   endedWithFindings,
   findingList,
   findingsHistory,
+  findingsWithBlocks,
   heldWithFindings,
   longFinding,
   manyFindings,
@@ -74,7 +75,7 @@ function projectionOf(variant: Variant): WorkflowActionProjection {
     case 'your-review':
       return reviewWithFindings();
     case 'long':
-      return reviewWithFindings(runFindings([longFinding, reportedFixed]));
+      return reviewWithFindings(runFindings([longFinding, reportedFixed, ...findingsWithBlocks]));
     case 'disputed-then-not-fixed':
       return reviewWithFindings(
         runFindings([disputedThenNotFixed, notFixed, disputed, reportedFixed]),
@@ -485,13 +486,14 @@ export const Ended: Story = {
   },
 };
 
-/** Long Markdown and an unbroken path in the narrow pane. */
+/** Long Markdown, an unbroken path, code blocks and images: a closed row shows only their text. */
 export const LongText: Story = {
   tags: ['visual'],
   args: { variant: 'long' },
   play: async ({ canvasElement }) => {
     const view = await openFindings(canvasElement);
     await expect(view.scrollWidth).toBeLessThanOrEqual(view.clientWidth);
+    await expect(view.querySelector('[data-finding] :is(pre, img, a)')).toBeNull();
   },
 };
 

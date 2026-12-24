@@ -1,20 +1,30 @@
 import { useTranslation } from 'react-i18next';
-import { MarkdownDocument, cn } from '@nevo/ui';
+import {
+  MarkdownDocument,
+  cn,
+  type MarkdownDocumentImageProps,
+  type MarkdownDocumentLinkProps,
+} from '@nevo/ui';
 import type { Finding, FindingAnswer } from '@nevo/specflow-contracts/workflow';
 import { useMarkdownLabels } from '../../../../i18n/useMarkdownLabels';
 import { formatWhen, isViewer, personLabel } from '../presentation';
 import { useViewer } from '../useViewer';
 import { wordsAbout, type FindingWord } from './answersModel';
+import { briefTextOf } from './briefText';
 import { answeredDisputeOf, findingStandingOf } from './findingsModel';
 
 /**
- * A row's text: its first paragraph in at most two lines. The clamp cuts at the line box, and a code
- * frame is taller: here code is its font only.
+ * A row's text (`briefTextOf`) in at most two lines. The clamp cuts at the line box, and a code frame
+ * is taller: here code is its font only.
  */
 const CLAMPED =
   'line-clamp-2 [overflow-wrap:anywhere] [&_code]:border-0 [&_code]:bg-transparent [&_code]:p-0';
 
-const firstParagraph = (source: string) => source.trim().split(/\n\s*\n/u, 1)[0]!;
+/** In a row a link is its text, so the cut-off part never takes the focus, and an image its name. */
+const PLAIN = {
+  renderLink: ({ children }: MarkdownDocumentLinkProps) => <>{children}</>,
+  renderImage: ({ alt }: MarkdownDocumentImageProps) => alt,
+};
 
 /** The problem itself, as its author wrote it: the first paragraph leads, the rest is its detail. */
 export function FindingText({
@@ -23,7 +33,7 @@ export function FindingText({
   brief = false,
 }: {
   readonly source: string;
-  /** At most two lines of the first paragraph: a list's row. */
+  /** At most two lines of its start: a list's row. */
   readonly brief?: boolean;
   /** `sm` in a dialog, where the title and the fields lead. */
   readonly size?: 'md' | 'sm';
@@ -32,7 +42,8 @@ export function FindingText({
 
   return (
     <MarkdownDocument
-      source={brief ? firstParagraph(source) : source}
+      source={brief ? briefTextOf(source) : source}
+      {...(brief ? PLAIN : {})}
       labels={labels}
       headingOffset={3}
       relativeHeadings
@@ -49,8 +60,8 @@ export function FindingText({
 
 /**
  * "Not fixed yet: The first request keeps it." The text follows its lead on the same line; who said
- * it and when come between them, without the lead's colour. `brief`: the lead with the first paragraph,
- * in at most two lines together.
+ * it and when come between them, without the lead's colour. `brief`: the lead with the start of the
+ * text, in at most two lines together.
  */
 export function FindingLine({
   lead,
@@ -66,7 +77,8 @@ export function FindingLine({
   readonly brief?: boolean;
 }) {
   const labels = useMarkdownLabels();
-  const colon = source ? ': ' : '';
+  const text = source && brief ? briefTextOf(source) : source;
+  const colon = text ? ': ' : '';
 
   return (
     <div
@@ -77,9 +89,10 @@ export function FindingLine({
     >
       <span className={cn(leadClassName)}>{said ? lead : `${lead}${colon}`}</span>
       {said ? <span>{` · ${said}${colon}`}</span> : null}
-      {source ? (
+      {text ? (
         <MarkdownDocument
-          source={brief ? firstParagraph(source) : source}
+          source={text}
+          {...(brief ? PLAIN : {})}
           labels={labels}
           headingOffset={3}
           relativeHeadings

@@ -141,6 +141,38 @@ export const longFinding: Finding = {
   ],
 };
 
+/** Texts whose first paragraph runs into a code block, a table or an image, with a link in the cut part. */
+export const findingsWithBlocks: readonly Finding[] = [
+  {
+    ...notFixed,
+    id: 'F11',
+    text: '```text\nFAIL src/session/logout.test.ts\n  expected 401, received 200\n```\nA request after the logout is still accepted.',
+    remarks: [
+      {
+        ...reviewed,
+        text: `It still fails:\n\`\`\`text\n${Array.from({ length: 12 }, (_, line) => `line ${line + 1} of the test output`).join('\n')}\n\`\`\``,
+      },
+    ],
+  },
+  {
+    ...disputed,
+    id: 'F12',
+    text: '![The sign-in page with two error messages](https://example.com/sign-in.png)',
+    answers: [
+      {
+        ...disputed.answers[0]!,
+        text: 'Both messages are intended: the first one names the field, the second one the reason, as the design of the sign-in page asks for in [the decision about errors](https://example.com/d7).',
+      },
+    ],
+  },
+  {
+    ...notFixed,
+    id: 'F13',
+    text: 'The session store has no limit.',
+    remarks: [{ ...reviewed, text: '![](https://example.com/store.png)' }],
+  },
+];
+
 export const closedFindings: readonly Finding[] = [
   {
     ...notFixed,

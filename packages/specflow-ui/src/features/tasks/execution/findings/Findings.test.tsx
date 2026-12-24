@@ -14,6 +14,7 @@ import {
   fifteenFindings,
   findingList,
   findingsHistory,
+  findingsWithBlocks,
   heldWithFindings,
   manyFindings,
   notFixed,
@@ -86,6 +87,29 @@ describe('the Review findings screen', () => {
       /Requirement R7.*Disputed by the agent · Dec 21, .*next request\..*Still not fixed: The cookie.*Fixed by the agent .*clears the cookie\./,
     );
     expect(within(row).getAllByText('Disputed by the agent')).toHaveLength(1);
+  });
+
+  it('keeps blocks, images and links out of a closed row, and gives them in the details', async () => {
+    show('screen', reviewWithFindings(runFindings(findingsWithBlocks)));
+
+    const row = async (id: string) =>
+      (await screen.findByRole('button', { name: `Details of ${id}` })).closest('li')!;
+    const code = await row('F11');
+    expect(code.textContent).toMatch(
+      /^A request after the logout is still accepted\.Not fixed yet: It still fails:F11/,
+    );
+    const image = await row('F12');
+    expect(image.textContent).toMatch(
+      /^The sign-in page with two error messages.*the decision about errors\.F12/,
+    );
+    // Nothing to read: the lead alone, without a colon.
+    expect((await row('F13')).textContent).toMatch(/has no limit\.Not fixed yetF13/);
+    expect(document.querySelector('[data-finding] :is(pre, img, a, [tabindex="0"])')).toBeNull();
+
+    await toggle('F11');
+    expect(code.querySelectorAll('pre')).toHaveLength(2);
+    await toggle('F12');
+    expect(image.querySelectorAll('img, a')).toHaveLength(2);
   });
 
   it('says a person disputed it when a person answered, and never credits the agent', async () => {

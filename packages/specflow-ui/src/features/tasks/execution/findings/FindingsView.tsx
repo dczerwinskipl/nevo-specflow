@@ -31,9 +31,11 @@ import {
   answerProblemOf,
   answerSummaryOf,
   answeredIn,
+  answersJudged,
   needsAnswer,
   ownAnswerOf,
   ownAttemptOf,
+  saysTheSame,
   stepToAnswerIn,
   type OwnAttempt,
 } from './answersModel';
@@ -47,7 +49,7 @@ import {
 import { FindingAnswerDialog } from './FindingAnswerDialog';
 import { FindingDecisionDialog, type FindingDecisionKind } from './FindingDecisionDialog';
 import { FindingItem } from './FindingItem';
-import { FindingLine, FindingStanding } from './FindingStanding';
+import { EarlierAnswers, FindingLine, FindingStanding } from './FindingStanding';
 import {
   MARKED_VERIFIED,
   decisionHoldOf,
@@ -223,7 +225,12 @@ export function FindingsView({
   }>();
   const [savingAnswers, setSavingAnswers] = useState<ReadonlySet<string>>(new Set());
   const [refusedAnswers, setRefusedAnswers] = useState<
-    Readonly<Record<string, RefusedAnswer & { readonly seenAt: string | null }>>
+    Readonly<
+      Record<
+        string,
+        RefusedAnswer & { readonly seenAt: string | null; readonly answer: AnswerInput }
+      >
+    >
   >({});
   const [chosenFilter, setChosenFilter] = useState<AnswerFilter>();
   // Answered here since the filter was chosen: they stay in the list, so nothing moves away under the
@@ -374,7 +381,7 @@ export function FindingsView({
     setHandled((ids) => new Set(ids).add(id));
     const refused = await saveAnswer(id, attempt, answer, seenAt);
     setRefusedAnswers(({ [id]: _, ...rest }) =>
-      refused ? { ...rest, [id]: { ...refused, seenAt } } : rest,
+      refused ? { ...rest, [id]: { ...refused, seenAt, answer } } : rest,
     );
     savedRef.current = refused ? { id } : { id, before: finding };
     setSavingAnswers((ids) => new Set([...ids].filter((other) => other !== id)));
@@ -384,13 +391,16 @@ export function FindingsView({
   const answerLine = (finding: Finding) => {
     const { id } = finding;
     const offered = answeredIn(finding, own);
-    const { seenAt, ...refused } = refusedAnswers[id] ?? { seenAt: null };
-    if (!offered && !('problem' in refused)) {
-      return null;
-    }
-
     const mine = ownAnswerOf(finding, isViewer);
     const last = own && answerOfAttempt(finding, own);
+    const kept = refusedAnswers[id];
+    const changed = kept !== undefined && (last?.at ?? null) !== kept.seenAt;
+    // The response was lost, and the row shows since that the answer was saved.
+    const landed = kept?.problem === 'unknown' && changed && saysTheSame(last, kept.answer);
+    const refused = landed ? undefined : kept;
+    if (!offered && !refused) {
+      return null;
+    }
 
     return (
       <FindingAnswerActions
@@ -400,12 +410,8 @@ export function FindingsView({
         offered={offered}
         saving={savingAnswers.has(id)}
         refused={
-          !('problem' in refused)
-            ? undefined
-            : // Told as changed elsewhere only once the row shows that change.
-              refused.problem === 'elsewhere' && (last?.at ?? null) === seenAt
-              ? { ...refused, problem: 'failed' }
-              : refused
+          // Told as changed elsewhere only once the row shows that change.
+          refused?.problem === 'elsewhere' && !changed ? { ...refused, problem: 'failed' } : refused
         }
         onSave={(answer) => own && void saveInRow(finding, own, answer)}
         onEdit={(kind) => {
@@ -523,6 +529,7 @@ export function FindingsView({
             {by?.kind === 'owner' ? (
               <FindingLine lead={t('workflowExecution.findings.closed.byOwner')} />
             ) : null}
+            <EarlierAnswers answers={answersJudged(finding)} />
           </>
         }
         mentions={[

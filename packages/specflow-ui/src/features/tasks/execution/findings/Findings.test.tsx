@@ -92,6 +92,10 @@ describe('the Review findings screen', () => {
       'Raised in Review, attempt 1 · Closed in Review, attempt 2',
     );
     expect((await toggle('F4')).textContent).toContain('Closed by the owner');
+    // What the review rejected had an answer: it stays readable.
+    expect((await toggle('F3')).textContent).toMatch(
+      /Unfounded: The logged value is the public client id\..*Disputed by the agent/,
+    );
   });
 
   it('keeps the open ones when the closed ones cannot be read, and retries', async () => {

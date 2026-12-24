@@ -105,9 +105,14 @@ export const answerOfAttempt = (
 ): FindingAnswer | undefined =>
   finding.answers.findLast(({ step, attempt }) => step === own.step && attempt === own.attempt);
 
-/** Whether a stored answer says what was sent: a save whose response was lost may be that answer. */
-export const saysTheSame = (stored: FindingAnswer, sent: AnswerFindingRequest['answer']): boolean =>
-  stored.kind === sent?.kind && stored.text === sent.text;
+/**
+ * Whether what is stored says what was sent: a save whose response was lost may be that answer.
+ * Nothing stored is what removing an answer leaves.
+ */
+export const saysTheSame = (
+  stored: FindingAnswer | undefined,
+  sent: AnswerFindingRequest['answer'],
+): boolean => stored?.kind === sent?.kind && stored?.text === sent?.text;
 
 /** The answer in force, when it is the viewer's: what "Change answer" changes. */
 export function ownAnswerOf(
@@ -132,6 +137,13 @@ export function earlierAnswersOf(finding: Finding): readonly FindingAnswer[] {
   const round = finding.answers.filter(({ sequence }) => sequence > since);
 
   return (kept ? round : round.slice(0, -1)).toReversed();
+}
+
+/** The answers a closed finding was judged on, newest first: those after the last word of a review. */
+export function answersJudged({ answers, remarks }: Finding): readonly FindingAnswer[] {
+  const since = remarks.at(-1)?.sequence ?? 0;
+
+  return answers.filter(({ sequence }) => sequence > since).toReversed();
 }
 
 /**

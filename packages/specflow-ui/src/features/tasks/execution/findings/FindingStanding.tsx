@@ -99,11 +99,18 @@ export function FindingStanding({
     <>
       {ended ? <FindingLine lead={t('workflowExecution.findings.state.ended')} /> : null}
       {said ? <LastWord finding={finding} full={full} /> : null}
-      {said && full
-        ? earlierAnswersOf(finding).map((answer) => (
-            <AnswerLine key={`${answer.sequence}-${answer.at}`} answer={answer} full earlier />
-          ))
-        : null}
+      {said && full ? <EarlierAnswers answers={earlierAnswersOf(finding)} /> : null}
+    </>
+  );
+}
+
+/** Answers something was said after, in full. */
+export function EarlierAnswers({ answers }: { readonly answers: readonly FindingAnswer[] }) {
+  return (
+    <>
+      {answers.map((answer) => (
+        <AnswerLine key={`${answer.sequence}-${answer.at}`} answer={answer} full earlier />
+      ))}
     </>
   );
 }

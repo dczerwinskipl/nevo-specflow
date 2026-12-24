@@ -233,6 +233,20 @@ describe('an answer that is not saved', () => {
     await action('Change answer: F1');
   });
 
+  it('drops the lost response at the row once the answer turns out to be saved', async () => {
+    const { set, answerFinding, read } = runtime();
+    answerFinding.mockImplementationOnce(() => Promise.reject(lostResponse()));
+    const { client } = show('screen', read, { answerFinding });
+    fireEvent.click(await action('Mark as fixed: F1'));
+    expect((await within(row('F1')).findByRole('alert')).textContent).toContain('may not be saved');
+
+    set(withAnswers(fifteenFindings, { F1: { at: at(31), fixed: true } }));
+    await client.invalidateQueries({ queryKey: ['specifications'] });
+
+    await action('Change answer: F1');
+    expect(within(row('F1')).queryByRole('alert')).toBeNull();
+  });
+
   it('keeps the typed text over a newer answer, and replaces that one only once it is shown', async () => {
     const { state, set, answerFinding, read } = runtime();
     answerFinding.mockImplementationOnce(() => {

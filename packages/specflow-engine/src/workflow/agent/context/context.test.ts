@@ -274,6 +274,8 @@ describe('agent context of a step', () => {
     checkoutFile: () => Promise.resolve(undefined),
     singleFile: () => Promise.resolve(undefined),
     singleFileText: () => Promise.resolve(undefined),
+    committedText: () => Promise.resolve(undefined),
+    committedInstructions: () => Promise.resolve(undefined),
     attemptCommits: () => Promise.resolve(new Map()),
   };
 

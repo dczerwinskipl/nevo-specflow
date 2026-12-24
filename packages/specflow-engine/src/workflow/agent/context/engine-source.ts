@@ -12,6 +12,7 @@ import { WorkflowError } from '../../errors';
 import { isCheckoutRelative, regularFileInside } from '../../checkout-paths';
 import { AGENT_CONTEXT_DOCUMENTS_MAX } from '../../limits';
 import type { ContextDocument } from '../../operations/agent-step-context';
+import { committedText, instructionsOf } from './committed-text';
 import { checkoutSpelling, fileFact } from './file-fact';
 import type { AgentContextSource } from './gather';
 import { readJournal, readSettledJournal } from '../../../specs/durable';
@@ -23,6 +24,9 @@ import type {
 } from '../../operations/prior-work';
 import { attemptCommitOf, priorInterruptionOf, refusedFindingsOf } from './attempt-commits';
 import { SPECIFICATION_ROOT } from '../../../specs/repository';
+import { DEFINITIONS_RELATIVE_PATH } from '../../../specs/definitions';
+import { readProjectGitPolicy } from '../../../version-control/worktrees/config';
+import { AGENT_ARCHETYPE_KIND } from '../../definitions/model';
 
 /** The production {@link AgentContextSource}: the Specification's checkout and the project catalogue. */
 export function engineAgentContextSource(engine: SpecFlowEngine): AgentContextSource {
@@ -114,6 +118,17 @@ export function engineAgentContextSource(engine: SpecFlowEngine): AgentContextSo
           ]
         : [],
     );
+  }
+
+  /** {@link committedText} in a checkout of the project; nothing is confirmed with Git off. */
+  async function committedIn(root: () => string | Promise<string>, path: string) {
+    try {
+      const { policy } = await readProjectGitPolicy(engine.context);
+
+      return policy.enabled ? await committedText(await root(), path) : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   return {
@@ -221,6 +236,16 @@ export function engineAgentContextSource(engine: SpecFlowEngine): AgentContextSo
       const bytes = file && (await readFile(file.absolute));
 
       return bytes && sha256Hex(bytes) === sha256 ? bytes.toString('utf8') : undefined;
+    },
+    committedText: (specId, path) =>
+      committedIn(async () => (await located(specId)).workspaceRoot, path),
+    async committedInstructions(archetypeId) {
+      return instructionsOf(
+        await committedIn(
+          () => engine.context.project.homeRoot,
+          `${DEFINITIONS_RELATIVE_PATH}/${AGENT_ARCHETYPE_KIND}/${archetypeId}.yaml`,
+        ),
+      );
     },
     async checkoutFile(specId, path, budget, section) {
       if (!isCheckoutRelative(path)) {

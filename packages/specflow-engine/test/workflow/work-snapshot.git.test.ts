@@ -237,7 +237,7 @@ it.each([
   ['changed by the secured work', 'src/app.ts', HALF],
   ['only in the secured work', 'src/lib.ts', LIB],
 ])(
-  'briefs and records the restored text of an agent profile %s, at the first start',
+  'briefs with the restored agent profile %s and records its digest, at the first start',
   async (_case, profile, text) => {
     const { spec, subject, attempt } = await stoppedAttempt('Restored profile');
     const agent = await openAgentAttempts(engine);
@@ -260,11 +260,11 @@ it.each([
     const stored = runProfileOf(text);
     expect(agentAttemptBindingOf(run.attempts.at(-1))).toMatchObject({
       attemptId: next.attemptId,
-      configuration: { profile: { path: profile, sha256: stored.sha256 } },
+      configuration: { profile: { path: profile, sha256: stored.sha256, textLeftOut: true } },
     });
     expect(
       await next.agent.workflow.store.readRunProfile(spec.specId, { taskId: 'a' }, stored.sha256),
-    ).toBe(stored.text);
+    ).toBeUndefined();
   },
 );
 

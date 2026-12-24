@@ -64,8 +64,10 @@ related:
     schema. A missing, edited or mismatching one fails the read with `WORKFLOW_STATE_CORRUPT`, which names
     the file: restore it from Git.
   - The text of an agent profile that an attempt worked with is `<sha256>.profile.yaml` in the same folder
-    (`state/run-profile.ts`), once per content, create-only. Nothing is decided with it: it is read only
-    for the history on request, and a missing one fails no read.
+    (`state/run-profile.ts`), once per content, create-only, and only when the text was committed already
+    ([ADR 0041](../decisions/0041-a-run-carries-its-workflow-definition.md)); otherwise the attempt says
+    `textLeftOut` and there is no file. Nothing is decided with it: it is read only for the history on
+    request, and a missing one fails no read.
   - The history must hold exactly the entries 1 to `lastEntry`. A missing, extra, misnamed or damaged
     entry, one of another run, and a history without its state file fail the read with
     `WORKFLOW_STATE_CORRUPT`.

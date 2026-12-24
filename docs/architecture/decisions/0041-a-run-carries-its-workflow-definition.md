@@ -62,9 +62,16 @@ the same file to another revision, which stopped two runs whose files were uncha
    effort it recorded before. The start records the values it uses, and they are never read again from
    the definitions. When a later Turn of the attempt is started with other settings (a Continue, another
    mode, or a first Turn completed after a crash), the attempt gets a dated entry with what differs; the
-   first record stays. SpecFlow itself puts no secret and no environment value in the record, but the
-   instructions and the profile text are stored as their authors wrote them. They are committed with the
-   run, also when the project keeps the profile file out of Git, so a profile must not contain a secret.
+   first record stays. SpecFlow itself puts no secret and no environment value in the record.
+
+   The record is committed with the run, so it holds the text of a profile or of an archetype's
+   instructions only when that text is committed already: when the text given to the agent equals the one
+   in the `HEAD` it belongs to. For a profile that is the checkout of the Specification, for instructions
+   the definition file in the Project Home, which can be another checkout. The comparison ignores line
+   ends only. That a file is tracked is not enough, and a text that is ignored, untracked, only staged or
+   changed, or that Git cannot confirm, is left out: the record has its path (or the archetype), its hash
+   and `textLeftOut`. Each Turn is judged alone, and a text confirmed later is not added to an earlier
+   record. A text that is left out refuses and delays nothing.
 
 4. **Incompatible data is a matter of its version.** A state file of a run with a definition has a new
    version. A file whose version is above the known one is refused with one message: it was written by a
@@ -90,10 +97,14 @@ the same file to another revision, which stopped two runs whose files were uncha
   permission would not reach it.
 - **The profile text in every attempt.** A profile takes 2.5 to 38 kB and changes rarely. It is stored
   once per content in the history of the run, and the attempts name it by its hash.
+- **Every text, with a warning about secrets.** A project that keeps a profile out of Git would have it
+  published by the run. A setting to allow that is not needed yet.
 
 ## Known limitations
 
 - The texts of Task types and document types an attempt worked with are not recorded.
+- The history of an attempt is incomplete on purpose where a text was not committed: the hash shows
+  whether two attempts had the same text, not what it said.
 - A SpecFlow version from before this decision does not have the message of point 4. It refuses a
   Specification with a new run with `Unexpected file "workflow.yaml" in the run history`, so every
   installation is updated before the first run starts with the new version.

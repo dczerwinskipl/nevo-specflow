@@ -130,12 +130,23 @@ export const ActorSchema = Type.Union([
 const uuid = () =>
   Type.String({ pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' });
 
+const digest = () => Type.String({ pattern: '^[0-9a-f]{64}$' });
+
 /** What a Turn of an agent attempt was started with (`AgentAttemptConfiguration`). */
 const turnConfiguration = {
   archetype: optional(closed({ id: Type.String(), title: Type.String() })),
-  instructions: optional(Type.String()),
+  instructions: optional(
+    Type.Union([
+      closed({ sha256: digest(), text: Type.String() }),
+      closed({ sha256: digest(), textLeftOut: Type.Literal(true) }),
+    ]),
+  ),
   profile: optional(
-    closed({ path: Type.String(), sha256: Type.String({ pattern: '^[0-9a-f]{64}$' }) }),
+    closed({
+      path: Type.String(),
+      sha256: digest(),
+      textLeftOut: optional(Type.Literal(true)),
+    }),
   ),
   permissions: optional(
     closed({

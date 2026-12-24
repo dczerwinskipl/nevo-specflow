@@ -66,6 +66,8 @@ function setup() {
     text: '# Writer\r\nFirst version.\r\n',
     /** The file at the time its text is read, when it differs from the one briefed. */
     textAtRead: undefined as string | undefined,
+    /** The profile and the instructions in `HEAD`: as given by default, `null` when not committed. */
+    committed: {} as { profile?: string | null; instructions?: string | null },
     /** What the Runtime starts a Turn with. */
     applied: applied as AppliedTurnSettings,
   };
@@ -88,6 +90,11 @@ function setup() {
 
     return Promise.resolve(sha256Hex(text) === sha256 ? text : undefined);
   };
+
+  dependencies.context.committedText = () =>
+    Promise.resolve(orNone(now.committed.profile, now.text));
+  dependencies.context.committedInstructions = () =>
+    Promise.resolve(orNone(now.committed.instructions, now.archetype.instructions));
 
   const start = async (step: string, index: 0 | 1 | 2, attempt?: number) => {
     const invocationId = INVOCATIONS[index];
@@ -155,6 +162,9 @@ function setup() {
   return { ...fixture, now, start, complete, history };
 }
 
+const orNone = (given: string | null | undefined, fallback: string | undefined) =>
+  given === undefined ? fallback : (given ?? undefined);
+const role = (text: string) => ({ sha256: sha256Hex(text), text });
 const lf = (text: string) => text.replaceAll('\r\n', '\n');
 
 describe('the configuration an agent attempt records', () => {
@@ -175,7 +185,7 @@ describe('the configuration an agent attempt records', () => {
     expect(configurations).toEqual([
       {
         archetype: { id: 'spec-writer', title: 'Spec writer' },
-        instructions: 'Decide yourself.',
+        instructions: role('Decide yourself.'),
         sessionPolicy: 'fresh',
         profile: {
           path: PROFILE,
@@ -187,7 +197,7 @@ describe('the configuration an agent attempt records', () => {
       },
       {
         archetype: { id: 'spec-writer', title: 'Spec writer' },
-        instructions: 'Ask before you assume.',
+        instructions: role('Ask before you assume.'),
         sessionPolicy: 'own',
         profile: { path: PROFILE, sha256: sha256Hex(lf(first.text)), text: lf(first.text) },
         effort: 'high',
@@ -207,7 +217,7 @@ describe('the configuration an agent attempt records', () => {
     expect((await history(false)).every((item) => !('configuration' in item))).toBe(true);
     const [person, agent] = await history();
     expect(person).not.toHaveProperty('configuration');
-    expect(agent).toHaveProperty('configuration.instructions', 'Ask before you assume.');
+    expect(agent).toHaveProperty('configuration.instructions.text', 'Ask before you assume.');
   });
 
   it('keeps the start and adds what a continued Turn was started with instead, once', async () => {
@@ -216,7 +226,7 @@ describe('the configuration an agent attempt records', () => {
     const stored = async () => (await workflow.store.read(SPEC)).specification!;
     const recorded = async () => agentAttemptBindingOf((await stored()).value.run.attempts.at(-1))!;
     const first = await recorded();
-    expect(first.configuration?.instructions).toBe('Ask before you assume.');
+    expect(first.configuration?.instructions).toEqual(role('Ask before you assume.'));
 
     // Nothing differs: nothing is written.
     const { revision } = await stored();
@@ -231,7 +241,7 @@ describe('the configuration an agent attempt records', () => {
     const profile = { path: PROFILE, sha256: sha256Hex('Another profile.') };
     const change = {
       at: expect.any(String) as string,
-      instructions: 'Decide yourself.',
+      instructions: role('Decide yourself.'),
       profile,
       workMode: { mode: 'read-only' },
     };
@@ -239,7 +249,7 @@ describe('the configuration an agent attempt records', () => {
     const [item] = await history();
     expect(item).toMatchObject({
       configuration: {
-        instructions: 'Ask before you assume.',
+        instructions: role('Ask before you assume.'),
         profile: { text: lf('# Writer\r\nFirst version.\r\n') },
         changes: [{ ...change, profile: { ...profile, text: 'Another profile.' } }],
       },
@@ -363,9 +373,94 @@ describe('the configuration an agent attempt records', () => {
     expect(attempts.at(-2)?.hostData).toEqual(value.run.attempts.at(-1)?.hostData);
     expect(agentAttemptBindingOf(attempts.at(-1))?.configurationChanges).toMatchObject([
       { workMode: { mode: 'read-only' } },
-      { instructions: 'Decide yourself.', removed: ['profile'] },
+      { instructions: role('Decide yourself.'), removed: ['profile'] },
     ]);
     await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  });
+
+  it.each([
+    ['changed since the last commit', '# Writer\nThe committed one.\n', 'Another instruction.'],
+    ['not committed, or Git cannot tell', null, null],
+  ])(
+    'records only the digest of a profile and of instructions that are %s',
+    async (_case, profile, instructions) => {
+      const { now, complete, history, workflow } = setup();
+      now.committed = { profile, instructions };
+      await complete('requirements', 0);
+
+      const [item] = await history();
+      expect(item).toHaveProperty('configuration', {
+        archetype: { id: 'spec-writer', title: 'Spec writer' },
+        instructions: { sha256: sha256Hex('Ask before you assume.'), textLeftOut: true },
+        sessionPolicy: 'own',
+        profile: { path: PROFILE, sha256: sha256Hex(lf(now.text)), textLeftOut: true },
+        effort: 'high',
+        ...applied,
+      });
+      expect(JSON.stringify(workflow.store.applied)).not.toMatch(/First version|Ask before/u);
+      expect(
+        await workflow.store.readRunProfile(SPEC, {}, sha256Hex(lf(now.text))),
+      ).toBeUndefined();
+    },
+  );
+
+  it.each(['# Writer\nFirst version.\n', '# Writer\r\nFirst version.\r\n'])(
+    'takes a text that differs from the committed one only in its line ends for the same: %j',
+    async (committed) => {
+      const { now, complete, history } = setup();
+      now.archetype = { ...now.archetype, instructions: 'One.\r\nTwo.\r\n' };
+      now.committed = { profile: committed, instructions: 'One.\nTwo.\n' };
+      await complete('requirements', 0);
+
+      expect((await history())[0]).toMatchObject({
+        configuration: {
+          instructions: role('One.\nTwo.\n'),
+          profile: { text: '# Writer\nFirst version.\n' },
+        },
+      });
+    },
+  );
+
+  it('tells a text left out on purpose from one the run has lost', async () => {
+    const { complete, history, workflow } = setup();
+    await complete('requirements', 0);
+    workflow.store.readRunProfile = () => Promise.resolve(undefined);
+
+    const [item] = await history();
+    expect(item).toHaveProperty('configuration.profile', {
+      path: PROFILE,
+      sha256: sha256Hex('# Writer\nFirst version.\n'),
+    });
+  });
+
+  it('judges the texts of each Turn alone, and adds none to an earlier record', async () => {
+    const { now, start, history } = setup();
+    now.committed = { profile: null, instructions: null };
+    await start('requirements', 0);
+    const [profile, instructions] = [sha256Hex(lf(now.text)), sha256Hex('Ask before you assume.')];
+
+    // Committed before the next Turn: that Turn records them.
+    now.committed = {};
+    await start('requirements', 1, 1);
+    // The same texts once more, not confirmed this time: the record says them already.
+    now.committed = { profile: null, instructions: null };
+    await start('requirements', 2, 1);
+
+    const [item] = await history();
+    expect(item).toMatchObject({
+      configuration: {
+        instructions: { sha256: instructions, textLeftOut: true },
+        profile: { path: PROFILE, sha256: profile, textLeftOut: true },
+        changes: [
+          {
+            at: expect.any(String) as string,
+            instructions: role('Ask before you assume.'),
+            profile: { path: PROFILE, sha256: profile, text: lf(now.text) },
+          },
+        ],
+      },
+    });
+    expect(item).not.toHaveProperty('configuration.profile.text');
   });
 
   it('refuses a start whose profile changed after the agent was told about it', async () => {

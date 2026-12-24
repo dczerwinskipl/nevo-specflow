@@ -31159,7 +31159,24 @@
                           }
                         },
                         "instructions": {
-                          "type": "string"
+                          "type": "object",
+                          "required": [
+                            "sha256"
+                          ],
+                          "properties": {
+                            "sha256": {
+                              "type": "string"
+                            },
+                            "text": {
+                              "type": "string"
+                            },
+                            "textLeftOut": {
+                              "type": "boolean",
+                              "enum": [
+                                true
+                              ]
+                            }
+                          }
                         },
                         "profile": {
                           "type": "object",
@@ -31176,6 +31193,12 @@
                             },
                             "text": {
                               "type": "string"
+                            },
+                            "textLeftOut": {
+                              "type": "boolean",
+                              "enum": [
+                                true
+                              ]
                             }
                           }
                         },
@@ -31298,7 +31321,24 @@
                                 }
                               },
                               "instructions": {
-                                "type": "string"
+                                "type": "object",
+                                "required": [
+                                  "sha256"
+                                ],
+                                "properties": {
+                                  "sha256": {
+                                    "type": "string"
+                                  },
+                                  "text": {
+                                    "type": "string"
+                                  },
+                                  "textLeftOut": {
+                                    "type": "boolean",
+                                    "enum": [
+                                      true
+                                    ]
+                                  }
+                                }
                               },
                               "profile": {
                                 "type": "object",
@@ -31315,6 +31355,12 @@
                                   },
                                   "text": {
                                     "type": "string"
+                                  },
+                                  "textLeftOut": {
+                                    "type": "boolean",
+                                    "enum": [
+                                      true
+                                    ]
                                   }
                                 }
                               },

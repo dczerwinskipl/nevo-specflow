@@ -53,13 +53,16 @@ instructions, the path and hash of its profile, its session policy, the tool rul
 start takes them from the values it uses: the Engine the archetype and the profile file its brief names
 (one that changed in between refuses the start with `WORKFLOW_STATE_CONFLICT`), the Runtime the rules and
 the mode of the first Turn. The profile's text is stored
-[beside the history](workflow-storage-and-recovery.md#storage-layout-and-revisions), once per content. A
+[beside the history](workflow-storage-and-recovery.md#storage-layout-and-revisions), once per content.
+That text and the text of the instructions are recorded only when they are the committed ones
+(`recordedText`): the profile in the `HEAD` of the Specification's checkout, the instructions in the
+definition file in the `HEAD` of the Project Home. Otherwise the record has the hash and
+`textLeftOut: true`, also when Git is off or cannot tell; the start goes on. A
 later Turn (a Continue, or a first Turn whose dispatch is completed after a crash) is started with the
 current archetype, profile and rules, and in the mode its request or its Session names. When that is not
 what the attempt records, `recordTurnConfiguration` adds an entry to `configurationChanges` before the
 Turn is dispatched: its time, the settings that differ and, in `removed`, those the Turn no longer has.
-Nothing is written when nothing differs. The profile text is committed with the run, also when the project
-keeps the file itself out of Git. An attempt of a person, and one from before the record existed, has no
+Nothing is written when nothing differs. An attempt of a person, and one from before the record existed, has no
 `configuration`.
 
 A start that restores secured work ([ADR 0037](../decisions/0037-discarded-work-snapshot.md)) is briefed

@@ -6,8 +6,8 @@ import { checkedText, corrupt, parseYaml, refuseNewerVersion, yamlOf } from './r
  * The text of an agent profile an attempt of the run worked with, stored once per content in the
  * run's history folder (`<sha256>.profile.yaml`, `{version, text}`, ADR 0041): attempts name it by its digest
  * (`AgentAttemptConfiguration.profile`), so the text stays readable after the file in the repository
- * changed, without a copy in every attempt. Created only. Nothing is executed with it: a missing one
- * leaves the run as it is.
+ * changed, without a copy in every attempt. Stored only when the text was committed already
+ * (`configurationOf`). Created only. Nothing is executed with it: a missing one leaves the run as it is.
  */
 export interface RunProfile {
   /** sha256 (hex) of `text`. */

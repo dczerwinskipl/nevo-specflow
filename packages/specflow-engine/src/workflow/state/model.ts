@@ -108,16 +108,29 @@ export type AgentWorkMode = 'read-only' | 'workspace-write' | 'unrestricted';
  * and `launch` (effort, Session): recorded once, from the values its first Turn was started with, and
  * never read from the definitions again (ADR 0041), so the history tells how the agent was
  * instructed also after they change. A later Turn started with other settings adds an
- * {@link AgentConfigurationChange}. SpecFlow puts no secret and no environment value in it; the texts
- * are those of the archetype and the profile file, as their authors wrote them.
+ * {@link AgentConfigurationChange}. SpecFlow puts no secret and no environment value in it. The texts of
+ * the archetype and the profile are in it only when they were committed already where they come from;
+ * otherwise it has their digest and `textLeftOut`.
  */
 export interface AgentAttemptConfiguration {
   /** The agent archetype of the step, with the title it had. */
   readonly archetype?: { readonly id: string; readonly title: string };
   /** The archetype's own instructions, as given in the brief. */
-  readonly instructions?: string;
-  /** The profile the brief told the agent to follow; its text is the run's `RunProfile` `sha256`. */
-  readonly profile?: { readonly path: string; readonly sha256: string };
+  readonly instructions?: {
+    readonly sha256: string;
+    /** Exactly one of `text` and `textLeftOut` is there. */
+    readonly text?: string;
+    readonly textLeftOut?: true;
+  };
+  /**
+   * The profile the brief told the agent to follow; its text is the run's `RunProfile` `sha256`, unless
+   * it was left out on purpose.
+   */
+  readonly profile?: {
+    readonly path: string;
+    readonly sha256: string;
+    readonly textLeftOut?: true;
+  };
   /** The session policy the Session of the attempt was judged with. */
   readonly sessionPolicy?: SessionPolicy;
   /**

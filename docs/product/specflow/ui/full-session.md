@@ -540,7 +540,8 @@ full-form alternatives A/B were rejected and are not an implementation target.
   disabled, with a grey logo and a short status from a fixed vocabulary per reason code: **Sign-in
   needed**, **CLI not found**, **Needs setup**, **Turned off**, **Fails to start**, **Check
   failed**, **Incompatible version**, **Check didn't finish**, **Not in worktree**, **Not
-  checked**. A check that gave no result (**Check didn't finish**, **Check failed**, **Not
+  checked**. An agent whose limit is used up stays selectable and says **Limit 100%** with an attention
+  dot in place of **Available**. A check that gave no result (**Check didn't finish**, **Check failed**, **Not
   checked**) is undetermined, not an unavailability: it shows a neutral clock instead of the alert.
 - **Provider limits on the cards.** Each available agent's card shows its current account's limits
   beside or under the header (`GET /api/session-providers/limits` for the same start, read when the picker

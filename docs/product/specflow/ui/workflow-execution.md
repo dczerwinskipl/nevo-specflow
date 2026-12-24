@@ -694,7 +694,8 @@ name.
 
 The model carries its effort when the Session runs with one, "Claude Code · Opus 5.5 · high"
 (dogfood 4b): the Session's effort, from the Sessions read. Run with agent preselects the effort
-last run on the same provider and model for this Specification or Task (Create's choice included).
+last run on the same provider and model for this Specification or Task (Create's choice included),
+except after a repeated finding, where the recommended effort is higher on purpose.
 
 The Run with agent dialog has no Session yet: it names the catalogue's choice, and the recorded ids
 when the catalogue cannot be read.
@@ -741,7 +742,8 @@ action order. Then, in order:
 1. **What blocks the start**, only when something does: one attention alert per precondition with
    what, why and what to do, and **Check again** at the bottom of the alert. The footer stays
    **Cancel** and **Run with agent** (primary, disabled while anything blocks; "Starting…" while it
-   is sent; in the secondary look while it only waits, for the checkout or the selected session, below). A refusal of the start that names the agent or the dirty checkout is shown as the same
+   is sent; in the secondary look while it only waits, for the checkout or the selected session, below,
+   and while no agent or model is chosen). A refusal of the start that names the agent or the dirty checkout is shown as the same
    blocker (announced as an alert); any other refusal is explained in its own words and code.
    - **Commit or undo these changes first** (uncommitted changes): the files changed outside
      SpecFlow and are not committed; the agent starts from a committed checkout so that everything
@@ -762,7 +764,8 @@ action order. Then, in order:
      asks "Choose a model" (as for a model the agent does not offer), and **Run with agent** waits
      for the owner's choice. Neither is a role that names no agent at all: the picker preselects
      nothing, says "The <role> settings name no agent. Choose one and its model for this start."
-     and never "Preselected from …", and **Run with agent** waits for a choice. A blocker of the
+     and never "Preselected from …", and **Run with agent** waits for a choice. When the settings name
+     agents but none can be the default, one note says why instead (**The default**, below). A blocker of the
      start (a busy checkout, the agent limit) does not change that, and while the agents cannot be
      listed a role without an agent or a model says the start cannot be prepared and never offers
      **Run with agent**. The role's settings
@@ -796,8 +799,8 @@ action order. Then, in order:
 2. **Session** (ADR 0030). The Runtime resolves which sessions may be chosen; the dialog shows
    them and never derives them from the workflow. A `SegmentedControl` labelled "Session" chooses
    **New session** or **Existing session**; with no session that could be continued, now or later,
-   there is no choice at all, only the new session. The workflow's preferred choice (the newest
-   session of the step's role) is selected when the dialog opens; a notice action preselects its own.
+   there is no choice at all, only the new session. The default of the start (below) is selected when
+   the dialog opens; a notice action preselects its own.
 
    A session that cannot be continued **only for now** (an agent works in it, nobody can tell whether
    its last turn still runs, its agent is not ready) stays a choice and stays the default. While it
@@ -814,9 +817,8 @@ action order. Then, in order:
    away. One the check stops listing is shown as it was last seen, never with the new session's agent.
    - **New session**: the shared provider cards and separate compact Model/Effort triggers
      ([Starting a Session](full-session.md#starting-a-session)), with each agent's own account limits.
-     The visual component is the same as New Session and Create; the choice is preselected from the
-     agent role's settings ("Your choice applies to this attempt only"). While the agents load it
-     says so; when they cannot be listed it says the attempt starts with the preselected agent.
+     The visual component is the same as New Session and Create; the default agent is
+     selected with its model and effort. While the agents load it says so; when they cannot be listed it says the attempt starts with the preselected agent.
    - **Existing session**: the sessions the step may continue, newest first, on the agent picker's
      card (`ChoiceTile`): the provider's mark, the last work in the session ("Review the solution ·
      attempt 3") and its model, effort, age and how full its context is. The context is information
@@ -833,6 +835,41 @@ action order. Then, in order:
 
      A new session names its mode on the selected agent's card ("Work mode: Auto"), for the agent and
      model chosen there; a session to continue keeps its own.
+
+3. **The default** (ADR 0030 decision 9). The Runtime proposes one default: an existing session, or a new
+   one with an agent, model and effort. The usual start has no text above the choice. What a choice is
+   worth is said at the choice itself:
+   - The recommended agent or session has the text line "Recommended" ("Rekomendacja") on its card,
+     with a reason only when the card does not show it: "Another provider than the author of the
+     changes." or "The same finding came back.". A default whose inputs are not all known is selected
+     without a mark and without a message.
+   - The agent that made the changes under review says "Author of the changes.".
+   - An agent whose limit is used up says **Limit 100%** with an attention dot in place of the green
+     **Available**; one that its provider stopped on a limit while its reading shows less says **Limit
+     reached**. Neither is ever the recommended one, and both stay selectable. A session's card has
+     "Limit 100%" in its line. An agent that is not ready (not signed in, not installed) stays
+     disabled with its own status.
+
+   One note above the choice says only what the cards cannot:
+
+   | When                                                     | Note                                                                                                            |
+   | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+   | The selected agent or session has used its limit         | "This agent has used its limit. Starting may add cost or fail.", with the reset time when no limit bar shows it |
+   | Only the author's provider can run                       | "Only the author's provider is available now."; nothing is selected                                             |
+   | Every agent has used its limit                           | "All agents have used their limits. Earliest reset: 04:49 PM."; nothing is selected                             |
+   | No agent is ready                                        | The alert "No agent can start now" with **Check again**                                                         |
+   | A new session is the default instead of one with context | "The context of the earlier session is not carried over."                                                       |
+   | The default changed while the dialog was open            | "The recommendation changed: earlier ‹default›, now ‹default›."                                                 |
+
+   The check is read again when the window gets the focus and when an agent's limit is used up or
+   renewed. While the owner has changed nothing, the dialog follows the new default and says that it
+   changed; a choice the owner made is never replaced. A start of the untouched default is refused
+   when the default changed meanwhile: the alert "The agent did not start" names the earlier and the
+   new default, the new one is selected, and nothing starts until the owner starts it. A start of the
+   owner's own choice is not refused for that reason.
+
+   The Task list row names the session or "New session" but not the agent: the list knows neither
+   readiness nor limits, so the start may propose another one.
 
 When the start goes through, the dialog closes and the agent's Session opens, as a new entry in the
 browser history, so Back returns to the Specification or Task, whose Now block shows the agent's
@@ -1614,13 +1651,8 @@ Specification's NOW and the Session's workflow notice (no navigation through the
   verified. Original attribution preserved: ‹agent› stays the author."; without work "Attempt 2
   left no changed files." and nothing about a commit); the agent for the next attempt, the agent
   start picker of Run with agent, in a new Session only (Session reuse is not offered to a
-  continuation), with why it is preselected: while the stopped agent's provider cannot run, another
-  agent that can start is preselected ("Codex is preselected: Claude reached its usage limit. Your
-  choice applies to this attempt only.") and the stopped provider is listed as unavailable with
-  "Usage limit", never blocking the others; else the role's own agent. The other agent is the
-  first startable provider of the agent catalogue other than the stopped one, with its first model
-  and the effort carried from the role's earlier Sessions: the client does not read the role's
-  provider order or its remembered model per provider, so this is the fallback until it does; a line that the new Session
+  continuation), with the same default, marks and notes as there: a stopped agent whose limit is
+  used up is never the default but can be chosen by hand; a line that the new Session
   gets a brief of attempt 2; then **Details** folded ("Details: 5 files · 2 resolved notes": the
   files committed as work in progress, at most 50 named, and the notes attempt 2 resolved, which
   stay resolved and are marked in Notes). The footer: Cancel, **Commit without starting** (**End

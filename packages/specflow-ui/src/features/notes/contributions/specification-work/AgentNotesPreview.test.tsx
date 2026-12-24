@@ -63,7 +63,7 @@ describe('AgentNotesPreview', () => {
   it('shows what needs attention and at most three notes, those first', async () => {
     renderPreview(mixedNoteEntries);
     const section = await screen.findByRole('region', { name: 'Agent notes' });
-    expect(within(section).getByText('1 needs attention · 4 total')).toBeTruthy();
+    expect(within(section).getByText('1 of 4 needs attention')).toBeTruthy();
     expect(within(section).getByRole('button', { name: 'All notes' })).toBeTruthy();
     const titles = rowTitles(section);
     expect(titles).toHaveLength(3);
@@ -73,7 +73,7 @@ describe('AgentNotesPreview', () => {
   it('shows the latest closed notes when none is open', async () => {
     renderPreview(closedNoteEntries);
     const section = await screen.findByRole('region', { name: 'Agent notes' });
-    expect(within(section).getByText('0 need attention · 3 total')).toBeTruthy();
+    expect(within(section).getByText('3')).toBeTruthy();
     expect(rowTitles(section)).toHaveLength(3);
   });
 

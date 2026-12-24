@@ -932,7 +932,7 @@ export const OverviewMixed: Story = {
     await overviewReady(canvasElement);
     const section = await within(canvasElement).findByRole('region', { name: 'Agent notes' }, wait);
     await waitFor(() => expect(within(section).getAllByRole('listitem')).toHaveLength(3));
-    await expect(within(section).getByText('1 needs attention · 4 total')).toBeVisible();
+    await expect(within(section).getByText('1 of 4 needs attention')).toBeVisible();
   },
 };
 
@@ -942,7 +942,8 @@ export const OverviewOnlyClosed: Story = {
   args: { notes: 'closed', path: '/specs/sso?collection=current' },
   play: async ({ canvasElement }) => {
     await overviewReady(canvasElement);
-    await within(canvasElement).findByText('0 need attention · 3 total', {}, wait);
+    const section = await within(canvasElement).findByRole('region', { name: 'Agent notes' }, wait);
+    await expect(within(section).getByText('3')).toBeVisible();
   },
 };
 

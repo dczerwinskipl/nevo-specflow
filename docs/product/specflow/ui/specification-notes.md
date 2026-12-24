@@ -77,7 +77,7 @@ that fails keeps the notes shown; only a first read that fails shows the error.
   the check mark. A list that cannot be read shows the Sessions list's alert with **Retry**.
 - When single note files cannot be read, an alert above the list says so in every view ("1 note cannot be
   read") with each file's path in the repository, an action that copies it, and why it cannot be read: for a missing
-  note, a missing earlier change or changes in a circle, what to do, in the language of the page (`cause`); else the
+  note, a missing earlier change or changes in a circle, what to do, in the language of the page (`cause`): get the missing file from the checkout where it was made or from Git, and remove the file that names it only when it is lost everywhere; else the
   parser's own words (`reason`). The other notes stay usable. The page does not open or repair such a file: the owner restores or corrects it
   in the repository.
 
@@ -106,7 +106,7 @@ A row holds only the short status. The reason somebody gave (an agent, the owner
 
 A Task screen's **Notes** section (Secondary, after Context) lists the notes planned in that Task,
 the notes about it and the open ones that came back from it, from the same notes read: at most three
-in the list's order, with the count ("N need attention · M total", as in the Overview preview) and
+in the list's order, with the count ("N of M need attention", or only M when none does, as in the Overview preview) and
 **All notes**. The row names the screen's own Task as **this
 Task**, without a link. In one column the section collapses like the Task's Documents and Context.
 Hidden while the Task has no note.
@@ -307,8 +307,8 @@ or a specification session you start`). When no step will carry the decision out
 Specification: **Waits for your decision** (`· N more`) titled by the oldest request, with **Decide**
 (opens it; the row opens it too), else **No step carries out your decision** with **Carry out in a
 session**. The row does not hide Next. A result that would complete the Specification while requests
-are open is unavailable. Now names as links with their phase only those that neither Needs you nor a `notes` gate of
-**Done when** names, and the Finish menu says the result becomes available once every request is settled.
+are open is unavailable. Now names as links with their phase only those without a row in
+Needs you (a `notes` gate never counts decision requests), and the Finish menu says the result becomes available once every request is settled.
 
 Unless the workflow allows open notes at completion (`openNotesAtCompletion`), every other open note
 nobody accounted for, one postponed for later too, holds the completion as well. While the

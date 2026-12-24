@@ -5670,10 +5670,10 @@
       "needed_few": "{{count}} need attention",
       "needed_many": "{{count}} need attention",
       "needed_other": "{{count}} need attention",
-      "counts_one": "{{count}} needs attention · {{total}} total",
-      "counts_few": "{{count}} need attention · {{total}} total",
-      "counts_many": "{{count}} need attention · {{total}} total",
-      "counts_other": "{{count}} need attention · {{total}} total",
+      "counts_one": "{{count}} of {{total}} needs attention",
+      "counts_few": "{{count}} of {{total}} need attention",
+      "counts_many": "{{count}} of {{total}} need attention",
+      "counts_other": "{{count}} of {{total}} need attention",
       "all": "All notes"
     },
     "done": {
@@ -5809,11 +5809,11 @@
       "pathCopied": "Path copied",
       "copyFailed": "Could not copy to the clipboard",
       "cause": {
-        "note-missing": "The file of the note it changes is missing. Restore that file from Git; if it is really gone, remove this file.",
-        "changes-missing_one": "The earlier change it follows is missing: {{files}}. Restore that file from Git; if it is really gone, remove this file.",
-        "changes-missing_few": "Earlier changes it follows are missing: {{files}}. Restore those files from Git; if they are really gone, remove this file.",
-        "changes-missing_many": "Earlier changes it follows are missing: {{files}}. Restore those files from Git; if they are really gone, remove this file.",
-        "changes-missing_other": "Earlier changes it follows are missing: {{files}}. Restore those files from Git; if they are really gone, remove this file.",
+        "note-missing": "The file of the note it changes is missing. It may not be committed or pulled yet: get it from the checkout where it was made, or restore it from Git. Only if it is lost everywhere, remove this file.",
+        "changes-missing_one": "The earlier change it follows is missing: {{files}}. It may not be committed or pulled yet: get it from the checkout where it was made, or restore it from Git. Only if it is lost everywhere, remove this file and check the note's status, which goes back to before the missing change.",
+        "changes-missing_few": "Earlier changes it follows are missing: {{files}}. They may not be committed or pulled yet: get them from the checkout where they were made, or restore them from Git. Only if they are lost everywhere, remove this file and check the note's status, which goes back to before the missing changes.",
+        "changes-missing_many": "Earlier changes it follows are missing: {{files}}. They may not be committed or pulled yet: get them from the checkout where they were made, or restore them from Git. Only if they are lost everywhere, remove this file and check the note's status, which goes back to before the missing changes.",
+        "changes-missing_other": "Earlier changes it follows are missing: {{files}}. They may not be committed or pulled yet: get them from the checkout where they were made, or restore them from Git. Only if they are lost everywhere, remove this file and check the note's status, which goes back to before the missing changes.",
         "circle": "The changes of the note follow each other in a circle. Restore the files of this note from Git."
       }
     },

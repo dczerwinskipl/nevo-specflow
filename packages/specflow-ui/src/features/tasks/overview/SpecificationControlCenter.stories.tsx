@@ -162,7 +162,7 @@ export const WithAgentNotes: Story = {
   args: { notes: createFixtureAgentNotesApi(mixedNoteEntries) },
   play: async ({ canvasElement }) => {
     const section = await within(canvasElement).findByRole('region', { name: 'Agent notes' }, wait);
-    await expect(within(section).getByText('1 needs attention · 4 total')).toBeVisible();
+    await expect(within(section).getByText('1 of 4 needs attention')).toBeVisible();
     await expect(within(section).getAllByRole('listitem')).toHaveLength(3);
     await expect(within(section).queryByRole('button', { name: 'Show details' })).toBeNull();
   },

@@ -5598,8 +5598,8 @@
         "title": "Zamknij prośbę o decyzję",
         "choose": "Wybierz, jak prośba zostaje zamknięta, i napisz dlaczego.",
         "task": "Agent wybranego zadania zamknie ją z uzasadnieniem albo zwróci do Ciebie. Zakończenie specyfikacji czeka do tego czasu.",
-        "awaiting": "Decydujesz i zamykasz ją sam: napisz, co zdecydowano i zrobiono. Żaden agent się nią nie zajmie, a zakończenie specyfikacji przestaje na nią czekać.",
-        "decided": "Zamknij ją sam: napisz, jak wykonano twoją decyzję. Żaden agent nie będzie jej już wykonywał, a zakończenie specyfikacji przestaje na nią czekać."
+        "awaiting": "Rozstrzygasz ją samodzielnie: napisz, co zdecydowano i zrobiono. Żaden agent się nią nie zajmie, a zakończenie specyfikacji przestaje na nią czekać.",
+        "decided": "Zamykasz ją samodzielnie: napisz, jak wykonano twoją decyzję. Żaden agent nie będzie jej już wykonywał, a zakończenie specyfikacji przestaje na nią czekać."
       },
       "reject": {
         "title": "Odrzuć prośbę o decyzję",
@@ -5670,10 +5670,10 @@
       "needed_few": "{{count}} wymagają uwagi",
       "needed_many": "{{count}} wymaga uwagi",
       "needed_other": "{{count}} wymaga uwagi",
-      "counts_one": "{{count}} wymaga uwagi · łącznie {{total}}",
-      "counts_few": "{{count}} wymagają uwagi · łącznie {{total}}",
-      "counts_many": "{{count}} wymaga uwagi · łącznie {{total}}",
-      "counts_other": "{{count}} wymaga uwagi · łącznie {{total}}",
+      "counts_one": "{{count}} z {{total}} wymaga uwagi",
+      "counts_few": "{{count}} z {{total}} wymagają uwagi",
+      "counts_many": "{{count}} z {{total}} wymaga uwagi",
+      "counts_other": "{{count}} z {{total}} wymaga uwagi",
       "all": "Wszystkie notatki"
     },
     "done": {
@@ -5695,8 +5695,8 @@
       "rowUnsecured": "Praca niezabezpieczona",
       "committed": "Rozwiązana przez przerwaną próbę; jej poprawka to niedokończona praca w toku ({{sha}}), niezweryfikowana.",
       "committedNoSha": "Rozwiązana przez przerwaną próbę; jej poprawka to niedokończona praca w toku, niezweryfikowana.",
-      "owner": "Rozwiązana przez przerwaną próbę; jej pracę zatwierdziłeś podczas odzyskiwania ({{sha}}), niezweryfikowana.",
-      "ownerNoSha": "Rozwiązana przez przerwaną próbę; jej pracę zatwierdziłeś podczas odzyskiwania, niezweryfikowana.",
+      "owner": "Rozwiązana przez przerwaną próbę; jej praca została zatwierdzona przez Ciebie podczas odzyskiwania ({{sha}}), niezweryfikowana.",
+      "ownerNoSha": "Rozwiązana przez przerwaną próbę; jej praca została zatwierdzona przez Ciebie podczas odzyskiwania, niezweryfikowana.",
       "none": "Rozwiązana przez przerwaną próbę, która nie zostawiła pracy; nic nie potwierdza tego rozwiązania.",
       "pending": "Rozwiązana przez przerwaną próbę, której praca nie jest zabezpieczona: jej commit wciąż trwa.",
       "failed": "Rozwiązana przez przerwaną próbę, której praca nie jest zabezpieczona: jej commit się nie powiódł."
@@ -5809,11 +5809,11 @@
       "pathCopied": "Ścieżka skopiowana",
       "copyFailed": "Nie udało się skopiować do schowka",
       "cause": {
-        "note-missing": "Brakuje pliku notatki, której dotyczy ta zmiana. Przywróć go z Gita, a jeśli naprawdę zniknął, usuń ten plik.",
-        "changes-missing_one": "Brakuje wcześniejszej zmiany, po której następuje ten plik: {{files}}. Przywróć ją z Gita, a jeśli naprawdę zniknęła, usuń ten plik.",
-        "changes-missing_few": "Brakuje wcześniejszych zmian, po których następuje ten plik: {{files}}. Przywróć je z Gita, a jeśli naprawdę zniknęły, usuń ten plik.",
-        "changes-missing_many": "Brakuje wcześniejszych zmian, po których następuje ten plik: {{files}}. Przywróć je z Gita, a jeśli naprawdę zniknęły, usuń ten plik.",
-        "changes-missing_other": "Brakuje wcześniejszych zmian, po których następuje ten plik: {{files}}. Przywróć je z Gita, a jeśli naprawdę zniknęły, usuń ten plik.",
+        "note-missing": "Brakuje pliku notatki, której dotyczy ta zmiana. Może nie być jeszcze zatwierdzony lub pobrany: weź go z checkoutu, w którym powstał, albo przywróć z Gita. Tylko jeśli nigdzie go nie ma, usuń ten plik.",
+        "changes-missing_one": "Brakuje wcześniejszej zmiany, po której następuje ten plik: {{files}}. Może nie być jeszcze zatwierdzona lub pobrana: weź jej plik z checkoutu, w którym powstała, albo przywróć z Gita. Tylko jeśli nigdzie jej nie ma, usuń ten plik i sprawdź status notatki, bo wróci do stanu sprzed brakującej zmiany.",
+        "changes-missing_few": "Brakuje wcześniejszych zmian, po których następuje ten plik: {{files}}. Mogą nie być jeszcze zatwierdzone lub pobrane: weź ich pliki z checkoutu, w którym powstały, albo przywróć z Gita. Tylko jeśli nigdzie ich nie ma, usuń ten plik i sprawdź status notatki, bo wróci do stanu sprzed brakujących zmian.",
+        "changes-missing_many": "Brakuje wcześniejszych zmian, po których następuje ten plik: {{files}}. Mogą nie być jeszcze zatwierdzone lub pobrane: weź ich pliki z checkoutu, w którym powstały, albo przywróć z Gita. Tylko jeśli nigdzie ich nie ma, usuń ten plik i sprawdź status notatki, bo wróci do stanu sprzed brakujących zmian.",
+        "changes-missing_other": "Brakuje wcześniejszych zmian, po których następuje ten plik: {{files}}. Mogą nie być jeszcze zatwierdzone lub pobrane: weź ich pliki z checkoutu, w którym powstały, albo przywróć z Gita. Tylko jeśli nigdzie ich nie ma, usuń ten plik i sprawdź status notatki, bo wróci do stanu sprzed brakujących zmian.",
         "circle": "Zmiany notatki tworzą zamknięty krąg. Przywróć pliki tej notatki z Gita."
       }
     },

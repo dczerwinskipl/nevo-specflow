@@ -415,7 +415,7 @@ Runtime stops), and its documents, Sessions and history are the demo data
 - **Documents** and **Sessions** come from the Engine's document registry and the Session
   association registry, independently of Tasks.
 - **Agent notes** (after Tasks, in the same slot as before; only when the Specification has
-  notes) is a preview of the [Notes page](specification-notes.md): "N need attention · M total", **All
+  notes) is a preview of the [Notes page](specification-notes.md): "N of M need attention" (only M when none does), **All
   notes** and at most three rows in the Notes page's order, what needs the owner first.
   Rows are the Notes page's simplified rows, the title held to two lines. No actions, no disclosure.
 - **Repository** reads the checkout's Git state (`GET /api/specs/:specId/git`); its header's

@@ -108,13 +108,12 @@ export function attentionReason(
     case 'wait-transition-missing':
       return message('workflowExecution.now.waitTransitionMissing');
     case 'wait-ready-to-settle':
-      // Notes postponed for later hold the end of a wait that would complete the Specification.
-      return item.notes?.length
-        ? message('agentNotes.completion.waitAfterPostponed', {
-            count: item.notes.length,
-            title: item.notes[0]!.title,
-          })
-        : message('workflowExecution.now.waitReadyToSettle');
+      return message('workflowExecution.now.waitReadyToSettle');
+    // Open notes nobody accounted for hold the completion: one row for all of them.
+    case 'notes-open':
+      return message('taskOverview.attention.reason.notesOpen', {
+        count: item.notes?.length ?? 1,
+      });
     // Decision requests (#328 S2): one row per Specification, titled by the first request.
     case 'decision-required': {
       const more = (item.notes?.length ?? 1) - 1;
@@ -166,8 +165,15 @@ function findingSignalReason({ kind, findings, rounds, place }: FindingSignal): 
   }
 }
 
-/** `tasks-stuck` states the intervention: "Resolve 2 blocking tasks". */
-export function attentionStuckTitle(item: AttentionItem): Message | undefined {
+/**
+ * The title of an item about several things: `tasks-stuck` states the intervention ("Resolve 2
+ * blocking tasks"), `notes-open` how many notes nobody accounted for ("2 unaccounted notes").
+ */
+export function attentionCountTitle(item: AttentionItem): Message | undefined {
+  if (item.code === 'notes-open' && item.notes?.length) {
+    return message('taskOverview.attention.notesOpenTitle', { count: item.notes.length });
+  }
+
   return item.code === 'tasks-stuck' && (item.taskIds?.length ?? 0) > 0
     ? message('taskOverview.attention.stuckTitle', { count: item.taskIds!.length })
     : undefined;
@@ -175,16 +181,16 @@ export function attentionStuckTitle(item: AttentionItem): Message | undefined {
 
 /**
  * What a Specifications list row leads with for the item the Overview lists first, in the
- * Overview's words: the intervention of a stuck wait ("Resolve 2 blocking tasks"), else the item's
+ * Overview's words: its counted title ("Resolve 2 blocking tasks", "2 unaccounted notes"), else the item's
  * action ("Start Review the breakdown", for a Task with its title: "Resume · API"), else its reason.
  */
 export function attentionHeadline(
   item: AttentionItem,
   titles: Readonly<Record<string, string>> | undefined,
 ): Message | string {
-  const stuck = attentionStuckTitle(item);
-  if (stuck) {
-    return stuck;
+  const counted = attentionCountTitle(item);
+  if (counted) {
+    return counted;
   }
 
   const code = item.action && attentionActionHasFlow(item.action) ? item.action : undefined;

@@ -433,8 +433,8 @@ tasks-undecided`, with `undecided task <id>: <cause> (<what decides it>)` for ea
     later is only named in the answer. `notes list <spec-id> --target-task <task-id>` lists the Task's notes. A person
     who finishes a Task is asked nothing.
   - Notes postponed without `--outside` hold the completion of the Specification. `workflow actions` shows the
-    transition as `unavailable: notes-postponed` with `postponed note <note-id>: "<title>"` lines, and the finish is
-    refused `WORKFLOW_NOTES_POSTPONED` with the same lines; `--json` adds `error.postponedNotes [{noteId, title}]`.
+    transition as `unavailable: notes-open` with `postponed note <note-id>: "<title>"` lines, and the finish is
+    refused `WORKFLOW_NOTES_OPEN` with the same lines; `--json` adds `error.openNotes [{noteId, title}]`.
   - `notes postpone <spec-id> <note-id...> [--outside] [--reason <text> | --reason-file <file>]` puts open notes off.
     Without `--outside` they stay open and come back once every Task of the Specification ended (refused when no Task
     has work left); with it they get the status `outside`, nothing waits for them, and the reason is required.

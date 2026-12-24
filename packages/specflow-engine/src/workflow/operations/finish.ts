@@ -42,6 +42,7 @@ import {
   advance,
   applyEffects,
   assertNoNotesHoldCompletion,
+  notesLeftOpen,
   assertNoOpenTasksAtCompletion,
   assertTasksDecidedAtWaitEntry,
   readCompletionNotes,
@@ -100,6 +101,8 @@ export interface FinishStepResult {
    * `task-escalated` (listing every escalated Task).
    */
   readonly specification?: ContinuationDecision;
+  /** The finish completed the Specification, whose workflow allows it, with this many notes open. */
+  readonly openNotesLeft?: number;
   /**
    * The request repeated the subject's last finish (same attempt, input and actor), for example after
    * a lost response: nothing changed, and the result is read from the recorded state.
@@ -361,6 +364,7 @@ export async function planFinish(
     ...(request.input.feedback !== undefined ? { feedback: request.input.feedback } : {}),
     advice: request.actor.class === 'agent' ? 'agent' : 'owner',
   });
+  const openNotesLeft = notesLeftOpen(context);
   const [summary] = finishSummaries(request);
   if (forOwner) {
     return planHeldFinish(dependencies, snapshot, request, {
@@ -384,6 +388,7 @@ export async function planFinish(
       continuation,
       createdTasks,
       ...(specification && specification.kind !== 'none' ? { specification } : {}),
+      ...(openNotesLeft !== undefined ? { openNotesLeft } : {}),
     },
     stepTitle: step.title,
   };

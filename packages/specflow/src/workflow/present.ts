@@ -422,13 +422,13 @@ export function actionLines(projection: ActionProjection, reader?: AgentReader):
       }
 
       lines.push(
-        ...(transition.postponedNotes ?? []).map(
-          (note) => `  postponed note ${note.noteId}: "${note.title}"`,
+        ...(transition.openNotes ?? []).map(
+          (note) => `  open note ${note.noteId}: "${note.title}"`,
         ),
       );
-      if (transition.unavailable === 'notes-postponed') {
+      if (transition.unavailable === 'notes-open') {
         lines.push(
-          '  hint: as the owner, give each one to a Task (notes plan), resolve or reject it, or put it off outside this Specification (notes postpone)',
+          '  hint: resolve or reject each one (notes resolve, notes reject); as the owner also give it to a Task (notes plan) or put it off outside this Specification (notes postpone --outside)',
         );
       }
 
@@ -851,6 +851,19 @@ export function contextLines(context: StepContext): string[] {
   return lines;
 }
 
+/** What a completed Specification says about the notes its workflow lets it leave open. */
+export function openNotesLeftLines({
+  openNotesLeft,
+}: {
+  readonly openNotesLeft?: number;
+}): string[] {
+  return openNotesLeft === undefined
+    ? []
+    : [
+        `Notes left open: ${String(openNotesLeft)} (the workflow allows it; they stay readable in the completed Specification)`,
+      ];
+}
+
 export function finishLines(result: FinishStepResult): string[] {
   return [
     `${result.replayed ? 'Already finished' : 'Finished'}: ${subjectLabel(result.subject)} via "${result.transition}"`,
@@ -858,6 +871,7 @@ export function finishLines(result: FinishStepResult): string[] {
     `Next: ${continuationLine(result.continuation)}`,
     ...(result.createdTasks.length > 0 ? [`Drafted Tasks: ${result.createdTasks.join(', ')}`] : []),
     ...(result.specification ? [`Specification: ${continuationLine(result.specification)}`] : []),
+    ...openNotesLeftLines(result),
     // The finish is recorded either way; the commit of the state reports on its own line: a failure,
     // or the state it left uncommitted because someone edited it since the Engine wrote it.
     ...postActionLines(result.postActions ?? []),

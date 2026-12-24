@@ -7,6 +7,7 @@ import { MemoryDefinitionSource } from '../../specs/definitions/test-support';
 import { resolveExecutionCatalogue, type ExecutionCatalogue } from '../definitions/catalogue';
 import { addAgentNote } from '../notes/add';
 import { changeAgentNote } from '../notes/change';
+import { readAgentNoteEntries } from '../notes/read';
 import { abandonSpecification } from './abandon';
 import { inspectActions } from './actions';
 import { completionHold, type AdvanceContext } from './advance';
@@ -38,6 +39,8 @@ let catalogue: ExecutionCatalogue;
 let waitCompletes: ExecutionCatalogue;
 /** The seed without its wait: the reviewed breakdown goes straight to Acceptance (Tasks open). */
 let withoutWait: ExecutionCatalogue;
+/** `waitCompletes` in a workflow that lets the run complete with open notes. */
+let openNotesAllowed: ExecutionCatalogue;
 
 beforeAll(async () => {
   catalogue = await seedExecutionCatalogue();
@@ -48,6 +51,13 @@ beforeAll(async () => {
   );
   waitCompletes = resolveExecutionCatalogue(
     await loadDefinitions(new MemoryDefinitionSource(files), createDefaultDefinitionRegistry()),
+  );
+  const allowing = {
+    ...files,
+    [SEED_BREAKDOWN_WORKFLOW]: `${(files[SEED_BREAKDOWN_WORKFLOW] ?? '').trimEnd()}\nopenNotesAtCompletion: allow\n`,
+  };
+  openNotesAllowed = resolveExecutionCatalogue(
+    await loadDefinitions(new MemoryDefinitionSource(allowing), createDefaultDefinitionRegistry()),
   );
   const skipped = await seedDefinitionFiles();
   skipped[SEED_BREAKDOWN_WORKFLOW] = (skipped[SEED_BREAKDOWN_WORKFLOW] ?? '').replace(
@@ -303,7 +313,7 @@ describe('the completion guard of decision requests (#328 S2)', () => {
   });
 });
 
-describe('the completion guard of notes postponed for later', () => {
+describe('the completion guard of open notes', () => {
   const postpone = (dependencies: Dependencies, until: 'later' | 'outside') =>
     settle(dependencies, id(until === 'later' ? 1 : 2), {
       kind: 'postpone',
@@ -325,8 +335,8 @@ describe('the completion guard of notes postponed for later', () => {
   it('refuses the completion of a workflow without a notes gate until each one is handled', async () => {
     const dependencies = memoryDependencies(catalogue);
     await specificationWithTasks(dependencies);
+    // Nobody postponed it or said anything about it: it is just open.
     await note(dependencies);
-    await postpone(dependencies, 'later');
     await cancel(dependencies, 'screen');
     await cancel(dependencies, 'api');
     await startSpecification(dependencies, owner);
@@ -341,15 +351,22 @@ describe('the completion guard of notes postponed for later', () => {
     const finish = async () => (await inspectActions(dependencies, specification)).actions?.finish;
 
     await expect(accept()).rejects.toMatchObject({
-      code: 'WORKFLOW_NOTES_POSTPONED',
+      code: 'WORKFLOW_NOTES_OPEN',
       message:
-        'The Specification cannot complete while notes postponed for later are open: "Empty export". The owner gives each one to a Task, resolves or rejects it, or postpones it outside the Specification.',
-      postponedNotes: [{ noteId: NOTE, title: 'Empty export' }],
+        'The Specification cannot complete while notes are open and unaccounted for: "Empty export". Resolve or reject each one; the owner can also give it to a Task or postpone it outside the Specification.',
+      openNotes: [{ noteId: NOTE, title: 'Empty export' }],
     });
     expect((await finish())?.transitions[0]).toMatchObject({
-      unavailable: 'notes-postponed',
-      postponedNotes: [{ noteId: NOTE, title: 'Empty export' }],
+      unavailable: 'notes-open',
+      openNotes: [{ noteId: NOTE, title: 'Empty export' }],
     });
+    expect((await inspectExecution(dependencies, SPEC)).attention).toContainEqual(
+      expect.objectContaining({
+        reason: 'notes-open',
+        action: 'review-notes',
+        notes: [{ noteId: NOTE, title: 'Empty export' }],
+      }),
+    );
 
     await postpone(dependencies, 'outside');
     expect((await finish())?.transitions[0]?.unavailable).toBeUndefined();
@@ -366,8 +383,8 @@ describe('the completion guard of notes postponed for later', () => {
     await cancel(dependencies, 'api');
     expect((await inspectExecution(dependencies, SPEC)).attention).toMatchObject([
       {
-        reason: 'wait-ready-to-settle',
-        action: 'reevaluate-wait',
+        reason: 'notes-open',
+        action: 'review-notes',
         notes: [{ noteId: NOTE, title: 'Empty export' }],
       },
     ]);
@@ -378,10 +395,42 @@ describe('the completion guard of notes postponed for later', () => {
         attempt: 1,
         actor: owner,
       }),
-    ).rejects.toMatchObject({ code: 'WORKFLOW_NOTES_POSTPONED' });
+    ).rejects.toMatchObject({ code: 'WORKFLOW_NOTES_OPEN' });
 
     await abandonSpecification(dependencies, { specId: SPEC, reason: 'Dropped.', actor: owner });
     expect(await positionOf(dependencies, specification)).toMatchObject({ outcome: 'abandoned' });
+  });
+
+  it('completes with open notes when the workflow allows it, says how many and closes none', async () => {
+    const dependencies = memoryDependencies(openNotesAllowed);
+    await specificationWithTasks(dependencies);
+    await note(dependencies);
+    await cancel(dependencies, 'screen');
+    await work(dependencies, task('api'));
+
+    const result = await work(dependencies, task('api'), { result: 'pass' }, owner);
+    expect(result.openNotesLeft).toBe(1);
+    expect(await positionOf(dependencies, specification)).toMatchObject({ outcome: 'completed' });
+    expect(await readAgentNoteEntries(dependencies.store, SPEC)).toMatchObject([
+      { note: { id: NOTE }, state: { status: 'open' } },
+    ]);
+    expect((await inspectExecution(dependencies, SPEC)).attention).toEqual([]);
+  });
+
+  it('holds an undecided decision request also when the workflow allows open notes', async () => {
+    const dependencies = memoryDependencies(openNotesAllowed);
+    await specificationWithTasks(dependencies);
+    await raise(dependencies);
+    await cancel(dependencies, 'screen');
+    await cancel(dependencies, 'api');
+    await expect(
+      reevaluateWait(dependencies, {
+        specId: SPEC,
+        step: 'implementation',
+        attempt: 1,
+        actor: owner,
+      }),
+    ).rejects.toMatchObject({ code: 'WORKFLOW_DECISIONS_OPEN' });
   });
 
   it('holds a decision request again when its Task ends without saying what happened to it', async () => {

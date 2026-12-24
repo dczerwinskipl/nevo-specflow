@@ -6,6 +6,8 @@ import {
   type WorkflowDecision,
   type WorkflowIntent,
 } from '@nevo/workflow';
+import type { AgentNoteEntry } from '@nevo/specflow-contracts/documents';
+
 import type { ExecutionCatalogue } from '../definitions/catalogue';
 import type { SpecFlowAnnotations, WorkflowDefinition } from '../definitions/model';
 import { resolveContinuation, type ContinuationDecision } from '../continuation/resolve';
@@ -31,8 +33,8 @@ import {
 import {
   assertCompletionNotesWhole,
   completionEntriesOf,
-  NotesPostponedError,
-  postponedNotesOf,
+  NotesOpenError,
+  openNotesOf,
 } from '../state/completion-notes';
 import { DecisionsOpenError, openDecisionsOf } from '../state/decision-requests';
 import { noteTasksOf } from '../state/note-fold';
@@ -125,45 +127,78 @@ export async function readCompletionNotes(
 
 /** What holds a completion of the Specification: the reason a wait stays, and the refusal of a finish. */
 export interface CompletionHold {
-  readonly reason: 'decisions-open' | 'notes-postponed';
-  readonly refusal: DecisionsOpenError | NotesPostponedError;
+  readonly reason: 'decisions-open' | 'notes-open';
+  readonly refusal: DecisionsOpenError | NotesOpenError;
 }
 
 /**
  * The notes that hold a completion of the planned state: open decision requests first (#328 S2), then
- * open notes the owner postponed for later. The notes of `context.completionNotes` are folded with the
+ * the other open notes nobody accounted for, unless the workflow allows them
+ * (`openNotesAtCompletion`). The notes of `context.completionNotes` are folded with the
  * Tasks as the working set leaves them (a cancelled Task reopens a request carried out as that Task).
  * Fails closed when they were not loaded, or an event of one names a note whose file is missing
  * (`assertCompletionNotesWhole`).
  */
 export function completionHold(context: AdvanceContext): CompletionHold | undefined {
-  if (context.completionNotes === undefined) {
-    throw new WorkflowError(
-      'WORKFLOW_STATE_CORRUPT',
-      'Internal error: the Specification would complete, but its decision requests and postponed notes were not read; nothing was changed.',
-    );
-  }
-
-  assertCompletionNotesWhole(context.completionNotes);
-  const entries = completionEntriesOf(
-    context.completionNotes,
-    noteTasksOf(context.set.base(), context.set.tasks()),
-  );
+  const entries = plannedCompletionEntries(context);
   const decisions = openDecisionsOf(entries);
   if (decisions.length > 0) {
     return { reason: 'decisions-open', refusal: new DecisionsOpenError(decisions) };
   }
 
-  const postponed = postponedNotesOf(entries);
+  const open = openNotesOf(entries);
 
-  return postponed.length > 0
-    ? { reason: 'notes-postponed', refusal: new NotesPostponedError(postponed) }
+  return open.length > 0 && !allowsOpenNotes(context)
+    ? { reason: 'notes-open', refusal: new NotesOpenError(open) }
     : undefined;
+}
+
+/** Whether the Specification's pinned workflow lets its run complete with open notes. */
+function allowsOpenNotes(context: AdvanceContext): boolean {
+  const run = context.set.startedSpecification()?.run;
+  const definition =
+    run !== undefined ? pinnedDefinitionIfUnchanged(context.catalogue, run) : undefined;
+
+  return definition?.annotations.openNotesAtCompletion === 'allow';
+}
+
+/**
+ * How many notes the planned change leaves open in the Specification it completes: only a workflow
+ * that allows it leaves any. `undefined` when it completes none or leaves none.
+ */
+export function notesLeftOpen(context: AdvanceContext): number | undefined {
+  const position = context.set.startedSpecification()?.run.position;
+  if (
+    context.completionNotes === undefined ||
+    position?.state !== 'terminal' ||
+    position.outcome !== 'completed'
+  ) {
+    return undefined;
+  }
+
+  return openNotesOf(plannedCompletionEntries(context)).length || undefined;
+}
+
+/** The notes a completion may wait for, folded with the planned Tasks; fails closed. */
+function plannedCompletionEntries(context: AdvanceContext): readonly AgentNoteEntry[] {
+  if (context.completionNotes === undefined) {
+    throw new WorkflowError(
+      'WORKFLOW_STATE_CORRUPT',
+      'Internal error: the Specification would complete, but its notes were not read; nothing was changed.',
+    );
+  }
+
+  assertCompletionNotesWhole(context.completionNotes);
+
+  return completionEntriesOf(
+    context.completionNotes,
+    noteTasksOf(context.set.base(), context.set.tasks()),
+  );
 }
 
 /**
  * Refuse a Specification change that ends its run `terminal completed` while notes hold it
- * ({@link completionHold}: `WORKFLOW_DECISIONS_OPEN`, `WORKFLOW_NOTES_POSTPONED`), on the planned
+ * ({@link completionHold}: `WORKFLOW_DECISIONS_OPEN`, `WORKFLOW_NOTES_OPEN`), on the planned
  * state. Asked after the open Tasks and before the exit gates, like
  * {@link assertNoOpenTasksAtCompletion}.
  */
@@ -462,7 +497,7 @@ export function settleWait(context: AdvanceContext): ContinuationDecision | unde
     return waitDecision(position.step, tasks, broken);
   }
 
-  // Decision requests (#328 S2) and postponed notes hold a wait that would complete the
+  // Open decision requests (#328 S2) and notes hold a wait that would complete the
   // Specification: it stays on the wait step, and the Task operation that closed the last Task
   // succeeds. `reevaluate-wait` settles it once they are settled.
   const finished = waitCompletionTransition(definition, position.step);

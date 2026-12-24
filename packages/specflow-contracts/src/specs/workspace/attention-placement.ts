@@ -6,8 +6,8 @@ import { LAUNCH_BLOCKERS } from '../../workflow/projection';
  *
  * - `needs-you`: it blocks every way forward for its subject until a person acts (agent and manual
  *   start alike), so it is its own Needs you row. The exceptions ({@link isNonBlockingAttentionCode})
- *   are a decision item (`decision-required`, `decision-unexecuted`, #328 S2), which blocks only the
- *   Specification's completion, and findings that repeat (`findings-repeat`, ADR 0040), which block
+ *   are a decision item (`decision-required`, `decision-unexecuted`, #328 S2) and open notes
+ *   (`notes-open`), which block only the Specification's completion, and findings that repeat (`findings-repeat`, ADR 0040), which block
  *   nothing: the owner acts on them, but such a row sits beside the subject's workflow row and never
  *   hides the Next row, and a list row leads with a blocking item first;
  * - `next-row`: the step is ready and a Next row already offers its command (Run with agent, Start
@@ -23,10 +23,11 @@ const NEXT_ROW_CODES: ReadonlySet<string> = new Set(['owner-action', 'human-step
 /** The agent launch configuration reasons the start dialog resolves. */
 const LAUNCH_DIALOG_CODES: ReadonlySet<string> = new Set(LAUNCH_BLOCKERS);
 
-/** Needs you, but non-blocking: decision items (#328 S2) and findings that repeat (ADR 0040). */
+/** Needs you, but non-blocking: decision items (#328 S2), open notes and findings that repeat (ADR 0040). */
 const NON_BLOCKING_CODES: ReadonlySet<string> = new Set([
   'decision-required',
   'decision-unexecuted',
+  'notes-open',
   'findings-repeat',
 ]);
 

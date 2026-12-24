@@ -540,7 +540,8 @@ export const AgentBrokerResultSchema = Type.Union([
    * `gitEnabled: false` when nothing is detected or committed. `notices` are informational and never
    * refuse it (`whitespace-only`: files whose change is only whitespace or line endings, in `paths`;
    * `notes-unaccounted`: open notes given to the Task that nothing was said about yet, named in the
-   * message).
+   * message; `notes-left-open`: the result completes the Specification with notes open, which its
+   * workflow allows, and the message says how many).
    */
   Type.Object(
     {
@@ -583,6 +584,7 @@ export const AgentBrokerResultSchema = Type.Union([
                 code: Type.Union([
                   Type.Literal('whitespace-only'),
                   Type.Literal('notes-unaccounted'),
+                  Type.Literal('notes-left-open'),
                 ]),
                 paths: Type.Array(Type.String(), { maxItems: AGENT_CHANGED_PATHS_MAX }),
                 message: Type.String(),

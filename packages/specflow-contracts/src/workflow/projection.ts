@@ -1049,14 +1049,14 @@ export const OpenDecisionSchema = Type.Object({
 export type OpenDecision = Static<typeof OpenDecisionSchema>;
 
 /**
- * An open note the owner postponed for later, which a completion of the Specification waits for
- * (`notes-postponed`, `WORKFLOW_NOTES_POSTPONED`).
+ * An open note nobody accounted for, which a completion of the Specification waits for
+ * (`notes-open`, `WORKFLOW_NOTES_OPEN`), postponed ones included.
  */
-export const PostponedNoteSchema = Type.Object({
+export const OpenNoteSchema = Type.Object({
   noteId: Type.String({ minLength: 1, maxLength: 64 }),
   title: text(200),
 });
-export type PostponedNote = Static<typeof PostponedNoteSchema>;
+export type OpenNote = Static<typeof OpenNoteSchema>;
 
 /**
  * A checkpoint the owner's decision may return the Specification to (#328 S2): a declared return of
@@ -1192,6 +1192,11 @@ export const ATTENTION_ITEM_REASONS = [
    */
   'decision-unexecuted',
   /**
+   * The step the Specification is at completes it, and open notes nobody accounted for hold that
+   * (`WORKFLOW_NOTES_OPEN`): `notes`, oldest first. Beside its workflow item.
+   */
+  'notes-open',
+  /**
    * The findings of the run repeat (`findingSignals`, ADR 0040). At most one per run, beside its
    * workflow item; non-blocking.
    */
@@ -1222,6 +1227,8 @@ export const ATTENTION_ACTIONS = [
   'carry-out-decision',
   /** Read the findings that repeat and decide how to go on. */
   'review-findings',
+  /** Open the Specification's notes that need the owner. */
+  'review-notes',
 ] as const;
 
 /**
@@ -1274,7 +1281,7 @@ export const WorkflowAttentionItemSchema = Type.Object({
   blocks: Type.Optional(HeldTaskBlocksSchema),
   /**
    * `decision-required`, `decision-unexecuted`: the decision requests, oldest first;
-   * `wait-ready-to-settle`: the open notes postponed for later that hold the completion.
+   * `notes-open`: the open notes that hold the completion, oldest first.
    */
   notes: Type.Optional(
     Type.Array(
@@ -1589,7 +1596,7 @@ export const WorkflowActionsSchema = Type.Object({
                 Type.Literal('task-document-change'),
                 Type.Literal('tasks-open'),
                 Type.Literal('decisions-open'),
-                Type.Literal('notes-postponed'),
+                Type.Literal('notes-open'),
                 Type.Literal('tasks-undecided'),
                 Type.Literal('gate-unsatisfied'),
                 Type.Literal('findings-open'),
@@ -1604,11 +1611,12 @@ export const WorkflowActionsSchema = Type.Object({
              */
             openDecisions: Type.Optional(Type.Array(OpenDecisionSchema)),
             /**
-             * A transition to `terminal completed` while notes postponed for later are open: every
-             * one of them, oldest first. Set with `unavailable: notes-postponed` (or with
-             * `tasks-open` or `decisions-open`, which win).
+             * A transition to `terminal completed` while notes nobody accounted for are open: every
+             * one of them, oldest first. Set with `unavailable: notes-open` (or with
+             * `tasks-open` or `decisions-open`, which win). Without it, the workflow allows them
+             * (`openNotesAtCompletion`) and they stay open.
              */
-            postponedNotes: Type.Optional(Type.Array(PostponedNoteSchema)),
+            openNotes: Type.Optional(Type.Array(OpenNoteSchema)),
             /** For `tasks-undecided`: every undecided Task and what decides it, in id order. */
             undecidedTasks: Type.Optional(array(UndecidedTaskSchema)),
             /**

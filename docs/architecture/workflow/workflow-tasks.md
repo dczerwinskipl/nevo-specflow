@@ -407,8 +407,8 @@ or decided and not carried out, no transition reaches `terminal {completed}`:
 ### Postponed notes and the completion guard
 
 A note the owner postponed for later in the Specification (`until: later`) holds `terminal {completed}`
-as an open decision request does, on every workflow: `WORKFLOW_NOTES_POSTPONED` (`NotesPostponedError`)
-with `postponedNotes: [{noteId, title}]`, oldest first. The check runs after the decision requests and
+as an open decision request does, on every workflow: `WORKFLOW_NOTES_OPEN` (`NotesOpenError`)
+with `openNotes: [{noteId, title}]`, oldest first. The check runs after the decision requests and
 applies to the same writes. The owner gives each note to a Task, resolves or rejects it, or postpones it
 outside the Specification. An agent whose result would complete the Specification is refused too and
 leaves it to the owner. Other open notes do not hold the completion; a `notes` gate may. Abandon is

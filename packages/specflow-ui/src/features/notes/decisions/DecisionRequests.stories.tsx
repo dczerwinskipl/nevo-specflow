@@ -38,7 +38,7 @@ type Situation =
   | 'held-confirmation'
   | 'held-person'
   | 'acceptance'
-  | 'postponed'
+  | 'open-notes'
   | 'busy'
   | 'confirmation'
   | 'settled';
@@ -77,7 +77,7 @@ const notesOf: Record<Situation, readonly AgentNoteEntry[]> = {
   'held-confirmation': [decidedDecisionNote, openNote],
   'held-person': [decidedDecisionNote, openNote],
   acceptance: [ownerDecisionNote, decidedDecisionNote],
-  postponed: dueNotes,
+  'open-notes': dueNotes,
   busy: [awaiting, openNote],
   confirmation: [awaiting, openNote],
 };
@@ -124,10 +124,10 @@ function projectionOf(situation: Situation): WorkflowActionProjection {
           },
         ],
       });
-    case 'postponed':
+    case 'open-notes':
       return acceptanceProjection(base, {
-        unavailable: 'notes-postponed',
-        postponedNotes: dueNotes.map(({ note: { id, title } }) => ({ noteId: id, title })),
+        unavailable: 'notes-open',
+        openNotes: dueNotes.map(({ note: { id, title } }) => ({ noteId: id, title })),
       });
     case 'busy':
       return {
@@ -151,7 +151,7 @@ type Transition = NonNullable<WorkflowActionProjection['actions']['finish']>['tr
 /** At Close, a person's step: "Specification accepted" waits for the notes the Engine names. */
 function acceptanceProjection(
   base: WorkflowActionProjection,
-  hold: Pick<Transition, 'unavailable' | 'openDecisions' | 'postponedNotes'>,
+  hold: Pick<Transition, 'unavailable' | 'openDecisions' | 'openNotes'>,
 ): WorkflowActionProjection {
   const completed = { kind: 'terminal', outcome: 'completed' } as const;
 
@@ -233,7 +233,14 @@ async function workspaceOf(situation: Situation): Promise<SpecificationWorkspace
             notes: unexecuted,
             reason: 'No step carries out your decision.',
           }
-        : undefined;
+        : situation === 'open-notes'
+          ? {
+              code: 'notes-open',
+              action: 'review-notes' as const,
+              notes: open,
+              reason: 'Open notes block completing the specification.',
+            }
+          : undefined;
   const tasks = base.sections.tasks;
   if (!item || tasks.state !== 'available') {
     return base;
@@ -306,7 +313,7 @@ const meta = {
         'held-confirmation',
         'held-person',
         'acceptance',
-        'postponed',
+        'open-notes',
         'busy',
         'confirmation',
         'settled',
@@ -334,20 +341,17 @@ export const NoExecutor: Story = { args: { situation: 'no-executor' } };
 /** "Specification accepted" waits for the open decision requests. */
 export const AcceptanceBlocked: Story = { args: { situation: 'acceptance' } };
 
-/** Notes postponed for later hold the completion: Now names each one, as decision requests. */
-export const CompletionHeldByPostponedNotes: Story = {
+/** Open notes hold the completion: one Needs you entry for all of them, no message in Now. */
+export const CompletionHeldByOpenNotes: Story = {
   tags: ['contract'],
-  args: { situation: 'postponed' },
+  args: { situation: 'open-notes' },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await canvas.findByText(/give each note postponed for later to a Task/, {}, { timeout: 15000 });
-    const held = canvasElement.querySelector<HTMLElement>('[data-now-completion-held]')!;
-    for (const { note } of dueNotes) {
-      await expect(within(held).getByRole('link', { name: note.title })).toHaveAttribute(
-        'href',
-        expect.stringContaining(`/specs/sso/notes/${note.id}`),
-      );
-    }
+    const title = await canvas.findByText('2 unaccounted notes', {}, { timeout: 15000 });
+    await expect(title).toBeVisible();
+    await expect(canvas.getByText('They block completing the specification')).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'Review' })).toBeVisible();
+    await expect(canvasElement.querySelector('[data-now-completion-held]')).toBeNull();
   },
 };
 

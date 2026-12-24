@@ -3565,7 +3565,7 @@
       "draftConflict": "Zachowany szkic zależy od szkicu, który odznaczono. Zachowaj oba albo odznacz oba.",
       "tasksOpen": "Specyfikacja nie może się zakończyć, dopóki zadania są otwarte: {{tasks}}. Najpierw je ukończ lub anuluj.",
       "tasksUndecided": "Następny krok tylko czeka na zadania, a te są nierozstrzygnięte: {{tasks}}. Zatwierdź lub wznów każde z nich albo je anuluj, a potem spróbuj ponownie.",
-      "notesPostponed": "Specyfikacja nie może się zakończyć, dopóki są notatki odłożone na później. Każdą przekaż do zadania, rozwiąż, odrzuć albo odłóż poza specyfikację.",
+      "notesOpen": "Specyfikacja nie może się zakończyć, dopóki są otwarte, nierozliczone notatki.",
       "confirmationChanged": "To, co zastosowałoby potwierdzenie, zmieniło się od otwarcia tego widoku. Przeczytaj podsumowanie jeszcze raz i potwierdź.",
       "attemptCommitRequired": "Praca agenta w tej specyfikacji nie jest jeszcze zatwierdzona, więc w jej przepływie nic nie może się zmienić. Ponów jej commit (powyżej), a potem spróbuj ponownie.",
       "agentUnavailable": "Agent nie może teraz kontynuować. Odśwież stronę, aby zobaczyć dlaczego.",
@@ -3620,7 +3620,7 @@
         "gate": "Warunek tego wyniku nie jest spełniony.",
         "tasksOpen": "Zadania są nadal otwarte.",
         "tasksUndecided": "Zadania są nadal nierozstrzygnięte: szkic nie jest zatwierdzony albo eskalowane zadanie czeka na decyzję.",
-        "notesPostponed": "Są jeszcze notatki odłożone na później.",
+        "notesOpen": "Są jeszcze nierozliczone notatki.",
         "other": "SpecFlow go nie przyjął"
       },
       "changed": {
@@ -4491,9 +4491,14 @@
         "return-to-step": "Wróć do wcześniejszego kroku",
         "confirm-result": "Przejrzyj wynik",
         "reject-result": "Odrzuć wynik",
-        "review-findings": "Pokaż uwagi z review"
+        "review-findings": "Pokaż uwagi z review",
+        "review-notes": "Rozpatrz"
       },
       "specification": "Specyfikacja",
+      "notesOpenTitle_one": "{{count}} nierozliczona notatka",
+      "notesOpenTitle_few": "{{count}} nierozliczone notatki",
+      "notesOpenTitle_many": "{{count}} nierozliczonych notatek",
+      "notesOpenTitle_other": "{{count}} nierozliczonej notatki",
       "stuckTitle_one": "Rozwiąż {{count}} blokujące zadanie",
       "stuckTitle_few": "Rozwiąż {{count}} blokujące zadania",
       "stuckTitle_many": "Rozwiąż {{count}} blokujących zadań",
@@ -4503,6 +4508,10 @@
       "resumeFailed": "Nie udało się wznowić zadania. Otwórz zadanie, aby zobaczyć, co można zrobić teraz.",
       "startNamed": "Rozpocznij: {{step}}",
       "reason": {
+        "notesOpen_one": "Blokuje zakończenie specyfikacji",
+        "notesOpen_few": "Blokują zakończenie specyfikacji",
+        "notesOpen_many": "Blokują zakończenie specyfikacji",
+        "notesOpen_other": "Blokują zakończenie specyfikacji",
         "decisionRequired": "Czeka na twoją decyzję",
         "decisionRequiredMore": "Czeka na twoją decyzję · jeszcze {{count}}",
         "decisionUnexecuted": "Żaden krok nie wykona twojej decyzji",
@@ -5700,13 +5709,11 @@
       }
     },
     "completion": {
-      "postponedHold": "Aby zakończyć wynikiem „{{result}}”, każdą notatkę odłożoną na później przekaż do zadania, rozwiąż, odrzuć albo odłóż poza tę specyfikację. Otwarte:",
-      "finishAfterPostponed": "„{{result}}” będzie dostępne, gdy żadna notatka nie będzie odłożona na później.",
-      "waitAfterPostponed_one": "Wszystkie zadania są zamknięte. Oczekiwanie można zakończyć, gdy zajmiesz się notatką odłożoną na później: „{{title}}”.",
-      "waitAfterPostponed_few": "Wszystkie zadania są zamknięte. Oczekiwanie można zakończyć, gdy zajmiesz się notatkami odłożonymi na później ({{count}}).",
-      "waitAfterPostponed_many": "Wszystkie zadania są zamknięte. Oczekiwanie można zakończyć, gdy zajmiesz się notatkami odłożonymi na później ({{count}}).",
-      "waitAfterPostponed_other": "Wszystkie zadania są zamknięte. Oczekiwanie można zakończyć, gdy zajmiesz się notatkami odłożonymi na później ({{count}}).",
-      "openNote": "Otwórz notatkę"
+      "finishAfterNotes": "„{{result}}” będzie dostępne, gdy każda otwarta notatka zostanie rozliczona.",
+      "leavesOpen_one": "{{count}} notatka pozostanie otwarta",
+      "leavesOpen_few": "{{count}} notatki pozostaną otwarte",
+      "leavesOpen_many": "{{count}} notatek pozostanie otwartych",
+      "leavesOpen_other": "{{count}} notatki pozostanie otwarte"
     },
     "batch": {
       "select": "Zaznacz notatki",

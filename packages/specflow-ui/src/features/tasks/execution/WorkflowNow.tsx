@@ -442,12 +442,12 @@ export function WorkflowNow({
   const tasksBlockFinish = blockedBy('tasks-open');
   const undecidedBlockFinish = blockedBy('tasks-undecided');
   // Judged per result, as `tasks-open`: only results that would complete the Specification.
-  const heldByNotes = (reason: 'decisions-open' | 'notes-postponed') =>
+  const heldByNotes = (reason: 'decisions-open' | 'notes-open') =>
     finishBlocked
       ? (finish?.transitions ?? []).filter((transition) => transition.unavailable === reason)
       : [];
   const decisionsBlockFinish = heldByNotes('decisions-open');
-  const postponedBlockFinish = heldByNotes('notes-postponed');
+  const openNotesBlockFinish = heldByNotes('notes-open');
   const mainGateAction =
     gateBlocksFinish && finish
       ? finish.transitions
@@ -540,8 +540,7 @@ export function WorkflowNow({
         key="reevaluate-wait"
         {...demote}
         onClick={() => endWait(waitAttempt.step, waitAttempt.attempt)}
-        // Notes postponed for later hold it; the block says so beside the button.
-        disabled={busy || projection.attention?.notes !== undefined}
+        disabled={busy}
       >
         {t('workflowExecution.now.reevaluateWait')}
       </Button>
@@ -639,8 +638,8 @@ export function WorkflowNow({
             result: transitionLabel(transition),
           }),
         ),
-        ...postponedBlockFinish.map((transition) =>
-          t('agentNotes.completion.finishAfterPostponed', { result: transitionLabel(transition) }),
+        ...openNotesBlockFinish.map((transition) =>
+          t('agentNotes.completion.finishAfterNotes', { result: transitionLabel(transition) }),
         ),
       ]}
     />
@@ -794,7 +793,10 @@ export function WorkflowNow({
       {agentNow?.note}
       <SecuredWorkNote subject={subject} />
       {attemptedWait && commands.reevaluateWait.isError ? (
-        <WorkflowRefusalAlert error={commands.reevaluateWait.error} />
+        <WorkflowRefusalAlert
+          error={commands.reevaluateWait.error}
+          specId={projection.subject.specId}
+        />
       ) : null}
       {mainGateAction ? (
         <Typography as="p" variant="body-sm" className="text-content-secondary">
@@ -933,6 +935,7 @@ export function WorkflowNow({
       {finish && step ? (
         // Lookup and focus bookkeeping belong to one opening; the draft is owned above.
         <FinishStepDialog
+          specId={subject.specId}
           key={`${attemptKey}:${finishOpen}`}
           open={finishOpen}
           onOpenChange={(open) => {

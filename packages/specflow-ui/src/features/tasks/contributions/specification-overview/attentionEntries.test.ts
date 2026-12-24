@@ -78,12 +78,12 @@ describe('Requires attention: a workflow item maps its action to the existing fl
     expect(actions.openTask).toHaveBeenCalledWith('TASK-03');
   });
 
-  it('a wait held by notes postponed for later opens the first of them, not End wait', () => {
+  it('open notes that hold the completion are one entry that opens Notes at its default filter', () => {
     const { entry, actions } = entryOf({
       kind: 'specification',
       targetId: undefined,
-      code: 'wait-ready-to-settle',
-      action: 'reevaluate-wait',
+      code: 'notes-open',
+      action: 'review-notes',
       notes: [
         { noteId: 'n1', title: 'Name the provider' },
         { noteId: 'n2', title: 'Flicker' },
@@ -91,8 +91,12 @@ describe('Requires attention: a workflow item maps its action to the existing fl
     });
     entry.action!.onClick();
 
-    expect(entry.action!.label).toEqual({ key: 'agentNotes.completion.openNote' });
-    expect(actions.openNotes).toHaveBeenCalledWith('n1');
+    const pl = createSpecFlowI18n('pl').t;
+    expect(translateMessage(pl, entry.title!)).toBe('2 nierozliczone notatki');
+    expect(translateMessage(pl, entry.reason!)).toBe('Blokują zakończenie specyfikacji');
+    expect(translateMessage(pl, entry.action!.label)).toBe('Rozpatrz');
+    expect(entry.facts).toEqual([]);
+    expect(actions.openNotes).toHaveBeenCalledWith();
   });
 
   it('a broken Task reads in the danger tone; others in the attention tone', () => {

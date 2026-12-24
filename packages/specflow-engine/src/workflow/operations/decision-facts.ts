@@ -199,10 +199,10 @@ export function assertDecisionReturn(
 }
 
 /**
- * The notes a completion of `snapshot`'s Specification may wait for (`completionEntriesOf`: decision
- * requests and postponed notes) for its attention, read only while its run has not ended; `undefined` otherwise. Read
- * in the caller's `serialize` section, like the snapshot, with the store's narrow read (the event
- * files, then the notes a completion may wait for only; nothing more without an event file).
+ * The notes a completion of `snapshot`'s Specification may wait for (`completionEntriesOf`) for its
+ * attention, read only while its run has not ended; `undefined` otherwise. Read in the caller's
+ * `serialize` section, like the snapshot, with the store's narrow read (the event files, then every
+ * note file but those of notes closed for certain).
  *
  * Read-only projections only: a note that does not read back (`WORKFLOW_STATE_CORRUPT`) leaves the
  * attention without its decision item rather than failing the Specification's rows and projections

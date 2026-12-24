@@ -164,7 +164,7 @@ export const WorkspaceAttentionSchema = Type.Object({
   blocks: Type.Optional(HeldTaskBlocksSchema),
   /**
    * `decision-required`, `decision-unexecuted` (#328 S2): the decision requests, oldest first; the
-   * item's `title` is the first one's.
+   * item's `title` is the first one's. `notes-open`: the open notes that hold the completion.
    */
   notes: Type.Optional(
     Type.Array(

@@ -3565,7 +3565,7 @@
       "draftConflict": "A draft you keep depends on a draft you unticked. Keep both, or untick both.",
       "tasksOpen": "The specification cannot complete while tasks are open: {{tasks}}. Finish or cancel them first.",
       "tasksUndecided": "The next step only waits for tasks, and these are undecided: {{tasks}}. Approve or resume each one, or cancel it, then try again.",
-      "notesPostponed": "The specification cannot complete while notes are postponed for later. Give each one to a Task, resolve or reject it, or postpone it outside the specification.",
+      "notesOpen": "The specification cannot complete while notes are open and unaccounted for.",
       "confirmationChanged": "What Confirm would apply changed since you opened this. Read the summary again, then confirm.",
       "attemptCommitRequired": "The agent’s work in this specification is not committed yet, so nothing in its workflow can change. Retry its commit (shown above), then try again.",
       "agentUnavailable": "The agent cannot continue now. Refresh the page to see why.",
@@ -3620,7 +3620,7 @@
         "gate": "A condition for this result is not met.",
         "tasksOpen": "Tasks are still open.",
         "tasksUndecided": "Tasks are still undecided: a draft is not approved, or an escalated task waits for a decision.",
-        "notesPostponed": "Notes are still postponed for later.",
+        "notesOpen": "Some notes are still unaccounted for.",
         "other": "SpecFlow did not accept it"
       },
       "changed": {
@@ -4491,7 +4491,8 @@
         "return-to-step": "Return to earlier step",
         "confirm-result": "Review result",
         "reject-result": "Reject result",
-        "review-findings": "View findings"
+        "review-findings": "View findings",
+        "review-notes": "Review"
       },
       "specification": "Specification",
       "stuckTitle_one": "Resolve {{count}} blocking task",
@@ -4500,9 +4501,17 @@
       "startFailed": "The step could not be started. Open the task to see what you can do now.",
       "resumeFailed": "The task could not be resumed. Open the task to see what you can do now.",
       "startNamed": "Start {{step}}",
+      "notesOpenTitle_one": "{{count}} unaccounted note",
+      "notesOpenTitle_few": "{{count}} unaccounted notes",
+      "notesOpenTitle_many": "{{count}} unaccounted notes",
+      "notesOpenTitle_other": "{{count}} unaccounted notes",
       "stuckTitle_few": "Resolve {{count}} blocking tasks",
       "stuckTitle_many": "Resolve {{count}} blocking tasks",
       "reason": {
+        "notesOpen_one": "It blocks completing the specification",
+        "notesOpen_few": "They block completing the specification",
+        "notesOpen_many": "They block completing the specification",
+        "notesOpen_other": "They block completing the specification",
         "decisionRequired": "Waits for your decision",
         "decisionRequiredMore": "Waits for your decision · {{count}} more",
         "decisionUnexecuted": "No step carries out your decision",
@@ -5700,13 +5709,11 @@
       }
     },
     "completion": {
-      "postponedHold": "To finish with “{{result}}”, give each note postponed for later to a Task, resolve or reject it, or postpone it outside this Specification. Open:",
-      "finishAfterPostponed": "“{{result}}” becomes available once no note is postponed for later.",
-      "waitAfterPostponed_one": "All tasks are closed. You can end the wait once “{{title}}”, postponed for later, is handled.",
-      "waitAfterPostponed_few": "All tasks are closed. You can end the wait once the {{count}} notes postponed for later are handled.",
-      "waitAfterPostponed_many": "All tasks are closed. You can end the wait once the {{count}} notes postponed for later are handled.",
-      "waitAfterPostponed_other": "All tasks are closed. You can end the wait once the {{count}} notes postponed for later are handled.",
-      "openNote": "Open note"
+      "finishAfterNotes": "“{{result}}” becomes available once every open note is accounted for.",
+      "leavesOpen_one": "{{count}} open note stays open",
+      "leavesOpen_few": "{{count}} open notes stay open",
+      "leavesOpen_many": "{{count}} open notes stay open",
+      "leavesOpen_other": "{{count}} open notes stay open"
     },
     "batch": {
       "select": "Select notes",

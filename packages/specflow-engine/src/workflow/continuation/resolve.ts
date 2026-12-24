@@ -167,8 +167,8 @@ export type ContinuationDecision =
         | 'awaiting-confirmation'
         /** A wait step that would complete the Specification while decision requests are open. */
         | 'decisions-open'
-        /** The same while notes the owner postponed for later are open. */
-        | 'notes-postponed';
+        /** The same while notes nobody accounted for are open. */
+        | 'notes-open';
     }
   | { readonly kind: 'continue'; readonly step: string; readonly launch: ContinuationLaunch }
   | {

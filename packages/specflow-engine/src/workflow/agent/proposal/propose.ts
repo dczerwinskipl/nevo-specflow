@@ -65,9 +65,10 @@ export interface ProposeAgentFinishInput {
 export interface AgentFinishNotice {
   /**
    * `whitespace-only`: accepted files whose change is only whitespace or line endings (`paths`);
-   * `notes-unaccounted`: open notes given to the Task that nobody said the outcome of yet.
+   * `notes-unaccounted`: open notes given to the Task that nobody said the outcome of yet;
+   * `notes-left-open`: the result completes the Specification with notes open (its workflow allows it).
    */
-  readonly code: 'whitespace-only' | 'notes-unaccounted';
+  readonly code: 'whitespace-only' | 'notes-unaccounted' | 'notes-left-open';
   readonly paths: readonly string[];
   readonly message: string;
 }
@@ -141,8 +142,8 @@ export async function proposeAgentFinish(
     );
   }
 
-  const { kind, proposal, resolved, workspaceId, escalation, notes } = await workflow.serialize(
-    async () => {
+  const { kind, proposal, resolved, workspaceId, escalation, notes, openNotesLeft } =
+    await workflow.serialize(async () => {
       const journal = await dependencies.journal.read(turn.attemptId);
       // A late proposal of an attempt the owner returned or took over is refused as such, whether or
       // not its Turn's claim still admits it.
@@ -175,6 +176,7 @@ export async function proposeAgentFinish(
           ...section,
           escalation: escalationIn(workflow, replayed, turn, recorded.transition),
           notes: undefined,
+          openNotesLeft: undefined,
         };
       }
 
@@ -238,9 +240,9 @@ export async function proposeAgentFinish(
         ...section,
         escalation: escalationIn(workflow, snapshot, turn, plan.transition),
         notes,
+        openNotesLeft: plan.result.openNotesLeft,
       };
-    },
-  );
+    });
 
   return {
     kind,
@@ -255,6 +257,15 @@ export async function proposeAgentFinish(
       ...(await finishNotices(dependencies, workspaceId, resolved)),
       ...(notes !== undefined
         ? [{ code: 'notes-unaccounted' as const, paths: [], message: notes }]
+        : []),
+      ...(openNotesLeft !== undefined
+        ? [
+            {
+              code: 'notes-left-open' as const,
+              paths: [],
+              message: `The Specification completes with ${String(openNotesLeft)} open ${openNotesLeft === 1 ? 'note' : 'notes'}; the workflow allows it and nothing is closed. Name them in the summary.`,
+            },
+          ]
         : []),
     ],
     ...(escalation !== undefined

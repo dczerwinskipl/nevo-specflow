@@ -691,7 +691,7 @@ describe('filesystem workflow store: identity of the stored records', () => {
     expect(await store().readNotes(SPEC)).toEqual({ notes: [note], events: [event] });
   });
 
-  it('reads only decision requests when asked, from the event files, and fails closed on one', async () => {
+  it('leaves out only notes that are closed for certain when a completion asks, and fails closed on the rest', async () => {
     const target = await seedSpecification();
     const plain = agentNote('0b9a8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d', '2026-12-10T08:00:00.000Z');
     const request = agentNote('1c9a8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d', '2026-12-10T08:30:00.000Z');
@@ -706,13 +706,14 @@ describe('filesystem workflow store: identity of the stored records', () => {
       change: { kind: 'escalate', reason: 'Keep SAML for two tenants?' },
     };
     await target.apply(SPEC, { notes: [plain] });
-    // No event file yet: nothing but the folder listing is read (a corrupt note goes unnoticed).
-    const notesFolder = join(executionDirectory(), 'notes');
-    await writeFile(join(notesFolder, `${plain.id}.yaml`), 'not: [a note');
-    expect(await store().readNotes(SPEC, 'completion')).toEqual({ notes: [], events: [] });
-    await expect(store().readNotes(SPEC)).rejects.toMatchObject(corrupt);
+    // A note without an event is open: it may hold the completion.
+    expect(await store().readNotes(SPEC, 'completion')).toEqual({ notes: [plain], events: [] });
 
     await target.apply(SPEC, { notes: [request], noteEvents: [resolve, escalate] });
+    // The closed note is not read: a corrupt file of it goes unnoticed.
+    const notesFolder = join(executionDirectory(), 'notes');
+    await writeFile(join(notesFolder, `${plain.id}.yaml`), 'not: [a note');
+    await expect(store().readNotes(SPEC)).rejects.toMatchObject(corrupt);
     expect(await store().readNotes(SPEC, 'completion')).toEqual({
       notes: [request],
       events: [escalate],

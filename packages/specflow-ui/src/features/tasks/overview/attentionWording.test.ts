@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { AttentionItem } from '../../specs/read-model';
 import { createSpecFlowI18n } from '../../../i18n';
 import { translateMessage } from '../../../i18n/message';
-import { attentionReason } from './attentionWording';
+import { attentionHeadline, attentionReason } from './attentionWording';
 
 const item = (kind: AttentionItem['kind']): AttentionItem => ({
   id: `${kind}-attention`,
@@ -29,21 +29,26 @@ describe('attentionReason', () => {
     }
   });
 
-  it('never says a wait can end while notes postponed for later hold it', () => {
-    const { t } = createSpecFlowI18n('en');
-    const say = (notes: AttentionItem['notes']) =>
-      translateMessage(
-        t,
-        attentionReason(
-          { ...item('specification'), code: 'wait-ready-to-settle', ...(notes ? { notes } : {}) },
-          undefined,
-        )!,
-        'en',
-      );
-    const note = { noteId: 'n1', title: 'Name the provider' };
+  it('counts the notes that hold the completion in the title, in both languages', () => {
+    const say = (locale: 'en' | 'pl', count: number) => {
+      const notes = Array.from({ length: count }, (_, index) => ({
+        noteId: `n${String(index)}`,
+        title: 'Name the provider',
+      }));
+      const { t } = createSpecFlowI18n(locale);
+      const held = { ...item('specification'), code: 'notes-open', notes } as AttentionItem;
 
-    expect(say(undefined)).toBe('All tasks are closed. You can end the wait.');
-    expect(say([note])).toContain('once “Name the provider”, postponed for later, is handled');
-    expect(say([note, { ...note, noteId: 'n2' }])).toContain('once the 2 notes postponed');
+      return [attentionHeadline(held, undefined), attentionReason(held, undefined)!].map((text) =>
+        translateMessage(t, text, locale),
+      );
+    };
+
+    expect(say('en', 1)).toEqual(['1 unaccounted note', 'It blocks completing the specification']);
+    expect(say('en', 2)).toEqual([
+      '2 unaccounted notes',
+      'They block completing the specification',
+    ]);
+    expect(say('pl', 1)).toEqual(['1 nierozliczona notatka', 'Blokuje zakończenie specyfikacji']);
+    expect(say('pl', 5)).toEqual(['5 nierozliczonych notatek', 'Blokują zakończenie specyfikacji']);
   });
 });

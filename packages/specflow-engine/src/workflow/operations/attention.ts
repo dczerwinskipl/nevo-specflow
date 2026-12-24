@@ -31,9 +31,10 @@ import {
 } from '../state/model';
 import type { ExecutionSnapshot } from '../state/store';
 import type { SpecificationAttemptCommitWait } from '../../specs/uncommitted/attempts';
-import { postponedNotesOf } from '../state/completion-notes';
+import { openNotesOf } from '../state/completion-notes';
 import { heldTasksAnswered, openDecisionsOf, type OpenDecision } from '../state/decision-requests';
 import {
+  completes,
   continuationOf,
   waitCompletionTransition,
   waitDecision,
@@ -67,7 +68,9 @@ import type { StartBlocker } from './start-blockers';
  *   `decision-required` while a request waits for the owner, else `decision-unexecuted` while a
  *   decision is not carried out and no agent step comes to carry it out (`decisionExecutorOf` is
  *   `none`); a wait that would settle to `completed` is then held, so `wait-ready-to-settle` gives
- *   way to it. One held by postponed notes only stays `wait-ready-to-settle` and names them;
+ *   way to it;
+ * - with them too, one `notes-open` item while the step the Specification is at completes it and
+ *   open notes nobody accounted for hold that. A wait's `wait-ready-to-settle` gives way to it;
  * - one item per run that has not ended whose findings repeat (`findings-repeat`, ADR 0040), beside
  *   any other item and whatever the run is doing, since the next round may start on its own.
  *
@@ -116,6 +119,7 @@ export function deriveAttention(
   let decidingStep: HeldTaskInput['decidingStep'];
   let decidedByResult: HeldTaskInput['decidedByResult'];
   let decisionItem: AttentionItem | undefined;
+  let notesItem: AttentionItem | undefined;
   let findingsItem: AttentionItem | undefined;
   if (specification) {
     const subject: WorkflowSubject = { kind: 'specification', specId: specification.specId };
@@ -125,6 +129,9 @@ export function deriveAttention(
     const open =
       decisions !== undefined && position.state !== 'terminal' ? openDecisionsOf(decisions) : [];
     decisionItem = decisionAttention(subject, open, definition, run);
+    notesItem = notesAttention(subject, decisions, definition, run, () =>
+      waitRecoveryBlockers(tasks, broken),
+    );
     findingsItem = findingsAttention(snapshot, subject, definition, run);
     const step =
       definition && position.state === 'active' ? findStep(definition, position.step) : undefined;
@@ -154,19 +161,16 @@ export function deriveAttention(
     } else if (step?.kind === 'wait' && position.state === 'active') {
       if (waitRecoveryBlockers(tasks, broken).length === 0) {
         const transition = waitCompletionTransition(definition, position.step);
-        // A wait that would settle to `completed` stays while decision requests are open: the
-        // decision item says what to do instead.
-        const completing =
-          transition?.target.kind === 'terminal' && transition.target.outcome === 'completed';
-        const postponed = completing ? postponedNotesOf(decisions ?? []) : [];
-        if (!completing || open.length === 0) {
+        // A wait that would settle to `completed` stays while decision requests or notes hold it:
+        // their items say what to do instead.
+        const completing = transition !== undefined && completes(transition.target);
+        if (!completing || (open.length === 0 && notesItem === undefined)) {
           items.push(
             item(subject, transition ? 'wait-ready-to-settle' : 'wait-transition-missing', {
               step: position.step,
               ...(transition
                 ? { waitAttempt: { step: position.step, attempt: position.attempt } }
                 : {}),
-              ...(postponed.length > 0 ? { notes: postponed } : {}),
             }),
           );
         }
@@ -175,12 +179,9 @@ export function deriveAttention(
       }
     } else if (step?.kind === 'work') {
       // The rule the finish and the projection ask (`tasks-open`), on the current Tasks.
-      const completes = step.transitions.find(
-        (transition) =>
-          transition.target.kind === 'terminal' && transition.target.outcome === 'completed',
-      );
-      const openTasks = completes
-        ? tasksOpenAtCompletion(subject, completes.target, tasks, broken)
+      const completing = step.transitions.find((transition) => completes(transition.target));
+      const openTasks = completing
+        ? tasksOpenAtCompletion(subject, completing.target, tasks, broken)
         : [];
       finish =
         openTasks.length > 0
@@ -191,6 +192,10 @@ export function deriveAttention(
 
   if (decisionItem !== undefined) {
     items.push(decisionItem);
+  }
+
+  if (notesItem !== undefined) {
+    items.push(notesItem);
   }
 
   if (findingsItem !== undefined) {
@@ -311,6 +316,45 @@ function decisionAttention(
   return item(subject, 'decision-unexecuted', {
     notes: notesOf(decided),
     message: `${count(decided.length, 'decision is', 'decisions are')} not carried out and no step of the workflow will: ${titles(decided)}. Carry ${decided.length === 1 ? 'it' : 'them'} out in a session of the specification.`,
+  });
+}
+
+/**
+ * The Specification's one item about open notes nobody accounted for: only while the step it is at
+ * completes it (a wait once every Task is closed: `blockers` are the Tasks it still waits for), so
+ * they hold it now. None when the workflow allows them (`openNotesAtCompletion`).
+ */
+function notesAttention(
+  subject: WorkflowSubject,
+  entries: readonly AgentNoteEntry[] | undefined,
+  definition: WorkflowDefinition | undefined,
+  run: WorkflowRun,
+  blockers: () => readonly string[],
+): AttentionItem | undefined {
+  const { position } = run;
+  if (
+    entries === undefined ||
+    definition === undefined ||
+    position.state === 'terminal' ||
+    position.state === 'not-started' ||
+    definition.annotations.openNotesAtCompletion === 'allow'
+  ) {
+    return undefined;
+  }
+
+  const step = findStep(definition, position.step);
+  const notes = openNotesOf(entries);
+  if (
+    notes.length === 0 ||
+    !step?.transitions.some((transition) => completes(transition.target)) ||
+    (step.kind === 'wait' && blockers().length > 0)
+  ) {
+    return undefined;
+  }
+
+  return item(subject, 'notes-open', {
+    notes,
+    message: `${count(notes.length, 'unaccounted note blocks', 'unaccounted notes block')} completing the specification: ${titles(notes)}. Resolve, reject or plan each one, or postpone it outside the specification.`,
   });
 }
 
@@ -605,6 +649,7 @@ const ACTIONS_OF: Readonly<
   'awaiting-confirmation': ['confirm-result', 'reject-result'],
   'decision-required': ['open-decision'],
   'decision-unexecuted': ['carry-out-decision'],
+  'notes-open': ['review-notes'],
   'findings-repeat': ['review-findings'],
 };
 
@@ -705,9 +750,7 @@ function messageOf(reason: AttentionItemReason, fields: ItemFields): string {
     case 'model-missing':
       return `${step}cannot continue: choose a model of ${fields.provider ?? 'the provider'} for ${archetype}.`;
     case 'wait-ready-to-settle':
-      return fields.notes === undefined
-        ? 'All tasks are closed. You can end the wait.'
-        : `All tasks are closed. You can end the wait once the notes you postponed for later are handled: ${titles(fields.notes)}.`;
+      return 'All tasks are closed. You can end the wait.';
     case 'wait-transition-missing':
       return 'The pinned workflow has no tasks-finished transition for this step; editing the definition will not update this run.';
     case 'tasks-stuck': {

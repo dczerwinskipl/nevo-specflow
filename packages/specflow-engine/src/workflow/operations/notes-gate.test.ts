@@ -267,12 +267,13 @@ describe('the notes gate of the breakdown (scope: specification)', () => {
 describe('the notes gate of the acceptance (scope: all)', () => {
   it('refuses the acceptance while a note about a finished Task is open, and passes once it is rejected', async () => {
     // The seed without the breakdown's gates (the drafts and the notes gate): this case is about
-    // the acceptance's own gate.
+    // the acceptance's own gate, in a workflow that lets the run complete with open notes (else the
+    // completion guard answers first).
     const files = await shippedSeedDefinitionFiles();
-    files[SEED_BREAKDOWN_WORKFLOW] = withoutWorkflowGates(files[SEED_BREAKDOWN_WORKFLOW] ?? '', [
+    files[SEED_BREAKDOWN_WORKFLOW] = `${withoutWorkflowGates(files[SEED_BREAKDOWN_WORKFLOW] ?? '', [
       'draft-scopes',
       'specification-notes',
-    ]);
+    ]).trimEnd()}\nopenNotesAtCompletion: allow\n`;
     const loaded = await loadDefinitions(
       new MemoryDefinitionSource(files),
       createDefaultDefinitionRegistry(),

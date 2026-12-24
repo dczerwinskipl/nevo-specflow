@@ -203,9 +203,8 @@ export interface WorkflowStore {
    * read: the limits are refusals on write only, and merged checkouts may hold more.
    *
    * With `only: 'completion'` the read may leave out every note a completion of the Specification
-   * never waits for (`isCompletionEventChange`: neither a decision request nor postponed once), and
-   * their events: a store reads the event files first and the note files of the others only, nothing
-   * more when the folder holds no event file. Every one of those (with all its events) is still read, from the files as they are now (no cache), and one that does
+   * certainly does not wait for (`mayHoldCompletion`: closed, whatever the Tasks do), and their
+   * events: a store reads the event files first and the note files of the others only. Every one of those (with all its events) is still read, from the files as they are now (no cache), and one that does
    * not read back fails closed the same way.
    */
   readNotes(specId: string, only?: 'completion'): Promise<AgentNoteFiles>;

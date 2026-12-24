@@ -21,7 +21,7 @@ import {
   OpenTaskSchema,
   UndecidedTaskSchema,
   OpenDecisionSchema,
-  PostponedNoteSchema,
+  OpenNoteSchema,
   WorkflowActorSchema,
   WorkflowAttemptRefSchema,
   WorkflowRunPositionSchema,
@@ -85,9 +85,17 @@ export type StartWorkflowRequest = Static<typeof StartWorkflowRequestSchema>;
 
 export const ReevaluateWaitRequestSchema = WorkflowAttemptRefSchema;
 export type ReevaluateWaitRequest = Static<typeof ReevaluateWaitRequestSchema>;
+/** Notes a completed Specification left open; only a workflow with `openNotesAtCompletion` does. */
+const OpenNotesLeftSchema = Type.Integer({
+  minimum: 1,
+  description:
+    'The Specification completed with this many agent notes open, which its workflow allows; they stay open and readable.',
+});
+
 export const ReevaluateWaitResultSchema = Type.Object({
   ...WorkflowAttemptRefSchema.properties,
   status: literals(['settled', 'already-settled'] as const),
+  openNotesLeft: Type.Optional(OpenNotesLeftSchema),
 });
 export type ReevaluateWaitResult = Static<typeof ReevaluateWaitResultSchema>;
 
@@ -249,8 +257,8 @@ export const WorkflowContinuationSchema = Type.Union([
        * requests are open (#328 S2): it stays on the wait step until they are settled.
        */
       Type.Literal('decisions-open'),
-      /** The same while notes the owner postponed for later are open. */
-      Type.Literal('notes-postponed'),
+      /** The same while notes nobody accounted for are open. */
+      Type.Literal('notes-open'),
     ]),
   }),
   Type.Object({
@@ -358,6 +366,7 @@ export const FinishWorkflowResultSchema = Type.Object({
   continuation: WorkflowContinuationSchema,
   createdTasks: Type.Array(TaskIdSchema),
   specification: Type.Optional(WorkflowContinuationSchema),
+  openNotesLeft: Type.Optional(OpenNotesLeftSchema),
   /** The request repeated the last finish: nothing changed, the result is the recorded one. */
   replayed: Type.Optional(
     Type.Literal(true, {
@@ -598,8 +607,8 @@ export const WORKFLOW_ERROR_CODES = [
   'WORKFLOW_TASKS_UNDECIDED',
   /** A Specification cannot complete while decision requests are open (#328 S2): `openDecisions`. */
   'WORKFLOW_DECISIONS_OPEN',
-  /** A Specification cannot complete while notes postponed for later are open: `postponedNotes`. */
-  'WORKFLOW_NOTES_POSTPONED',
+  /** A Specification cannot complete while notes nobody accounted for are open: `openNotes`. */
+  'WORKFLOW_NOTES_OPEN',
   /** An agent's finish completes its Task without saying what happened to a note given to it. */
   'WORKFLOW_NOTES_UNACCOUNTED',
   'WORKFLOW_FINDINGS_OPEN',
@@ -784,8 +793,8 @@ export type WorkflowAttribution = Static<typeof WorkflowAttributionSchema>;
  * (`WORKFLOW_EXIT_BLOCKED`), `details.openTasks` the Tasks a completion waits for
  * (`WORKFLOW_TASKS_OPEN`), `details.undecidedTasks` the Tasks a wait step waits to be decided
  * (`WORKFLOW_TASKS_UNDECIDED`), `details.openDecisions` the decision requests it waits for
- * (`WORKFLOW_DECISIONS_OPEN`), `details.postponedNotes` the postponed notes it waits for
- * (`WORKFLOW_NOTES_POSTPONED`), `details.cause` (and `sessionId`) what holds a busy Specification
+ * (`WORKFLOW_DECISIONS_OPEN`), `details.openNotes` the open notes it waits for
+ * (`WORKFLOW_NOTES_OPEN`), `details.cause` (and `sessionId`) what holds a busy Specification
  * (`WORKFLOW_SPECIFICATION_BUSY`).
  */
 export const WorkflowErrorSchema = Type.Object(
@@ -872,10 +881,10 @@ export const WorkflowErrorSchema = Type.Object(
          */
         openDecisions: Type.Optional(Type.Array(OpenDecisionSchema)),
         /**
-         * `WORKFLOW_NOTES_POSTPONED`: a Specification transition to `terminal completed` refused
-         * while notes the owner postponed for later are open; every one of them, oldest first.
+         * `WORKFLOW_NOTES_OPEN`: a Specification transition to `terminal completed` refused
+         * while notes nobody accounted for are open; every one of them, oldest first.
          */
-        postponedNotes: Type.Optional(Type.Array(PostponedNoteSchema)),
+        openNotes: Type.Optional(Type.Array(OpenNoteSchema)),
         /** An agent step execution attribution refusal: the paths it names ({@link WorkflowAttributionSchema}). */
         attribution: Type.Optional(WorkflowAttributionSchema),
         /** `WORKFLOW_AGENT_UNAVAILABLE`: why an agent cannot do the step now. */

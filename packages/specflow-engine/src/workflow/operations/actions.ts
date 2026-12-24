@@ -108,7 +108,7 @@ import {
 import { entryGatesOf, exitGatesFor, type GateStatus } from '../gates/evaluate';
 import { gateDraftsOf } from '../gates/drafts';
 import { gateNotesOf, type GateNotes } from '../gates/notes';
-import { postponedNotesOf, type PostponedNote } from '../state/completion-notes';
+import { openNotesOf, type OpenNote } from '../state/completion-notes';
 import { openDecisionsOf, type OpenDecision } from '../state/decision-requests';
 import { evaluateGates, type GateDocuments, type GateDrafts } from '../gates/read';
 import type { StartBlocker } from './start-blockers';
@@ -736,7 +736,7 @@ export interface WorkflowActions {
        * while one of its documents has a pending change (`WORKFLOW_TASK_BUSY`), a Specification
        * transition to `terminal completed` while Tasks are open (`tasks-open`, `WORKFLOW_TASKS_OPEN`)
        * or decision requests are (`decisions-open`, `WORKFLOW_DECISIONS_OPEN`, #328 S2)
-       * or notes postponed for later (`notes-postponed`, `WORKFLOW_NOTES_POSTPONED`), a
+       * or notes nobody accounted for (`notes-open`, `WORKFLOW_NOTES_OPEN`), a
        * Specification transition into a wait step while a Task is a draft or escalated
        * (`tasks-undecided`, `WORKFLOW_TASKS_UNDECIDED`), one of its exit gates does not hold
        * (`WORKFLOW_GATE_UNSATISFIED`), or it passes the judged work while blocking findings of the
@@ -746,7 +746,7 @@ export interface WorkflowActions {
         | 'task-document-change'
         | 'tasks-open'
         | 'decisions-open'
-        | 'notes-postponed'
+        | 'notes-open'
         | 'tasks-undecided'
         | 'gate-unsatisfied'
         | 'findings-open';
@@ -770,11 +770,11 @@ export interface WorkflowActions {
        */
       readonly openDecisions?: readonly OpenDecision[];
       /**
-       * A Specification transition to `terminal completed` while notes the owner postponed for later
-       * are open: every one of them, oldest first. With `notes-postponed`, or with a reason that
-       * wins over it.
+       * A Specification transition to `terminal completed` while notes nobody accounted for are open:
+       * every one of them, oldest first. With `notes-open`, or with a reason that wins over it;
+       * without either, the workflow allows them (`openNotesAtCompletion`).
        */
-      readonly postponedNotes?: readonly PostponedNote[];
+      readonly openNotes?: readonly OpenNote[];
       /**
        * For `tasks-open`: the finish's own input can close every open Task (it judges the state
        * after its Task list, `taskDecisions` and effects, `finishClosingOpenTasks`), so it may
@@ -1791,7 +1791,8 @@ async function finishTransitions(
     ? await input.gates.notes.entries()
     : [];
   const decisions = openDecisionsOf(notes);
-  const postponed = postponedNotesOf(notes);
+  const unaccounted = openNotesOf(notes);
+  const allowed = input.definition.annotations.openNotesAtCompletion === 'allow';
 
   const blocking = blockingOf(
     foldFindings(input.run, findingDecisionsOf(input.snapshot, input.gates.subject)),
@@ -1803,7 +1804,7 @@ async function finishTransitions(
     const openFindings = transitionVerdict(step, transition) === 'passes' ? blocking : [];
     const gates = transition.gates ?? [];
     const openDecisions = completing(transition.target) ? decisions : [];
-    const postponedNotes = completing(transition.target) ? postponed : [];
+    const openNotes = completing(transition.target) ? unaccounted : [];
     // The finish asks the same rule (`advance`) on the state after its own input, so a finish
     // whose own Task list, decisions or effects can close every open Task may still complete.
     const open = tasksOpenAtCompletion(
@@ -1844,8 +1845,8 @@ async function finishTransitions(
           ? ('tasks-open' as const)
           : openDecisions.length > 0
             ? ('decisions-open' as const)
-            : postponedNotes.length > 0
-              ? ('notes-postponed' as const)
+            : openNotes.length > 0 && !allowed
+              ? ('notes-open' as const)
               : undecided.length > 0
                 ? ('tasks-undecided' as const)
                 : gates.some((gate) => gate.status === 'unsatisfied')
@@ -1859,7 +1860,7 @@ async function finishTransitions(
       ...(unavailable ? { unavailable } : {}),
       ...(open.length > 0 ? { openTasks: open } : {}),
       ...(openDecisions.length > 0 ? { openDecisions } : {}),
-      ...(postponedNotes.length > 0 ? { postponedNotes } : {}),
+      ...(openNotes.length > 0 ? { openNotes } : {}),
       ...(openFindings.length > 0 ? { openFindings } : {}),
       ...(undecided.length > 0 ? { undecidedTasks: undecided } : {}),
       ...(resolvable ? { resolvableByFinish: true as const } : {}),
@@ -2213,6 +2214,7 @@ function taskTypeOptions(catalogue: ExecutionCatalogue, allowedTypes: TaskTypes)
 const BESIDE_REASONS: ReadonlySet<AttentionItem['reason']> = new Set([
   'decision-required',
   'decision-unexecuted',
+  'notes-open',
   'findings-repeat',
 ]);
 
@@ -2232,7 +2234,7 @@ function ownAttention(
   derived: readonly AttentionItem[],
   subject: WorkflowSubject,
 ): Pick<ActionProjection, 'attention'> {
-  // A decision item (#328 S2) or a findings item (ADR 0040) is not its workflow item: the workspace
+  // A decision item (#328 S2), a `notes-open` item or a findings item (ADR 0040) is not its workflow item: the workspace
   // reads them (`findings.signals` has the latter in the projection).
   const own = derived.find(
     (item) =>

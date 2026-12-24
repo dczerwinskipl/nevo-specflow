@@ -30,7 +30,9 @@ export { BLOCKING_TASK_CAUSES, type BlockingTask, type BlockingTaskCause } from 
  * - `decision-required` (#328 S2): decision requests wait for the owner's decision (`notes`);
  *   `decision-unexecuted`: none waits for the owner, but a decision is not carried out and no
  *   Specification agent step comes to carry it out (`notes`). At most one of the two per
- *   Specification, beside its workflow item: the one exception to one item per subject.
+ *   Specification, beside its workflow item: the one exception to one item per subject;
+ * - `notes-open`: the step the Specification is at completes it, and open notes nobody accounted for
+ *   hold that (`notes`, `WORKFLOW_NOTES_OPEN`). Beside its workflow item too.
  */
 export const ATTENTION_ITEM_REASONS = [
   ...ATTENTION_REASONS,
@@ -47,6 +49,7 @@ export const ATTENTION_ITEM_REASONS = [
   'awaiting-confirmation',
   'decision-required',
   'decision-unexecuted',
+  'notes-open',
   'findings-repeat',
 ] as const;
 export type AttentionItemReason = (typeof ATTENTION_ITEM_REASONS)[number];
@@ -85,6 +88,8 @@ export const ATTENTION_ACTIONS = [
   'carry-out-decision',
   /** Read the findings that repeat (`findingSignals`) and decide how to go on. */
   'review-findings',
+  /** Open the Specification's notes that need the owner. */
+  'review-notes',
 ] as const;
 export type AttentionAction = (typeof ATTENTION_ACTIONS)[number];
 
@@ -105,7 +110,7 @@ export type AttentionActor = 'owner' | 'agent';
  * pinned definitions, the current archetypes and (for start blockers) the action projection on
  * every read, so it always describes the subject's current state, whatever changed it (an
  * operation, a branch switch, a pull). At most one item exists per subject (plus at most one
- * decision item per Specification, #328 S2, and one item per run whose findings repeat, ADR 0040), none
+ * decision item, #328 S2, and one `notes-open` item per Specification, and one item per run whose findings repeat, ADR 0040), none
  * (but these) for a subject that is being worked on, and fixing
  * the cause removes it by construction.
  */
@@ -143,7 +148,7 @@ export interface AttentionItem {
   readonly blocks?: HeldTaskBlocks;
   /**
    * `decision-required`, `decision-unexecuted`: the decision requests, oldest first;
-   * `wait-ready-to-settle`: the open notes postponed for later that hold the completion.
+   * `notes-open`: the open notes that hold the completion, oldest first.
    */
   readonly notes?: readonly { readonly noteId: string; readonly title: string }[];
   /** `findings-repeat`: the patterns that repeat (always set, never empty). */

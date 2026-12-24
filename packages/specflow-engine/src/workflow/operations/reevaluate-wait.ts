@@ -6,6 +6,7 @@ import { assertOwner } from './actors';
 import {
   completes,
   completionHold,
+  notesLeftOpen,
   readCompletionNotes,
   settleWait,
   waitCompletionTransition,
@@ -25,6 +26,8 @@ export interface ReevaluateWaitResult {
   readonly step: string;
   readonly attempt: number;
   readonly status: 'settled' | 'already-settled';
+  /** The wait completed the Specification, whose workflow allows it, with this many notes open. */
+  readonly openNotesLeft?: number;
 }
 
 /** Deliver a missed Task completion event to one specific Specification wait attempt. */
@@ -94,7 +97,7 @@ export function reevaluateWait(
       at: isoNow(dependencies),
       ...(completionNotes !== undefined ? { completionNotes } : {}),
     };
-    // The owner asked to end the wait: open decision requests (#328 S2) and postponed notes refuse it
+    // The owner asked to end the wait: open decision requests (#328 S2) and open notes refuse it
     // with their list, where a Task's change leaves the wait unsettled without an error.
     const hold = completes(transition.target) ? completionHold(context) : undefined;
     if (hold !== undefined) {
@@ -102,12 +105,18 @@ export function reevaluateWait(
     }
 
     settleWait(context);
+    const openNotesLeft = notesLeftOpen(context);
     await dependencies.store.apply(specId, {
       ...set.change(),
       verifySnapshot: (current) => requireClosedTasks(new ExecutionWorkingSet(current, catalogue)),
       summary: `settle wait ${step}`,
     });
 
-    return { step, attempt, status: 'settled' };
+    return {
+      step,
+      attempt,
+      status: 'settled',
+      ...(openNotesLeft !== undefined ? { openNotesLeft } : {}),
+    };
   });
 }

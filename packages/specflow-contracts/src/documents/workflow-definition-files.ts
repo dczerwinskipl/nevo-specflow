@@ -344,6 +344,13 @@ export const WorkflowDefinitionFileSchema = Type.Object(
     returns: Type.Optional(Type.Array(WorkflowReturnFileSchema, { maxItems: 32 })),
     /** When repeated findings of a step are signalled to the owner; each has a default (2, 3, 1). */
     findingSignals: Type.Optional(FindingSignalsFileSchema),
+    /**
+     * `allow`: the Specification may complete while agent notes are open and unaccounted for; they
+     * stay open and readable in the ended Specification, and the finish says how many. Absent: the
+     * completion waits for every one. Open decision requests always hold it. Only in a Specification
+     * workflow (checked by the Engine).
+     */
+    openNotesAtCompletion: Type.Optional(Type.Literal('allow')),
   },
   { additionalProperties: false },
 );

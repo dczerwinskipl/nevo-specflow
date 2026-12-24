@@ -489,6 +489,19 @@ describe('checkWorkflow', () => {
     });
   });
 
+  it('takes openNotesAtCompletion in a Specification workflow only, and omits it when absent', () => {
+    const file: WorkflowDefinitionFile = { ...workflowFile(), subject: 'specification' };
+    expect(parseWorkflowFile(file).annotations).not.toHaveProperty('openNotesAtCompletion');
+    const allowed = parseWorkflowFile({ ...file, openNotesAtCompletion: 'allow' });
+    expect(allowed.annotations.openNotesAtCompletion).toBe('allow');
+    expect(JSON.stringify(checkWorkflow(allowed))).not.toContain('openNotesAtCompletion');
+    expect(
+      JSON.stringify(
+        checkWorkflow(parseWorkflowFile({ ...workflowFile(), openNotesAtCompletion: 'allow' })),
+      ),
+    ).toContain('/openNotesAtCompletion');
+  });
+
   it('parses findingSignals, and omits it when absent (the revision stays)', () => {
     const file = workflowFile();
     const declared = { ...file, findingSignals: { samePlaceRounds: 4 } };

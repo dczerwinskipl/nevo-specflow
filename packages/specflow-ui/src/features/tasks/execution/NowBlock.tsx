@@ -373,13 +373,7 @@ export function NowBlock({
       }
 
       if (projection.attention?.waitAttempt) {
-        const { notes = [] } = projection.attention;
-        facts = notes[0]
-          ? t('agentNotes.completion.waitAfterPostponed', {
-              count: notes.length,
-              title: notes[0].title,
-            })
-          : t('workflowExecution.now.waitReadyToSettle');
+        facts = t('workflowExecution.now.waitReadyToSettle');
         if (waitingContent !== undefined && actions) {
           // All Tasks settled: the step's own Needs you row, with Re-evaluate wait (§5.4a).
           actionsInRow = true;
@@ -579,13 +573,12 @@ export function NowBlock({
     position.kind === 'active'
       ? (projection.actions.finish?.transitions ?? []).filter(waitsForTasks)
       : [];
-  // The results that would complete it while decision requests (#328 S2) or notes postponed for later
-  // are open, naming them.
-  const heldByNotes =
+  // The results that would complete it while decision requests are open (#328 S2), naming them. Other
+  // open notes have one entry in Needs you (`notes-open`) and no message here.
+  const heldByDecisions =
     position.kind === 'active' && projection.subject.kind === 'specification'
       ? (projection.actions.finish?.transitions ?? []).filter(
-          ({ unavailable }) =>
-            unavailable === 'decisions-open' || unavailable === 'notes-postponed',
+          ({ unavailable }) => unavailable === 'decisions-open',
         )
       : [];
 
@@ -708,13 +701,12 @@ export function NowBlock({
             ) : null}
           </InlineNote>
         ))}
-        {heldByNotes.map((transition) => (
+        {heldByDecisions.map((transition) => (
           <CompletionHeldNote
             key={transition.id}
             specId={projection.subject.specId}
             result={transitionLabel(transition)}
-            decisions={transition.openDecisions}
-            postponed={transition.postponedNotes}
+            decisions={transition.openDecisions ?? []}
           />
         ))}
         {lastHandoff ? (

@@ -196,7 +196,7 @@ function RefusalReasons({
       WORKFLOW_GATE_UNSATISFIED: 'gate',
       WORKFLOW_TASKS_OPEN: 'tasksOpen',
       WORKFLOW_TASKS_UNDECIDED: 'tasksUndecided',
-      WORKFLOW_NOTES_POSTPONED: 'notesPostponed',
+      WORKFLOW_NOTES_OPEN: 'notesOpen',
     } as const
   )[refusal.code as 'WORKFLOW_GATE_UNSATISFIED'];
 
@@ -533,7 +533,7 @@ function useAgentAttemptNowParts({
           {confirmation.confirmRefused ? (
             <InlineNote tone="attention">{confirmation.confirmRefused}</InlineNote>
           ) : null}
-          {failed ? <WorkflowRefusalAlert error={failed} /> : null}
+          {failed ? <WorkflowRefusalAlert error={failed} specId={subject.specId} /> : null}
         </div>
       ),
       // In the row when there is one; else the Now's action row.
@@ -811,7 +811,7 @@ function useAgentAttemptNowParts({
               )}
             </InlineNote>
           )}
-          {failed ? <WorkflowRefusalAlert error={failed} /> : null}
+          {failed ? <WorkflowRefusalAlert error={failed} specId={subject.specId} /> : null}
         </div>
       ),
       // Stop again and Returning… are the row's; once the agent stopped the Now's actions return.
@@ -1193,7 +1193,9 @@ function useAgentAttemptNowParts({
             />
           ) : null}
           {kept}
-          {failed && !answeredRefusal ? <WorkflowRefusalAlert error={failed} /> : null}
+          {failed && !answeredRefusal ? (
+            <WorkflowRefusalAlert error={failed} specId={subject.specId} />
+          ) : null}
         </div>
       ),
       actions: false,
@@ -1284,7 +1286,7 @@ function useAgentAttemptNowParts({
           stop: stopOf(view.attemptId),
           primary: !stale,
         }),
-        note: failed ? <WorkflowRefusalAlert error={failed} /> : null,
+        note: failed ? <WorkflowRefusalAlert error={failed} specId={subject.specId} /> : null,
         actions: false,
         dialogs: null,
         keepsMenu: true,
@@ -1339,7 +1341,7 @@ function useAgentAttemptNowParts({
               <span className={STRONG}>{t('workflowExecution.agentAttempt.unknown.title')}</span>{' '}
               {t('workflowExecution.agentAttempt.unknown.body')}
             </InlineNote>
-            {failed ? <WorkflowRefusalAlert error={failed} /> : null}
+            {failed ? <WorkflowRefusalAlert error={failed} specId={subject.specId} /> : null}
           </div>
         ),
         actions: false,

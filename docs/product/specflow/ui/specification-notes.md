@@ -74,6 +74,10 @@ that fails keeps the notes shown; only a first read that fails shows the error.
   latest recorded first.
 - When nothing needs the owner, the list says so with the number of planned notes and **Show
   planned**. A list that cannot be read shows the Sessions list's alert with **Retry**.
+- When single note files cannot be read, an alert above the list says so in every view ("1 note cannot be
+  read") with each file's path in the repository, an action that copies it, and why it cannot be read. The
+  other notes stay usable. The page does not open or repair such a file: the owner restores or corrects it
+  in the repository.
 
 The Runtime decides which notes need the owner (`state.attention`), which Tasks they are given to
 (`state.plan`, with `inWork` once an agent of the Task started since), which Task did not do them
@@ -257,6 +261,9 @@ or a specification session you start`). When no step will carry the decision out
   Specification). An open ordinary note offers **Ask for my decision** (what is to be decided,
   required). Resolve and Reject say what they mean for a request (settling it yourself; no decision
   needed, a decision given is cleared).
+- **Handed to a Task.** The owner may resolve a request into a Task; that Task's agent then answers it. The
+  agent carries the decision out, saying what was decided and why, or gives it back with a reason, and then
+  it waits for the owner again. An agent never passes it on to another Task or another agent.
 - **Decide dialog.** **Your instruction** (required) first, then where the decision is carried out,
   with the recommended checkpoint as the first option right under the instruction. On a short
   viewport (a phone with the keyboard open) the dialog's description steps aside and the note's title
@@ -294,6 +301,10 @@ step the Specification is at can complete it, Needs you has one entry for all of
 neighbours: "2 unaccounted notes", "They block completing the specification", and **Review**, which opens
 Notes with the default filter. Now does not repeat them. The Finish menu says that the result becomes
 available once every open note is accounted for, a refused finish links to the same place with
-**Review**, and **End wait** stays disabled with the reason when they hold the end of the last wait. When
+**Review**, and when they hold the end of the last wait, **End wait** is not offered. When
 the workflow allows open notes at completion (`openNotesAtCompletion`), there is no such entry; the
 finish dialog says how many notes stay open.
+
+A note file that cannot be read has its own entry in Needs you, whatever step the Specification is at:
+"1 note cannot be read" (one entry for several), "It blocks completing the specification", and **Review**,
+which opens Notes, where the alert names the files. It stops no Task.

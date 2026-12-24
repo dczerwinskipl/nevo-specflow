@@ -442,6 +442,10 @@ tasks-undecided`, with `undecided task <id>: <cause> (<what decides it>)` for ea
     can also use `notes plan` or `notes postpone --outside`. When the workflow declares
     `openNotesAtCompletion: allow`, the finish goes through, the notes stay open, and the CLI prints
     `Notes left open: <n>` (`openNotesLeft` in `--json`). An open decision request always holds the completion.
+  - A note file that cannot be read is named by `notes list` (`Cannot read <path>: <why>`; `unreadable` in `--json`),
+    whatever the filter, and the other notes are listed. It stops no Task, but the completion of the
+    Specification (`WORKFLOW_STATE_CORRUPT`, `unavailable: notes-unreadable` in `workflow actions`) and a `notes` gate
+    (`cannot read <path>`) wait until the file is restored or corrected.
   - `notes postpone <spec-id> <note-id...> [--outside] [--reason <text> | --reason-file <file>]` puts open notes off.
     Without `--outside` they stay open and come back once every Task of the Specification ended (refused when no Task
     has work left); with it they get the status `outside`, nothing waits for them, and the reason is required.
@@ -470,7 +474,9 @@ tasks-undecided`, with `undecided task <id>: <cause> (<what decides it>)` for ea
     `WORKFLOW_SPECIFICATION_BUSY` while an agent Turn holds the checkout.
   - `notes resolve ... --decision <decision-id>` names the owner's decision a resolution carries out (required for an
     agent, refused for a replaced or conflicting decision). An agent cannot resolve, reject or retarget a request that
-    waits for the owner (`WORKFLOW_OWNER_DECISION_REQUIRED`).
+    waits for the owner (`WORKFLOW_OWNER_DECISION_REQUIRED`). The agent of a Task the owner resolved a request into
+    answers it (`notes resolve --as implemented|already-addressed --reason <what was decided, and why>`) or gives it
+    back to the owner (`notes reopen --reason <why>`); it never passes it on, for example into another Task.
   - `notes list --decision [awaiting-owner|awaiting-execution|any]` lists the open decision requests (`any`, the
     default, lists both phases); a plain `notes list` adds a `Decision requests: <n> wait for the owner, <n> decided and
 not carried out.` line when there are any; `notes read` prints the

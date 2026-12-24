@@ -178,10 +178,11 @@ A completed transition reports `unavailable:tasks-open` while Tasks remain. `ope
   checkpoints", "Decisions carried out by").
 - **Completion.** A finish transition to `terminal completed` reads `unavailable: decisions-open`
   with `openDecisions` (`noteId`, `title`, `phase`) while decision requests are open. Precedence:
-  `task-document-change`, then `tasks-open`, then `decisions-open`, then `notes-open`, then `tasks-undecided`, then
+  `task-document-change`, then `tasks-open`, then `decisions-open`, then `notes-unreadable`, then `notes-open`, then `tasks-undecided`, then
   `gate-unsatisfied`, then `findings-open`. The
-  refusal of the write is `WORKFLOW_DECISIONS_OPEN` with the same list. While other open notes
-  nobody accounted for hold it, it reads `unavailable: notes-open` with `openNotes` (`noteId`, `title`,
+  refusal of the write is `WORKFLOW_DECISIONS_OPEN` with the same list. While note files
+  do not read back, it reads `unavailable: notes-unreadable` (the attention item of that name has the
+  files), and the refusal is `WORKFLOW_STATE_CORRUPT`. While other open notes nobody accounted for hold it, it reads `unavailable: notes-open` with `openNotes` (`noteId`, `title`,
   oldest first), and the refusal is `WORKFLOW_NOTES_OPEN`. When the workflow allows open notes
   (`openNotesAtCompletion`), the transition lists `openNotes` without being unavailable for them.
 - **Decide** (`POST /api/specs/:specId/notes/:noteId/decide`, `{requestId, instruction, route}`) with

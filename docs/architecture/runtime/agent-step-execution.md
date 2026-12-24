@@ -336,8 +336,8 @@ stays the owner's. The refusal names up to 20 notes
 with both commands and how to list the rest. The check (`notes/accounting.ts`) runs only when the agent
 submits: a replay of the same finish, a confirmation and a finalization of an accepted result are never
 refused for it. A result of an earlier step, and a note given to the Task after the attempt started, get
-a notice (`notes-unaccounted`) in the finish answer instead. Notes that cannot be read stop only a result
-that completes the Task. An escalating result asks nothing. The brief says all this at its start
+a notice (`notes-unaccounted`) in the finish answer instead. A note file that cannot be read
+stops no result of a Task; the answer names it, because its note was not checked. An escalating result asks nothing. The brief says all this at its start
 ("Agent notes this Task has to answer for"), with the number of notes and the command that lists every one,
 also when it shortens the list. "Given before the attempt started" compares the recorded times, so a wrong
 clock can leave a note out of the check; it can never close one.

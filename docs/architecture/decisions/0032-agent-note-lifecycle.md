@@ -308,8 +308,10 @@ problem was handled. Now only a recorded statement closes a note, never the end 
    and for which scope.
 7. **Attention.** The state carries two derived facts for every reader: `plan` (each Task, whether its
    part is done, whether an agent started on it) and `attention` (why the note needs the owner). While
-   the step the Specification is at can complete it, the unaccounted notes are one attention item,
-   `notes-open`, beside the workflow item. Nothing is asked for a Specification that ended.
+   the step the Specification is at can complete it and no open Task holds that, the unaccounted notes
+   are one attention item, `notes-open`, beside the workflow item. Every note it counts needs the owner's
+   attention, so a note postponed for later counts as due exactly while the item is raised; in every
+   other state it stays put off. Nothing is asked for a Specification that ended.
 8. **Taking a plan back.** `reopen` (with a reason) or a move to the whole Specification ends a plan or a
    postponement for later; a note `outside` needs `reopen`. The note is open and needs the owner again.
    Only the owner takes back a plan or postponement of theirs; an agent of a planned Task says "not done"
@@ -318,6 +320,15 @@ problem was handled. Now only a recorded statement closes a note, never the end 
    so an older program refuses them instead of misreading them. Task resolutions stored with version 1 or
    2 stay readable, are not rewritten and have no reading of their own: there is no migration. An old
    note whose Task completed without a statement is therefore open again, with that reason.
+10. **A note file that cannot be read.** It is never skipped silently and never stops work that does not
+    depend on it. The note is left out with its whole history, since a part of a history says something
+    else, and every read names each file (`unreadable`: the note, the path in the repository, why), also
+    a change whose note file is missing. The other notes stay usable. While such a file exists, whatever
+    the step, the Specification has one attention item, `notes-unreadable`. What the note says is
+    unknown, so any such file, of a closed note too, holds the completion (`WORKFLOW_STATE_CORRUPT`, a
+    wait that would complete stays in place) and leaves a `notes` gate unsatisfied; `openNotesAtCompletion`
+    does not lift that. A Task's finish or status change is not refused; an agent's answer names the file.
+    Work on that note itself is refused with the file named. The program does not repair files.
 
 ## Consequences
 

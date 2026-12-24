@@ -93,6 +93,7 @@ returns its `ContinuationDecision`.
 | `decision-required`        | A decision request of the Specification waits for the owner (ADR 0034); `notes` names them.                                              |
 | `decision-unexecuted`      | A decision is in force, nothing waits for the owner, and no Specification agent step will carry it out (`decisions.executor` is `none`). |
 | `notes-open`               | The step the Specification is at completes it, and open notes nobody accounted for hold that; `notes` names them.                        |
+| `notes-unreadable`         | Files of the agent notes do not read back, at any step; `noteFiles` names each with why.                                                 |
 | `findings-repeat`          | The findings of a run that has not ended repeat (ADR 0040); `findingSignals` says what.                                                  |
 
 Every item carries the required `actor` (`owner`: neither the steps nor the gates the Engine
@@ -153,7 +154,7 @@ Each of these items offers `resume-task` (`on-hold → ready`) and `cancel-task`
 The surfaces render the item; they never decide from the status whether a hold is attention.
 
 **Decision items (#328 S2).** A Specification has at most one decision item, besides its own
-workflow item (with `notes-open` and `findings-repeat` below, the exceptions to one item per subject): `decision-required` while any decision
+workflow item (with `notes-open`, `notes-unreadable` and `findings-repeat` below, the exceptions to one item per subject): `decision-required` while any decision
 request waits for the owner (action `open-decision`; `return-to-step` as its alternative when the run
 has a legal return), else `decision-unexecuted` when a decision is in force and no step will carry it
 out (action `carry-out-decision`: a Specification Session), also while the step the run is at waits
@@ -168,12 +169,20 @@ settle to `completed` is not `wait-ready-to-settle` (it stays in place; see
 
 **Open notes.** A Specification has at most one `notes-open` item beside its workflow item, for all the
 open notes nobody accounted for (`notes`, oldest first; decision requests are not among them). It is
-derived only while the step the run is at has a transition to `completed`, for a wait once no Task blocks
-it, and not when the workflow allows open notes at completion. Its action is `review-notes`. It is
+derived only while the step the run is at has a transition to `completed` that no open Task holds, and not when the workflow allows open notes at completion. Its action is `review-notes`. It is
 excluded from the subject's own `attention` and placed like a decision item. A wait these notes hold is
-not `wait-ready-to-settle` meanwhile. Nothing is derived once the run ended, so an ended Specification
+not `wait-ready-to-settle` meanwhile. Every note it names needs attention in the note reads too: a note
+postponed for later is due exactly while the item is raised. Nothing is derived once the run ended, so an ended Specification
 never asks about its notes
 ([workflow-tasks](workflow-tasks.md#open-notes-and-the-completion-guard)).
+
+**Note files that cannot be read.** A Specification has at most one `notes-unreadable` item beside its
+workflow item, for all the files (`noteFiles`: `noteId`, `path` in the repository, `reason`). It is
+derived whenever such a file exists, also before the first start, because it is a defect of its own and
+not only at the end; nothing is derived once the run ended. Its action is `review-notes`. The workspace
+item is `specification-note-files`. The files stop no Task, but they hold the completion
+([workflow-tasks](workflow-tasks.md#open-notes-and-the-completion-guard)). It is excluded from the
+subject's own `attention` and placed like a decision item.
 
 **Findings that repeat (ADR 0040).** A run that has not ended has at most one `findings-repeat` item
 beside its workflow item, whatever the run is doing, since the next round may start on its own. It

@@ -391,6 +391,9 @@ exitGates:
 --target-task` (move it to a Task that will handle it), with the `notes list --status open` read.
   The agent brief's "Finishing this step" (which also says a Task must exist before a note is moved
   to it), the CLI and the UI (each note a link to it on the Notes page) word it from the same facts.
+- **Files that cannot be read.** A note file that does not read back may be an open note, so the gate is
+  unsatisfied while there is one (`unreadable`: the paths), also with `openCount: 0`. This is the one way
+  such a file holds a step other than the completion, and only where a workflow declares the gate.
 - **Settled, not judged.** The gate guarantees that every note in scope was settled (resolved,
   rejected or moved); whether the settling is right is for a review step: a Specification attempt that
   reviews an earlier attempt of its run sees how that attempt settled each note in the brief's "work

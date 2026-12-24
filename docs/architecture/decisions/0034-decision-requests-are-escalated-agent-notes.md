@@ -82,11 +82,11 @@ adds it or escalates an open note; a recommendation from the owner is refused
 
 **One definition.** A note is a decision request when any event of its history uses the decision
 vocabulary (`escalate`, `decide`, a resolution naming a decision: `isDecisionEventChange`). The fold,
-the Store's narrow read, the completion guard, attention and the `notes` gate all use this one
+the completion guard, attention and the `notes` gate all use this one
 predicate, so a partial or inconsistent history (a `decide` without its `escalate`, from a fork or
 an older write) still counts as a request and blocks completion: fail closed. A decision event whose
 note file is missing cannot be folded: the completion guard refuses with `WORKFLOW_STATE_CORRUPT`
-(as for a note that does not read back), while read-only attention leaves it out.
+(as for a note that does not read back), and attention names the file (`notes-unreadable`).
 
 **Derived phase.** The fold derives four states from the history: an ordinary open note, a request
 waiting for the owner (`awaiting-owner`), decided and not carried out (`awaiting-execution`), and
@@ -144,6 +144,14 @@ statement closes a note.
 - **Resolved into a Task.** A request resolved `task-created` or `task-updated` is that Task's work and
   no longer waits for the owner. When the Task ends without a statement about it, is cancelled or is
   removed, the request waits again and holds the completion.
+- **A decision handed to an agent is carried out or given back, never passed on.** This is the general
+  rule, whatever command is used: whoever received the decision either does it, with the decision and the
+  reason recorded, or gives it back to the owner with a reason. So an agent of a Task cannot resolve the
+  request into another Task (existing or new), reject it, move, plan or postpone it, decide it, or
+  escalate it again; one change of several notes is the owner's only. A request that was given back, or
+  whose answer was taken back, waits for the owner again, and an earlier decision is no longer in force, so
+  no other agent carries it out instead. An agent of the Specification never settles a request that waits
+  for the owner. The owner keeps every right.
 - **The Task's agent answers it.** An agent of that Task may resolve it, also when the owner had not
   decided it: the question was delegated with the Task. The text of the resolution says what was decided
   and why. "Not done" is `reopen` with a reason, which sends it back to the owner. The finish that
@@ -166,12 +174,11 @@ statement closes a note.
   operations (a decide with a return needs the checkout free of agent Turns). Nothing queues them
   now; see [workflow-tasks](../workflow/workflow-tasks.md#decision-requests-and-the-completion-guard).
 - An older binary cannot read a Specification's notes once it holds a decision request.
-- The completion guard, the projection's decision facts and attention read only the notes a completion
-  may wait for (amended 2026-12-23; before, only decision requests): the Store lists the notes folder,
-  reads the event files and then every note but those closed for certain (`mayHoldCompletion`). A
-  decision request is always read. Nothing is cached. The guard fails closed on an unreadable file; a read-only
-  projection treats an unreadable note as no decision item instead of failing the whole
-  Specification.
+- The completion guard and attention read every note of the Specification (amended 2026-12-24; before, only
+  the ones a completion may wait for), because a file that cannot be read must show whatever the note says.
+  Nothing is cached. Measured on a Windows host with closed notes only: 50 notes 27 → 30 ms, 200 notes
+  77 → 101 ms, 500 notes 178 → 240 ms. The guard runs only when the change may complete the
+  Specification and fails closed on an unreadable file; a projection names the file instead of failing.
 
 ## Alternatives considered
 

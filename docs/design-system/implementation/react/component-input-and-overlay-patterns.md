@@ -212,10 +212,11 @@ the owner displays a persistent visible error. This keeps `aria-invalid` and err
 uses a neutral resting border and the normal single focus border, and avoids stacking a red
 border with a blue focus outline. The default `"border"` appearance is unchanged.
 
-| Use        | When                                                                                                                         |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `Select`   | at most 8 options, no lookup by typing                                                                                       |
-| `Combobox` | more than 8 options, OR growing/async data (workspaces, branches, repositories, folders), OR the user knows the name to type |
+| Use           | When                                                                                                                         |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `Select`      | at most 8 options, no lookup by typing                                                                                       |
+| `Combobox`    | more than 8 options, OR growing/async data (workspaces, branches, repositories, folders), OR the user knows the name to type |
+| `MultiSelect` | several options at once; the chosen ones stay visible in the field                                                           |
 
 Nothing converts automatically; existing `Select` consumers stay as they are. API:
 
@@ -269,6 +270,33 @@ Nothing converts automatically; existing `Select` consumers stay as they are. AP
   cannot focus a disabled option); put persistent explanation outside the list too.
 - Not done in v1: iOS focus-zoom (16px input) rule, virtualization (revisit above ~500 options), Figma
   projection.
+
+### MultiSelect
+
+`MultiSelect` is a `Combobox` for several options. It takes the same `ComboboxItem` and `ComboboxGroup`
+children, filter, `loading` and `labels` (plus `labels.remove(name)`), and `value: string[]` with
+`onValueChange`.
+
+```tsx
+<MultiSelect
+  value={ids}
+  onValueChange={setIds}
+  placeholder="Choose permissions…"
+  addPlaceholder="Add…"
+>
+  <ComboboxItem value="invoices.read">View invoices</ComboboxItem>
+</MultiSelect>
+```
+
+- Chosen options are shown in the field, wrap to more lines and have a remove button. In the list they have
+  a check mark in place of the left accent, and choosing one again removes it. The list stays open.
+- Keyboard: as `Combobox`; Enter also takes the only match of the typed text, and
+  Backspace in an empty input removes the last chosen option. The remove buttons
+  are no tab stops.
+- A value that is not an option yet: read the typed text with `onInputChange` and render it as one more
+  `ComboboxItem` with that text as its `key`, `value` and `textValue` (story `NewValues`). Keep the chosen
+  values among the options.
+- For a user who may only read, show the names as text; `disabled` is for a field that is not available now.
 
 ## Menu notes and labels
 

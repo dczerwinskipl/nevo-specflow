@@ -212,16 +212,17 @@ it('stops looking before the Sessions close', async () => {
   const { app, calls, feature, put, read } = setup();
   let atClose = 0;
   // Hooks run in reverse: this one runs before every onClose hook of the feature.
-  app.addHook('onClose', (_app, done) => {
+  app.addHook('onClose', async () => {
     atClose = calls.views;
     feature.lookAgain();
-    done();
+    // Sessions take a while to end their Turns.
+    await new Promise((resolve) => setTimeout(resolve, 50));
   });
   await put(on);
   await app.listen({ host: '127.0.0.1', port: 0 });
   await vi.waitFor(async () => expect((await read()).standing).toBeDefined());
   await app.close();
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(atClose).toBeGreaterThan(0);
   expect(calls.views).toBe(atClose);
 });
 

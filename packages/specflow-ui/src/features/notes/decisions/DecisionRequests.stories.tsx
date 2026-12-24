@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, within } from 'storybook/test';
+import { expect, userEvent, within } from 'storybook/test';
 import type { AgentNoteEntry } from '@nevo/specflow-contracts/documents';
 import type { SpecificationWorkspaceResponse } from '@nevo/specflow-contracts/specs/workspace';
 import type { DecisionFacts, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
@@ -460,7 +460,18 @@ export const NoteGivenBack: Story = {
 };
 /** Open notes hold the completion: Postpone offers only outside the Specification. */
 export const NotePostponeAtCompletion: Story = {
+  tags: ['contract'],
   args: { situation: 'open-notes', noteId: dueNotes[0]!.note.id },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement.ownerDocument.body);
+    await within(canvasElement).findByRole('button', { name: 'Give to Task' }, wait);
+    const more = await within(canvasElement).findAllByRole('button', { name: 'More actions' });
+    await userEvent.click(more.at(-1)!);
+    await userEvent.click(await page.findByRole('menuitem', { name: 'Postpone' }));
+    const dialog = within(await page.findByRole('dialog'));
+    await expect(dialog.getByText(/would come back at once/)).toBeVisible();
+    await expect(dialog.getByRole('radio', { name: /Later in this Specification/ })).toBeDisabled();
+  },
 };
 /** Decided in place with no step to carry it out: the cause and Carry out in a session. */
 export const NoteNoExecutor: Story = {

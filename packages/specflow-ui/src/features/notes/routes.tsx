@@ -84,6 +84,11 @@ function NotesLayout() {
       ),
     [workspace.data],
   );
+  // The Specification's workflow items come with its Tasks section.
+  const workflowItems = workspace.data?.featureAttention?.tasks;
+  const holdsCompletion =
+    workflowItems?.state === 'available' &&
+    workflowItems.items.some((item) => item.code === 'notes-open');
   const names = useMemo(
     () => ({
       taskTitles: new Map(tasks.map((task): [string, string] => [task.id, task.title])),
@@ -115,7 +120,7 @@ function NotesLayout() {
       entries={notes.entries}
       names={names}
       tasks={tasks}
-      holdsCompletion={workspace.data?.attentionItems.some((item) => item.code === 'notes-open')}
+      holdsCompletion={holdsCompletion}
       view={view}
       noteId={noteId}
       specEnded={specEnded}

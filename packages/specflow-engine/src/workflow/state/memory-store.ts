@@ -1,7 +1,5 @@
 import { randomUUID } from 'node:crypto';
 
-import type { AgentNote } from '@nevo/specflow-contracts/documents';
-
 import { sha256Hex } from '../../hash';
 import { foldPathKey } from '../../specs/document-rules/document-paths';
 import { canonicalJson } from '../../specs/definitions/resolved-catalogue';
@@ -9,13 +7,8 @@ import { serializeTaskIndex, serializeTaskManifest } from '../../tasks/resource/
 import { TASK_MANIFEST_FILE, type TaskIndex, type TaskManifest } from '../../tasks/resource/model';
 
 import { WorkflowError } from '../errors';
-import {
-  byCreation,
-  parseAgentNote,
-  parseAgentNoteEvent,
-  serializeAgentNote,
-  serializeAgentNoteEvent,
-} from './note-codec';
+import { serializeAgentNote, serializeAgentNoteEvent } from './note-codec';
+import { noteFilesOf } from './note-files';
 import { byRunAndFinding, type FindingDecision } from './finding-decision';
 import { serializeFindingDecision, serializeRunRecord } from './codec';
 import type { SpecificationExecutionRecord, TaskRunRecord } from './model';
@@ -154,21 +147,21 @@ export function createMemoryWorkflowStore(): WorkflowStore & {
       files.set(foldPathKey(path), text);
     },
     read: (specId) => settled(() => snapshotOf(specId, readState(specId))),
-    // Every note, also with `only` (a superset is allowed: in memory nothing is saved by leaving out).
     readNotes: (specId) =>
       settled((): AgentNoteFiles => {
         const state = readState(specId);
 
-        return {
-          notes: [...state.notes]
-            .map(([id, text]): AgentNote => parseAgentNote(text, id))
-            .sort(byCreation),
-          events: [...state.noteEvents].map(([key, text]) => {
-            const [noteId = '', eventId = ''] = key.split('.');
+        return noteFilesOf(
+          [
+            ...[...state.notes].map(([noteId, text]) => ({ name: `${noteId}.yaml`, noteId, text })),
+            ...[...state.noteEvents].map(([key, text]) => {
+              const [noteId = '', eventId = ''] = key.split('.');
 
-            return parseAgentNoteEvent(text, noteId, eventId);
-          }),
-        };
+              return { name: `${key}.yaml`, noteId, eventId, text };
+            }),
+          ],
+          '.execution/notes',
+        );
       }),
     taskFolderExists: (specId, taskId) =>
       settled(() =>

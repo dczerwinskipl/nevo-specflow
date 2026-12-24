@@ -3,8 +3,12 @@ import type {
   AddOwnerAgentNoteResult,
   AgentNoteListResponse,
   ChangeAgentNoteResult,
+  ChangeAgentNotesBody,
+  ChangeAgentNotesResult,
   DecideAgentNoteBody,
   EscalateAgentNoteBody,
+  PlanAgentNoteBody,
+  PostponeAgentNoteBody,
   RejectAgentNoteBody,
   ReopenAgentNoteBody,
   ResolveAgentNoteBody,
@@ -18,13 +22,16 @@ export type AgentNoteChangeRequest =
   | { readonly action: 'reject'; readonly body: RejectAgentNoteBody }
   | { readonly action: 'reopen'; readonly body: ReopenAgentNoteBody }
   | { readonly action: 'retarget'; readonly body: RetargetAgentNoteBody }
+  | { readonly action: 'plan'; readonly body: PlanAgentNoteBody }
+  | { readonly action: 'postpone'; readonly body: PostponeAgentNoteBody }
   | { readonly action: 'escalate'; readonly body: EscalateAgentNoteBody }
   | { readonly action: 'decide'; readonly body: DecideAgentNoteBody };
 
 /**
  * The agent notes of a Specification (`/api/specs/:specId/notes`, ADR 0031 and 0032): every note with
- * its state and history, the owner's changes (resolve, reject, reopen, retarget, and for decision
- * requests #328 S2 escalate and decide; `spec.manage`) and the owner's new note (`add`).
+ * its state and history, the owner's changes (resolve, reject, reopen, retarget, plan, postpone, and
+ * for decision requests #328 S2 escalate and decide; `spec.manage`), one change of several notes
+ * (`changeMany`: each note is recorded or refused on its own) and the owner's new note (`add`).
  */
 export interface AgentNotesApi {
   list(specId: string, signal?: AbortSignal): Promise<AgentNoteListResponse>;
@@ -33,6 +40,7 @@ export interface AgentNotesApi {
     noteId: string,
     request: AgentNoteChangeRequest,
   ): Promise<ChangeAgentNoteResult>;
+  changeMany(specId: string, body: ChangeAgentNotesBody): Promise<ChangeAgentNotesResult>;
   add(specId: string, body: AddOwnerAgentNoteBody): Promise<AddOwnerAgentNoteResult>;
 }
 
@@ -51,6 +59,10 @@ export function createRuntimeAgentNotesApi(transport: ApiTransport): AgentNotesA
         body,
         { operation: `notes.${action}` },
       ),
+    changeMany: (specId, body) =>
+      transport.post(`/api/specs/${encodeURIComponent(specId)}/notes/changes`, body, {
+        operation: 'notes.changeMany',
+      }),
     add: (specId, body) =>
       transport.post(`/api/specs/${encodeURIComponent(specId)}/notes`, body, {
         operation: 'notes.add',

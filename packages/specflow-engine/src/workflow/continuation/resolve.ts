@@ -166,7 +166,10 @@ export type ContinuationDecision =
         | 'on-hold'
         | 'awaiting-confirmation'
         /** A wait step that would complete the Specification while decision requests are open. */
-        | 'decisions-open';
+        | 'decisions-open'
+        | 'notes-unreadable'
+        /** The same while notes nobody accounted for are open. */
+        | 'notes-open';
     }
   | { readonly kind: 'continue'; readonly step: string; readonly launch: ContinuationLaunch }
   | {

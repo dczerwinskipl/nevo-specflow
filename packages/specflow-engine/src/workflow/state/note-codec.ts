@@ -2,16 +2,19 @@ import {
   AGENT_NOTE_DECISION_EVENT_SCHEMA_VERSION,
   AGENT_NOTE_EVENT_SCHEMA_VERSION,
   AGENT_NOTE_OWNER_SCHEMA_VERSION,
+  AGENT_NOTE_PLANNING_EVENT_SCHEMA_VERSION,
   AGENT_NOTE_SCHEMA_VERSION,
   AgentNoteEventSchema,
   AgentNoteSchema,
   isDecisionEventChange,
   isOwnerNoteSource,
+  isPlanningEventChange,
+  isTaskResolutionChange,
   type AgentNote,
   type AgentNoteEvent,
 } from '@nevo/specflow-contracts/documents';
 import { Value } from 'typebox/value';
-import { parse, stringify } from 'yaml';
+import { parse, stringify, YAMLParseError } from 'yaml';
 
 import { WorkflowError } from '../errors';
 import { RESOURCE_BYTES_MAX } from '../limits';
@@ -24,8 +27,49 @@ import { RESOURCE_BYTES_MAX } from '../limits';
  * validates the text it produces the same way, so a note that would not read back is never stored.
  */
 
-function corrupt(name: string): never {
-  throw new WorkflowError('WORKFLOW_STATE_CORRUPT', `The agent note "${name}" is not valid.`);
+/** A file of the notes folder that does not read back; `reason` says why, without its path. */
+export class InvalidNoteFileError extends WorkflowError {
+  readonly reason: string;
+
+  constructor(name: string, reason: string) {
+    super('WORKFLOW_STATE_CORRUPT', `The agent note "${name}" is not valid: ${reason}`);
+    this.reason = reason;
+  }
+}
+
+/** Longest reason kept of what the schema says. */
+const REASON_LENGTH_MAX = 300;
+
+/** The value of a record's YAML text; the reason says what broke and where, never the file's text. */
+function parsedYaml(name: string, text: string): unknown {
+  try {
+    return parse(text);
+  } catch (error) {
+    const at = error instanceof YAMLParseError ? error.linePos?.[0] : undefined;
+    const problem =
+      error instanceof YAMLParseError
+        ? `: ${error.code.toLowerCase().replaceAll('_', ' ')}${at !== undefined ? ` (line ${String(at.line)}, column ${String(at.col)})` : ''}`
+        : '';
+
+    throw new InvalidNoteFileError(name, `Not valid YAML${problem}.`);
+  }
+}
+
+/** Refuses a parsed value that is not the record its file is named after. */
+function corrupt(
+  name: string,
+  schema: typeof AgentNoteSchema | typeof AgentNoteEventSchema,
+  value: unknown,
+): never {
+  const [first] = [...Value.Errors(schema, value)];
+
+  throw new InvalidNoteFileError(
+    name,
+    (first !== undefined
+      ? `${first.instancePath || '/'} ${first.message}.`
+      : 'Its id or schema version does not match its file name and content.'
+    ).slice(0, REASON_LENGTH_MAX),
+  );
 }
 
 function invalid(
@@ -60,30 +104,42 @@ export function agentNoteSchemaVersion(note: Pick<AgentNote, 'source'>): 1 | 2 {
 }
 
 /**
- * The schema version an event is stored with: 2 exactly when it uses the decision-request vocabulary
- * (#328 S2), so a binary that knows only version 1 refuses it rather than skipping it.
+ * The schema version an event is stored with: 3 when it plans or postpones the note or gives it to a
+ * Task, 2 for any other use of the decision-request vocabulary (#328 S2), so a binary that does not
+ * know it refuses it rather than skipping it.
  */
-export function agentNoteEventSchemaVersion(event: Pick<AgentNoteEvent, 'change'>): 1 | 2 {
-  return isDecisionEventChange(event.change)
-    ? AGENT_NOTE_DECISION_EVENT_SCHEMA_VERSION
-    : AGENT_NOTE_EVENT_SCHEMA_VERSION;
+export function agentNoteEventSchemaVersion(event: Pick<AgentNoteEvent, 'change'>): 1 | 2 | 3 {
+  return isPlanningEventChange(event.change) || isTaskResolutionChange(event.change)
+    ? AGENT_NOTE_PLANNING_EVENT_SCHEMA_VERSION
+    : isDecisionEventChange(event.change)
+      ? AGENT_NOTE_DECISION_EVENT_SCHEMA_VERSION
+      : AGENT_NOTE_EVENT_SCHEMA_VERSION;
+}
+
+/**
+ * Whether a stored event has a version its change is read with: the one it is stored with now, or
+ * for a Task resolution the one it had before version 3 covered it. The fold reads both alike.
+ */
+function readableVersion(event: AgentNoteEvent): boolean {
+  return (
+    event.schemaVersion === agentNoteEventSchemaVersion(event) ||
+    (isTaskResolutionChange(event.change) &&
+      event.schemaVersion ===
+        (isDecisionEventChange(event.change)
+          ? AGENT_NOTE_DECISION_EVENT_SCHEMA_VERSION
+          : AGENT_NOTE_EVENT_SCHEMA_VERSION))
+  );
 }
 
 /** The note in `text`, which must be the note `id`. */
 export function parseAgentNote(text: string, id: string): AgentNote {
-  let value: unknown;
-  try {
-    value = parse(text);
-  } catch {
-    corrupt(id);
-  }
-
+  const value = parsedYaml(id, text);
   if (
     !Value.Check(AgentNoteSchema, value) ||
     value.id !== id ||
     value.schemaVersion !== agentNoteSchemaVersion(value)
   ) {
-    corrupt(id);
+    corrupt(id, AgentNoteSchema, value);
   }
 
   return value;
@@ -110,20 +166,14 @@ export function serializeAgentNote(note: AgentNote): string {
  * anything else fails closed (`WORKFLOW_STATE_CORRUPT`).
  */
 export function parseAgentNoteEvent(text: string, noteId: string, eventId: string): AgentNoteEvent {
-  let value: unknown;
-  try {
-    value = parse(text);
-  } catch {
-    corrupt(`${noteId}.${eventId}`);
-  }
-
+  const value = parsedYaml(`${noteId}.${eventId}`, text);
   if (
     !Value.Check(AgentNoteEventSchema, value) ||
     value.id !== eventId ||
     value.noteId !== noteId ||
-    value.schemaVersion !== agentNoteEventSchemaVersion(value)
+    !readableVersion(value)
   ) {
-    corrupt(`${noteId}.${eventId}`);
+    corrupt(`${noteId}.${eventId}`, AgentNoteEventSchema, value);
   }
 
   return value;
@@ -135,7 +185,7 @@ export function serializeAgentNoteEvent(event: AgentNoteEvent): string {
     invalid(AgentNoteEventSchema, event, 'change of the agent note');
   }
 
-  if (event.schemaVersion !== agentNoteEventSchemaVersion(event)) {
+  if (!readableVersion(event)) {
     throw new WorkflowError(
       'WORKFLOW_INPUT_INVALID',
       'The change of the agent note has the wrong schema version.',

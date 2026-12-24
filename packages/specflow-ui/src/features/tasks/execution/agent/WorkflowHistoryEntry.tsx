@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { Timeline, Typography, type IconName, type TimelineTone } from '@nevo/ui';
-import { actorLabel, humanizeId, returnsWork, transitionLabel } from '../presentation';
+import { nameAlone, actorLabel, humanizeId, returnsWork, transitionLabel } from '../presentation';
 import { useViewer } from '../useViewer';
 import {
   AgentAttemptHistory,
@@ -288,7 +288,7 @@ export function WorkflowHistoryEntry({
               item,
               i18n.language,
               false,
-              actorLabel(t, item.actor, viewer, titles),
+              nameAlone(t, actorLabel(t, item.actor, viewer, titles)),
             )}
           </MetaLine>
           {item.confirmation ? <DecisionLine confirmation={item.confirmation} /> : null}

@@ -11,11 +11,20 @@ import {
   awaitingDecisionNote,
   cookieNote,
   decidedDecisionNote,
+  declinedNote,
   fallbackNote,
+  givenBackDecisionNote,
   ownerDecisionNote,
+  reopenedDecisionNote,
   replacedDecisionNote,
+  openNote,
   outboxNote,
+  outsideNote,
+  plannedNote,
+  postponedNote,
   retryHeaderNote,
+  withAttention,
+  workingNote,
 } from './noteEntries.stories-support';
 import { useNoteText, type NoteNames } from './useNoteText';
 
@@ -93,12 +102,11 @@ describe('NoteDetails', () => {
     expect(unlisted).toContain('Implementation · attempt 1');
   });
 
-  it("names the attempt's Task only when it is not the note's own target", () => {
-    // Recorded under T-02, about T-05: the Task is named.
+  it('says where the note was found: the Task, step and attempt', () => {
     expect(details(outboxNote)).toContain(
       'Token exchange endpoint and session cookie · Implementation · attempt 1',
     );
-    // Recorded under T-02 and moved to T-02: only the step and attempt.
+    // A closed note about that same Task names it once.
     const own = details(cookieNote);
     expect(own).toContain('Review · attempt 1');
     expect(own).not.toContain('session cookie · Review');
@@ -106,17 +114,79 @@ describe('NoteDetails', () => {
     expect(details(retryHeaderNote)).toContain('Agent conversation');
   });
 
-  it('says an open note about a finished Task is about the whole Specification now, and why', () => {
-    const shown = details(fallbackNote);
-    expect(shown).toContain('About the whole specification now');
-    expect(shown).toContain(
-      'It was recorded about task “Evaluate identity provider SDKs”, which has finished, so no agent of that task will handle it.',
-    );
-    expect(shown).toContain('change its target to a task that will handle it');
-    expect(shown).not.toContain('Needs handling again');
+  it('says why a decision request came back from a cancelled Task, as for an ordinary note', () => {
+    const shown = details(withAttention(reopenedDecisionNote));
+    expect(shown).toContain('Its Task was cancelled');
+    expect(shown).toContain('It was planned in this Task, so nothing handles it now.');
+    expect(shown).toContain('href="/specs/sso/tasks/T-05');
+    expect(details(withAttention(awaitingDecisionNote))).not.toContain('Its Task was cancelled');
+  });
+
+  it('says why a note came back from a finished Task, with a link to it', () => {
+    const shown = details(withAttention(fallbackNote));
+    expect(shown).toContain('Came back');
+    expect(shown).toContain('Its Task ended without saying what happened to it');
+    expect(shown).toContain('/specs/sso/tasks/T-01');
+    expect(shown).toContain('>Give to Task<');
+  });
+
+  it('says that a Task did not do the note, and the reason its agent gave', () => {
+    const shown = details(withAttention(declinedNote));
+    expect(shown).toContain('Its Task did not do it');
+    expect(shown).toContain('/specs/sso/tasks/T-02');
+    expect(shown).toContain('which this Task must not change');
+    expect(shown).toContain('>Give to Task<');
+  });
+
+  it('never says a note in the work of its Task is done or will be', () => {
+    const shown = details(workingNote);
+    expect(shown).toContain('>In work<');
+    expect(shown).toContain('Given to a Task');
+    expect(shown).toContain('in its work · in progress');
+    expect(shown).toContain('The note is not done yet.');
+  });
+
+  it('names every Task a planned note is given to and how far each is', () => {
+    const shown = details(plannedNote);
+    expect(shown).toContain('Given to 2 Tasks');
+    expect(shown).toContain('/specs/sso/tasks/T-02');
+    expect(shown).toContain('/specs/sso/tasks/T-05');
+    expect(shown).toContain('its part is done');
+    expect(shown).toContain('not started on · on hold');
+    expect(shown).toContain('Planned in Token exchange endpoint and session cookie and Audit log');
+    expect(shown).toContain('>Change plan<');
+    expect(shown).not.toContain('>Give to Task<');
+  });
+
+  it('says how a note was postponed, and brings it back', () => {
+    for (const [note, help] of [
+      [postponedNote, 'It comes back when no Task has work left'],
+      [outsideNote, 'This Specification can be completed without it'],
+    ] as const) {
+      const shown = details(note);
+      expect(shown).toContain(help);
+      expect(shown).toContain('>Bring back<');
+      // The reason is said once: in its section, not again in History.
+      expect(shown.match(new RegExp(note.state.postponed!.reason!, 'g'))).toHaveLength(1);
+    }
   });
 
   describe('a decision request (#328 S2)', () => {
+    it('says that an agent gave the decision back and why, beside the question and the earlier decision', () => {
+      const shown = details(givenBackDecisionNote, listed, { decisions: toReview });
+      const once = (text: string) => expect(shown.split(text)).toHaveLength(2);
+
+      once('An agent gave the decision back to you');
+      once('An allowlist of issuers does not help');
+      once('Keep SAML with unsigned assertions for two tenants');
+      once('Keep SAML for both tenants with an allowlist');
+      once('Decision given back');
+      expect(shown).toContain('Given back by an agent');
+      expect(shown).toContain('Awaiting decision');
+      expect(shown).toContain('>Decide<');
+      expect(shown).not.toContain('Replaced by a later decision');
+    });
+
     it('leads with Decide while it waits, says what is to be decided and never changes target', () => {
       const shown = details(awaitingDecisionNote, listed, { decisions: toReview });
 
@@ -199,10 +269,9 @@ describe('NoteDetails', () => {
       expect(shown.match(/<button[^>]*disabled=""/g)?.length).toBe(2);
     });
 
-    it('offers direct Decide and More actions on an open ordinary note', () => {
-      const shown = details(outboxNote);
-      expect(shown).toContain('>Resolve<');
-      expect(shown).toContain('>Decide<');
+    it('leads with Give to Task on a note to review, the rest in More actions', () => {
+      const shown = details(withAttention(openNote));
+      expect(shown).toContain('>Give to Task<');
       expect(shown).toContain('aria-label="More actions"');
     });
   });

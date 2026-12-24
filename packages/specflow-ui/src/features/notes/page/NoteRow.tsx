@@ -1,88 +1,60 @@
-import { useTranslation } from 'react-i18next';
-import { Icon, Tooltip, TooltipContent, TooltipTrigger } from '@nevo/ui';
+import type { ReactNode } from 'react';
+import { Icon } from '@nevo/ui';
 import type { AgentNoteEntry } from '@nevo/specflow-contracts/documents';
 import { OperationalRow } from '../../../shared/operational-list';
 import { productIcons } from '../../../shared/product-icons';
-import { decisionPhaseOf } from '../decisions/decisionRequests';
 import type { InterruptedResolution } from '../read-model';
-import { interruptedStatus } from './interruptedMark';
+import { NoteNextLine } from './NoteNextLine';
+import { noteNext } from './noteEntries';
 import type { NoteText } from './useNoteText';
 
 /**
- * One note in a list (the Notes page, the Overview preview), simplified by the owner: its kind's mark
- * (named by its tooltip and to assistive technology, no "Issue"/"Idea" text), its title (opens the
- * note), `status · when it last changed` (no date for a derived reopen), and what it is about (a
- * Task or the Specification). Where it came from is in the details only. No disclosure: the details
- * are the note's own pane. A decision request (#328 S2) keeps the shape: its status says its phase,
- * and the line under it (always the Specification) carries its marker, in the attention tone while
- * it waits for the owner. Inside a `TooltipProvider`.
+ * One note in a list (the Notes page, the Overview preview, the Task screen): its kind's mark, its
+ * title (opens the note), its kind and when it was recorded, and one line saying what happens next
+ * with it, or what closed it. Where it was found is in the details only. While notes are selected its
+ * checkbox takes the mark's place, and a refused change says why under it.
  */
 export function NoteRow({
   entry,
   text,
+  specId,
   selected = false,
   clampTitle = false,
-  showsTarget = true,
-  specEnded = false,
+  ownTaskId,
+  specEnded,
   interrupted,
+  checkbox,
+  refusal,
   onOpen,
 }: {
   readonly entry: AgentNoteEntry;
   readonly text: NoteText;
+  readonly specId: string;
   readonly selected?: boolean;
   /** At most two lines of title where the row is narrow (the Overview preview). */
   readonly clampTitle?: boolean;
-  /** The Task the note is about, under it; off where the screen is that Task's own. */
-  readonly showsTarget?: boolean;
-  /** The Specification has ended: an open decision request was left open. */
-  readonly specEnded?: boolean;
-  /** Decided by an attempt the owner interrupted (c1-design §6a): its status says so. */
+  /** The Task whose screen shows the row. */
+  readonly ownTaskId?: string;
+  readonly specEnded: boolean;
+  /** Decided by an attempt the owner interrupted (c1-design §6a): its line says so. */
   readonly interrupted?: InterruptedResolution;
+  readonly checkbox?: ReactNode;
+  /** Why the last change of several notes left this one out. */
+  readonly refusal?: string;
   readonly onOpen: (noteId: string) => void;
 }) {
-  const { note, state } = entry;
-  const kind = text.kind(note);
-  const changed = text.changed(entry);
-  const { t } = useTranslation();
-  const phase = decisionPhaseOf(entry, specEnded);
-  const status =
-    phase && phase !== 'settled'
-      ? t(`agentNotes.decision.phase.${phase}`)
-      : interrupted
-        ? interruptedStatus(t, text.status(entry), interrupted)
-        : text.status(entry);
-  // A note about the whole Specification now names it even where rows leave the target out.
-  const supporting = phase
-    ? {
-        text: t('agentNotes.decision.rowSupporting', { target: text.target(undefined) }),
-        icon: productIcons.decisionRequest,
-        tone: phase === 'awaiting-owner' ? ('attention' as const) : ('neutral' as const),
-      }
-    : showsTarget || state.fallback
-      ? text.about(state)
-      : undefined;
+  const { note } = entry;
 
   return (
     <OperationalRow
       leading={
-        <Tooltip>
-          <TooltipTrigger asChild>
-            {/* Above the title's whole-row hit area, so hovering the mark names the kind. */}
-            <span
-              role="img"
-              aria-label={kind}
-              className="pointer-events-auto relative z-10 inline-flex size-4 shrink-0 items-center justify-center"
-              data-note-kind={note.kind}
-            >
-              <Icon
-                name={note.kind === 'issue' ? productIcons.noteIssue : productIcons.noteIdea}
-                size="sm"
-                className="text-content-secondary"
-              />
-            </span>
-          </TooltipTrigger>
-          <TooltipContent>{kind}</TooltipContent>
-        </Tooltip>
+        checkbox ?? (
+          <Icon
+            name={note.kind === 'issue' ? productIcons.noteIssue : productIcons.noteIdea}
+            size="sm"
+            className="text-content-secondary"
+          />
+        )
       }
       primary={
         clampTitle ? (
@@ -95,12 +67,28 @@ export function NoteRow({
       onPrimaryClick={() => onOpen(note.id)}
       selected={selected}
       factsLayout="inline"
-      compactFacts={changed === undefined ? [status] : [status, changed]}
-      supporting={supporting}
+      compactFacts={[text.kind(note), text.age(note) ?? '']}
+      supporting={
+        <>
+          <NoteNextLine
+            entry={entry}
+            text={text}
+            specId={specId}
+            specEnded={specEnded}
+            {...(interrupted ? { interrupted } : {})}
+            {...(ownTaskId ? { ownTaskId } : {})}
+          />
+          {refusal ? (
+            <span className="block font-medium text-status-attention" data-note-refused="">
+              {refusal}
+            </span>
+          ) : null}
+        </>
+      }
       dataAttributes={{
         'data-agent-note': note.id,
+        'data-note-next': noteNext(entry, specEnded),
         'aria-current': selected ? 'true' : undefined,
-        ...(phase ? { 'data-decision': phase } : {}),
         ...(interrupted ? { 'data-note-interrupted': interrupted.work } : {}),
       }}
     />

@@ -95,6 +95,11 @@ export interface SpecFlowAnnotations extends core.HostAnnotations {
     readonly subject: WorkflowSubjectKind;
     /** When repeated findings are signalled; absent (or a field absent): the defaults. */
     readonly findingSignals?: FindingSignalThresholds;
+    /**
+     * Specification workflows only. `allow`: the run may complete with open notes nobody accounted
+     * for. Absent: it waits for them, and the definition keeps the revision it had.
+     */
+    readonly openNotesAtCompletion?: 'allow';
   };
   readonly work: {
     /** The preferred agent archetype; named exactly when an agent may do the step. */

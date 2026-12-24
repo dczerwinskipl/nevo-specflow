@@ -33,6 +33,7 @@ import {
   type WorkflowSubject,
 } from '../state/model';
 import { ownOperationIds, type ExecutionSnapshot } from '../state/store';
+import { assertNoteReadable } from '../state/note-files';
 import { escalationEventId, noteTasksOf, notHandledBy } from '../state/note-fold';
 
 export { escalationEventId };
@@ -284,7 +285,9 @@ async function recordNote(
   }
 
   const escalationId = escalationEventId(noteId);
-  const { notes, events } = await dependencies.store.readNotes(specId);
+  const files = await dependencies.store.readNotes(specId);
+  const { notes, events } = files;
+  assertNoteReadable(files, noteId);
   const existing = notes.find((note) => note.id === noteId);
   if (existing !== undefined) {
     const escalation = events.find((event) => event.id === escalationId && event.noteId === noteId);

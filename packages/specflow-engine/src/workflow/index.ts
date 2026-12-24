@@ -391,6 +391,7 @@ export { INTERRUPTED_CHAIN_MAX } from './operations/prior-work';
 export {
   addAgentNote,
   changeAgentNote,
+  changeAgentNotes,
   foldAgentNote,
   listAgentNotes,
   readAgentNote,
@@ -407,7 +408,11 @@ export {
   type AgentNoteTurn,
   type ChangeAgentNoteRequest,
   type ChangeAgentNoteResult,
+  type ChangeAgentNotesRequest,
+  type ChangeAgentNotesResult,
+  type ChangedAgentNote,
 } from './notes';
+export { NotesOpenError, type OpenNote } from './state/completion-notes';
 export { DecisionsOpenError, openDecisionsOf, type OpenDecision } from './state/decision-requests';
 export {
   decisionFactsOf,

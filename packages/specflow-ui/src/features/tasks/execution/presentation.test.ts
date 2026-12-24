@@ -16,6 +16,7 @@ import {
   doneWhen,
   returnsWork,
   nowActionPlan,
+  nameAlone,
   personLabel,
   progressLine,
   stepTrack,
@@ -47,6 +48,12 @@ describe('recorded actor labels', () => {
     expect(personLabel(t, 'local:bob')).toBe('bob');
     expect(personLabel(t, 'local:ann', ann)).toBe('ann');
     expect(personLabel(t, 'user:ann')).toBe('ann');
+  });
+
+  it('names the viewer in the word for a name that stands alone', () => {
+    const pl = createSpecFlowI18n('pl').t;
+    expect(nameAlone(pl, personLabel(pl, 'user:ann', ann))).toBe('Ty');
+    expect(nameAlone(pl, 'bob')).toBe('bob');
   });
 
   it('names an agent by provider and model', () => {

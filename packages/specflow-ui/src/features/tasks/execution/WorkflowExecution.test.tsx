@@ -33,6 +33,7 @@ import { AbandonSpecificationDialog } from './specification/AbandonSpecification
 import { CloseSpecificationDialog } from './specification/CloseSpecificationDialog';
 import { draftsGateFix } from './presentation';
 import { WorkflowNow } from './WorkflowNow';
+import { WorkflowRefusalAlert } from './WorkflowRefusalAlert';
 
 afterEach(cleanup);
 
@@ -1679,6 +1680,17 @@ describe('manual workflow execution', () => {
       `This result completes the specification, so every task must be done or cancelled. Still open: t-02 can start or continue, ${TASK} waits for other tasks. Cancel t-02, ${TASK} in Tasks first.`,
     );
     expect(finishButton().disabled).toBe(true);
+  });
+
+  it('leads from a completion refused over open notes to the Notes page', () => {
+    renderWith(<WorkflowRefusalAlert error={refusal('WORKFLOW_NOTES_OPEN', 409)} specId={SPEC} />);
+
+    expect(screen.getByRole('alert').textContent).toContain(
+      'The specification cannot complete while notes are open and unaccounted for.',
+    );
+    expect(screen.getByRole('link', { name: 'Review' }).getAttribute('href')).toBe(
+      `/specs/${SPEC}/notes?collection=current`,
+    );
   });
 
   it('explains a finish the Engine refused because Tasks are open', async () => {

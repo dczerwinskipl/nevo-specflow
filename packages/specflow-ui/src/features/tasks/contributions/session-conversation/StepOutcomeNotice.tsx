@@ -360,7 +360,7 @@ export function StepOutcomeNotice({
           actions: commitWaits && !committing ? subjectButton : undefined,
           subjectAction: commitWaits && !committing,
           alert: confirmation.failed ? (
-            <WorkflowRefusalAlert error={confirmation.failed} />
+            <WorkflowRefusalAlert error={confirmation.failed} specId={specId} />
           ) : confirmation.confirmRefused ? (
             <InlineNote tone="attention">{confirmation.confirmRefused}</InlineNote>
           ) : null,

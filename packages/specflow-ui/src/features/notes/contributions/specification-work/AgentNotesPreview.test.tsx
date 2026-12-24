@@ -12,16 +12,23 @@ import {
   createFixtureAgentNotesApi,
   mixedNoteEntries,
   openNote,
-  rejectedNote,
+  plannedNote,
 } from '../../page/noteEntries.stories-support';
+import type { TaskAuthoringApi } from '../../../tasks/authoring/api';
 import { AgentNotesPreview } from './AgentNotesPreview';
 
 afterEach(cleanup);
 
-function renderPreview(entries: readonly AgentNoteEntry[]) {
+function renderPreview(entries: readonly AgentNoteEntry[], position: 'step' | 'terminal' = 'step') {
   const api = createFixtureAgentNotesApi(entries);
   const list = vi.fn((specId: string, signal?: AbortSignal) => api.list(specId, signal));
-  const services = createSpecFlowAppServices({ agentNotesApi: { ...api, list } });
+  const services = createSpecFlowAppServices({
+    agentNotesApi: { ...api, list },
+    // Only whether the Specification ended is read of its projection.
+    taskAuthoringApi: {
+      specificationActions: () => Promise.resolve({ position: { kind: position } }),
+    } as unknown as TaskAuthoringApi,
+  });
   const view = render(
     <QueryClientProvider client={createSpecFlowQueryClient()}>
       <TestServicesRouterContext services={services}>
@@ -53,35 +60,39 @@ describe('AgentNotesPreview', () => {
     expect(container.textContent).toBe('');
   });
 
-  it('shows the counts and at most three notes, the open one first', async () => {
+  it('shows what needs attention and at most three notes, those first', async () => {
     renderPreview(mixedNoteEntries);
     const section = await screen.findByRole('region', { name: 'Agent notes' });
-    expect(within(section).getByText('1 open · 4 total')).toBeTruthy();
+    expect(within(section).getByText('1 of 4 needs attention')).toBeTruthy();
     expect(within(section).getByRole('button', { name: 'All notes' })).toBeTruthy();
     const titles = rowTitles(section);
     expect(titles).toHaveLength(3);
     expect(titles[0]).toBe(openNote.note.title);
-    // Then the latest closed one (rejected after the two done ones).
-    expect(titles[1]).toBe(rejectedNote.note.title);
   });
 
   it('shows the latest closed notes when none is open', async () => {
     renderPreview(closedNoteEntries);
     const section = await screen.findByRole('region', { name: 'Agent notes' });
-    expect(within(section).getByText('0 open · 3 total')).toBeTruthy();
+    expect(within(section).getByText('3')).toBeTruthy();
     expect(rowTitles(section)).toHaveLength(3);
   });
 
-  it('keeps rows simple: status, date and target, the kind as the mark’s name, no source', async () => {
-    renderPreview([openNote]);
-    const row = (await screen.findByText(openNote.note.title)).closest<HTMLElement>(
+  it('says what happens next with a note and links the Task it is given to', async () => {
+    renderPreview([plannedNote]);
+    const row = (await screen.findByText(plannedNote.note.title)).closest<HTMLElement>(
       '[data-agent-note]',
     )!;
-    expect(within(row).getByRole('img', { name: 'Issue' })).toBeTruthy();
-    expect(row.textContent).toContain('Open');
-    expect(row.textContent).toContain('Rate-limit session refresh');
+    expect(row.textContent).toContain('Issue');
+    expect(row.textContent).toContain('its part is done');
+    expect(row.textContent).toContain('on hold');
+    const [first] = within(row).getAllByRole('link');
+    expect(first!.getAttribute('href')).toContain('/specs/spec-1/tasks/T-02');
     expect(row.textContent).not.toContain('attempt');
-    expect(row.textContent).not.toContain('Issue');
-    expect(within(row).queryByRole('button', { name: 'Show details' })).toBeNull();
+  });
+
+  it('says an open note of an ended Specification was left open, not that an agent works on it', async () => {
+    renderPreview([openNote], 'terminal');
+    expect(await screen.findByText('Open when the Specification ended')).toBeTruthy();
+    expect(screen.queryByText('Decided; an agent carries it out')).toBeNull();
   });
 });

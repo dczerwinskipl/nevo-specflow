@@ -307,6 +307,23 @@ describe('agent context of a step', () => {
     });
   });
 
+  it('names the note files that do not read back, also when no note applies', async () => {
+    const dependencies = memoryDependencies(catalogue);
+    await startSpecification(dependencies, claude);
+    const unreadable = [{ noteId: 'n', path: 'notes/n.yaml', reason: 'It is not YAML.' }];
+    const readNotes = dependencies.store.readNotes.bind(dependencies.store);
+    dependencies.store.readNotes = async (specId) => ({ ...(await readNotes(specId)), unreadable });
+
+    expect((await readStepContext(dependencies, source, specification)).notes).toEqual({
+      open: [],
+      openTotal: 0,
+      resolved: [],
+      resolvedTotal: 0,
+      resolvedOmitted: [],
+      unreadable,
+    });
+  });
+
   it('resolves the default context of a Task: its documents, then the overview', async () => {
     const references = fakeReferences();
     const task = {

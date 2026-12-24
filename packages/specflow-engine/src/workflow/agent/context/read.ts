@@ -18,7 +18,7 @@ import type { StepNotes } from '../../operations/step-notes';
 import { forOneRead } from '../../operations/task-references';
 import type { WorkflowSubject } from '../../state/model';
 import type { ExecutionSnapshot } from '../../state/store';
-import { readAgentNoteEntries } from '../../notes/read';
+import { readAgentNotes } from '../../notes/read';
 import { selectStepNotes } from '../../notes/step-notes';
 import {
   gatherAgentContext,
@@ -153,7 +153,7 @@ async function stepNotesOf(
   position: { readonly step: string; readonly attempt: number },
 ): Promise<StepNotes | undefined> {
   return selectStepNotes({
-    entries: await readAgentNoteEntries(dependencies.store, loaded.subject.specId, snapshot),
+    ...(await readAgentNotes(dependencies.store, loaded.subject.specId, snapshot)),
     subject: loaded.subject,
     run: loaded.run,
     step: position.step,

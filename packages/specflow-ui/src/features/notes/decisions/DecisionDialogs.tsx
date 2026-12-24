@@ -302,7 +302,7 @@ export interface EscalateDialogProps extends ChangeDialogState {
 }
 
 /**
- * Ask for my decision (the owner's `escalate` of an open ordinary note): what is to be decided,
+ * Requires decision (the owner's `escalate` of an open ordinary note): what is to be decided,
  * required. The note becomes a decision request about the whole Specification, and completion waits
  * for it.
  */

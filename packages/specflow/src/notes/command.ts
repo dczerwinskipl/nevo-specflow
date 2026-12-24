@@ -14,11 +14,13 @@ import {
 import {
   addAgentNote,
   changeAgentNote,
+  changeAgentNotes,
   listAgentNotes,
   ownerNoteEventId,
   ownerNoteId,
   readAgentNote,
 } from '@nevo/specflow-engine';
+import type { ChangeAgentNotesBody } from '@nevo/specflow-contracts/notes';
 import { Command, InvalidArgumentError, Option } from 'commander';
 
 import type { AgentBrokerTransport, BrokerOperation } from '../agent-broker/client';
@@ -26,6 +28,7 @@ import { refuse, runBrokeredWrite } from '../agent-broker/routing';
 import { commitLine } from '../documents/present';
 import { readContentInput } from '../documents/content-input';
 import { runExecution, type ExecutionOutput } from '../execution-session';
+import { ReportedFailure } from '../exit-code';
 import { localOwner } from '../local-actor';
 import { postActionLines } from '../workflow/present';
 import { noteChangeLines, noteLines, noteListLines } from './present';
@@ -72,7 +75,7 @@ export function agentNotesHelp(): string {
     AGENT_NOTES_HANDLING_INSTRUCTIONS,
     AGENT_DECISION_REQUEST_INSTRUCTIONS,
     '',
-    'The owner (outside an agent Turn) also adds notes ("notes add", --request-id makes a repeat the same note) and decides decision requests: "notes decide <spec-id> <note-id> (--instruction <text> | --instruction-file <file>) [--return <step>]".',
+    'The owner (outside an agent Turn) also adds notes ("notes add", --request-id makes a repeat the same note) and decides decision requests: "notes decide <spec-id> <note-id> (--instruction <text> | --instruction-file <file>) [--return <step>]". Only the owner gives notes to Tasks ("notes plan <spec-id> <note-id...> --task <task-id>") and postpones them ("notes postpone <spec-id> <note-id...> [--outside]"); both take several notes.',
     '',
     'Commands:',
     ...forms,
@@ -86,7 +89,7 @@ export function agentNotesHelp(): string {
  * outside one as the owner (#328 S2). `resolve`, `reject`, `reopen`, `edit` and `escalate` change a
  * note: inside an agent Turn through the broker (the Turn is the author), outside one as the owner
  * (the local OS user) with a local Engine write, committed by the commit policy. `decide` is the
- * owner's only (#328 S2). `list` and `read` are local reads.
+ * owner's only (#328 S2), and so are `plan` and `postpone`, which take several notes at once. `list` and `read` are local reads.
  *
  * Exit codes: 0 success; 1 a refusal (`CODE: message` on stderr) or another failure; 2 a usage error.
  */
@@ -224,13 +227,19 @@ export function createNotesCommand(context: NotesCommandContext): Command {
     notes
       .command('list')
       .description(
-        "List a Specification's agent notes, oldest first, with their status (open includes a note whose Task resolution lost its Task)",
+        "List a Specification's agent notes, oldest first, with their status (open includes a planned or postponed note, and one whose Task is gone)",
       )
       .argument('<spec-id>', 'Specification UUID')
       .addOption(
         new Option('--status <status>', 'Only the notes in this status')
-          .choices(['open', 'done', 'rejected', 'all'])
+          .choices(['open', 'done', 'rejected', 'outside', 'all'])
           .default('all'),
+      )
+      .addOption(
+        new Option(
+          '--view <view>',
+          "Only the open notes that need the owner's attention (attention), or the other open ones: given to Tasks, carried out by a step, or postponed (planned)",
+        ).choices(['attention', 'planned']),
       )
       .addOption(
         new Option(
@@ -252,7 +261,8 @@ export function createNotesCommand(context: NotesCommandContext): Command {
     async (
       specId: string,
       options: CommonOptions & {
-        status: 'open' | 'done' | 'rejected' | 'all';
+        status: 'open' | 'done' | 'rejected' | 'outside' | 'all';
+        view?: 'attention' | 'planned';
         targetTask?: string;
         specification?: boolean;
         decision?: 'awaiting-owner' | 'awaiting-execution' | 'any' | true;
@@ -262,6 +272,7 @@ export function createNotesCommand(context: NotesCommandContext): Command {
         const decision = options.decision === true ? 'any' : options.decision;
         const found = await listAgentNotes(workflow, specId, {
           status: options.status,
+          ...(options.view !== undefined ? { view: options.view } : {}),
           ...(options.targetTask !== undefined ? { targetTaskId: options.targetTask } : {}),
           ...(options.specification ? { scope: 'specification' as const } : {}),
           ...(decision !== undefined ? { decision } : {}),
@@ -269,7 +280,8 @@ export function createNotesCommand(context: NotesCommandContext): Command {
         const decisions = found.counts.decisions;
         emit(options, found, [
           ...noteListLines(found.notes),
-          `Open ${String(found.counts.open)}, done ${String(found.counts.done)}, rejected ${String(found.counts.rejected)} (the whole Specification).`,
+          ...found.unreadable.map((file) => `Cannot read ${file.path}: ${file.reason}`),
+          `Open ${String(found.counts.open)} (${String(found.counts.attention)} need the owner, ${String(found.counts.planned)} planned), done ${String(found.counts.done)}, rejected ${String(found.counts.rejected)}, outside this Specification ${String(found.counts.outside)} (all notes).`,
           ...(decisions !== undefined && decisions.awaitingOwner + decisions.awaitingExecution > 0
             ? [
                 `Decision requests: ${String(decisions.awaitingOwner)} wait for the owner, ${String(decisions.awaitingExecution)} decided and not carried out.`,
@@ -313,7 +325,7 @@ export function createNotesCommand(context: NotesCommandContext): Command {
       notes
         .command('resolve')
         .description(
-          'Record how an open agent note was handled, with the reason (it reads open again when the Task it names is removed or cancelled)',
+          'Record how an open agent note was handled, with what was done, or what was decided and why (it reads open again when the Task it names is removed or cancelled)',
         )
         .argument('<spec-id>', 'Specification UUID')
         .argument('<note-id>', 'Note id')
@@ -329,7 +341,7 @@ export function createNotesCommand(context: NotesCommandContext): Command {
       )
       .option(
         '--decision <decision-id>',
-        "A decision request: the owner's decision you carried out (its id, from notes read); required for an agent",
+        "A decision request: the owner's decision you carried out (its id, from notes read); required for an agent once the owner decided",
       )
       .option(
         '--ref <path[:line[-endLine]]>',
@@ -447,7 +459,7 @@ export function createNotesCommand(context: NotesCommandContext): Command {
       notes
         .command('escalate')
         .description(
-          'Turn an open agent note into a decision request for the owner, with what is to be decided (it is then about the whole Specification)',
+          'Turn an open agent note into a decision request for the owner, with what is to be decided (it is then about the whole Specification). An agent of the Specification also gives a request the owner decided back this way, with why: the decision is then no longer in force',
         )
         .argument('<spec-id>', 'Specification UUID')
         .argument('<note-id>', 'Note id'),
@@ -519,6 +531,121 @@ export function createNotesCommand(context: NotesCommandContext): Command {
       });
     },
   );
+
+  const several = (command: Command): Command =>
+    common(command)
+      .argument('<spec-id>', 'Specification UUID')
+      .argument('<note-id...>', 'Note ids (up to 100)')
+      .option(
+        '--request-id <id>',
+        'A request id, so the same command again is the same change (default: a new one)',
+      );
+
+  several(
+    notes
+      .command('plan')
+      .description(
+        'The owner (outside an agent Turn) gives open notes to Tasks: the agent of each Task has to say whether its part is done before it completes the Task',
+      ),
+  )
+    .requiredOption(
+      '--task <task-id>',
+      'A Task that will still handle them (repeatable)',
+      (value: string, previous: string[] | undefined) => [...(previous ?? []), value],
+    )
+    .option('--reason <text>', 'Why (optional)')
+    .action(
+      async (
+        specId: string,
+        noteIds: string[],
+        options: ChangeOptions & { readonly task: string[] },
+      ) => {
+        await changeSeveral(specId, noteIds, options, {
+          kind: 'plan',
+          taskIds: options.task,
+          ...(options.reason !== undefined ? { reason: options.reason } : {}),
+        });
+      },
+    );
+
+  several(
+    notes
+      .command('postpone')
+      .description(
+        'The owner (outside an agent Turn) puts open notes off for later in this Specification (they come back once every Task ended), or outside it',
+      ),
+  )
+    .option('--outside', 'Outside this Specification: nothing waits for them (needs a reason)')
+    .addOption(
+      new Option('--reason <text>', 'Why (required with --outside)').conflicts('reasonFile'),
+    )
+    .option('--reason-file <path>', 'Why, read from this file (for a long reason)')
+    .action(
+      async (
+        specId: string,
+        noteIds: string[],
+        options: ChangeOptions & { readonly outside?: boolean },
+        command: Command,
+      ) => {
+        const reason =
+          options.outside || options.reasonFile !== undefined
+            ? await reasonOf(options, command)
+            : options.reason;
+        await changeSeveral(specId, noteIds, options, {
+          kind: 'postpone',
+          until: options.outside ? 'outside' : 'later',
+          ...(reason !== undefined ? { reason } : {}),
+        });
+      },
+    );
+
+  /** The owner's one change of several notes, each judged as it is now; exit 1 when any was refused. */
+  async function changeSeveral(
+    specId: string,
+    noteIds: readonly string[],
+    options: ChangeOptions,
+    change: ChangeAgentNotesBody['change'],
+  ): Promise<void> {
+    await runExecution(context, options, 'change', async ({ workflow }) => {
+      const listed = await listAgentNotes(workflow, specId);
+      const revisions = new Map(listed.notes.map((entry) => [entry.note.id, entry.state.revision]));
+      const result = await changeAgentNotes(workflow, {
+        by: { kind: 'owner', specId, actor: localOwner() },
+        requestId: options.requestId ?? randomUUID(),
+        notes: noteIds.map((noteId) => ({ noteId, revision: revisions.get(noteId) ?? noteId })),
+        change,
+      });
+      const answer = {
+        operationId: result.operationId,
+        notes: result.notes.map((note) =>
+          note.kind === 'refused'
+            ? note
+            : {
+                noteId: note.noteId,
+                kind: note.kind,
+                eventId: note.event.id,
+                state: note.entry.state,
+              },
+        ),
+        ...(result.postActions !== undefined ? { postActions: result.postActions } : {}),
+      };
+      emit(options, answer, [
+        ...answer.notes.flatMap((note) => (note.kind === 'refused' ? [] : noteChangeLines(note))),
+        ...postActionLines(result.postActions ?? []),
+      ]);
+      const refused = result.notes.flatMap((note) => (note.kind === 'refused' ? [note] : []));
+      for (const note of refused) {
+        context.stderr(`${note.code}: ${note.message}`);
+      }
+
+      if (refused.length > 0) {
+        throw new ReportedFailure(
+          `${String(refused.length)} of ${String(noteIds.length)} agent notes were not changed.`,
+          1,
+        );
+      }
+    });
+  }
 
   /**
    * The owner's new note (outside an agent Turn, #328 S2): a local Engine write under the id derived

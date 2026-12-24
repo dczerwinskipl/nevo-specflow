@@ -13,7 +13,7 @@ import type {
   WorkflowActionProjection,
   WorkflowHistory,
 } from '@nevo/specflow-contracts/workflow';
-import type { WorkflowSubjectRef } from '../execution/api';
+import type { WorkflowExecutionApi, WorkflowSubjectRef } from '../execution/api';
 import { createFixtureSpecsOverviewApi } from '../../../../test-support/specs/overview/api';
 import { createAuthStore } from '../../../auth/store';
 import { createSpecFlowQueryClient } from '../../../app/queryClient';
@@ -73,6 +73,8 @@ export interface ControlCenterSource {
    * flight ("Creating session…"). Absent: the dialog's check never answers.
    */
   readonly agentCheck?: (subject: WorkflowSubjectRef) => AgentStepExecutionCheck;
+  /** What the Runtime answers a finish with; absent: it never answers. */
+  readonly finish?: WorkflowExecutionApi['finish'];
   /** The provider limits reading (the agent picker's); absent: the default fake's. */
   readonly providerLimits?: () => Promise<ProviderLimits>;
 }
@@ -117,7 +119,7 @@ function services(source: ControlCenterSource) {
     },
     workflowExecutionApi: {
       start: never,
-      finish: never,
+      finish: source.finish ?? never,
       returnTo: never,
       reevaluateWait: never,
       abandon: never,

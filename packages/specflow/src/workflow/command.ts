@@ -46,6 +46,7 @@ import {
   securedWorkLines,
   contextLines,
   finishLines,
+  openNotesLeftLines,
   interruptFactLines,
   interruptLines,
   previousLines,
@@ -701,6 +702,7 @@ carried out (for example a file Git cannot secure exactly) waits for the owner i
         });
         emit(options, result, [
           `Wait "${result.step}" attempt ${result.attempt}: ${result.status}`,
+          ...openNotesLeftLines(result),
         ]);
       });
     });

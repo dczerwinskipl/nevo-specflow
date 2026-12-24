@@ -191,7 +191,7 @@ In reading order:
    Feedback view): the verdict of the result (`returns`), never its name or label. The Now of a terminal
    run shows no hand-off.
    **Review findings** follow either of them, last in Now, under a divider: "3 open review
-   findings", "2 blocking" (else "Non-blocking"; "Left open when the workflow ended" once it did) and **View findings ›**, which opens the
+   findings", "2 blocking" (else "Non-blocking"; "Left open when the workflow ended" once it did; while you work on a step that answers them "14 review findings need your answer", "4 blocking · 15 open", then "Every review finding has an answer") and **View findings ›**, which opens the
    [Review findings](#review-findings) screen. With no finding open the same row says
    "3 closed review findings" without a second line, also after the workflow ended, so an accepted
    risk stays reachable. Findings that only a result or a held suspension waiting for confirmation raises are named

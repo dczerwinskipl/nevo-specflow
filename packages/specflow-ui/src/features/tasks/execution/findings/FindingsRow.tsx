@@ -40,11 +40,14 @@ export function FindingsRow({
     return null;
   }
 
-  const answers = answerSummaryOf(
+  const summary = answerSummaryOf(
     findings.open,
     ownAttemptOf(projection, (actorId) => isViewer(actorId, viewer)),
   );
-  const waiting = answers?.waiting.length ?? 0;
+  const waiting = summary?.waiting.length ?? 0;
+  // One the step raised itself has no answer in it: then only the open ones can be told.
+  const answers =
+    summary && (waiting > 0 || summary.fixed + summary.disputed === open) ? summary : undefined;
 
   return (
     <ul className="m-0 grid min-w-0 list-none border-t border-divider p-0 pt-3">

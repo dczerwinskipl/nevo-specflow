@@ -324,6 +324,70 @@ describe('an answer that is not saved', () => {
     await waitFor(() => expect(row('F1')).toBeNull());
   });
 
+  it('keeps what was typed after a lost response, and saves it over the answer that was stored', async () => {
+    const { set, answerFinding, read } = runtime();
+    answerFinding.mockImplementationOnce(() => Promise.reject(lostResponse()));
+    const { client } = show('screen', read, { answerFinding });
+    fireEvent.click(await action('Dispute: F1'));
+    const dialog = await screen.findByRole('dialog');
+    type(dialog, /Reason/, 'Allowed by D3.');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Dispute' }));
+    await within(dialog).findByRole('alert');
+    type(dialog, /Reason/, 'Allowed by D3 until May.');
+
+    set(withAnswers(fifteenFindings, { F1: { at: at(31), disputed: 'Allowed by D3.' } }));
+    await client.invalidateQueries({ queryKey: ['specifications'] });
+    await waitFor(() => expect(within(dialog).queryByRole('alert')).toBeNull());
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Dispute' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(answerFinding.mock.calls[1]![1]).toMatchObject({
+      answer: { kind: 'disputed', text: 'Allowed by D3 until May.' },
+      expectedAt: at(31),
+    });
+  });
+
+  it('gives the focus to the next one when a later read takes the row away', async () => {
+    const { set, read } = runtime();
+    const { client } = show('screen', read);
+    (await action('Mark as fixed: F1')).focus();
+
+    set(withAnswers(fifteenFindings, { F1: { at: at(31), fixed: true } }));
+    await client.invalidateQueries({ queryKey: ['specifications'] });
+
+    await waitFor(() => expect(row('F1')).toBeNull());
+    const next = await action('Mark as fixed: F2');
+    await waitFor(() => expect(document.activeElement).toBe(next));
+  });
+
+  it.each([
+    ['saved', true],
+    ['not saved', false],
+  ])('settles a lost response once the step ended: %s', async (_name, stored) => {
+    const { state, answerFinding, read } = runtime();
+    answerFinding.mockImplementationOnce(() => Promise.reject(lostResponse()));
+    const { client } = show('screen', read, { answerFinding });
+    fireEvent.click(await action('Mark as fixed: F1'));
+    await within(row('F1')).findByRole('alert');
+
+    state.projection = {
+      ...agentAttemptProjection('working'),
+      findings: runFindings(
+        stored
+          ? withAnswers(fifteenFindings, { F1: { at: at(31), fixed: true } })
+          : fifteenFindings,
+      ),
+    };
+    await client.invalidateQueries({ queryKey: ['specifications'] });
+
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Mark as/ })).toBeNull());
+    const alert = within(row('F1')).queryByRole('alert')?.textContent;
+    if (stored) {
+      expect(alert).toBeUndefined();
+    } else {
+      expect(alert).toContain('ended in the meantime');
+    }
+  });
+
   it('keeps the typed text to copy once the step ended meanwhile, also when nothing was sent', async () => {
     const { state, read } = runtime();
     const { client } = show('screen', read);

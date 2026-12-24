@@ -82,12 +82,14 @@ export function FindingAnswerDialog({
   });
   const landed =
     !saving && at !== seenAt && unconfirmed !== undefined && saysTheSame(now, unconfirmed);
+  // Text typed since stays: the next save replaces the answer that turned out to be saved.
+  const allSaved = landed && text.trim() === (unconfirmed?.text ?? '');
   const reportSaved = useEffectEvent(onSaved);
   useEffect(() => {
-    if (landed) {
+    if (allSaved) {
       reportSaved();
     }
-  }, [landed]);
+  }, [allSaved]);
   // What the projection shows meanwhile counts before a save is even tried.
   const problem = saving
     ? undefined
@@ -95,11 +97,13 @@ export function FindingAnswerDialog({
       ? told('ended')
       : !live
         ? told('closed')
-        : at !== seenAt && !landed
-          ? told('elsewhere')
-          : refused?.problem === 'elsewhere'
-            ? { ...refused, problem: 'failed' as const }
-            : refused;
+        : landed
+          ? undefined
+          : at !== seenAt
+            ? told('elsewhere')
+            : refused?.problem === 'elsewhere'
+              ? { ...refused, problem: 'failed' as const }
+              : refused;
   const over = problem?.problem === 'ended' || problem?.problem === 'closed';
   const length = text.trim().length;
   const invalid =

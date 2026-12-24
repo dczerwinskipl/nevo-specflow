@@ -702,6 +702,20 @@ describe('Now', () => {
     ).toBe('14 review findings need your answer4 blocking · 15 openView findings');
   });
 
+  it('does not say so while the step has an open finding of its own', async () => {
+    const [own, ...others] = fifteenFindings;
+    const answer = { at: '2026-12-22T09:01:00.000Z', fixed: true as const };
+    show(
+      'now',
+      yourWorkWithFindings([
+        { ...own!, step: 'implement' },
+        ...withAnswers(others, Object.fromEntries(others.map(({ id }) => [id, answer]))),
+      ]),
+    );
+
+    expect(await screen.findByText('15 open review findings')).toBeTruthy();
+  });
+
   it('says that every finding has an answer, although all are open until the review', async () => {
     const answer = { at: '2026-12-22T09:01:00.000Z', fixed: true as const };
     show(

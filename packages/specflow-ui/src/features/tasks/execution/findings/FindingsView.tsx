@@ -228,7 +228,11 @@ export function FindingsView({
     Readonly<
       Record<
         string,
-        RefusedAnswer & { readonly seenAt: string | null; readonly answer: AnswerInput }
+        RefusedAnswer & {
+          readonly attempt: OwnAttempt;
+          readonly seenAt: string | null;
+          readonly answer: AnswerInput;
+        }
       >
     >
   >({});
@@ -320,10 +324,22 @@ export function FindingsView({
       focusAnswer(saved.id);
     }
   }, [savingAnswers, findings]);
+  // A row can also leave the list with a later read (a lost response, another device): the focus it
+  // held goes on in the same way.
+  const focusedRef = useRef<string>(undefined);
+  useEffect(() => {
+    const id = focusedRef.current;
+    if (id !== undefined && !rootRef.current?.querySelector(`[data-finding="${id}"]`)) {
+      focusedRef.current = undefined;
+      focusAnswer(id);
+    }
+  }, [findings]);
   if (!findings) {
     return null;
   }
 
+  const rowOf = (target: EventTarget) =>
+    target instanceof Element ? target.closest<HTMLElement>('[data-finding]') : null;
   const scope = subject.taskId === undefined ? 'specification' : 'task';
   const person = (actorId: string) => personLabel(t, actorId, viewer);
   const isViewer = (actorId: string) => isViewerActor(actorId, viewer);
@@ -353,13 +369,19 @@ export function FindingsView({
   /** Why the viewer's answer was not saved, unless the finding shows since that it was. */
   const refusalOf = (finding: Finding) => {
     const kept = refusedAnswers[finding.id];
-    const last = own && answerOfAttempt(finding, own);
+    if (kept?.problem !== 'unknown') {
+      return kept;
+    }
 
-    return kept?.problem === 'unknown' &&
-      (last?.at ?? null) !== kept.seenAt &&
-      saysTheSame(last, kept.answer)
-      ? undefined
-      : kept;
+    const stored = answerOfAttempt(finding, kept.attempt);
+    if ((stored?.at ?? null) !== kept.seenAt && saysTheSame(stored, kept.answer)) {
+      return undefined;
+    }
+
+    // Nothing can be saved again in an attempt that ended.
+    return own?.step === kept.attempt.step && own.attempt === kept.attempt.attempt
+      ? kept
+      : { ...kept, problem: 'ended' as const };
   };
 
   const introWay = leadTo(introWayOf(projection, turn));
@@ -428,7 +450,7 @@ export function FindingsView({
     setAnswered(id);
     const refused = await saveAnswer(id, attempt, answer, seenAt);
     setRefusedAnswers(({ [id]: _, ...rest }) =>
-      refused ? { ...rest, [id]: { ...refused, seenAt, answer } } : rest,
+      refused ? { ...rest, [id]: { ...refused, attempt, seenAt, answer } } : rest,
     );
     savedRef.current = refused ? { id } : { id, before: finding };
     setSavingAnswers((ids) => new Set([...ids].filter((other) => other !== id)));
@@ -608,7 +630,27 @@ export function FindingsView({
     : whoseTurn;
 
   return (
-    <div ref={rootRef} className="grid min-w-0 gap-3 p-4" data-findings-view="">
+    <div
+      ref={rootRef}
+      className="grid min-w-0 gap-3 p-4"
+      data-findings-view=""
+      onFocus={({ target }) => {
+        const id = rowOf(target)?.dataset.finding;
+        focusedRef.current = id;
+        if (id !== undefined) {
+          markRow(id);
+        }
+      }}
+      onBlur={({ target }) => {
+        // Left by the person, not removed with its row: that is known only after the render.
+        const row = rowOf(target);
+        requestAnimationFrame(() => {
+          if (row?.isConnected && !row.contains(document.activeElement)) {
+            focusedRef.current = undefined;
+          }
+        });
+      }}
+    >
       <div className="grid min-w-0 justify-items-start gap-1 text-body-sm">
         <Typography
           ref={introRef}

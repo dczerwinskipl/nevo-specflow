@@ -1038,11 +1038,33 @@ export const OpenNoteSchema = Type.Object({
 });
 export type OpenNote = Static<typeof OpenNoteSchema>;
 
-/** An agent note file that does not read back: its note, its path in the repository, and why. */
+/**
+ * Why a note file that reads by itself cannot be used, for a client's own words: the file of its
+ * note is missing, changes it follows are missing (`files` names them), or the changes of the note
+ * follow each other in a circle.
+ */
+export const NoteFileCauseSchema = Type.Object(
+  {
+    code: Type.Union([
+      Type.Literal('note-missing'),
+      Type.Literal('changes-missing'),
+      Type.Literal('circle'),
+    ]),
+    files: Type.Optional(Type.Array(Type.String())),
+  },
+  { additionalProperties: false },
+);
+export type NoteFileCause = Static<typeof NoteFileCauseSchema>;
+
+/**
+ * An agent note file that does not read back: its note, its path in the repository, and why. Without
+ * `cause`, `reason` holds the technical detail of the parser or the schema.
+ */
 export const NoteFileProblemSchema = Type.Object({
   noteId: Type.String({ minLength: 1, maxLength: 64 }),
   path: Type.String(),
   reason: Type.String(),
+  cause: Type.Optional(NoteFileCauseSchema),
 });
 export type NoteFileProblem = Static<typeof NoteFileProblemSchema>;
 

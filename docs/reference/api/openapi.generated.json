@@ -22456,6 +22456,43 @@
                     },
                     "reason": {
                       "type": "string"
+                    },
+                    "cause": {
+                      "type": "object",
+                      "required": [
+                        "code"
+                      ],
+                      "properties": {
+                        "code": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "note-missing"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "changes-missing"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "circle"
+                              ]
+                            }
+                          ]
+                        },
+                        "files": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "additionalProperties": false
                     }
                   }
                 }
@@ -51476,6 +51513,43 @@
                                             },
                                             "reason": {
                                               "type": "string"
+                                            },
+                                            "cause": {
+                                              "type": "object",
+                                              "required": [
+                                                "code"
+                                              ],
+                                              "properties": {
+                                                "code": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "note-missing"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "changes-missing"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "circle"
+                                                      ]
+                                                    }
+                                                  ]
+                                                },
+                                                "files": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "string"
+                                                  }
+                                                }
+                                              },
+                                              "additionalProperties": false
                                             }
                                           }
                                         }
@@ -68836,6 +68910,43 @@
                           },
                           "reason": {
                             "type": "string"
+                          },
+                          "cause": {
+                            "type": "object",
+                            "required": [
+                              "code"
+                            ],
+                            "properties": {
+                              "code": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "note-missing"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "changes-missing"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "circle"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "files": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "additionalProperties": false
                           }
                         },
                         "additionalProperties": false
@@ -77859,6 +77970,43 @@
                                                   },
                                                   "reason": {
                                                     "type": "string"
+                                                  },
+                                                  "cause": {
+                                                    "type": "object",
+                                                    "required": [
+                                                      "code"
+                                                    ],
+                                                    "properties": {
+                                                      "code": {
+                                                        "anyOf": [
+                                                          {
+                                                            "type": "string",
+                                                            "enum": [
+                                                              "note-missing"
+                                                            ]
+                                                          },
+                                                          {
+                                                            "type": "string",
+                                                            "enum": [
+                                                              "changes-missing"
+                                                            ]
+                                                          },
+                                                          {
+                                                            "type": "string",
+                                                            "enum": [
+                                                              "circle"
+                                                            ]
+                                                          }
+                                                        ]
+                                                      },
+                                                      "files": {
+                                                        "type": "array",
+                                                        "items": {
+                                                          "type": "string"
+                                                        }
+                                                      }
+                                                    },
+                                                    "additionalProperties": false
                                                   }
                                                 }
                                               }
@@ -80094,6 +80242,43 @@
                                               },
                                               "reason": {
                                                 "type": "string"
+                                              },
+                                              "cause": {
+                                                "type": "object",
+                                                "required": [
+                                                  "code"
+                                                ],
+                                                "properties": {
+                                                  "code": {
+                                                    "anyOf": [
+                                                      {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "note-missing"
+                                                        ]
+                                                      },
+                                                      {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "changes-missing"
+                                                        ]
+                                                      },
+                                                      {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "circle"
+                                                        ]
+                                                      }
+                                                    ]
+                                                  },
+                                                  "files": {
+                                                    "type": "array",
+                                                    "items": {
+                                                      "type": "string"
+                                                    }
+                                                  }
+                                                },
+                                                "additionalProperties": false
                                               }
                                             }
                                           }
@@ -81037,6 +81222,43 @@
                                               },
                                               "reason": {
                                                 "type": "string"
+                                              },
+                                              "cause": {
+                                                "type": "object",
+                                                "required": [
+                                                  "code"
+                                                ],
+                                                "properties": {
+                                                  "code": {
+                                                    "anyOf": [
+                                                      {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "note-missing"
+                                                        ]
+                                                      },
+                                                      {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "changes-missing"
+                                                        ]
+                                                      },
+                                                      {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "circle"
+                                                        ]
+                                                      }
+                                                    ]
+                                                  },
+                                                  "files": {
+                                                    "type": "array",
+                                                    "items": {
+                                                      "type": "string"
+                                                    }
+                                                  }
+                                                },
+                                                "additionalProperties": false
                                               }
                                             }
                                           }
@@ -81879,6 +82101,43 @@
                                 },
                                 "reason": {
                                   "type": "string"
+                                },
+                                "cause": {
+                                  "type": "object",
+                                  "required": [
+                                    "code"
+                                  ],
+                                  "properties": {
+                                    "code": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "note-missing"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "changes-missing"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "circle"
+                                          ]
+                                        }
+                                      ]
+                                    },
+                                    "files": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      }
+                                    }
+                                  },
+                                  "additionalProperties": false
                                 }
                               }
                             }
@@ -84771,6 +85030,43 @@
                                       },
                                       "reason": {
                                         "type": "string"
+                                      },
+                                      "cause": {
+                                        "type": "object",
+                                        "required": [
+                                          "code"
+                                        ],
+                                        "properties": {
+                                          "code": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "note-missing"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "changes-missing"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "circle"
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          "files": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        },
+                                        "additionalProperties": false
                                       }
                                     }
                                   }
@@ -120249,6 +120545,43 @@
                                     },
                                     "reason": {
                                       "type": "string"
+                                    },
+                                    "cause": {
+                                      "type": "object",
+                                      "required": [
+                                        "code"
+                                      ],
+                                      "properties": {
+                                        "code": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "note-missing"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "changes-missing"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "circle"
+                                              ]
+                                            }
+                                          ]
+                                        },
+                                        "files": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string"
+                                          }
+                                        }
+                                      },
+                                      "additionalProperties": false
                                     }
                                   }
                                 }
@@ -120991,6 +121324,43 @@
                                                 },
                                                 "reason": {
                                                   "type": "string"
+                                                },
+                                                "cause": {
+                                                  "type": "object",
+                                                  "required": [
+                                                    "code"
+                                                  ],
+                                                  "properties": {
+                                                    "code": {
+                                                      "anyOf": [
+                                                        {
+                                                          "type": "string",
+                                                          "enum": [
+                                                            "note-missing"
+                                                          ]
+                                                        },
+                                                        {
+                                                          "type": "string",
+                                                          "enum": [
+                                                            "changes-missing"
+                                                          ]
+                                                        },
+                                                        {
+                                                          "type": "string",
+                                                          "enum": [
+                                                            "circle"
+                                                          ]
+                                                        }
+                                                      ]
+                                                    },
+                                                    "files": {
+                                                      "type": "array",
+                                                      "items": {
+                                                        "type": "string"
+                                                      }
+                                                    }
+                                                  },
+                                                  "additionalProperties": false
                                                 }
                                               }
                                             }
@@ -122790,6 +123160,43 @@
                                                                       },
                                                                       "reason": {
                                                                         "type": "string"
+                                                                      },
+                                                                      "cause": {
+                                                                        "type": "object",
+                                                                        "required": [
+                                                                          "code"
+                                                                        ],
+                                                                        "properties": {
+                                                                          "code": {
+                                                                            "anyOf": [
+                                                                              {
+                                                                                "type": "string",
+                                                                                "enum": [
+                                                                                  "note-missing"
+                                                                                ]
+                                                                              },
+                                                                              {
+                                                                                "type": "string",
+                                                                                "enum": [
+                                                                                  "changes-missing"
+                                                                                ]
+                                                                              },
+                                                                              {
+                                                                                "type": "string",
+                                                                                "enum": [
+                                                                                  "circle"
+                                                                                ]
+                                                                              }
+                                                                            ]
+                                                                          },
+                                                                          "files": {
+                                                                            "type": "array",
+                                                                            "items": {
+                                                                              "type": "string"
+                                                                            }
+                                                                          }
+                                                                        },
+                                                                        "additionalProperties": false
                                                                       }
                                                                     }
                                                                   }
@@ -125025,6 +125432,43 @@
                                                                   },
                                                                   "reason": {
                                                                     "type": "string"
+                                                                  },
+                                                                  "cause": {
+                                                                    "type": "object",
+                                                                    "required": [
+                                                                      "code"
+                                                                    ],
+                                                                    "properties": {
+                                                                      "code": {
+                                                                        "anyOf": [
+                                                                          {
+                                                                            "type": "string",
+                                                                            "enum": [
+                                                                              "note-missing"
+                                                                            ]
+                                                                          },
+                                                                          {
+                                                                            "type": "string",
+                                                                            "enum": [
+                                                                              "changes-missing"
+                                                                            ]
+                                                                          },
+                                                                          {
+                                                                            "type": "string",
+                                                                            "enum": [
+                                                                              "circle"
+                                                                            ]
+                                                                          }
+                                                                        ]
+                                                                      },
+                                                                      "files": {
+                                                                        "type": "array",
+                                                                        "items": {
+                                                                          "type": "string"
+                                                                        }
+                                                                      }
+                                                                    },
+                                                                    "additionalProperties": false
                                                                   }
                                                                 }
                                                               }
@@ -125968,6 +126412,43 @@
                                                                   },
                                                                   "reason": {
                                                                     "type": "string"
+                                                                  },
+                                                                  "cause": {
+                                                                    "type": "object",
+                                                                    "required": [
+                                                                      "code"
+                                                                    ],
+                                                                    "properties": {
+                                                                      "code": {
+                                                                        "anyOf": [
+                                                                          {
+                                                                            "type": "string",
+                                                                            "enum": [
+                                                                              "note-missing"
+                                                                            ]
+                                                                          },
+                                                                          {
+                                                                            "type": "string",
+                                                                            "enum": [
+                                                                              "changes-missing"
+                                                                            ]
+                                                                          },
+                                                                          {
+                                                                            "type": "string",
+                                                                            "enum": [
+                                                                              "circle"
+                                                                            ]
+                                                                          }
+                                                                        ]
+                                                                      },
+                                                                      "files": {
+                                                                        "type": "array",
+                                                                        "items": {
+                                                                          "type": "string"
+                                                                        }
+                                                                      }
+                                                                    },
+                                                                    "additionalProperties": false
                                                                   }
                                                                 }
                                                               }
@@ -127714,6 +128195,43 @@
                                                 },
                                                 "reason": {
                                                   "type": "string"
+                                                },
+                                                "cause": {
+                                                  "type": "object",
+                                                  "required": [
+                                                    "code"
+                                                  ],
+                                                  "properties": {
+                                                    "code": {
+                                                      "anyOf": [
+                                                        {
+                                                          "type": "string",
+                                                          "enum": [
+                                                            "note-missing"
+                                                          ]
+                                                        },
+                                                        {
+                                                          "type": "string",
+                                                          "enum": [
+                                                            "changes-missing"
+                                                          ]
+                                                        },
+                                                        {
+                                                          "type": "string",
+                                                          "enum": [
+                                                            "circle"
+                                                          ]
+                                                        }
+                                                      ]
+                                                    },
+                                                    "files": {
+                                                      "type": "array",
+                                                      "items": {
+                                                        "type": "string"
+                                                      }
+                                                    }
+                                                  },
+                                                  "additionalProperties": false
                                                 }
                                               }
                                             }
@@ -128680,6 +129198,43 @@
                                                 },
                                                 "reason": {
                                                   "type": "string"
+                                                },
+                                                "cause": {
+                                                  "type": "object",
+                                                  "required": [
+                                                    "code"
+                                                  ],
+                                                  "properties": {
+                                                    "code": {
+                                                      "anyOf": [
+                                                        {
+                                                          "type": "string",
+                                                          "enum": [
+                                                            "note-missing"
+                                                          ]
+                                                        },
+                                                        {
+                                                          "type": "string",
+                                                          "enum": [
+                                                            "changes-missing"
+                                                          ]
+                                                        },
+                                                        {
+                                                          "type": "string",
+                                                          "enum": [
+                                                            "circle"
+                                                          ]
+                                                        }
+                                                      ]
+                                                    },
+                                                    "files": {
+                                                      "type": "array",
+                                                      "items": {
+                                                        "type": "string"
+                                                      }
+                                                    }
+                                                  },
+                                                  "additionalProperties": false
                                                 }
                                               }
                                             }

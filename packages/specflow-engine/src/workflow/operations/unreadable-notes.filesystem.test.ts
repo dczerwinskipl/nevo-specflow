@@ -189,6 +189,7 @@ describe('a note file that does not read back', () => {
           noteId: NOTE,
           path: PATH.replace('.yaml', `.${event(index + 1)}.yaml`),
           reason: 'The changes of the note follow each other in a circle.',
+          cause: { code: 'circle' },
         })),
       );
       expect((await inspectExecution(dependencies, SPEC)).attention).toMatchObject([
@@ -210,6 +211,7 @@ describe('a note file that does not read back', () => {
         noteId: NOTE,
         path: PATH.replace(`${NOTE}.yaml`, file(named!)),
         reason: `The earlier change it follows is missing: ${file(missing!)}. Restore that file from Git; if it is really gone, remove this file.`,
+        cause: { code: 'changes-missing', files: [file(missing!)] },
       })),
     );
   });

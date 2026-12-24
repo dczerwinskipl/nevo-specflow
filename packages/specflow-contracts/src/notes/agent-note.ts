@@ -20,6 +20,7 @@ import {
 import { CommitInfoSchema } from '../documents/operations';
 import { SpecIdSchema, TaskIdSchema } from '../identifiers';
 import { PostActionResultSchema } from '../workflow/commands';
+import { NoteFileCauseSchema } from '../workflow/projection';
 
 /**
  * The broker result and HTTP schemas of agent notes (ADR 0031, lifecycle ADR 0032). The stored
@@ -109,7 +110,12 @@ export const AgentNoteListResponseSchema = Type.Object(
     unreadable: Type.Optional(
       Type.Array(
         Type.Object(
-          { noteId: AgentNoteIdSchema, path: Type.String(), reason: Type.String() },
+          {
+            noteId: AgentNoteIdSchema,
+            path: Type.String(),
+            reason: Type.String(),
+            cause: Type.Optional(NoteFileCauseSchema),
+          },
           { additionalProperties: false },
         ),
       ),

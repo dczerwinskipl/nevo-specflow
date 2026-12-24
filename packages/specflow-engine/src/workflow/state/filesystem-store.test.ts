@@ -739,6 +739,7 @@ describe('filesystem workflow store: identity of the stored records', () => {
         noteId: lost.id,
         path: expect.stringContaining(`${lost.id}.${events[2].id}.yaml`) as string,
         reason: 'The file of the note it changes is missing.',
+        cause: { code: 'note-missing' },
       },
     ]);
     // Neither the path nor the reason tells where the machine keeps the repository.

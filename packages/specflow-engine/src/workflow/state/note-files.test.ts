@@ -59,6 +59,10 @@ describe('noteFilesOf', () => {
     expect([notes, events]).toEqual([[], []]);
     expect(unreadable).toHaveLength(1);
     expect(unreadable[0]?.reason).toContain(`${NOTE}.${id(2)}.yaml, ${NOTE}.${id(3)}.yaml`);
+    expect(unreadable[0]?.cause).toEqual({
+      code: 'changes-missing',
+      files: [`${NOTE}.${id(2)}.yaml`, `${NOTE}.${id(3)}.yaml`],
+    });
   });
 
   it('reports a change that does not read back itself, not as missing for the ones after it', () => {

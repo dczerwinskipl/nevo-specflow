@@ -216,6 +216,15 @@ export interface AgentNoteFiles {
   readonly unreadable: readonly UnreadableNoteFile[];
 }
 
+/**
+ * Why a note file that reads by itself cannot be used: the file of its note is missing, changes it
+ * follows are missing (`files` names them), or the changes of the note follow each other in a circle.
+ */
+export interface NoteFileCause {
+  readonly code: 'note-missing' | 'changes-missing' | 'circle';
+  readonly files?: string[];
+}
+
 /** A file of the notes folder that does not read back. */
 export interface UnreadableNoteFile {
   /** The note the file belongs to, from its name. */
@@ -224,6 +233,8 @@ export interface UnreadableNoteFile {
   readonly path: string;
   /** What is wrong with it (the parser's or the schema's words). */
   readonly reason: string;
+  /** Why the file cannot be used although it reads by itself (`reason` says the same in English). */
+  readonly cause?: NoteFileCause;
 }
 
 /** Enough to name what is in a Task folder besides its registered documents. */

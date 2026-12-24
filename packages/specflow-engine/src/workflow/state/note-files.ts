@@ -8,7 +8,7 @@ import {
   parseAgentNoteEvent,
 } from './note-codec';
 import { eventsByNote, followsItself, parentsOf } from './note-fold';
-import type { AgentNoteFiles, UnreadableNoteFile } from './store';
+import type { AgentNoteFiles, NoteFileCause, UnreadableNoteFile } from './store';
 
 /** One file of the notes folder: its text, or why it could not be read at all. */
 export type NoteFileContent = {
@@ -29,8 +29,13 @@ export function noteFilesOf(files: readonly NoteFileContent[], folder: string): 
   const notes: AgentNote[] = [];
   const events: { readonly event: AgentNoteEvent; readonly name: string }[] = [];
   const unreadable: UnreadableNoteFile[] = [];
-  const report = (name: string, noteId: string, reason: string) =>
-    unreadable.push({ noteId, path: `${folder}/${name}`, reason });
+  const report = (name: string, noteId: string, reason: string, cause?: NoteFileCause) =>
+    unreadable.push({
+      noteId,
+      path: `${folder}/${name}`,
+      reason,
+      ...(cause !== undefined ? { cause } : {}),
+    });
 
   for (const file of files) {
     if ('problem' in file) {
@@ -61,7 +66,9 @@ export function noteFilesOf(files: readonly NoteFileContent[], folder: string): 
   );
   for (const { event, name } of events) {
     if (!present.has(event.noteId)) {
-      report(name, event.noteId, 'The file of the note it changes is missing.');
+      report(name, event.noteId, 'The file of the note it changes is missing.', {
+        code: 'note-missing',
+      });
     }
   }
 
@@ -77,11 +84,15 @@ export function noteFilesOf(files: readonly NoteFileContent[], folder: string): 
       continue;
     }
 
-    const lost = parentsOf(event).filter((id) => !eventFiles.has(`${event.noteId}.${id}`));
+    const lost = parentsOf(event)
+      .filter((id) => !eventFiles.has(`${event.noteId}.${id}`))
+      .map((id) => `${event.noteId}.${id}.yaml`);
     if (lost.length > 0) {
-      report(name, event.noteId, missingBefore(event.noteId, lost));
+      report(name, event.noteId, missingBefore(lost), { code: 'changes-missing', files: lost });
     } else if (circles.has(event.noteId)) {
-      report(name, event.noteId, 'The changes of the note follow each other in a circle.');
+      report(name, event.noteId, 'The changes of the note follow each other in a circle.', {
+        code: 'circle',
+      });
     }
   }
 
@@ -96,8 +107,8 @@ export function noteFilesOf(files: readonly NoteFileContent[], folder: string): 
   };
 }
 
-const missingBefore = (noteId: string, lost: readonly string[]): string => {
-  const names = lost.map((id) => `${noteId}.${id}.yaml`).join(', ');
+const missingBefore = (lost: readonly string[]): string => {
+  const names = lost.join(', ');
 
   return lost.length === 1
     ? `The earlier change it follows is missing: ${names}. Restore that file from Git; if it is really gone, remove this file.`

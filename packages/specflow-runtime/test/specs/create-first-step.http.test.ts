@@ -26,9 +26,13 @@ import {
   CREATE_REQUEST_RELATIVE_DIR,
   createFileCreateRequestStore,
 } from '../../src/features/specs/create/request-store';
-import { createRuntimeApp } from '../../src/server/app';
+import { createRuntimeApp, RUNTIME_FASTIFY_OPTIONS } from '../../src/server/app';
 import { passwordConfig } from '../auth/support/config';
 import { ARCHETYPE_REQUEST } from '../support/archetype';
+
+// The Runtime's validator options and serializer factory. Fastify's default serializer resolves
+// every shared contract for every route and status, which takes seconds for each app a test builds.
+const { ajv, schemaController } = RUNTIME_FASTIFY_OPTIONS;
 
 const roots: string[] = [];
 const apps: FastifyInstance[] = [];
@@ -871,7 +875,6 @@ describe('a Create in flight when the Runtime died (real Git)', () => {
     const { registerSharedContracts } = await import('../../src/server/shared-contracts');
     const { registerRuntimeErrorHandler } = await import('../../src/server/error-handler');
     const Fastify = (await import('fastify')).default;
-    const { RUNTIME_FASTIFY_OPTIONS } = await import('../../src/server/app');
 
     const limitedPolicy = createAuthorization({
       resources: [SpecCapabilities],
@@ -884,7 +887,7 @@ describe('a Create in flight when the Runtime died (real Git)', () => {
         { subject: { kind: 'user', id: 'limited' }, role: 'viewer', scope: { specId } },
       ],
     });
-    const inspectApp = Fastify({ ajv: RUNTIME_FASTIFY_OPTIONS.ajv });
+    const inspectApp = Fastify({ ajv, schemaController });
     registerSharedContracts(inspectApp);
     registerRuntimeErrorHandler(inspectApp);
     inspectApp.decorateRequest('authz', {

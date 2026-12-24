@@ -19,6 +19,10 @@ import { registerRuntimeErrorHandler } from '../../server/error-handler';
 import type { AgentNotesPort } from './port';
 import { agentNotesEndpoint, ownerNoteEventId, ownerNoteId } from './routes';
 
+// The Runtime's validator options and serializer factory. Fastify's default serializer resolves
+// every shared contract for every route and status, which takes seconds for each app a test builds.
+const { ajv, schemaController } = RUNTIME_FASTIFY_OPTIONS;
+
 const SPEC = 'spec-1';
 const viewer = { kind: 'user' as const, id: 'viewer' };
 const stranger = { kind: 'user' as const, id: 'stranger' };
@@ -208,7 +212,7 @@ describe('agent note routes', () => {
   });
 
   it('changes several notes at once and answers for each of them', async () => {
-    const app = Fastify({ ajv: RUNTIME_FASTIFY_OPTIONS.ajv });
+    const app = Fastify({ ajv, schemaController });
     registerSharedContracts(app);
     registerRuntimeErrorHandler(app);
     let user = manager;
@@ -282,7 +286,7 @@ describe('agent note routes', () => {
 
   it('adds the owner’s decision request, escalates and decides notes, and filters decision requests (#328 S2)', async () => {
     // The Runtime's validation: closed schemas refuse unknown fields instead of dropping them.
-    const app = Fastify({ ajv: RUNTIME_FASTIFY_OPTIONS.ajv });
+    const app = Fastify({ ajv, schemaController });
     registerSharedContracts(app);
     registerRuntimeErrorHandler(app);
     let user = manager;

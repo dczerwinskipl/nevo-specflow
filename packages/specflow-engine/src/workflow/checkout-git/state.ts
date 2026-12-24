@@ -403,6 +403,9 @@ async function isSymbolicLink(absolute: string): Promise<boolean> {
  * (`isAcceptedDirtyPath`: the Specification's own and its siblings' execution state are accepted,
  * an attempt's held path never); Confirm and Reject by the workflow write admission. A rule that
  * cannot judge (records unreadable) waits.
+ *
+ * Display only: files a start cut short restored from secured work still read as waiting here, although
+ * the next start accepts them. Telling them apart would need more Git calls on a page read.
  */
 function waitsOf(input: {
   readonly facts: AttributionFacts | undefined;

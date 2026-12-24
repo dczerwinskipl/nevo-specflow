@@ -1,6 +1,6 @@
 import { ANY_TASK_TYPE } from '@nevo/specflow-contracts/documents';
 
-import { activeAttempt, decide, findStep, newRun } from '@nevo/workflow';
+import { activeAttempt, decide, findStep } from '@nevo/workflow';
 import { resolveSpecificationExecution } from '../definitions/catalogue';
 import type { WorkflowDefinition, WorkStep } from '../definitions/model';
 import { findingDecisionsOf } from '../findings/fold';
@@ -9,16 +9,18 @@ import { entryGatesOf } from '../gates/evaluate';
 import { gateNotesOf } from '../gates/notes';
 import { assertGatesSatisfied } from '../gates/read';
 import { resolveTaskType, taskReadiness, unsatisfiableDependencies } from '../tasks/tasks';
-import type {
-  AgentAttemptBinding,
-  ExecutionTask,
-  SpecificationExecutionRecord,
-  TaskRunRecord,
-  WorkflowActor,
-  WorkflowRun,
-  WorkflowSubject,
+import {
+  newWorkflowRun,
+  type AgentAttemptBinding,
+  type ExecutionTask,
+  type SpecificationExecutionRecord,
+  type TaskRunRecord,
+  type WorkflowActor,
+  type WorkflowRun,
+  type WorkflowSubject,
 } from '../state/model';
 import { assertSameSession } from './actors';
+import type { RunProfile } from '../state/run-profile';
 import type { ExecutionChange, ExecutionSnapshot } from '../state/store';
 import { assertNoHeldSuspension } from './held-suspension';
 import {
@@ -41,6 +43,13 @@ export type StartResult =
     }
   | { readonly kind: 'terminal'; readonly subject: WorkflowSubject };
 
+/** What the admission of a start records with the attempt it activates. */
+export interface AdmittedStart {
+  readonly attemptData?: AgentAttemptBinding;
+  /** The profile text `attemptData.configuration` names, stored with the run. */
+  readonly profile?: RunProfile;
+}
+
 export interface StartOptions {
   /**
    * Who works on the attempt, from trusted Runtime/CLI context (never a request payload). Its class
@@ -62,7 +71,7 @@ export interface StartOptions {
   readonly admit?: (
     step: WorkStep,
     before: { readonly run: WorkflowRun; readonly definition: WorkflowDefinition },
-  ) => Promise<{ readonly attemptData?: AgentAttemptBinding } | void>;
+  ) => Promise<AdmittedStart | void>;
 }
 
 /**
@@ -184,9 +193,11 @@ async function startSubject(
     );
   }
 
-  const attemptData = (
-    await options.admit?.(step, { run: loaded.run, definition: loaded.definition })
-  )?.attemptData;
+  const admitted = await options.admit?.(step, {
+    run: loaded.run,
+    definition: loaded.definition,
+  });
+  const attemptData = admitted?.attemptData;
   // The host data is known only once the start was admitted; the same decision records it.
   const run =
     attemptData !== undefined && !intent.resumed
@@ -200,6 +211,7 @@ async function startSubject(
   if (run !== loaded.run || created) {
     await dependencies.store.apply(subject.specId, {
       ...changeFor(snapshot, loaded, run, created ? null : loaded.revision),
+      ...(intent.resumed ? {} : profilesOf(subject, admitted)),
       summary: `${intent.resumed ? 'resume' : 'start'} step ${step.id}${ofSubject(subject)} (attempt ${intent.attempt})`,
     });
   }
@@ -267,8 +279,8 @@ async function handOverSubject(
     );
   }
 
-  const attemptData = (await options.admit?.(step, { run: current, definition: loaded.definition }))
-    ?.attemptData;
+  const admitted = await options.admit?.(step, { run: current, definition: loaded.definition });
+  const attemptData = admitted?.attemptData;
   const run =
     attemptData !== undefined
       ? decide(loaded.definition, current, { ...command, hostData: attemptData }).nextRun
@@ -276,6 +288,7 @@ async function handOverSubject(
   const attempt = decision.intent.attempt;
   await dependencies.store.apply(subject.specId, {
     ...changeFor(snapshot, loaded, run, loaded.revision),
+    ...profilesOf(subject, admitted),
     summary: `hand step ${step.id}${ofSubject(subject)} to an agent (attempt ${String(position.attempt)} → ${String(attempt)})`,
   });
 
@@ -297,7 +310,20 @@ async function handOverSubject(
   };
 }
 
-function changeFor(
+export function profilesOf(
+  subject: WorkflowSubject,
+  admitted: AdmittedStart | void,
+): Pick<ExecutionChange, 'profiles'> {
+  return admitted?.profile
+    ? {
+        profiles: [
+          { ...admitted.profile, ...(subject.kind === 'task' ? { taskId: subject.taskId } : {}) },
+        ],
+      }
+    : {};
+}
+
+export function changeFor(
   snapshot: ExecutionSnapshot,
   loaded: LoadedSubject,
   run: LoadedSubject['run'],
@@ -402,7 +428,7 @@ function newSpecificationRecord(
     specId: input.specId,
     archetype: input.archetype,
     taskTypes: resolved.taskTypes,
-    run: newRun<WorkflowActor>(resolved.workflow),
+    run: newWorkflowRun(resolved.workflow),
   };
 }
 
@@ -461,7 +487,7 @@ export async function startTaskInSection(
   const record: TaskRunRecord = {
     specId: input.specId,
     taskId: input.taskId,
-    run: newRun<WorkflowActor>(workflow),
+    run: newWorkflowRun(workflow),
   };
   assertExpectedRevision(input, record.run.workflow.revision);
   const seeded: ExecutionSnapshot = {

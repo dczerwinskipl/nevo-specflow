@@ -10,6 +10,8 @@ import {
   AbandonSpecificationResultSchema,
   ConfirmWorkflowRequestSchema,
   ConfirmWorkflowResultSchema,
+  AnswerFindingRequestSchema,
+  AnswerFindingResultSchema,
   DecideFindingRequestSchema,
   DecideFindingResultSchema,
   FindingListSchema,
@@ -27,6 +29,7 @@ import {
   StartWorkflowResultSchema,
   WorkflowActionProjectionSchema,
   WorkflowErrorSchema,
+  WorkflowHistoryQuerySchema,
   WorkflowHistorySchema,
   WorkflowSpecParamsSchema,
   WorkflowTaskParamsSchema,
@@ -98,6 +101,7 @@ function unavailablePort(port: WorkflowPort | undefined): WorkflowPort {
     finish: refuse,
     findings: refuse,
     decideFinding: refuse,
+    answerFinding: refuse,
     return: refuse,
     history: refuse,
     reevaluateWait: refuse,
@@ -207,11 +211,18 @@ export const workflowEndpoint: FastifyPluginCallback<WorkflowRoutesOptions> = (
           tags,
           summary: `Read the workflow history of a ${label}, with its agent attempts' events and work`,
           params,
+          querystring: WorkflowHistoryQuerySchema,
           response: { 200: contractRef(WorkflowHistorySchema), ...errors },
         },
       },
       refusing(async (request, reply) =>
-        reply.code(200).send(toWire(await port.history(subjectOf(request)))),
+        reply.code(200).send(
+          toWire(
+            await port.history(subjectOf(request), {
+              configuration: request.query.configuration === 'true',
+            }),
+          ),
+        ),
       ),
     );
 
@@ -323,6 +334,36 @@ export const workflowEndpoint: FastifyPluginCallback<WorkflowRoutesOptions> = (
         });
 
         return reply.code(200).send(toWire(decided));
+      }),
+    );
+
+    typed.post(
+      `${base}/findings/answer`,
+      {
+        onRequest: manage,
+        bodyLimit: BODY_LIMIT_BYTES,
+        schema: {
+          tags,
+          summary: `Answer an open finding of a ${label} workflow in the step you work on`,
+          description:
+            "Saves a person's answer to an open finding another step raised, in the attempt they work on and before they finish it: addressed (text optional) or disputed (text required); answer null removes their own. Requires spec.manage. It counts at once, closes nothing, does not move the workflow and stays however the attempt ends; only its author replaces or removes it, until then. expectedAt is the at of the latest answer of this attempt the client shows, or null: another one is refused WORKFLOW_STATE_CONFLICT. The same answer again answers replayed:true. No started step or an ended run is refused WORKFLOW_POSITION_INVALID, an ended attempt WORKFLOW_ATTEMPT_MISMATCH, an agent's attempt or another person's answer WORKFLOW_EXECUTOR_NOT_ALLOWED, a closed finding WORKFLOW_FINDING_STATE_INVALID. 64 KiB body limit.",
+          params,
+          body: AnswerFindingRequestSchema,
+          response: { 200: AnswerFindingResultSchema, ...errors },
+        },
+      },
+      refusing(async (request, reply) => {
+        const { step, attempt, finding, answer, expectedAt } = request.body;
+        const answered = await port.answerFinding({
+          subject: subjectOf(request),
+          attempt: { step, attempt },
+          finding,
+          answer,
+          expectedAt,
+          actor: actorOf(request),
+        });
+
+        return reply.code(200).send(toWire(answered));
       }),
     );
 

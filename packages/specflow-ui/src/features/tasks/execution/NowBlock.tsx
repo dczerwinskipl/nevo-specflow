@@ -31,7 +31,8 @@ import { NowExecutor } from './NowExecutor';
 import { ReadinessLine } from './ReadinessLine';
 import { getTaskStatePresentation } from '../read-model';
 import { NowRow, nowToneText } from './now/NowRows';
-import { DecisionsOpenNote } from './now/DecisionsOpenNote';
+import { CompletionHeldNote } from './now/CompletionHeldNote';
+import { decisionsNotShown, doneWhenBeside, type NotesInNeedsYou } from './now/heldNotes';
 
 /**
  * The in-progress status mark of every surface (a Task "In progress" in a list or Depends on): the
@@ -166,6 +167,11 @@ export interface NowBlockProps {
    * `waitingContent`), and after the position's supporting lines at any other step.
    */
   readonly activeWorks?: ReactNode;
+  /**
+   * The notes and note files the block's Needs you rows show: "Done when" and the refusal over
+   * decision requests do not name them again.
+   */
+  readonly notesInNeedsYou?: NotesInNeedsYou | undefined;
   /** A line under the position's title (an abandonment's reason). */
   readonly titleNote?: ReactNode;
   /** A summary under the position (a terminal Specification's Tasks). */
@@ -239,6 +245,7 @@ export function NowBlock({
   phase,
   lastCompleted,
   activeWorks,
+  notesInNeedsYou,
   titleNote,
   summary,
   starting = false,
@@ -262,7 +269,10 @@ export function NowBlock({
   const headingStep = stepHeading ? stepTitleOf(position) : undefined;
   const compact = headingStep !== undefined;
   // Without a track, "Done when" names the step the work goes to.
-  const done = doneWhen(projection, { withThen: track === undefined && !compact });
+  const done = doneWhenBeside(
+    doneWhen(projection, { withThen: track === undefined && !compact }),
+    notesInNeedsYou,
+  );
   // The heading already names the step: the body's title line is said only when it is not the step.
   let currentIsStep = false;
 
@@ -573,12 +583,18 @@ export function NowBlock({
     position.kind === 'active'
       ? (projection.actions.finish?.transitions ?? []).filter(waitsForTasks)
       : [];
-  // The results that would complete it while decision requests are open (#328 S2), naming them.
-  const decisionsOpen =
+  // The results that would complete it while decision requests are open (#328 S2), naming the ones the
+  // block does not name yet. Other open notes have one entry in Needs you (`notes-open`).
+  const heldByDecisions =
     position.kind === 'active' && projection.subject.kind === 'specification'
-      ? (projection.actions.finish?.transitions ?? []).filter(
-          (transition) => transition.unavailable === 'decisions-open',
-        )
+      ? (projection.actions.finish?.transitions ?? []).flatMap((transition) => {
+          const decisions =
+            transition.unavailable === 'decisions-open'
+              ? decisionsNotShown(transition.openDecisions ?? [], notesInNeedsYou)
+              : [];
+
+          return decisions.length > 0 ? [{ transition, decisions }] : [];
+        })
       : [];
 
   const quietLine = (
@@ -700,12 +716,12 @@ export function NowBlock({
             ) : null}
           </InlineNote>
         ))}
-        {decisionsOpen.map((transition) => (
-          <DecisionsOpenNote
+        {heldByDecisions.map(({ transition, decisions }) => (
+          <CompletionHeldNote
             key={transition.id}
             specId={projection.subject.specId}
             result={transitionLabel(transition)}
-            decisions={transition.openDecisions ?? []}
+            decisions={decisions}
           />
         ))}
         {lastHandoff ? (
@@ -738,7 +754,10 @@ export function NowBlock({
         {note}
         {compact ? null : actionRow}
         {lastCompleted}
-        <FindingsRow projection={projection} onOpen={links.findings} />
+        <FindingsRow
+          projection={projection}
+          onOpen={links.findings && (() => links.findings?.())}
+        />
       </div>
     </AccentBlock>
   );

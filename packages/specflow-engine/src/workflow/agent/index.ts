@@ -109,8 +109,10 @@ export {
   type ProposeAgentFinishResult,
 } from './proposal/propose';
 export {
-  readAgentTurnContext,
+  resumeAgentTurnContext,
   readCurrentAgentTurnContext,
+  agentStartProfileProblem,
+  restoreBeforeStart,
   startAgentAttempt,
   type AgentTurnContextInput,
   type StartAgentAttemptInput,
@@ -130,6 +132,7 @@ export {
   readWorkflowHistory,
   type WorkflowHistory,
   type WorkflowHistoryItem,
+  type WorkflowHistoryOptions,
 } from './history/workflow';
 export {
   RECENT_RESULTS_LIMIT,
@@ -157,3 +160,4 @@ export {
   type TakeOverAgentAttemptInput,
   type TakeOverAgentAttemptResult,
 } from './owner/take-over';
+export type { AppliedTurnSettings } from './attempt-configuration';

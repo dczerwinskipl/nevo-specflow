@@ -112,6 +112,8 @@ export interface NotesGateStatus {
   readonly openCount?: number;
   /** Unsatisfied: the oldest of them (`GATE_NOTES_LISTED` at most). */
   readonly notes?: readonly GateNote[];
+  /** Unsatisfied: the note files that do not read back (their paths in the repository). */
+  readonly unreadable?: readonly string[];
 }
 
 /** One draft Task an unsatisfied `drafts` gate refuses: the gate as judged on that Task alone. */

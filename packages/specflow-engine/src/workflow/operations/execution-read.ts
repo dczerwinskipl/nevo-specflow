@@ -27,7 +27,7 @@ import {
   type ActionProjection,
   type PresentedHandoff,
 } from './actions';
-import { specificationDecisionEntries } from './decision-facts';
+import { specificationCompletionNotes } from './decision-facts';
 import { deriveAttention } from './attention';
 import { inspectSnapshot, type ExecutionInspection } from './inspect';
 import { resolveSpecificationExecution } from '../definitions/catalogue';
@@ -56,7 +56,7 @@ export interface TaskFacts {
     readonly waitingFor: readonly string[];
     readonly unsatisfiable: readonly string[];
   };
-  /** The workflow its run is pinned to is missing or changed. */
+  /** The definition its run started with is not available. */
   readonly definitionChanged: boolean;
   /** What a person has to do about it now, if anything (the projection's `attention`). */
   readonly attention?: AttentionItem;
@@ -370,7 +370,7 @@ async function listingOf(
     ...deriveAttention(
       dependencies.catalogue,
       snapshot,
-      await specificationDecisionEntries(dependencies.store, snapshot),
+      await specificationCompletionNotes(dependencies.store, snapshot),
     ),
   ];
   let inProgress = 0;

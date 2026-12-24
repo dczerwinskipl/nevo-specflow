@@ -3,7 +3,6 @@ import { isDeepStrictEqual } from 'node:util';
 import { isReturnRecord } from '@nevo/workflow';
 import { Type, type TSchema } from 'typebox';
 import { Value } from 'typebox/value';
-import { parse, stringify } from 'yaml';
 
 import {
   CATALOGUE_ID_PATTERN,
@@ -12,6 +11,7 @@ import {
   FINDING_TEXT_MAX_LENGTH,
   FindingIdSchema,
   FindingSeveritySchema,
+  SESSION_POLICIES,
 } from '@nevo/specflow-contracts/documents';
 
 import { sha256Hex } from '../../hash';
@@ -27,10 +27,24 @@ import {
   TASKS_PER_SPECIFICATION_MAX,
 } from '../limits';
 import type { FindingDecision } from './finding-decision';
-import type { SpecificationExecutionRecord, TaskRunRecord, WorkflowRun } from './model';
+import type {
+  AgentWorkMode,
+  SpecificationExecutionRecord,
+  TaskRunRecord,
+  WorkflowRun,
+} from './model';
 import { parsedOnce } from './parsed-texts';
 import { openPersistedSchema } from './persisted-schema';
+import {
+  checkedText,
+  corrupt,
+  NewerFormatError,
+  parseYaml,
+  refuseNewerVersion,
+  yamlOf,
+} from './record-text';
 import { runEntryFileName, splitRun, type RunEntry, type RunState } from './run-history';
+import { definitionToStore, serializeRunWorkflow } from './run-workflow';
 
 /**
  * Text format of a stored run: YAML files, reviewed and committed with the Specification.
@@ -40,6 +54,7 @@ import { runEntryFileName, splitRun, type RunEntry, type RunState } from './run-
  * - An entry (`.execution/history/specification/<sequence>.yaml`,
  *   `.execution/history/tasks/<id>/<sequence>.yaml`): one ended attempt or one return, with whose run
  *   it belongs to.
+ * - The definition the run started with (`workflow.yaml` beside those entries, `./run-workflow.ts`).
  * - A finding decision (`<finding>.decision.yaml` beside those entries, ADR 0040): what the owner
  *   decided about one finding of the run outside a finish.
  *
@@ -51,8 +66,16 @@ import { runEntryFileName, splitRun, type RunEntry, type RunState } from './run-
  * corrupt, and a change that would serialize such a file is refused before anything is stored.
  */
 
-/** 4: a run is its state and one file per history entry; before, one file held the whole run. */
-export const EXECUTION_STATE_VERSION = 4;
+/**
+ * The version of a run's state file. 5: the run carries the definition it started with
+ * (`./run-workflow.ts`), so a SpecFlow that does not know the copy refuses the state. 4: a run without
+ * one, started before; still read, and written while its definition cannot be found. Before 4, one
+ * file held the whole run.
+ */
+export const EXECUTION_STATE_VERSION = 5;
+export const STATE_WITHOUT_DEFINITION_VERSION = 4;
+/** The version of the history entries and the finding decisions, unchanged since 4. */
+const ENTRY_VERSION = 4;
 /** The converter of the previous format, a script of the SpecFlow repository. */
 export const RUN_HISTORY_MIGRATION =
   'node tools/migrations/split-run-history.mjs --write <project>';
@@ -80,6 +103,14 @@ const PositionSchema = Type.Union([
   }),
 ]);
 
+const OwnerActorSchema = closed({
+  class: Type.Literal('human'),
+  details: closed({
+    actorId: text(200),
+    trust: Type.Union([Type.Literal('local'), Type.Literal('authenticated')]),
+  }),
+});
+
 /** An actor: its class and the details SpecFlow records for it (`AgentActor`, `OwnerActor`). */
 export const ActorSchema = Type.Union([
   closed({
@@ -93,17 +124,37 @@ export const ActorSchema = Type.Union([
       sessionId: optional(text(200)),
     }),
   }),
-  closed({
-    class: Type.Literal('human'),
-    details: closed({
-      actorId: text(200),
-      trust: Type.Union([Type.Literal('local'), Type.Literal('authenticated')]),
-    }),
-  }),
+  OwnerActorSchema,
 ]);
 
 const uuid = () =>
   Type.String({ pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' });
+
+/** What a Turn of an agent attempt was started with (`AgentAttemptConfiguration`). */
+const turnConfiguration = {
+  archetype: optional(closed({ id: Type.String(), title: Type.String() })),
+  instructions: optional(Type.String()),
+  profile: optional(
+    closed({ path: Type.String(), sha256: Type.String({ pattern: '^[0-9a-f]{64}$' }) }),
+  ),
+  permissions: optional(
+    closed({
+      source: Type.Union([Type.Literal('archetype'), Type.Literal('default')]),
+      allow: Type.Array(Type.String()),
+    }),
+  ),
+  workMode: optional(
+    closed({
+      mode: Type.Union(
+        (['read-only', 'workspace-write', 'unrestricted'] satisfies AgentWorkMode[]).map((mode) =>
+          Type.Literal(mode),
+        ),
+      ),
+      providerModeId: optional(Type.String()),
+      title: optional(Type.String()),
+    }),
+  ),
+};
 
 /** The host data of an agent attempt started for agent step execution (`AgentAttemptBinding`). */
 const AgentAttemptBindingSchema = closed({
@@ -116,6 +167,52 @@ const AgentAttemptBindingSchema = closed({
       session: Type.Union([Type.Literal('fresh'), Type.Literal('reuse')]),
       effort: optional(Type.String({ minLength: 1, maxLength: 64 })),
     }),
+  ),
+  // Only in a run that carries its definition: the state version of such a run keeps out a SpecFlow
+  // that does not know the field, so the entries keep their version.
+  configuration: optional(
+    closed({
+      ...turnConfiguration,
+      sessionPolicy: optional(Type.Union(SESSION_POLICIES.map((policy) => Type.Literal(policy)))),
+    }),
+  ),
+  configurationChanges: optional(
+    Type.Array(
+      closed({
+        at: timestamp(),
+        ...turnConfiguration,
+        removed: optional(
+          Type.Array(
+            Type.Union([
+              Type.Literal('archetype'),
+              Type.Literal('instructions'),
+              Type.Literal('profile'),
+            ]),
+          ),
+        ),
+      }),
+    ),
+  ),
+});
+
+/** The host data of a person's attempt: the answers to findings they saved in it (`FindingProgress`). */
+const markProperties = { finding: FindingIdSchema, at: timestamp(), actor: OwnerActorSchema };
+const FindingProgressSchema = closed({
+  kind: Type.Literal('finding-progress'),
+  marks: Type.Array(
+    Type.Union([
+      closed({
+        ...markProperties,
+        kind: Type.Literal('addressed'),
+        text: optional(text(FINDING_TEXT_MAX_LENGTH)),
+      }),
+      closed({
+        ...markProperties,
+        kind: Type.Literal('disputed'),
+        text: text(FINDING_TEXT_MAX_LENGTH),
+      }),
+    ]),
+    { minItems: 1 },
   ),
 });
 
@@ -205,7 +302,7 @@ const attemptProperties = {
   sequence: sequence(),
   startedAt: timestamp(),
   actor: optional(ActorSchema),
-  hostData: optional(AgentAttemptBindingSchema),
+  hostData: optional(Type.Union([AgentAttemptBindingSchema, FindingProgressSchema])),
 };
 
 const RunStateSchema = closed({
@@ -230,8 +327,14 @@ const RunStateSchema = closed({
 
 const TaskIdSchema = Type.String({ pattern: TASK_ID_PATTERN_SOURCE });
 
+const stateVersion = () =>
+  Type.Union([
+    Type.Literal(EXECUTION_STATE_VERSION),
+    Type.Literal(STATE_WITHOUT_DEFINITION_VERSION),
+  ]);
+
 const SpecificationFileSchema = closed({
-  version: Type.Literal(EXECUTION_STATE_VERSION),
+  version: stateVersion(),
   specId: text(200),
   archetype: id(),
   taskTypes: Type.Union([
@@ -242,14 +345,14 @@ const SpecificationFileSchema = closed({
 });
 
 const TaskRunFileSchema = closed({
-  version: Type.Literal(EXECUTION_STATE_VERSION),
+  version: stateVersion(),
   specId: text(200),
   taskId: TaskIdSchema,
   run: RunStateSchema,
 });
 
 const entryProperties = {
-  version: Type.Literal(EXECUTION_STATE_VERSION),
+  version: Type.Literal(ENTRY_VERSION),
   specId: text(200),
   taskId: optional(TaskIdSchema),
 };
@@ -289,13 +392,10 @@ const FindingDecisionFileSchema = closed({
   during: optional(Type.Literal(true)),
 });
 
-function corrupt(what: string): never {
-  throw new WorkflowError('WORKFLOW_STATE_CORRUPT', `The stored ${what} is not valid.`);
-}
-
-function decode(schema: TSchema, value: unknown, what: string): unknown {
+function decode(schema: TSchema, value: unknown, what: string, known: number): unknown {
+  refuseNewerVersion(value, known, what);
   const version = (value as { version?: unknown } | null)?.version;
-  if (typeof version === 'number' && version < EXECUTION_STATE_VERSION) {
+  if (typeof version === 'number' && version < STATE_WITHOUT_DEFINITION_VERSION) {
     throw new WorkflowError(
       'WORKFLOW_STATE_CORRUPT',
       `The stored ${what} has the format of an earlier SpecFlow version. Convert the project with "${RUN_HISTORY_MIGRATION}" in the SpecFlow repository.`,
@@ -309,58 +409,10 @@ function decode(schema: TSchema, value: unknown, what: string): unknown {
   return value;
 }
 
-/** The corruption guard of a stored file (`../limits`) on read. */
-function withinBytes(source: string, max: number, what: string): void {
-  if (Buffer.byteLength(source, 'utf8') > max) {
-    corrupt(what);
-  }
-}
-
-function parseYaml(source: string, what: string): unknown {
-  withinBytes(source, RUN_RECORD_GUARD_BYTES, what);
-  try {
-    return parse(source, { maxAliasCount: 0 }) as unknown;
-  } catch {
-    return corrupt(what);
-  }
-}
-
 function withoutVersion<T>(value: unknown): T {
   const { version: _version, ...rest } = value as { version: number };
 
   return rest as T;
-}
-
-const yamlOf = (value: unknown) => stringify(value, { lineWidth: 0 });
-
-/**
- * The text to store, checked exactly as a later read checks it; nothing invalid is ever written. A
- * text over the corruption guard is a refusal of the change, not corrupt state.
- */
-function checkedText(
-  text: string,
-  maxBytes: number,
-  read: (source: string) => unknown,
-  what: string,
-): string {
-  if (Buffer.byteLength(text, 'utf8') > maxBytes) {
-    throw new WorkflowError(
-      'WORKFLOW_INPUT_INVALID',
-      `The ${what} would exceed its stored size limit of ${String(maxBytes)} bytes.`,
-    );
-  }
-
-  try {
-    read(text);
-  } catch (error) {
-    if (error instanceof WorkflowError) {
-      throw new WorkflowError('WORKFLOW_STATE_CORRUPT', `The ${what} to store is not valid.`);
-    }
-
-    throw error;
-  }
-
-  return text;
 }
 
 const SpecificationReadSchema = openPersistedSchema(SpecificationFileSchema);
@@ -377,28 +429,38 @@ export interface Parsed<T> {
   readonly sha256: string;
 }
 
+/** A parsed state; `carriesDefinition`: its version says the run's definition is stored with it. */
+export interface ParsedState<T> extends Parsed<T> {
+  readonly carriesDefinition: boolean;
+}
+
 function parseState<T extends RunRecord>(
   schema: TSchema,
   source: string,
   what: string,
-): Parsed<StateOf<T>> {
+): ParsedState<StateOf<T>> {
   return parsedOnce(what, source, (text) => {
-    const value = withoutVersion<StateOf<T>>(decode(schema, parseYaml(text, what), what));
+    const file = decode(schema, parseYaml(text, what), what, EXECUTION_STATE_VERSION);
+    const value = withoutVersion<StateOf<T>>(file);
     // Tolerated as an unknown key by the schema, but an ended attempt is a history entry.
     if (value.run.active?.endedAt !== undefined || value.run.active?.outcome !== undefined) {
       corrupt(what);
     }
 
-    return { value, sha256: sha256Hex(text) };
+    return {
+      value,
+      sha256: sha256Hex(text),
+      carriesDefinition: (file as { version: number }).version === EXECUTION_STATE_VERSION,
+    };
   });
 }
 
 export const parseSpecificationState = (
   source: string,
-): Parsed<StateOf<SpecificationExecutionRecord>> =>
+): ParsedState<StateOf<SpecificationExecutionRecord>> =>
   parseState(SpecificationReadSchema, source, 'Specification run');
 
-export const parseTaskRunState = (source: string): Parsed<StateOf<TaskRunRecord>> =>
+export const parseTaskRunState = (source: string): ParsedState<StateOf<TaskRunRecord>> =>
   parseState(TaskRunReadSchema, source, 'Task run');
 
 /** Whose run an entry belongs to; a Specification run has no `taskId`. */
@@ -430,7 +492,7 @@ export function parseRunEntry(
       kind: _kind,
       ...entry
     } = withoutVersion<EntryOwner & { readonly kind: string } & RunEntry>(
-      decode(EntryReadSchema, parseYaml(text, what), what),
+      decode(EntryReadSchema, parseYaml(text, what), what, ENTRY_VERSION),
     );
 
     return { specId, taskId, value: entry, sha256: sha256Hex(text) };
@@ -440,7 +502,7 @@ export function parseRunEntry(
   try {
     parsed = parsedOnce(what, source, read);
   } catch (error) {
-    if (error instanceof WorkflowError) {
+    if (error instanceof WorkflowError && !(error instanceof NewerFormatError)) {
       return refuse(`cannot be read: ${error.message}`);
     }
 
@@ -462,12 +524,15 @@ export function parseRunEntry(
 export interface RunRecordTexts {
   readonly state: string;
   readonly entries: readonly { readonly sequence: number; readonly text: string }[];
+  /** The definition the run started with, when the store does not hold it yet. */
+  readonly workflow?: string;
 }
 
 /**
  * Serialize a record. Only the entries that differ from the same entry of `stored` (the run the store
  * holds now) are returned: an ended entry changes only when its pending confirmation is decided. The
- * history only grows, so a run without an entry `stored` has is refused.
+ * history only grows, so a run without an entry `stored` has is refused. A run keeps the definition it
+ * started with (`definitionToStore`); one that has none keeps the previous format of its state.
  */
 export function serializeRunRecord(record: RunRecord, stored?: WorkflowRun): RunRecordTexts {
   const { state, entries } = splitRun(record.run);
@@ -479,6 +544,7 @@ export function serializeRunRecord(record: RunRecord, stored?: WorkflowRun): Run
     );
   }
 
+  const definition = definitionToStore(record.run, stored);
   const task = 'taskId' in record;
   const owner: EntryOwner = task
     ? { specId: record.specId, taskId: record.taskId }
@@ -486,7 +552,14 @@ export function serializeRunRecord(record: RunRecord, stored?: WorkflowRun): Run
 
   return {
     state: checkedText(
-      yamlOf({ version: EXECUTION_STATE_VERSION, ...record, run: state }),
+      yamlOf({
+        version:
+          record.run.definition === undefined
+            ? STATE_WITHOUT_DEFINITION_VERSION
+            : EXECUTION_STATE_VERSION,
+        ...record,
+        run: state,
+      }),
       RUN_RECORD_GUARD_BYTES,
       task ? parseTaskRunState : parseSpecificationState,
       task ? 'Task run' : 'Specification run',
@@ -497,7 +570,7 @@ export function serializeRunRecord(record: RunRecord, stored?: WorkflowRun): Run
         sequence: entry.sequence,
         text: checkedText(
           yamlOf({
-            version: EXECUTION_STATE_VERSION,
+            version: ENTRY_VERSION,
             ...owner,
             kind: isReturnRecord(entry) ? 'return' : 'attempt',
             ...entry,
@@ -507,6 +580,7 @@ export function serializeRunRecord(record: RunRecord, stored?: WorkflowRun): Run
           'run history entry',
         ),
       })),
+    ...(definition ? { workflow: serializeRunWorkflow(definition, record.run.workflow) } : {}),
   };
 }
 
@@ -523,7 +597,12 @@ export function parseFindingDecision(
     kind: _kind,
     ...decision
   } = withoutVersion<FindingDecision & { readonly specId: string; readonly kind: string }>(
-    decode(FindingDecisionReadSchema, parseYaml(source, FINDING_DECISION), FINDING_DECISION),
+    decode(
+      FindingDecisionReadSchema,
+      parseYaml(source, FINDING_DECISION),
+      FINDING_DECISION,
+      ENTRY_VERSION,
+    ),
   );
   if (
     specId !== owner.specId ||
@@ -542,7 +621,7 @@ export function serializeFindingDecision(specId: string, decision: FindingDecisi
   const owner: EntryOwner = { specId, ...(taskId !== undefined ? { taskId } : {}) };
 
   return checkedText(
-    yamlOf({ version: EXECUTION_STATE_VERSION, ...owner, kind: 'finding-decision', ...rest }),
+    yamlOf({ version: ENTRY_VERSION, ...owner, kind: 'finding-decision', ...rest }),
     RESOURCE_BYTES_MAX,
     (text) => parseFindingDecision(text, owner, decision.finding),
     FINDING_DECISION,

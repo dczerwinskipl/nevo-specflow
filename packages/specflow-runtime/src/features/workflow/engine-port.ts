@@ -1,5 +1,6 @@
 import {
   abandonSpecification,
+  answerFinding,
   confirmAgentResult,
   decideFinding,
   finishStep,
@@ -67,23 +68,32 @@ export function createEngineWorkflowPort(
       return decideFinding(await open(), input);
     },
 
+    async answerFinding(input) {
+      return answerFinding(await open(), input);
+    },
+
     async return(input) {
       // Without the agent attempt operations (the demo) no agent attempt exists: it applies now.
       return { kind: 'returned', ...(await returnToStep(await open(), input)) };
     },
 
-    async history(subject) {
+    async history(subject, options) {
       if (!openAgentAttempts) {
-        return readWorkflowHistory(await open(), subject);
+        return readWorkflowHistory(await open(), subject, undefined, options);
       }
 
       const attempts = await openAgentAttempts();
 
-      return readWorkflowHistory(await open(), subject, {
-        journal: (attemptId) => attempts.journal.read(attemptId),
-        ledger: (workspaceId, specId) => attempts.ledger(workspaceId, specId),
-        specification: (workspaceId, specId) => attempts.specification(workspaceId, specId),
-      });
+      return readWorkflowHistory(
+        await open(),
+        subject,
+        {
+          journal: (attemptId) => attempts.journal.read(attemptId),
+          ledger: (workspaceId, specId) => attempts.ledger(workspaceId, specId),
+          specification: (workspaceId, specId) => attempts.specification(workspaceId, specId),
+        },
+        options,
+      );
     },
 
     async reevaluateWait(input) {

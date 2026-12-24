@@ -20,23 +20,6 @@ const agent = {
 const person = { class: 'human', details: { actorId: 'owner', trust: 'local' } } as const;
 
 const transition = (id: string) => ({ kind: 'transition', transition: id, artifacts: [] });
-const run = (attempts: unknown[], workflow = 'flow') => ({
-  workflow: { id: workflow, revision: 'r1' },
-  position: { state: 'ready', step: 'review' },
-  attempts,
-  returns: [],
-});
-const done = (endedAt: string, actor: unknown, extra: object = {}) => ({
-  step: 'implement',
-  attempt: 1,
-  sequence: 1,
-  startedAt: endedAt,
-  endedAt,
-  actor,
-  outcome: transition('done'),
-  ...extra,
-});
-
 const flow = {
   steps: [
     {
@@ -55,6 +38,23 @@ const flow = {
     { id: 'review', title: 'Review', kind: 'work', transitions: [] },
   ],
 };
+const run = (attempts: unknown[], definition: object | undefined = flow) => ({
+  workflow: { id: 'flow', revision: 'r1' },
+  definition,
+  position: { state: 'ready', step: 'review' },
+  attempts,
+  returns: [],
+});
+const done = (endedAt: string, actor: unknown, extra: object = {}) => ({
+  step: 'implement',
+  attempt: 1,
+  sequence: 1,
+  startedAt: endedAt,
+  endedAt,
+  actor,
+  outcome: transition('done'),
+  ...extra,
+});
 
 /**
  * One Engine reading: the Specification's run and `tasks` Tasks, each with one finished attempt, the
@@ -87,7 +87,7 @@ function basis(tasks: number): InspectionBasis {
     specId: SPEC,
     specification: {
       record: { specId: SPEC, run: run([done('2026-12-01T09:00:00.000Z', person)]) },
-      // The Specification's pinned workflow changed: titles fall back to step ids.
+      // The Specification run's definition is not available: titles fall back to step ids.
       definitionChanged: true,
     },
     tasks: entries,
@@ -100,7 +100,6 @@ function basis(tasks: number): InspectionBasis {
     workspaceId: 'workspace',
     specificationTitle: 'Spec',
     catalogue: {
-      workflow: (id: string) => (id === 'flow' ? flow : undefined),
       taskType: () => undefined,
     },
     inspection,

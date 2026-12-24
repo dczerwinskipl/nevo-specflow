@@ -1,8 +1,10 @@
 import type { RestoredWork } from '../../operations/step-context';
 import type { WorkflowSubject } from '../../state/model';
 import type { AgentAttemptDependencies } from '../dependencies';
-import type { AgentInheritedWork } from '../journal/model';
-import { applyRestore, listRefs, planRestore, updateRefs } from './git';
+import { AGENT_DIRTY_FILE_BYTES_MAX, type AgentInheritedWork } from '../journal/model';
+import { readGitBlob } from '../../../git/blob';
+import type { AgentContextSource } from '../context/gather';
+import { applyRestore, listRefs, lsTree, planRestore, updateRefs } from './git';
 import { inSectionWithoutLease } from './lease';
 import type { WorkSnapshotManifest } from './manifest';
 import { readOwnSnapshot } from './runner';
@@ -68,6 +70,47 @@ export async function pendingRestoreOf(
 /** Refuses a restore that would need a merge or touch a changed file; nothing is written. */
 export async function planPendingRestore(pending: PendingRestore): Promise<void> {
   await planRestore(pending.root, pending.base, pending.manifest, { index: pending.index });
+}
+
+/**
+ * `source` as it reads the single files of the checkout (the agent profile) once `pending` is
+ * restored, so a start is judged and briefed on them before any file is written.
+ */
+export function withRestoredFiles(
+  source: AgentContextSource,
+  pending: PendingRestore,
+): AgentContextSource {
+  const restored = new Map(pending.manifest.paths.map((entry) => [entry.path, entry.sha256]));
+  const read = async (path: string, maxBytes: number) => {
+    const file = (await lsTree(pending.root, pending.sha, [path])).get(path);
+
+    return file && (await readGitBlob(pending.root, file.oid, maxBytes));
+  };
+
+  return {
+    ...source,
+    async singleFile(specId, path, budget) {
+      const sha256 = restored.get(path);
+      if (sha256 === undefined) {
+        return source.singleFile(specId, path, budget);
+      }
+
+      const bytes =
+        sha256 === null ? undefined : (await read(path, AGENT_DIRTY_FILE_BYTES_MAX))?.length;
+      if (sha256 === null || bytes === undefined) {
+        return undefined;
+      }
+
+      return bytes > budget.remaining ? { path, bytes } : { path, bytes, sha256 };
+    },
+    async singleFileText(specId, path, sha256) {
+      return restored.has(path)
+        ? restored.get(path) === sha256
+          ? (await read(path, AGENT_DIRTY_FILE_BYTES_MAX))?.toString('utf8')
+          : undefined
+        : source.singleFileText(specId, path, sha256);
+    },
+  };
 }
 
 /** Applies the restore in the start's section; returns what the new attempt inherits. */

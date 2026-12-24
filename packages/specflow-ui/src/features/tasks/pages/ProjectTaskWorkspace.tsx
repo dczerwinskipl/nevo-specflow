@@ -31,6 +31,7 @@ import { TaskAuthoringView } from '../authoring/TaskAuthoringView';
 import { useTaskActions, useTaskDocumentTree } from '../authoring/useTaskAuthoring';
 import { FullTaskView } from './FullTaskView';
 import type { FeedbackRef } from '../execution/feedback/feedbackRef';
+import type { NamedFindings } from '../execution/findings/findingsModel';
 import type { OpenCommitChanges } from '../execution/changes/commitChanges';
 import { productIcons } from '../../../shared/product-icons';
 
@@ -55,7 +56,7 @@ export interface ProjectTaskWorkspaceProps {
   /** Opens a hand-off's feedback in the shared Feedback view ("View feedback"). */
   readonly onOpenFeedback: (ref: FeedbackRef) => void;
   /** Opens the Task's review findings beside it ("View findings"). */
-  readonly onOpenFindings: () => void;
+  readonly onOpenFindings: (named?: NamedFindings) => void;
   /** Opens a committed attempt's changes from Now ("View changes"): it replaces the Secondary. */
   readonly onViewChanges?: OpenCommitChanges;
 }

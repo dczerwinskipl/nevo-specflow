@@ -1,24 +1,37 @@
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
-import { runRecordPath } from '../../specs/execution-paths';
+import { EXECUTION_RUN_WORKFLOW_FILE, runRecordPath } from '../../specs/execution-paths';
 import {
   parseRunEntry,
   parseSpecificationState,
   parseTaskRunState,
   serializeRunRecord,
 } from './codec';
-import type { SpecificationExecutionRecord, TaskRunRecord } from './model';
-import { joinRun, runEntryFileName } from './run-history';
+import type { SpecificationExecutionRecord, TaskRunRecord, WorkflowRun } from './model';
+import { joinRun, runEntryFileName, sequenceOfEntryFile, type RunState } from './run-history';
+import { parseRunWorkflow } from './run-workflow';
 
 /** The files of a run below a Specification directory, for tests that edit or check stored state. */
 
 type RunRecord = SpecificationExecutionRecord | TaskRunRecord;
 
-/** The text of a record's state file. */
-export const stateTextOf = (record: RunRecord): string => serializeRunRecord(record).state;
+/** A record as it was stored before runs carried their definition. */
+export function withoutDefinition<T extends RunRecord>(record: T): T {
+  const { definition: _definition, ...run } = record.run;
 
-const historyOf = (specificationDirectory: string, taskId?: string) =>
+  return { ...record, run };
+}
+
+/** The text of a state file that stands alone, in the format of a run without its definition. */
+export const stateTextOf = (record: RunRecord): string =>
+  serializeRunRecord(withoutDefinition(record)).state;
+
+/** The path of the definition the Specification run, or the run of `taskId`, started with. */
+export const workflowPath = (specificationDirectory: string, taskId?: string) =>
+  join(historyOf(specificationDirectory, taskId), EXECUTION_RUN_WORKFLOW_FILE);
+
+const historyOf = (specificationDirectory: string, taskId?: string): string =>
   join(
     specificationDirectory,
     '.execution',
@@ -36,7 +49,7 @@ export async function writeRunFiles(
   record: RunRecord,
 ): Promise<void> {
   const taskId = 'taskId' in record ? record.taskId : undefined;
-  const { state, entries } = serializeRunRecord(record);
+  const { state, entries, workflow } = serializeRunRecord(record);
   const statePath = join(specificationDirectory, runRecordPath({ taskId }));
   await mkdir(dirname(statePath), { recursive: true });
   await writeFile(statePath, state);
@@ -47,11 +60,16 @@ export async function writeRunFiles(
       writeFile(entryPath(specificationDirectory, sequence, taskId), text),
     ),
   );
+  if (workflow !== undefined) {
+    await writeFile(workflowPath(specificationDirectory, taskId), workflow);
+  }
 }
 
 async function readEntries(specificationDirectory: string, specId: string, taskId?: string) {
   const folder = historyOf(specificationDirectory, taskId);
-  const names = await readdir(folder).catch(() => []);
+  const names = (await readdir(folder).catch(() => [])).filter(
+    (name) => sequenceOfEntryFile(name) !== undefined,
+  );
 
   return Promise.all(
     names.sort().map(async (name, index) => {
@@ -59,6 +77,22 @@ async function readEntries(specificationDirectory: string, specId: string, taskI
 
       return parseRunEntry(text, { specId, ...(taskId ? { taskId } : {}) }, index + 1).value;
     }),
+  );
+}
+
+async function readRun(
+  specificationDirectory: string,
+  state: RunState,
+  specId: string,
+  taskId?: string,
+): Promise<WorkflowRun> {
+  const path = workflowPath(specificationDirectory, taskId);
+  const workflow = await readFile(path, 'utf8').catch(() => undefined);
+
+  return joinRun(
+    state,
+    await readEntries(specificationDirectory, specId, taskId),
+    workflow === undefined ? undefined : parseRunWorkflow(workflow, state.workflow, path),
   );
 }
 
@@ -71,7 +105,7 @@ export async function readSpecificationRun(
 
   return {
     ...value,
-    run: joinRun(value.run, await readEntries(specificationDirectory, value.specId)),
+    run: await readRun(specificationDirectory, value.run, value.specId),
   };
 }
 
@@ -85,6 +119,6 @@ export async function readTaskRun(
 
   return {
     ...value,
-    run: joinRun(value.run, await readEntries(specificationDirectory, value.specId, taskId)),
+    run: await readRun(specificationDirectory, value.run, value.specId, taskId),
   };
 }

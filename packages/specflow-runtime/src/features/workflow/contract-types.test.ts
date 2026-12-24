@@ -1,5 +1,6 @@
 import type {
   AbandonSpecificationResult as AbandonContract,
+  AnswerFindingResult as AnswerFindingContract,
   DecideFindingResult as DecideFindingContract,
   FindingList as FindingListContract,
   FinishWorkflowResult,
@@ -16,6 +17,7 @@ import type { TaskListResponse, TaskResourceFacts } from '@nevo/specflow-contrac
 import type {
   AbandonSpecificationResult,
   ActionProjection,
+  AnswerFindingResult,
   AttentionItem,
   AwaitedContextEntry,
   DecideFindingResult,
@@ -64,6 +66,7 @@ describe('workflow contract types', () => {
     same<ActionProjection, WorkflowActionProjection>(true);
     same<FinishStepResult, FinishWorkflowResult>(true);
     same<DecideFindingResult, DecideFindingContract>(true);
+    same<AnswerFindingResult, AnswerFindingContract>(true);
     same<FindingList, FindingListContract>(true);
     same<OwnerReturnResult, ReturnWorkflowResult>(true);
     same<WorkflowHistory, WorkflowHistoryContract>(true);

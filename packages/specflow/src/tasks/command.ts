@@ -19,7 +19,7 @@ import { localOwner } from '../local-actor';
 import { actionLines } from '../workflow/present';
 import { collectContext, contextOf, type TaskContextEntry } from './context-input';
 import { editTaskInput } from './edit-input';
-import { listLines, resourceLines, taskDetailLines } from './present';
+import { inspectionOutput, listLines, resourceLines, taskDetailLines, taskOutput } from './present';
 
 export interface TasksCommandContext extends ExecutionOutput {
   readonly cwd: string;
@@ -127,7 +127,7 @@ export function createTasksCommand(context: TasksCommandContext): Command {
       // The inspection (with every attention item) and the neutral facts.
       emit(
         options,
-        { ...reading.inspection, facts: Object.fromEntries(reading.facts) },
+        { ...inspectionOutput(reading.inspection), facts: Object.fromEntries(reading.facts) },
         listLines(reading),
       );
     });
@@ -153,7 +153,10 @@ export function createTasksCommand(context: TasksCommandContext): Command {
       }
 
       const actions = await inspectActions(workflow, { kind: 'task', specId, taskId });
-      emit(options, { task, actions }, [...taskDetailLines(task), ...actionLines(actions)]);
+      emit(options, { task: { ...task, record: taskOutput(task.record) }, actions }, [
+        ...taskDetailLines(task),
+        ...actionLines(actions),
+      ]);
     });
   });
 
@@ -232,7 +235,11 @@ export function createTasksCommand(context: TasksCommandContext): Command {
           ...(document !== undefined ? { document } : {}),
           actor: owner(),
         });
-        emit(options, result, resourceLines('Created', result));
+        emit(
+          options,
+          { ...result, task: taskOutput(result.task) },
+          resourceLines('Created', result),
+        );
       });
     },
   );
@@ -309,7 +316,11 @@ export function createTasksCommand(context: TasksCommandContext): Command {
           workflow,
           editTaskInput({ specId, taskId, options, context: entries, actor: owner() }),
         );
-        emit(options, result, resourceLines('Edited', result));
+        emit(
+          options,
+          { ...result, task: taskOutput(result.task) },
+          resourceLines('Edited', result),
+        );
       });
     },
   );

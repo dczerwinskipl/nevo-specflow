@@ -21,6 +21,7 @@ const STARTED = '2026-12-02T14:09:58.884Z';
 function basis(): InspectionBasis {
   const run = {
     workflow: { id: 'standard' },
+    definition: { steps: [{ id: 'requirements', title: 'Gather requirements' }] },
     position: { state: 'active', step: 'requirements', attempt: 1 },
     attempts: [
       {
@@ -45,7 +46,7 @@ function basis(): InspectionBasis {
     workspaceId: 'workspace',
     specificationTitle: 'Limit probe 2',
     catalogue: {
-      workflow: () => ({ steps: [{ id: 'requirements', title: 'Gather requirements' }] }),
+      workflow: () => undefined,
       taskType: () => undefined,
     },
     inspection,

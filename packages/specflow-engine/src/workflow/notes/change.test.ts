@@ -2,6 +2,7 @@ import type { AgentNoteChange } from '@nevo/specflow-contracts/documents';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import type { ExecutionCatalogue } from '../definitions/catalogue';
+import { TASK_MAIN_DOCUMENT, type TaskManifest } from '../../tasks/resource/model';
 import { memoryAgentDependencies } from '../agent/memory.test-support';
 import { startAgentAttempt } from '../agent/start';
 import { abandonSpecification } from '../operations/abandon';
@@ -14,6 +15,7 @@ import {
   specificationWithTasks,
   startSpecification,
   task,
+  work,
 } from '../operations/operations.test-support';
 import type { OwnerChangeEvent } from '../operations/post-actions';
 import { setTaskStatus } from '../operations/task-status';
@@ -70,6 +72,16 @@ async function withNote(options: { tasks?: boolean; target?: string } = {}) {
 
   return { workflow: dependencies, ownerChanges };
 }
+
+const draftOf = (taskId: string): TaskManifest => ({
+  id: taskId,
+  title: taskId,
+  type: 'implementation',
+  status: 'draft',
+  dependsOn: [],
+  origin: { kind: 'produced', step: 'breakdown', attempt: 1 },
+  documents: [{ ...TASK_MAIN_DOCUMENT }],
+});
 
 const change = (
   workflow: Parameters<typeof changeAgentNote>[0],
@@ -206,9 +218,12 @@ describe('changeAgentNote', () => {
     expect(first.event.change).toEqual({ ...createdApi, taskTitle: expect.any(String) as string });
     expect((await change(workflow, id(1), createdApi)).kind).toBe('replayed');
     expect((await listAgentNotes(workflow, SPEC)).counts).toEqual({
-      open: 0,
-      done: 1,
+      open: 1,
+      done: 0,
       rejected: 0,
+      outside: 0,
+      attention: 0,
+      planned: 1,
       decisions: { awaitingOwner: 0, awaitingExecution: 0 },
     });
 
@@ -224,12 +239,16 @@ describe('changeAgentNote', () => {
       open: 1,
       done: 0,
       rejected: 0,
+      outside: 0,
+      attention: 1,
+      planned: 0,
       decisions: { awaitingOwner: 0, awaitingExecution: 0 },
     });
     expect(listed.notes[0]?.state).toMatchObject({
       status: 'open',
       storedStatus: 'done',
       reopened: { reason: 'task-cancelled', taskId: 'api' },
+      attention: { kind: 'review', reason: 'task-cancelled' },
     });
     // A cancelled Task cannot be the resolution's Task; a reopen is not needed (it is open).
     await expect(
@@ -254,7 +273,12 @@ describe('changeAgentNote', () => {
       taskId: 'screen',
     });
     expect(again.event.previous).toBe(id(1));
-    expect(again.entry.state).toMatchObject({ status: 'done', statusEventId: id(2) });
+    expect(again.entry.state).toMatchObject({
+      status: 'open',
+      storedStatus: 'done',
+      statusEventId: id(2),
+      plan: { by: 'resolution', tasks: [{ taskId: 'screen' }] },
+    });
     expect(again.entry.state.reopened).toBeUndefined();
   });
 
@@ -355,6 +379,175 @@ describe('changeAgentNote', () => {
 
     expect((await change(spied, id(1), implemented)).kind).toBe('replayed');
     expect(applied).toEqual([{}]);
+  });
+
+  it('plans and postpones only for the owner, and only an open note', async () => {
+    const { workflow } = await withNote({ tasks: true });
+    const plan: AgentNoteChange = { kind: 'plan', taskIds: ['api', 'screen'] };
+    const later: AgentNoteChange = { kind: 'postpone', until: 'later' };
+    const bySession: AgentNoteChanger = {
+      kind: 'session',
+      specId: SPEC,
+      sessionId: 's-1',
+      actor: { class: 'agent', details: { provider: 'claude', sessionId: 's-1' } },
+    };
+    for (const given of [plan, later]) {
+      await expect(change(workflow, id(1), given, bySession)).rejects.toMatchObject({
+        code: 'WORKFLOW_OWNER_DECISION_REQUIRED',
+      });
+    }
+
+    const invalid: AgentNoteChange[] = [
+      { kind: 'plan', taskIds: ['api', 'nope'] },
+      { kind: 'postpone', until: 'outside', reason: '  ' },
+    ];
+    for (const given of invalid) {
+      await expect(change(workflow, id(1), given)).rejects.toMatchObject({
+        code: 'WORKFLOW_INPUT_INVALID',
+      });
+    }
+
+    const planned = await change(workflow, id(1), plan);
+    expect(planned.event.schemaVersion).toBe(3);
+    expect(planned.entry.state).toMatchObject({ status: 'open', plan: { by: 'plan' } });
+    expect(planned.entry.state.attention).toBeUndefined();
+    expect((await change(workflow, id(1), plan)).kind).toBe('replayed');
+    await expect(change(workflow, id(2), plan)).rejects.toMatchObject({
+      code: 'WORKFLOW_NOTE_STATE_INVALID',
+    });
+
+    const postponed = await change(workflow, id(2), later);
+    expect(postponed.entry.state.plan).toBeUndefined();
+    expect(postponed.entry.state.attention).toBeUndefined();
+    await expect(
+      change(workflow, id(3), { kind: 'retarget', targetTaskId: null }, bySession),
+    ).rejects.toMatchObject({ code: 'WORKFLOW_OWNER_DECISION_REQUIRED' });
+    const agentsTry: AgentNoteChange[] = [
+      { kind: 'resolve', resolution: 'task-created', taskId: 'api', reason: 'In api.' },
+      { kind: 'escalate', reason: 'Which way?' },
+    ];
+    for (const given of agentsTry) {
+      await expect(change(workflow, id(3), given, bySession)).rejects.toMatchObject({
+        code: 'WORKFLOW_OWNER_DECISION_REQUIRED',
+      });
+    }
+
+    const back = await change(workflow, id(3), { kind: 'retarget', targetTaskId: null });
+    expect(back.entry.state.attention).toEqual({ kind: 'review', reason: 'new' });
+
+    await change(workflow, id(4), { kind: 'postpone', until: 'outside', reason: 'Next one.' });
+    expect((await listAgentNotes(workflow, SPEC)).counts).toMatchObject({ open: 0, outside: 1 });
+    await expect(change(workflow, id(5), plan)).rejects.toMatchObject({
+      code: 'WORKFLOW_NOTE_STATE_INVALID',
+    });
+    await expect(change(workflow, id(5), reopen, bySession)).rejects.toMatchObject({
+      code: 'WORKFLOW_OWNER_DECISION_REQUIRED',
+    });
+    expect((await change(workflow, id(5), reopen)).entry.state.attention).toEqual({
+      kind: 'review',
+      reason: 'reopened',
+    });
+  });
+
+  it('refuses to resolve a note into a Task that finished, naming what closes it', async () => {
+    const { workflow } = await withNote({ tasks: true });
+    for (let run = 0; run < 2; run += 1) {
+      await work(workflow, task('api'), run === 0 ? {} : { result: 'pass' }, owner);
+    }
+
+    await expect(
+      change(workflow, id(1), {
+        kind: 'resolve',
+        resolution: 'task-updated',
+        taskId: 'api',
+        reason: 'In api.',
+      }),
+    ).rejects.toMatchObject({
+      code: 'WORKFLOW_INPUT_INVALID',
+      message: expect.stringMatching(/has finished.*implemented or already-addressed/) as string,
+    });
+  });
+
+  it('moves a note out of the Task it was resolved into, and says why when an agent of it does', async () => {
+    const intoApi: AgentNoteChange = {
+      kind: 'resolve',
+      resolution: 'task-created',
+      taskId: 'api',
+      reason: 'In api.',
+    };
+    const { workflow } = await withNote({ tasks: true });
+    await change(workflow, id(1), intoApi);
+    const moved = await change(workflow, id(2), { kind: 'retarget', targetTaskId: 'screen' });
+    expect(moved.entry.state).toMatchObject({
+      storedStatus: 'open',
+      target: { taskId: 'screen' },
+      plan: { by: 'target', tasks: [{ taskId: 'screen' }] },
+    });
+  });
+
+  it('lets the owner give a postponed note to a Task, or ask for their own decision on it', async () => {
+    const owners: AgentNoteChange[] = [
+      { kind: 'resolve', resolution: 'task-created', taskId: 'api', reason: 'In api.' },
+      { kind: 'escalate', reason: 'Which way?' },
+    ];
+    for (const given of owners) {
+      const { workflow } = await withNote({ tasks: true });
+      await change(workflow, id(1), { kind: 'postpone', until: 'later' });
+      expect((await change(workflow, id(2), given)).entry.state.postponed).toBeUndefined();
+    }
+  });
+
+  it('lets an agent resolve a postponed note that came back into the Task it drafts for it', async () => {
+    const { workflow } = await withNote({ tasks: true });
+    await change(workflow, id(1), { kind: 'postpone', until: 'later' });
+    const { index } = await workflow.store.read(SPEC);
+    for (const { id: taskId } of index!.value.tasks) {
+      await setTaskStatus(workflow, {
+        specId: SPEC,
+        taskId,
+        status: 'cancelled',
+        reason: 'Not needed.',
+        actor: owner,
+      });
+    }
+
+    await workflow.store.apply(SPEC, {
+      index: { expected: index!.revision, next: { tasks: [...index!.value.tasks, { id: 'new' }] } },
+      manifests: [{ taskId: 'new', expected: null, next: draftOf('new') }],
+      documents: [{ taskId: 'new', path: 'task.md', text: '# new\n' }],
+    });
+    const byAgent: AgentNoteChanger = {
+      kind: 'session',
+      specId: SPEC,
+      sessionId: 's-1',
+      actor: { class: 'agent', details: { provider: 'claude', sessionId: 's-1' } },
+    };
+    const resolved = await change(
+      workflow,
+      id(2),
+      { kind: 'resolve', resolution: 'task-created', taskId: 'new', reason: 'In the new Task.' },
+      byAgent,
+    );
+    expect(resolved.entry.state).toMatchObject({
+      plan: { by: 'resolution', tasks: [{ taskId: 'new' }] },
+    });
+  });
+
+  it('refuses to postpone for later when no Task has work left', async () => {
+    const { workflow } = await withNote({ tasks: true });
+    for (const taskId of (await workflow.store.read(SPEC)).index!.value.tasks.map((t) => t.id)) {
+      await setTaskStatus(workflow, {
+        specId: SPEC,
+        taskId,
+        status: 'cancelled',
+        reason: 'Not needed.',
+        actor: owner,
+      });
+    }
+
+    await expect(
+      change(workflow, id(1), { kind: 'postpone', until: 'later' }),
+    ).rejects.toMatchObject({ code: 'WORKFLOW_NOTE_STATE_INVALID' });
   });
 
   describe('by an agent', () => {

@@ -301,6 +301,12 @@ export const AGENT_COMMAND_USAGE: Readonly<Record<string, AgentCommandUsage>> = 
         "description": "Only the notes in this status"
       },
       {
+        "flags": "--view <view>",
+        "long": "--view",
+        "required": false,
+        "description": "Only the open notes that need the owner's attention (attention), or the other open ones: given to Tasks, carried out by a step, or postponed (planned)"
+      },
+      {
         "flags": "--target-task <task-id>",
         "long": "--target-task",
         "required": false,
@@ -1144,7 +1150,7 @@ export const AGENT_COMMAND_USAGE: Readonly<Record<string, AgentCommandUsage>> = 
         "flags": "--decision <decision-id>",
         "long": "--decision",
         "required": false,
-        "description": "A decision request: the owner's decision you carried out (its id, from notes read); required for an agent"
+        "description": "A decision request: the owner's decision you carried out (its id, from notes read); required for an agent once the owner decided"
       },
       {
         "flags": "--ref <path[:line[-endLine]]>",

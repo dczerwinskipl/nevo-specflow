@@ -6,7 +6,9 @@ import {
   TasksOpenError,
   TasksUndecidedError,
   DecisionsOpenError,
+  NotesOpenError,
   type OpenDecision,
+  type OpenNote,
   flushAllDocumentCommits,
   openWorkflow,
   type AwaitedContextEntry,
@@ -101,6 +103,8 @@ interface CodedError {
   readonly undecidedTasks?: readonly UndecidedTask[];
   /** `WORKFLOW_DECISIONS_OPEN`: the open decision requests a completion waits for (#328 S2). */
   readonly openDecisions?: readonly OpenDecision[];
+  /** `WORKFLOW_NOTES_OPEN`: the open notes a completion waits for. */
+  readonly openNotes?: readonly OpenNote[];
   /** `WORKFLOW_SPECIFICATION_BUSY`: what holds the Specification (an agent Turn names its Session). */
   readonly busy?: SpecificationBusy;
 }
@@ -138,6 +142,7 @@ function workflowRefusal(error: unknown): CodedError | undefined {
       ...(error instanceof TasksOpenError ? { openTasks: error.openTasks } : {}),
       ...(error instanceof TasksUndecidedError ? { undecidedTasks: error.undecidedTasks } : {}),
       ...(error instanceof DecisionsOpenError ? { openDecisions: error.openDecisions } : {}),
+      ...(error instanceof NotesOpenError ? { openNotes: error.openNotes } : {}),
       ...(error instanceof SpecificationBusyError ? { busy: error.busy } : {}),
     };
   }
@@ -149,7 +154,7 @@ const HINTS: Readonly<Record<string, string>> = {
   WORKFLOW_TASK_REVISION_CONFLICT:
     'The Task changed. Read it again with "nevo-specflow tasks inspect" and repeat with its current revision.',
   WORKFLOW_DEFINITION_CHANGED:
-    'A started run is pinned to the definition it started with: restore that definition to continue or finish the run. When nothing was started yet, read the actions again with "nevo-specflow workflow actions" and repeat.',
+    'When nothing was started yet, read the actions again with "nevo-specflow workflow actions" and repeat. A started run needs the definition it started with: this one carries no copy of it, so restore that definition in .nevo/definitions/workflow/.',
   WORKFLOW_ATTEMPT_MISMATCH:
     'The attempt is not the one you finished. Read the actions again with "nevo-specflow workflow actions".',
   WORKFLOW_TASK_BUSY:
@@ -174,6 +179,8 @@ const HINTS: Readonly<Record<string, string>> = {
     'Read the findings again with "nevo-specflow workflow findings list <spec-id> [--task <task-id>]".',
   WORKFLOW_DECISIONS_OPEN:
     'Decide each open decision request ("nevo-specflow notes list <spec-id> --decision any", "nevo-specflow notes decide"), let an agent carry it out and resolve it (or resolve or reject it yourself), then repeat.',
+  WORKFLOW_NOTES_OPEN:
+    'Resolve or reject each open note ("nevo-specflow notes resolve", "reject"); as the owner also give it to a Task ("notes plan") or put it off outside this Specification ("notes postpone --outside"). Then repeat.',
 };
 
 /**
@@ -233,6 +240,10 @@ export async function reportingWorkflowRefusals<T>(
       );
     }
 
+    for (const note of refusal.openNotes ?? []) {
+      output.stderr(`  open note ${note.noteId}: "${note.title}"`);
+    }
+
     // A refused own-document artifact names the gate alternative (the message carries it too).
     const effectiveHint =
       refusal.invalidContext !== undefined
@@ -256,6 +267,7 @@ export async function reportingWorkflowRefusals<T>(
             ...(refusal.openTasks ? { openTasks: refusal.openTasks } : {}),
             ...(refusal.undecidedTasks ? { undecidedTasks: refusal.undecidedTasks } : {}),
             ...(refusal.openDecisions ? { openDecisions: refusal.openDecisions } : {}),
+            ...(refusal.openNotes ? { openNotes: refusal.openNotes } : {}),
             ...(refusal.busy ?? {}),
             ...(effectiveHint ? { hint: effectiveHint } : {}),
           },

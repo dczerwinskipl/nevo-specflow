@@ -83,6 +83,34 @@ describe('workspaceAttentionOf', () => {
   });
 });
 
+describe('workspaceAttentionOf for note files that do not read back', () => {
+  it('is a row of its own with the files and why', () => {
+    const noteFiles = [
+      { noteId: 'n-1', path: 'docs/specs/one/.execution/notes/n-1.yaml', reason: 'Not YAML.' },
+    ];
+    const record = workspaceAttentionOf(
+      {
+        subject: { kind: 'specification', specId: 'spec' },
+        reason: 'notes-unreadable',
+        actor: 'owner',
+        action: 'review-notes',
+        noteFiles,
+        message: '1 agent note file cannot be read.',
+      },
+      new Map(),
+    );
+
+    expect(record).toMatchObject({
+      id: 'specification-note-files',
+      kind: 'specification',
+      code: 'notes-unreadable',
+      action: 'review-notes',
+      noteFiles,
+    });
+    expect(Value.Check(WorkspaceAttentionSchema, record)).toBe(true);
+  });
+});
+
 describe('workspaceAttentionOf for findings that repeat', () => {
   const item = (subject: AttentionItem['subject']): AttentionItem => ({
     subject,

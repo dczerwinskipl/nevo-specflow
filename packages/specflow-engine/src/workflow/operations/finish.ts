@@ -41,10 +41,11 @@ import { assertAgentAuthority, assertSameSession, finishDigest } from './actors'
 import {
   advance,
   applyEffects,
-  assertNoOpenDecisionsAtCompletion,
+  assertNoNotesHoldCompletion,
+  notesLeftOpen,
   assertNoOpenTasksAtCompletion,
   assertTasksDecidedAtWaitEntry,
-  completionDecisions,
+  readCompletionNotes,
   continuationOf,
   settleWait,
   waitDecision,
@@ -100,6 +101,8 @@ export interface FinishStepResult {
    * `task-escalated` (listing every escalated Task).
    */
   readonly specification?: ContinuationDecision;
+  /** The finish completed the Specification, whose workflow allows it, with this many notes open. */
+  readonly openNotesLeft?: number;
   /**
    * The request repeated the subject's last finish (same attempt, input and actor), for example after
    * a lost response: nothing changed, and the result is read from the recorded state.
@@ -280,12 +283,16 @@ export async function planFinish(
     assertNotBoundAttempt(loaded.run, request, options);
   }
 
-  const decisions = await completionDecisions(dependencies.store, dependencies.catalogue, snapshot);
+  const completionNotes = await readCompletionNotes(
+    dependencies.store,
+    dependencies.catalogue,
+    snapshot,
+  );
   const context: AdvanceContext = {
     set: new ExecutionWorkingSet(snapshot, dependencies.catalogue),
     catalogue: dependencies.catalogue,
     at: isoNow(dependencies),
-    ...(decisions !== undefined ? { decisions } : {}),
+    ...(completionNotes !== undefined ? { completionNotes } : {}),
   };
   const command = finishCommand(loaded.definition, request, context.at);
   const taking = decide(loaded.definition, loaded.run, command);
@@ -357,6 +364,7 @@ export async function planFinish(
     ...(request.input.feedback !== undefined ? { feedback: request.input.feedback } : {}),
     advice: request.actor.class === 'agent' ? 'agent' : 'owner',
   });
+  const openNotesLeft = notesLeftOpen(context);
   const [summary] = finishSummaries(request);
   if (forOwner) {
     return planHeldFinish(dependencies, snapshot, request, {
@@ -380,6 +388,7 @@ export async function planFinish(
       continuation,
       createdTasks,
       ...(specification && specification.kind !== 'none' ? { specification } : {}),
+      ...(openNotesLeft !== undefined ? { openNotesLeft } : {}),
     },
     stepTitle: step.title,
   };
@@ -532,7 +541,7 @@ export async function completeFinish(
   // decision requests next (#328 S2), on the same planned Tasks (a cancelled Task reopens a request
   // carried out as that Task).
   assertNoOpenTasksAtCompletion(context, subject, transition.target);
-  assertNoOpenDecisionsAtCompletion(context, subject, transition.target);
+  assertNoNotesHoldCompletion(context, subject, transition.target);
   // The same for a wait step entered while a Task is undecided: no gate would help either.
   assertTasksDecidedAtWaitEntry(context, subject, loaded.definition, transition.target);
 

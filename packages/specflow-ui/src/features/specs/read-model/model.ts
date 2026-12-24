@@ -106,8 +106,11 @@ export interface AttentionItem {
   readonly brokenTaskIds?: readonly string[];
   readonly blocking?: WorkspaceAttention['blocking'];
   readonly blocks?: WorkspaceAttention['blocks'];
-  /** `decision-required`, `decision-unexecuted`: the decision requests, oldest first (#328 S2). */
+  /** `decision-required`, `decision-unexecuted`: the decision requests, oldest first (#328 S2).
+   * `notes-open`: the open notes nobody accounted for that hold the completion. */
   readonly notes?: WorkspaceAttention['notes'];
+  /** `notes-unreadable`: the note files that do not read back, with why. */
+  readonly noteFiles?: WorkspaceAttention['noteFiles'];
   /** `findings-repeat`: what repeats in the findings of the run. */
   readonly findingSignals?: WorkspaceAttention['findingSignals'];
 }

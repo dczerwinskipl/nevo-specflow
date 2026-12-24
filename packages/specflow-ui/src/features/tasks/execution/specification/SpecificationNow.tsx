@@ -15,9 +15,11 @@ import { taskStepTitlesOf } from '../../read-model';
 import { WorkflowNow } from '../WorkflowNow';
 import { recentResultChanges, type OpenCommitChanges } from '../changes/commitChanges';
 import type { FeedbackRef } from '../feedback/feedbackRef';
+import type { NamedFindings } from '../findings/findingsModel';
 import { documentGateFix, draftsGateFix, notesGateFix } from '../presentation';
 import type { AttentionEntry } from '../now/AttentionWorkRow';
 import { NowLastCompleted } from '../now/NowLastCompleted';
+import { notesInNeedsYou } from '../now/heldNotes';
 import { nextWorkOf, taskListDigestOf } from '../now/nowModel';
 import { NOW_STALE_REASON_ID, NowStaleProvider } from '../now/nowStale';
 import { PhaseBar } from '../now/PhaseBar';
@@ -69,7 +71,7 @@ export interface SpecificationNowProps {
   /** Opens the shared Feedback view at an attempt: the Specification's, or a Task's (`taskId`). */
   readonly onOpenFeedback: (ref: FeedbackRef, taskId?: string) => void;
   /** Opens the Specification's own review findings ("View findings"). */
-  readonly onOpenFindings: () => void;
+  readonly onOpenFindings: (named?: NamedFindings) => void;
   /** Opens the Notes page on the open notes (an unmet `notes` gate's fix), or on one of them. */
   readonly onOpenNotes?: (noteId?: string) => void;
   /** A note's address, so an unmet `notes` gate links each note it names. */
@@ -395,6 +397,7 @@ function SpecificationNowBlock({
         waitingContent,
         ...(heldBy !== undefined ? { agentHeldBy: heldBy } : {}),
         ...(otherWork ? { activeWorks: otherWork } : {}),
+        notesInNeedsYou: notesInNeedsYou(attention, activeWorks),
         ...(abandonment
           ? {
               // One archive icon, on the title; the reason under it, said once.

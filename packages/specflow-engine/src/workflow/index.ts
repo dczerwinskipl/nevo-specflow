@@ -166,6 +166,11 @@ export {
 export { readSpecificationExitState } from './operations/specification-exit';
 export * from './findings';
 export {
+  answerFinding,
+  type AnswerFindingInput,
+  type AnswerFindingResult,
+} from './operations/answer-finding';
+export {
   decideFinding,
   listFindings,
   type DecideFindingInput,
@@ -232,8 +237,10 @@ export {
   runAgentPostActions,
   type RetryAgentAttemptCommitInput,
   type RetryAgentAttemptCommitResult,
-  readAgentTurnContext,
+  resumeAgentTurnContext,
   readCurrentAgentTurnContext,
+  agentStartProfileProblem,
+  restoreBeforeStart,
   startAgentAttempt,
   type AgentTurnContextInput,
   AGENT_ATTEMPT_EVENT_KINDS,
@@ -284,6 +291,7 @@ export {
   WORKFLOW_HISTORY_LIMIT,
   type WorkflowHistory,
   type WorkflowHistoryItem,
+  type WorkflowHistoryOptions,
   RECENT_RESULTS_LIMIT,
   recentResultsOf,
   type RecentResult,
@@ -310,6 +318,7 @@ export {
   type ProposeAgentFinishInput,
   type AgentFinishNotice,
   type ProposeAgentFinishResult,
+  type AppliedTurnSettings,
   type StartAgentAttemptInput,
   type StartAgentAttemptResult,
   markAgentOwnerMessage,
@@ -330,7 +339,6 @@ export {
 export {
   engineAgentContextSource,
   gatherAgentContext,
-  agentProfileProblem,
   readStepContext,
   type AgentContextSource,
   type AgentStepContext,
@@ -396,6 +404,7 @@ export { INTERRUPTED_CHAIN_MAX } from './operations/prior-work';
 export {
   addAgentNote,
   changeAgentNote,
+  changeAgentNotes,
   foldAgentNote,
   listAgentNotes,
   readAgentNote,
@@ -412,7 +421,11 @@ export {
   type AgentNoteTurn,
   type ChangeAgentNoteRequest,
   type ChangeAgentNoteResult,
+  type ChangeAgentNotesRequest,
+  type ChangeAgentNotesResult,
+  type ChangedAgentNote,
 } from './notes';
+export { NotesOpenError, type OpenNote } from './state/completion-notes';
 export { DecisionsOpenError, openDecisionsOf, type OpenDecision } from './state/decision-requests';
 export {
   decisionFactsOf,
@@ -460,6 +473,8 @@ export { TASK_STATUSES, agentAttemptBindingOf } from './state/model';
 export type {
   AgentActor,
   AgentAttemptBinding,
+  AgentAttemptConfiguration,
+  AgentConfigurationChange,
   AttemptRecord,
   ExecutionTask,
   OwnerActor,

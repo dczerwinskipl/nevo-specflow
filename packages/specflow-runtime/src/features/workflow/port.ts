@@ -1,4 +1,6 @@
 import type {
+  AnswerFindingInput,
+  AnswerFindingResult,
   AbandonSpecificationInput,
   AbandonSpecificationResult,
   ActionProjection,
@@ -20,6 +22,7 @@ import type {
   RetryAgentAttemptCommitResult,
   StartResult,
   WorkflowHistory,
+  WorkflowHistoryOptions,
   WorkflowSubject,
 } from '@nevo/specflow-engine';
 
@@ -42,13 +45,15 @@ export interface WorkflowPort {
   findings(subject: WorkflowSubject): Promise<FindingList>;
   /** The owner's decision about an open finding outside a finish (ADR 0040). */
   decideFinding(input: DecideFindingInput): Promise<DecideFindingResult>;
+  /** A person's answer to a finding, saved in the attempt they work on (ADR 0040). */
+  answerFinding(input: AnswerFindingInput): Promise<AnswerFindingResult>;
   /**
    * The owner's Return: applied now, or (D19) recorded on the agent attempt whose Turn may still
    * run. `principal` is the caller as the Session routes name it (the Turn is stopped as theirs).
    */
   return(input: ReturnToStepInput, principal: string): Promise<OwnerReturnResult>;
   /** The subject's Workflow history, an agent attempt with its step events and work (read-only). */
-  history(subject: WorkflowSubject): Promise<WorkflowHistory>;
+  history(subject: WorkflowSubject, options?: WorkflowHistoryOptions): Promise<WorkflowHistory>;
   reevaluateWait(input: ReevaluateWaitInput): Promise<ReevaluateWaitResult>;
   abandon(input: AbandonSpecificationInput): Promise<AbandonSpecificationResult>;
   /** The owner's Retry commit of a finished agent attempt whose commit failed or is pending (D15). */

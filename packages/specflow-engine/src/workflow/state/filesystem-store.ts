@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 
-import { isDecisionEventChange, type AgentNoteEvent } from '@nevo/specflow-contracts/documents';
+import type { AgentNoteEvent } from '@nevo/specflow-contracts/documents';
 
 import { mapBounded } from '../../concurrency';
 import { sha256Hex } from '../../hash';
@@ -10,6 +10,7 @@ import {
   EXECUTION_HISTORY_DIRECTORY,
   EXECUTION_NOTES_DIRECTORY,
   EXECUTION_RUNS_DIRECTORY,
+  EXECUTION_RUN_WORKFLOW_FILE,
   EXECUTION_SPECIFICATION_FILE,
   EXECUTION_SPECIFICATION_HISTORY,
 } from '../../specs/execution-paths';
@@ -29,13 +30,8 @@ import {
   type TaskManifest,
 } from '../../tasks/resource/model';
 import { WorkflowError } from '../errors';
-import {
-  byCreation,
-  parseAgentNote,
-  parseAgentNoteEvent,
-  serializeAgentNote,
-  serializeAgentNoteEvent,
-} from './note-codec';
+import { serializeAgentNote, serializeAgentNoteEvent } from './note-codec';
+import { noteFilesOf } from './note-files';
 import {
   isValidTaskId,
   JOURNAL_GUARD_BYTES,
@@ -52,7 +48,7 @@ import {
   serializeFindingDecision,
   serializeRunRecord,
   type EntryOwner,
-  type Parsed,
+  type ParsedState,
   type StateOf,
 } from './codec';
 import {
@@ -85,11 +81,21 @@ import type { SpecificationExecutionRecord, TaskRunRecord } from './model';
 import {
   findingDecisionFileName,
   findingOfDecisionFile,
+  isRunWorkflowFile,
   joinRun,
   requireEntries,
   runEntryFileName,
   sequenceOfEntryFile,
+  type RunState,
 } from './run-history';
+import {
+  isRunProfileDigest,
+  isRunProfileFile,
+  parseRunProfile,
+  runProfileFileName,
+  serializeRunProfile,
+} from './run-profile';
+import { assertNewRunCarriesDefinition, parseRunWorkflow } from './run-workflow';
 import {
   NO_EXECUTION_STATE_COMMITS,
   TASK_FOLDER_FILES_LISTED,
@@ -126,6 +132,12 @@ import {
  *     confirmation is decided. The state names the last entry, and a history that does not hold
  *     exactly the entries up to it fails the read. State and entries are one record: they are read,
  *     revisioned, published and committed together;
+ *   - `workflow.yaml` beside those entries: the definition the run started with (`./run-workflow.ts`,
+ *     ADR 0041), written in the change that creates the run and never again. The version of the state
+ *     says whether the run has one, so a missing one fails the read, like one that is not the pinned
+ *     definition;
+ *   - `<sha256>.profile.yaml` beside those entries: the text of an agent profile attempts of the run
+ *     worked with (`./run-profile.ts`), once per content, created only and read only on request;
  *   - `<finding>.decision.yaml` beside those entries: what the owner decided about a finding of the
  *     run outside a finish (ADR 0040), created only. It is no entry: it changes neither the state
  *     nor its revision, so it never stands in the way of the attempt in progress;
@@ -193,6 +205,11 @@ export interface FilesystemWorkflowStoreOptions {
   /** The verified directory of a Specification in the checkout that owns it. */
   readonly specificationDirectory: (specId: string) => Promise<string>;
   /**
+   * That directory relative to the repository root, with `/` separators: how an unreadable note file
+   * is named to the owner. Asked only when there is one. Default: files are named from the directory.
+   */
+  readonly specificationPath?: (specId: string) => Promise<string>;
+  /**
    * The commit policy of the published files (admitted before a journal is written, recorded after
    * it is published). Default: none.
    */
@@ -207,13 +224,19 @@ interface LoadedState {
   readonly snapshot: ExecutionSnapshot;
 }
 
-/** The texts of one run's history folder: its entries by sequence, its decisions by finding. */
+/**
+ * The texts of one run's history folder: its entries by sequence, its decisions by finding, the
+ * definition the run started with.
+ */
 interface RunFiles {
   readonly entries: ReadonlyMap<number, string>;
   readonly decisions: ReadonlyMap<string, string>;
+  readonly workflow?: string;
 }
 
 const NO_RUN_FILES: RunFiles = { entries: new Map(), decisions: new Map() };
+const isEmptyHistory = ({ entries, decisions, workflow }: RunFiles) =>
+  entries.size + decisions.size === 0 && workflow === undefined;
 
 interface Folders {
   readonly root: string;
@@ -243,14 +266,26 @@ const entryTarget = (taskId: string | undefined, sequence: number): JournalTarge
   ...(taskId !== undefined ? { taskId } : {}),
   sequence,
 });
+const workflowTarget = (taskId: string | undefined): JournalTarget => ({
+  target: 'run-workflow',
+  ...(taskId !== undefined ? { taskId } : {}),
+});
 const decisionTarget = (decision: Pick<FindingDecision, 'taskId' | 'finding'>): JournalTarget => ({
   target: 'finding-decision',
   ...(decision.taskId !== undefined ? { taskId: decision.taskId } : {}),
   finding: decision.finding,
 });
+const profileTarget = (taskId: string | undefined, sha256: string): JournalTarget => ({
+  target: 'run-profile',
+  ...(taskId !== undefined ? { taskId } : {}),
+  sha256,
+});
 const isEntryFileName = (name: string) => sequenceOfEntryFile(name) !== undefined;
 const isHistoryFileName = (name: string) =>
-  isEntryFileName(name) || findingOfDecisionFile(name) !== undefined;
+  isEntryFileName(name) ||
+  isRunWorkflowFile(name) ||
+  isRunProfileFile(name) ||
+  findingOfDecisionFile(name) !== undefined;
 /** The folder of a run's entries, below the Specification directory. */
 const historySegments = (taskId: string | undefined): readonly string[] => [
   EXECUTION_DIRECTORY,
@@ -290,6 +325,46 @@ function noteEventIdsOf(name: string): { noteId: string; eventId: string } | und
 const isNoteFolderFileName = (name: string) =>
   isNoteFileName(name) || noteEventIdsOf(name) !== undefined;
 
+/**
+ * The files of the notes folder by name. One that is too large or no regular file is a problem of its
+ * note, not of the folder: the others are read. (The reason names no path of the machine.)
+ */
+async function noteContents(
+  folder: RecordFolder,
+  names: readonly string[],
+): Promise<Map<string, { text: string } | { problem: string }>> {
+  try {
+    const texts = await readRecordFiles(folder, names, RESOURCE_BYTES_MAX);
+
+    return new Map([...texts].map(([name, text]) => [name, { text }]));
+  } catch (error) {
+    if (!isStateCorrupt(error)) {
+      throw error;
+    }
+  }
+
+  const contents = new Map<string, { text: string } | { problem: string }>();
+  for (const name of names) {
+    try {
+      const text = await readRecordFile(folder, name, RESOURCE_BYTES_MAX);
+      if (text !== undefined) {
+        contents.set(name, { text });
+      }
+    } catch (error) {
+      if (!isStateCorrupt(error)) {
+        throw error;
+      }
+
+      contents.set(name, { problem: 'Not a regular file, or larger than allowed.' });
+    }
+  }
+
+  return contents;
+}
+
+const isStateCorrupt = (error: unknown): boolean =>
+  error instanceof WorkflowError && error.code === 'WORKFLOW_STATE_CORRUPT';
+
 /** Where a target lives relative to the Specification directory (POSIX). */
 function pathOfTarget(target: JournalTarget): string {
   switch (target.target) {
@@ -299,6 +374,10 @@ function pathOfTarget(target: JournalTarget): string {
       return `${EXECUTION_DIRECTORY}/${RUNS_DIRECTORY}/${runFileName(target.taskId)}`;
     case 'run-entry':
       return [...historySegments(target.taskId), runEntryFileName(target.sequence)].join('/');
+    case 'run-workflow':
+      return [...historySegments(target.taskId), EXECUTION_RUN_WORKFLOW_FILE].join('/');
+    case 'run-profile':
+      return [...historySegments(target.taskId), runProfileFileName(target.sha256)].join('/');
     case 'finding-decision':
       return [...historySegments(target.taskId), findingDecisionFileName(target.finding)].join('/');
     case 'task-index':
@@ -412,6 +491,18 @@ function createStore(
           name: runEntryFileName(target.sequence),
           maxBytes: RUN_RECORD_GUARD_BYTES,
         };
+      case 'run-workflow':
+        return {
+          folder: historyFolder(folders, target.taskId),
+          name: EXECUTION_RUN_WORKFLOW_FILE,
+          maxBytes: RUN_RECORD_GUARD_BYTES,
+        };
+      case 'run-profile':
+        return {
+          folder: historyFolder(folders, target.taskId),
+          name: runProfileFileName(target.sha256),
+          maxBytes: RUN_RECORD_GUARD_BYTES,
+        };
       case 'finding-decision':
         return {
           folder: historyFolder(folders, target.taskId),
@@ -463,17 +554,21 @@ function createStore(
 
   /**
    * The names of the history entries in a folder, in history order, and of the finding decisions
-   * beside them; any other record name is corrupt.
+   * and the run's definition beside them (the agent profile texts are read on their own); any other
+   * record name is corrupt.
    */
-  async function listHistory(
-    folder: RecordFolder,
-  ): Promise<{ readonly entries: string[]; readonly decisions: string[] }> {
+  async function listHistory(folder: RecordFolder): Promise<{
+    readonly entries: string[];
+    readonly decisions: string[];
+    readonly workflow: string[];
+  }> {
     const names = (await listFolder(folder))
       .filter((name) => !name.startsWith('.') && name.endsWith(RUN_FILE_SUFFIX))
       .sort();
     const entries = names.filter(isEntryFileName);
     const decisions = names.filter((name) => findingOfDecisionFile(name) !== undefined);
-    const foreign = names.find((name) => !entries.includes(name) && !decisions.includes(name));
+    const workflow = names.filter(isRunWorkflowFile);
+    const foreign = names.find((name) => !isHistoryFileName(name));
     if (foreign !== undefined) {
       throw new WorkflowError(
         'WORKFLOW_STATE_CORRUPT',
@@ -481,7 +576,7 @@ function createStore(
       );
     }
 
-    return { entries, decisions };
+    return { entries, decisions, workflow };
   }
 
   /** The texts of a run's history files as they are. */
@@ -490,12 +585,16 @@ function createStore(
     const names = await listHistory(folder);
     const entries = await readRecordFiles(folder, names.entries, RUN_RECORD_GUARD_BYTES);
     const decisions = await readRecordFiles(folder, names.decisions, RESOURCE_BYTES_MAX);
+    const [workflow] = (
+      await readRecordFiles(folder, names.workflow, RUN_RECORD_GUARD_BYTES)
+    ).values();
 
     return {
       entries: new Map([...entries].map(([name, text]) => [sequenceOfEntryFile(name) ?? 0, text])),
       decisions: new Map(
         [...decisions].map(([name, text]) => [findingOfDecisionFile(name) ?? '', text]),
       ),
+      ...(workflow !== undefined ? { workflow } : {}),
     };
   }
 
@@ -574,11 +673,33 @@ function createStore(
       return text;
     };
 
+    /** The definition a run started with; `undefined` for a run started before runs carried one. */
+    const definitionOf = (
+      {
+        value,
+        carriesDefinition,
+      }: { readonly carriesDefinition: boolean; readonly value: { readonly run: RunState } },
+      taskId: string | undefined,
+      stored: string | undefined,
+    ) => {
+      const target = workflowTarget(taskId);
+      const text = current(target, stored);
+      const path = pathOfTarget(target);
+      if (text === undefined && carriesDefinition) {
+        throw new WorkflowError(
+          'WORKFLOW_STATE_CORRUPT',
+          `The workflow definition the run started with, "${path}", is missing. Restore the file from Git; the run is not continued on another definition.`,
+        );
+      }
+
+      return text === undefined ? undefined : parseRunWorkflow(text, value.run.workflow, path);
+    };
+
     /** A run record: its state with the history the state says it has. */
     const recordOf = <T extends SpecificationExecutionRecord | TaskRunRecord>(
-      state: Parsed<StateOf<T>>,
+      state: ParsedState<StateOf<T>>,
       taskId: string | undefined,
-      history: ReadonlyMap<number, string>,
+      { entries: history, workflow }: RunFiles,
     ): Versioned<T> => {
       const owner: EntryOwner = { specId, ...(taskId !== undefined ? { taskId } : {}) };
       const files = new Map(history);
@@ -603,6 +724,7 @@ function createStore(
           run: joinRun(
             state.value.run,
             entries.map((entry) => entry.value),
+            definitionOf(state, taskId, workflow),
           ),
         } as unknown as T,
         // One revision for the state and its entries: they are planned against and replaced together.
@@ -659,18 +781,11 @@ function createStore(
         );
       }
 
-      runs.push(
-        recordOf<TaskRunRecord>(
-          state,
-          taskId,
-          histories.get(taskId)?.entries ?? NO_RUN_FILES.entries,
-        ),
-      );
+      runs.push(recordOf<TaskRunRecord>(state, taskId, histories.get(taskId) ?? NO_RUN_FILES));
     }
 
     const orphan = [...histories].find(
-      ([taskId, history]) =>
-        history.entries.size + history.decisions.size > 0 && !files.has(taskId),
+      ([taskId, history]) => !isEmptyHistory(history) && !files.has(taskId),
     );
     if (orphan !== undefined) {
       throw new WorkflowError(
@@ -681,10 +796,7 @@ function createStore(
 
     const specificationText = current(SPECIFICATION, await readTarget(folders, SPECIFICATION));
     const specificationHistory = await readHistory(folders, undefined);
-    if (
-      specificationText === undefined &&
-      specificationHistory.entries.size + specificationHistory.decisions.size > 0
-    ) {
+    if (specificationText === undefined && !isEmptyHistory(specificationHistory)) {
       throw new WorkflowError(
         'WORKFLOW_STATE_CORRUPT',
         `The run history "${historySegments(undefined).join('/')}" belongs to no Specification run; restore the state file and its history from Git together.`,
@@ -697,7 +809,7 @@ function createStore(
         : recordOf<SpecificationExecutionRecord>(
             parseSpecificationState(specificationText),
             undefined,
-            specificationHistory.entries,
+            specificationHistory,
           );
     const findingDecisions = decisionsOf([
       [undefined, specificationHistory.decisions],
@@ -869,7 +981,8 @@ function createStore(
       (target.target === 'specification' ||
       target.target === 'task-index' ||
       target.target === 'task-run' ||
-      target.target === 'run-entry'
+      target.target === 'run-entry' ||
+      target.target === 'run-workflow'
         ? undefined
         : await readTarget(folders, target));
 
@@ -893,7 +1006,7 @@ function createStore(
       writes.push({ ...target, text: text(), expected, pre: fileStateOf(before) });
     };
 
-    /** A run record: its state file and the entries the change adds or amends. */
+    /** A run record: its state file, the entries the change adds or amends, a new run's definition. */
     const planRecord = async <T extends SpecificationExecutionRecord | TaskRunRecord>(
       target: JournalTarget,
       taskId: string | undefined,
@@ -901,8 +1014,13 @@ function createStore(
       write: RecordWrite<T>,
     ) => {
       requireRevision(stored?.revision ?? null, write.expected);
-      const { state, entries } = serializeRunRecord(write.next, stored?.value.run);
+      if (!stored) {
+        assertNewRunCarriesDefinition(write.next.run);
+      }
+
+      const { state, entries, workflow } = serializeRunRecord(write.next, stored?.value.run);
       for (const file of [
+        ...(workflow !== undefined ? [{ target: workflowTarget(taskId), text: workflow }] : []),
         { target, text: state },
         ...entries.map(({ sequence, text }) => ({ target: entryTarget(taskId, sequence), text })),
       ]) {
@@ -970,6 +1088,17 @@ function createStore(
         current.snapshot.runs.find((entry) => entry.value.taskId === write.taskId),
         write,
       );
+    }
+
+    for (const profile of change.profiles ?? []) {
+      const target = profileTarget(profile.taskId, profile.sha256);
+      const stored = await readTarget(folders, target);
+      if (stored !== undefined) {
+        parseRunProfile(stored, profile.sha256);
+        continue;
+      }
+
+      writes.push({ ...target, text: serializeRunProfile(profile), expected: null, pre: null });
     }
 
     for (const decision of change.findingDecisions ?? []) {
@@ -1043,7 +1172,7 @@ function createStore(
       return apply(specId, change);
     },
 
-    async readNotes(specId, only): Promise<AgentNoteFiles> {
+    async readNotes(specId): Promise<AgentNoteFiles> {
       assertSpecId(specId);
       const folders = await foldersOf(specId);
       const journalText = await readJournalText(specId, folders);
@@ -1052,65 +1181,66 @@ function createStore(
       const names = (await listFolder(folders.notes)).filter(
         (name) => !name.startsWith('.') && isNoteFolderFileName(name),
       );
-      const texts = new Map<string, string>();
+      const contents = new Map<string, { text: string } | { problem: string }>();
       for (const write of journal?.writes ?? []) {
         if ((write.target === 'note' || write.target === 'note-event') && write.text !== null) {
           if (!holdsPlannedRevision(await readTarget(folders, write), write)) {
             throw conflictWithJournal(specId, folders);
           }
 
-          texts.set(locate(folders, write).name, write.text);
+          contents.set(locate(folders, write).name, { text: write.text });
         }
       }
 
-      const readAll = async (wanted: readonly string[]) => {
-        const files = await readRecordFiles(
-          folders.notes,
-          wanted.filter((name) => !texts.has(name)),
-          RESOURCE_BYTES_MAX,
-        );
-        for (const [name, text] of files) {
-          texts.set(name, text);
-        }
+      const stored = await noteContents(
+        folders.notes,
+        names.filter((name) => !contents.has(name)),
+      );
+      for (const [name, content] of stored) {
+        contents.set(name, content);
+      }
+
+      const files = noteFilesOf(
+        [...contents].map(([name, content]) => ({
+          name,
+          ...(noteEventIdsOf(name) ?? { noteId: noteIdOfFile(name) }),
+          ...content,
+        })),
+        [EXECUTION_DIRECTORY, NOTES_DIRECTORY].join('/'),
+      );
+      if (files.unreadable.length === 0 || options.specificationPath === undefined) {
+        return files;
+      }
+
+      const directory = await options.specificationPath(specId);
+
+      return {
+        ...files,
+        unreadable: files.unreadable.map((file) => ({
+          ...file,
+          path: `${directory}/${file.path}`,
+        })),
       };
+    },
 
-      const parsedEvents = (): AgentNoteEvent[] =>
-        [...texts].flatMap(([name, text]) => {
-          const ids = noteEventIdsOf(name);
-
-          return ids === undefined ? [] : [parseAgentNoteEvent(text, ids.noteId, ids.eventId)];
-        });
-
-      if (only === 'decision-requests') {
-        // A decision request has an event in the decision vocabulary (`isDecisionEventChange`, the
-        // fold's definition too): the event files first, then only the note files of the notes such
-        // an event names. Without an event file there is nothing more to read.
-        const eventNames = names.filter((name) => noteEventIdsOf(name) !== undefined);
-        await readAll(eventNames);
-        const escalated = new Set(
-          parsedEvents()
-            .filter((event) => isDecisionEventChange(event.change))
-            .map((event) => event.noteId),
-        );
-        await readAll(
-          names.filter((name) => isNoteFileName(name) && escalated.has(noteIdOfFile(name))),
-        );
-        const notes = [...texts]
-          .filter(([name]) => isNoteFileName(name) && escalated.has(noteIdOfFile(name)))
-          .map(([name, text]) => parseAgentNote(text, noteIdOfFile(name)));
-
-        return {
-          notes: notes.sort(byCreation),
-          events: parsedEvents().filter((event) => escalated.has(event.noteId)),
-        };
+    async readRunProfile(specId, { taskId }, sha256): Promise<string | undefined> {
+      assertSpecId(specId);
+      if (!isRunProfileDigest(sha256) || (taskId !== undefined && !isValidTaskId(taskId))) {
+        return undefined;
       }
 
-      await readAll(names);
-      const notes = [...texts]
-        .filter(([name]) => noteEventIdsOf(name) === undefined)
-        .map(([name, text]) => parseAgentNote(text, noteIdOfFile(name)));
+      const folders = await foldersOf(specId);
+      const target = profileTarget(taskId, sha256);
+      const journalText = await readJournalText(specId, folders);
+      const pending =
+        journalText === undefined
+          ? undefined
+          : parseJournal(journalText, specId).writes.find(
+              (write) => targetKey(write) === targetKey(target),
+            )?.text;
+      const text = pending ?? (await readTarget(folders, target));
 
-      return { notes: notes.sort(byCreation), events: parsedEvents() };
+      return text === undefined ? undefined : parseRunProfile(text, sha256);
     },
 
     async taskFolderExists(specId, taskId): Promise<boolean> {

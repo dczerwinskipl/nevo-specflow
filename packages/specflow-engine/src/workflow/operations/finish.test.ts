@@ -17,6 +17,7 @@ import {
   seedExecutionCatalogue,
   specification,
   startSpecification,
+  withoutRunDefinitions,
   work,
 } from './operations.test-support';
 
@@ -178,7 +179,7 @@ describe('fail closed', () => {
     ).rejects.toMatchObject({ code: 'WORKFLOW_ATTEMPT_MISMATCH' });
   });
 
-  it('refuses to interpret a run with a changed definition', async () => {
+  it('refuses to interpret a run without its definition once the loaded one changed', async () => {
     const dependencies = memoryDependencies(catalogue);
     await startSpecification(dependencies);
     const changed = memoryDependencies({
@@ -189,7 +190,7 @@ describe('fail closed', () => {
         return definition ? { ...definition, title: 'Edited' } : undefined;
       },
     });
-    Object.assign(changed, { store: dependencies.store });
+    Object.assign(changed, { store: withoutRunDefinitions(dependencies.store) });
 
     await expect(
       finishStep(changed, {

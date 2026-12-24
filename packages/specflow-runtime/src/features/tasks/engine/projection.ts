@@ -75,7 +75,7 @@ export function factsOf(basis: InspectionBasis, taskId: string): TaskFacts {
   return facts;
 }
 
-/** The workflow a Task runs: the pinned one once it started, else its task type's. */
+/** The workflow a Task runs: the one its run started with, else its task type's. */
 export function workflowOf(
   catalogue: ExecutionCatalogue,
   entry: InspectedTask,
@@ -84,10 +84,9 @@ export function workflowOf(
     return undefined;
   }
 
-  // The inspection compared the pin with the loaded definition (`definitionChanged`).
   const run = entry.record.run;
   if (run) {
-    return catalogue.workflow(run.workflow.id);
+    return run.definition;
   }
 
   const type = catalogue.taskType(entry.record.type);

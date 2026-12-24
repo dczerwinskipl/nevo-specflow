@@ -1,4 +1,4 @@
-import type { AgentNoteEntry, FindingEntry } from '@nevo/specflow-contracts/documents';
+import type { FindingEntry } from '@nevo/specflow-contracts/documents';
 import {
   activeAttempt,
   awaitingAttempt,
@@ -68,7 +68,7 @@ import { enteredWaitStep, waitDecision } from './advance';
 import { confirmsDigestOf, resultConfirmsOf } from './confirms';
 import {
   decisionFactsOf,
-  specificationDecisionEntries,
+  specificationCompletionNotes,
   type DecisionFacts,
 } from './decision-facts';
 import { deriveAttention, startBlockerAttention } from './attention';
@@ -108,6 +108,7 @@ import {
 import { entryGatesOf, exitGatesFor, type GateStatus } from '../gates/evaluate';
 import { gateDraftsOf } from '../gates/drafts';
 import { gateNotesOf, type GateNotes } from '../gates/notes';
+import { openNotesOf, type CompletionNotes, type OpenNote } from '../state/completion-notes';
 import { openDecisionsOf, type OpenDecision } from '../state/decision-requests';
 import { evaluateGates, type GateDocuments, type GateDrafts } from '../gates/read';
 import type { StartBlocker } from './start-blockers';
@@ -733,7 +734,9 @@ export interface WorkflowActions {
        * Taking it now is refused: an escalating Task transition writes the Task's `task.yaml`
        * while one of its documents has a pending change (`WORKFLOW_TASK_BUSY`), a Specification
        * transition to `terminal completed` while Tasks are open (`tasks-open`, `WORKFLOW_TASKS_OPEN`)
-       * or decision requests are (`decisions-open`, `WORKFLOW_DECISIONS_OPEN`, #328 S2), a
+       * or decision requests are (`decisions-open`, `WORKFLOW_DECISIONS_OPEN`, #328 S2)
+       * or note files do not read back (`notes-unreadable`, `WORKFLOW_STATE_CORRUPT`)
+       * or notes nobody accounted for (`notes-open`, `WORKFLOW_NOTES_OPEN`), a
        * Specification transition into a wait step while a Task is a draft or escalated
        * (`tasks-undecided`, `WORKFLOW_TASKS_UNDECIDED`), one of its exit gates does not hold
        * (`WORKFLOW_GATE_UNSATISFIED`), or it passes the judged work while blocking findings of the
@@ -743,6 +746,8 @@ export interface WorkflowActions {
         | 'task-document-change'
         | 'tasks-open'
         | 'decisions-open'
+        | 'notes-unreadable'
+        | 'notes-open'
         | 'tasks-undecided'
         | 'gate-unsatisfied'
         | 'findings-open';
@@ -765,6 +770,12 @@ export interface WorkflowActions {
        * `tasks-open`, which wins.
        */
       readonly openDecisions?: readonly OpenDecision[];
+      /**
+       * A Specification transition to `terminal completed` while notes nobody accounted for are open:
+       * every one of them, oldest first. With `notes-open`, or with a reason that wins over it;
+       * without either, the workflow allows them (`openNotesAtCompletion`).
+       */
+      readonly openNotes?: readonly OpenNote[];
       /**
        * For `tasks-open`: the finish's own input can close every open Task (it judges the state
        * after its Task list, `taskDecisions` and effects, `finishClosingOpenTasks`), so it may
@@ -1239,21 +1250,33 @@ export function inspectActionsWithCandidates(
   );
 }
 
+/** The dependencies of ONE read whose attention and `notes` gates judge the same read of the notes. */
+function withNotesReadOnce(dependencies: ActionDependencies): ActionDependencies {
+  const { store } = dependencies;
+  let files: ReturnType<typeof store.readNotes> | undefined;
+
+  // The read is about one Specification.
+  return {
+    ...dependencies,
+    store: { ...store, readNotes: (specId) => (files ??= store.readNotes(specId)) },
+  };
+}
+
 function readActions(
   outer: ActionDependencies,
   subject: WorkflowSubject,
   extend: (projection: ActionProjection, snapshot: ExecutionSnapshot) => ActionProjection,
 ): Promise<ActionProjection> {
   return outer.serialize(async () => {
-    // One read: every reference lookup is asked once (`readScopedReferences`).
-    const dependencies = forOneRead(outer);
+    // One read: every reference lookup is asked once (`readScopedReferences`), and the notes too.
+    const dependencies = withNotesReadOnce(forOneRead(outer));
     const snapshot = await dependencies.store.read(subject.specId);
     const wait = await outer.holds?.attemptCommit?.(subject.specId);
     const held = (await outer.holds?.heldSuspensions?.(subject.specId)) ?? [];
     const derived = deriveAttention(
       dependencies.catalogue,
       snapshot,
-      await specificationDecisionEntries(dependencies.store, snapshot),
+      await specificationCompletionNotes(dependencies.store, snapshot),
       held.map((hold) => hold.wait),
     );
     const settled = (projection: ActionProjection): ActionProjection =>
@@ -1552,9 +1575,9 @@ interface GateReading {
 
 /** The notes of `notes`, read once however many gates of the projection judge them. */
 function onceGateNotes(notes: GateNotes): GateNotes {
-  let read: Promise<readonly AgentNoteEntry[]> | undefined;
+  let read: Promise<CompletionNotes> | undefined;
 
-  return { entries: () => (read ??= notes.entries()) };
+  return { read: () => (read ??= notes.read()) };
 }
 
 /** The drafts a `drafts` gate of `step` judges now; none for a step that produces no Tasks. */
@@ -1772,14 +1795,17 @@ async function finishTransitions(
     }
   }
 
-  // The open decision requests a Specification completion waits for, read once when one may complete.
+  // The notes a Specification completion waits for, read once when one may complete.
   const completing = (target: StepExit['target']) =>
     input.gates.subject.kind === 'specification' &&
     target.kind === 'terminal' &&
     target.outcome === 'completed';
-  const decisions = exits.some((transition) => completing(transition.target))
-    ? openDecisionsOf(await input.gates.notes.entries())
-    : [];
+  const notes = exits.some((transition) => completing(transition.target))
+    ? await input.gates.notes.read()
+    : undefined;
+  const decisions = openDecisionsOf(notes?.entries ?? []);
+  const unaccounted = openNotesOf(notes?.entries ?? []);
+  const allowed = input.definition.annotations.openNotesAtCompletion === 'allow';
 
   const blocking = blockingOf(
     foldFindings(input.run, findingDecisionsOf(input.snapshot, input.gates.subject)),
@@ -1791,6 +1817,7 @@ async function finishTransitions(
     const openFindings = transitionVerdict(step, transition) === 'passes' ? blocking : [];
     const gates = transition.gates ?? [];
     const openDecisions = completing(transition.target) ? decisions : [];
+    const openNotes = completing(transition.target) ? unaccounted : [];
     // The finish asks the same rule (`advance`) on the state after its own input, so a finish
     // whose own Task list, decisions or effects can close every open Task may still complete.
     const open = tasksOpenAtCompletion(
@@ -1831,19 +1858,24 @@ async function finishTransitions(
           ? ('tasks-open' as const)
           : openDecisions.length > 0
             ? ('decisions-open' as const)
-            : undecided.length > 0
-              ? ('tasks-undecided' as const)
-              : gates.some((gate) => gate.status === 'unsatisfied')
-                ? ('gate-unsatisfied' as const)
-                : openFindings.length > 0
-                  ? ('findings-open' as const)
-                  : undefined;
+            : completing(transition.target) && (notes?.unreadable.length ?? 0) > 0
+              ? ('notes-unreadable' as const)
+              : openNotes.length > 0 && !allowed
+                ? ('notes-open' as const)
+                : undecided.length > 0
+                  ? ('tasks-undecided' as const)
+                  : gates.some((gate) => gate.status === 'unsatisfied')
+                    ? ('gate-unsatisfied' as const)
+                    : openFindings.length > 0
+                      ? ('findings-open' as const)
+                      : undefined;
 
     return {
       ...transition,
       ...(unavailable ? { unavailable } : {}),
       ...(open.length > 0 ? { openTasks: open } : {}),
       ...(openDecisions.length > 0 ? { openDecisions } : {}),
+      ...(openNotes.length > 0 ? { openNotes } : {}),
       ...(openFindings.length > 0 ? { openFindings } : {}),
       ...(undecided.length > 0 ? { undecidedTasks: undecided } : {}),
       ...(resolvable ? { resolvableByFinish: true as const } : {}),
@@ -2197,6 +2229,8 @@ function taskTypeOptions(catalogue: ExecutionCatalogue, allowedTypes: TaskTypes)
 const BESIDE_REASONS: ReadonlySet<AttentionItem['reason']> = new Set([
   'decision-required',
   'decision-unexecuted',
+  'notes-open',
+  'notes-unreadable',
   'findings-repeat',
 ]);
 
@@ -2216,8 +2250,8 @@ function ownAttention(
   derived: readonly AttentionItem[],
   subject: WorkflowSubject,
 ): Pick<ActionProjection, 'attention'> {
-  // A decision item (#328 S2) or a findings item (ADR 0040) is not its workflow item: the workspace
-  // reads them (`findings.signals` has the latter in the projection).
+  // An item of `BESIDE_REASONS` (decisions, #328 S2, notes, findings, ADR 0040) is not its workflow
+  // item: the workspace reads them (`findings.signals` has the latter in the projection).
   const own = derived.find(
     (item) =>
       !BESIDE_REASONS.has(item.reason) &&

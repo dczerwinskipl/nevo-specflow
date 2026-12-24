@@ -1,5 +1,3 @@
-import type { AgentNoteEntry } from '@nevo/specflow-contracts/documents';
-
 import { TASK_MAIN_DOCUMENT } from '../../tasks/resource/model';
 import type { EntryGate } from '../definitions/model';
 import { WorkflowError } from '../errors';
@@ -14,6 +12,7 @@ import {
   type GateStatus,
   type NotesGateStatus,
 } from './evaluate';
+import type { CompletionNotes } from '../state/completion-notes';
 import { evaluateNotesGate, type GateNotes } from './notes';
 
 /**
@@ -58,7 +57,7 @@ export async function evaluateGates(
 ): Promise<GateStatus[]> {
   const { drafts } = sources;
   const statuses: GateStatus[] = [];
-  let notes: readonly AgentNoteEntry[] | undefined;
+  let notes: CompletionNotes | undefined;
   for (const gate of gates) {
     if (gate.type === 'notes') {
       if (sources.notes === undefined) {
@@ -68,7 +67,7 @@ export async function evaluateGates(
         );
       }
 
-      notes ??= await sources.notes.entries();
+      notes ??= await sources.notes.read();
       statuses.push(evaluateNotesGate(gate, subject.specId, notes));
       continue;
     }
@@ -199,6 +198,17 @@ function documentAdvice(gate: DocumentGateStatus, advice: DraftsAdvice | undefin
 }
 
 /**
+ * How to meet a gate whose scope registers no document of its type. It names the type, which a
+ * declared label may not, and works as well for a type the project no longer defines: the run keeps
+ * its gates (ADR 0041), and a document is registered by its type id alone.
+ */
+function missingDocumentAdvice(gate: DocumentGateStatus): string {
+  const task = gate.scope.kind === 'task' ? ` --task ${gate.scope.taskId}` : '';
+
+  return `no document of the type "${gate.documentType}" is registered; add it (\`specs documents add ${gate.scope.specId}${task} --type ${gate.documentType} --path <path> --content-file <file>\`)`;
+}
+
+/**
  * How one unsatisfied gate reads in a refusal. A `drafts` gate names each failing Task and its
  * document, and says how to fix it for whoever finishes (`advice`): for the Task scope, write the
  * content or accept the initial content as it is; for another document type, add or write that
@@ -211,7 +221,9 @@ function refusalText(gate: GateStatus, advice?: DraftsAdvice): string {
   }
 
   if (gate.drafts === undefined) {
-    return `${gate.label} (${gate.reason ?? 'unsatisfied'})`;
+    const refused = `${gate.label} (${gate.reason ?? 'unsatisfied'})`;
+
+    return gate.reason === 'no-document' ? `${refused}: ${missingDocumentAdvice(gate)}` : refused;
   }
 
   const tasks = gate.drafts
@@ -243,6 +255,15 @@ const FALLBACK_WORDS = {
  * it (it stays open there).
  */
 function notesRefusalText(gate: NotesGateStatus): string {
+  const files = gate.unreadable ?? [];
+  const broken =
+    files.length > 0
+      ? `${String(files.length)} agent note file${files.length === 1 ? '' : 's'} cannot be read (${files.slice(0, 5).join(', ')}${files.length > 5 ? ` and ${String(files.length - 5)} more` : ''}); restore or correct ${files.length === 1 ? 'it' : 'them'}`
+      : undefined;
+  if (broken !== undefined && (gate.openCount ?? 0) === 0) {
+    return `${gate.label}: ${broken}`;
+  }
+
   const specId = gate.scope.specId;
   const listed = (gate.notes ?? []).map((note) => {
     const about =
@@ -258,7 +279,7 @@ function notesRefusalText(gate: NotesGateStatus): string {
   const more = count > listed.length ? ` and ${String(count - listed.length)} more` : '';
   const list = `notes list ${specId} --status open${gate.noteScope === 'all' ? '' : ' --specification'}`;
 
-  return `${gate.label}: ${String(count)} open note${count === 1 ? '' : 's'} (${listed.join(', ')}${more}; \`${list}\`). Handle each one: resolve it (\`notes resolve ${specId} <note-id> --as <resolution> --reason <text>\`), reject it with the reason (\`notes reject ${specId} <note-id> --reason <text>\`)${gate.noteScope === 'all' ? '' : `, or move it to the Task that will do it (\`notes edit ${specId} <note-id> --target-task <task-id>\`)`}`;
+  return `${gate.label}: ${broken !== undefined ? `${broken}; ` : ''}${String(count)} open note${count === 1 ? '' : 's'} (${listed.join(', ')}${more}; \`${list}\`). Handle each one: resolve it (\`notes resolve ${specId} <note-id> --as <resolution> --reason <text>\`), reject it with the reason (\`notes reject ${specId} <note-id> --reason <text>\`)${gate.noteScope === 'all' ? '' : `, or move it to the Task that will do it (\`notes edit ${specId} <note-id> --target-task <task-id>\`)`}`;
 }
 
 /** `WORKFLOW_GATE_UNSATISFIED`: the start or finish is refused before anything is written. */

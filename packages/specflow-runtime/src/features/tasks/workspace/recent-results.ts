@@ -22,14 +22,16 @@ import { workflowOf, type InspectionBasis } from '../engine/projection';
 function runsOf(basis: Pick<InspectionBasis, 'reading' | 'catalogue'>): RecentResultRun[] {
   const { inspection } = basis.reading;
   const specification = inspection.specification;
+  const definition =
+    specification && !specification.definitionChanged
+      ? specification.record.run.definition
+      : undefined;
   const own: RecentResultRun[] = specification
     ? [
         {
           subject: { kind: 'specification' },
           run: specification.record.run,
-          ...(specification.definitionChanged
-            ? {}
-            : { definition: basis.catalogue.workflow(specification.record.run.workflow.id) }),
+          ...(definition ? { definition } : {}),
         },
       ]
     : [];

@@ -35,11 +35,18 @@ commands for Specification-level and Task-level workflows.
 | Task                 | `GET /api/specs/{specId}/tasks/{taskId}/workflow/actions`, `.../history`; `POST .../start`, `.../finish`, `.../return`                                                                                                                                                                                                                |
 | Agent step execution | Specification and Task: `POST .../workflow/agent-execution`, `GET .../agent-execution/check`, `POST .../agent-execution/stop`, `POST .../agent-execution/take-over`; project: `GET /api/agent-execution/check` (whether a new agent could start now, before Create with an agent; project-wide `spec.create`, as Create's own routes) |
 | Agent results        | Specification and Task: `POST .../workflow/confirmation/confirm`, `.../confirmation/reject`, `.../attempt-commit/retry`                                                                                                                                                                                                               |
-| Findings             | Specification and Task: `GET .../workflow/findings` (every finding of the run, the closed ones included); `POST .../workflow/findings/decision` (the owner rejects an open finding or accepts its risk)                                                                                                                               |
+| Findings             | Specification and Task: `GET .../workflow/findings` (every finding of the run, the closed ones included); `POST .../workflow/findings/decision` (the owner rejects an open finding or accepts its risk); `POST .../workflow/findings/answer` (a person saves or removes their answer in the step they work on)                        |
 
 The action projection reports what the caller can do, with current blockers and transition
 requirements. Clients must not infer available actions from raw Task state or the workflow
 definition. Commands recheck authorization and the current workflow position.
+
+`GET .../workflow/history?configuration=true` adds to each agent attempt what it worked with, as its
+start recorded it: `archetype`, `instructions`, `profile` (path, hash and text), `sessionPolicy`,
+`permissions` (the tool rules and whether they are the archetype's or the default ones), `workMode` and
+`effort`. An attempt started before this was recorded has none. `tasks list|inspect --json` prints the
+same record, without the profile text, as `hostData.configuration` of the attempt. `changes` lists what
+later Turns of the attempt were started with instead (`hostData.configurationChanges` in the CLI).
 
 The Specification projection's `outline` carries `stepCount`, `current`, `next`, `tasksStep` and
 `steps`: every declared step in declared order as `{step, title, kind, position}`, where `kind` is

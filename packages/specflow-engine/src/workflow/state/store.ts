@@ -4,6 +4,7 @@ import type { TaskIndex, TaskManifest } from '../../tasks/resource/model';
 import type { TaskResourceIssue } from '../../tasks/resource/validate';
 import type { FindingDecision } from './finding-decision';
 import type { SpecificationExecutionRecord, TaskRunRecord } from './model';
+import type { RunProfile } from './run-profile';
 
 /**
  * Persistence port of the "Specification execution store", one Specification at a time: the
@@ -73,6 +74,12 @@ export interface ExecutionChange {
    * of the run). Create-only: a second decision of a finding is refused (`WORKFLOW_STATE_CONFLICT`).
    */
   readonly findingDecisions?: readonly FindingDecision[];
+  /**
+   * The agent profile texts attempts of this change's runs name (`<sha256>.profile.yaml` in the
+   * history folder of the run); without `taskId`: of the Specification run. One the run holds
+   * already is left as it is.
+   */
+  readonly profiles?: readonly (RunProfile & { readonly taskId?: string })[];
   /**
    * Agent notes to create (`.execution/notes/<id>.yaml`, ADR 0031). Create-only: a note is never
    * rewritten or removed, so a note whose file exists already is refused (`WORKFLOW_STATE_CONFLICT`).
@@ -198,18 +205,24 @@ export interface WorkflowStore {
   taskFolderExists(specId: string, taskId: string): Promise<boolean>;
   /**
    * The Specification's agent notes (oldest first) and the events of their lifecycle, with a pending
-   * change laid over. Separate from {@link read}: no workflow operation plans against them (#333). A
-   * note or an event that does not read back fails closed (`WORKFLOW_STATE_CORRUPT`). Any number is
-   * read: the limits are refusals on write only, and merged checkouts may hold more.
-   *
-   * With `only: 'decision-requests'` (#328 S2) the read may leave out every note that is not a
-   * decision request (no event in the decision vocabulary, `isDecisionEventChange`, the fold's
-   * definition too), and their events: a store reads the event files first and the note files of
-   * decision requests only, nothing more when the folder holds no event file. Every decision request
-   * (with all its events) is still read, from the files as they are now (no cache), and one that does
-   * not read back fails closed the same way.
+   * change laid over, from the files as they are now (no cache). Separate from {@link read}: no
+   * workflow operation plans against them (#333). A file that does not read back leaves its note out
+   * and is named in `unreadable`: the caller reports it, and what must know every note (a completion,
+   * a `notes` gate) fails closed on it. Any number is read: the limits are refusals on write only,
+   * and merged checkouts may hold more.
    */
-  readNotes(specId: string, only?: 'decision-requests'): Promise<AgentNoteFiles>;
+  readNotes(specId: string): Promise<AgentNoteFiles>;
+  /**
+   * The agent profile text `sha256` attempts of a run name ({@link ExecutionChange.profiles}), with a
+   * pending change laid over; `undefined` when the run holds none. Not part of {@link read}: nothing
+   * is decided with it, so a missing one fails no read. One that is not the content its name states
+   * fails (`WORKFLOW_STATE_CORRUPT`).
+   */
+  readRunProfile(
+    specId: string,
+    run: { readonly taskId?: string },
+    sha256: string,
+  ): Promise<string | undefined>;
 }
 
 /** What {@link WorkflowStore.readNotes} reads: the notes, oldest first, and every event of them. */
@@ -217,6 +230,29 @@ export interface AgentNoteFiles {
   readonly notes: readonly AgentNote[];
   /** In no particular order; the fold (`workflow/state/note-fold.ts`) orders them. */
   readonly events: readonly AgentNoteEvent[];
+  /** The files that do not read back, by path. Their notes are in neither list. */
+  readonly unreadable: readonly UnreadableNoteFile[];
+}
+
+/**
+ * Why a note file that reads by itself cannot be used: the file of its note is missing, changes it
+ * follows are missing (`files` names them), or the changes of the note follow each other in a circle.
+ */
+export interface NoteFileCause {
+  readonly code: 'note-missing' | 'changes-missing' | 'circle';
+  readonly files?: string[];
+}
+
+/** A file of the notes folder that does not read back. */
+export interface UnreadableNoteFile {
+  /** The note the file belongs to, from its name. */
+  readonly noteId: string;
+  /** Relative to the repository root, with `/` separators; never a path of the machine. */
+  readonly path: string;
+  /** What is wrong with it (the parser's or the schema's words). */
+  readonly reason: string;
+  /** Why the file cannot be used although it reads by itself (`reason` says the same in English). */
+  readonly cause?: NoteFileCause;
 }
 
 /** Enough to name what is in a Task folder besides its registered documents. */

@@ -32,7 +32,7 @@ import { changeAgentNote } from '../notes/change';
 import { memoryAgentDependencies } from './memory.test-support';
 import { proposeAgentFinish, readAgentAttempt, type AgentTurnIdentity } from './proposal/propose';
 import {
-  readAgentTurnContext,
+  resumeAgentTurnContext,
   readCurrentAgentTurnContext,
   startAgentAttempt,
   type StartAgentAttemptInput,
@@ -411,11 +411,13 @@ describe('agent attempt start', () => {
       { invocationId: INVOCATION_1, contextDigest: digest },
     ]);
     const turn = { subject, attemptId: ATTEMPT_ID, invocationId: INVOCATION_1 };
-    expect((await readAgentTurnContext(dependencies, turn)).agent.taskContext?.digest).toBe(digest);
+    expect((await resumeAgentTurnContext(dependencies, turn)).agent.taskContext?.digest).toBe(
+      digest,
+    );
 
     // A referenced document changes before the Turn is dispatched: it is not briefed with it.
     state.documentSha = 'd'.repeat(64);
-    await expect(readAgentTurnContext(dependencies, turn)).rejects.toMatchObject({
+    await expect(resumeAgentTurnContext(dependencies, turn)).rejects.toMatchObject({
       code: 'WORKFLOW_STATE_CONFLICT',
     });
     await expect(
@@ -485,7 +487,7 @@ describe('agent attempt start', () => {
 
       // A note added since changes the brief, not the Task context: no retry is refused for it.
       await note(3, 'A later note');
-      const retried = await readAgentTurnContext(dependencies, {
+      const retried = await resumeAgentTurnContext(dependencies, {
         subject,
         attemptId: ATTEMPT_ID,
         invocationId: INVOCATION_1,
@@ -543,11 +545,11 @@ describe('agent attempt start', () => {
 
     const turn = { subject, attemptId: ATTEMPT_ID, invocationId: INVOCATION_1 };
     // Neither an unverifiable legacy digest nor a modified process document is silently accepted.
-    await expect(readAgentTurnContext(dependencies, turn)).rejects.toMatchObject({
+    await expect(resumeAgentTurnContext(dependencies, turn)).rejects.toMatchObject({
       code: 'WORKFLOW_STATE_CONFLICT',
     });
     state.documentSha = 'd'.repeat(64);
-    await expect(readAgentTurnContext(dependencies, turn)).rejects.toMatchObject({
+    await expect(resumeAgentTurnContext(dependencies, turn)).rejects.toMatchObject({
       code: 'WORKFLOW_STATE_CONFLICT',
     });
 
@@ -563,7 +565,7 @@ describe('agent attempt start', () => {
       'session-a',
     );
     expect(
-      (await readAgentTurnContext(dependencies, { ...turn, invocationId: INVOCATION_2 })).agent
+      (await resumeAgentTurnContext(dependencies, { ...turn, invocationId: INVOCATION_2 })).agent
         .taskContext?.digest,
     ).toBe(continued.context.agent.taskContext?.digest);
   });

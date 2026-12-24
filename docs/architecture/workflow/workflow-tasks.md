@@ -53,7 +53,7 @@ one Task:
   does not follow from its history under its pinned definition.
 
 - A dangling or broken Task is **broken** for every decision.
-- A Task whose pinned workflow is missing or changed is not broken: it is trusted as stored; re-pinning is not supported, and its next operation fails with `WORKFLOW_DEFINITION_CHANGED`.
+- A Task whose definition is not available (its run carries none and the loaded one is missing or changed) is not broken: it is trusted as stored, and its next operation fails with `WORKFLOW_DEFINITION_CHANGED`.
 - Only that Task breaks, and every decision sees the same list (`executionTasks` leaves broken Tasks out of the Tasks the operations, `deriveAttention` and `inspectExecution` decide on): `inspectExecution` lists it in `brokenTasks`; starting, finishing, returning or deciding it with `setTaskStatus` is refused with `WORKFLOW_STATE_CORRUPT` naming it, before anything is written; it counts as open, so the wait step never completes over it; a Task that depends on it never becomes startable (`dependencies {waitingFor}`); and when nothing else can progress, the Specification gets `tasks-stuck`.
 - The Engine never repairs it: restoring the files from Git makes the Task usable again.
 - If the restored Task is already closed and no Task is open any more, no Task event will complete the wait.
@@ -398,8 +398,41 @@ or decided and not carried out, no transition reaches `terminal {completed}`:
   note names the Task whose escalating attempt wrote the request, and the owner is asked to resume or cancel
   them ([Held Tasks](workflow-continuation-and-attention.md#continuation-and-attention)).
 - **Settling.** An agent of a Specification step or of a Specification Session carries out the owner's
-  decision and resolves the note naming it; the owner may resolve or reject it at any time. Decision
+  decision and resolves the note naming it, or gives it back to the owner with `notes escalate` and the
+  reason, and it waits for the owner again; the owner may resolve or reject it at any time. Decision
   requests are not counted by `notes` gates.
+- **Resolved into a Task.** A request resolved `task-created` or `task-updated` waits again, and holds the
+  completion, when that Task is cancelled, removed or ends without a statement about it. Only the owner
+  and the agents of that Task may answer it, decided or not, with what was decided and why. An answer a later attempt of the Task takes back goes to the
+  owner, not to the Task.
+
+### Open notes and the completion guard
+
+Unless the workflow allows open notes (below), every open note nobody accounted for, one postponed for
+later (`until: later`) too, holds `terminal {completed}` as an open decision request does: `WORKFLOW_NOTES_OPEN` (`NotesOpenError`) with
+`openNotes: [{noteId, title}]`, oldest first. The check runs after the decision requests and applies to
+the same writes, so an agent whose result would complete the Specification is refused too. Each note is
+resolved or rejected; the owner can also give it to a Task or postpone it outside the Specification, but
+not for later, since it would come back at once. A
+note planned in a Task that still works is not listed: that open Task holds the completion. Closed notes
+and notes outside the Specification never hold it, and Abandon is never held.
+
+A Specification workflow may allow open notes with
+[`openNotesAtCompletion: allow`](workflow-definitions-and-gates.md#open-notes-at-completion). The notes
+stay open, and the result of the finish and of `reevaluate-wait` carries their number (`openNotesLeft`).
+Decision requests hold the completion whatever the workflow says.
+
+**Files that cannot be read.** A note file that does not read back, or a change whose note file or
+earlier change (`previous`, `supersedes`) is missing, holds the completion too, after the decision requests and before the open notes:
+`WORKFLOW_STATE_CORRUPT` with each path in the repository and why. Nobody knows whether that note is
+open, so this also holds for a note that was closed and when the workflow allows open notes. It stops
+nothing else: the notes are read only when the change may complete the Specification (a completing
+transition of its step, or of a wait step the change enters), and a Task's finish or status change goes
+through. The attention item `notes-unreadable` names the files at every step.
+
+A wait that would complete stays in place meanwhile, and its `wait-ready-to-settle` item is not raised.
+The notes have their own item, `notes-open`
+([attention](workflow-continuation-and-attention.md#continuation-and-attention)).
 
 **Scheduler requirement (future).** A decision with a return needs the Specification's checkout free
 of agent Turns: while a Turn runs, the owner's write is refused BUSY with the Session that holds it,

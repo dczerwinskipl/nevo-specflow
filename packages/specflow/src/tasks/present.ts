@@ -1,13 +1,45 @@
 import type {
   ExecutionInspection,
   ExecutionReading,
+  ExecutionTask,
   TaskFacts,
   TaskResourceResult,
+  WorkflowRun,
 } from '@nevo/specflow-engine';
 
 import { attentionLine, positionLine, subjectLabel } from '../workflow/present';
 
 type InspectedTask = ExecutionInspection['tasks'][number];
+
+/**
+ * A Task as `--json` prints it: its run without the compiled definition it carries, which is its own
+ * file in the run's history and the same in every answer.
+ */
+export function taskOutput(task: ExecutionTask): ExecutionTask {
+  return task.run ? { ...task, run: runOutput(task.run) } : task;
+}
+
+function runOutput({ definition: _definition, ...run }: WorkflowRun): WorkflowRun {
+  return run;
+}
+
+/** The inspection as `tasks list --json` prints it ({@link taskOutput} of every run). */
+export function inspectionOutput(inspection: ExecutionInspection): ExecutionInspection {
+  const { specification } = inspection;
+
+  return {
+    ...inspection,
+    ...(specification
+      ? {
+          specification: {
+            ...specification,
+            record: { ...specification.record, run: runOutput(specification.record.run) },
+          },
+        }
+      : {}),
+    tasks: inspection.tasks.map((task) => ({ ...task, record: taskOutput(task.record) })),
+  };
+}
 
 function stateOf(task: InspectedTask): string {
   const { readiness } = task;
@@ -76,7 +108,9 @@ export function taskDetailLines(task: InspectedTask): string[] {
     `Depends on: ${record.dependsOn.length > 0 ? record.dependsOn.join(', ') : 'none'}`,
     `Revision: ${task.revision}`,
     ...(task.handoff?.feedback ? [`Handoff: ${task.handoff.feedback}`] : []),
-    ...(task.definitionChanged ? ['Workflow: its pinned definition changed'] : []),
+    ...(task.definitionChanged
+      ? ['Workflow: the definition its run started with cannot be found']
+      : []),
   ];
 }
 

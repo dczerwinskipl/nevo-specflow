@@ -308,6 +308,9 @@ run. Every command accepts `--project-root <path>` and `--json`.
 | `workflow reject <spec-id> [--task <task-id>] --step <id> --attempt <n> --feedback <text> [--rejects-digest <d>] [--request-id <uuid>]`                                                                                                                                                              | Reject it: the step is ready again with the feedback as its handoff; a held suspension (named by `--rejects-digest`, as `workflow actions` shows it) is refused instead and the same attempt continues (Continue it from the Runtime)                                                                                                                                                                                                                                                                                                                  |
 | `workflow return <spec-id> [--task <task-id>] --step <id> [--reason <text>]`                                                                                                                                                                                                                         | `returnToStep`; during an agent Turn that may still run, a return request (`return-requested`)                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `workflow findings list <spec-id> [--task <task-id>]`                                                                                                                                                                                                                                                | `listFindings` (read-only): every finding of the run, open ones first, with its answers and how it was closed                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `workflow findings mark-fixed <spec-id> <finding-id> [--task <task-id>] [--note <text>]`                                                                                                                                                                                                             | `answerFinding`: in the step you work on, say that you fixed an open finding of another step; it stays open until that step verifies it                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `workflow findings dispute <spec-id> <finding-id> [--task <task-id>] --reason <text>`                                                                                                                                                                                                                | `answerFinding`: in the step you work on, dispute an open finding of another step                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `workflow findings clear-answer <spec-id> <finding-id> [--task <task-id>]`                                                                                                                                                                                                                           | `answerFinding`: remove your own saved answer while the attempt is open                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `workflow findings accept-risk\|reject <spec-id> <finding-id> [--task <task-id>] --reason <text>`                                                                                                                                                                                                    | `decideFinding`: the owner closes an open finding for good outside a finish                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `workflow retry-commit <spec-id> [--task <task-id>] --step <id> --attempt <n>` (aliases `retry-set-aside`, `retry-discard`)                                                                                                                                                                          | `retryAgentAttemptCommit`: the failed or pending commit of a finished agent attempt (as `retry-set-aside` or `retry-discard`, the set-aside or discard of its work that waits before it), or a confirmation's owner commit                                                                                                                                                                                                                                                                                                                             |
 | `workflow take-over <spec-id> [--task <task-id>] --step <id> --attempt <n>`                                                                                                                                                                                                                          | `takeOverAgentAttempt`: end the stopped agent attempt `taken-over` and start yours; commits nothing                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
@@ -370,7 +373,7 @@ run. Every command accepts `--project-root <path>` and `--json`.
   finish) derived from the command, so a repeat replays.
   Every other command is refused with `AGENT_SCOPE_REFUSED` before an Engine is opened, the owner
   commands included (`workflow start|return|confirm|reject|retry-commit|take-over|interrupt|reevaluate-wait`,
-  `workflow findings accept-risk|reject`,
+  `workflow findings accept-risk|reject|mark-fixed|dispute|clear-answer`,
   `tasks status`, `specs close|abandon|create`, `commit`, `definitions install`). An agent's
   `tasks edit|remove` and `specs documents add|save|classify --task <id>` change only the draft
   Tasks its producing step drafted (in any attempt); an approved or started Task is refused with the
@@ -420,6 +423,41 @@ tasks-undecided`, with `undecided task <id>: <cause> (<what decides it>)` for ea
   says that the owner does, and what the agent may do itself: propose the result of its own attempt and, in a
   Specification step, Task decisions. Actions that are not available are printed as `unavailable` with the reason
   and, where there is one, what to do first.
+- **Planned and postponed notes.**
+  - `notes plan <spec-id> <note-id...> --task <task-id>... [--reason <text>]` gives open notes to the Tasks (1 to
+    10, `--task` repeated): the agent of each Task resolves its part, and the last one closes the note. A note
+    resolved `task-created` or `task-updated` is planned in its Task too. The end of a Task never closes a note: when
+    a planned Task is removed, cancelled or ends without a statement about it, the note needs the owner again.
+  - An agent whose result completes its Task first says what happened to every open note given to that Task before
+    the attempt started: `notes resolve` when it is done, or `notes edit <spec-id> <note-id> --specification --reason
+<why>` when it is not (`notes reopen --reason` for a note resolved into the Task or a decision request). Without it
+    the finish is refused `WORKFLOW_NOTES_UNACCOUNTED`, naming each note with both commands. Each statement
+    needs its text: how it was done (for a decision request what was decided, and why), or why it was not. A note given to the Task
+    later is only named in the answer. `notes list <spec-id> --target-task <task-id>` lists the Task's notes. A person
+    who finishes a Task is asked nothing.
+  - Unless the workflow allows open notes (`openNotesAtCompletion: allow`), every open note nobody accounted for,
+    one postponed without `--outside` too, holds the completion of the Specification. `workflow actions` shows the transition as `unavailable: notes-open` with
+    `open note <note-id>: "<title>"` lines, and the finish is refused `WORKFLOW_NOTES_OPEN` with the same lines;
+    `--json` adds `error.openNotes [{noteId, title}]`. `notes resolve` and `notes reject` settle a note; the owner
+    can also use `notes plan` or `notes postpone --outside`. When the workflow allows open notes, the finish goes through, the notes stay open, and the CLI prints
+    `Notes left open: <n>` (`openNotesLeft` in `--json`). An open decision request always holds the completion.
+  - A note file that cannot be read is named by `notes list` (`Cannot read <path>: <why>`; `unreadable` in `--json`),
+    whatever the filter, and the other notes are listed. So is a change that names a
+    missing earlier change (restore the missing file from Git or from the checkout where it was made; if it cannot be recovered, the history of the note needs a manual repair), and
+    every change of a note whose changes follow each other in a circle. It stops no Task, but the completion of the
+    Specification (`WORKFLOW_STATE_CORRUPT`, `unavailable: notes-unreadable` in `workflow actions`) and a `notes` gate
+    (`cannot read <path>`) wait until the file is restored or corrected.
+  - `notes postpone <spec-id> <note-id...> [--outside] [--reason <text> | --reason-file <file>]` puts open notes off.
+    Without `--outside` they stay open and come back once every Task of the Specification ended (refused when no Task
+    has work left, and while open notes hold the completion, because the note would come back at once); with it they get the status `outside`, nothing waits for them, and the reason is required.
+  - Both take up to 100 notes, make one commit, and are the owner's only (refused inside an agent Turn). A note that
+    cannot be changed, for example a decision request, is refused alone with its reason on stderr; the others are
+    changed, and the exit code is 1. `--request-id <id>` makes the same command again the same change.
+  - `notes edit <spec-id> <note-id> --specification` brings a planned or postponed note back; `notes reopen` with a
+    reason does it for one `outside`, or resolved into a Task that still works.
+  - `notes list --view attention` lists the open notes that need the owner (`state.attention` in `--json` says why),
+    `--view planned` the other open ones. The last line of `notes list` counts both. An ended Specification has
+    neither: the notes it left open are only `open`.
 - **Decision requests (#328 S2,
   [ADR 0034](../../architecture/decisions/0034-decision-requests-are-escalated-agent-notes.md)).**
   - `notes add <spec-id> --kind <issue|idea> --title <text> (--body <text> | --body-file <file>) --decision
@@ -428,16 +466,21 @@ tasks-undecided`, with `undecided task <id>: <cause> (<what decides it>)` for ea
     `decisions.returns`); outside one the owner records it (no `--recommend-return`), and `--request-id <uuid>` makes
     the same command again the same note. Without `--decision`, outside a Turn, the owner adds an ordinary note.
   - `notes escalate <spec-id> <note-id> (--reason <text> | --reason-file <file>) [--recommend-return <step>]` turns an
-    open ordinary note into a decision request (an agent, or the owner without `--recommend-return`).
+    open ordinary note into a decision request (an agent, or the owner without `--recommend-return`). An agent of the
+    Specification also gives a request the owner decided back with it: the reason says why, the request waits for the
+    owner again, and the earlier decision is no longer in force.
   - `notes decide <spec-id> <note-id> (--instruction <text> | --instruction-file <file>) [--return <step>]
-[--request-id <uuid>]` is the owner's decision on a decision request (a note never escalated is
-    refused `WORKFLOW_NOTE_STATE_INVALID`: escalate it first); with `--return` the Specification returns to that checkpoint in the
+[--request-id <uuid>]` is the owner's decision on a decision request, or on an open ordinary note, which becomes
+    one about the whole Specification; with `--return` the Specification returns to that checkpoint in the
     same change, with the decision as the return's feedback. Refused inside an agent Turn; refused
     `WORKFLOW_POSITION_INVALID` while a result awaits confirmation or the active attempt is an agent's, and
     `WORKFLOW_SPECIFICATION_BUSY` while an agent Turn holds the checkout.
   - `notes resolve ... --decision <decision-id>` names the owner's decision a resolution carries out (required for an
     agent, refused for a replaced or conflicting decision). An agent cannot resolve, reject or retarget a request that
-    waits for the owner (`WORKFLOW_OWNER_DECISION_REQUIRED`).
+    waits for the owner (`WORKFLOW_OWNER_DECISION_REQUIRED`). The agent of a Task a request was resolved into
+    answers it (`notes resolve --as implemented|already-addressed --reason <what was decided, and why>`) or gives it
+    back to the owner (`notes reopen --reason <why>`); it never passes it on, for example into another Task. Every
+    other agent, a Session or a Specification attempt too, is refused `WORKFLOW_OWNER_DECISION_REQUIRED`.
   - `notes list --decision [awaiting-owner|awaiting-execution|any]` lists the open decision requests (`any`, the
     default, lists both phases); a plain `notes list` adds a `Decision requests: <n> wait for the owner, <n> decided and
 not carried out.` line when there are any; `notes read` prints the

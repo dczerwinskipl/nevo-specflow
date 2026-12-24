@@ -19,6 +19,7 @@ import {
   specificationWithTasks,
   startSpecification,
   task,
+  withoutRunDefinitions,
   work,
 } from './operations.test-support';
 import { returnToStep } from './return';
@@ -343,7 +344,7 @@ describe('waiting for Tasks', () => {
     ]);
   });
 
-  it('lets a Task finish succeed after the Specification workflow was edited', async () => {
+  it('lets a Task finish succeed when the definition of the Specification run is not available', async () => {
     const dependencies = memoryDependencies(catalogue);
     await specificationWithTasks(dependencies);
     const edited = memoryDependencies({
@@ -356,7 +357,7 @@ describe('waiting for Tasks', () => {
           : definition;
       },
     });
-    Object.assign(edited, { store: dependencies.store });
+    Object.assign(edited, { store: withoutRunDefinitions(dependencies.store) });
 
     await work(edited, task('api'));
     const reviewed = await work(edited, task('api'), { result: 'pass' });

@@ -26,6 +26,8 @@ export const WORKFLOW_ERROR_CODES = [
   'WORKFLOW_NOTE_EXISTS',
   /** The note's effective status does not allow the change (resolve or reject an open note, reopen a closed one). */
   'WORKFLOW_NOTE_STATE_INVALID',
+  /** The note changed since the caller read it (another revision); nothing of it was changed. */
+  'WORKFLOW_NOTE_CHANGED',
   /** A Task attempt's Turn changes only the notes about its own Task. */
   'WORKFLOW_NOTE_OUT_OF_SCOPE',
   /** The task type is not allowed by the effective policy (the Specification run's snapshot, else the archetype). */
@@ -65,6 +67,16 @@ export const WORKFLOW_ERROR_CODES = [
    * (`openDecisions`). Thrown as `DecisionsOpenError`.
    */
   'WORKFLOW_DECISIONS_OPEN',
+  /**
+   * A Specification cannot complete while notes nobody accounted for are open; the error
+   * lists them (`openNotes`). Thrown as `NotesOpenError`.
+   */
+  'WORKFLOW_NOTES_OPEN',
+  /**
+   * An agent's finish that completes its Task while an open note its brief offered has no statement
+   * (done, or not done and why); the message names each one with the commands that make it.
+   */
+  'WORKFLOW_NOTES_UNACCOUNTED',
   /**
    * A result that passes the judged work while blocking findings the step raised are open
    * (ADR 0040); the message names each one and what settles it.

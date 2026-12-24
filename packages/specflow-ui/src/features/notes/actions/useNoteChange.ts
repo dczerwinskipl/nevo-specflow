@@ -18,7 +18,7 @@ type WithoutRequestId<Request> = Request extends { action: infer Action; body: i
 type Retained = Record<string, unknown> & { requestId: string };
 
 /**
- * The owner's change of one note (resolve, reject, reopen, retarget; escalate and decide of a decision
+ * The owner's change of one note (resolve, reject, reopen, retarget, plan, postpone; escalate and decide of a decision
  * request, #328 S2): the one owner of the request for
  * every dialog of the page. A request whose answer was lost keeps its `requestId`, so pressing again
  * repeats the same change (the Runtime replays it) instead of making a second one; a definite answer

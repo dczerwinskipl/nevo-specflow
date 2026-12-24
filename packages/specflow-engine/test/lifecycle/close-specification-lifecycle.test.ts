@@ -174,8 +174,9 @@ describe('E2.T15 Specification Close (real Git filesystem)', () => {
     expect(
       git(root, 'show', '--name-only', '--format=', 'HEAD').split('\n').filter(Boolean),
     ).toEqual([
-      // Exactly the state of the run and the entry of the attempt the finish ended.
+      // Exactly the state of the run, its definition and the entry of the attempt the finish ended.
       `${directory}/.execution/history/specification/000001.yaml`,
+      `${directory}/.execution/history/specification/workflow.yaml`,
       `${directory}/.execution/specification.yaml`,
     ]);
     expect(dirty()).toEqual([

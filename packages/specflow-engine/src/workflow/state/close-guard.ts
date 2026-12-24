@@ -21,7 +21,8 @@ export function guardCloseReservations(
     read: (specId) => store.read(specId),
     taskFiles: (specId, taskId) => store.taskFiles(specId, taskId),
     taskFolderExists: (specId, taskId) => store.taskFolderExists(specId, taskId),
-    readNotes: (specId, only) => store.readNotes(specId, only),
+    readNotes: (specId) => store.readNotes(specId),
+    readRunProfile: (specId, run, sha256) => store.readRunProfile(specId, run, sha256),
     async apply(specId, change) {
       if (await closing(specId)) {
         throw new SpecificationBusyError(

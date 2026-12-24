@@ -82,7 +82,7 @@ returns its `ContinuationDecision`.
 | Reason                     | When                                                                                                                                     |
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | `task-broken`              | A broken Task (see "The Task set").                                                                                                      |
-| `definition-changed`       | A run that has not ended (a Task's only while `ready`) is pinned to a missing or changed workflow.                                       |
+| `definition-changed`       | A run that has not ended (a Task's only while `ready`) does not carry its definition, and the loaded one is missing or another revision. |
 | `on-hold-blocking`         | A Task on hold (not escalated) that an open Task waits on, or that keeps the step from finishing.                                        |
 | `task-escalated` (Task)    | An escalated Task the owner has to resume or cancel themselves (see "Held Tasks").                                                       |
 | `context-unresolved`       | An approved Task that has not started has a required entry that is stale.                                                                |
@@ -92,6 +92,8 @@ returns its `ContinuationDecision`.
 | `entry-gate-unsatisfied`   | An entry gate of its first step does not hold, and no dependency it waits for can still complete.                                        |
 | `decision-required`        | A decision request of the Specification waits for the owner (ADR 0034); `notes` names them.                                              |
 | `decision-unexecuted`      | A decision is in force, nothing waits for the owner, and no Specification agent step will carry it out (`decisions.executor` is `none`). |
+| `notes-open`               | The step the Specification is at completes it, and open notes nobody accounted for hold that; `notes` names them.                        |
+| `notes-unreadable`         | Files of the agent notes do not read back, at any step; `noteFiles` names each with why.                                                 |
 | `findings-repeat`          | The findings of a run that has not ended repeat (ADR 0040); `findingSignals` says what.                                                  |
 
 Every item carries the required `actor` (`owner`: neither the steps nor the gates the Engine
@@ -130,7 +132,7 @@ order:
    one of an earlier attempt, never counts, and the step decides the Task as without a request. An
    answer is a decision, a rejection or a resolution by the owner, and none counts while another
    request of the escalation still waits for the owner. In every other
-   case (the Specification has not started, or its pinned workflow changed) the escalated Task gets
+   case (the Specification has not started, or its definition is not available) the escalated Task gets
    `task-escalated`; the escalation feedback is its hold reason.
 3. Otherwise `on-hold-blocking` with `blocks` (never empty: `taskIds` with at least one id, or
    `finish`, or both): `taskIds`, the open Tasks that wait
@@ -152,7 +154,7 @@ Each of these items offers `resume-task` (`on-hold → ready`) and `cancel-task`
 The surfaces render the item; they never decide from the status whether a hold is attention.
 
 **Decision items (#328 S2).** A Specification has at most one decision item, besides its own
-workflow item (with `findings-repeat` below, the exceptions to one item per subject): `decision-required` while any decision
+workflow item (with `notes-open`, `notes-unreadable` and `findings-repeat` below, the exceptions to one item per subject): `decision-required` while any decision
 request waits for the owner (action `open-decision`; `return-to-step` as its alternative when the run
 has a legal return), else `decision-unexecuted` when a decision is in force and no step will carry it
 out (action `carry-out-decision`: a Specification Session), also while the step the run is at waits
@@ -164,6 +166,23 @@ hide the Next row (`isNonBlockingAttentionCode`); a Specifications list row lead
 before it. Nothing is derived once the run ended. While decision requests are open, a wait that would
 settle to `completed` is not `wait-ready-to-settle` (it stays in place; see
 [workflow-tasks](workflow-tasks.md#decision-requests-and-the-completion-guard)).
+
+**Open notes.** A Specification has at most one `notes-open` item beside its workflow item, for all the
+open notes nobody accounted for (`notes`, oldest first; decision requests are not among them). It is
+derived only while the step the run is at has a transition to `completed` that no open Task holds, and not when the workflow allows open notes at completion. Its action is `review-notes`. It is
+excluded from the subject's own `attention` and placed like a decision item. A wait these notes hold is
+not `wait-ready-to-settle` meanwhile. Every note it names needs attention in the note reads too: a note
+postponed for later is due exactly while the item is raised. Nothing is derived once the run ended, so an ended Specification
+never asks about its notes
+([workflow-tasks](workflow-tasks.md#open-notes-and-the-completion-guard)).
+
+**Note files that cannot be read.** A Specification has at most one `notes-unreadable` item beside its
+workflow item, for all the files (`noteFiles`: `noteId`, `path` in the repository, `reason`). It is
+derived whenever such a file exists, also before the first start, because it is a defect of its own and
+not only at the end; nothing is derived once the run ended. Its action is `review-notes`. The workspace
+item is `specification-note-files`. The files stop no Task, but they hold the completion
+([workflow-tasks](workflow-tasks.md#open-notes-and-the-completion-guard)). It is excluded from the
+subject's own `attention` and placed like a decision item.
 
 **Findings that repeat (ADR 0040).** A run that has not ended has at most one `findings-repeat` item
 beside its workflow item, whatever the run is doing, since the next round may start on its own. It
@@ -184,8 +203,8 @@ the current archetypes, with the same functions the operations use for their res
   recorded transition (from that attempt's step) with the executor that finished it (`finishedBy`,
   the Session a `reuse` continues); after an owner return, an owner action;
 - a Specification active on its wait step gets `task-escalated` or `tasks-stuck` when Tasks block it.
-  When all Tasks are closed, it gets `wait-ready-to-settle` with its wait attempt, or
-  `wait-transition-missing` if the workflow has no `tasks-finished` transition;
+  When all Tasks are closed, it gets `wait-ready-to-settle` with its wait attempt (unless decision
+  requests or open notes hold a wait that would complete), or `wait-transition-missing` if the workflow has no `tasks-finished` transition;
 - a Task on hold that the user has to resume or cancel gets `task-escalated` or `on-hold-blocking`
   (see "Held Tasks");
 - a subject whose agent attempt holds a suspension for the owner (`held-suspension`, ADR 0035)
@@ -195,8 +214,9 @@ the current archetypes, with the same functions the operations use for their res
   (`readSpecificationListings`) reads no journal; the Runtime adds the item to the row from its
   per-row reading of the open attempts (see
   [workspace composition](../runtime/specification-workspace-composition.md));
-- a run that has not ended whose pinned workflow is missing or changed gets `definition-changed`
-  (its inspection entry carries `definitionChanged: true`; re-pinning is F07);
+- a run that has not ended whose [definition](workflow-runs-and-handoffs.md#pinned-definition-and-handoff)
+  is not available gets `definition-changed` (its inspection entry carries `definitionChanged: true`).
+  Only a run that started before runs carried their definition can get it;
 - nothing is derived for a subject that is active (being worked on), not started or terminal, or
   for a Task that is neither `ready` nor such a hold.
 

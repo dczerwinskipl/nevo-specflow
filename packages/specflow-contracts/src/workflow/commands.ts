@@ -5,6 +5,7 @@ import {
   TASKS_PER_SPECIFICATION_MAX,
 } from '../documents/task-resource-files';
 import { SpecIdSchema, TaskIdSchema } from '../identifiers';
+import { WorkflowActorSchema } from './actor';
 import {
   ATTENTION_REASONS,
   AgentAttemptWorkSchema,
@@ -21,14 +22,14 @@ import {
   OpenTaskSchema,
   UndecidedTaskSchema,
   OpenDecisionSchema,
-  WorkflowActorSchema,
+  OpenNoteSchema,
   WorkflowAttemptRefSchema,
   WorkflowRunPositionSchema,
   WorkflowStepSchema,
   WorkflowSubjectSchema,
   TERMINAL_OUTCOMES,
 } from './projection';
-import { TransitionVerdictSchema } from '../documents/workflow-definition-files';
+import { SESSION_POLICIES, TransitionVerdictSchema } from '../documents/workflow-definition-files';
 import {
   FINDING_TEXT_MAX_LENGTH,
   FindingEntriesSchema,
@@ -84,9 +85,17 @@ export type StartWorkflowRequest = Static<typeof StartWorkflowRequestSchema>;
 
 export const ReevaluateWaitRequestSchema = WorkflowAttemptRefSchema;
 export type ReevaluateWaitRequest = Static<typeof ReevaluateWaitRequestSchema>;
+/** Notes a completed Specification left open; only a workflow with `openNotesAtCompletion` does. */
+const OpenNotesLeftSchema = Type.Integer({
+  minimum: 1,
+  description:
+    'The Specification completed with this many agent notes open, which its workflow allows; they stay open and readable.',
+});
+
 export const ReevaluateWaitResultSchema = Type.Object({
   ...WorkflowAttemptRefSchema.properties,
   status: literals(['settled', 'already-settled'] as const),
+  openNotesLeft: Type.Optional(OpenNotesLeftSchema),
 });
 export type ReevaluateWaitResult = Static<typeof ReevaluateWaitResultSchema>;
 
@@ -248,6 +257,10 @@ export const WorkflowContinuationSchema = Type.Union([
        * requests are open (#328 S2): it stays on the wait step until they are settled.
        */
       Type.Literal('decisions-open'),
+      /** The same while files of the agent notes do not read back. */
+      Type.Literal('notes-unreadable'),
+      /** The same while notes nobody accounted for are open. */
+      Type.Literal('notes-open'),
     ]),
   }),
   Type.Object({
@@ -355,6 +368,7 @@ export const FinishWorkflowResultSchema = Type.Object({
   continuation: WorkflowContinuationSchema,
   createdTasks: Type.Array(TaskIdSchema),
   specification: Type.Optional(WorkflowContinuationSchema),
+  openNotesLeft: Type.Optional(OpenNotesLeftSchema),
   /** The request repeated the last finish: nothing changed, the result is the recorded one. */
   replayed: Type.Optional(
     Type.Literal(true, {
@@ -493,6 +507,51 @@ export const DecideFindingResultSchema = Type.Object({
 });
 export type DecideFindingResult = Static<typeof DecideFindingResultSchema>;
 
+/**
+ * A person answers an open finding of another step in the attempt they work on, before they finish it:
+ * they fixed it (the text is optional), or they dispute it with a reason. `answer: null` removes their
+ * own answer. The answer closes nothing and stays however the attempt ends.
+ */
+export const AnswerFindingRequestSchema = Type.Object(
+  {
+    step: StepId,
+    attempt: Type.Integer({ minimum: 1 }),
+    finding: FindingIdSchema,
+    answer: Type.Union([
+      Type.Object(
+        {
+          kind: Type.Literal('addressed'),
+          text: Type.Optional(Type.String({ maxLength: FINDING_TEXT_MAX_LENGTH })),
+        },
+        { additionalProperties: false },
+      ),
+      Type.Object(
+        {
+          kind: Type.Literal('disputed'),
+          text: Type.String({ minLength: 1, maxLength: FINDING_TEXT_MAX_LENGTH }),
+        },
+        { additionalProperties: false },
+      ),
+      Type.Null(),
+    ]),
+    /**
+     * The `at` of the finding's latest answer of this attempt as the client shows it, `null` when it
+     * shows none. Another one is refused (`WORKFLOW_STATE_CONFLICT`): it was saved elsewhere since.
+     */
+    expectedAt: Type.Union([Type.String({ maxLength: 40 }), Type.Null()]),
+  },
+  { additionalProperties: false },
+);
+export type AnswerFindingRequest = Static<typeof AnswerFindingRequestSchema>;
+
+export const AnswerFindingResultSchema = Type.Object({
+  subject: WorkflowSubjectSchema,
+  finding: FindingSchema,
+  /** The answer was saved, or removed, already; nothing changed. */
+  replayed: Type.Optional(Type.Literal(true)),
+});
+export type AnswerFindingResult = Static<typeof AnswerFindingResultSchema>;
+
 /** Every finding of a subject's run, the closed ones included, in the order it was raised. */
 export const FindingListSchema = Type.Object({
   subject: WorkflowSubjectSchema,
@@ -575,6 +634,8 @@ export const WORKFLOW_ERROR_CODES = [
   'WORKFLOW_NOTE_EXISTS',
   /** The note's effective status does not allow the change (resolve or reject an open note, reopen a closed one). */
   'WORKFLOW_NOTE_STATE_INVALID',
+  /** The note changed since the caller read it (another revision); nothing of it was changed. */
+  'WORKFLOW_NOTE_CHANGED',
   /** A Task attempt's Turn changes only the notes about its own Task. */
   'WORKFLOW_NOTE_OUT_OF_SCOPE',
   'WORKFLOW_TASK_TYPE_NOT_ALLOWED',
@@ -593,6 +654,10 @@ export const WORKFLOW_ERROR_CODES = [
   'WORKFLOW_TASKS_UNDECIDED',
   /** A Specification cannot complete while decision requests are open (#328 S2): `openDecisions`. */
   'WORKFLOW_DECISIONS_OPEN',
+  /** A Specification cannot complete while notes nobody accounted for are open: `openNotes`. */
+  'WORKFLOW_NOTES_OPEN',
+  /** An agent's finish completes its Task without saying what happened to a note given to it. */
+  'WORKFLOW_NOTES_UNACCOUNTED',
   'WORKFLOW_FINDINGS_OPEN',
   'WORKFLOW_FINDING_STATE_INVALID',
   'WORKFLOW_OWNER_DECISION_REQUIRED',
@@ -775,7 +840,8 @@ export type WorkflowAttribution = Static<typeof WorkflowAttributionSchema>;
  * (`WORKFLOW_EXIT_BLOCKED`), `details.openTasks` the Tasks a completion waits for
  * (`WORKFLOW_TASKS_OPEN`), `details.undecidedTasks` the Tasks a wait step waits to be decided
  * (`WORKFLOW_TASKS_UNDECIDED`), `details.openDecisions` the decision requests it waits for
- * (`WORKFLOW_DECISIONS_OPEN`), `details.cause` (and `sessionId`) what holds a busy Specification
+ * (`WORKFLOW_DECISIONS_OPEN`), `details.openNotes` the open notes it waits for
+ * (`WORKFLOW_NOTES_OPEN`), `details.cause` (and `sessionId`) what holds a busy Specification
  * (`WORKFLOW_SPECIFICATION_BUSY`).
  */
 export const WorkflowErrorSchema = Type.Object(
@@ -861,6 +927,11 @@ export const WorkflowErrorSchema = Type.Object(
          * while decision requests are open; every one of them (waiting for the owner first).
          */
         openDecisions: Type.Optional(Type.Array(OpenDecisionSchema)),
+        /**
+         * `WORKFLOW_NOTES_OPEN`: a Specification transition to `terminal completed` refused
+         * while notes nobody accounted for are open; every one of them, oldest first.
+         */
+        openNotes: Type.Optional(Type.Array(OpenNoteSchema)),
         /** An agent step execution attribution refusal: the paths it names ({@link WorkflowAttributionSchema}). */
         attribution: Type.Optional(WorkflowAttributionSchema),
         /** `WORKFLOW_AGENT_UNAVAILABLE`: why an agent cannot do the step now. */
@@ -1441,6 +1512,83 @@ export const AgentAttemptHistorySchema = Type.Object({
 });
 export type AgentAttemptHistory = Static<typeof AgentAttemptHistorySchema>;
 
+const turnConfiguration = {
+  /** The agent role (agent archetype) with the title it had. */
+  archetype: Type.Optional(Type.Object({ id: Type.String(), title: Type.String() })),
+  /** The role's own instructions given in the brief. */
+  instructions: Type.Optional(Type.String()),
+  /**
+   * The agent profile the brief named: its path, the digest of its text (LF line ends) and the text
+   * itself, absent when the run no longer holds it.
+   */
+  profile: Type.Optional(
+    Type.Object({
+      path: Type.String(),
+      sha256: Type.String(),
+      text: Type.Optional(Type.String()),
+    }),
+  ),
+  /** The tool rules allowed without a prompt, from the role's definition or the product's default. */
+  permissions: Type.Optional(
+    Type.Object({
+      source: literals(['archetype', 'default'] as const),
+      allow: Type.Array(Type.String()),
+    }),
+  ),
+  /** The mode the Session worked in, with the provider's own mode and its title. */
+  workMode: Type.Optional(
+    Type.Object({
+      mode: literals(['read-only', 'workspace-write', 'unrestricted'] as const),
+      providerModeId: Type.Optional(Type.String()),
+      title: Type.Optional(Type.String()),
+    }),
+  ),
+};
+
+/**
+ * What an agent attempt worked with, recorded when it started and never read from the definitions
+ * again: the instructions and settings of its agent role as they were then. The provider, the model
+ * and the Session are the attempt's `actor`. SpecFlow puts no secret and no environment
+ * value in it; the texts are those of the archetype and the profile file, as their authors wrote them.
+ */
+export const AgentAttemptConfigurationSchema = Type.Object({
+  ...turnConfiguration,
+  /** Which Sessions the role could work in. */
+  sessionPolicy: Type.Optional(literals(SESSION_POLICIES)),
+  /** The effort chosen for the attempt. */
+  effort: Type.Optional(Type.String()),
+  /**
+   * What later Turns of the attempt were started with instead, oldest first: each names only what
+   * differs from the record before it, and in `removed` what that Turn no longer had.
+   */
+  changes: Type.Optional(
+    Type.Array(
+      Type.Object({
+        at: Type.String(),
+        ...turnConfiguration,
+        removed: Type.Optional(
+          Type.Array(literals(['archetype', 'instructions', 'profile'] as const)),
+        ),
+      }),
+    ),
+  ),
+});
+
+/** The query of `GET .../workflow/history`. */
+export const WorkflowHistoryQuerySchema = Type.Object(
+  {
+    /** `true`: each agent attempt with the configuration it worked with (`configuration`). */
+    configuration: Type.Optional(
+      Type.Literal('true', {
+        description:
+          'Include the configuration each agent attempt worked with (instructions, profile text, permissions, session policy, work mode).',
+      }),
+    ),
+  },
+  { additionalProperties: false },
+);
+export type WorkflowHistoryQuery = Static<typeof WorkflowHistoryQuerySchema>;
+
 /**
  * `GET .../workflow/history`: every attempt and return of the subject's run, newest first (empty
  * before it started); an agent attempt with its step events and the work it left (`agent`).
@@ -1493,6 +1641,11 @@ export const WorkflowHistorySchema = Type.Object(
             }),
           ),
           agent: Type.Optional(AgentAttemptHistorySchema),
+          /**
+           * Only when the query asks for it, on an agent attempt; absent for one started before it was
+           * recorded.
+           */
+          configuration: Type.Optional(AgentAttemptConfigurationSchema),
         }),
         Type.Object({
           kind: Type.Literal('return'),

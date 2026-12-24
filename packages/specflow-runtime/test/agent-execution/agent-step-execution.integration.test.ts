@@ -12,11 +12,14 @@ import { join } from 'node:path';
 
 import type { AgentBrokerResponse } from '@nevo/specflow-contracts/runtime';
 import {
+  checkAgentInterrupt,
   finishStep,
   inspectActionsForRead,
+  interruptAgentAttempt,
   openWorkflow,
   readAgentAttempt,
   openAgentAttempts,
+  restoreSecuredWork,
   startSpecificationExecution,
   type OwnerActor,
 } from '@nevo/specflow-engine';
@@ -521,4 +524,93 @@ it('a Turn in one of the Sessions of the run holds the checkout: both are said, 
     cause: 'holder-outcome-unknown',
     session: theSession({ available: false, reason: 'session-outcome-unknown' }),
   });
+}, 180_000);
+
+it('judges a start as the Engine does when it restores secured work: its files, also once a crash left them restored', async () => {
+  const { checkout, specId, engine } = await project();
+  const planner = join(checkout, '.nevo/definitions/agent-archetype/task-planner.yaml');
+  const profile = 'profiles/restored.md';
+  await writeFile(
+    planner,
+    (await readFile(planner, 'utf8'))
+      .replace(/^preferredProvider: .*$/mu, 'preferredProvider: controlled')
+      .replace(/^providers:$/mu, '$&\n  - provider: controlled\n    model: mock-model'),
+  );
+  execFileSync('git', ['commit', '-qam', 'planner'], { cwd: checkout, windowsHide: true });
+  const briefs: string[] = [];
+  const driver = createWritableTestDriver(async (invocation) => {
+    briefs.push(invocation.request.message);
+    if (briefs.length === 1) {
+      await writeFile(join(checkout, profile), '# Restored planner\n');
+    }
+  });
+  const agentExecution = await runtime(engine, checkout, driver);
+  const execution = agentExecution.agentStepExecution;
+  const subject = { kind: 'specification', specId } as const;
+  const start = async () => {
+    const started = await execution.startAgentStepExecution({
+      subject,
+      principal: 'owner',
+      requestId: randomUUID(),
+      expected: { step: 'breakdown' },
+      session: { kind: 'fresh' },
+      provider: 'controlled',
+      model: 'mock-model',
+    });
+    await vi.waitFor(
+      async () => {
+        const journal = await readAgentAttempt(await openAgentAttempts(engine), started.attemptId);
+        expect(journal?.turns[0]?.finalizedAt).toBeDefined();
+      },
+      { timeout: 60_000 },
+    );
+
+    return started;
+  };
+
+  // The first attempt writes the profile; its work is set aside, and the owner asks for it back.
+  const { attemptId } = await start();
+  const attempts = await openAgentAttempts(engine);
+  const { interrupt } = await checkAgentInterrupt(attempts, {
+    subject,
+    step: 'breakdown',
+    attempt: 1,
+  });
+  await interruptAgentAttempt(attempts, {
+    subject,
+    step: 'breakdown',
+    attempt: 1,
+    actor: owner,
+    requestId: randomUUID(),
+    work: 'set-aside',
+    interruptsDigest: interrupt.kind === 'available' ? interrupt.digest : '',
+  });
+  await writeFile(
+    planner,
+    (await readFile(planner, 'utf8')).replace('profiles/planner.md', profile),
+  );
+  execFileSync('git', ['commit', '-qam', 'profile'], { cwd: checkout, windowsHide: true });
+  expect((await execution.check(subject)).agent).toMatchObject({
+    kind: 'unavailable',
+    reason: 'profile-missing',
+  });
+  await restoreSecuredWork(attempts, { specId, attemptId, actor: owner });
+
+  const available = { position: { step: 'breakdown' }, agent: { kind: 'available' } };
+  expect(await execution.check(subject)).toMatchObject(available);
+  // As a start leaves the checkout that crashed between the restore and the record of its attempt.
+  await writeFile(join(checkout, profile), '# Restored planner\n');
+  expect(await execution.check(subject)).toMatchObject(available);
+  // Other content is not the secured work.
+  await writeFile(join(checkout, profile), '# Edited\n');
+  expect((await execution.check(subject)).agent).toMatchObject({
+    kind: 'unavailable',
+    reason: 'dirty-baseline',
+    paths: [profile],
+  });
+  await rm(join(checkout, profile));
+
+  await start();
+  expect(briefs[1]).toContain(`Your agent profile is the file \`${profile}\``);
+  expect(await readFile(join(checkout, profile), 'utf8')).toBe('# Restored planner\n');
 }, 180_000);

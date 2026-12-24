@@ -208,6 +208,30 @@ describe('finalizeAgentAttempt', () => {
     });
   });
 
+  it.each([
+    ['changed', () => gated],
+    ['deleted', () => ({ ...catalogue, workflow: () => undefined })],
+  ] as const)(
+    'finishes on the definition the run carries when the workflow was %s during the Turn',
+    async (_change, next) => {
+      const fixture = await agentTurn();
+      const dependencies = {
+        ...fixture.dependencies,
+        workflow: { ...fixture.dependencies.workflow, catalogue: next() },
+      };
+
+      // The changed workflow has a gate the step does not meet; the run did not start with it.
+      await expect(finalizeAgentAttempt(dependencies, finalizeInput())).resolves.toMatchObject({
+        kind: 'finished',
+        transition: 'agreed',
+      });
+      expect(await positionOf(fixture.workflow, specification)).toEqual({
+        state: 'ready',
+        step: 'specification',
+      });
+    },
+  );
+
   it('finalizes a Turn whose claim is unknown, and replays it without a second finish', async () => {
     const fixture = await agentTurn({ phase: 'unknown' });
     const { dependencies } = fixture;
@@ -841,14 +865,19 @@ describe('finalizeAgentAttempt', () => {
   });
 });
 
-/** The seed with `requirements` ending the run `completed` (an agent step that completes it). */
-async function completingCatalogue(): Promise<ExecutionCatalogue> {
+/**
+ * The seed with `requirements` ending the run `completed` (an agent step that completes it), with
+ * `settings` of the workflow added.
+ */
+async function completingCatalogue(settings = ''): Promise<ExecutionCatalogue> {
   const files = await seedDefinitionFiles();
   const workflow = files['workflow/specification-standard.yaml'] ?? '';
-  files['workflow/specification-standard.yaml'] = workflow.replace(
-    ['        to: { step: specification }', '        continuation: auto', ''].join('\n'),
-    ['        to: { terminal: completed }', ''].join('\n'),
-  );
+  files['workflow/specification-standard.yaml'] = `${workflow
+    .replace(
+      ['        to: { step: specification }', '        continuation: auto', ''].join('\n'),
+      ['        to: { terminal: completed }', ''].join('\n'),
+    )
+    .trimEnd()}\n${settings}`;
   const loaded = await loadDefinitions(
     new MemoryDefinitionSource(files),
     createDefaultDefinitionRegistry(),
@@ -857,6 +886,40 @@ async function completingCatalogue(): Promise<ExecutionCatalogue> {
 
   return resolveExecutionCatalogue(loaded);
 }
+
+describe('the completion guard of open notes on an agent finish', () => {
+  it('refuses a completing proposal, or accepts it and says how many stay open when allowed', async () => {
+    const propose = async (settings?: string) => {
+      const fixture = memoryAgentDependencies(await completingCatalogue(settings), ATTEMPT_ID);
+      fixture.claims.set(INVOCATION_1, { phase: 'dispatched' });
+      await startAgentAttempt(fixture.dependencies, {
+        subject: specification,
+        archetype: 'feature',
+        actor: writer,
+        expected: { step: 'requirements' },
+        workspaceId: WORKSPACE,
+        turn: { invocationId: INVOCATION_1, turnId: 'turn-1' },
+      });
+      await addAgentNote(fixture.dependencies.workflow, {
+        turn: {
+          attemptId: ATTEMPT_ID,
+          subject: specification,
+          sessionId: 'session-a',
+          actor: writer,
+        },
+        noteId: '0b9a8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d',
+        input: { kind: 'issue', title: 'Empty export', body: 'An empty list exports a header.' },
+      });
+
+      return proposeAgentFinish(fixture.dependencies, { turn: turn(), input: {} });
+    };
+
+    await expect(propose()).rejects.toMatchObject({ code: 'WORKFLOW_NOTES_OPEN' });
+    expect((await propose('openNotesAtCompletion: allow\n')).notices).toMatchObject([
+      { code: 'notes-left-open', message: expect.stringContaining('1 open note;') as string },
+    ]);
+  });
+});
 
 describe('the completion guard of decision requests on an agent finish (#328 S2)', () => {
   /** The agent's own decision request, recorded in its Turn. */

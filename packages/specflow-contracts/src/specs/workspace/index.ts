@@ -4,6 +4,7 @@ import {
   ATTENTION_ACTIONS,
   BlockingTaskSchema,
   HeldTaskBlocksSchema,
+  NoteFileProblemSchema,
 } from '../../workflow/projection';
 import { TransitionVerdictSchema } from '../../documents/workflow-definition-files';
 import { FindingSignalSchema } from '../../workflow/findings';
@@ -164,7 +165,7 @@ export const WorkspaceAttentionSchema = Type.Object({
   blocks: Type.Optional(HeldTaskBlocksSchema),
   /**
    * `decision-required`, `decision-unexecuted` (#328 S2): the decision requests, oldest first; the
-   * item's `title` is the first one's.
+   * item's `title` is the first one's. `notes-open`: the open notes that hold the completion.
    */
   notes: Type.Optional(
     Type.Array(
@@ -174,6 +175,8 @@ export const WorkspaceAttentionSchema = Type.Object({
       ),
     ),
   ),
+  /** `notes-unreadable`: the files (paths in the repository) and why each does not read back. */
+  noteFiles: Type.Optional(Type.Array(NoteFileProblemSchema)),
   /** `findings-repeat` (ADR 0040): what repeats in the findings of the run. */
   findingSignals: Type.Optional(Type.Array(FindingSignalSchema)),
 });

@@ -1,9 +1,16 @@
 import type { FindingSeverity, FindingState } from '@nevo/specflow-contracts/documents';
 
 import { findingNumber, type FindingDecision } from '../state/finding-decision';
-import type { AttemptRecord, WorkflowRun, WorkflowSubject } from '../state/model';
+import type { AttemptRecord, WorkflowActor, WorkflowRun, WorkflowSubject } from '../state/model';
+import { samePerson } from '../state/same-person';
 import type { ExecutionSnapshot } from '../state/store';
-import { recordedFindingsOf, type FindingChange } from './model';
+import {
+  findingMarksOf,
+  recordedFindingsOf,
+  type FindingChange,
+  type FindingMark,
+  type FindingMarkAnswer,
+} from './model';
 
 /** The attempt that said something about a finding. */
 export interface FindingAttempt {
@@ -12,11 +19,12 @@ export interface FindingAttempt {
   readonly sequence: number;
 }
 
-/** What an attempt of another step answered; it never closes the finding. */
-export interface FindingAnswer extends FindingAttempt {
-  readonly kind: 'addressed' | 'disputed';
-  readonly text: string;
-}
+/**
+ * What an attempt of another step answered, who and when; it never closes the finding. Only a person's
+ * saved answer (`FindingMark`) may be `addressed` without a text.
+ */
+export type FindingAnswer = FindingAttempt &
+  FindingMarkAnswer & { readonly actor: WorkflowActor; readonly at: string };
 
 /** Why the raising step kept the finding open in a later attempt; the first text stays as it was. */
 export interface FindingRemark extends FindingAttempt {
@@ -48,7 +56,8 @@ export interface Finding extends FindingAttempt {
 /**
  * Whether the attempt's result is in effect: it finished with a transition that was taken. A result
  * waiting for the owner, a rejected one, and an attempt that was returned, taken over, interrupted
- * or abandoned say nothing about findings.
+ * or abandoned say nothing about findings. The answers a person saved in the attempt
+ * (`findingMarksOf`) do not depend on it.
  */
 export function isResultInEffect(record: AttemptRecord): boolean {
   return (
@@ -68,10 +77,11 @@ export function findingDecisionsOf(
 }
 
 /**
- * Every finding of a run in the order it was raised, from the results in effect and the owner's
- * decisions. Pure. The owner's decision closes the finding for good: what a result says about it that
- * took effect later changes nothing, neither its state nor its answers and remarks. A step may finish
- * without knowing the decision was made, and a result may be confirmed after it.
+ * Every finding of a run in the order it was raised, from the results in effect, the answers
+ * people saved in their attempts and the owner's decisions. Pure. The owner's decision closes the
+ * finding for good: what a result says about it that took effect later changes nothing, neither its
+ * state nor its answers and remarks. A step may finish without knowing the decision was made, and a
+ * result may be confirmed after it.
  */
 export function foldFindings(
   run: Pick<WorkflowRun, 'attempts'>,
@@ -80,11 +90,16 @@ export function foldFindings(
   const findings = new Map<string, Finding>();
   const decided = new Map(decisions.map((decision) => [decision.finding, decision] as const));
   for (const record of run.attempts) {
-    if (!isResultInEffect(record)) {
-      continue;
+    const changes = isResultInEffect(record) ? recordedFindingsOf(record) : [];
+    // Saved only while the finding was open, so before any decision about it.
+    for (const mark of findingMarksOf(record)) {
+      const finding = findings.get(mark.finding);
+      if (finding?.state === 'open' && !answeredAgain(record, changes, mark)) {
+        findings.set(finding.id, withAnswer(finding, record, mark, mark));
+      }
     }
 
-    for (const change of recordedFindingsOf(record)) {
+    for (const change of changes) {
       if (record.sequence > (decided.get(change.id)?.after ?? Number.POSITIVE_INFINITY)) {
         continue;
       }
@@ -118,6 +133,36 @@ export function foldFindings(
   return [...findings.values()];
 }
 
+/** Whether the finish of the attempt answers the finding again for the same person: it replaces the mark. */
+function answeredAgain(
+  record: AttemptRecord,
+  changes: readonly FindingChange[],
+  mark: FindingMark,
+): boolean {
+  return (
+    changes.some(
+      ({ id, change }) => id === mark.finding && (change === 'addressed' || change === 'disputed'),
+    ) && samePerson(record.finishedBy, mark.actor)
+  );
+}
+
+function withAnswer(
+  finding: Finding,
+  { step, attempt, sequence }: FindingAttempt,
+  answer: FindingMarkAnswer,
+  { actor, at }: Pick<FindingAnswer, 'actor' | 'at'>,
+): Finding {
+  const said: FindingMarkAnswer =
+    answer.kind === 'disputed'
+      ? { kind: answer.kind, text: answer.text }
+      : { kind: answer.kind, ...(answer.text !== undefined ? { text: answer.text } : {}) };
+
+  return {
+    ...finding,
+    answers: [...finding.answers, { ...said, step, attempt, sequence, actor, at }],
+  };
+}
+
 function applied(
   finding: Finding | undefined,
   record: AttemptRecord,
@@ -137,10 +182,13 @@ function applied(
   switch (change.change) {
     case 'addressed':
     case 'disputed':
-      return {
-        ...finding,
-        answers: [...finding.answers, { kind: change.change, text: change.text, ...by }],
-      };
+      return withAnswer(
+        finding,
+        by,
+        { kind: change.change, text: change.text },
+        // A finished attempt of a work step names who finished it, and when.
+        { actor: (record.finishedBy ?? record.actor)!, at: record.endedAt! },
+      );
     case 'still-open':
       return { ...finding, remarks: [...finding.remarks, { text: change.text, ...by }] };
     default:

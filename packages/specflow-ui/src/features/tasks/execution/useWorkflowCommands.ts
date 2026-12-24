@@ -1,5 +1,6 @@
 import { useMutation, useMutationState, useQueryClient } from '@tanstack/react-query';
 import type {
+  AnswerFindingRequest,
   DecideFindingRequest,
   FinishWorkflowRequest,
   ReevaluateWaitRequest,
@@ -59,6 +60,11 @@ export function useWorkflowCommands(subject: WorkflowSubjectRef) {
     onSettled: refresh,
   });
 
+  const answerFinding = useMutation({
+    mutationFn: (input: AnswerFindingRequest) => workflowExecutionApi.answerFinding(target, input),
+    onSettled: refresh,
+  });
+
   const resetStart = () => {
     start.reset();
     // An explicit new start clears the previous result, including a refusal inherited after a
@@ -84,6 +90,7 @@ export function useWorkflowCommands(subject: WorkflowSubjectRef) {
     returnTo,
     reevaluateWait,
     decideFinding,
+    answerFinding,
   };
 }
 

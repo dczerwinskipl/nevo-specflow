@@ -76,6 +76,7 @@ export {
   type FreshChoice,
   type SessionMode,
 } from './start/choice/AgentSession';
+export { useKeptDefault } from './start/choice/useKeptDefault';
 export {
   agentCanStart,
   startableAgents,

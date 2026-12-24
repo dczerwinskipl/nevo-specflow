@@ -20,6 +20,7 @@ import {
 } from '../../managed/context/useSessionSidePanel';
 import type { ContextSpecification } from '../../managed/context/sessionContextTypes';
 import { initialAgentChoice, restoreAgentChoice, type AgentChoice } from '../choice/agentChoice';
+import { useKeptDefault } from '../choice/useKeptDefault';
 import { useProviderDrafts } from '../choice/useProviderDrafts';
 import { initialSessionName, type SessionNameChoice } from '../choice/sessionName';
 import type { SessionStartStatus } from '../form/SessionStartForm';
@@ -104,7 +105,9 @@ export function SessionStartScreen({
   };
 
   const catalogue = readyCatalogue(source.catalogue);
-  const agent = chosen ?? (catalogue ? initialAgentChoice(catalogue) : noAgent);
+  const available = catalogue?.providers.filter((item) => item.available).map(({ id }) => id) ?? [];
+  const defaultId = useKeptDefault(available[0], available);
+  const agent = chosen ?? (catalogue ? initialAgentChoice(catalogue, defaultId) : noAgent);
   const providerDrafts = useProviderDrafts<AgentChoice>((remembered) =>
     catalogue
       ? restoreAgentChoice(

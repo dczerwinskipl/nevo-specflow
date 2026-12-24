@@ -655,6 +655,18 @@ it('keeps independent agent and fields before archetype selection and across wor
     );
   fireEvent.click(await screen.findByRole('radio', { name: /^Feature/ }));
   await picked(/Checkout Only/);
+  // The preselected agent is held: the role's next one is. It stays when the first is free again.
+  servedProviders = [availableProviders[0]!, { ...availableProviders[1]!, startHeld: {} }];
+  await client.refetchQueries({ queryKey: ['create', 'agent-providers'] });
+  await picked(/Claude Code/);
+  servedProviders = availableProviders;
+  await client.refetchQueries({ queryKey: ['create', 'agent-providers'] });
+  await waitFor(() =>
+    expect(screen.getByRole<HTMLInputElement>('radio', { name: /Checkout Only/ }).disabled).toBe(
+      false,
+    ),
+  );
+  await picked(/Claude Code/);
   fireEvent.click(screen.getByRole('radio', { name: /New workspace/i }));
   await picked(/Claude Code/);
   expect(await screen.findByRole('button', { name: 'Effort: high' })).toBeDefined();

@@ -717,6 +717,22 @@ it('reads the agents again every minute while one is held, also without a known 
   }
 });
 
+it('keeps the preselected agent when an earlier one of the list can start again', async () => {
+  const f = fixture();
+  const base = (await f.providers({})).items[0]!;
+  const codex = { ...base, providerId: 'codex', title: 'Codex' };
+  f.providers.mockResolvedValue({ items: [{ ...base, startHeld: {} }, codex] });
+  view(f.api);
+  const other = await screen.findByRole<HTMLInputElement>('radio', { name: 'Codex' });
+  expect(other.checked).toBe(true);
+
+  f.providers.mockResolvedValue({ items: [base, codex] });
+  await act(() => client.invalidateQueries());
+
+  await waitFor(() => expect(claude().disabled).toBe(false));
+  expect(other.checked).toBe(true);
+});
+
 it('leaves the answer to the form when the refused agent was the only one', async () => {
   const f = fixture();
   const base = (await f.providers({})).items[0]!;

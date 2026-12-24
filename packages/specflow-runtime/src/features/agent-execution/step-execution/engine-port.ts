@@ -87,9 +87,9 @@ export interface ActiveAgentAttempt {
 }
 
 /**
- * What agent step execution needs from the Engine. Every read but `baseline` is free of Git (the
- * projection read path); `baseline` reads the checkout's status and runs only for the explicit
- * check and the start.
+ * What agent step execution needs from the Engine. Every read but `baseline` and `profileProblem` is
+ * free of Git (the projection read path); `baseline` reads the checkout's status, both read the refs of
+ * secured work, and they run only for the explicit check and the start.
  */
 export interface AgentStepEngine {
   /**

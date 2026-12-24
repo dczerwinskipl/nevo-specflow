@@ -78,6 +78,23 @@ describe('Requires attention: a workflow item maps its action to the existing fl
     expect(actions.openTask).toHaveBeenCalledWith('TASK-03');
   });
 
+  it('a wait held by notes postponed for later opens the first of them, not End wait', () => {
+    const { entry, actions } = entryOf({
+      kind: 'specification',
+      targetId: undefined,
+      code: 'wait-ready-to-settle',
+      action: 'reevaluate-wait',
+      notes: [
+        { noteId: 'n1', title: 'Name the provider' },
+        { noteId: 'n2', title: 'Flicker' },
+      ],
+    });
+    entry.action!.onClick();
+
+    expect(entry.action!.label).toEqual({ key: 'agentNotes.completion.openNote' });
+    expect(actions.openNotes).toHaveBeenCalledWith('n1');
+  });
+
   it('a broken Task reads in the danger tone; others in the attention tone', () => {
     expect(entryOf({ code: 'task-broken', action: 'restore-task' }).entry).toMatchObject({
       tone: 'danger',

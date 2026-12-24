@@ -442,11 +442,12 @@ export function WorkflowNow({
   const tasksBlockFinish = blockedBy('tasks-open');
   const undecidedBlockFinish = blockedBy('tasks-undecided');
   // Judged per result, as `tasks-open`: only results that would complete the Specification.
-  const decisionsBlockFinish = finishBlocked
-    ? (finish?.transitions ?? []).filter(
-        (transition) => transition.unavailable === 'decisions-open',
-      )
-    : [];
+  const heldByNotes = (reason: 'decisions-open' | 'notes-postponed') =>
+    finishBlocked
+      ? (finish?.transitions ?? []).filter((transition) => transition.unavailable === reason)
+      : [];
+  const decisionsBlockFinish = heldByNotes('decisions-open');
+  const postponedBlockFinish = heldByNotes('notes-postponed');
   const mainGateAction =
     gateBlocksFinish && finish
       ? finish.transitions
@@ -539,7 +540,8 @@ export function WorkflowNow({
         key="reevaluate-wait"
         {...demote}
         onClick={() => endWait(waitAttempt.step, waitAttempt.attempt)}
-        disabled={busy}
+        // Notes postponed for later hold it; the block says so beside the button.
+        disabled={busy || projection.attention?.notes !== undefined}
       >
         {t('workflowExecution.now.reevaluateWait')}
       </Button>
@@ -636,6 +638,9 @@ export function WorkflowNow({
           t('agentNotes.decision.now.finishAfterDecisions', {
             result: transitionLabel(transition),
           }),
+        ),
+        ...postponedBlockFinish.map((transition) =>
+          t('agentNotes.completion.finishAfterPostponed', { result: transitionLabel(transition) }),
         ),
       ]}
     />

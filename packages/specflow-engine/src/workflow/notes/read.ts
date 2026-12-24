@@ -112,6 +112,11 @@ const viewOf = (entry: AgentNoteEntry, ended: boolean): AgentNoteFilter['view'] 
       ? 'attention'
       : 'planned';
 
+/** Whether a note is about a Task: its target, or one of several the owner gave it to with a part left. */
+const isAboutTask = ({ state }: AgentNoteEntry, taskId: string): boolean =>
+  state.target.taskId === taskId ||
+  (state.plan?.tasks.some((task) => task.taskId === taskId && !task.handled) ?? false);
+
 /** Whether an entry matches a filter (effective status, view, target and decision phase). */
 function matchesAgentNoteFilter(
   entry: AgentNoteEntry,
@@ -127,7 +132,7 @@ function matchesAgentNoteFilter(
     (filter.decision === undefined ||
       (decision !== undefined &&
         (filter.decision === 'any' || decision.phase === filter.decision))) &&
-    (filter.targetTaskId === undefined || entry.state.target.taskId === filter.targetTaskId) &&
+    (filter.targetTaskId === undefined || isAboutTask(entry, filter.targetTaskId)) &&
     (filter.scope === undefined || entry.state.target.taskId === undefined)
   );
 }

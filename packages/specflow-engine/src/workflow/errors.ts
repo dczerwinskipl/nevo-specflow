@@ -68,6 +68,16 @@ export const WORKFLOW_ERROR_CODES = [
    */
   'WORKFLOW_DECISIONS_OPEN',
   /**
+   * A Specification cannot complete while notes the owner postponed for later are open; the error
+   * lists them (`postponedNotes`). Thrown as `NotesPostponedError`.
+   */
+  'WORKFLOW_NOTES_POSTPONED',
+  /**
+   * An agent's finish that completes its Task while an open note its brief offered has no statement
+   * (done, or not done and why); the message names each one with the commands that make it.
+   */
+  'WORKFLOW_NOTES_UNACCOUNTED',
+  /**
    * A result that passes the judged work while blocking findings the step raised are open
    * (ADR 0040); the message names each one and what settles it.
    */

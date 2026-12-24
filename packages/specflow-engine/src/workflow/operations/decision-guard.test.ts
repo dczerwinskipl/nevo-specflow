@@ -9,7 +9,7 @@ import { addAgentNote } from '../notes/add';
 import { changeAgentNote } from '../notes/change';
 import { abandonSpecification } from './abandon';
 import { inspectActions } from './actions';
-import { openDecisionsAtCompletion, type AdvanceContext } from './advance';
+import { completionHold, type AdvanceContext } from './advance';
 import { finishStep } from './finish';
 import { inspectExecution } from './inspect';
 import {
@@ -297,8 +297,109 @@ describe('the completion guard of decision requests (#328 S2)', () => {
       at: '2026-12-14T10:00:00.000Z',
     };
 
-    expect(() => openDecisionsAtCompletion(context)).toThrow(
+    expect(() => completionHold(context)).toThrow(
       expect.objectContaining({ code: 'WORKFLOW_STATE_CORRUPT' }) as Error,
     );
+  });
+});
+
+describe('the completion guard of notes postponed for later', () => {
+  const postpone = (dependencies: Dependencies, until: 'later' | 'outside') =>
+    settle(dependencies, id(until === 'later' ? 1 : 2), {
+      kind: 'postpone',
+      until,
+      reason: 'After the release.',
+    });
+  const note = (dependencies: Dependencies) =>
+    addAgentNote(dependencies, {
+      turn: {
+        kind: 'session',
+        specId: SPEC,
+        sessionId: 'session-a',
+        actor: { class: 'agent', details: { provider: 'claude', sessionId: 'session-a' } },
+      },
+      noteId: NOTE,
+      input: { kind: 'issue', title: 'Empty export', body: 'An empty list exports a header.' },
+    });
+
+  it('refuses the completion of a workflow without a notes gate until each one is handled', async () => {
+    const dependencies = memoryDependencies(catalogue);
+    await specificationWithTasks(dependencies);
+    await note(dependencies);
+    await postpone(dependencies, 'later');
+    await cancel(dependencies, 'screen');
+    await cancel(dependencies, 'api');
+    await startSpecification(dependencies, owner);
+    const accept = () =>
+      finishStep(dependencies, {
+        subject: specification,
+        step: 'acceptance',
+        attempt: 1,
+        input: {},
+        actor: owner,
+      });
+    const finish = async () => (await inspectActions(dependencies, specification)).actions?.finish;
+
+    await expect(accept()).rejects.toMatchObject({
+      code: 'WORKFLOW_NOTES_POSTPONED',
+      message:
+        'The Specification cannot complete while notes postponed for later are open: "Empty export". The owner gives each one to a Task, resolves or rejects it, or postpones it outside the Specification.',
+      postponedNotes: [{ noteId: NOTE, title: 'Empty export' }],
+    });
+    expect((await finish())?.transitions[0]).toMatchObject({
+      unavailable: 'notes-postponed',
+      postponedNotes: [{ noteId: NOTE, title: 'Empty export' }],
+    });
+
+    await postpone(dependencies, 'outside');
+    expect((await finish())?.transitions[0]?.unavailable).toBeUndefined();
+    expect((await accept()).position).toEqual({ state: 'terminal', outcome: 'completed' });
+  });
+
+  it('keeps a wait that would complete, refuses to settle it and never holds an abandonment', async () => {
+    const dependencies = memoryDependencies(waitCompletes);
+    await specificationWithTasks(dependencies);
+    await note(dependencies);
+    await postpone(dependencies, 'later');
+    await cancel(dependencies, 'screen');
+    // The last Task's change succeeds; the Specification stays on its wait and says why.
+    await cancel(dependencies, 'api');
+    expect((await inspectExecution(dependencies, SPEC)).attention).toMatchObject([
+      {
+        reason: 'wait-ready-to-settle',
+        action: 'reevaluate-wait',
+        notes: [{ noteId: NOTE, title: 'Empty export' }],
+      },
+    ]);
+    await expect(
+      reevaluateWait(dependencies, {
+        specId: SPEC,
+        step: 'implementation',
+        attempt: 1,
+        actor: owner,
+      }),
+    ).rejects.toMatchObject({ code: 'WORKFLOW_NOTES_POSTPONED' });
+
+    await abandonSpecification(dependencies, { specId: SPEC, reason: 'Dropped.', actor: owner });
+    expect(await positionOf(dependencies, specification)).toMatchObject({ outcome: 'abandoned' });
+  });
+
+  it('holds a decision request again when its Task ends without saying what happened to it', async () => {
+    const dependencies = memoryDependencies(waitCompletes);
+    await specificationWithTasks(dependencies);
+    await raise(dependencies);
+    await settle(dependencies, id(1), {
+      kind: 'resolve',
+      resolution: 'task-updated',
+      taskId: 'api',
+      reason: 'The API Task covers it.',
+    });
+    await cancel(dependencies, 'screen');
+    await work(dependencies, task('api'));
+    await work(dependencies, task('api'), { result: 'pass' }, owner);
+    expect((await inspectExecution(dependencies, SPEC)).attention).toMatchObject([
+      { reason: 'decision-required', notes: [{ noteId: NOTE }] },
+    ]);
+    expect(await positionOf(dependencies, specification)).toMatchObject({ state: 'active' });
   });
 });

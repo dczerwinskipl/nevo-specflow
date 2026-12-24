@@ -101,6 +101,36 @@ function renderWith(
   );
 }
 
+it('keeps End wait disabled, and says why, while notes postponed for later hold it', () => {
+  renderWith(
+    <WorkflowNow
+      subject={{ specId: SPEC }}
+      projection={{
+        ...specificationWorkflowProjection('waiting'),
+        attention: {
+          subject: { kind: 'specification', specId: SPEC },
+          actor: 'owner',
+          reason: 'wait-ready-to-settle',
+          action: 'reevaluate-wait',
+          message: 'All tasks are closed.',
+          waitAttempt: { step: 'wait-for-tasks', attempt: 3 },
+          notes: [{ noteId: 'n1', title: 'Name the provider' }],
+        },
+      }}
+      headingId="now"
+      links={{}}
+      artifactOptions={[]}
+      specification={{ specId: SPEC }}
+    />,
+    { execution: fakeExecutionApi({}) },
+  );
+
+  expect(screen.getByRole('button', { name: 'End wait' }).hasAttribute('disabled')).toBe(true);
+  expect(
+    screen.getByText(/once “Name the provider”, postponed for later, is handled/),
+  ).toBeTruthy();
+});
+
 it.each([
   ['keeps retry available after an unknown outcome', new Error('publication interrupted'), true],
   ['drops retry after a stale attempt refusal', refusal('WORKFLOW_ATTEMPT_MISMATCH'), false],

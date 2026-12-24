@@ -17,6 +17,7 @@ import {
   awaitingDecisionNote,
   createFixtureAgentNotesApi,
   decidedDecisionNote,
+  dueNotes,
   openNote,
   ownerDecisionNote,
   replacedDecisionNote,
@@ -37,6 +38,7 @@ type Situation =
   | 'held-confirmation'
   | 'held-person'
   | 'acceptance'
+  | 'postponed'
   | 'busy'
   | 'confirmation'
   | 'settled';
@@ -75,6 +77,7 @@ const notesOf: Record<Situation, readonly AgentNoteEntry[]> = {
   'held-confirmation': [decidedDecisionNote, openNote],
   'held-person': [decidedDecisionNote, openNote],
   acceptance: [ownerDecisionNote, decidedDecisionNote],
+  postponed: dueNotes,
   busy: [awaiting, openNote],
   confirmation: [awaiting, openNote],
 };
@@ -106,7 +109,26 @@ function projectionOf(situation: Situation): WorkflowActionProjection {
         }),
       };
     case 'acceptance':
-      return acceptanceProjection(base);
+      return acceptanceProjection(base, {
+        unavailable: 'decisions-open',
+        openDecisions: [
+          {
+            noteId: ownerDecisionNote.note.id,
+            title: ownerDecisionNote.note.title,
+            phase: 'awaiting-owner',
+          },
+          {
+            noteId: decidedDecisionNote.note.id,
+            title: decidedDecisionNote.note.title,
+            phase: 'awaiting-execution',
+          },
+        ],
+      });
+    case 'postponed':
+      return acceptanceProjection(base, {
+        unavailable: 'notes-postponed',
+        postponedNotes: dueNotes.map(({ note: { id, title } }) => ({ noteId: id, title })),
+      });
     case 'busy':
       return {
         ...base,
@@ -124,8 +146,13 @@ function projectionOf(situation: Situation): WorkflowActionProjection {
   }
 }
 
-/** At Close, a person's step: "Specification accepted" waits for the open decision requests. */
-function acceptanceProjection(base: WorkflowActionProjection): WorkflowActionProjection {
+type Transition = NonNullable<WorkflowActionProjection['actions']['finish']>['transitions'][number];
+
+/** At Close, a person's step: "Specification accepted" waits for the notes the Engine names. */
+function acceptanceProjection(
+  base: WorkflowActionProjection,
+  hold: Pick<Transition, 'unavailable' | 'openDecisions' | 'postponedNotes'>,
+): WorkflowActionProjection {
   const completed = { kind: 'terminal', outcome: 'completed' } as const;
 
   return {
@@ -173,19 +200,7 @@ function acceptanceProjection(base: WorkflowActionProjection): WorkflowActionPro
             label: 'Specification accepted',
             target: completed,
             feedback: 'optional',
-            unavailable: 'decisions-open',
-            openDecisions: [
-              {
-                noteId: ownerDecisionNote.note.id,
-                title: ownerDecisionNote.note.title,
-                phase: 'awaiting-owner',
-              },
-              {
-                noteId: decidedDecisionNote.note.id,
-                title: decidedDecisionNote.note.title,
-                phase: 'awaiting-execution',
-              },
-            ],
+            ...hold,
           },
         ],
       },
@@ -291,6 +306,7 @@ const meta = {
         'held-confirmation',
         'held-person',
         'acceptance',
+        'postponed',
         'busy',
         'confirmation',
         'settled',
@@ -317,6 +333,23 @@ export const NeedsYou: Story = {
 export const NoExecutor: Story = { args: { situation: 'no-executor' } };
 /** "Specification accepted" waits for the open decision requests. */
 export const AcceptanceBlocked: Story = { args: { situation: 'acceptance' } };
+
+/** Notes postponed for later hold the completion: Now names each one, as decision requests. */
+export const CompletionHeldByPostponedNotes: Story = {
+  tags: ['contract'],
+  args: { situation: 'postponed' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByText(/give each note postponed for later to a Task/, {}, { timeout: 15000 });
+    const held = canvasElement.querySelector<HTMLElement>('[data-now-completion-held]')!;
+    for (const { note } of dueNotes) {
+      await expect(within(held).getByRole('link', { name: note.title })).toHaveAttribute(
+        'href',
+        expect.stringContaining(`/specs/sso/notes/${note.id}`),
+      );
+    }
+  },
+};
 
 /** The Notes page: the request waiting for the owner, decision requests first. */
 export const NoteAwaiting: Story = { args: { noteId: awaiting.note.id } };

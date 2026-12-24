@@ -17,7 +17,14 @@ import type {
 export type StepNoteOpenAgain =
   /** A reopen event: its reason, by the owner or an agent. */
   | { readonly kind: 'reopened'; readonly reason: string; readonly by: 'owner' | 'agent' }
-  /** Its `task-created`/`task-updated` resolution's Task was removed, cancelled or ended without completing (derived). */
+  /** An agent of a Task it was given to said that Task did not do it, and why. */
+  | {
+      readonly kind: 'declined';
+      readonly taskId: string;
+      readonly taskTitle?: string;
+      readonly reason: string;
+    }
+  /** Its `task-created`/`task-updated` resolution's Task was removed, cancelled or ended without a statement about it (derived). */
   | {
       readonly kind: 'task-removed' | 'task-cancelled' | 'task-finished';
       readonly taskId: string;
@@ -82,7 +89,8 @@ export interface StepNote {
 
 /**
  * A note resolved `task-created`/`task-updated` naming the attempt's Task: why the Task exists or
- * what it was changed to cover. Context only, never open work; `task.md` stays the Task's scope.
+ * what it was changed to cover. `task.md` stays the Task's scope, and the Task's finish has to say
+ * whether the note is done.
  */
 export interface StepNoteOrigin {
   readonly note: AgentNote;
@@ -109,4 +117,9 @@ export interface StepNotes {
   readonly resolvedOmitted: readonly string[];
   /** A Task attempt: the notes resolved by creating or updating its Task, when there are any. */
   readonly origin?: { readonly notes: readonly StepNoteOrigin[]; readonly total: number };
+  /**
+   * A Task attempt: how many notes are in the Task's work with no statement yet, in any group and
+   * past every cap. The finish that completes the Task has to account for all of them.
+   */
+  readonly toAccount?: number;
 }

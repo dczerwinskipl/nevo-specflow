@@ -58,16 +58,21 @@ const authorOf = ({ author }: AgentNoteEvent): string => {
 const REOPENED_WORDS = {
   'task-removed': 'is no longer registered',
   'task-cancelled': 'is cancelled',
-  'task-finished': 'ended without completing',
+  'task-finished': 'ended without saying what happened to it',
 } as const;
 
-/** The Tasks that will close a planned note, or how the owner postponed one. */
+/**
+ * The Tasks a note is given to and how far each one is with it, or how the owner postponed it. Given
+ * is not done: only a resolution closes the note.
+ */
 function planText(state: AgentNoteState): string | undefined {
   if (state.plan !== undefined) {
-    return `planned in ${state.plan.tasks
+    return `given to ${state.plan.tasks
       .map(
         (task) =>
-          `Task ${task.taskId} "${task.taskTitle}"${task.handled ? ' (its part is done)' : ''}`,
+          `Task ${task.taskId} "${task.taskTitle}" (${
+            task.handled ? 'its part is done' : task.inWork ? 'in its work' : 'not started on'
+          })`,
       )
       .join(', ')}`;
   }
@@ -88,6 +93,12 @@ function attentionOf(state: AgentNoteState): string | undefined {
     return `it was resolved with ${task}, which ${
       REOPENED_WORDS[state.reopened.reason]
     }; it needs handling again`;
+  }
+
+  if (state.declined !== undefined) {
+    const { taskId, taskTitle, reason } = state.declined;
+
+    return `Task ${taskId}${taskTitle !== undefined ? ` "${taskTitle}"` : ''} did not do it: ${reason}`;
   }
 
   if (state.diverged !== undefined && state.status === 'open' && state.storedStatus === 'open') {

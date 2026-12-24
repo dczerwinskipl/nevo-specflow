@@ -3565,6 +3565,7 @@
       "draftConflict": "A draft you keep depends on a draft you unticked. Keep both, or untick both.",
       "tasksOpen": "The specification cannot complete while tasks are open: {{tasks}}. Finish or cancel them first.",
       "tasksUndecided": "The next step only waits for tasks, and these are undecided: {{tasks}}. Approve or resume each one, or cancel it, then try again.",
+      "notesPostponed": "The specification cannot complete while notes are postponed for later. Give each one to a Task, resolve or reject it, or postpone it outside the specification.",
       "confirmationChanged": "What Confirm would apply changed since you opened this. Read the summary again, then confirm.",
       "attemptCommitRequired": "The agent’s work in this specification is not committed yet, so nothing in its workflow can change. Retry its commit (shown above), then try again.",
       "agentUnavailable": "The agent cannot continue now. Refresh the page to see why.",
@@ -3619,6 +3620,7 @@
         "gate": "A condition for this result is not met.",
         "tasksOpen": "Tasks are still open.",
         "tasksUndecided": "Tasks are still undecided: a draft is not approved, or an escalated task waits for a decision.",
+        "notesPostponed": "Notes are still postponed for later.",
         "other": "SpecFlow did not accept it"
       },
       "changed": {
@@ -5291,9 +5293,11 @@
     },
     "status": {
       "decide": "Awaiting decision",
-      "review": "To review",
+      "came-back": "Came back",
+      "new": "New",
       "executing": "Awaiting execution",
-      "tasks": "Planned",
+      "working": "In work",
+      "waiting": "Given to a Task",
       "postponed": "Postponed",
       "left-open": "Left open",
       "done": "Done",
@@ -5343,11 +5347,11 @@
       "noResults": "No matching notes",
       "noResultsHelp": "The search looks through the titles of all notes.",
       "nothingNeeded": "Nothing needs you",
-      "nothingNeededPlanned_one": "{{count}} note is planned. A note comes back here when its plan falls away or its agent needs your decision.",
-      "nothingNeededPlanned_few": "{{count}} notes are planned. A note comes back here when its plan falls away or its agent needs your decision.",
-      "nothingNeededPlanned_many": "{{count}} notes are planned. A note comes back here when its plan falls away or its agent needs your decision.",
-      "nothingNeededPlanned_other": "{{count}} notes are planned. A note comes back here when its plan falls away or its agent needs your decision.",
-      "nothingNeededHelp": "A new note appears here, and so does one whose agent needs your decision.",
+      "nothingNeededPlanned_one": "{{count}} note is planned. A note comes back here when its Task did not do it, or when your decision is needed.",
+      "nothingNeededPlanned_few": "{{count}} notes are planned. A note comes back here when its Task did not do it, or when your decision is needed.",
+      "nothingNeededPlanned_many": "{{count}} notes are planned. A note comes back here when its Task did not do it, or when your decision is needed.",
+      "nothingNeededPlanned_other": "{{count}} notes are planned. A note comes back here when its Task did not do it, or when your decision is needed.",
+      "nothingNeededHelp": "A new note appears here, and so does one that its Task did not do.",
       "nothingPlanned": "Nothing is planned",
       "nothingPlannedHelp": "Notes given to a Task or postponed appear here.",
       "foundIn": "Found in",
@@ -5601,9 +5605,11 @@
     },
     "group": {
       "decide": "Waiting for your decision",
-      "review": "To review",
+      "came-back": "Came back",
+      "new": "New",
       "executing": "Your decisions, not carried out yet",
-      "tasks": "In Tasks",
+      "working": "Agents work on",
+      "waiting": "Waiting in a Task",
       "postponed": "Postponed",
       "attention": "Needs attention",
       "planned": "Planned",
@@ -5620,13 +5626,25 @@
         "new": "New",
         "task-cancelled": "Came back: its Task was cancelled",
         "task-removed": "Came back: its Task was removed",
-        "task-finished": "Came back: its Task ended without it",
+        "task-finished": "Came back: its Task ended without saying what happened to it",
         "conflict": "Changed in two places",
         "reopened": "Reopened",
-        "postponed-due": "Came back: no Task has work left"
+        "postponed-due": "Came back: no Task has work left",
+        "task-declined": "Came back: its Task did not do it"
       },
-      "closedByFirst": "Will be closed by",
-      "closedByNext": "and",
+      "givenTo": "Given to",
+      "givenToThisTask": "Given to this Task",
+      "inWorkOf": "In the work of",
+      "inWorkOfThisTask": "In the work of this Task",
+      "part": {
+        "not-started": "not started on",
+        "in-work": "in its work",
+        "handled": "its part is done"
+      },
+      "declined": "did not do it: {{reason}}",
+      "declinedThisTask": "This Task did not do it: {{reason}}",
+      "unsaid": "ended without saying what happened to it",
+      "unsaidThisTask": "This Task ended without saying what happened to it",
       "thisTask": "this Task",
       "moreTasks_one": "and {{count}} more Task",
       "moreTasks_few": "and {{count}} more Tasks",
@@ -5637,8 +5655,7 @@
         "waiting": "waiting",
         "in-progress": "in progress",
         "on-hold": "on hold",
-        "finished": "finished",
-        "handled": "its part is done"
+        "finished": "finished"
       },
       "executing": "Decided; an agent carries it out",
       "left-open": "Open when the Specification ended",
@@ -5647,14 +5664,14 @@
       "closedBy": "Closed by"
     },
     "plan": {
-      "title_one": "Will be closed by",
-      "title_few": "Will be closed by {{count}} Tasks",
-      "title_many": "Will be closed by {{count}} Tasks",
-      "title_other": "Will be closed by {{count}} Tasks",
-      "help_one": "You do not have to do anything with this note. It is done when the Task has handled it. If the Task is cancelled, ends without handling it or needs your decision, the note comes back to Needs attention.",
-      "help_few": "You do not have to do anything with this note. It is done when all these Tasks have handled it. If a Task is cancelled, ends without handling it or needs your decision, the note comes back to Needs attention.",
-      "help_many": "You do not have to do anything with this note. It is done when all these Tasks have handled it. If a Task is cancelled, ends without handling it or needs your decision, the note comes back to Needs attention.",
-      "help_other": "You do not have to do anything with this note. It is done when all these Tasks have handled it. If a Task is cancelled, ends without handling it or needs your decision, the note comes back to Needs attention."
+      "title_one": "Given to a Task",
+      "title_few": "Given to {{count}} Tasks",
+      "title_many": "Given to {{count}} Tasks",
+      "title_other": "Given to {{count}} Tasks",
+      "help_one": "The note is not done yet. The agent of the Task has to say whether it did it, and how. The note comes back to Needs attention if the agent did not do it, the Task ends without an answer or is cancelled, or your decision is needed.",
+      "help_few": "The note is not done yet. The agent of each Task has to say whether it did its part, and how. The note comes back to Needs attention if one did not do it, a Task ends without an answer or is cancelled, or your decision is needed.",
+      "help_many": "The note is not done yet. The agent of each Task has to say whether it did its part, and how. The note comes back to Needs attention if one did not do it, a Task ends without an answer or is cancelled, or your decision is needed.",
+      "help_other": "The note is not done yet. The agent of each Task has to say whether it did its part, and how. The note comes back to Needs attention if one did not do it, a Task ends without an answer or is cancelled, or your decision is needed."
     },
     "postponedHelp": {
       "later": "It comes back when no Task has work left, before you complete this Specification, or when you bring it back.",
@@ -5670,13 +5687,26 @@
         "body": "It was planned in this Task, so nothing handles it now. Give it to another Task, postpone it or reject it."
       },
       "task-finished": {
-        "title": "Its Task ended without handling it",
-        "body": "The Task takes no more work, and its result does not cover this note. Give it to another Task, postpone it or reject it."
+        "title": "Its Task ended without saying what happened to it",
+        "body": "Nobody recorded whether the note was done. Check the result of the Task, then resolve the note, give it to another Task, postpone it or reject it."
       },
       "postponed-due": {
         "title": "No Task has work left",
         "body": "You postponed this note for later in this Specification. Resolve or reject it, or postpone it outside this Specification."
+      },
+      "task-declined": {
+        "title": "Its Task did not do it",
+        "body": "The agent of the Task gave this reason. Give the note to another Task, postpone it, resolve it or reject it."
       }
+    },
+    "completion": {
+      "postponedHold": "To finish with “{{result}}”, give each note postponed for later to a Task, resolve or reject it, or postpone it outside this Specification. Open:",
+      "finishAfterPostponed": "“{{result}}” becomes available once no note is postponed for later.",
+      "waitAfterPostponed_one": "All tasks are closed. You can end the wait once “{{title}}”, postponed for later, is handled.",
+      "waitAfterPostponed_few": "All tasks are closed. You can end the wait once the {{count}} notes postponed for later are handled.",
+      "waitAfterPostponed_many": "All tasks are closed. You can end the wait once the {{count}} notes postponed for later are handled.",
+      "waitAfterPostponed_other": "All tasks are closed. You can end the wait once the {{count}} notes postponed for later are handled.",
+      "openNote": "Open note"
     },
     "batch": {
       "select": "Select notes",
@@ -5705,10 +5735,10 @@
         "title_few": "Give {{count}} notes to a Task",
         "title_many": "Give {{count}} notes to a Task",
         "title_other": "Give {{count}} notes to a Task",
-        "description_one": "The note moves to Planned. The agent of that Task handles it in its work.",
-        "description_few": "The notes move to Planned. The agent of that Task handles them in its work.",
-        "description_many": "The notes move to Planned. The agent of that Task handles them in its work.",
-        "description_other": "The notes move to Planned. The agent of that Task handles them in its work.",
+        "description_one": "The note moves to Planned. The agent of that Task has to say whether it did it.",
+        "description_few": "The notes move to Planned. The agent of that Task has to say for each one whether it did it.",
+        "description_many": "The notes move to Planned. The agent of that Task has to say for each one whether it did it.",
+        "description_other": "The notes move to Planned. The agent of that Task has to say for each one whether it did it.",
         "submit_one": "Give to Task",
         "submit_few": "Give to Task",
         "submit_many": "Give to Task",

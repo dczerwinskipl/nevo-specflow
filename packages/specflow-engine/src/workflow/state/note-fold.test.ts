@@ -2,6 +2,11 @@ import type { AgentNoteEvent } from '@nevo/specflow-contracts/documents';
 import { describe, expect, it } from 'vitest';
 
 import type { TaskStatus } from '../../tasks/resource/model';
+import {
+  agentNoteEventSchemaVersion,
+  parseAgentNoteEvent,
+  serializeAgentNoteEvent,
+} from './note-codec';
 import { agentNote, agentNoteEvent } from './store-contract.test-support';
 import { foldAgentNote, needsTaskStatuses, noteHeads, notHandledBy } from './note-fold';
 
@@ -145,6 +150,29 @@ describe('foldAgentNote', () => {
     const { state } = foldAgentNote(note, joined);
     expect(state).toMatchObject({ status: 'done', statusEventId: id(5), revision: id(5) });
     expect(state.diverged).toBeUndefined();
+  });
+
+  it('reads a Task resolution as open again once its Task ended, whatever way, unless its version is older', () => {
+    const [older] = [event(1, resolve('task-created', 'api'), null)];
+    const resolved = { ...older, schemaVersion: 3 as const };
+    const ended = tasksWith({ api: 'finished' });
+    expect(foldAgentNote(note, [resolved], tasksWith({ api: 'ready' })).state).toEqual({
+      ...foldAgentNote(note, [older], tasksWith({ api: 'ready' })).state,
+    });
+    expect(foldAgentNote(note, [older], ended).state.status).toBe('done');
+    expect(foldAgentNote(note, [resolved], ended).state).toMatchObject({
+      status: 'open',
+      storedStatus: 'done',
+      reopened: { reason: 'task-finished', taskId: 'api', taskTitle: 'Task api' },
+    });
+    // Both read back; a new one is stored with the version that needs a statement.
+    for (const stored of [older, resolved]) {
+      expect(parseAgentNoteEvent(serializeAgentNoteEvent(stored), note.id, stored.id)).toEqual(
+        stored,
+      );
+    }
+
+    expect(agentNoteEventSchemaVersion(older)).toBe(3);
   });
 
   it('reads a Task resolution as planned while its Task works, done once it completed, and open again when it is gone', () => {

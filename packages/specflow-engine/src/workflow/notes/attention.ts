@@ -28,7 +28,7 @@ export function attentionContextOf(
  * Why a note needs the owner's attention, or `undefined`: the one rule behind every "needs
  * attention" (HTTP, CLI, UI), computed from the folded state and never stored. A decision request
  * needs it while it waits for the owner, or when no step will carry the decision out; any other open
- * note unless Tasks will close it or it is postponed and not due.
+ * note unless it is given to a Task that still works, or it is postponed and not due.
  */
 export function noteAttention(
   entry: AgentNoteEntry,
@@ -63,11 +63,13 @@ export function noteAttention(
     reason:
       lost !== undefined
         ? lost.reason
-        : state.diverged !== undefined
-          ? 'conflict'
-          : decided?.change.kind === 'reopen'
-            ? 'reopened'
-            : 'new',
+        : state.declined !== undefined
+          ? 'task-declined'
+          : state.diverged !== undefined
+            ? 'conflict'
+            : decided?.change.kind === 'reopen'
+              ? 'reopened'
+              : 'new',
   };
 }
 

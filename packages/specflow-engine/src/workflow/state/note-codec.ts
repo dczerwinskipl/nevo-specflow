@@ -9,6 +9,7 @@ import {
   isDecisionEventChange,
   isOwnerNoteSource,
   isPlanningEventChange,
+  isTaskResolutionChange,
   type AgentNote,
   type AgentNoteEvent,
 } from '@nevo/specflow-contracts/documents';
@@ -62,16 +63,31 @@ export function agentNoteSchemaVersion(note: Pick<AgentNote, 'source'>): 1 | 2 {
 }
 
 /**
- * The schema version an event is stored with: 2 exactly when it uses the decision-request vocabulary
- * (#328 S2), 3 when it plans or postpones the note, so a binary that does not know it refuses it
- * rather than skipping it.
+ * The schema version an event is stored with: 3 when it plans or postpones the note or gives it to a
+ * Task, 2 for any other use of the decision-request vocabulary (#328 S2), so a binary that does not
+ * know it refuses it rather than skipping it.
  */
 export function agentNoteEventSchemaVersion(event: Pick<AgentNoteEvent, 'change'>): 1 | 2 | 3 {
-  return isDecisionEventChange(event.change)
-    ? AGENT_NOTE_DECISION_EVENT_SCHEMA_VERSION
-    : isPlanningEventChange(event.change)
-      ? AGENT_NOTE_PLANNING_EVENT_SCHEMA_VERSION
+  return isPlanningEventChange(event.change) || isTaskResolutionChange(event.change)
+    ? AGENT_NOTE_PLANNING_EVENT_SCHEMA_VERSION
+    : isDecisionEventChange(event.change)
+      ? AGENT_NOTE_DECISION_EVENT_SCHEMA_VERSION
       : AGENT_NOTE_EVENT_SCHEMA_VERSION;
+}
+
+/**
+ * Whether a stored event has a version its change is read with: the one it is stored with now, or
+ * for a Task resolution the one it had before version 3 covered it (the fold keeps its old reading).
+ */
+function readableVersion(event: AgentNoteEvent): boolean {
+  return (
+    event.schemaVersion === agentNoteEventSchemaVersion(event) ||
+    (isTaskResolutionChange(event.change) &&
+      event.schemaVersion ===
+        (isDecisionEventChange(event.change)
+          ? AGENT_NOTE_DECISION_EVENT_SCHEMA_VERSION
+          : AGENT_NOTE_EVENT_SCHEMA_VERSION))
+  );
 }
 
 /** The note in `text`, which must be the note `id`. */
@@ -126,7 +142,7 @@ export function parseAgentNoteEvent(text: string, noteId: string, eventId: strin
     !Value.Check(AgentNoteEventSchema, value) ||
     value.id !== eventId ||
     value.noteId !== noteId ||
-    value.schemaVersion !== agentNoteEventSchemaVersion(value)
+    !readableVersion(value)
   ) {
     corrupt(`${noteId}.${eventId}`);
   }
@@ -140,7 +156,7 @@ export function serializeAgentNoteEvent(event: AgentNoteEvent): string {
     invalid(AgentNoteEventSchema, event, 'change of the agent note');
   }
 
-  if (event.schemaVersion !== agentNoteEventSchemaVersion(event)) {
+  if (!readableVersion(event)) {
     throw new WorkflowError(
       'WORKFLOW_INPUT_INVALID',
       'The change of the agent note has the wrong schema version.',

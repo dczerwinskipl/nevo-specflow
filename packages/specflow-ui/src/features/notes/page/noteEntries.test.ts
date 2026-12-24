@@ -5,6 +5,7 @@ import {
   closingEvent,
   groupNotes,
   isConflict,
+  noteNext,
   previewNotes,
   viewCounts,
   viewOf,
@@ -14,7 +15,9 @@ import {
   closedNoteEntries,
   conflictNote,
   decidedDecisionNote,
+  declinedNote,
   everyGroupEntries,
+  fallbackNote,
   openNote,
   outsideNote,
   ownerDecisionNote,
@@ -24,6 +27,7 @@ import {
   reopenedNote,
   taskCreatedNote,
   withAttention,
+  workingNote,
 } from './noteEntries.stories-support';
 
 const entries = everyGroupEntries.map(withAttention);
@@ -35,29 +39,50 @@ describe('note entries', () => {
   it('groups each view by what happens next, the owner’s decisions first', () => {
     expect(sizes(groupNotes(entries, 'attention', { specEnded: false }))).toEqual([
       ['decide', 1],
-      ['review', 4],
+      ['came-back', 4],
+      ['new', 2],
     ]);
     expect(sizes(groupNotes(entries, 'planned', { specEnded: false }))).toEqual([
-      ['tasks', 2],
+      ['working', 1],
+      ['waiting', 2],
       ['postponed', 1],
     ]);
     expect(sizes(groupNotes(entries, 'all', { specEnded: false }))).toEqual([
-      ['attention', 5],
-      ['planned', 3],
+      ['attention', 7],
+      ['planned', 4],
       ['done', 2],
       ['outside', 1],
       ['rejected', 1],
     ]);
-    expect(viewCounts(entries, false)).toEqual({ attention: 5, planned: 3, all: 12 });
+    expect(viewCounts(entries, false)).toEqual({ attention: 7, planned: 4, all: 15 });
   });
 
-  it('keeps a note that came back or is in conflict among those to review', () => {
-    const review = groupNotes(entries, 'attention', { specEnded: false }).find(
-      (group) => group.id === 'review',
+  it('keeps every note the owner looks at again apart from the new ones', () => {
+    const cameBack = groupNotes(entries, 'attention', { specEnded: false }).find(
+      (group) => group.id === 'came-back',
     )!;
-    expect(ids(review.entries)).toEqual(
-      expect.arrayContaining([reopenedNote.note.id, conflictNote.note.id]),
+    expect(ids(cameBack.entries).sort()).toEqual(
+      [declinedNote, fallbackNote, reopenedNote, conflictNote].map((entry) => entry.note.id).sort(),
     );
+  });
+
+  it('says an agent works on a note only while a started Task has not done its part', () => {
+    expect(noteNext(workingNote, false)).toBe('working');
+    // T-02 has done its part; no agent of T-05 has started since the note was given to it.
+    expect(noteNext(plannedNote, false)).toBe('waiting');
+    const partDone: AgentNoteEntry = {
+      ...plannedNote,
+      state: {
+        ...plannedNote.state,
+        plan: {
+          by: 'plan',
+          tasks: plannedNote.state.plan!.tasks.map((task) =>
+            task.handled ? { ...task, inWork: true as const } : task,
+          ),
+        },
+      },
+    };
+    expect(noteNext(partDone, false)).toBe('waiting');
   });
 
   it('lists a decision a step carries out as planned', () => {
@@ -97,7 +122,7 @@ describe('note entries', () => {
     expect(ids(selection.notes)).toEqual(
       expect.arrayContaining([openNote.note.id, plannedNote.note.id, postponedNote.note.id]),
     );
-    expect(selection.planned).toBe(3);
+    expect(selection.planned).toBe(4);
   });
 
   it('never ticks more notes than one change takes', () => {

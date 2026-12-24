@@ -1049,6 +1049,16 @@ export const OpenDecisionSchema = Type.Object({
 export type OpenDecision = Static<typeof OpenDecisionSchema>;
 
 /**
+ * An open note the owner postponed for later, which a completion of the Specification waits for
+ * (`notes-postponed`, `WORKFLOW_NOTES_POSTPONED`).
+ */
+export const PostponedNoteSchema = Type.Object({
+  noteId: Type.String({ minLength: 1, maxLength: 64 }),
+  title: text(200),
+});
+export type PostponedNote = Static<typeof PostponedNoteSchema>;
+
+/**
  * A checkpoint the owner's decision may return the Specification to (#328 S2): a declared return of
  * its pinned workflow that its run reached (the rule of a return), with the step's title, the
  * return's label and whether it needs a reason.
@@ -1262,7 +1272,10 @@ export const WorkflowAttentionItemSchema = Type.Object({
   blocking: Type.Optional(array(BlockingTaskSchema)),
   /** `on-hold-blocking`: what the held Task holds up (`step` is then the finish step, if any). */
   blocks: Type.Optional(HeldTaskBlocksSchema),
-  /** `decision-required`, `decision-unexecuted`: the decision requests, oldest first. */
+  /**
+   * `decision-required`, `decision-unexecuted`: the decision requests, oldest first;
+   * `wait-ready-to-settle`: the open notes postponed for later that hold the completion.
+   */
   notes: Type.Optional(
     Type.Array(
       Type.Object({ noteId: Type.String({ minLength: 1, maxLength: 64 }), title: text(200) }),
@@ -1576,6 +1589,7 @@ export const WorkflowActionsSchema = Type.Object({
                 Type.Literal('task-document-change'),
                 Type.Literal('tasks-open'),
                 Type.Literal('decisions-open'),
+                Type.Literal('notes-postponed'),
                 Type.Literal('tasks-undecided'),
                 Type.Literal('gate-unsatisfied'),
                 Type.Literal('findings-open'),
@@ -1589,6 +1603,12 @@ export const WorkflowActionsSchema = Type.Object({
              * first). Set with `unavailable: decisions-open` (or with `tasks-open`, which wins).
              */
             openDecisions: Type.Optional(Type.Array(OpenDecisionSchema)),
+            /**
+             * A transition to `terminal completed` while notes postponed for later are open: every
+             * one of them, oldest first. Set with `unavailable: notes-postponed` (or with
+             * `tasks-open` or `decisions-open`, which win).
+             */
+            postponedNotes: Type.Optional(Type.Array(PostponedNoteSchema)),
             /** For `tasks-undecided`: every undecided Task and what decides it, in id order. */
             undecidedTasks: Type.Optional(array(UndecidedTaskSchema)),
             /**

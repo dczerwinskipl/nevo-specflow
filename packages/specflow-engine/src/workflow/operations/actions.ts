@@ -68,7 +68,7 @@ import { enteredWaitStep, waitDecision } from './advance';
 import { confirmsDigestOf, resultConfirmsOf } from './confirms';
 import {
   decisionFactsOf,
-  specificationDecisionEntries,
+  specificationCompletionEntries,
   type DecisionFacts,
 } from './decision-facts';
 import { deriveAttention, startBlockerAttention } from './attention';
@@ -108,6 +108,7 @@ import {
 import { entryGatesOf, exitGatesFor, type GateStatus } from '../gates/evaluate';
 import { gateDraftsOf } from '../gates/drafts';
 import { gateNotesOf, type GateNotes } from '../gates/notes';
+import { postponedNotesOf, type PostponedNote } from '../state/completion-notes';
 import { openDecisionsOf, type OpenDecision } from '../state/decision-requests';
 import { evaluateGates, type GateDocuments, type GateDrafts } from '../gates/read';
 import type { StartBlocker } from './start-blockers';
@@ -734,7 +735,8 @@ export interface WorkflowActions {
        * Taking it now is refused: an escalating Task transition writes the Task's `task.yaml`
        * while one of its documents has a pending change (`WORKFLOW_TASK_BUSY`), a Specification
        * transition to `terminal completed` while Tasks are open (`tasks-open`, `WORKFLOW_TASKS_OPEN`)
-       * or decision requests are (`decisions-open`, `WORKFLOW_DECISIONS_OPEN`, #328 S2), a
+       * or decision requests are (`decisions-open`, `WORKFLOW_DECISIONS_OPEN`, #328 S2)
+       * or notes postponed for later (`notes-postponed`, `WORKFLOW_NOTES_POSTPONED`), a
        * Specification transition into a wait step while a Task is a draft or escalated
        * (`tasks-undecided`, `WORKFLOW_TASKS_UNDECIDED`), one of its exit gates does not hold
        * (`WORKFLOW_GATE_UNSATISFIED`), or it passes the judged work while blocking findings of the
@@ -744,6 +746,7 @@ export interface WorkflowActions {
         | 'task-document-change'
         | 'tasks-open'
         | 'decisions-open'
+        | 'notes-postponed'
         | 'tasks-undecided'
         | 'gate-unsatisfied'
         | 'findings-open';
@@ -766,6 +769,12 @@ export interface WorkflowActions {
        * `tasks-open`, which wins.
        */
       readonly openDecisions?: readonly OpenDecision[];
+      /**
+       * A Specification transition to `terminal completed` while notes the owner postponed for later
+       * are open: every one of them, oldest first. With `notes-postponed`, or with a reason that
+       * wins over it.
+       */
+      readonly postponedNotes?: readonly PostponedNote[];
       /**
        * For `tasks-open`: the finish's own input can close every open Task (it judges the state
        * after its Task list, `taskDecisions` and effects, `finishClosingOpenTasks`), so it may
@@ -1254,7 +1263,7 @@ function readActions(
     const derived = deriveAttention(
       dependencies.catalogue,
       snapshot,
-      await specificationDecisionEntries(dependencies.store, snapshot),
+      await specificationCompletionEntries(dependencies.store, snapshot),
       held.map((hold) => hold.wait),
     );
     const settled = (projection: ActionProjection): ActionProjection =>
@@ -1773,14 +1782,16 @@ async function finishTransitions(
     }
   }
 
-  // The open decision requests a Specification completion waits for, read once when one may complete.
+  // The notes a Specification completion waits for, read once when one may complete.
   const completing = (target: StepExit['target']) =>
     input.gates.subject.kind === 'specification' &&
     target.kind === 'terminal' &&
     target.outcome === 'completed';
-  const decisions = exits.some((transition) => completing(transition.target))
-    ? openDecisionsOf(await input.gates.notes.entries())
+  const notes = exits.some((transition) => completing(transition.target))
+    ? await input.gates.notes.entries()
     : [];
+  const decisions = openDecisionsOf(notes);
+  const postponed = postponedNotesOf(notes);
 
   const blocking = blockingOf(
     foldFindings(input.run, findingDecisionsOf(input.snapshot, input.gates.subject)),
@@ -1792,6 +1803,7 @@ async function finishTransitions(
     const openFindings = transitionVerdict(step, transition) === 'passes' ? blocking : [];
     const gates = transition.gates ?? [];
     const openDecisions = completing(transition.target) ? decisions : [];
+    const postponedNotes = completing(transition.target) ? postponed : [];
     // The finish asks the same rule (`advance`) on the state after its own input, so a finish
     // whose own Task list, decisions or effects can close every open Task may still complete.
     const open = tasksOpenAtCompletion(
@@ -1832,19 +1844,22 @@ async function finishTransitions(
           ? ('tasks-open' as const)
           : openDecisions.length > 0
             ? ('decisions-open' as const)
-            : undecided.length > 0
-              ? ('tasks-undecided' as const)
-              : gates.some((gate) => gate.status === 'unsatisfied')
-                ? ('gate-unsatisfied' as const)
-                : openFindings.length > 0
-                  ? ('findings-open' as const)
-                  : undefined;
+            : postponedNotes.length > 0
+              ? ('notes-postponed' as const)
+              : undecided.length > 0
+                ? ('tasks-undecided' as const)
+                : gates.some((gate) => gate.status === 'unsatisfied')
+                  ? ('gate-unsatisfied' as const)
+                  : openFindings.length > 0
+                    ? ('findings-open' as const)
+                    : undefined;
 
     return {
       ...transition,
       ...(unavailable ? { unavailable } : {}),
       ...(open.length > 0 ? { openTasks: open } : {}),
       ...(openDecisions.length > 0 ? { openDecisions } : {}),
+      ...(postponedNotes.length > 0 ? { postponedNotes } : {}),
       ...(openFindings.length > 0 ? { openFindings } : {}),
       ...(undecided.length > 0 ? { undecidedTasks: undecided } : {}),
       ...(resolvable ? { resolvableByFinish: true as const } : {}),

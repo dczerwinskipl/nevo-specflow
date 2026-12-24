@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 
-import { isDecisionEventChange, type AgentNoteEvent } from '@nevo/specflow-contracts/documents';
+import type { AgentNoteEvent } from '@nevo/specflow-contracts/documents';
 
 import { mapBounded } from '../../concurrency';
 import { sha256Hex } from '../../hash';
@@ -29,6 +29,7 @@ import {
   type TaskManifest,
 } from '../../tasks/resource/model';
 import { WorkflowError } from '../errors';
+import { isCompletionEventChange } from './completion-notes';
 import {
   byCreation,
   parseAgentNote,
@@ -1081,27 +1082,27 @@ function createStore(
           return ids === undefined ? [] : [parseAgentNoteEvent(text, ids.noteId, ids.eventId)];
         });
 
-      if (only === 'decision-requests') {
-        // A decision request has an event in the decision vocabulary (`isDecisionEventChange`, the
-        // fold's definition too): the event files first, then only the note files of the notes such
-        // an event names. Without an event file there is nothing more to read.
+      if (only === 'completion') {
+        // A note a completion waits for has an event that says so (`isCompletionEventChange`): the
+        // event files first, then only the note files of the notes such an event names. Without an
+        // event file there is nothing more to read.
         const eventNames = names.filter((name) => noteEventIdsOf(name) !== undefined);
         await readAll(eventNames);
-        const escalated = new Set(
+        const named = new Set(
           parsedEvents()
-            .filter((event) => isDecisionEventChange(event.change))
+            .filter((event) => isCompletionEventChange(event.change))
             .map((event) => event.noteId),
         );
         await readAll(
-          names.filter((name) => isNoteFileName(name) && escalated.has(noteIdOfFile(name))),
+          names.filter((name) => isNoteFileName(name) && named.has(noteIdOfFile(name))),
         );
         const notes = [...texts]
-          .filter(([name]) => isNoteFileName(name) && escalated.has(noteIdOfFile(name)))
+          .filter(([name]) => isNoteFileName(name) && named.has(noteIdOfFile(name)))
           .map(([name, text]) => parseAgentNote(text, noteIdOfFile(name)));
 
         return {
           notes: notes.sort(byCreation),
-          events: parsedEvents().filter((event) => escalated.has(event.noteId)),
+          events: parsedEvents().filter((event) => named.has(event.noteId)),
         };
       }
 

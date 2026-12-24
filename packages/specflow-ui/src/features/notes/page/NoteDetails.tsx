@@ -33,7 +33,7 @@ import { CheckoutBusyNote } from '../decisions/CheckoutBusyNote';
 import { NoteActions } from './NoteActions';
 import type { DecisionActionKind, NoteActionKind } from './noteActionKinds';
 import { NoteTaskLink } from './NoteNextLine';
-import { closingEvent, isConflict, noteNext, type NoteNext } from './noteEntries';
+import { closingEvent, inTasks, isConflict, noteNext, type NoteNext } from './noteEntries';
 import { refText, type NoteText } from './useNoteText';
 import type { InterruptedResolution } from '../read-model';
 import { interruptedSentence, interruptedStatus } from './interruptedMark';
@@ -52,9 +52,11 @@ const below = (tag: HeadingTag): SectionTag => (tag === 'h1' ? 'h2' : tag === 'h
 
 const nextTone = {
   decide: 'attention',
-  review: 'neutral',
+  'came-back': 'neutral',
+  new: 'neutral',
   executing: 'info',
-  tasks: 'info',
+  working: 'info',
+  waiting: 'info',
   postponed: 'info',
   'left-open': 'neutral',
   done: 'success',
@@ -124,7 +126,7 @@ function Section({
  * A note's details (#350 S2), read top to bottom as an item the owner manages: what it is (kind,
  * what happens next, title); where it was found (the Session, with the Task, step and attempt) and
  * when; why it came back or that it was changed in two places with outcomes that disagree; what the
- * owner can do (on an ended Specification: why nothing can be changed); then what will close it, or
+ * owner can do (on an ended Specification: why nothing can be changed); then the Tasks it is given to, or
  * how it was postponed or closed, before the observation; the places it names; and its history once
  * it has changed since it was recorded (Recorded alone repeats the facts above). The closing reason
  * is shown once, in Resolution; its History entry names who.
@@ -182,11 +184,14 @@ export function NoteDetails({
     <NoteTaskLink specId={specId} taskId={taskId} title={text.taskName(taskId, storedTitle)} />
   );
   const next = noteNext(entry, specEnded);
-  // A closed note names the Task it is about; an open one says what will close it instead.
+  // A closed note names the Task it is about; an open one names the Tasks it is given to instead.
   const about = next === 'done' || next === 'rejected' ? state.target.taskId : undefined;
   const cameBack = specEnded ? undefined : state.attention?.reason;
-  // The Task that was to close the note and no longer will.
-  const lost = cameBack?.startsWith('task-') ? (state.reopened ?? state.fallback) : undefined;
+  // The Task the note was given to and that no longer handles it; its agent may have said why. A
+  // decision request that a Task gave back waits for the decision, and says so too.
+  const declined = cameBack ? state.declined : undefined;
+  const lost =
+    !declined && cameBack?.startsWith('task-') ? (state.reopened ?? state.fallback) : undefined;
   const source = text.sourceDetail(note, about);
   const changeTitle = (event: AgentNoteEvent) => {
     const { change } = event;
@@ -370,7 +375,17 @@ export function NoteDetails({
           </DescriptionList.Item>
         </DescriptionList>
 
-        {lost ? (
+        {declined ? (
+          <Alert role="status" tone="info" title={t('agentNotes.cameBack.task-declined.title')}>
+            <Typography as="p" variant="body-sm">
+              {taskLink(declined.taskId, declined.taskTitle)}
+            </Typography>
+            <Reason text={declined.reason} />
+            <Typography as="p" variant="body-sm" className="text-content-secondary">
+              {t('agentNotes.cameBack.task-declined.body')}
+            </Typography>
+          </Alert>
+        ) : lost ? (
           <Alert role="status" tone="info" title={t(`agentNotes.cameBack.${lost.reason}.title`)}>
             <Typography as="p" variant="body-sm">
               {/* A removed Task has no page. */}
@@ -487,7 +502,7 @@ export function NoteDetails({
 
       {/* A closed note answers "how was it handled" first (owner, 2026-12-10). */}
       {resolution}
-      {next === 'tasks' && state.plan ? (
+      {inTasks(next) && state.plan ? (
         <Section
           title={t('agentNotes.plan.title', { count: state.plan.tasks.length })}
           as={sectionAs}
@@ -500,7 +515,11 @@ export function NoteDetails({
                   {taskLink(task.taskId, task.taskTitle)}
                 </span>
                 <span className="text-content-secondary first-letter:uppercase">
-                  {t(`agentNotes.next.progress.${task.handled ? 'handled' : task.progress}`)}
+                  {task.handled
+                    ? t('agentNotes.next.part.handled')
+                    : `${t(`agentNotes.next.part.${task.inWork ? 'in-work' : 'not-started'}`)} · ${t(
+                        `agentNotes.next.progress.${task.progress}`,
+                      )}`}
                 </span>
               </li>
             ))}

@@ -81,17 +81,42 @@ export function NoteNextLine({
     ) : (
       <NoteTaskLink specId={specId} taskId={taskId} title={text.taskName(taskId, stored)} onRow />
     );
+  // The Task the reason names; without one (never written so) the reason stands alone.
+  const left = state.declined ?? state.reopened ?? state.fallback;
   const clipped = (value: string) => <span className="line-clamp-2">{value}</span>;
   const next = noteNext(entry, specEnded);
   switch (next) {
     case 'decide':
-    case 'review':
-      return state.attention ? (
+    case 'came-back':
+    case 'new': {
+      const reason = state.attention?.reason;
+      if (!reason) {
+        return null;
+      }
+
+      if (left && (reason === 'task-declined' || reason === 'task-finished')) {
+        const own = left.taskId === ownTaskId ? 'ThisTask' : '';
+
+        // Longer than the other lines: the Task's name must not push out what happened.
+        return (
+          <span className="line-clamp-4">
+            {own ? null : <>{taskName(left.taskId, left.taskTitle)} </>}
+            {t(`agentNotes.next.${reason === 'task-declined' ? 'declined' : 'unsaid'}${own}`, {
+              reason: state.declined?.reason ?? '',
+            })}
+          </span>
+        );
+      }
+
+      return (
         <span className={next === 'decide' ? 'font-medium text-status-attention' : undefined}>
-          {t(`agentNotes.next.attention.${state.attention.reason}`)}
+          {t(`agentNotes.next.attention.${reason}`)}
         </span>
-      ) : null;
-    case 'tasks': {
+      );
+    }
+
+    case 'working':
+    case 'waiting': {
       const tasks = state.plan?.tasks ?? [];
       const more = tasks.length - ROW_TASKS;
 
@@ -102,13 +127,35 @@ export function NoteNextLine({
               {interruptedStatus(t, text.status(entry, specEnded), interrupted)}
             </span>
           ) : null}
-          {tasks.slice(0, ROW_TASKS).map((task, index) => (
-            <span key={task.taskId}>
-              {t(index === 0 ? 'agentNotes.next.closedByFirst' : 'agentNotes.next.closedByNext')}{' '}
-              {taskName(task.taskId, task.taskTitle)} ·{' '}
-              {t(`agentNotes.next.progress.${task.handled ? 'handled' : task.progress}`)}
-            </span>
-          ))}
+          {tasks.slice(0, ROW_TASKS).map((task) => {
+            const working = task.inWork && !task.handled;
+            // Why nobody starts on it, when the Task itself waits for the owner.
+            const held =
+              !task.handled && (task.progress === 'draft' || task.progress === 'on-hold')
+                ? ` · ${t(`agentNotes.next.progress.${task.progress}`)}`
+                : null;
+
+            return (
+              <span key={task.taskId}>
+                {task.taskId === ownTaskId ? (
+                  t(
+                    working
+                      ? 'agentNotes.next.inWorkOfThisTask'
+                      : 'agentNotes.next.givenToThisTask',
+                  )
+                ) : (
+                  <>
+                    {t(working ? 'agentNotes.next.inWorkOf' : 'agentNotes.next.givenTo')}{' '}
+                    {taskName(task.taskId, task.taskTitle)}
+                  </>
+                )}
+                {working
+                  ? null
+                  : ` · ${t(`agentNotes.next.part.${task.handled ? 'handled' : 'not-started'}`)}`}
+                {held}
+              </span>
+            );
+          })}
           {more > 0 ? <span>{t('agentNotes.next.moreTasks', { count: more })}</span> : null}
         </span>
       );

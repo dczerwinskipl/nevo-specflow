@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Button, Icon, Menu, MenuContent, MenuItem, MenuTrigger } from '@nevo/ui';
 import type { AgentNoteEntry } from '@nevo/specflow-contracts/documents';
 import type { DecisionActionKind, NoteActionKind } from './noteActionKinds';
-import { noteNext } from './noteEntries';
+import { inTasks, noteNext } from './noteEntries';
 
 /**
  * What the owner can do with a note that waits for no decision and carries out none. One main action
@@ -62,7 +62,7 @@ export function NoteActions({
     return group(button('bring-back', 'primary'));
   }
 
-  const planned = next === 'tasks';
+  const planned = inTasks(next);
 
   return group(
     <>

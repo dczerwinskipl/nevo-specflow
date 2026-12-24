@@ -11,6 +11,7 @@ import {
   awaitingDecisionNote,
   cookieNote,
   decidedDecisionNote,
+  declinedNote,
   fallbackNote,
   ownerDecisionNote,
   replacedDecisionNote,
@@ -21,6 +22,7 @@ import {
   postponedNote,
   retryHeaderNote,
   withAttention,
+  workingNote,
 } from './noteEntries.stories-support';
 import { useNoteText, type NoteNames } from './useNoteText';
 
@@ -112,19 +114,35 @@ describe('NoteDetails', () => {
 
   it('says why a note came back from a finished Task, with a link to it', () => {
     const shown = details(withAttention(fallbackNote));
-    expect(shown).toContain('To review');
-    expect(shown).toContain('Its Task ended without handling it');
+    expect(shown).toContain('Came back');
+    expect(shown).toContain('Its Task ended without saying what happened to it');
     expect(shown).toContain('/specs/sso/tasks/T-01');
     expect(shown).toContain('>Give to Task<');
   });
 
-  it('names every Task that will close a planned note and how far each is', () => {
+  it('says that a Task did not do the note, and the reason its agent gave', () => {
+    const shown = details(withAttention(declinedNote));
+    expect(shown).toContain('Its Task did not do it');
+    expect(shown).toContain('/specs/sso/tasks/T-02');
+    expect(shown).toContain('which this Task must not change');
+    expect(shown).toContain('>Give to Task<');
+  });
+
+  it('never says a note in the work of its Task is done or will be', () => {
+    const shown = details(workingNote);
+    expect(shown).toContain('>In work<');
+    expect(shown).toContain('Given to a Task');
+    expect(shown).toContain('in its work · in progress');
+    expect(shown).toContain('The note is not done yet.');
+  });
+
+  it('names every Task a planned note is given to and how far each is', () => {
     const shown = details(plannedNote);
-    expect(shown).toContain('Will be closed by 2 Tasks');
+    expect(shown).toContain('Given to 2 Tasks');
     expect(shown).toContain('/specs/sso/tasks/T-02');
     expect(shown).toContain('/specs/sso/tasks/T-05');
     expect(shown).toContain('its part is done');
-    expect(shown).toContain('on hold');
+    expect(shown).toContain('not started on · on hold');
     expect(shown).toContain('Planned in Token exchange endpoint and session cookie and Audit log');
     expect(shown).toContain('>Change plan<');
     expect(shown).not.toContain('>Give to Task<');

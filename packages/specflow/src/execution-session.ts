@@ -6,7 +6,9 @@ import {
   TasksOpenError,
   TasksUndecidedError,
   DecisionsOpenError,
+  NotesPostponedError,
   type OpenDecision,
+  type PostponedNote,
   flushAllDocumentCommits,
   openWorkflow,
   type AwaitedContextEntry,
@@ -101,6 +103,8 @@ interface CodedError {
   readonly undecidedTasks?: readonly UndecidedTask[];
   /** `WORKFLOW_DECISIONS_OPEN`: the open decision requests a completion waits for (#328 S2). */
   readonly openDecisions?: readonly OpenDecision[];
+  /** `WORKFLOW_NOTES_POSTPONED`: the open postponed notes a completion waits for. */
+  readonly postponedNotes?: readonly PostponedNote[];
   /** `WORKFLOW_SPECIFICATION_BUSY`: what holds the Specification (an agent Turn names its Session). */
   readonly busy?: SpecificationBusy;
 }
@@ -138,6 +142,7 @@ function workflowRefusal(error: unknown): CodedError | undefined {
       ...(error instanceof TasksOpenError ? { openTasks: error.openTasks } : {}),
       ...(error instanceof TasksUndecidedError ? { undecidedTasks: error.undecidedTasks } : {}),
       ...(error instanceof DecisionsOpenError ? { openDecisions: error.openDecisions } : {}),
+      ...(error instanceof NotesPostponedError ? { postponedNotes: error.postponedNotes } : {}),
       ...(error instanceof SpecificationBusyError ? { busy: error.busy } : {}),
     };
   }
@@ -174,6 +179,8 @@ const HINTS: Readonly<Record<string, string>> = {
     'Read the findings again with "nevo-specflow workflow findings list <spec-id> [--task <task-id>]".',
   WORKFLOW_DECISIONS_OPEN:
     'Decide each open decision request ("nevo-specflow notes list <spec-id> --decision any", "nevo-specflow notes decide"), let an agent carry it out and resolve it (or resolve or reject it yourself), then repeat.',
+  WORKFLOW_NOTES_POSTPONED:
+    'Handle each postponed note as the owner ("nevo-specflow notes plan", "resolve" or "reject"), or put it off outside this Specification ("nevo-specflow notes postpone"), then repeat.',
 };
 
 /**
@@ -233,6 +240,10 @@ export async function reportingWorkflowRefusals<T>(
       );
     }
 
+    for (const note of refusal.postponedNotes ?? []) {
+      output.stderr(`  postponed note ${note.noteId}: "${note.title}"`);
+    }
+
     // A refused own-document artifact names the gate alternative (the message carries it too).
     const effectiveHint =
       refusal.invalidContext !== undefined
@@ -256,6 +267,7 @@ export async function reportingWorkflowRefusals<T>(
             ...(refusal.openTasks ? { openTasks: refusal.openTasks } : {}),
             ...(refusal.undecidedTasks ? { undecidedTasks: refusal.undecidedTasks } : {}),
             ...(refusal.openDecisions ? { openDecisions: refusal.openDecisions } : {}),
+            ...(refusal.postponedNotes ? { postponedNotes: refusal.postponedNotes } : {}),
             ...(refusal.busy ?? {}),
             ...(effectiveHint ? { hint: effectiveHint } : {}),
           },

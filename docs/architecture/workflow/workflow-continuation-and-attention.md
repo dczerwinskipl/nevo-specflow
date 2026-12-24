@@ -184,7 +184,8 @@ the current archetypes, with the same functions the operations use for their res
   recorded transition (from that attempt's step) with the executor that finished it (`finishedBy`,
   the Session a `reuse` continues); after an owner return, an owner action;
 - a Specification active on its wait step gets `task-escalated` or `tasks-stuck` when Tasks block it.
-  When all Tasks are closed, it gets `wait-ready-to-settle` with its wait attempt, or
+  When all Tasks are closed, it gets `wait-ready-to-settle` with its wait attempt (and `notes`, the
+  notes postponed for later, when they hold a wait that would complete), or
   `wait-transition-missing` if the workflow has no `tasks-finished` transition;
 - a Task on hold that the user has to resume or cancel gets `task-escalated` or `on-hold-blocking`
   (see "Held Tasks");

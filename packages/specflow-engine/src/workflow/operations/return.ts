@@ -10,7 +10,7 @@ import {
   type ExecutionSnapshot,
 } from '../state/store';
 import { assertOwner } from './actors';
-import { advance, applyEffects, completionDecisions, type AdvanceContext } from './advance';
+import { advance, applyEffects, readCompletionNotes, type AdvanceContext } from './advance';
 import {
   isoNow,
   loadSubject,
@@ -89,7 +89,7 @@ export function returnToStep(
         dependencies,
         snapshot,
         request,
-        await returnDecisions(dependencies, snapshot, request),
+        await readReturnNotes(dependencies, snapshot, request),
       );
       const applied = await dependencies.store.apply(request.subject.specId, plan.change);
 
@@ -104,13 +104,13 @@ export function returnToStep(
  * The notes a return's plan needs (`planReturn`): read only when its target may complete the
  * Specification (a wait step that settles at once), inside the caller's `serialize` section.
  */
-export function returnDecisions(
+export function readReturnNotes(
   dependencies: Pick<WorkflowDependencies, 'store' | 'catalogue'>,
   snapshot: ExecutionSnapshot,
   request: Pick<ReturnToStepInput, 'subject' | 'step'>,
 ): Promise<AgentNoteFiles | undefined> {
   return request.subject.kind === 'specification'
-    ? completionDecisions(dependencies.store, dependencies.catalogue, snapshot, [request.step])
+    ? readCompletionNotes(dependencies.store, dependencies.catalogue, snapshot, [request.step])
     : Promise.resolve(undefined);
 }
 
@@ -129,8 +129,8 @@ export function planReturn(
   dependencies: WorkflowDependencies,
   snapshot: ExecutionSnapshot,
   request: ReturnToStepInput,
-  /** {@link returnDecisions}: a return to a wait step may settle it to `completed`. */
-  decisions?: AgentNoteFiles,
+  /** {@link readReturnNotes}: a return to a wait step may settle it to `completed`. */
+  completionNotes?: AgentNoteFiles,
 ): ReturnPlan {
   assertOwner(request.actor, 'returns a run to an earlier step');
   const { subject } = request;
@@ -151,7 +151,7 @@ export function planReturn(
     set: new ExecutionWorkingSet(snapshot, dependencies.catalogue),
     catalogue: dependencies.catalogue,
     at: isoNow(dependencies),
-    ...(decisions !== undefined ? { decisions } : {}),
+    ...(completionNotes !== undefined ? { completionNotes } : {}),
   };
   const decision = decide(loaded.definition, loaded.run, {
     kind: 'return',

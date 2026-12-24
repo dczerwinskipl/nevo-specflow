@@ -422,9 +422,19 @@ tasks-undecided`, with `undecided task <id>: <cause> (<what decides it>)` for ea
   and, where there is one, what to do first.
 - **Planned and postponed notes.**
   - `notes plan <spec-id> <note-id...> --task <task-id>... [--reason <text>]` gives open notes to the Tasks (1 to
-    10, `--task` repeated) that will close them: the agent of each Task resolves its part, and the last one closes the
-    note. A note resolved `task-created` or `task-updated` is planned in its Task too, and `done` once that Task
-    completed. When a planned Task is removed, cancelled or ends without its part, the note needs the owner again.
+    10, `--task` repeated): the agent of each Task resolves its part, and the last one closes the note. A note
+    resolved `task-created` or `task-updated` is planned in its Task too. The end of a Task never closes a note: when
+    a planned Task is removed, cancelled or ends without a statement about it, the note needs the owner again. (A
+    note resolved into a Task before event version 3 still reads `done` once that Task completed.)
+  - An agent whose result completes its Task first says what happened to every open note given to that Task before
+    the attempt started: `notes resolve` when it is done, or `notes edit <spec-id> <note-id> --specification --reason
+<why>` when it is not (`notes reopen --reason` for a note resolved into the Task or a decision request). Without it
+    the finish is refused `WORKFLOW_NOTES_UNACCOUNTED`, naming each note with both commands. A note given to the Task
+    later is only named in the answer. `notes list <spec-id> --target-task <task-id>` lists the Task's notes. A person
+    who finishes a Task is asked nothing.
+  - Notes postponed without `--outside` hold the completion of the Specification. `workflow actions` shows the
+    transition as `unavailable: notes-postponed` with `postponed note <note-id>: "<title>"` lines, and the finish is
+    refused `WORKFLOW_NOTES_POSTPONED` with the same lines; `--json` adds `error.postponedNotes [{noteId, title}]`.
   - `notes postpone <spec-id> <note-id...> [--outside] [--reason <text> | --reason-file <file>]` puts open notes off.
     Without `--outside` they stay open and come back once every Task of the Specification ended (refused when no Task
     has work left); with it they get the status `outside`, nothing waits for them, and the reason is required.

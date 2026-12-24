@@ -13,7 +13,7 @@ import { prepareSessionMessage } from '../../sessions';
 /** How a decision request reads: its phase while open, left open on an abandoned run, or settled. */
 export type DecisionPhase = 'awaiting-owner' | 'awaiting-execution' | 'left-open' | 'settled';
 
-/** The phase of a decision request; undefined for an ordinary note, and while a Task will close it. */
+/** The phase of a decision request; undefined for an ordinary note, and while it is given to a Task. */
 export function decisionPhaseOf(
   entry: AgentNoteEntry,
   specEnded = false,

@@ -227,9 +227,12 @@ export const AGENT_NOTE_EVENT_SCHEMA_VERSION = 1;
 export const AGENT_NOTE_DECISION_EVENT_SCHEMA_VERSION = 2;
 
 /**
- * The schema version of an event with which the owner plans or postpones a note (`plan`, `postpone`).
- * A binary that knows only the earlier versions refuses the file (`WORKFLOW_STATE_CORRUPT`), so it
- * never reads such a note as one nobody looked at.
+ * The schema version of an event with which the owner plans or postpones a note (`plan`, `postpone`),
+ * and of a resolution that gives the note to a Task (`resolve` with a `taskId`): such a note is done
+ * only once somebody states its outcome. A resolution stored with an earlier version (1, or 2 when it
+ * names a decision) keeps the reading it was written under: done once its Task completes. A binary
+ * that knows only the earlier versions refuses the file (`WORKFLOW_STATE_CORRUPT`), so it never reads
+ * such a note as one nobody looked at, or as done because its Task ended.
  */
 export const AGENT_NOTE_PLANNING_EVENT_SCHEMA_VERSION = 3;
 
@@ -501,6 +504,11 @@ export function isPlanningEventChange(change: AgentNoteEventChange | AgentNoteCh
   return change.kind === 'plan' || change.kind === 'postpone';
 }
 
+/** Whether a stored change gives the note to a Task (`task-created`, `task-updated`). */
+export function isTaskResolutionChange(change: AgentNoteEventChange | AgentNoteChange): boolean {
+  return change.kind === 'resolve' && change.taskId !== undefined;
+}
+
 /** The owner made the change in person (Runtime: the authenticated subject; CLI: the local OS user). */
 export const AgentNoteOwnerAuthorSchema = Type.Object(
   {
@@ -528,8 +536,9 @@ export type AgentNoteEventAuthor = Static<typeof AgentNoteEventAuthorSchema>;
 export const AgentNoteEventSchema = Type.Object(
   {
     /**
-     * 1, {@link AGENT_NOTE_DECISION_EVENT_SCHEMA_VERSION} exactly when {@link isDecisionEventChange},
-     * {@link AGENT_NOTE_PLANNING_EVENT_SCHEMA_VERSION} exactly when {@link isPlanningEventChange}.
+     * {@link AGENT_NOTE_PLANNING_EVENT_SCHEMA_VERSION} for {@link isPlanningEventChange} and
+     * {@link isTaskResolutionChange}, {@link AGENT_NOTE_DECISION_EVENT_SCHEMA_VERSION} for any other
+     * {@link isDecisionEventChange}, else 1. A Task resolution written before is read with 1 or 2.
      */
     schemaVersion: Type.Union([
       Type.Literal(AGENT_NOTE_EVENT_SCHEMA_VERSION),
@@ -673,12 +682,14 @@ export const AGENT_NOTE_PLAN_TASK_PROGRESS = [
 export type AgentNotePlanTaskProgress = (typeof AGENT_NOTE_PLAN_TASK_PROGRESS)[number];
 
 /**
- * What will close a planned note: Tasks that still work. Derived at read time, never written.
+ * The Tasks a note is given to, while they still work. Being given to a Task never closes a note:
+ * a recorded resolution or rejection does. Derived at read time, never written.
  *
- * - `by`: `resolution` (its `task-created`/`task-updated` resolution: the note is done when that Task
- *   completes), `target` (it is about that Task: the Task's agent handles it) or `plan` (the owner's
- *   `plan` event: the agent of each named Task handles its part).
- * - `tasks`: in the order they were named; `handled`: that Task's agent resolved its part.
+ * - `by`: `resolution` (its `task-created`/`task-updated` resolution), `target` (it is about that
+ *   Task) or `plan` (the owner's `plan` event: each named Task has its part).
+ * - `tasks`: in the order they were named; `handled`: that Task's agent resolved its part; `inWork`:
+ *   an agent attempt of the Task started after the note was given to it, so its brief offered the
+ *   note, and its finish has to say what happened to it.
  */
 export const AgentNotePlanSchema = Type.Object(
   {
@@ -696,6 +707,7 @@ export const AgentNotePlanSchema = Type.Object(
             Type.Literal('finished'),
           ]),
           handled: Type.Optional(Type.Literal(true)),
+          inWork: Type.Optional(Type.Literal(true)),
         },
         { additionalProperties: false },
       ),
@@ -717,6 +729,7 @@ export const AGENT_NOTE_ATTENTION_REASONS = {
     'task-cancelled',
     'task-removed',
     'task-finished',
+    'task-declined',
     'conflict',
     'reopened',
     'postponed-due',
@@ -742,6 +755,7 @@ export const AgentNoteAttentionSchema = Type.Union([
         Type.Literal('task-cancelled'),
         Type.Literal('task-removed'),
         Type.Literal('task-finished'),
+        Type.Literal('task-declined'),
         Type.Literal('conflict'),
         Type.Literal('reopened'),
         Type.Literal('postponed-due'),
@@ -756,12 +770,15 @@ export type AgentNoteAttention = Static<typeof AgentNoteAttentionSchema>;
  * A note's state, folded from its events (ADR 0032).
  *
  * - `status` is the EFFECTIVE status every filter, count and validation uses; `storedStatus` the one
- *   its events record. They differ for a `task-created`/`task-updated` resolution until its Task
- *   completes: while the Task still works the note is `open` and planned (`plan`), and when the Task
- *   is no longer registered, is cancelled or ended without completing it is `open` again with the
- *   reason in `reopened` (derived at read time, never written; a Task restored from Git restores it).
- * - `plan`: the Tasks that will close the open note; its `target` is then the first of them that has
- *   not handled its part.
+ *   its events record. They differ for a `task-created`/`task-updated` resolution: while its Task
+ *   still works the note is `open` and planned (`plan`), and when the Task is no longer registered, is
+ *   cancelled or ended without a statement about the note it is `open` again with the reason in
+ *   `reopened` (derived at read time, never written; a Task restored from Git restores it). Only a
+ *   resolution stored before event version 3 reads `done` because its Task completed.
+ * - `plan`: the Tasks the open note is given to; its `target` is then the first of them that has not
+ *   handled its part.
+ * - `declined`: an agent of that Task said it did not do the note, with the `reason`, and nothing was
+ *   decided about the note since.
  * - `postponed`: the owner put it off, until the Specification has no Task left that can work (`due`)
  *   or, with status `outside`, out of the Specification.
  * - `attention`: why the note needs the owner, on the reads and results that report a note's state;
@@ -820,6 +837,18 @@ export const AgentNoteStateSchema = Type.Object(
           taskId: TaskIdSchema,
           /** The Task's current title while it is registered; absent once it is removed. */
           taskTitle: Type.Optional(TaskTitleSnapshotSchema),
+        },
+        { additionalProperties: false },
+      ),
+    ),
+    declined: Type.Optional(
+      Type.Object(
+        {
+          taskId: TaskIdSchema,
+          /** The Task's current title while it is registered. */
+          taskTitle: Type.Optional(TaskTitleSnapshotSchema),
+          reason: ReasonSchema,
+          eventId: AgentNoteEventIdSchema,
         },
         { additionalProperties: false },
       ),

@@ -297,6 +297,7 @@ const planIn = (
   by: AgentNotePlan['by'],
   taskIds: readonly string[],
   handled: readonly string[] = [],
+  inWork: readonly string[] = [],
 ): AgentNotePlan => ({
   by,
   tasks: taskIds.map((taskId) => ({
@@ -304,13 +305,14 @@ const planIn = (
     taskTitle: fixtureTasks[taskId]!.title,
     progress: fixtureTasks[taskId]!.progress,
     ...(handled.includes(taskId) ? { handled: true as const } : {}),
+    ...(inWork.includes(taskId) ? { inWork: true as const } : {}),
   })),
 });
 
 /** Recorded about the whole Specification: nobody looked at it yet. */
 export const openNote = openEntryOf(rateLimit);
 
-/** Recorded about a Task that still works: that Task's agent handles it. */
+/** Recorded about a Task no agent has started since. */
 const aboutTask = (value: AgentNote): AgentNoteEntry => ({
   ...openEntryOf(value),
   state: { ...openEntryOf(value).state, plan: planIn('target', [value.target.taskId!]) },
@@ -802,6 +804,90 @@ export const plannedNote: AgentNoteEntry = {
   events: [fixationPlan],
 };
 
+const cookieDomain = note({
+  id: 'c4000000-0000-4000-8000-000000000001',
+  kind: 'issue',
+  title: 'The session cookie is sent to every subdomain',
+  body: 'The cookie sets `Domain=.example.com`. It should stay on the application host.',
+  createdAt: '2026-12-09T14:05:00.000Z',
+});
+
+const cookieDomainPlan: AgentNoteEvent = {
+  ...event(
+    'c4000000-0000-4000-8000-000000000011',
+    cookieDomain,
+    '2026-12-09T15:00:00.000Z',
+    owner,
+    {
+      kind: 'plan',
+      taskIds: ['T-02'],
+      taskTitles: ['Token exchange endpoint and session cookie'],
+    },
+  ),
+  schemaVersion: 3,
+};
+
+/** Given to one Task, whose agent has started since: in its work, not done. */
+export const workingNote: AgentNoteEntry = {
+  ...openEntryOf(cookieDomain),
+  state: {
+    ...openEntryOf(cookieDomain).state,
+    target: { taskId: 'T-02' },
+    plan: planIn('plan', ['T-02'], [], ['T-02']),
+    revision: cookieDomainPlan.id,
+    changedAt: cookieDomainPlan.at,
+    statusEventId: cookieDomainPlan.id,
+  },
+  events: [cookieDomainPlan],
+};
+
+const clockSkew = note({
+  id: 'c5000000-0000-4000-8000-000000000001',
+  kind: 'issue',
+  title: 'Tokens are refused when the clocks differ by a few seconds',
+  body: 'The expiry check has no tolerance, so a server clock two seconds behind refuses fresh tokens.',
+  createdAt: '2026-12-09T14:30:00.000Z',
+});
+
+const clockSkewPlan: AgentNoteEvent = {
+  ...event('c5000000-0000-4000-8000-000000000011', clockSkew, '2026-12-09T15:10:00.000Z', owner, {
+    kind: 'plan',
+    taskIds: ['T-02'],
+    taskTitles: ['Token exchange endpoint and session cookie'],
+  }),
+  schemaVersion: 3,
+};
+
+const clockSkewDeclined = event(
+  'c5000000-0000-4000-8000-000000000012',
+  clockSkew,
+  '2026-12-10T10:20:00.000Z',
+  { kind: 'attempt', ...attempt('Implementation', 2, 'T-02') },
+  {
+    kind: 'retarget',
+    targetTaskId: null,
+    reason: 'The check is in the shared token library, which this Task must not change.',
+  },
+  clockSkewPlan.id,
+);
+
+/** Given to a Task whose agent said it did not do it, and why. */
+export const declinedNote: AgentNoteEntry = {
+  ...openEntryOf(clockSkew),
+  state: {
+    ...openEntryOf(clockSkew).state,
+    declined: {
+      taskId: 'T-02',
+      taskTitle: 'Token exchange endpoint and session cookie',
+      reason: 'The check is in the shared token library, which this Task must not change.',
+      eventId: clockSkewDeclined.id,
+    },
+    revision: clockSkewDeclined.id,
+    changedAt: clockSkewDeclined.at,
+  },
+  events: [clockSkewPlan, clockSkewDeclined],
+};
+
 const postponedEntryOf = (
   value: AgentNote,
   id: string,
@@ -843,6 +929,30 @@ export const postponedNote = postponedEntryOf(
   'After the error texts are final.',
 );
 
+const dueAgain = (entry: AgentNoteEntry): AgentNoteEntry => ({
+  ...entry,
+  state: { ...entry.state, postponed: { ...entry.state.postponed!, due: true } },
+});
+
+/** Postponed for later, and no Task has work left: they hold the completion. */
+export const dueNotes: readonly AgentNoteEntry[] = [
+  dueAgain(postponedNote),
+  dueAgain(
+    postponedEntryOf(
+      note({
+        id: 'c2000000-0000-4000-8000-000000000002',
+        kind: 'issue',
+        title: 'The sign-in page flickers while the provider list loads',
+        body: 'The list appears after the button, so the button moves.',
+        createdAt: '2026-12-09T12:55:00.000Z',
+      }),
+      'c2000000-0000-4000-8000-000000000012',
+      'later',
+      'After the sign-in button is done.',
+    ),
+  ),
+];
+
 /** Left to another piece of work: the Specification can be completed without it. */
 export const outsideNote = postponedEntryOf(
   note({
@@ -873,6 +983,9 @@ export const allNoteEntries: readonly AgentNoteEntry[] = [
 export const everyGroupEntries: readonly AgentNoteEntry[] = [
   ...allNoteEntries,
   ownerDecisionNote,
+  declinedNote,
+  fallbackNote,
+  workingNote,
   plannedNote,
   postponedNote,
   outsideNote,
@@ -929,7 +1042,9 @@ function attentionOf({ state }: AgentNoteEntry): AgentNoteEntry['state']['attent
     kind: 'review',
     reason: state.postponed
       ? 'postponed-due'
-      : ((state.reopened ?? state.fallback)?.reason ?? (state.diverged ? 'conflict' : 'new')),
+      : state.declined
+        ? 'task-declined'
+        : ((state.reopened ?? state.fallback)?.reason ?? (state.diverged ? 'conflict' : 'new')),
   };
 }
 
@@ -1134,6 +1249,7 @@ export function createFixtureAgentNotesApi(
         fallback: _fallback,
         plan: _plan,
         postponed: _postponed,
+        declined: _declined,
         ...kept
       } = current.state;
       const next: AgentNoteEntry = {

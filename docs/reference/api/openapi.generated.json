@@ -439,6 +439,35 @@
                 },
                 "additionalProperties": false
               },
+              "declined": {
+                "type": "object",
+                "required": [
+                  "taskId",
+                  "reason",
+                  "eventId"
+                ],
+                "properties": {
+                  "taskId": {
+                    "$ref": "#/components/schemas/TaskId"
+                  },
+                  "taskTitle": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4000
+                  },
+                  "eventId": {
+                    "type": "string",
+                    "title": "AgentNoteEventId",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                  }
+                },
+                "additionalProperties": false
+              },
               "diverged": {
                 "type": "object",
                 "required": [
@@ -773,6 +802,12 @@
                           "enum": [
                             true
                           ]
+                        },
+                        "inWork": {
+                          "type": "boolean",
+                          "enum": [
+                            true
+                          ]
                         }
                       },
                       "additionalProperties": false
@@ -901,6 +936,12 @@
                             "type": "string",
                             "enum": [
                               "task-finished"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "task-declined"
                             ]
                           },
                           {
@@ -17643,6 +17684,12 @@
                                 {
                                   "type": "string",
                                   "enum": [
+                                    "notes-postponed"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
                                     "tasks-undecided"
                                   ]
                                 },
@@ -17756,6 +17803,27 @@
                                         ]
                                       }
                                     ]
+                                  }
+                                }
+                              }
+                            },
+                            "postponedNotes": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "noteId",
+                                  "title"
+                                ],
+                                "properties": {
+                                  "noteId": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 64
+                                  },
+                                  "title": {
+                                    "type": "string",
+                                    "maxLength": 200
                                   }
                                 }
                               }
@@ -27007,6 +27075,18 @@
               {
                 "type": "string",
                 "enum": [
+                  "WORKFLOW_NOTES_POSTPONED"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "WORKFLOW_NOTES_UNACCOUNTED"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
                   "WORKFLOW_FINDINGS_OPEN"
                 ]
               },
@@ -27372,6 +27452,18 @@
                 "type": "string",
                 "enum": [
                   "WORKFLOW_DECISIONS_OPEN"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "WORKFLOW_NOTES_POSTPONED"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "WORKFLOW_NOTES_UNACCOUNTED"
                 ]
               },
               {
@@ -28346,6 +28438,27 @@
                           ]
                         }
                       ]
+                    }
+                  }
+                }
+              },
+              "postponedNotes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "noteId",
+                    "title"
+                  ],
+                  "properties": {
+                    "noteId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "title": {
+                      "type": "string",
+                      "maxLength": 200
                     }
                   }
                 }
@@ -67167,6 +67280,35 @@
                                 },
                                 "additionalProperties": false
                               },
+                              "declined": {
+                                "type": "object",
+                                "required": [
+                                  "taskId",
+                                  "reason",
+                                  "eventId"
+                                ],
+                                "properties": {
+                                  "taskId": {
+                                    "$ref": "#/components/schemas/TaskId"
+                                  },
+                                  "taskTitle": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200
+                                  },
+                                  "reason": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 4000
+                                  },
+                                  "eventId": {
+                                    "type": "string",
+                                    "title": "AgentNoteEventId",
+                                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
                               "diverged": {
                                 "type": "object",
                                 "required": [
@@ -67501,6 +67643,12 @@
                                           "enum": [
                                             true
                                           ]
+                                        },
+                                        "inWork": {
+                                          "type": "boolean",
+                                          "enum": [
+                                            true
+                                          ]
                                         }
                                       },
                                       "additionalProperties": false
@@ -67629,6 +67777,12 @@
                                             "type": "string",
                                             "enum": [
                                               "task-finished"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "task-declined"
                                             ]
                                           },
                                           {
@@ -68955,6 +69109,35 @@
                               },
                               "additionalProperties": false
                             },
+                            "declined": {
+                              "type": "object",
+                              "required": [
+                                "taskId",
+                                "reason",
+                                "eventId"
+                              ],
+                              "properties": {
+                                "taskId": {
+                                  "$ref": "#/components/schemas/TaskId"
+                                },
+                                "taskTitle": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 200
+                                },
+                                "reason": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 4000
+                                },
+                                "eventId": {
+                                  "type": "string",
+                                  "title": "AgentNoteEventId",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
                             "diverged": {
                               "type": "object",
                               "required": [
@@ -69289,6 +69472,12 @@
                                         "enum": [
                                           true
                                         ]
+                                      },
+                                      "inWork": {
+                                        "type": "boolean",
+                                        "enum": [
+                                          true
+                                        ]
                                       }
                                     },
                                     "additionalProperties": false
@@ -69417,6 +69606,12 @@
                                           "type": "string",
                                           "enum": [
                                             "task-finished"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "task-declined"
                                           ]
                                         },
                                         {
@@ -70897,6 +71092,35 @@
                                     },
                                     "additionalProperties": false
                                   },
+                                  "declined": {
+                                    "type": "object",
+                                    "required": [
+                                      "taskId",
+                                      "reason",
+                                      "eventId"
+                                    ],
+                                    "properties": {
+                                      "taskId": {
+                                        "$ref": "#/components/schemas/TaskId"
+                                      },
+                                      "taskTitle": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 200
+                                      },
+                                      "reason": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 4000
+                                      },
+                                      "eventId": {
+                                        "type": "string",
+                                        "title": "AgentNoteEventId",
+                                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  },
                                   "diverged": {
                                     "type": "object",
                                     "required": [
@@ -71231,6 +71455,12 @@
                                               "enum": [
                                                 true
                                               ]
+                                            },
+                                            "inWork": {
+                                              "type": "boolean",
+                                              "enum": [
+                                                true
+                                              ]
                                             }
                                           },
                                           "additionalProperties": false
@@ -71359,6 +71589,12 @@
                                                 "type": "string",
                                                 "enum": [
                                                   "task-finished"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "task-declined"
                                                 ]
                                               },
                                               {
@@ -72309,6 +72545,35 @@
                               },
                               "additionalProperties": false
                             },
+                            "declined": {
+                              "type": "object",
+                              "required": [
+                                "taskId",
+                                "reason",
+                                "eventId"
+                              ],
+                              "properties": {
+                                "taskId": {
+                                  "$ref": "#/components/schemas/TaskId"
+                                },
+                                "taskTitle": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 200
+                                },
+                                "reason": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 4000
+                                },
+                                "eventId": {
+                                  "type": "string",
+                                  "title": "AgentNoteEventId",
+                                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
                             "diverged": {
                               "type": "object",
                               "required": [
@@ -72643,6 +72908,12 @@
                                         "enum": [
                                           true
                                         ]
+                                      },
+                                      "inWork": {
+                                        "type": "boolean",
+                                        "enum": [
+                                          true
+                                        ]
                                       }
                                     },
                                     "additionalProperties": false
@@ -72771,6 +73042,12 @@
                                           "type": "string",
                                           "enum": [
                                             "task-finished"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "task-declined"
                                           ]
                                         },
                                         {
@@ -96213,6 +96490,12 @@
                                   "enum": [
                                     "decisions-open"
                                   ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "notes-postponed"
+                                  ]
                                 }
                               ]
                             }
@@ -96568,6 +96851,12 @@
                                   "type": "string",
                                   "enum": [
                                     "decisions-open"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "notes-postponed"
                                   ]
                                 }
                               ]
@@ -97527,6 +97816,12 @@
                                   "type": "string",
                                   "enum": [
                                     "decisions-open"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "notes-postponed"
                                   ]
                                 }
                               ]
@@ -99938,6 +100233,12 @@
                                   "enum": [
                                     "decisions-open"
                                   ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "notes-postponed"
+                                  ]
                                 }
                               ]
                             }
@@ -100299,6 +100600,12 @@
                                   "type": "string",
                                   "enum": [
                                     "decisions-open"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "notes-postponed"
                                   ]
                                 }
                               ]
@@ -101404,6 +101711,12 @@
                                       "type": "string",
                                       "enum": [
                                         "decisions-open"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "notes-postponed"
                                       ]
                                     }
                                   ]
@@ -109724,6 +110037,12 @@
                                   "enum": [
                                     "decisions-open"
                                   ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "notes-postponed"
+                                  ]
                                 }
                               ]
                             }
@@ -110079,6 +110398,12 @@
                                   "type": "string",
                                   "enum": [
                                     "decisions-open"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "notes-postponed"
                                   ]
                                 }
                               ]
@@ -111030,6 +111355,12 @@
                                   "type": "string",
                                   "enum": [
                                     "decisions-open"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "notes-postponed"
                                   ]
                                 }
                               ]
@@ -113417,6 +113748,12 @@
                                   "enum": [
                                     "decisions-open"
                                   ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "notes-postponed"
+                                  ]
                                 }
                               ]
                             }
@@ -113778,6 +114115,12 @@
                                   "type": "string",
                                   "enum": [
                                     "decisions-open"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "notes-postponed"
                                   ]
                                 }
                               ]
@@ -115068,6 +115411,12 @@
                                       "type": "string",
                                       "enum": [
                                         "decisions-open"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "notes-postponed"
                                       ]
                                     }
                                   ]

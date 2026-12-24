@@ -77,7 +77,7 @@ describe('AgentNotesPreview', () => {
     expect(rowTitles(section)).toHaveLength(3);
   });
 
-  it('says what happens next with a note and links the Task that will close it', async () => {
+  it('says what happens next with a note and links the Task it is given to', async () => {
     renderPreview([plannedNote]);
     const row = (await screen.findByText(plannedNote.note.title)).closest<HTMLElement>(
       '[data-agent-note]',

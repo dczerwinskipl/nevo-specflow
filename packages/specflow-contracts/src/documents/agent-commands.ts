@@ -267,7 +267,7 @@ export const AGENT_COMMANDS: Readonly<Record<string, AgentCommandEntry>> = {
     operation: 'notes.reopen',
     form: (c) => `notes reopen ${c.specId} <note-id> (--reason <text> | --reason-file <file>)`,
     purpose:
-      'Open a resolved or rejected agent note again, with the reason (for example: the fix its resolution names is not there).',
+      'Open a resolved or rejected agent note again, with the reason (for example: the fix its resolution names is not there). For a note your Task was created or updated for, it says that your Task did not do it, and why: the note goes back to the owner.',
   },
   'notes edit': {
     placement: 'brokered',
@@ -275,7 +275,7 @@ export const AGENT_COMMANDS: Readonly<Record<string, AgentCommandEntry>> = {
     form: (c) =>
       `notes edit ${c.specId} <note-id> (--target-task <task-id> | --specification) [--reason <text>]`,
     purpose:
-      'Change what an agent note is about: a Task, or the whole Specification. It does not close the note: it stays open and reaches the agents of that Task or of the Specification. A decision request cannot be moved.',
+      'Change what an agent note is about: a Task, or the whole Specification. It does not close the note: it stays open and reaches the agents of that Task or of the Specification. For a note given to your Task, --specification with --reason says that your Task did not do it, and why: the note goes back to the owner. A decision request cannot be moved.',
   },
   'notes escalate': {
     placement: 'brokered',

@@ -108,7 +108,13 @@ export function attentionReason(
     case 'wait-transition-missing':
       return message('workflowExecution.now.waitTransitionMissing');
     case 'wait-ready-to-settle':
-      return message('workflowExecution.now.waitReadyToSettle');
+      // Notes postponed for later hold the end of a wait that would complete the Specification.
+      return item.notes?.length
+        ? message('agentNotes.completion.waitAfterPostponed', {
+            count: item.notes.length,
+            title: item.notes[0]!.title,
+          })
+        : message('workflowExecution.now.waitReadyToSettle');
     // Decision requests (#328 S2): one row per Specification, titled by the first request.
     case 'decision-required': {
       const more = (item.notes?.length ?? 1) - 1;

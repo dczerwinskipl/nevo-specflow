@@ -318,10 +318,23 @@ its attempt commit, an ad-hoc Turn's by the commit policy (its result carries `c
 
 Giving a note to Tasks (`plan`) and postponing it (`postpone`) are the owner's only: the broker has no
 operation for them, and the Engine refuses them for an agent (`WORKFLOW_OWNER_DECISION_REQUIRED`). An
-agent of a Task the owner gave a note to resolves its Task's part; it cannot reject or move the note
-while other Tasks have a part left. An agent never moves or reopens a note the owner postponed. It can
+agent of a Task the owner gave a note to resolves its Task's part; it cannot reject the note or
+move it to another Task while other Tasks have a part left. An agent never moves or reopens a note the owner postponed. It can
 resolve one into a Task or escalate it only once the note came back, because no Task but drafts has
 work left.
+
+**Accounting for notes at the end of a Task.** An agent's result whose transition completes its Task is
+refused `WORKFLOW_NOTES_UNACCOUNTED` while an open note given to the Task before the attempt started
+has no statement from it. The two statements are `notes.resolve`, and `notes.retarget` to the
+Specification with a reason (`notes.reopen` for a note resolved into the Task and for a decision
+request), which sends the note back to the owner as `task-declined`. The refusal names up to 20 notes
+with both commands and how to list the rest. The check (`notes/accounting.ts`) runs only when the agent
+submits: a replay of the same finish, a confirmation and a finalization of an accepted result are never
+refused for it. A result of an earlier step, and a note given to the Task after the attempt started, get
+a notice (`notes-unaccounted`) in the finish answer instead. An escalating result asks nothing. The brief says all this at its start
+("Agent notes this Task has to answer for"), with the number of notes and the command that lists every one,
+also when it shortens the list. "Given before the attempt started" compares the recorded times, so a wrong
+clock can leave a note out of the check; it can never close one.
 
 **Decision requests** ([ADR 0034](../decisions/0034-decision-requests-are-escalated-agent-notes.md)).
 `notes.add` with `decision` (`{recommendedReturn?}`) records a decision request: the note and its

@@ -29,12 +29,12 @@ import {
   type WorkflowSubject,
 } from '../state/model';
 import {
-  DecisionsOpenError,
-  assertDecisionRequestsWhole,
-  decisionEntriesOf,
-  openDecisionsOf,
-  type OpenDecision,
-} from '../state/decision-requests';
+  assertCompletionNotesWhole,
+  completionEntriesOf,
+  NotesPostponedError,
+  postponedNotesOf,
+} from '../state/completion-notes';
+import { DecisionsOpenError, openDecisionsOf } from '../state/decision-requests';
 import { noteTasksOf } from '../state/note-fold';
 import type { AgentNoteFiles, ExecutionSnapshot, WorkflowStore } from '../state/store';
 import { pinnedDefinitionIfUnchanged } from './loaded-execution';
@@ -56,11 +56,11 @@ export interface AdvanceContext {
   readonly at: string;
   /**
    * The Specification's agent notes as stored, read in the same `serialize` section when the
-   * operation may end its run `terminal completed` ({@link completionDecisions}): the completion
-   * guard of decision requests (#328 S2) folds them against the planned Tasks. A completion without
-   * them fails closed (`WORKFLOW_STATE_CORRUPT`), never completes unchecked.
+   * operation may end its run `terminal completed` ({@link readCompletionNotes}): the completion guard
+   * ({@link completionHold}) folds them against the planned Tasks. A completion without them fails
+   * closed (`WORKFLOW_STATE_CORRUPT`), never completes unchecked.
    */
-  readonly decisions?: AgentNoteFiles;
+  readonly completionNotes?: AgentNoteFiles;
 }
 
 /** Whether a transition's target ends the Specification's run `completed`. */
@@ -99,13 +99,13 @@ function mayComplete(
 }
 
 /**
- * The Specification's notes for {@link AdvanceContext.decisions}: read (inside the caller's
+ * The Specification's notes for {@link AdvanceContext.completionNotes}: read (inside the caller's
  * `serialize` section) only when an operation on `snapshot` may end the Specification's run
  * `terminal completed` (`also`: a return's target step), so other operations never read them; and
- * then only the decision requests (the store's narrow read). A note that does not read back fails
+ * then only the ones a completion may wait for (the store's narrow read). A note that does not read back fails
  * the operation (`WORKFLOW_STATE_CORRUPT`): the guard never completes unchecked.
  */
-export async function completionDecisions(
+export async function readCompletionNotes(
   store: Pick<WorkflowStore, 'readNotes'>,
   catalogue: ExecutionCatalogue,
   snapshot: ExecutionSnapshot,
@@ -119,37 +119,55 @@ export async function completionDecisions(
   const definition = pinnedDefinitionIfUnchanged(catalogue, run);
 
   return definition !== undefined && mayComplete(definition, run, also)
-    ? store.readNotes(snapshot.specId, 'decision-requests')
+    ? store.readNotes(snapshot.specId, 'completion')
+    : undefined;
+}
+
+/** What holds a completion of the Specification: the reason a wait stays, and the refusal of a finish. */
+export interface CompletionHold {
+  readonly reason: 'decisions-open' | 'notes-postponed';
+  readonly refusal: DecisionsOpenError | NotesPostponedError;
+}
+
+/**
+ * The notes that hold a completion of the planned state: open decision requests first (#328 S2), then
+ * open notes the owner postponed for later. The notes of `context.completionNotes` are folded with the
+ * Tasks as the working set leaves them (a cancelled Task reopens a request carried out as that Task).
+ * Fails closed when they were not loaded, or an event of one names a note whose file is missing
+ * (`assertCompletionNotesWhole`).
+ */
+export function completionHold(context: AdvanceContext): CompletionHold | undefined {
+  if (context.completionNotes === undefined) {
+    throw new WorkflowError(
+      'WORKFLOW_STATE_CORRUPT',
+      'Internal error: the Specification would complete, but its decision requests and postponed notes were not read; nothing was changed.',
+    );
+  }
+
+  assertCompletionNotesWhole(context.completionNotes);
+  const entries = completionEntriesOf(
+    context.completionNotes,
+    noteTasksOf(context.set.base(), context.set.tasks()),
+  );
+  const decisions = openDecisionsOf(entries);
+  if (decisions.length > 0) {
+    return { reason: 'decisions-open', refusal: new DecisionsOpenError(decisions) };
+  }
+
+  const postponed = postponedNotesOf(entries);
+
+  return postponed.length > 0
+    ? { reason: 'notes-postponed', refusal: new NotesPostponedError(postponed) }
     : undefined;
 }
 
 /**
- * The open decision requests (#328 S2) of the planned state: the notes of `context.decisions`
- * folded with the Tasks as the working set leaves them (a cancelled Task reopens a request carried
- * out as that Task). Fails closed when they were not loaded, or a decision event names a note whose
- * file is missing (`assertDecisionRequestsWhole`).
+ * Refuse a Specification change that ends its run `terminal completed` while notes hold it
+ * ({@link completionHold}: `WORKFLOW_DECISIONS_OPEN`, `WORKFLOW_NOTES_POSTPONED`), on the planned
+ * state. Asked after the open Tasks and before the exit gates, like
+ * {@link assertNoOpenTasksAtCompletion}.
  */
-export function openDecisionsAtCompletion(context: AdvanceContext): OpenDecision[] {
-  if (context.decisions === undefined) {
-    throw new WorkflowError(
-      'WORKFLOW_STATE_CORRUPT',
-      'Internal error: the Specification would complete, but its decision requests were not read; nothing was changed.',
-    );
-  }
-
-  assertDecisionRequestsWhole(context.decisions);
-
-  return openDecisionsOf(
-    decisionEntriesOf(context.decisions, noteTasksOf(context.set.base(), context.set.tasks())),
-  );
-}
-
-/**
- * Refuse a Specification change that ends its run `terminal completed` while decision requests are
- * open (`WORKFLOW_DECISIONS_OPEN`, #328 S2), on the planned state. Asked after the open Tasks and
- * before the exit gates, like {@link assertNoOpenTasksAtCompletion}.
- */
-export function assertNoOpenDecisionsAtCompletion(
+export function assertNoNotesHoldCompletion(
   context: AdvanceContext,
   subject: WorkflowSubject,
   target: Parameters<typeof tasksOpenAtCompletion>[1],
@@ -158,9 +176,9 @@ export function assertNoOpenDecisionsAtCompletion(
     return;
   }
 
-  const open = openDecisionsAtCompletion(context);
-  if (open.length > 0) {
-    throw new DecisionsOpenError(open);
+  const hold = completionHold(context);
+  if (hold !== undefined) {
+    throw hold.refusal;
   }
 }
 
@@ -238,7 +256,7 @@ export function advance(
 ): ContinuationDecision {
   if (intent.kind === 'terminal') {
     assertNoOpenTasksAtCompletion(context, subject, intent);
-    assertNoOpenDecisionsAtCompletion(context, subject, intent);
+    assertNoNotesHoldCompletion(context, subject, intent);
   }
 
   if (intent.kind === 'await-event') {
@@ -444,16 +462,14 @@ export function settleWait(context: AdvanceContext): ContinuationDecision | unde
     return waitDecision(position.step, tasks, broken);
   }
 
-  // Decision requests hold a wait that would complete the Specification (#328 S2): it stays on the
-  // wait step, and the Task operation that closed the last Task succeeds. `reevaluate-wait` settles
-  // it once they are settled.
+  // Decision requests (#328 S2) and postponed notes hold a wait that would complete the
+  // Specification: it stays on the wait step, and the Task operation that closed the last Task
+  // succeeds. `reevaluate-wait` settles it once they are settled.
   const finished = waitCompletionTransition(definition, position.step);
-  if (
-    finished !== undefined &&
-    completes(finished.target) &&
-    openDecisionsAtCompletion(context).length > 0
-  ) {
-    return { kind: 'none', reason: 'decisions-open' };
+  const hold =
+    finished !== undefined && completes(finished.target) ? completionHold(context) : undefined;
+  if (hold !== undefined) {
+    return { kind: 'none', reason: hold.reason };
   }
 
   const decision = decide(definition, run, {

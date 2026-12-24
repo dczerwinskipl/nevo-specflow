@@ -31,7 +31,7 @@ import { NowExecutor } from './NowExecutor';
 import { ReadinessLine } from './ReadinessLine';
 import { getTaskStatePresentation } from '../read-model';
 import { NowRow, nowToneText } from './now/NowRows';
-import { DecisionsOpenNote } from './now/DecisionsOpenNote';
+import { CompletionHeldNote } from './now/CompletionHeldNote';
 
 /**
  * The in-progress status mark of every surface (a Task "In progress" in a list or Depends on): the
@@ -373,7 +373,13 @@ export function NowBlock({
       }
 
       if (projection.attention?.waitAttempt) {
-        facts = t('workflowExecution.now.waitReadyToSettle');
+        const { notes = [] } = projection.attention;
+        facts = notes[0]
+          ? t('agentNotes.completion.waitAfterPostponed', {
+              count: notes.length,
+              title: notes[0].title,
+            })
+          : t('workflowExecution.now.waitReadyToSettle');
         if (waitingContent !== undefined && actions) {
           // All Tasks settled: the step's own Needs you row, with Re-evaluate wait (§5.4a).
           actionsInRow = true;
@@ -573,11 +579,13 @@ export function NowBlock({
     position.kind === 'active'
       ? (projection.actions.finish?.transitions ?? []).filter(waitsForTasks)
       : [];
-  // The results that would complete it while decision requests are open (#328 S2), naming them.
-  const decisionsOpen =
+  // The results that would complete it while decision requests (#328 S2) or notes postponed for later
+  // are open, naming them.
+  const heldByNotes =
     position.kind === 'active' && projection.subject.kind === 'specification'
       ? (projection.actions.finish?.transitions ?? []).filter(
-          (transition) => transition.unavailable === 'decisions-open',
+          ({ unavailable }) =>
+            unavailable === 'decisions-open' || unavailable === 'notes-postponed',
         )
       : [];
 
@@ -700,12 +708,13 @@ export function NowBlock({
             ) : null}
           </InlineNote>
         ))}
-        {decisionsOpen.map((transition) => (
-          <DecisionsOpenNote
+        {heldByNotes.map((transition) => (
+          <CompletionHeldNote
             key={transition.id}
             specId={projection.subject.specId}
             result={transitionLabel(transition)}
-            decisions={transition.openDecisions ?? []}
+            decisions={transition.openDecisions}
+            postponed={transition.postponedNotes}
           />
         ))}
         {lastHandoff ? (

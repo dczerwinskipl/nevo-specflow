@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import {
+  AGENT_NOTE_PLANNING_EVENT_SCHEMA_VERSION,
   AGENT_NOTE_TASK_RESOLUTIONS,
   isDecisionEventChange,
   isPlanningEventChange,
@@ -30,7 +31,7 @@ import type { ExecutionSnapshot } from './store';
  * - Each event's recorded state follows from its parents: `resolve` → `done`, `reject` →
  *   `rejected`, `reopen` → `open`, `retarget` → the new target, the status unchanged. A note with no
  *   event is `open` about its own `target` (notes stored before the lifecycle read unchanged).
- *   `plan` → `open`, to be closed by its Tasks; `postpone` → `open` (later) or `outside`; both
+ *   `plan` → `open`, given to its Tasks; `postpone` → `open` (later) or `outside`; both
  *   replace the outcome, target and earlier plan, and every later change but a Task's own part
  *   (below) ends them. A `resolve` by an agent of one planned Task, while another has not handled
  *   its part, only marks that part handled.
@@ -41,13 +42,17 @@ import type { ExecutionSnapshot } from './store';
  *   retarget never restores `done`/`rejected` from a conflict. Heads under the same `plan` event
  *   agree: each Task handled its part, and the parts add up. The target is the heads' common one,
  *   else the whole Specification; `diverged` names the heads while they are not joined.
- * - Effective status: a note resolved `task-created`/`task-updated` is `done` once that Task
- *   completed. While the Task still works it is `open` and planned (`plan`), about that Task; when
- *   the Task is not registered, is cancelled or ended without completing it is `open` again
- *   (`reopened`). Derived at read and never written.
- * - `plan` (derived): the live Tasks that will close an open note: of a Task resolution, of a `plan`
+ * - Effective status: a note resolved `task-created`/`task-updated` is given to that Task, and only a
+ *   later change closes it. While the Task still works it is `open` and planned (`plan`), about that
+ *   Task; when the Task is not registered, is cancelled or ended it is `open` again (`reopened`). A
+ *   resolution stored before event version 3 keeps its reading: `done` once that Task completed.
+ *   Derived at read and never written.
+ * - `plan` (derived): the live Tasks an open note is given to: by a Task resolution, by a `plan`
  *   event, or the Task it is about. One planned Task that will not handle its part ends the plan:
- *   the whole note falls back, naming that Task.
+ *   the whole note falls back, naming that Task. `inWork` (derived): an agent attempt of the Task
+ *   started after the note was given to it.
+ * - `declined`: an agent of a Task moved the note out of it, or reopened the resolution that gave it
+ *   to its Task, with the reason; any later change ends it.
  * - `postponed.due` (derived): every Task of the Specification ended, and there is one.
  * - Effective target: an effectively open note (a derived reopen included) whose target Task is not
  *   registered, is cancelled or whose run ended is about the whole Specification (`fallback`, the
@@ -70,6 +75,8 @@ export type AgentNoteTasks = ReadonlyMap<
     readonly abandoned?: true;
     /** Its run started. */
     readonly started?: true;
+    /** When its last agent attempt started. */
+    readonly agentStartedAt?: string;
     /** The agent attempt that escalated, while the Task is on hold by it ({@link escalatedByOf}). */
     readonly escalatedBy?: EscalatingAttempt;
   }
@@ -126,6 +133,14 @@ interface RecordedState {
   /** The heads of a fork disagreed on the outcome, and no change settled it yet. */
   readonly disputed?: true;
   readonly plan?: RecordedPlan;
+  /** The Task a `task-created`/`task-updated` resolution in force gave the note to. */
+  readonly givenTo?: string;
+  /** The change with which an agent of a Task said it did not do the note, until any later one. */
+  readonly declined?: {
+    readonly taskId: string;
+    readonly reason: string;
+    readonly eventId: string;
+  };
   readonly postponed?: Pick<
     NonNullable<AgentNoteState['postponed']>,
     'until' | 'eventId' | 'reason'
@@ -241,6 +256,11 @@ function combined(states: readonly RecordedState[], base: RecordedState): Record
     ...(statusEventId !== undefined ? { statusEventId } : {}),
     ...(first.decision !== undefined ? { decision: first.decision } : {}),
     ...(first.plan !== undefined ? { plan: first.plan } : {}),
+    ...(first.givenTo !== undefined ? { givenTo: first.givenTo } : {}),
+    ...(first.declined !== undefined &&
+    rest.every((state) => state.declined?.eventId === first.declined?.eventId)
+      ? { declined: first.declined }
+      : {}),
     ...(first.postponed !== undefined ? { postponed: first.postponed } : {}),
   };
 }
@@ -249,9 +269,30 @@ function combined(states: readonly RecordedState[], base: RecordedState): Record
 const authorTaskId = (event: AgentNoteEvent): string | undefined =>
   event.author.kind === 'attempt' ? event.author.taskId : undefined;
 
+/** What an agent of a Task said when it put the note back to the owner, if this change is that. */
+function declinedBy(event: AgentNoteEvent): Pick<RecordedState, 'declined'> {
+  const { change } = event;
+  const taskId = authorTaskId(event);
+  const reason =
+    change.kind === 'reopen' || (change.kind === 'retarget' && change.targetTaskId === null)
+      ? change.reason
+      : undefined;
+
+  return taskId !== undefined && reason !== undefined
+    ? { declined: { taskId, reason, eventId: event.id } }
+    : {};
+}
+
 function applied(event: AgentNoteEvent, prior: RecordedState): RecordedState {
   const change = event.change;
-  const { conflict: _settled, disputed: _joined, plan, postponed, ...rest } = prior;
+  const {
+    conflict: _settled,
+    disputed: _joined,
+    declined: _before,
+    plan,
+    postponed,
+    ...rest
+  } = prior;
   // Every change but a Task's own part ends a plan and a postponement, the event that set it too.
   const base: RecordedState =
     plan === undefined && postponed === undefined
@@ -274,6 +315,7 @@ function applied(event: AgentNoteEvent, prior: RecordedState): RecordedState {
         outcome: withDecision(`done:${change.resolution}:${change.taskId ?? ''}`, prior.decision),
         target: prior.target,
         statusEventId: event.id,
+        ...(change.taskId !== undefined ? { givenTo: change.taskId } : {}),
         ...decision,
       };
     }
@@ -290,8 +332,11 @@ function applied(event: AgentNoteEvent, prior: RecordedState): RecordedState {
       return {
         ...OPEN,
         outcome: withDecision(OPEN.outcome, prior.decision),
-        target: prior.target,
+        // Its own Task gives the note back: it is not about that Task any more either.
+        target:
+          prior.givenTo !== undefined && prior.givenTo === authorTaskId(event) ? {} : prior.target,
         statusEventId: event.id,
+        ...declinedBy(event),
         ...decision,
       };
     case 'retarget':
@@ -299,6 +344,7 @@ function applied(event: AgentNoteEvent, prior: RecordedState): RecordedState {
       return {
         ...base,
         target: change.targetTaskId === null ? {} : { taskId: change.targetTaskId },
+        ...declinedBy(event),
       };
     case 'escalate':
       // A decision request is about the whole Specification; its status stays.
@@ -549,7 +595,7 @@ export function notHandledBy(task: NoteTask | undefined): string | undefined {
 
 type NoteTask = AgentNoteTasks extends ReadonlyMap<string, infer T> ? T : never;
 
-/** How far a Task that will close a note is. */
+/** How far a Task a note is given to is. */
 function progressOf(task: NoteTask): AgentNotePlanTaskProgress {
   return task.finished
     ? 'finished'
@@ -559,6 +605,24 @@ function progressOf(task: NoteTask): AgentNotePlanTaskProgress {
         ? 'in-progress'
         : 'waiting';
 }
+
+/** A Task a note was given to at `since`: how far it is, and whether its agents work on the note. */
+const planTaskOf = (task: NoteTask | undefined, since: string): PlanTaskFacts => ({
+  progress: task === undefined ? 'finished' : progressOf(task),
+  ...(task?.agentStartedAt !== undefined && task.agentStartedAt > since
+    ? { inWork: true as const }
+    : {}),
+});
+
+type PlanTaskFacts = Pick<
+  NonNullable<AgentNoteState['plan']>['tasks'][number],
+  'progress' | 'inWork'
+>;
+
+/** When a note about a Task became that Task's work: its last move or reopening, else its creation. */
+const aboutTaskSince = (note: AgentNote, own: readonly AgentNoteEvent[]): string =>
+  own.findLast(({ change }) => change.kind === 'retarget' || change.kind === 'reopen')?.at ??
+  note.createdAt;
 
 /** Whether nothing is left to work on: the Specification has Tasks, and every one of them ended. */
 export const everyTaskEnded = (tasks: AgentNoteTasks): boolean =>
@@ -628,9 +692,21 @@ export function foldAgentNote(
       status = 'open';
       plan = {
         by: 'resolution',
-        tasks: [{ taskId: change.taskId, taskTitle: task.title, progress: progressOf(task) }],
+        tasks: [
+          {
+            taskId: change.taskId,
+            taskTitle: task.title,
+            ...planTaskOf(task, decided?.at ?? note.createdAt),
+          },
+        ],
       };
-    } else if (task === undefined || task.status === 'cancelled' || task.abandoned) {
+    } else if (
+      task === undefined ||
+      task.status === 'cancelled' ||
+      task.abandoned ||
+      // A Task's end never closes a note; one stored before that rule keeps its reading.
+      decided?.schemaVersion === AGENT_NOTE_PLANNING_EVENT_SCHEMA_VERSION
+    ) {
       // The current title while the Task is registered, else the one the resolution stored.
       const taskTitle = task?.title ?? change.taskTitle;
       status = 'open';
@@ -653,7 +729,8 @@ export function foldAgentNote(
   const openWork = !decisionRequest && status === 'open' && plan === undefined;
   let fallback: AgentNoteState['fallback'];
   if (openWork && tasks !== undefined && recorded.plan !== undefined) {
-    const { taskIds, titles, handled } = recorded.plan;
+    const { eventId, taskIds, titles, handled } = recorded.plan;
+    const since = byId.get(eventId)?.at ?? note.createdAt;
     const parts = taskIds.map((taskId, index) => ({
       taskId,
       title: titles[index] ?? taskId,
@@ -671,7 +748,7 @@ export function foldAgentNote(
           return {
             taskId: part.taskId,
             taskTitle: task?.title ?? part.title,
-            progress: task === undefined ? 'finished' : progressOf(task),
+            ...planTaskOf(task, since),
             ...(part.handled ? { handled: true as const } : {}),
           };
         }),
@@ -689,11 +766,17 @@ export function foldAgentNote(
     ) {
       plan = {
         by: 'target',
-        tasks: [{ taskId, taskTitle: task.title, progress: progressOf(task) }],
+        tasks: [{ taskId, taskTitle: task.title, ...planTaskOf(task, aboutTaskSince(note, own)) }],
       };
     }
   }
 
+  // Said only while it is the last word on the note.
+  const said =
+    status === 'open' && plan === undefined && reopened === undefined && fallback === undefined
+      ? recorded.declined
+      : undefined;
+  const saidTitle = said !== undefined ? tasks?.get(said.taskId)?.title : undefined;
   const closing = plan?.tasks.find((task) => !task.handled)?.taskId;
   const state: AgentNoteState = {
     status,
@@ -709,6 +792,9 @@ export function foldAgentNote(
     ...(recorded.statusEventId !== undefined ? { statusEventId: recorded.statusEventId } : {}),
     ...(reopened !== undefined ? { reopened } : {}),
     ...(fallback !== undefined ? { fallback } : {}),
+    ...(said !== undefined
+      ? { declined: { ...said, ...(saidTitle !== undefined ? { taskTitle: saidTitle } : {}) } }
+      : {}),
     ...(heads.length > 1
       ? {
           diverged: {
@@ -747,10 +833,14 @@ export function foldAgentNote(
   return { note, state, events: own };
 }
 
-/** How far a Task's run is, from its position (none: it never started). */
+/** How far a Task's run is, from its position (none: it never started) and its attempts. */
 function progressFacts(
   position: ReturnType<typeof taskPosition> | undefined,
-): Pick<NoteTask, 'finished' | 'abandoned' | 'started'> {
+  run: ExecutionTask['run'],
+): Pick<NoteTask, 'finished' | 'abandoned' | 'started' | 'agentStartedAt'> {
+  const agentStartedAt = run?.attempts.findLast(
+    (attempt) => agentAttemptBindingOf(attempt) !== undefined,
+  )?.startedAt;
   const finished = position?.state === 'terminal';
 
   return {
@@ -759,6 +849,7 @@ function progressFacts(
     ...(position !== undefined && position.state !== 'not-started'
       ? { started: true as const }
       : {}),
+    ...(agentStartedAt !== undefined ? { agentStartedAt } : {}),
   };
 }
 
@@ -787,7 +878,7 @@ export function noteTasksOf(
               {
                 status: manifest.status,
                 title: manifest.title,
-                ...progressFacts(run?.position),
+                ...progressFacts(run?.position, run),
                 ...(escalatedBy ? { escalatedBy } : {}),
               },
             ] as const,
@@ -799,7 +890,7 @@ export function noteTasksOf(
     tasks.set(task.taskId, {
       status: task.status,
       title: task.title,
-      ...progressFacts(taskPosition(task)),
+      ...progressFacts(taskPosition(task), task.run),
       ...(escalatedBy ? { escalatedBy } : {}),
     });
   }

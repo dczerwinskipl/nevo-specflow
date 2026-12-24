@@ -24,6 +24,7 @@ import {
   TasksOpenError,
   TasksUndecidedError,
   DecisionsOpenError,
+  NotesPostponedError,
   WorkspaceRegistryError,
   type AgentOption,
   type OwnerActor,
@@ -184,6 +185,11 @@ export function workflowFailure(error: unknown): WorkflowFailure | undefined {
   // 409: the Specification completes once its decision requests are decided and carried out.
   if (error instanceof DecisionsOpenError) {
     return failure(error.code, error.message, { openDecisions: toWire(error.openDecisions) });
+  }
+
+  // 409: the Specification completes once its postponed notes are handled or put outside it.
+  if (error instanceof NotesPostponedError) {
+    return failure(error.code, error.message, { postponedNotes: toWire(error.postponedNotes) });
   }
 
   // 409: Agent step execution attribution: the paths the Engine cannot attribute, or the ones declared wrongly.

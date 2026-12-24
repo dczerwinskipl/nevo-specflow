@@ -3565,6 +3565,7 @@
       "draftConflict": "Zachowany szkic zależy od szkicu, który odznaczono. Zachowaj oba albo odznacz oba.",
       "tasksOpen": "Specyfikacja nie może się zakończyć, dopóki zadania są otwarte: {{tasks}}. Najpierw je ukończ lub anuluj.",
       "tasksUndecided": "Następny krok tylko czeka na zadania, a te są nierozstrzygnięte: {{tasks}}. Zatwierdź lub wznów każde z nich albo je anuluj, a potem spróbuj ponownie.",
+      "notesPostponed": "Specyfikacja nie może się zakończyć, dopóki są notatki odłożone na później. Każdą przekaż do zadania, rozwiąż, odrzuć albo odłóż poza specyfikację.",
       "confirmationChanged": "To, co zastosowałoby potwierdzenie, zmieniło się od otwarcia tego widoku. Przeczytaj podsumowanie jeszcze raz i potwierdź.",
       "attemptCommitRequired": "Praca agenta w tej specyfikacji nie jest jeszcze zatwierdzona, więc w jej przepływie nic nie może się zmienić. Ponów jej commit (powyżej), a potem spróbuj ponownie.",
       "agentUnavailable": "Agent nie może teraz kontynuować. Odśwież stronę, aby zobaczyć dlaczego.",
@@ -3619,6 +3620,7 @@
         "gate": "Warunek tego wyniku nie jest spełniony.",
         "tasksOpen": "Zadania są nadal otwarte.",
         "tasksUndecided": "Zadania są nadal nierozstrzygnięte: szkic nie jest zatwierdzony albo eskalowane zadanie czeka na decyzję.",
+        "notesPostponed": "Są jeszcze notatki odłożone na później.",
         "other": "SpecFlow go nie przyjął"
       },
       "changed": {
@@ -5291,9 +5293,11 @@
     },
     "status": {
       "decide": "Czeka na decyzję",
-      "review": "Do przejrzenia",
+      "came-back": "Wróciła",
+      "new": "Nowa",
       "executing": "Czeka na wykonanie",
-      "tasks": "Zaplanowana",
+      "working": "W pracy",
+      "waiting": "Przekazana do zadania",
       "postponed": "Odłożona",
       "left-open": "Pozostała otwarta",
       "done": "Rozwiązana",
@@ -5343,11 +5347,11 @@
       "noResults": "Brak pasujących notatek",
       "noResultsHelp": "Wyszukiwanie sprawdza tytuły wszystkich notatek.",
       "nothingNeeded": "Nic nie wymaga Twojej uwagi",
-      "nothingNeededPlanned_one": "{{count}} notatka jest zaplanowana. Notatka wraca tutaj, gdy jej plan upadnie albo jej agent potrzebuje Twojej decyzji.",
-      "nothingNeededPlanned_few": "{{count}} notatki są zaplanowane. Notatka wraca tutaj, gdy jej plan upadnie albo jej agent potrzebuje Twojej decyzji.",
-      "nothingNeededPlanned_many": "{{count}} notatek jest zaplanowanych. Notatka wraca tutaj, gdy jej plan upadnie albo jej agent potrzebuje Twojej decyzji.",
-      "nothingNeededPlanned_other": "{{count}} notatki są zaplanowane. Notatka wraca tutaj, gdy jej plan upadnie albo jej agent potrzebuje Twojej decyzji.",
-      "nothingNeededHelp": "Pojawi się tu nowa notatka oraz taka, której agent potrzebuje Twojej decyzji.",
+      "nothingNeededPlanned_one": "{{count}} notatka jest zaplanowana. Notatka wraca tutaj, gdy zadanie jej nie wykona albo potrzebna jest Twoja decyzja.",
+      "nothingNeededPlanned_few": "{{count}} notatki są zaplanowane. Notatka wraca tutaj, gdy zadanie jej nie wykona albo potrzebna jest Twoja decyzja.",
+      "nothingNeededPlanned_many": "{{count}} notatek jest zaplanowanych. Notatka wraca tutaj, gdy zadanie jej nie wykona albo potrzebna jest Twoja decyzja.",
+      "nothingNeededPlanned_other": "{{count}} notatki są zaplanowane. Notatka wraca tutaj, gdy zadanie jej nie wykona albo potrzebna jest Twoja decyzja.",
+      "nothingNeededHelp": "Pojawi się tu nowa notatka oraz taka, której zadanie nie wykonało.",
       "nothingPlanned": "Nic nie jest zaplanowane",
       "nothingPlannedHelp": "Pojawią się tu notatki przekazane do zadania lub odłożone.",
       "foundIn": "Znaleziona w",
@@ -5601,9 +5605,11 @@
     },
     "group": {
       "decide": "Czekają na Twoją decyzję",
-      "review": "Do przejrzenia",
+      "came-back": "Wróciły",
+      "new": "Nowe",
       "executing": "Twoje decyzje, jeszcze niewykonane",
-      "tasks": "W zadaniach",
+      "working": "Pracują nad nimi agenci",
+      "waiting": "Czekają w zadaniu",
       "postponed": "Odłożone",
       "attention": "Wymagają uwagi",
       "planned": "Zaplanowane",
@@ -5620,13 +5626,25 @@
         "new": "Nowa",
         "task-cancelled": "Wróciła: jej zadanie anulowano",
         "task-removed": "Wróciła: jej zadanie usunięto",
-        "task-finished": "Wróciła: jej zadanie zakończyło się bez niej",
+        "task-finished": "Wróciła: zadanie zakończyło się bez informacji, co się z nią stało",
         "conflict": "Zmieniona w dwóch miejscach",
         "reopened": "Otwarta ponownie",
-        "postponed-due": "Wróciła: żadne zadanie nie ma już pracy"
+        "postponed-due": "Wróciła: żadne zadanie nie ma już pracy",
+        "task-declined": "Wróciła: zadanie jej nie wykonało"
       },
-      "closedByFirst": "Zamknie ją",
-      "closedByNext": "i",
+      "givenTo": "Przekazana do zadania",
+      "givenToThisTask": "Przekazana do tego zadania",
+      "inWorkOf": "Objęta pracą zadania",
+      "inWorkOfThisTask": "Objęta pracą tego zadania",
+      "part": {
+        "not-started": "jeszcze nierozpoczęta",
+        "in-work": "objęta jego pracą",
+        "handled": "jego część jest gotowa"
+      },
+      "declined": "· zadanie jej nie wykonało: {{reason}}",
+      "declinedThisTask": "To zadanie jej nie wykonało: {{reason}}",
+      "unsaid": "· zadanie zakończyło się bez informacji, co się z nią stało",
+      "unsaidThisTask": "To zadanie zakończyło się bez informacji, co się z nią stało",
       "thisTask": "to zadanie",
       "moreTasks_one": "i jeszcze {{count}} zadanie",
       "moreTasks_few": "i jeszcze {{count}} zadania",
@@ -5637,8 +5655,7 @@
         "waiting": "czeka",
         "in-progress": "w toku",
         "on-hold": "wstrzymane",
-        "finished": "zakończone",
-        "handled": "jego część jest gotowa"
+        "finished": "zakończone"
       },
       "executing": "Zdecydowana; wykonuje ją agent",
       "left-open": "Otwarta, gdy specyfikacja się zakończyła",
@@ -5647,14 +5664,14 @@
       "closedBy": "Zamknięcie:"
     },
     "plan": {
-      "title_one": "Zamknie ją",
-      "title_few": "Zamkną ją {{count}} zadania",
-      "title_many": "Zamknie ją {{count}} zadań",
-      "title_other": "Zamkną ją {{count}} zadania",
-      "help_one": "Nie musisz nic robić z tą notatką. Będzie rozwiązana, gdy zadanie się nią zajmie. Jeśli zadanie zostanie anulowane, zakończy się bez niej albo będzie potrzebować Twojej decyzji, notatka wróci do widoku Wymagają uwagi.",
-      "help_few": "Nie musisz nic robić z tą notatką. Będzie rozwiązana, gdy wszystkie te zadania się nią zajmą. Jeśli któreś zostanie anulowane, zakończy się bez niej albo będzie potrzebować Twojej decyzji, notatka wróci do widoku Wymagają uwagi.",
-      "help_many": "Nie musisz nic robić z tą notatką. Będzie rozwiązana, gdy wszystkie te zadania się nią zajmą. Jeśli któreś zostanie anulowane, zakończy się bez niej albo będzie potrzebować Twojej decyzji, notatka wróci do widoku Wymagają uwagi.",
-      "help_other": "Nie musisz nic robić z tą notatką. Będzie rozwiązana, gdy wszystkie te zadania się nią zajmą. Jeśli któreś zostanie anulowane, zakończy się bez niej albo będzie potrzebować Twojej decyzji, notatka wróci do widoku Wymagają uwagi."
+      "title_one": "Przekazana do zadania",
+      "title_few": "Przekazana do {{count}} zadań",
+      "title_many": "Przekazana do {{count}} zadań",
+      "title_other": "Przekazana do {{count}} zadania",
+      "help_one": "Notatka nie jest jeszcze rozwiązana. Agent zadania musi odpowiedzieć, czy ją wykonał i jak. Notatka wróci do widoku Wymagają uwagi, jeśli jej nie wykona, zadanie zakończy się bez odpowiedzi lub zostanie anulowane albo będzie potrzebna Twoja decyzja.",
+      "help_few": "Notatka nie jest jeszcze rozwiązana. Agent każdego z zadań musi odpowiedzieć, czy wykonał swoją część i jak. Notatka wróci do widoku Wymagają uwagi, jeśli któryś jej nie wykona, zadanie zakończy się bez odpowiedzi lub zostanie anulowane albo będzie potrzebna Twoja decyzja.",
+      "help_many": "Notatka nie jest jeszcze rozwiązana. Agent każdego z zadań musi odpowiedzieć, czy wykonał swoją część i jak. Notatka wróci do widoku Wymagają uwagi, jeśli któryś jej nie wykona, zadanie zakończy się bez odpowiedzi lub zostanie anulowane albo będzie potrzebna Twoja decyzja.",
+      "help_other": "Notatka nie jest jeszcze rozwiązana. Agent każdego z zadań musi odpowiedzieć, czy wykonał swoją część i jak. Notatka wróci do widoku Wymagają uwagi, jeśli któryś jej nie wykona, zadanie zakończy się bez odpowiedzi lub zostanie anulowane albo będzie potrzebna Twoja decyzja."
     },
     "postponedHelp": {
       "later": "Wróci, gdy żadne zadanie nie będzie już miało pracy, zanim ukończysz tę specyfikację, albo gdy ją przywrócisz.",
@@ -5670,13 +5687,26 @@
         "body": "Notatka była zaplanowana w tym zadaniu, więc nic się nią teraz nie zajmuje. Przekaż ją do innego zadania, odłóż lub odrzuć."
       },
       "task-finished": {
-        "title": "Jej zadanie zakończyło się bez niej",
-        "body": "Zadanie nie przyjmuje już pracy, a jego wynik nie obejmuje tej notatki. Przekaż ją do innego zadania, odłóż lub odrzuć."
+        "title": "Zadanie zakończyło się bez informacji, co się z nią stało",
+        "body": "Nikt nie zapisał, czy notatka została wykonana. Sprawdź wynik zadania, a potem rozwiąż notatkę, przekaż ją do innego zadania, odłóż lub odrzuć."
       },
       "postponed-due": {
         "title": "Żadne zadanie nie ma już pracy",
         "body": "Notatka była odłożona na później w tej specyfikacji. Rozwiąż ją, odrzuć albo odłóż poza tę specyfikację."
+      },
+      "task-declined": {
+        "title": "Zadanie jej nie wykonało",
+        "body": "Taki powód podał agent zadania. Przekaż notatkę do innego zadania, odłóż ją, rozwiąż lub odrzuć."
       }
+    },
+    "completion": {
+      "postponedHold": "Aby zakończyć wynikiem „{{result}}”, każdą notatkę odłożoną na później przekaż do zadania, rozwiąż, odrzuć albo odłóż poza tę specyfikację. Otwarte:",
+      "finishAfterPostponed": "„{{result}}” będzie dostępne, gdy żadna notatka nie będzie odłożona na później.",
+      "waitAfterPostponed_one": "Wszystkie zadania są zamknięte. Oczekiwanie można zakończyć, gdy zajmiesz się notatką odłożoną na później: „{{title}}”.",
+      "waitAfterPostponed_few": "Wszystkie zadania są zamknięte. Oczekiwanie można zakończyć, gdy zajmiesz się notatkami odłożonymi na później ({{count}}).",
+      "waitAfterPostponed_many": "Wszystkie zadania są zamknięte. Oczekiwanie można zakończyć, gdy zajmiesz się notatkami odłożonymi na później ({{count}}).",
+      "waitAfterPostponed_other": "Wszystkie zadania są zamknięte. Oczekiwanie można zakończyć, gdy zajmiesz się notatkami odłożonymi na później ({{count}}).",
+      "openNote": "Otwórz notatkę"
     },
     "batch": {
       "select": "Zaznacz notatki",
@@ -5705,10 +5735,10 @@
         "title_few": "Przekaż {{count}} notatki do zadania",
         "title_many": "Przekaż {{count}} notatek do zadania",
         "title_other": "Przekaż {{count}} notatki do zadania",
-        "description_one": "Notatka przejdzie do zaplanowanych. Zajmie się nią agent tego zadania w ramach swojej pracy.",
-        "description_few": "Notatki przejdą do zaplanowanych. Zajmie się nimi agent tego zadania w ramach swojej pracy.",
-        "description_many": "Notatki przejdą do zaplanowanych. Zajmie się nimi agent tego zadania w ramach swojej pracy.",
-        "description_other": "Notatki przejdą do zaplanowanych. Zajmie się nimi agent tego zadania w ramach swojej pracy.",
+        "description_one": "Notatka przejdzie do zaplanowanych. Agent tego zadania musi odpowiedzieć, czy ją wykonał.",
+        "description_few": "Notatki przejdą do zaplanowanych. Agent tego zadania musi odpowiedzieć przy każdej, czy ją wykonał.",
+        "description_many": "Notatki przejdą do zaplanowanych. Agent tego zadania musi odpowiedzieć przy każdej, czy ją wykonał.",
+        "description_other": "Notatki przejdą do zaplanowanych. Agent tego zadania musi odpowiedzieć przy każdej, czy ją wykonał.",
         "submit_one": "Przekaż do zadania",
         "submit_few": "Przekaż do zadania",
         "submit_many": "Przekaż do zadania",

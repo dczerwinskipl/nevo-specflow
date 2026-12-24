@@ -82,8 +82,19 @@ function actionOf(
     case 'restore-task':
     case 'satisfy-gate':
       return onTask(openTask);
-    case 'reevaluate-wait':
+    case 'reevaluate-wait': {
+      // Notes postponed for later hold the end of the wait: the first of them is opened instead.
+      const first = item.notes?.[0];
+      if (first && actions.openNotes) {
+        return {
+          label: message('agentNotes.completion.openNote'),
+          onClick: () => actions.openNotes?.(first.noteId),
+        };
+      }
+
       return { label, onClick: () => goToHeading(SPECIFICATION_NOW_HEADING) };
+    }
+
     // An agent's result that waits for the owner is decided where its step is shown.
     case 'confirm-result':
     case 'reject-result':

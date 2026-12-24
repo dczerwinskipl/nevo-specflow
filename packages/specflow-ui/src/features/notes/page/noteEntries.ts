@@ -4,7 +4,7 @@ import { escalatedAt } from '../decisions/decisionRequests';
 /**
  * What the Notes page, the Overview preview and the Task screen derive from the list read (ADR 0032).
  * The Runtime folds each note's state and says whether it needs the owner (`state.attention`), which
- * Tasks will close it (`state.plan`) or how it was postponed; nothing of that is judged again here.
+ * Tasks it is given to (`state.plan`) or how it was postponed; nothing of that is judged again here.
  */
 
 /** What the list shows: what needs the owner (the default), what is planned, or every note. */
@@ -15,9 +15,11 @@ export const NOTES_VIEWS: readonly NotesView[] = ['attention', 'planned', 'all']
 /** What happens next with a note, in the order the lists show it. */
 const NEXT = [
   'decide',
-  'review',
+  'came-back',
+  'new',
   'executing',
-  'tasks',
+  'working',
+  'waiting',
   'postponed',
   'left-open',
   'done',
@@ -27,8 +29,9 @@ const NEXT = [
 export type NoteNext = (typeof NEXT)[number];
 
 /**
- * What happens next with a note: the owner decides or reviews it; a step carries out the owner's
- * decision; Tasks will close it; it is postponed; an ended Specification left it open; or it is
+ * What happens next with a note: the owner decides it, or looks at it because it is new or came back;
+ * a step carries out the owner's decision; an agent of its Task works with it, or no agent of the Task
+ * it waits for has started since the note was given to it; it is postponed; an ended Specification left it open; or it is
  * closed (done, outside this Specification, rejected). `specEnded` is never left out: without it the
  * notes an ended Specification left open would read as work still to come.
  */
@@ -42,11 +45,15 @@ export function noteNext({ state }: AgentNoteEntry, specEnded: boolean): NoteNex
   }
 
   if (state.attention) {
-    return state.attention.kind;
+    return state.attention.kind === 'decide'
+      ? 'decide'
+      : state.attention.reason === 'new'
+        ? 'new'
+        : 'came-back';
   }
 
   if (state.plan) {
-    return 'tasks';
+    return state.plan.tasks.some((task) => task.inWork && !task.handled) ? 'working' : 'waiting';
   }
 
   if (state.postponed) {
@@ -58,14 +65,19 @@ export function noteNext({ state }: AgentNoteEntry, specEnded: boolean): NoteNex
   return state.decision ? 'executing' : 'left-open';
 }
 
+/** Whether the note is given to Tasks: an agent of one works with it, or it waits for one. */
+export const inTasks = (next: NoteNext): boolean => next === 'working' || next === 'waiting';
+
 /** The narrowest view that lists the note. */
 export function viewOf(entry: AgentNoteEntry, specEnded: boolean): NotesView {
   switch (noteNext(entry, specEnded)) {
     case 'decide':
-    case 'review':
+    case 'came-back':
+    case 'new':
       return 'attention';
     case 'executing':
-    case 'tasks':
+    case 'working':
+    case 'waiting':
     case 'postponed':
       return 'planned';
     default:

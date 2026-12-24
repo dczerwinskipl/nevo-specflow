@@ -4,7 +4,7 @@ import { assertOwner } from './actors';
 import type { OwnerActor, TaskStatus, WorkflowSubject } from '../state/model';
 import { decideTaskStatus, taskDecisionRefusal, type TaskDecisionStatus } from '../tasks/tasks';
 import { assertNoHeldSuspensionOfTasks } from './held-suspension';
-import { completionDecisions, settleWait, type AdvanceContext } from './advance';
+import { readCompletionNotes, settleWait, type AdvanceContext } from './advance';
 import { isoNow, type WorkflowDependencies } from './loaded-execution';
 import { ExecutionWorkingSet } from './working-set';
 
@@ -49,7 +49,7 @@ export function setTaskStatus(
       taskId: request.taskId,
     };
     const snapshot = await dependencies.store.read(request.specId);
-    const decisions = await completionDecisions(
+    const completionNotes = await readCompletionNotes(
       dependencies.store,
       dependencies.catalogue,
       snapshot,
@@ -58,7 +58,7 @@ export function setTaskStatus(
       set: new ExecutionWorkingSet(snapshot, dependencies.catalogue),
       catalogue: dependencies.catalogue,
       at: isoNow(dependencies),
-      ...(decisions !== undefined ? { decisions } : {}),
+      ...(completionNotes !== undefined ? { completionNotes } : {}),
     };
     if (
       taskDecisionRefusal(context.set.task(request.taskId), decision.status) === 'active-attempt'

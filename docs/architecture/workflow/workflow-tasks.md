@@ -400,6 +400,22 @@ or decided and not carried out, no transition reaches `terminal {completed}`:
 - **Settling.** An agent of a Specification step or of a Specification Session carries out the owner's
   decision and resolves the note naming it; the owner may resolve or reject it at any time. Decision
   requests are not counted by `notes` gates.
+- **Resolved into a Task.** A request resolved `task-created` or `task-updated` waits again, and holds the
+  completion, when that Task ends without a statement about it. The Task's agent may answer it, decided
+  or not.
+
+### Postponed notes and the completion guard
+
+A note the owner postponed for later in the Specification (`until: later`) holds `terminal {completed}`
+as an open decision request does, on every workflow: `WORKFLOW_NOTES_POSTPONED` (`NotesPostponedError`)
+with `postponedNotes: [{noteId, title}]`, oldest first. The check runs after the decision requests and
+applies to the same writes. The owner gives each note to a Task, resolves or rejects it, or postpones it
+outside the Specification. An agent whose result would complete the Specification is refused too and
+leaves it to the owner. Other open notes do not hold the completion; a `notes` gate may. Abandon is
+never held.
+
+A wait that would complete stays in place meanwhile. Unlike for decision requests, its
+`wait-ready-to-settle` item is raised and carries the notes that hold it (`notes`).
 
 **Scheduler requirement (future).** A decision with a return needs the Specification's checkout free
 of agent Turns: while a Turn runs, the owner's write is refused BUSY with the Session that holds it,

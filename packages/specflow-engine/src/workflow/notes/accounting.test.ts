@@ -1,0 +1,365 @@
+import type { AgentNoteChange } from '@nevo/specflow-contracts/documents';
+import { beforeAll, describe, expect, it } from 'vitest';
+
+import { createDefaultDefinitionRegistry } from '../../definitions/shipped-registry';
+import { loadDefinitions } from '../../specs/definitions/loader';
+import { MemoryDefinitionSource } from '../../specs/definitions/test-support';
+import { confirmAgentResult } from '../agent/confirmation/confirmation';
+import { finalizeAgentAttempt } from '../agent/finalize/finalize';
+import { memoryAgentDependencies } from '../agent/memory.test-support';
+import { proposeAgentFinish } from '../agent/proposal/propose';
+import { startAgentAttempt } from '../agent/start';
+import { resolveExecutionCatalogue, type ExecutionCatalogue } from '../definitions/catalogue';
+import { inspectActions } from '../operations/actions';
+import {
+  SPEC,
+  owner,
+  positionOf,
+  seedDefinitionFiles,
+  specificationWithTasks,
+  task,
+  work,
+} from '../operations/operations.test-support';
+import type { AgentActor } from '../state/model';
+import { agentNote, agentNoteEvent } from '../state/store-contract.test-support';
+import { changeAgentNote, type AgentNoteChanger } from './change';
+import { listAgentNotes } from './read';
+
+/** The seed definitions; `confirmed`: the owner confirms the review that completes a Task. */
+let catalogue: ExecutionCatalogue;
+let confirmed: ExecutionCatalogue;
+
+beforeAll(async () => {
+  const load = async (files: Record<string, string>) =>
+    resolveExecutionCatalogue(
+      await loadDefinitions(new MemoryDefinitionSource(files), createDefaultDefinitionRegistry()),
+    );
+  const files = await seedDefinitionFiles();
+  catalogue = await load(files);
+  confirmed = await load({
+    ...files,
+    'workflow/task-standard.yaml': (files['workflow/task-standard.yaml'] ?? '').replace(
+      '        to: { terminal: completed }\n',
+      '        to: { terminal: completed }\n        confirmation: owner\n',
+    ),
+  });
+});
+
+const ATTEMPT_ID = '2a1d7b63-7b54-4d66-8e4f-2c8b6e3a9d02';
+const INVOCATION = '3b2e8c74-8c65-4e77-9f5a-3d9c7f4bae03';
+const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const reviewer: AgentActor = {
+  class: 'agent',
+  details: { archetype: 'reviewer', provider: 'codex', sessionId: 'session-r' },
+};
+const byOwner: AgentNoteChanger = { kind: 'owner', specId: SPEC, actor: owner };
+
+/** Both Tasks approved; `api` implemented, unless `step` says its first agent attempt is `implement`. */
+async function withTasks(definitions = catalogue, step: 'implement' | 'review' = 'review') {
+  const fixture = memoryAgentDependencies(definitions, ATTEMPT_ID);
+  const { dependencies, workflow, claims, state } = fixture;
+  await specificationWithTasks(workflow);
+  if (step === 'review') {
+    await work(workflow, task('api'));
+  }
+
+  const turn = {
+    attemptId: ATTEMPT_ID,
+    invocationId: INVOCATION,
+    actor: reviewer,
+    subject: task('api'),
+    step,
+    attempt: 1,
+  } as const;
+  let event = 100;
+  const change = (by: AgentNoteChanger, note: number, given: AgentNoteChange) =>
+    changeAgentNote(workflow, { by, noteId: id(note), eventId: id((event += 1)), change: given });
+
+  return {
+    ...fixture,
+    /** An agent starts the current step of `api`. */
+    start: async () => {
+      claims.set(INVOCATION, { phase: 'dispatched' });
+      await startAgentAttempt(dependencies, {
+        subject: turn.subject,
+        archetype: 'feature',
+        actor: reviewer,
+        expected: { step },
+        workspaceId: '1f0c6a52-6a43-4c55-9d3e-1b7a5d2f8c01',
+        turn: { invocationId: INVOCATION, turnId: 'turn-1' },
+      });
+    },
+    /** A note about `target` recorded now. */
+    note: (n: number, target?: string) =>
+      workflow.store.apply(SPEC, {
+        notes: [
+          {
+            ...agentNote(id(n), workflow.now().toISOString()),
+            title: `Note ${String(n)}`,
+            target: target !== undefined ? { taskId: target } : {},
+          },
+        ],
+      }),
+    byOwner: (note: number, given: AgentNoteChange) => change(byOwner, note, given),
+    byAgent: (note: number, given: AgentNoteChange) =>
+      change({ ...turn, sessionId: 'session-r' }, note, given),
+    submit: (result = 'pass') => proposeAgentFinish(dependencies, { turn, input: { result } }),
+    finalize: () => {
+      state.claimDispatched = false;
+
+      return finalizeAgentAttempt(dependencies, {
+        attemptId: ATTEMPT_ID,
+        intent: { operationId: INVOCATION, ownerId: 'session-r', binding: 'c'.repeat(64) },
+        receipt: { invocationId: INVOCATION, process: 'stopped', outcome: 'completed' },
+      });
+    },
+    /** Each note's status, and why it needs the owner. */
+    states: async () => {
+      const { notes } = await listAgentNotes(workflow, SPEC);
+
+      return Object.fromEntries(
+        notes.map(({ note, state: { status, attention } }) => [
+          note.title,
+          [status, attention?.reason],
+        ]),
+      );
+    },
+    noteState: async (n: number) =>
+      (await listAgentNotes(workflow, SPEC)).notes.find(({ note }) => note.id === id(n))!.state,
+  };
+}
+
+const done: AgentNoteChange = { kind: 'resolve', resolution: 'implemented', reason: 'Fixed.' };
+const notDone: AgentNoteChange = {
+  kind: 'retarget',
+  targetTaskId: null,
+  reason: 'It needs a schema change.',
+};
+const intoApi: AgentNoteChange = {
+  kind: 'resolve',
+  resolution: 'task-updated',
+  taskId: 'api',
+  reason: 'The API Task covers it.',
+};
+
+describe('the notes of a Task an agent completes', () => {
+  it('brings back every note recorded while the attempt runs, and closes none', async () => {
+    const f = await withTasks();
+    await f.start();
+    // Three ways to give a note to the Task: about it, planned in it, resolved into it.
+    await f.note(1, 'api');
+    await f.note(2);
+    await f.byOwner(2, { kind: 'plan', taskIds: ['api'] });
+    await f.note(3);
+    await f.byOwner(3, intoApi);
+    expect((await f.noteState(1)).plan?.tasks).toEqual([
+      { taskId: 'api', taskTitle: 'API', progress: 'in-progress' },
+    ]);
+
+    const submitted = await f.submit();
+    expect(submitted.notices).toEqual([
+      {
+        code: 'notes-unaccounted',
+        paths: [],
+        message: expect.stringContaining('after this attempt started') as string,
+      },
+    ]);
+    for (const n of [1, 2, 3]) {
+      expect(submitted.notices[0]?.message).toContain(`${id(n)} "Note ${String(n)}"`);
+    }
+
+    await f.finalize();
+    expect(await positionOf(f.workflow, task('api'))).toMatchObject({ state: 'terminal' });
+    expect(await f.states()).toEqual({
+      'Note 1': ['open', 'task-finished'],
+      'Note 2': ['open', 'task-finished'],
+      'Note 3': ['open', 'task-finished'],
+    });
+  });
+
+  it('refuses the finish while a note given before it has no statement, with both answers for each', async () => {
+    const f = await withTasks();
+    await f.note(1, 'api');
+    await f.note(2);
+    await f.byOwner(2, intoApi);
+    await f.start();
+    expect((await f.noteState(1)).plan?.tasks[0]).toMatchObject({ inWork: true });
+
+    const message = await f.submit().then(
+      () => 'accepted',
+      (error: Error & { code: string }) => `${error.code}: ${error.message}`,
+    );
+    expect(message.split('\n')).toEqual([
+      'WORKFLOW_NOTES_UNACCOUNTED: This result completes Task api, and nothing says what happened to 2 notes given to it. Say for each one whether it is done, then finish again:',
+      `- ${id(1)} "Note 1"`,
+      `  done: nevo-specflow notes resolve ${SPEC} ${id(1)} --as implemented --reason "<what you did>" (or --as already-addressed)`,
+      `  not done: nevo-specflow notes edit ${SPEC} ${id(1)} --specification --reason "<why>"`,
+      `- ${id(2)} "Note 2"`,
+      `  done: nevo-specflow notes resolve ${SPEC} ${id(2)} --as implemented --reason "<what you did>" (or --as already-addressed)`,
+      `  not done: nevo-specflow notes reopen ${SPEC} ${id(2)} --reason "<why>"`,
+    ]);
+
+    // One done, one not done with the reason: the finish goes through, and the owner reads why.
+    await f.byAgent(1, done);
+    await expect(f.submit()).rejects.toMatchObject({ code: 'WORKFLOW_NOTES_UNACCOUNTED' });
+    await f.byAgent(2, { kind: 'reopen', reason: 'It needs a schema change.' });
+    expect((await f.submit()).notices).toEqual([]);
+    await f.finalize();
+    expect(await f.states()).toEqual({
+      'Note 1': ['done', undefined],
+      'Note 2': ['open', 'task-declined'],
+    });
+    expect((await f.noteState(2)).declined).toMatchObject({
+      taskId: 'api',
+      taskTitle: 'API',
+      reason: 'It needs a schema change.',
+    });
+  });
+
+  it('asks each of several Tasks for its part, and one that does not do it brings the whole note back', async () => {
+    const f = await withTasks();
+    const inBoth: AgentNoteChange = { kind: 'plan', taskIds: ['api', 'screen'] };
+    await f.note(1);
+    await f.byOwner(1, inBoth);
+    await f.note(2);
+    await f.byOwner(2, inBoth);
+    await f.start();
+    await expect(f.submit()).rejects.toMatchObject({ code: 'WORKFLOW_NOTES_UNACCOUNTED' });
+
+    await f.byAgent(1, done);
+    await expect(f.byAgent(2, { kind: 'retarget', targetTaskId: null })).rejects.toMatchObject({
+      code: 'WORKFLOW_INPUT_INVALID',
+    });
+    await expect(
+      f.byAgent(2, { kind: 'retarget', targetTaskId: 'screen', reason: 'Theirs.' }),
+    ).rejects.toMatchObject({ code: 'WORKFLOW_OWNER_DECISION_REQUIRED' });
+    await f.byAgent(2, notDone);
+    await f.submit();
+    await f.finalize();
+
+    // The first waits for the other Task's part; the second is the owner's again, for both Tasks.
+    expect(await f.states()).toEqual({
+      'Note 1': ['open', undefined],
+      'Note 2': ['open', 'task-declined'],
+    });
+    const given = await listAgentNotes(f.workflow, SPEC, { targetTaskId: 'screen' });
+    expect(given.notes.map(({ note }) => note.title)).toEqual(['Note 1']);
+  });
+
+  it('lists a note of several Tasks for each one that still has a part of it', async () => {
+    const f = await withTasks();
+    await f.note(1);
+    await f.byOwner(1, { kind: 'plan', taskIds: ['api', 'screen'] });
+    for (const targetTaskId of ['api', 'screen']) {
+      expect((await listAgentNotes(f.workflow, SPEC, { targetTaskId })).notes).toHaveLength(1);
+    }
+  });
+
+  it('never refuses a person, and brings back what they did not say', async () => {
+    const f = await withTasks();
+    await f.note(1, 'api');
+    await f.note(2);
+    await f.byOwner(2, intoApi);
+    await work(f.workflow, task('api'), { result: 'pass' }, owner);
+    expect(await f.states()).toEqual({
+      'Note 1': ['open', 'task-finished'],
+      'Note 2': ['open', 'task-finished'],
+    });
+  });
+
+  it('judges only the submission: a replay, the finalize and the owner’s confirmation ask nothing', async () => {
+    const f = await withTasks(confirmed);
+    await f.start();
+    expect((await f.submit()).kind).toBe('recorded');
+    await f.note(1, 'api');
+    expect(await f.submit()).toMatchObject({ kind: 'replayed', notices: [] });
+    await f.finalize();
+    expect(await positionOf(f.workflow, task('api'))).toMatchObject({
+      state: 'awaiting-confirmation',
+    });
+
+    await f.note(2, 'api');
+    const { position } = await inspectActions(f.workflow, task('api'));
+    if (position.kind !== 'awaiting-confirmation') {
+      throw new Error(`Nothing awaits a confirmation (${position.kind}).`);
+    }
+
+    await confirmAgentResult(f.dependencies, {
+      subject: task('api'),
+      step: 'review',
+      attempt: 1,
+      actor: owner,
+      requestId: '5d4fae96-ae87-4a99-9b7c-5fbec16dc005',
+      confirmsDigest: position.confirmsDigest,
+    });
+    expect(await positionOf(f.workflow, task('api'))).toMatchObject({ state: 'terminal' });
+    expect(await f.states()).toEqual({
+      'Note 1': ['open', 'task-finished'],
+      'Note 2': ['open', 'task-finished'],
+    });
+  });
+
+  it('refuses the submission also when the owner confirms the result later', async () => {
+    const f = await withTasks(confirmed);
+    await f.note(1, 'api');
+    await f.start();
+    await expect(f.submit()).rejects.toMatchObject({ code: 'WORKFLOW_NOTES_UNACCOUNTED' });
+  });
+
+  it('tells an earlier step about them without refusing it', async () => {
+    const f = await withTasks(catalogue, 'implement');
+    await f.note(1, 'api');
+    await f.start();
+    const { notices } = await f.submit('done');
+    expect(notices).toMatchObject([{ code: 'notes-unaccounted' }]);
+    expect(notices[0]?.message).toContain('The finish that completes the Task has to say');
+  });
+
+  it('asks an agent about a resolution stored before the rule, and a person still closes it', async () => {
+    const f = await withTasks();
+    await f.note(1);
+    await f.workflow.store.apply(SPEC, {
+      noteEvents: [
+        {
+          ...agentNoteEvent(id(50), id(1), f.workflow.now().toISOString(), intoApi),
+          schemaVersion: 1,
+        },
+      ],
+    });
+    await f.start();
+    await expect(f.submit()).rejects.toMatchObject({ code: 'WORKFLOW_NOTES_UNACCOUNTED' });
+
+    const byPerson = await withTasks();
+    await byPerson.note(1);
+    await byPerson.workflow.store.apply(SPEC, {
+      noteEvents: [
+        {
+          ...agentNoteEvent(id(50), id(1), byPerson.workflow.now().toISOString(), intoApi),
+          schemaVersion: 1,
+        },
+      ],
+    });
+    await work(byPerson.workflow, task('api'), { result: 'pass' }, owner);
+    expect(await byPerson.states()).toEqual({ 'Note 1': ['done', undefined] });
+  });
+
+  it('lets the Task’s agent answer for a decision request resolved into it undecided', async () => {
+    const f = await withTasks();
+    for (const n of [1, 2]) {
+      await f.note(n);
+      await f.byOwner(n, { kind: 'escalate', reason: 'Which way?' });
+      await f.byOwner(n, intoApi);
+    }
+
+    await f.start();
+    await expect(f.submit()).rejects.toMatchObject({ code: 'WORKFLOW_NOTES_UNACCOUNTED' });
+    await f.byAgent(1, done);
+    await f.byAgent(2, { kind: 'reopen', reason: 'It needs a schema change.' });
+    await f.submit();
+    await f.finalize();
+    expect(await f.states()).toEqual({
+      'Note 1': ['done', undefined],
+      'Note 2': ['open', 'decision-requested'],
+    });
+  });
+});

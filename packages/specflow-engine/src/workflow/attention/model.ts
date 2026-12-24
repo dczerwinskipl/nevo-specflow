@@ -141,7 +141,10 @@ export interface AttentionItem {
   readonly blocking?: readonly BlockingTask[];
   /** `on-hold-blocking`: what the held Task holds up (`step` is then the finish step, if any). */
   readonly blocks?: HeldTaskBlocks;
-  /** `decision-required`, `decision-unexecuted`: the decision requests, oldest first. */
+  /**
+   * `decision-required`, `decision-unexecuted`: the decision requests, oldest first;
+   * `wait-ready-to-settle`: the open notes postponed for later that hold the completion.
+   */
   readonly notes?: readonly { readonly noteId: string; readonly title: string }[];
   /** `findings-repeat`: the patterns that repeat (always set, never empty). */
   readonly findingSignals?: readonly FindingSignal[];

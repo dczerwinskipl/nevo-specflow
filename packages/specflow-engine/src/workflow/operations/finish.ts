@@ -41,10 +41,10 @@ import { assertAgentAuthority, assertSameSession, finishDigest } from './actors'
 import {
   advance,
   applyEffects,
-  assertNoOpenDecisionsAtCompletion,
+  assertNoNotesHoldCompletion,
   assertNoOpenTasksAtCompletion,
   assertTasksDecidedAtWaitEntry,
-  completionDecisions,
+  readCompletionNotes,
   continuationOf,
   settleWait,
   waitDecision,
@@ -280,12 +280,16 @@ export async function planFinish(
     assertNotBoundAttempt(loaded.run, request, options);
   }
 
-  const decisions = await completionDecisions(dependencies.store, dependencies.catalogue, snapshot);
+  const completionNotes = await readCompletionNotes(
+    dependencies.store,
+    dependencies.catalogue,
+    snapshot,
+  );
   const context: AdvanceContext = {
     set: new ExecutionWorkingSet(snapshot, dependencies.catalogue),
     catalogue: dependencies.catalogue,
     at: isoNow(dependencies),
-    ...(decisions !== undefined ? { decisions } : {}),
+    ...(completionNotes !== undefined ? { completionNotes } : {}),
   };
   const command = finishCommand(loaded.definition, request, context.at);
   const taking = decide(loaded.definition, loaded.run, command);
@@ -532,7 +536,7 @@ export async function completeFinish(
   // decision requests next (#328 S2), on the same planned Tasks (a cancelled Task reopens a request
   // carried out as that Task).
   assertNoOpenTasksAtCompletion(context, subject, transition.target);
-  assertNoOpenDecisionsAtCompletion(context, subject, transition.target);
+  assertNoNotesHoldCompletion(context, subject, transition.target);
   // The same for a wait step entered while a Task is undecided: no gate would help either.
   assertTasksDecidedAtWaitEntry(context, subject, loaded.definition, transition.target);
 

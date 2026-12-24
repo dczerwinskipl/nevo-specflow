@@ -10,6 +10,7 @@ import {
   closedNoteEntries,
   conflictNote,
   cookieNote,
+  declinedNote,
   createFixtureAgentNotesApi,
   fallbackNote,
   type FixtureAgentNotesOptions,
@@ -29,6 +30,7 @@ import {
   reopenedNote,
   retryHeaderNote,
   taskCreatedNote,
+  workingNote,
 } from './noteEntries.stories-support';
 
 /*
@@ -281,25 +283,35 @@ export const NeedsAttention: Story = {
   play: async ({ canvasElement }) => {
     await pageReady(canvasElement, openNote.note.title);
     const canvas = within(canvasElement);
-    await expect(groupLabels(canvasElement)).toEqual(['decide', 'review']);
+    await expect(groupLabels(canvasElement)).toEqual(['decide', 'came-back', 'new']);
     await expect(canvas.getByRole('button', { name: 'Give to Task' })).toBeVisible();
     const cameBack = canvasElement.querySelector<HTMLElement>(
       `[data-agent-note="${reopenedNote.note.id}"]`,
     )!;
     await expect(cameBack).toHaveTextContent('Came back: its Task was cancelled');
+    const declined = canvasElement.querySelector<HTMLElement>(
+      `[data-agent-note="${declinedNote.note.id}"]`,
+    )!;
+    await expect(declined).toHaveTextContent(
+      /Token exchange endpoint and session cookie did not do it: The check is in the shared/,
+    );
   },
 };
 
-/** Planned: who will close each note, with a link to the real Task. */
+/** Planned: what an agent works on, apart from what still waits in its Task, with a link to it. */
 export const Planned: Story = {
   tags: ['contract'],
   args: { notes: 'everyGroup', path: notesPath(plannedNote.note.id, 'planned') },
   play: async ({ canvasElement }) => {
     await pageReady(canvasElement, plannedNote.note.title);
-    await expect(groupLabels(canvasElement)).toEqual(['tasks', 'postponed']);
+    await expect(groupLabels(canvasElement)).toEqual(['working', 'waiting', 'postponed']);
     const row = canvasElement.querySelector<HTMLElement>(
       `[data-agent-note="${plannedNote.note.id}"]`,
     )!;
+    await expect(row).toHaveTextContent(/Given to Audit log of sign-in events · not started on/);
+    await expect(
+      canvasElement.querySelector(`[data-agent-note="${workingNote.note.id}"]`),
+    ).toHaveTextContent('In the work of Token exchange endpoint and session cookie');
     await expect(
       within(row).getByRole('link', { name: /Audit log of sign-in events/ }),
     ).toHaveAttribute('href', expect.stringContaining('/specs/sso/tasks/T-05'));
@@ -312,7 +324,7 @@ export const AllNotes: Story = {
   args: { notes: 'everyGroup' },
   play: async ({ canvasElement }) => {
     await pageReady(canvasElement, openNote.note.title);
-    await chooseView(canvasElement, /All · 12/);
+    await chooseView(canvasElement, /All · 15/);
     await waitFor(
       () =>
         expect(groupLabels(canvasElement)).toEqual([
@@ -353,7 +365,7 @@ export const NothingNeeded: Story = {
     const canvas = within(canvasElement);
     await canvas.findByText('Nothing needs you', {}, wait);
     await userEvent.click(canvas.getByRole('button', { name: 'Show planned' }));
-    await waitFor(() => expect(groupLabels(canvasElement)).toEqual(['tasks', 'postponed']), wait);
+    await waitFor(() => expect(groupLabels(canvasElement)).toEqual(['waiting', 'postponed']), wait);
   },
 };
 
@@ -366,7 +378,7 @@ export const Selecting: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole('button', { name: 'Select notes' }));
     const bar = await canvas.findByRole('group', { name: 'Selected notes' }, wait);
-    await expect(within(bar).getByText('5 of 5 selected')).toBeVisible();
+    await expect(within(bar).getByText('7 of 7 selected')).toBeVisible();
     await expect(within(bar).queryByRole('button', { name: /Analyze/ })).toBeNull();
   },
 };
@@ -392,7 +404,7 @@ export const PostponeSeveral: Story = {
   play: async ({ canvasElement }) => {
     await pageReady(canvasElement, openNote.note.title);
     const dialog = await postponeSelected(canvasElement);
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Postpone 4 notes' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Postpone 6 notes' }));
     await waitFor(() => expect(groupLabels(canvasElement)).toEqual(['decide']), wait);
     await expect(within(canvasElement).queryByRole('group', { name: 'Selected notes' })).toBeNull();
   },
@@ -405,9 +417,9 @@ export const PostponePartlyRefused: Story = {
   play: async ({ canvasElement }) => {
     await pageReady(canvasElement, openNote.note.title);
     const dialog = await postponeSelected(canvasElement);
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Postpone 4 notes' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Postpone 6 notes' }));
     const canvas = within(canvasElement);
-    await canvas.findByText('1 of 4 notes was not changed.', {}, wait);
+    await canvas.findByText('1 of 6 notes was not changed.', {}, wait);
     const row = canvasElement.querySelector<HTMLElement>(
       `[data-agent-note="${conflictNote.note.id}"]`,
     )!;
@@ -430,7 +442,7 @@ export const GiveToTask: Story = {
     );
     await userEvent.click(options[0]!);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Give to Task' }));
-    await within(canvasElement).findByRole('heading', { name: 'Will be closed by' }, wait);
+    await within(canvasElement).findByRole('heading', { name: 'Given to a Task' }, wait);
   },
 };
 
@@ -503,7 +515,19 @@ export const CameBackFromFinishedTask: Story = {
   args: { notes: 'fallback', path: notesPath(fallbackNote.note.id) },
   play: async ({ canvasElement }) => {
     await pageReady(canvasElement, fallbackNote.note.title);
-    await within(canvasElement).findByText('Its Task ended without handling it');
+    await within(canvasElement).findByText('Its Task ended without saying what happened to it');
+  },
+};
+
+/** Came back: the agent of its Task said it did not do it, and why. */
+export const DeclinedByItsTask: Story = {
+  tags: ['contract'],
+  args: { notes: 'everyGroup', path: notesPath(declinedNote.note.id) },
+  play: async ({ canvasElement }) => {
+    await pageReady(canvasElement, declinedNote.note.title);
+    const details = canvasElement.querySelector<HTMLElement>('[data-note-details]')!;
+    await within(details).findByText('Its Task did not do it');
+    await expect(within(details).getAllByText(/must not change/)[0]).toBeVisible();
   },
 };
 

@@ -422,6 +422,17 @@ export function actionLines(projection: ActionProjection, reader?: AgentReader):
       }
 
       lines.push(
+        ...(transition.postponedNotes ?? []).map(
+          (note) => `  postponed note ${note.noteId}: "${note.title}"`,
+        ),
+      );
+      if (transition.unavailable === 'notes-postponed') {
+        lines.push(
+          '  hint: as the owner, give each one to a Task (notes plan), resolve or reject it, or put it off outside this Specification (notes postpone)',
+        );
+      }
+
+      lines.push(
         ...(transition.undecidedTasks ?? []).map((task) => `  ${undecidedTaskLine(task)}`),
       );
       if (transition.unavailable === 'tasks-undecided') {

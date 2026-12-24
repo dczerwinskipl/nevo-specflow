@@ -196,6 +196,7 @@ function RefusalReasons({
       WORKFLOW_GATE_UNSATISFIED: 'gate',
       WORKFLOW_TASKS_OPEN: 'tasksOpen',
       WORKFLOW_TASKS_UNDECIDED: 'tasksUndecided',
+      WORKFLOW_NOTES_POSTPONED: 'notesPostponed',
     } as const
   )[refusal.code as 'WORKFLOW_GATE_UNSATISFIED'];
 

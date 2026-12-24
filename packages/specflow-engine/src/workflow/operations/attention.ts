@@ -31,6 +31,7 @@ import {
 } from '../state/model';
 import type { ExecutionSnapshot } from '../state/store';
 import type { SpecificationAttemptCommitWait } from '../../specs/uncommitted/attempts';
+import { postponedNotesOf } from '../state/completion-notes';
 import { heldTasksAnswered, openDecisionsOf, type OpenDecision } from '../state/decision-requests';
 import {
   continuationOf,
@@ -61,12 +62,12 @@ import type { StartBlocker } from './start-blockers';
  *   (its next operation fails with `WORKFLOW_DEFINITION_CHANGED`);
  * - nothing for a subject that is being worked on, has not started or has ended, and for a Task
  *   that is neither `ready` nor such a hold;
- * - with `decisions` (the Specification's decision requests, `decisionEntriesOf`) and a run that
+ * - with `decisions` (the notes a completion may wait for, `completionEntriesOf`) and a run that
  *   has not ended, one decision item beside the Specification's workflow item (#328 S2):
  *   `decision-required` while a request waits for the owner, else `decision-unexecuted` while a
  *   decision is not carried out and no agent step comes to carry it out (`decisionExecutorOf` is
  *   `none`); a wait that would settle to `completed` is then held, so `wait-ready-to-settle` gives
- *   way to it;
+ *   way to it. One held by postponed notes only stays `wait-ready-to-settle` and names them;
  * - one item per run that has not ended whose findings repeat (`findings-repeat`, ADR 0040), beside
  *   any other item and whatever the run is doing, since the next round may start on its own.
  *
@@ -155,17 +156,17 @@ export function deriveAttention(
         const transition = waitCompletionTransition(definition, position.step);
         // A wait that would settle to `completed` stays while decision requests are open: the
         // decision item says what to do instead.
-        const held =
-          open.length > 0 &&
-          transition?.target.kind === 'terminal' &&
-          transition.target.outcome === 'completed';
-        if (!held) {
+        const completing =
+          transition?.target.kind === 'terminal' && transition.target.outcome === 'completed';
+        const postponed = completing ? postponedNotesOf(decisions ?? []) : [];
+        if (!completing || open.length === 0) {
           items.push(
             item(subject, transition ? 'wait-ready-to-settle' : 'wait-transition-missing', {
               step: position.step,
               ...(transition
                 ? { waitAttempt: { step: position.step, attempt: position.attempt } }
                 : {}),
+              ...(postponed.length > 0 ? { notes: postponed } : {}),
             }),
           );
         }
@@ -346,10 +347,10 @@ function findingsAttention(
   });
 }
 
-const titles = (list: readonly OpenDecision[]) =>
+const titles = (list: readonly { readonly title: string }[]) =>
   `${list
     .slice(0, 3)
-    .map((decision) => `"${decision.title}"`)
+    .map(({ title }) => `"${title}"`)
     .join(', ')}${list.length > 3 ? ` (+${String(list.length - 3)})` : ''}`;
 
 /** An agent's result that waits for the owner's Confirm or Reject (D17), on its subject. */
@@ -704,7 +705,9 @@ function messageOf(reason: AttentionItemReason, fields: ItemFields): string {
     case 'model-missing':
       return `${step}cannot continue: choose a model of ${fields.provider ?? 'the provider'} for ${archetype}.`;
     case 'wait-ready-to-settle':
-      return 'All tasks are closed. You can end the wait.';
+      return fields.notes === undefined
+        ? 'All tasks are closed. You can end the wait.'
+        : `All tasks are closed. You can end the wait once the notes you postponed for later are handled: ${titles(fields.notes)}.`;
     case 'wait-transition-missing':
       return 'The pinned workflow has no tasks-finished transition for this step; editing the definition will not update this run.';
     case 'tasks-stuck': {

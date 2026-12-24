@@ -25,7 +25,7 @@ read_when:
   - changing its rows, filters, details, actions, dialogs or the Overview's Agent notes preview
 summary: >
   The Notes page of one Specification: the views Needs attention, Planned and All, the search, rows
-  that say what happens next with a note and which Task closes it, giving notes to a Task, postponing
+  that say what happens next with a note and which Task it is given to, giving notes to a Task, postponing
   them, changing several at once, a note's details with its banners and history, the owner's dialogs,
   the owner's New note, decision requests, the Overview preview and a Task's Notes.
 related:
@@ -66,16 +66,18 @@ that fails keeps the notes shown; only a first read that fails shows the error.
   all notes opens All. On
   an ended Specification nothing needs attention, so All is the default.
 - **Search** looks through the titles of all notes, whatever the view is.
-- The list is in titled groups that collapse: under Needs attention **Waiting for your decision** and
-  **To review**; under Planned **Your decisions, not carried out yet**, **In Tasks** and
-  **Postponed**; under All the two views, then **Done**, **Outside this Specification**, **Rejected**
+- The list is in titled groups that collapse: under Needs attention **Waiting for your decision**,
+  **Came back** (every note to look at again, one changed in two places included) and **New**; under
+  Planned **Your decisions, not carried out yet**, **Agents work on** (an agent of its Task started
+  after the note was given to it, and that part is not done), **Waiting in a Task** and **Postponed**; under All the two views, then **Done**, **Outside this Specification**, **Rejected**
   and, on an ended Specification, **Left open**. Decision requests are oldest first, other notes
   latest recorded first.
 - When nothing needs the owner, the list says so with the number of planned notes and **Show
   planned**. A list that cannot be read shows the Sessions list's alert with **Retry**.
 
-The Runtime decides which notes need the owner (`state.attention`), which Tasks will close them
-(`state.plan`) and how they are postponed (`state.postponed`). The page never judges it again.
+The Runtime decides which notes need the owner (`state.attention`), which Tasks they are given to
+(`state.plan`, with `inWork` once an agent of the Task started since), which Task did not do them
+(`state.declined`) and how they are postponed (`state.postponed`). The page never judges it again.
 
 ## Rows
 
@@ -83,10 +85,13 @@ The same row on the page, in the Overview preview and in a Task's Notes: the kin
 idea), the title, `kind · date recorded`, and one line that says what happens next:
 
 - needs attention: **Waits for your decision** (attention tone), **New**, **Reopened**, **Changed in
-  two places**, or **Came back** with the reason (its Task was cancelled, was removed or ended without
-  handling it; or the note was postponed and no Task has work left);
-- planned: **Will be closed by** each Task, as a link to it, with the Task's progress (**its part is
-  done** once that Task has handled the note), or **Postponed** with the reason;
+  two places**, **Came back** with the reason (its Task was cancelled or removed; or the note was
+  postponed and no Task has work left), "‹Task› did not do it: ‹why›" with the reason its agent gave,
+  or "‹Task› ended without saying what happened to it";
+- planned: for each Task, as a link to it, "Given to ‹Task› · not started on" (with **on hold** or
+  **draft, waits for approval** when the Task itself waits), "In the work of ‹Task›", or "Given to
+  ‹Task› · its part is done"; or **Postponed** with the reason. A row never says that a Task will close
+  the note: only a recorded statement does;
 - closed: **Closed by** the Task when one closed it, or the reason of the rejection.
 
 ### Task notes
@@ -99,11 +104,13 @@ Hidden while the Task has no note.
 
 ## Statuses
 
-A note is **To review**, **Awaiting decision**, **Awaiting execution** (a step carries out the owner's
-decision), **Planned**, **Postponed**, **Done**, **Outside this Specification**, **Rejected**, or, on an
-ended Specification, **Left open**. A planned note is done when every Task of its plan has handled it.
-A note comes back to Needs attention when a Task of its plan is cancelled, removed or ends without
-handling it. A change made in two places with outcomes that disagree needs attention too; a fork whose
+A note is **New**, **Came back**, **Awaiting decision**, **Awaiting execution** (a step carries out the
+owner's decision), **Given to a Task**, **In work**, **Postponed**, **Done**, **Outside this Specification**, **Rejected**, or, on an
+ended Specification, **Left open**. A planned note is done when an agent of every Task of its plan
+recorded that its part is done; the end of a Task never closes a note. It comes back to Needs attention
+when an agent of a Task says that it did not do it, or a Task of its plan is cancelled, removed or ends
+without a statement. One exception stays for notes resolved into a Task before event version 3: they
+still read as done when that Task completed, also when a person finishes it. A change made in two places with outcomes that disagree needs attention too; a fork whose
 outcomes agree keeps that outcome.
 
 What a note is about is its effective target too: an open note recorded about a Task that was
@@ -121,11 +128,11 @@ Read top to bottom as an item the owner manages, not as a document:
    the note's own Task, or **Agent conversation** for an ad-hoc Turn); **Recorded by** for an owner's
    note; **Recorded**; and **Related to** for a closed note. A Session the Specification does not list
    is not linked: the line then says only what recorded it.
-3. The banner that says why the note came back (with a link to the Task) or the **Changed in two
+3. The banner that says why the note came back (with a link to the Task, and the reason its agent gave) or the **Changed in two
    places** banner (both changes, made independently and later merged), so the reason to act is read
    before the actions.
-4. The actions. Under them a planned note has **Will be closed by** with its Tasks and what brings the
-   note back, and a postponed one says when it comes back.
+4. The actions. Under them a planned note has **Given to a Task** (or **Given to N Tasks**) with how
+   far each Task is, that the note is not done yet, and what brings it back, and a postponed one says when it comes back.
 5. For a done or rejected note **Resolution** (outcome, reason, Task, who and when, its source
    files) before **Observation**, otherwise Observation first. The observation is never shortened.
    A note decided (done or rejected) by an agent attempt the owner later interrupted (Switch
@@ -134,7 +141,7 @@ Read top to bottom as an item the owner manages, not as a document:
    verified", "…that left no work; nothing backs this resolution", "…you committed its work during
    recovery", or, while its commit is pending or failed, "…whose work is not secured". Its status,
    on the row and the details' badge, never says Done alone: "Done · not verified", or "Work not
-   secured" while the commit is pending or failed. A note such an attempt resolved into a Task is Planned
+   secured" while the commit is pending or failed. A note such an attempt resolved into a Task is given to that Task
    and carries the same mark on its row and badge, with the sentence above its Tasks.
 6. **Source files**: the places the note names, as their own section.
 7. **History** (Recorded with its time, and every stored change with its author, time and reason),
@@ -153,7 +160,7 @@ Every action needs `spec.manage`. One main action, the rest in the menu beside i
 
 | Note                       | Main action      | In the menu                                                          |
 | -------------------------- | ---------------- | -------------------------------------------------------------------- |
-| To review                  | **Give to Task** | Postpone, Ask for my decision, Decide, Resolve, Reject               |
+| New or came back           | **Give to Task** | Postpone, Ask for my decision, Decide, Resolve, Reject               |
 | Planned in Tasks           | **Change plan**  | Bring back, Postpone, Ask for my decision, Decide, Resolve, Reject   |
 | Postponed                  | **Bring back**   | Give to Task, Postpone, Ask for my decision, Decide, Resolve, Reject |
 | Outside this Specification | **Bring back**   |                                                                      |
@@ -277,3 +284,8 @@ Specification: **Waits for your decision** (`· N more`) titled by the oldest re
 session**. The row does not hide Next. A result that would complete the Specification while requests
 are open is unavailable: Now lists the open requests as links with their phase, and the Finish menu
 says the result becomes available once every request is settled.
+
+Notes postponed for later hold the completion the same way: Now names up to five of them as links, with
+what to do with each (give it to a Task, resolve or reject it, or postpone it outside this
+Specification), and the Finish menu says when the result becomes available. When they hold the end of
+the last wait, Needs you opens the first of them and Now keeps **End wait** disabled with the reason.

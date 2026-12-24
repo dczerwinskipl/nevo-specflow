@@ -304,7 +304,7 @@ export const AGENT_COMMAND_USAGE: Readonly<Record<string, AgentCommandUsage>> = 
         "flags": "--view <view>",
         "long": "--view",
         "required": false,
-        "description": "Only the open notes that need the owner's attention (attention), or the other open ones: planned in Tasks, carried out by a step, or postponed (planned)"
+        "description": "Only the open notes that need the owner's attention (attention), or the other open ones: given to Tasks, carried out by a step, or postponed (planned)"
       },
       {
         "flags": "--target-task <task-id>",

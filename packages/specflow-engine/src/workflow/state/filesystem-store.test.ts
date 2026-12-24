@@ -709,16 +709,16 @@ describe('filesystem workflow store: identity of the stored records', () => {
     // No event file yet: nothing but the folder listing is read (a corrupt note goes unnoticed).
     const notesFolder = join(executionDirectory(), 'notes');
     await writeFile(join(notesFolder, `${plain.id}.yaml`), 'not: [a note');
-    expect(await store().readNotes(SPEC, 'decision-requests')).toEqual({ notes: [], events: [] });
+    expect(await store().readNotes(SPEC, 'completion')).toEqual({ notes: [], events: [] });
     await expect(store().readNotes(SPEC)).rejects.toMatchObject(corrupt);
 
     await target.apply(SPEC, { notes: [request], noteEvents: [resolve, escalate] });
-    expect(await store().readNotes(SPEC, 'decision-requests')).toEqual({
+    expect(await store().readNotes(SPEC, 'completion')).toEqual({
       notes: [request],
       events: [escalate],
     });
     await writeFile(join(notesFolder, `${request.id}.yaml`), 'not: [a note');
-    await expect(store().readNotes(SPEC, 'decision-requests')).rejects.toMatchObject(corrupt);
+    await expect(store().readNotes(SPEC, 'completion')).rejects.toMatchObject(corrupt);
   });
 
   it('refuses completion while a note holds a decision without its escalate, and while a decision event lost its note file (#328 S2)', async () => {

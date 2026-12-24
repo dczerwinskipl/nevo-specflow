@@ -238,7 +238,7 @@ export function createNotesCommand(context: NotesCommandContext): Command {
       .addOption(
         new Option(
           '--view <view>',
-          "Only the open notes that need the owner's attention (attention), or the other open ones: planned in Tasks, carried out by a step, or postponed (planned)",
+          "Only the open notes that need the owner's attention (attention), or the other open ones: given to Tasks, carried out by a step, or postponed (planned)",
         ).choices(['attention', 'planned']),
       )
       .addOption(
@@ -544,7 +544,7 @@ export function createNotesCommand(context: NotesCommandContext): Command {
     notes
       .command('plan')
       .description(
-        "The owner (outside an agent Turn) gives open notes to the Tasks that will close them: each Task's agent resolves its part",
+        'The owner (outside an agent Turn) gives open notes to Tasks: the agent of each Task has to say whether its part is done before it completes the Task',
       ),
   )
     .requiredOption(

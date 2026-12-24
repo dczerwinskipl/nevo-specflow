@@ -9,10 +9,12 @@ import { noteNext } from '../page/noteEntries';
 export function isSelectable(entry: AgentNoteEntry): boolean {
   switch (noteNext(entry, false)) {
     case 'decide':
-    case 'review':
+    case 'came-back':
+    case 'new':
     case 'postponed':
       return true;
-    case 'tasks':
+    case 'working':
+    case 'waiting':
       return entry.state.decision === undefined;
     default:
       return false;

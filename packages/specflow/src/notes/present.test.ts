@@ -27,7 +27,7 @@ const resolved: AgentNoteEvent = {
 };
 
 describe('note presentation', () => {
-  it('says that an open note is planned in Tasks or postponed, and names one put outside', () => {
+  it('says which Tasks an open note is given to and how far each is, or that it is postponed, and names one put outside', () => {
     const base = { note, events: [] };
     const state = {
       status: 'open',
@@ -45,13 +45,21 @@ describe('note presentation', () => {
           tasks: [
             { taskId: 'api', taskTitle: 'API', progress: 'in-progress', handled: true },
             { taskId: 'web', taskTitle: 'Web', progress: 'draft' },
+            { taskId: 'cli', taskTitle: 'CLI', progress: 'in-progress', inWork: true },
           ],
         },
       },
     };
     expect(noteLines(planned)).toContain(
-      'Status: open (planned in Task api "API" (its part is done), Task web "Web")',
+      'Status: open (given to Task api "API" (its part is done), Task web "Web" (not started on), Task cli "CLI" (in its work))',
     );
+    const declined = { taskId: 'api', taskTitle: 'API', reason: 'Out of scope.' };
+    expect(
+      noteLines({
+        ...base,
+        state: { ...state, target: {}, declined: { ...declined, eventId: resolved.id } },
+      }),
+    ).toContain('Status: open (Task api "API" did not do it: Out of scope.)');
     const postponed = { until: 'later', eventId: resolved.id } as const;
     expect(noteLines({ ...base, state: { ...state, target: {}, postponed } })).toContain(
       'Status: open (postponed by the owner for later; leave it)',

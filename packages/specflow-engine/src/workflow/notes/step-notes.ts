@@ -7,6 +7,7 @@ import type {
   StepNotes,
 } from '../operations/step-notes';
 import { agentAttemptBindingOf, type WorkflowRun, type WorkflowSubject } from '../state/model';
+import { unaccountedNotes } from './accounting';
 
 /**
  * The agent notes an attempt's step context carries (#350 S3, ADR 0032): what the brief shows the
@@ -38,8 +39,10 @@ import { agentAttemptBindingOf, type WorkflowRun, type WorkflowSubject } from '.
  *
  * - *origin* (a Task subject only): a note, not open again, whose deciding event resolved it `task-created` or
  *   `task-updated` naming this Task, by anyone: why the Task exists or what it was changed to cover.
- *   Context, never open work (`task.md` stays the scope); a note already in the resolved group is
- *   not repeated. Oldest decided first.
+ *   `task.md` stays the scope; a note already in the resolved group is not repeated. Oldest decided
+ *   first.
+ * - `toAccount` (a Task subject only): how many notes the finish that completes the Task has to state
+ *   the outcome of (`unaccountedNotes`), whatever group they are in.
  *
  * An open note about the whole Specification includes one that fell back from a removed, cancelled
  * or finished Task (`fallback`, ADR 0032), so it reaches a Specification step instead of nobody, and
@@ -67,6 +70,17 @@ export interface StepNotesInput {
 
 function openAgainOf(entry: AgentNoteEntry): StepNoteOpenAgain | undefined {
   const { state } = entry;
+  if (state.declined !== undefined) {
+    const { taskId, taskTitle, reason } = state.declined;
+
+    return {
+      kind: 'declined',
+      taskId,
+      ...(taskTitle !== undefined ? { taskTitle } : {}),
+      reason,
+    };
+  }
+
   if (state.reopened !== undefined) {
     return {
       kind: state.reopened.reason,
@@ -207,6 +221,9 @@ export function selectStepNotes(input: StepNotesInput): StepNotes | undefined {
       ? []
       : originNotes(input.entries, taskId).filter((entry) => !inResolved.has(entry.note.id));
 
+  const toAccount =
+    taskId === undefined ? 0 : unaccountedNotes(input.entries, taskId).inWork.length;
+
   if (open.length === 0 && resolved.length === 0 && origin.length === 0) {
     return undefined;
   }
@@ -225,6 +242,7 @@ export function selectStepNotes(input: StepNotesInput): StepNotes | undefined {
           },
         }
       : {}),
+    ...(toAccount > 0 ? { toAccount } : {}),
   };
 }
 

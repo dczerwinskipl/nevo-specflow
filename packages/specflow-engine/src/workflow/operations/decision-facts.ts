@@ -5,7 +5,7 @@ import type { AgentNoteEntry } from '@nevo/specflow-contracts/documents';
 import type { ExecutionCatalogue } from '../definitions/catalogue';
 import type { WorkflowDefinition, WorkflowStep } from '../definitions/model';
 import { WorkflowError } from '../errors';
-import { decisionEntriesOf } from '../state/decision-requests';
+import { completionEntriesOf } from '../state/completion-notes';
 import type { WorkflowRun } from '../state/model';
 import { noteTasksOf } from '../state/note-fold';
 import type { ExecutionSnapshot, WorkflowStore } from '../state/store';
@@ -199,16 +199,16 @@ export function assertDecisionReturn(
 }
 
 /**
- * The decision requests of `snapshot`'s Specification (`decisionEntriesOf`) for its attention, read
- * only while its run has not ended (an ended run has no decision item); `undefined` otherwise. Read
+ * The notes a completion of `snapshot`'s Specification may wait for (`completionEntriesOf`: decision
+ * requests and postponed notes) for its attention, read only while its run has not ended; `undefined` otherwise. Read
  * in the caller's `serialize` section, like the snapshot, with the store's narrow read (the event
- * files, then the escalated notes only; nothing more without an event file).
+ * files, then the notes a completion may wait for only; nothing more without an event file).
  *
  * Read-only projections only: a note that does not read back (`WORKFLOW_STATE_CORRUPT`) leaves the
  * attention without its decision item rather than failing the Specification's rows and projections
  * (the Notes page reports it). The completion guard reads them itself and fails closed.
  */
-export async function specificationDecisionEntries(
+export async function specificationCompletionEntries(
   store: Pick<WorkflowStore, 'readNotes'>,
   snapshot: ExecutionSnapshot,
 ): Promise<readonly AgentNoteEntry[] | undefined> {
@@ -218,8 +218,8 @@ export async function specificationDecisionEntries(
   }
 
   try {
-    return decisionEntriesOf(
-      await store.readNotes(snapshot.specId, 'decision-requests'),
+    return completionEntriesOf(
+      await store.readNotes(snapshot.specId, 'completion'),
       noteTasksOf(snapshot),
     );
   } catch (error) {

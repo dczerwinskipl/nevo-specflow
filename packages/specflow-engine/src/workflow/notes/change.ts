@@ -21,7 +21,7 @@ import { WorkflowError } from '../errors';
 import { isoNow, type WorkflowDependencies } from '../operations/loaded-execution';
 import type { PostActionResult } from '../operations/post-actions';
 import { assertDecisionReturn } from '../operations/decision-facts';
-import { planReturn, returnDecisions } from '../operations/return';
+import { planReturn, readReturnNotes } from '../operations/return';
 import { agentAttemptBindingOf, type OwnerActor } from '../state/model';
 import { ownOperationIds, type ExecutionChange, type ExecutionSnapshot } from '../state/store';
 import { agentNoteEventSchemaVersion } from '../state/note-codec';
@@ -499,6 +499,17 @@ export function judgedEvent(
   // back does not put the note off again.
   const putOff = state.postponed !== undefined && !onlyDraftsLeft(tasks);
 
+  // The agent of the Task a decision request was resolved into, with no decision to name: it says
+  // whether that Task did it, as for any note given to a Task.
+  const statesOutcome =
+    decision?.current === undefined &&
+    decision?.conflict === undefined &&
+    state.plan?.by === 'resolution' &&
+    by.kind !== 'owner' &&
+    by.kind !== 'session' &&
+    by.subject.kind === 'task' &&
+    state.target.taskId === by.subject.taskId;
+
   const ownerOnly = (what: string): never => {
     throw new WorkflowError(
       'WORKFLOW_OWNER_DECISION_REQUIRED',
@@ -538,7 +549,7 @@ export function judgedEvent(
           registered(change.taskId, 'name the Task that addresses the note');
         }
 
-        assertDecisionResolution(noteId, decision, change.decision, owner);
+        assertDecisionResolution(noteId, decision, change.decision, owner || statesOutcome);
       }
 
       break;
@@ -558,7 +569,7 @@ export function judgedEvent(
       }
 
       // An agent reopens a decision request only to say its decision was not carried out enough.
-      if (decision !== undefined && decision.current === undefined && !owner) {
+      if (decision !== undefined && decision.current === undefined && !owner && !statesOutcome) {
         ownerOnly('reopens it');
       }
 
@@ -576,8 +587,27 @@ export function judgedEvent(
         );
       }
 
-      if (!owner && (state.postponed !== undefined || partOf.length > 1)) {
-        ownersPlan('moves a note they postponed or gave to several Tasks');
+      if (!owner && state.postponed !== undefined) {
+        ownersPlan('moves a note they postponed');
+      }
+
+      // An agent of one of several planned Tasks may say its Task does not do its part (the whole
+      // note comes back to the owner), never give the owner's plan to another Task.
+      if (!owner && partOf.length > 1 && change.targetTaskId !== null) {
+        ownersPlan('moves a note they gave to several Tasks to another one');
+      }
+
+      if (
+        by.kind !== 'owner' &&
+        by.kind !== 'session' &&
+        by.subject.kind === 'task' &&
+        change.targetTaskId === null &&
+        state.plan !== undefined &&
+        change.reason === undefined
+      ) {
+        invalid(
+          `Say why this Task does not do the agent note "${noteId}" (--reason): it goes back to the owner with it.`,
+        );
       }
 
       // Against the recorded target: a note that fell back to the Specification from its Task may
@@ -905,7 +935,7 @@ async function decisionReturnChange(
     feedback: decisionFeedback(request.note, request.instruction),
     actor: request.actor,
   };
-  const files = await returnDecisions(dependencies, snapshot, returnRequest);
+  const files = await readReturnNotes(dependencies, snapshot, returnRequest);
   const plan = planReturn(
     dependencies,
     snapshot,

@@ -30,6 +30,8 @@ import type {
   WorkflowActionProjection,
   WorkflowHistory,
 } from '@nevo/specflow-contracts/workflow';
+import { answerSummaryOf } from './findings/answersModel';
+import { FinishAnswers } from './findings/FinishAnswers';
 import { FinishFindings } from './findings/FinishFindings';
 import { findingAnswersOf, type FindingOutcomeDraft } from './findings/findingsModel';
 import {
@@ -134,6 +136,8 @@ export interface FinishStepDialogProps {
    */
   readonly uncommitted?: readonly string[];
   readonly onCommitFirst?: () => void;
+  /** Opens the findings, led by the first of the named ones (the draft is kept). */
+  readonly onOpenFindings?: (ids: readonly string[]) => void;
 }
 
 /** The footer's own breakpoint (`sm`): below it the buttons are stacked. */
@@ -178,6 +182,7 @@ export function FinishStepDialog({
   onSubmit,
   uncommitted = [],
   onCommitFirst,
+  onOpenFindings,
 }: FinishStepDialogProps) {
   const { t } = useTranslation();
   const sideBySide = useSideBySide();
@@ -214,6 +219,9 @@ export function FinishStepDialog({
   // The findings this result waits for, whatever else holds it back: the finish carries an outcome
   // for each of them, and any other result carries none.
   const openFindings = selected?.openFindings ?? [];
+  // What the person answered to the findings of another step; a result that asks for outcomes shows
+  // the same findings with their state.
+  const given = openFindings.length === 0 ? answerSummaryOf(findings, finish) : undefined;
   const answers = findingAnswersOf(openFindings, findings, draft.findings, FINDING_TEXT_MAX_LENGTH);
   const undecided = answers.filter(({ problem }) => problem !== undefined);
   const unread = undecided.some(({ problem }) => problem === 'unread');
@@ -425,6 +433,7 @@ export function FinishStepDialog({
                 showProblems={outcomesAsked}
               />
             ) : null}
+            {given ? <FinishAnswers summary={given} onOpen={onOpenFindings} /> : null}
             <Field invalid={feedbackMissing || feedbackTooLong}>
               <Field.Label>
                 {feedbackRequired

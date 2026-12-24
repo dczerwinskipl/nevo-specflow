@@ -12,6 +12,7 @@ import {
   agentActor,
   agentAttemptProjection,
 } from '../agent/agentAttempt.stories-support';
+import { agentOptions } from '../agent/agentStart.stories-support';
 import { SPEC, TASK, taskWorkflowProjection } from '../projections.stories-support';
 
 /*
@@ -402,5 +403,98 @@ export function endedWithFindings(
     findings,
     position: { kind: 'terminal', outcome: 'completed' },
     actions: {},
+  };
+}
+
+const FIFTEEN: readonly (readonly [place: string, text: string])[] = [
+  [
+    'src/session/refreshCoordinator.ts:148',
+    'Two requests that expire together both refresh the session, and the second answer overwrites the cookie of the first one.',
+  ],
+  [
+    'src/session/cookie.ts:12',
+    'The session cookie is set without `SameSite`, so a form on another site can end the session of a signed-in user.',
+  ],
+  [
+    'src/session/returnUrl.ts:31',
+    '`parseReturnUrl()` accepts `//evil.example` as a local path, because it only checks the first slash.',
+  ],
+  ['src/session/cookie.ts:77', 'The cookie outlives its session: `Max-Age` is never set.'],
+  [
+    'src/session/logout.ts:22',
+    'Logout removes the cookie but leaves the session in the store, so a copied cookie still works.',
+  ],
+  ['docs/session.md#refresh', 'The document still names a limit of one refresh per minute.'],
+  ['src/session/refresh.test.ts:90', 'No test covers a refresh that fails twice.'],
+  ['screens.md#expired', 'The expired-session screen has no text for a second failure.'],
+  ['src/session/store.ts:54', 'Expired entries stay in the store until a restart.'],
+  ['src/session/errors.ts:8', 'Two error codes describe the same refused refresh.'],
+  ['src/login/LoginForm.tsx:61', 'The password field loses its value after a failed sign-in.'],
+  ['src/login/LoginForm.tsx:84', 'The error message is not announced to a screen reader.'],
+  ['src/session/clock.ts:5', 'The test clock is exported from the production entry point.'],
+  ['docs/session.md#logout', 'The logout section does not mention other open sessions.'],
+  ['src/session/index.ts:3', 'The internal `SessionRow` type is exported.'],
+];
+
+/** One review raised fifteen findings, the first five block; nobody answered yet. */
+export const fifteenFindings: readonly Finding[] = FIFTEEN.map(([place, text], index) => ({
+  id: `F${index + 1}`,
+  place,
+  text,
+  severity: index < 5 ? 'blocking' : 'minor',
+  step: 'review',
+  attempt: 1,
+  sequence: 2,
+  state: 'open',
+  answers: [],
+  remarks: [],
+}));
+
+/** The answers saved in one attempt of Implementation, by a person unless `by` names an agent. */
+export function withAnswers(
+  findings: readonly Finding[],
+  answers: Readonly<
+    Record<
+      string,
+      { readonly at: string; readonly fixed?: string | true; readonly disputed?: string }
+    >
+  >,
+  by: typeof you | typeof agentActor = you,
+  attempt = { step: 'implement', attempt: 2, sequence: 3 },
+): readonly Finding[] {
+  return findings.map((finding) => {
+    const said = answers[finding.id];
+    if (!said) {
+      return finding;
+    }
+
+    const answer = { ...attempt, actor: by, at: said.at };
+
+    return {
+      ...finding,
+      answers: [
+        ...finding.answers,
+        said.disputed !== undefined
+          ? { ...answer, kind: 'disputed' as const, text: said.disputed }
+          : {
+              ...answer,
+              kind: 'addressed' as const,
+              ...(typeof said.fixed === 'string' ? { text: said.fixed } : {}),
+            },
+      ],
+    };
+  });
+}
+
+/** The viewer took the implementation step after the review: they answer its findings there. */
+export function yourWorkWithFindings(
+  findings: readonly Finding[] = fifteenFindings,
+): WorkflowActionProjection {
+  return {
+    ...taskWorkflowProjection('hand-agent', { agent: agentOptions.fresh }),
+    findings: {
+      open: [...findings],
+      closed: { verified: 0, rejected: 0, 'risk-accepted': 0 },
+    },
   };
 }

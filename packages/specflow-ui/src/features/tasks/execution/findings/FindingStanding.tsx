@@ -1,10 +1,11 @@
 import { useTranslation } from 'react-i18next';
 import { MarkdownDocument, cn } from '@nevo/ui';
-import type { Finding, WorkflowHistory } from '@nevo/specflow-contracts/workflow';
+import type { Finding, FindingAnswer } from '@nevo/specflow-contracts/workflow';
 import { useMarkdownLabels } from '../../../../i18n/useMarkdownLabels';
-import { personLabel } from '../presentation';
+import { formatWhen, isViewer, personLabel } from '../presentation';
 import { useViewer } from '../useViewer';
-import { attemptIn, findingStandingOf } from './findingsModel';
+import { earlierAnswersOf } from './answersModel';
+import { findingStandingOf } from './findingsModel';
 
 /** The problem itself, as its author wrote it: the first paragraph leads, the rest is its detail. */
 export function FindingText({
@@ -39,21 +40,28 @@ export function FindingText({
   );
 }
 
-/** "Not fixed yet: The first request keeps it." The text follows its lead on the same line. */
+/**
+ * "Not fixed yet: The first request keeps it." The text follows its lead on the same line; who said
+ * it and when come between them, without the lead's colour.
+ */
 export function FindingLine({
   lead,
   leadClassName,
+  said,
   source,
 }: {
   readonly lead: string;
-  readonly leadClassName?: string;
+  readonly leadClassName?: string | undefined;
+  readonly said?: string | undefined;
   readonly source?: string | undefined;
 }) {
   const labels = useMarkdownLabels();
+  const colon = source ? ': ' : '';
 
   return (
     <div className="min-w-0 text-body-sm text-content-secondary [overflow-wrap:anywhere]">
-      <span className={cn(leadClassName)}>{source ? `${lead}: ` : lead}</span>
+      <span className={cn(leadClassName)}>{said ? lead : `${lead}${colon}`}</span>
+      {said ? <span>{` · ${said}${colon}`}</span> : null}
       {source ? (
         <MarkdownDocument
           source={source}
@@ -70,59 +78,42 @@ export function FindingLine({
 }
 
 /**
- * Where an open finding stands: who said what last. Once the workflow ended nobody answers any more:
- * it was left open, and what was said last follows in the details.
+ * Where an open finding stands: who said what last, and in full also the answers before it. Once the
+ * workflow ended nobody answers any more: it was left open, and what was said last follows in the
+ * details.
  */
 export function FindingStanding({
   finding,
   ended = false,
   full = false,
-  history,
 }: {
   readonly finding: Finding;
   readonly ended?: boolean;
   /** With what was said, in full; without it, only the state. */
   readonly full?: boolean;
-  /** Says who answered; until it is read, a dispute names nobody. */
-  readonly history: WorkflowHistory | undefined;
 }) {
   const { t } = useTranslation();
-  if (!ended) {
-    return <LastWord finding={finding} full={full} history={history} />;
-  }
+  const said = !ended || (full && findingStandingOf(finding).kind !== 'waiting');
 
   return (
     <>
-      <FindingLine lead={t('workflowExecution.findings.state.ended')} />
-      {full && findingStandingOf(finding).kind !== 'waiting' ? (
-        <LastWord finding={finding} full history={history} />
-      ) : null}
+      {ended ? <FindingLine lead={t('workflowExecution.findings.state.ended')} /> : null}
+      {said ? <LastWord finding={finding} full={full} /> : null}
+      {said && full
+        ? earlierAnswersOf(finding).map((answer) => (
+            <AnswerLine key={`${answer.sequence}-${answer.at}`} answer={answer} full earlier />
+          ))
+        : null}
     </>
   );
 }
 
-function LastWord({
-  finding,
-  full,
-  history,
-}: {
-  readonly finding: Finding;
-  readonly full: boolean;
-  readonly history: WorkflowHistory | undefined;
-}) {
+function LastWord({ finding, full }: { readonly finding: Finding; readonly full: boolean }) {
   const { t } = useTranslation();
-  const viewer = useViewer();
   const standing = findingStandingOf(finding);
   switch (standing.kind) {
     case 'waiting':
       return <FindingLine lead={t('workflowExecution.findings.state.waiting')} />;
-    case 'reported-fixed':
-      return (
-        <FindingLine
-          lead={t('workflowExecution.findings.state.reportedFixed')}
-          source={full ? standing.text : undefined}
-        />
-      );
     case 'not-fixed':
       return (
         <FindingLine
@@ -131,26 +122,53 @@ function LastWord({
           source={full ? standing.text : undefined}
         />
       );
-    case 'disputed': {
-      const actor = attemptIn(history, standing.by)?.actor;
-      const person =
-        actor?.class === 'human' ? personLabel(t, actor.details.actorId, viewer) : undefined;
-
-      return (
-        <FindingLine
-          lead={
-            actor?.class === 'agent'
-              ? t('workflowExecution.findings.state.agentDisagrees')
-              : person === undefined
-                ? t('workflowExecution.findings.state.disputed')
-                : person === t('workflowExecution.actor.you')
-                  ? t('workflowExecution.findings.state.youDisagree')
-                  : t('workflowExecution.findings.state.personDisagrees', { actor: person })
-          }
-          leadClassName="text-status-attention"
-          source={full ? standing.text : undefined}
-        />
-      );
-    }
+    default:
+      return <AnswerLine answer={standing.answer} full={full} />;
   }
+}
+
+/** One answer: what it says, who gave it and when. `earlier`: something was said after it. */
+function AnswerLine({
+  answer,
+  full,
+  earlier = false,
+}: {
+  readonly answer: FindingAnswer;
+  readonly full: boolean;
+  readonly earlier?: boolean;
+}) {
+  const { t, i18n } = useTranslation();
+  const viewer = useViewer();
+  const { actor } = answer;
+  const by =
+    actor.class === 'agent' ? 'agent' : isViewer(actor.details.actorId, viewer) ? 'you' : 'person';
+  const name = {
+    actor: actor.class === 'human' ? personLabel(t, actor.details.actorId, viewer) : undefined,
+  };
+  const at = formatWhen(t, answer.at, i18n.language, { timeOnlyToday: true });
+  const source = full ? answer.text : undefined;
+  if (answer.kind === 'disputed') {
+    return (
+      <FindingLine
+        lead={t(`workflowExecution.findings.state.disputed.${by}`, name)}
+        leadClassName={earlier ? undefined : 'text-status-attention'}
+        said={at}
+        source={source}
+      />
+    );
+  }
+
+  return earlier ? (
+    <FindingLine
+      lead={t(`workflowExecution.findings.state.fixed.${by}`, name)}
+      said={at}
+      source={source}
+    />
+  ) : (
+    <FindingLine
+      lead={t('workflowExecution.findings.state.reportedFixed')}
+      said={`${t(`workflowExecution.findings.state.fixedBy.${by}`, name)}, ${at}`}
+      source={source}
+    />
+  );
 }

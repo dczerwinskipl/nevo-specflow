@@ -4,6 +4,8 @@ import type {
   AgentStepExecutionCheck,
   AgentStepExecutionRequest,
   AgentStepExecutionResult,
+  AnswerFindingRequest,
+  AnswerFindingResult,
   ConfirmWorkflowRequest,
   ConfirmWorkflowResult,
   DecideFindingRequest,
@@ -110,6 +112,14 @@ export interface WorkflowExecutionApi {
     subject: WorkflowSubjectRef,
     input: DecideFindingRequest,
   ): Promise<DecideFindingResult>;
+  /**
+   * A person answers an open finding of another step in the attempt they work on, before they finish
+   * it (`POST .../workflow/findings/answer`); it closes nothing.
+   */
+  answerFinding(
+    subject: WorkflowSubjectRef,
+    input: AnswerFindingRequest,
+  ): Promise<AnswerFindingResult>;
   /** Confirm the agent's result that waits for the owner (`POST .../workflow/confirmation/confirm`). */
   confirmResult(
     subject: WorkflowSubjectRef,
@@ -241,6 +251,10 @@ export function createRuntimeWorkflowExecutionApi(transport: ApiTransport): Work
     decideFinding: (subject, input) =>
       transport.post(`${workflowBase(subject)}/findings/decision`, input, {
         operation: 'workflow.findings-decision',
+      }),
+    answerFinding: (subject, input) =>
+      transport.post(`${workflowBase(subject)}/findings/answer`, input, {
+        operation: 'workflow.findings-answer',
       }),
     confirmResult: (subject, input) =>
       transport.post(`${workflowBase(subject)}/confirmation/confirm`, input, {

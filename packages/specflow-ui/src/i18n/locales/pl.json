@@ -4076,7 +4076,7 @@
           "agentWaiting": "Agent pracujący nad krokiem {{step}} czeka na Twoją odpowiedź.",
           "agentStopped": "Agent zatrzymał się, zanim skończył krok {{step}}. Wybierz, co dalej.",
           "personWorking": "Nad krokiem {{step}} pracuje teraz {{actor}}. Nie musisz nic robić.",
-          "youWorking": "Twoja kolej w kroku {{step}}: popraw uwagi albo podejmij o nich decyzję.",
+          "youWorking": "Twoja kolej w kroku {{step}}: popraw uwagi albo je zakwestionuj.",
           "youChecking": "Twoja kolej w kroku {{step}}: sprawdź uwagi, a potem zakończ krok.",
           "youCheckingNone": "Twoja kolej w kroku {{step}}: zakończ krok. Żadna uwaga go nie wstrzymuje.",
           "confirm": "Wynik kroku {{step}} czeka na Twoje potwierdzenie. To, co mówi o uwagach, liczy się dopiero po potwierdzeniu.",
@@ -4084,7 +4084,9 @@
           "blocked": "Następny krok nie może się jeszcze zacząć.",
           "tasks": "Przepływ czeka na zadania. Z uwagami nie musisz teraz nic robić.",
           "ended": "Przepływ się zakończył, więc uwagi już się nie zmienią.",
-          "closed": "Wszystkie uwagi są zamknięte. Nie musisz nic z nimi robić."
+          "closed": "Wszystkie uwagi są zamknięte. Nie musisz nic z nimi robić.",
+          "youAnswered": "Twoja kolej w kroku {{step}}: każda uwaga ma już odpowiedź. Zakończ krok, aby przekazać je dalej.",
+          "readyToAnswer": "Następny krok, {{step}}, jeszcze się nie zaczął. Rozpocznij go samodzielnie, aby oznaczać uwagi jako naprawione albo je kwestionować."
         },
         "repeats": {
           "agentWorking": "Agent pracuje teraz nad krokiem {{step}}.",
@@ -4113,14 +4115,25 @@
       },
       "state": {
         "notFixed": "Jeszcze nie naprawiono",
-        "agentDisagrees": "Zakwestionowana przez agenta",
-        "youDisagree": "Zakwestionowana przez Ciebie",
-        "personDisagrees": "Zakwestionowana przez: {{actor}}",
-        "disputed": "Zakwestionowana",
         "reportedFixed": "Do weryfikacji",
         "waiting": "Czeka na odpowiedź",
         "ended": "Nierozwiązana, gdy przepływ się zakończył",
-        "pendingRaised": "Liczy się dopiero po potwierdzeniu wyniku."
+        "pendingRaised": "Liczy się dopiero po potwierdzeniu wyniku.",
+        "disputed": {
+          "you": "Zakwestionowana przez Ciebie",
+          "agent": "Zakwestionowana przez agenta",
+          "person": "Zakwestionowana przez: {{actor}}"
+        },
+        "fixed": {
+          "you": "Naprawiona przez Ciebie",
+          "agent": "Naprawiona przez agenta",
+          "person": "Naprawiona przez: {{actor}}"
+        },
+        "fixedBy": {
+          "you": "naprawiona przez Ciebie",
+          "agent": "naprawiona przez agenta",
+          "person": "naprawiona przez: {{actor}}"
+        }
       },
       "pending": {
         "addressed": "Jeśli potwierdzisz wynik, będzie do weryfikacji",
@@ -4228,6 +4241,60 @@
         "no-progress_few": "Bez postępu w ostatnich {{count}} rundach",
         "no-progress_many": "Bez postępu w ostatnich {{count}} rundach",
         "no-progress_other": "Bez postępu w ostatnich {{count}} rundach"
+      },
+      "answer": {
+        "markFixed": "Oznacz jako naprawioną",
+        "dispute": "Zakwestionuj",
+        "change": "Zmień odpowiedź",
+        "addNote": "Dodaj notatkę",
+        "editNote": "Edytuj notatkę",
+        "editReason": "Edytuj powód",
+        "remove": "Usuń swoją odpowiedź",
+        "saving": "Zapisywanie…",
+        "startFirst": "Aby odpowiedzieć na uwagę, najpierw samodzielnie rozpocznij krok {{step}}.",
+        "summary": {
+          "waiting": "Wymagają odpowiedzi {{number}}",
+          "blocking": "blokujące: {{number}}",
+          "answered": "Odpowiedzi przekazane {{number}}",
+          "filter": "Pokazywane uwagi",
+          "needed": "Wymagające odpowiedzi",
+          "all": "Wszystkie",
+          "none": "Żadna uwaga nie wymaga teraz Twojej odpowiedzi."
+        },
+        "disputeDialog": {
+          "title": "Zakwestionuj {{id}}",
+          "hint": "Uwaga pozostaje otwarta. Review dostanie Twój powód i rozstrzygnie, czy uwaga jest słuszna.",
+          "submit": "Zakwestionuj"
+        },
+        "noteDialog": {
+          "title": "Notatka do poprawki {{id}}",
+          "hint": "Review dostanie ją przy weryfikacji poprawki.",
+          "label": "Co zmieniono (opcjonalnie)",
+          "submit": "Zapisz notatkę"
+        },
+        "saveReason": "Zapisz powód",
+        "problem": {
+          "elsewhere": "Nie zapisano: w międzyczasie odpowiedź na tę uwagę zmieniła się gdzie indziej. Jej obecny stan widać powyżej.",
+          "replace": "Zapisz ponownie, aby zastąpić ją swoją.",
+          "ended": "Nie zapisano: krok {{step}} zakończył się w międzyczasie, więc nie można już w nim odpowiadać na uwagi.",
+          "copy": "Skopiuj tekst, jeśli jest Ci jeszcze potrzebny.",
+          "closed": "Nie zapisano: ta uwaga została w międzyczasie zamknięta.",
+          "unknown": "SpecFlow nie odpowiada, więc odpowiedź mogła się nie zapisać. Możesz bezpiecznie zapisać ją ponownie.",
+          "failed": "Nie zapisano."
+        },
+        "finish": {
+          "heading": "Uwagi z review",
+          "given": "Oznaczone jako naprawione: {{fixed}}, zakwestionowane: {{disputed}}.",
+          "blocking": "Blokujące uwagi bez odpowiedzi: {{number}}. Pozostaną otwarte, a review musi je rozstrzygnąć, zanim praca zostanie zaakceptowana.",
+          "minor": "Nieblokujące uwagi bez odpowiedzi: {{number}}.",
+          "allGiven": "Każda uwaga ma odpowiedź. Pozostaje otwarta, dopóki review jej nie rozstrzygnie.",
+          "toWaiting": "Przejdź do uwag bez odpowiedzi",
+          "toAll": "Przejdź do uwag"
+        },
+        "hand": {
+          "given": "Agent dostanie odpowiedzi na uwagi. Oznaczone jako naprawione: {{fixed}}, zakwestionowane: {{disputed}}.",
+          "left": "Do odpowiedzi zostaje agentowi: {{number}}."
+        }
       }
     },
     "nowGrammar": {

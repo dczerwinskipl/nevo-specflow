@@ -28,6 +28,7 @@ import {
   suspensionChanges,
   unanswered,
 } from './findings.stories-support';
+import { openFindings, wait } from './openFindings.stories-support';
 import { RoutedSpecificationApp } from '../../overview/ControlCenterApp.stories-support';
 import {
   controlCenterHistory,
@@ -212,25 +213,6 @@ const meta = {
 } satisfies Meta<typeof FindingsFixture>;
 export default meta;
 type Story = StoryObj<typeof meta>;
-const wait = { timeout: 10000 };
-
-/** Now's View findings, then the screen it opens. */
-async function openFindings(canvasElement: HTMLElement, label = 'View findings') {
-  await userEvent.click(await within(canvasElement).findByRole('button', { name: label }, wait));
-
-  // The Secondary focuses its title in the frame after it opened, and that focus would dismiss a
-  // menu opened before it: the screen is open once it has the focus.
-  return waitFor(() => {
-    const view = document.body.querySelector<HTMLElement>('[data-findings-view]');
-    const focused = document.activeElement;
-    if (!view || !focused?.matches('[data-workspace-header-title="true"], [data-finding]')) {
-      throw new Error('the findings are not open yet');
-    }
-
-    return view;
-  }, wait);
-}
-
 const PL_OPEN: Story['play'] = async ({ canvasElement }) => {
   await openFindings(canvasElement, 'Pokaż uwagi z review');
 };

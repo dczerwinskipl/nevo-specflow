@@ -4076,7 +4076,7 @@
           "agentWaiting": "The agent working on {{step}} waits for your answer.",
           "agentStopped": "The agent stopped before it finished {{step}}. Choose how to continue.",
           "personWorking": "{{actor}} is working on {{step}} now. You do not have to do anything.",
-          "youWorking": "Your turn in {{step}}: fix the findings or decide about them.",
+          "youWorking": "Your turn in {{step}}: fix the findings or dispute them.",
           "youChecking": "Your turn in {{step}}: check the findings, then finish the step.",
           "youCheckingNone": "Your turn in {{step}}: finish the step. No finding holds it back.",
           "confirm": "The result of {{step}} waits for your confirmation. What it says about findings counts only after you confirm it.",
@@ -4084,7 +4084,9 @@
           "blocked": "The next step cannot start yet.",
           "tasks": "The workflow waits for its tasks. You do not have to do anything about the findings now.",
           "ended": "The workflow has ended, so the findings do not change any more.",
-          "closed": "All findings are closed. You do not have to do anything about them."
+          "closed": "All findings are closed. You do not have to do anything about them.",
+          "youAnswered": "Your turn in {{step}}: every finding has an answer. Finish the step to pass them on.",
+          "readyToAnswer": "The next step, {{step}}, has not started. Start it yourself to mark findings as fixed or to dispute them."
         },
         "repeats": {
           "agentWorking": "The agent is working on {{step}} now.",
@@ -4113,14 +4115,25 @@
       },
       "state": {
         "notFixed": "Not fixed yet",
-        "agentDisagrees": "Disputed by the agent",
-        "youDisagree": "Disputed by you",
-        "personDisagrees": "Disputed by {{actor}}",
-        "disputed": "Disputed",
         "reportedFixed": "To be verified",
         "waiting": "Waiting for an answer",
         "ended": "Left open when the workflow ended",
-        "pendingRaised": "Counts only after you confirm the result."
+        "pendingRaised": "Counts only after you confirm the result.",
+        "disputed": {
+          "you": "Disputed by you",
+          "agent": "Disputed by the agent",
+          "person": "Disputed by {{actor}}"
+        },
+        "fixed": {
+          "you": "Fixed by you",
+          "agent": "Fixed by the agent",
+          "person": "Fixed by {{actor}}"
+        },
+        "fixedBy": {
+          "you": "fixed by you",
+          "agent": "fixed by the agent",
+          "person": "fixed by {{actor}}"
+        }
       },
       "pending": {
         "addressed": "If you confirm the result, it is to be verified",
@@ -4228,6 +4241,60 @@
         "no-progress_few": "No progress in the last {{count}} rounds",
         "no-progress_many": "No progress in the last {{count}} rounds",
         "no-progress_other": "No progress in the last {{count}} rounds"
+      },
+      "answer": {
+        "markFixed": "Mark as fixed",
+        "dispute": "Dispute",
+        "change": "Change answer",
+        "addNote": "Add a note",
+        "editNote": "Edit note",
+        "editReason": "Edit reason",
+        "remove": "Remove your answer",
+        "saving": "Saving…",
+        "startFirst": "To answer this finding, start {{step}} yourself first.",
+        "summary": {
+          "waiting": "Need an answer {{number}}",
+          "blocking": "{{number}} blocking",
+          "answered": "Answers given {{number}}",
+          "filter": "Findings shown",
+          "needed": "Need an answer",
+          "all": "All",
+          "none": "No finding needs an answer from you now."
+        },
+        "disputeDialog": {
+          "title": "Dispute {{id}}",
+          "hint": "The finding stays open. The review reads your reason and decides whether it holds.",
+          "submit": "Dispute"
+        },
+        "noteDialog": {
+          "title": "Note on the fix of {{id}}",
+          "hint": "The review reads it when it verifies the fix.",
+          "label": "What you changed (optional)",
+          "submit": "Save note"
+        },
+        "saveReason": "Save reason",
+        "problem": {
+          "elsewhere": "Not saved: the answer to this finding changed elsewhere in the meantime. What it says now is shown above.",
+          "replace": "Save again to replace it with yours.",
+          "ended": "Not saved: {{step}} ended in the meantime, so findings can no longer be answered in it.",
+          "copy": "Copy your text if you still need it.",
+          "closed": "Not saved: this finding was closed in the meantime.",
+          "unknown": "SpecFlow did not respond, so your answer may not be saved. You can safely save it again.",
+          "failed": "Not saved."
+        },
+        "finish": {
+          "heading": "Review findings",
+          "given": "Marked as fixed: {{fixed}}, disputed: {{disputed}}.",
+          "blocking": "Blocking findings without an answer: {{number}}. They stay open, and the review must settle them before the work can be accepted.",
+          "minor": "Non-blocking findings without an answer: {{number}}.",
+          "allGiven": "Every finding has an answer. Each stays open until the review settles it.",
+          "toWaiting": "Go to the unanswered findings",
+          "toAll": "Go to the findings"
+        },
+        "hand": {
+          "given": "The agent gets the answers to the findings. Marked as fixed: {{fixed}}, disputed: {{disputed}}.",
+          "left": "Left for the agent to answer: {{number}}."
+        }
       }
     },
     "nowGrammar": {

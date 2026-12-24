@@ -22,8 +22,29 @@ import { OperationalGroupHeader } from '../../../../shared/operational-list';
 import type { WorkflowSubjectRef } from '../api';
 import type { PostAction } from '../commitResult';
 import { CommitResultNote } from '../CommitResultNote';
-import { personLabel } from '../presentation';
+import { isViewer as isViewerActor, personLabel } from '../presentation';
 import { useViewer } from '../useViewer';
+import { useWorkflowCommands } from '../useWorkflowCommands';
+import { AnswerSummaryBar, type AnswerFilter } from './AnswerSummaryBar';
+import {
+  answerOfAttempt,
+  answerProblemOf,
+  answerSummaryOf,
+  answeredIn,
+  needsAnswer,
+  ownAnswerOf,
+  ownAttemptOf,
+  stepToAnswerIn,
+  type OwnAttempt,
+} from './answersModel';
+import {
+  AnswerItems,
+  FindingAnswerActions,
+  type AnswerInput,
+  type AnswerKind,
+  type RefusedAnswer,
+} from './FindingAnswerActions';
+import { FindingAnswerDialog } from './FindingAnswerDialog';
 import { FindingDecisionDialog, type FindingDecisionKind } from './FindingDecisionDialog';
 import { FindingItem } from './FindingItem';
 import { FindingLine, FindingStanding } from './FindingStanding';
@@ -58,12 +79,20 @@ function FindingMenu({
   id,
   holdReason,
   wayOut,
+  startFirst,
   onDecide,
 }: {
   readonly id: string;
   readonly holdReason: string | undefined;
   /** Where the reason is dealt with, when that is known. */
   readonly wayOut: { readonly label: string; readonly go: () => void } | undefined;
+  /** The title of the step a person starts first to answer the finding, and the way there. */
+  readonly startFirst:
+    | {
+        readonly step: string;
+        readonly way: { readonly label: string; readonly go: () => void } | undefined;
+      }
+    | undefined;
   /** `opener`: the menu's own button, which takes the focus back after a cancelled decision. */
   readonly onDecide: (kind: FindingDecisionKind, opener: HTMLElement | null) => void;
 }) {
@@ -83,7 +112,19 @@ function FindingMenu({
           aria-label={t('workflowExecution.findings.menu.label', { id })}
         />
       </MenuTrigger>
-      <MenuContent align="end" aria-describedby={held ? noteId : undefined}>
+      <MenuContent align="end" aria-describedby={held || startFirst ? noteId : undefined}>
+        {startFirst ? (
+          <>
+            <AnswerItems disabled />
+            {startFirst.way ? (
+              <MenuItem onSelect={startFirst.way.go}>{startFirst.way.label}</MenuItem>
+            ) : null}
+            <MenuNote id={noteId}>
+              {t('workflowExecution.findings.answer.startFirst', { step: startFirst.step })}
+            </MenuNote>
+            <MenuSeparator />
+          </>
+        ) : null}
         <MenuItem disabled={held} onSelect={() => onDecide('accept', openerRef.current)}>
           {t('workflowExecution.findings.menu.accept')}
         </MenuItem>
@@ -173,6 +214,21 @@ export function FindingsView({
   // What the commit of the latest decision left to say, until the next decision.
   const [postActions, setPostActions] = useState<readonly PostAction[]>([]);
   const returnFocusRef = useRef<HTMLElement | null>(null);
+  const { answerFinding } = useWorkflowCommands(subject);
+  const [editing, setEditing] = useState<{
+    readonly finding: Finding;
+    readonly kind: AnswerKind;
+    readonly text: string;
+    readonly own: OwnAttempt;
+  }>();
+  const [savingAnswers, setSavingAnswers] = useState<ReadonlySet<string>>(new Set());
+  const [refusedAnswers, setRefusedAnswers] = useState<
+    Readonly<Record<string, RefusedAnswer & { readonly seenAt: string | null }>>
+  >({});
+  const [chosenFilter, setChosenFilter] = useState<AnswerFilter>();
+  // Answered here since the filter was chosen: they stay in the list, so nothing moves away under the
+  // person and a wrong click is corrected where it was made.
+  const [handled, setHandled] = useState<ReadonlySet<string>>(new Set());
   // What the reader opened or closed; a group they did not touch follows `openGroupsOf`.
   const [touchedGroups, setTouchedGroups] = useState<
     Readonly<Partial<Record<FindingGroupKey, boolean>>>
@@ -212,16 +268,45 @@ export function FindingsView({
 
     return () => cancelAnimationFrame(frame);
   }, [lead]);
+  /** The control that was used is gone after a save: the focus stays with the finding's answer. */
+  const focusAnswer = (id: string) => {
+    const row = rootRef.current?.querySelector<HTMLElement>(`[data-finding="${id}"]`);
+    const focused = document.activeElement;
+    if (row && (!focused || focused === document.body || row.contains(focused))) {
+      (row.querySelector<HTMLElement>('[data-finding-answer] button') ?? row).focus();
+    }
+  };
+
+  // Saved in its row: the answer's new control is there only after the render that shows it.
+  const savedRef = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const id = savedRef.current;
+    if (id !== undefined && !savingAnswers.has(id)) {
+      savedRef.current = undefined;
+      focusAnswer(id);
+    }
+  }, [savingAnswers]);
   if (!findings) {
     return null;
   }
 
   const scope = subject.taskId === undefined ? 'specification' : 'task';
   const person = (actorId: string) => personLabel(t, actorId, viewer);
-  const turn = findingsTurnOf(
-    projection,
-    (actorId) => person(actorId) === t('workflowExecution.actor.you'),
-  );
+  const isViewer = (actorId: string) => isViewerActor(actorId, viewer);
+  const turn = findingsTurnOf(projection, isViewer);
+  const own = ownAttemptOf(projection, isViewer);
+  const summary = answerSummaryOf(findings.open, own);
+  const nextStep = turn?.key === 'ready' ? stepToAnswerIn(projection) : undefined;
+  const leadOpen = findings.open.find(({ id }) => id === lead);
+  // What still needs the person comes first; a finding the screen was opened for is never hidden.
+  const filter: AnswerFilter =
+    chosenFilter ??
+    (summary &&
+    (summary.waiting.length > 0 || handled.size > 0) &&
+    !(leadOpen && !needsAnswer(leadOpen) && !handled.has(leadOpen.id))
+      ? 'needed'
+      : 'all');
+  const onlyNeeded = summary !== undefined && filter === 'needed';
   const hold = decisionHoldOf(projection);
   const ended = hold === 'ended';
   const holdReason = hold ? t(`workflowExecution.findings.hold.${hold}`) : undefined;
@@ -233,7 +318,17 @@ export function FindingsView({
 
   const introWay = leadTo(introWayOf(projection, turn));
   const wayOut = leadTo(wayOutOf(projection));
-  const groups = findingGroupsOf(findings);
+  const groups = findingGroupsOf(
+    onlyNeeded
+      ? {
+          open: findings.open.filter(
+            (finding) =>
+              answeredIn(finding, own) && (needsAnswer(finding) || handled.has(finding.id)),
+          ),
+          closed: { verified: 0, rejected: 0, 'risk-accepted': 0 },
+        }
+      : findings,
+  );
   const hasLead = (list: readonly { readonly id: string }[]) => list.some(({ id }) => id === lead);
   const openGroups = openGroupsOf([
     ...(ended
@@ -245,6 +340,85 @@ export function FindingsView({
     ['pending', groups.pending.length, false],
     ['closed', groups.closed, Boolean(named[0]?.length) && !hasLead(findings.open)],
   ]);
+  /** Saves over the answer the person saw; resolves to what refused it. */
+  const saveAnswer = async (
+    id: string,
+    attempt: OwnAttempt,
+    answer: AnswerInput,
+    expectedAt: string | null,
+  ): Promise<RefusedAnswer | undefined> => {
+    try {
+      await answerFinding.mutateAsync({
+        step: attempt.step,
+        attempt: attempt.attempt,
+        finding: id,
+        answer,
+        expectedAt,
+      });
+      setHandled((ids) => new Set(ids).add(id));
+
+      return undefined;
+    } catch (error) {
+      return { problem: answerProblemOf(error), error, step: attempt.title };
+    }
+  };
+
+  const saveInRow = async (finding: Finding, attempt: OwnAttempt, answer: AnswerInput) => {
+    const { id } = finding;
+    const seenAt = answerOfAttempt(finding, attempt)?.at ?? null;
+    setSavingAnswers((ids) => new Set(ids).add(id));
+    setHandled((ids) => new Set(ids).add(id));
+    const refused = await saveAnswer(id, attempt, answer, seenAt);
+    setRefusedAnswers(({ [id]: _, ...rest }) =>
+      refused ? { ...rest, [id]: { ...refused, seenAt } } : rest,
+    );
+    savedRef.current = id;
+    setSavingAnswers((ids) => new Set([...ids].filter((other) => other !== id)));
+  };
+
+  /** The answer line under an open finding: the viewer's actions, and what was not saved. */
+  const answerLine = (finding: Finding) => {
+    const { id } = finding;
+    const offered = answeredIn(finding, own);
+    const { seenAt, ...refused } = refusedAnswers[id] ?? { seenAt: null };
+    if (!offered && !('problem' in refused)) {
+      return null;
+    }
+
+    const mine = ownAnswerOf(finding, isViewer);
+    const last = own && answerOfAttempt(finding, own);
+
+    return (
+      <FindingAnswerActions
+        id={id}
+        own={mine}
+        removable={mine !== undefined && mine === last}
+        offered={offered}
+        saving={savingAnswers.has(id)}
+        refused={
+          !('problem' in refused)
+            ? undefined
+            : // Told as changed elsewhere only once the row shows that change.
+              refused.problem === 'elsewhere' && (last?.at ?? null) === seenAt
+              ? { ...refused, problem: 'failed' }
+              : refused
+        }
+        onSave={(answer) => own && void saveInRow(finding, own, answer)}
+        onEdit={(kind) => {
+          if (own) {
+            setRefusedAnswers(({ [id]: _, ...rest }) => rest);
+            setEditing({
+              finding,
+              kind,
+              text: mine?.kind === kind ? (mine.text ?? '') : '',
+              own,
+            });
+          }
+        }}
+      />
+    );
+  };
+
   const groupProps = (group: FindingGroupKey) => {
     const expanded = touchedGroups[group] ?? openGroups.has(group);
 
@@ -270,7 +444,7 @@ export function FindingsView({
         const change = pendingChangeOf(findings, finding.id);
         const standing = (full: boolean) => (
           <>
-            <FindingStanding finding={finding} ended={ended} full={full} history={history} />
+            <FindingStanding finding={finding} ended={ended} full={full} />
             {change ? (
               <FindingLine
                 lead={t(`workflowExecution.findings.pending.${change.change}`)}
@@ -295,6 +469,11 @@ export function FindingsView({
                   id={finding.id}
                   holdReason={holdReason}
                   wayOut={wayOut}
+                  startFirst={
+                    nextStep && answeredIn(finding, nextStep)
+                      ? { step: nextStep.title, way: introWay }
+                      : undefined
+                  }
                   onDecide={(kind, opener) => {
                     returnFocusRef.current = opener;
                     setPostActions([]);
@@ -303,7 +482,9 @@ export function FindingsView({
                 />
               )
             }
-          />
+          >
+            {ended ? null : answerLine(finding)}
+          </FindingItem>
         );
       })}
     </Rows>
@@ -350,17 +531,24 @@ export function FindingsView({
 
   // Whose turn it is comes first: it answers whether the owner has to do anything.
   const repeats = repeatsOf(projection, turn);
-  const whoseTurn = turn
-    ? t(
-        repeats?.idle
-          ? `workflowExecution.findings.intro.repeats.${repeats.idle}`
-          : `workflowExecution.findings.intro.turn.${turn.key}`,
-        {
-          step: turn.step,
-          actor: turn.actorId === undefined ? undefined : person(turn.actorId),
-        },
-      )
-    : (holdReason ?? t(`workflowExecution.findings.intro.${scope}`));
+  const turnKey =
+    turn?.key === 'youWorking' && summary?.waiting.length === 0
+      ? 'youAnswered'
+      : nextStep && findings.open.some((finding) => answeredIn(finding, nextStep))
+        ? 'readyToAnswer'
+        : turn?.key;
+  const whoseTurn =
+    turn && turnKey
+      ? t(
+          repeats?.idle
+            ? `workflowExecution.findings.intro.repeats.${repeats.idle}`
+            : `workflowExecution.findings.intro.turn.${turnKey}`,
+          {
+            step: turn.step,
+            actor: turn.actorId === undefined ? undefined : person(turn.actorId),
+          },
+        )
+      : (holdReason ?? t(`workflowExecution.findings.intro.${scope}`));
   const intro = repeats
     ? `${whoseTurn} ${t(`workflowExecution.findings.intro.repeats.${repeats.key}`, { count: repeats.count })}`
     : whoseTurn;
@@ -389,6 +577,21 @@ export function FindingsView({
           postActions={postActions}
           done={t('workflowExecution.findings.decision.done')}
         />
+      ) : null}
+      {summary ? (
+        <AnswerSummaryBar
+          summary={summary}
+          filter={filter}
+          onFilterChange={(value) => {
+            setHandled(new Set());
+            setChosenFilter(value);
+          }}
+        />
+      ) : null}
+      {onlyNeeded && groups.blocking.length + groups.minor.length === 0 ? (
+        <Typography as="p" variant="body-sm" role="status" className="text-content-secondary">
+          {t('workflowExecution.findings.answer.summary.none')}
+        </Typography>
       ) : null}
       {ended ? (
         // Nothing can be solved any more, so how serious each one was no longer asks for anything.
@@ -468,6 +671,27 @@ export function FindingsView({
             event.preventDefault();
             const opener = returnFocusRef.current;
             (opener?.isConnected ? opener : introRef.current)?.focus();
+          }}
+        />
+      ) : null}
+      {editing ? (
+        <FindingAnswerDialog
+          key={`${editing.finding.id}-${editing.kind}`}
+          {...editing}
+          live={findings.open.find(({ id }) => id === editing.finding.id)}
+          current={own?.step === editing.own.step && own.attempt === editing.own.attempt}
+          onSave={async (answer, expectedAt) => {
+            const refused = await saveAnswer(editing.finding.id, editing.own, answer, expectedAt);
+            if (!refused) {
+              setEditing(undefined);
+            }
+
+            return refused;
+          }}
+          onClose={() => setEditing(undefined)}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            requestAnimationFrame(() => focusAnswer(editing.finding.id));
           }}
         />
       ) : null}

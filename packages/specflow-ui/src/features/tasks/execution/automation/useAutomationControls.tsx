@@ -1,0 +1,172 @@
+import { useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Drawer } from '@nevo/ui';
+import type { Automation } from '@nevo/specflow-contracts/automation';
+import type { ActiveWork } from '@nevo/specflow-contracts/specs/workspace';
+import { openTasksText } from '../presentation';
+import { refusedTasks, workflowRefusalKey, workflowRefusalOf } from '../refusal';
+import { AutomationPanel } from './AutomationPanel';
+import type { AutomationInNow } from './AutomationRow';
+import { agentWorksOn, hasFinished, queuedOf } from './automationModel';
+import {
+  automationRowCommands,
+  automationRowView,
+  type AutomationLook,
+  type AutomationSituation,
+} from './presentation';
+import { useAutomation, useAutomationOptions, type AutomationChange } from './useAutomation';
+import { useAutomationTaskFacts } from './useAutomationTaskFacts';
+
+export interface AutomationContext {
+  readonly specId: string;
+  /** A current Specification with a workflow. */
+  readonly enabled: boolean;
+  /** The Specification waits for its Tasks; else the title of the step it stands at. */
+  readonly waiting: boolean;
+  readonly step?: string | undefined;
+  readonly activeWorks: readonly ActiveWork[];
+  /** A decision request that is still open. */
+  readonly request?: { readonly title: string; readonly onOpen: () => void } | undefined;
+  readonly onOpenTask: (taskId: string) => void;
+  /** The changes made; absent without Git. */
+  readonly onReviewChanges?: (() => void) | undefined;
+}
+
+export interface AutomationControls {
+  readonly automation: Automation | undefined;
+  /** The Tasks it starts itself. */
+  readonly queued: ReadonlySet<string>;
+  /** Its row; absent while it is off and has nothing to say. */
+  readonly row?: AutomationInNow | undefined;
+  readonly look?: AutomationLook | undefined;
+  /** Opens the panel; absent for who may not change automation, and where it cannot start. */
+  readonly open?: (() => void) | undefined;
+  /** The panel, rendered once by the page. */
+  readonly panel: ReactNode;
+}
+
+/** Automation of a Specification as one page shows it: the row, the way to the panel, the panel. */
+export function useAutomationControls({
+  specId,
+  enabled,
+  waiting,
+  step,
+  activeWorks,
+  request,
+  onOpenTask,
+  onReviewChanges,
+}: AutomationContext): AutomationControls {
+  const { t } = useTranslation();
+  const { automation, mayChange, change } = useAutomation(specId, enabled);
+  // `opened` counts the openings: each starts from the choice as it is then.
+  const [panel, setPanel] = useState<{
+    readonly open: boolean;
+    readonly opened: number;
+    readonly missing: readonly string[];
+  }>({ open: false, opened: 0, missing: [] });
+  const namesTasks =
+    automation !== undefined &&
+    (hasFinished(automation) ||
+      (automation.state === 'on' && automation.standing?.kind === 'cannot-go-on'));
+  const options = useAutomationOptions(specId, enabled && (panel.open || namesTasks));
+  const factsOf = useAutomationTaskFacts(specId, activeWorks, enabled && panel.open);
+
+  if (!automation) {
+    return { automation, queued: queuedOf(undefined), panel: null };
+  }
+
+  const situation: AutomationSituation = {
+    automation,
+    options: options.data?.tasks,
+    agentWorks: activeWorks.some(
+      (work) => automation.tasks.includes(work.taskId) && agentWorksOn(work),
+    ),
+    waiting,
+    step,
+  };
+  const view = automationRowView(t, situation);
+  const send = (input: AutomationChange, onDone?: (changed: Automation) => void) =>
+    change.mutate(input, onDone ? { onSuccess: onDone } : {});
+  const setOpen = (open: boolean, missing: readonly string[] = []) => {
+    change.reset();
+    setPanel((before) =>
+      open ? { open, opened: before.opened + 1, missing } : { ...before, open },
+    );
+  };
+
+  const refusal = change.isError ? workflowRefusalOf(change.error) : undefined;
+  const failure = !refusal
+    ? undefined
+    : refusal.code === 'WORKFLOW_STATE_CONFLICT'
+      ? t('automation.conflict')
+      : t(workflowRefusalKey(refusal), { tasks: openTasksText(t, refusedTasks(refusal)) });
+  const { tasks } = automation;
+  const commands = mayChange
+    ? automationRowCommands(
+        t,
+        situation,
+        {
+          pause: () => send({ state: 'paused', tasks }),
+          resume: () => send({ state: 'on', tasks }),
+          off: () => send({ state: 'off', tasks }),
+          dismiss: () => send({ state: 'off', tasks: [] }),
+          add: (taskId) => send({ state: 'on', tasks: [...tasks, taskId] }),
+          choose: (missing) => setOpen(true, missing),
+          openTask: onOpenTask,
+          reviewChanges: onReviewChanges,
+        },
+        change.isPending,
+      )
+    : { commands: [], leads: false };
+  // Away from the Tasks there is nothing to switch on; a choice in use can still change.
+  const offers =
+    mayChange && (waiting || automation.state === 'on' || automation.pausedBy === 'owner');
+
+  return {
+    automation,
+    queued: queuedOf(automation),
+    ...(view
+      ? {
+          look: view.look,
+          row: { view, commands, ...(failure && !panel.open ? { failure } : {}) },
+        }
+      : {}),
+    ...(offers ? { open: () => setOpen(true) } : {}),
+    panel: mayChange ? (
+      <Drawer open={panel.open} onOpenChange={(open) => (open ? undefined : setOpen(false))}>
+        {panel.open ? (
+          <AutomationPanel
+            key={panel.opened}
+            automation={automation}
+            options={
+              options.isFetching && !options.isFetchedAfterMount
+                ? undefined
+                : (options.data?.tasks ?? (options.isError ? 'failed' : undefined))
+            }
+            onRetry={() => void options.refetch()}
+            missing={panel.missing}
+            factsOf={factsOf}
+            state={
+              view && automation.state !== 'off'
+                ? // What it misses is ticked and marked in the list.
+                  [
+                    view.title,
+                    ...(view.look === 'cannot-go-on' ? [] : view.facts.slice(0, 1)),
+                  ].join(' · ')
+                : undefined
+            }
+            request={request}
+            busy={change.isPending}
+            failure={failure}
+            onChange={send}
+            onOpenTask={(taskId) => {
+              setOpen(false);
+              onOpenTask(taskId);
+            }}
+            onClose={() => setOpen(false)}
+          />
+        ) : null}
+      </Drawer>
+    ) : null,
+  };
+}

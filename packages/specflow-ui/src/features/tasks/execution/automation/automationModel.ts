@@ -1,0 +1,152 @@
+import type { Automation, AutomationTaskOption } from '@nevo/specflow-contracts/automation';
+import type { ActiveWork, ActiveWorkState } from '@nevo/specflow-contracts/specs/workspace';
+import type { AttentionItem } from '../../../specs/read-model';
+
+/** Paused with its choice kept as it is; a return of the Specification asks to check it. */
+export const pausedByOwner = ({ state, pausedBy }: Automation): boolean =>
+  state === 'paused' && pausedBy !== 'specification-returned';
+
+/** Every chosen Task was completed. An empty choice says that the message was removed. */
+export const hasFinished = ({ state, standing, progress }: Automation): boolean =>
+  state === 'off' &&
+  standing?.kind === 'finished' &&
+  progress.total > 0 &&
+  progress.completed === progress.total;
+
+/**
+ * The answer to a change still holds what the last look found: a missing Task that was just chosen is
+ * not missing any more.
+ */
+export function withoutChosenMissing(automation: Automation): Automation {
+  const missing = automation.missing.filter((taskId) => !automation.tasks.includes(taskId));
+  if (missing.length === automation.missing.length) {
+    return automation;
+  }
+
+  const { standing, ...rest } = automation;
+
+  return {
+    ...rest,
+    missing,
+    ...(standing && !(standing.kind === 'cannot-go-on' && missing.length === 0)
+      ? { standing }
+      : {}),
+  };
+}
+
+/** The oldest decision request that is still open, if any: some steps may wait for it. */
+export const openRequestOf = (
+  attention: readonly Pick<AttentionItem, 'code' | 'notes'>[],
+): { readonly noteId: string; readonly title: string } | undefined =>
+  attention.find(({ code }) => code === 'decision-required')?.notes?.[0];
+
+/** The Tasks automation starts itself: their start buttons give way, only while it is on. */
+export const queuedOf = (automation: Automation | undefined): ReadonlySet<string> =>
+  new Set(automation?.state === 'on' ? automation.queued : []);
+
+/**
+ * The Tasks whose row in Needs you is their only one: their work was sent back too often, or
+ * automation leaves them to the owner because their findings repeat. Next does not list them.
+ */
+export function leftToOwnerOf(
+  attention: readonly Pick<AttentionItem, 'code' | 'targetId' | 'findingSignals'>[],
+  automation: Automation | undefined,
+): ReadonlySet<string> {
+  const held = new Set(
+    automation?.state === 'on'
+      ? automation.needsYou.flatMap(({ taskId, cause }) =>
+          cause === 'findings-repeat' ? [taskId] : [],
+        )
+      : [],
+  );
+
+  return new Set(
+    attention.flatMap(({ code, targetId, findingSignals = [] }) =>
+      code === 'findings-repeat' &&
+      targetId !== undefined &&
+      (held.has(targetId) || findingSignals.some(({ kind }) => kind === 'returned-repeatedly'))
+        ? [targetId]
+        : [],
+    ),
+  );
+}
+
+/** How many chosen Tasks need one of the missing ones, also indirectly. */
+export function needingMissing(
+  { tasks, missing }: Automation,
+  options: readonly AutomationTaskOption[],
+): number {
+  const waitsFor = new Map(options.map((task) => [task.taskId, task.waitsFor]));
+  const needs = (taskId: string, seen: Set<string>): boolean =>
+    (waitsFor.get(taskId) ?? []).some((id) => {
+      if (missing.includes(id)) {
+        return true;
+      }
+
+      if (seen.has(id)) {
+        return false;
+      }
+
+      seen.add(id);
+
+      return needs(id, seen);
+    });
+
+  return tasks.filter((taskId) => needs(taskId, new Set())).length;
+}
+
+/** The panel's lists: what can be chosen, and what cannot yet, with the reason. */
+export interface AutomationChoices {
+  readonly open: readonly AutomationTaskOption[];
+  readonly notYet: readonly AutomationTaskOption[];
+}
+
+/** A chosen Task that cannot be chosen any more stays in the list, so it can be left out. */
+export function choicesOf(
+  options: readonly AutomationTaskOption[],
+  chosen: readonly string[],
+): AutomationChoices {
+  const listed = options.filter(({ unavailable }) => unavailable !== 'closed');
+  const isOpen = ({ taskId, unavailable }: AutomationTaskOption) =>
+    unavailable === undefined || chosen.includes(taskId);
+
+  return { open: listed.filter(isOpen), notYet: listed.filter((task) => !isOpen(task)) };
+}
+
+/** How often the work may be sent back, when it is the same for every Task that can be chosen. */
+export function sharedReturnLimit(tasks: readonly AutomationTaskOption[]): number | undefined {
+  const [first, ...others] = new Set(tasks.map(({ returnsToOwner }) => returnsToOwner));
+
+  return others.length === 0 ? first : undefined;
+}
+
+/**
+ * The whole choice a save sends, in the order of the list. A change of a running choice keeps its
+ * completed Tasks, so its progress goes on; a new start leaves them out.
+ */
+export function choiceToSave(
+  automation: Automation,
+  options: readonly AutomationTaskOption[],
+  chosen: ReadonlySet<string>,
+): string[] {
+  const closed =
+    automation.state === 'off'
+      ? []
+      : automation.tasks.filter(
+          (taskId) =>
+            options.find((task) => task.taskId === taskId)?.unavailable === 'closed' &&
+            !chosen.has(taskId),
+        );
+
+  return [...closed, ...options.flatMap(({ taskId }) => (chosen.has(taskId) ? [taskId] : []))];
+}
+
+/** The states of an open attempt in which its agent is not done with the step. */
+const AGENT_WORKS: ReadonlySet<ActiveWorkState> = new Set([
+  'working',
+  'stopping',
+  'waiting-for-owner',
+]);
+
+export const agentWorksOn = ({ state }: Pick<ActiveWork, 'state'>): boolean =>
+  AGENT_WORKS.has(state);

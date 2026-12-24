@@ -1,0 +1,308 @@
+import type { TFunction } from 'i18next';
+import type { Automation, AutomationTaskOption } from '@nevo/specflow-contracts/automation';
+import { productIcons } from '../../../../shared/product-icons';
+import type { RowCommand } from '../now/TaskWorkRow';
+import { hasFinished, needingMissing } from './automationModel';
+
+/** How the row looks and what the Tasks page's button says. */
+export type AutomationLook = 'on' | 'waits' | 'stopped' | 'paused' | 'finished' | 'cannot-go-on';
+
+/** What the page around the row knows. */
+export interface AutomationSituation {
+  readonly automation: Automation;
+  /** Read only for the states that name Tasks outside the choice. */
+  readonly options?: readonly AutomationTaskOption[] | undefined;
+  /** An agent works on one of the chosen Tasks. */
+  readonly agentWorks: boolean;
+  /** The Specification waits for its Tasks again; else the step it stands at. */
+  readonly waiting: boolean;
+  readonly step?: string | undefined;
+}
+
+export interface AutomationRowView {
+  readonly look: AutomationLook;
+  readonly title: string;
+  readonly facts: readonly string[];
+}
+
+type Title =
+  | 'on'
+  | 'answer'
+  | 'decision'
+  | 'you'
+  | 'waits'
+  | 'limit'
+  | 'unavailable'
+  | 'unreadable'
+  | 'stopped'
+  | 'pausedByOwner'
+  | 'paused'
+  | 'finished'
+  | 'cannotGoOn';
+
+/**
+ * Causes that pass without the owner say "on". The others name who or what automation waits for;
+ * a cause outside this list, also one of a newer Runtime, reads as waiting or stopped.
+ */
+const CAUSE_TITLES: Readonly<Record<string, Title>> = {
+  'agent-asks': 'answer',
+  'decision-request': 'decision',
+  'awaiting-confirmation': 'decision',
+  'held-suspension': 'decision',
+  'tasks-need-you': 'you',
+  'agent-outcome-unknown': 'you',
+  'look-failed': 'unreadable',
+  'provider-limit': 'limit',
+  'agent-unavailable': 'unavailable',
+  'attempt-commit-pending': 'on',
+  'checkout-busy': 'on',
+  'agent-limit': 'on',
+  'provider-checking': 'on',
+  'context-awaited': 'on',
+};
+
+/** Causes with a sentence of their own; the row of the Task or the title says the others. */
+const CAUSE_FACTS = [
+  'agent-asks',
+  'decision-request',
+  'awaiting-confirmation',
+  'held-suspension',
+  'attempt-commit-pending',
+  'checkout-busy',
+  'agent-limit',
+  'provider-checking',
+  'context-awaited',
+  'agent-stopped',
+  'agent-interrupted',
+  'agent-no-result',
+  'agent-failed',
+  'agent-outcome-unknown',
+  'attempt-commit-failed',
+  'notes-unreadable',
+  'uncommitted-changes',
+  'not-allowed',
+  'start-refused',
+  'look-failed',
+] as const;
+type CauseFact = (typeof CAUSE_FACTS)[number];
+const hasFact = (cause: string): cause is CauseFact =>
+  (CAUSE_FACTS as readonly string[]).includes(cause);
+
+/** The state in words; undefined when automation is off and has nothing to say. */
+export function automationRowView(
+  t: TFunction,
+  { automation, options, agentWorks, waiting, step }: AutomationSituation,
+): AutomationRowView | undefined {
+  const { state, pausedBy, standing, progress, needsYou, missing } = automation;
+  const done = t('automation.progress', { completed: progress.completed, count: progress.total });
+  const row = (
+    look: AutomationLook,
+    title: Title,
+    ...facts: readonly (string | undefined)[]
+  ): AutomationRowView => ({
+    look,
+    title: t(`automation.title.${title}`),
+    facts: facts.filter((fact) => fact !== undefined),
+  });
+
+  if (state === 'off') {
+    const left = options?.filter(({ unavailable }) => unavailable !== 'closed').length ?? 0;
+
+    return hasFinished(automation)
+      ? row(
+          'finished',
+          'finished',
+          done,
+          left > 0 ? t('automation.othersLeft', { count: left }) : undefined,
+        )
+      : undefined;
+  }
+
+  if (state === 'paused') {
+    if (pausedBy !== 'specification-returned') {
+      return row(
+        'paused',
+        'pausedByOwner',
+        done,
+        t(agentWorks ? 'automation.fact.pausedWorking' : 'automation.fact.pausedIdle'),
+      );
+    }
+
+    // The earlier choice may not hold any more: no count of it.
+    return row(
+      'paused',
+      'paused',
+      waiting
+        ? t('automation.fact.tasksReadyAgain')
+        : step
+          ? t('automation.fact.returned', { step })
+          : t('automation.fact.returnedUnnamed'),
+    );
+  }
+
+  // The standing of the time before it was switched on is replaced by the first look.
+  switch (standing?.kind) {
+    case 'cannot-go-on': {
+      const needing = options ? needingMissing(automation, options) : 0;
+      const [only, ...others] = missing;
+      const named = options?.find(({ taskId }) => taskId === only)?.title ?? only;
+
+      return row(
+        'cannot-go-on',
+        'cannotGoOn',
+        needing === 0 || only === undefined
+          ? undefined
+          : others.length === 0
+            ? t('automation.fact.missingOne', { count: needing, task: named })
+            : t('automation.fact.missingSeveral', { count: needing, missing: missing.length }),
+      );
+    }
+
+    case 'waiting':
+    case 'stopped': {
+      const cause: string | undefined = standing.cause;
+      const title =
+        (cause === undefined ? undefined : CAUSE_TITLES[cause]) ??
+        (standing.kind === 'stopped' ? 'stopped' : 'waits');
+
+      return row(
+        title === 'on' ? 'on' : standing.kind === 'stopped' ? 'stopped' : 'waits',
+        title,
+        done,
+        cause === 'tasks-need-you'
+          ? t('automation.fact.tasksNeedYou', { count: needsYou.length })
+          : cause && hasFact(cause)
+            ? t(`automation.cause.${cause}`)
+            : undefined,
+      );
+    }
+
+    default:
+      return row(
+        'on',
+        'on',
+        done,
+        needsYou.length > 0
+          ? t('automation.fact.othersGoOn', { count: needsYou.length })
+          : undefined,
+      );
+  }
+}
+
+export interface AutomationActions {
+  readonly pause: () => void;
+  /** Continue; it also makes automation look again after a refused start. */
+  readonly resume: () => void;
+  readonly off: () => void;
+  /** Removes the message that it finished. */
+  readonly dismiss: () => void;
+  readonly add: (taskId: string) => void;
+  /** Opens the panel; with `missing` those Tasks are ticked. */
+  readonly choose: (missing?: readonly string[]) => void;
+  readonly openTask: (taskId: string) => void;
+  /** The changes made; absent without Git. */
+  readonly reviewChanges?: (() => void) | undefined;
+}
+
+export interface AutomationRowCommands {
+  readonly commands: readonly RowCommand[];
+  /** The row's first button is what the owner does next, so it may be the page's primary. */
+  readonly leads: boolean;
+}
+
+/** What someone who may change automation can do in its row. */
+export function automationRowCommands(
+  t: TFunction,
+  { automation, options, waiting }: AutomationSituation,
+  actions: AutomationActions,
+  busy: boolean,
+): AutomationRowCommands {
+  const { state, pausedBy, standing, missing } = automation;
+  const command = (
+    id: 'pause' | 'resume' | 'change' | 'off' | 'dismiss' | 'add' | 'choose' | 'chooseMore',
+    onPress: () => void,
+    more: Partial<RowCommand> = {},
+  ): RowCommand => ({
+    id,
+    label: t(`automation.action.${id}`),
+    onPress,
+    act: true,
+    disabled: busy,
+    ...more,
+  });
+  const change = command('change', () => actions.choose(), { inMenu: true });
+  const off = command('off', actions.off, { inMenu: true });
+  const pause = (inMenu: boolean) => command('pause', actions.pause, { inMenu });
+  const resume = command('resume', actions.resume);
+
+  if (state === 'off') {
+    const more = options?.some(({ unavailable }) => unavailable !== 'closed') === true;
+
+    return {
+      leads: true,
+      commands: [
+        ...(actions.reviewChanges
+          ? [
+              {
+                id: 'changes',
+                label: t('automation.action.changes'),
+                icon: productIcons.changes,
+                onPress: actions.reviewChanges,
+                act: false,
+              },
+            ]
+          : []),
+        ...(more ? [command('chooseMore', () => actions.choose())] : []),
+        command('dismiss', actions.dismiss, { inMenu: true }),
+      ],
+    };
+  }
+
+  if (state === 'paused') {
+    return pausedBy === 'specification-returned'
+      ? {
+          leads: waiting,
+          commands: [...(waiting ? [command('choose', () => actions.choose())] : []), off],
+        }
+      : { leads: true, commands: [resume, change, off] };
+  }
+
+  if (standing?.kind === 'cannot-go-on') {
+    const [only, ...others] = missing;
+    const option = options?.find(({ taskId }) => taskId === only);
+    if (only === undefined || others.length > 0 || !option) {
+      return {
+        leads: true,
+        commands: [command('choose', () => actions.choose(missing)), pause(true), off],
+      };
+    }
+
+    return {
+      leads: true,
+      commands: [
+        option.unavailable
+          ? {
+              id: 'open',
+              label: t('automation.action.openTask'),
+              onPress: () => actions.openTask(only),
+              act: false,
+            }
+          : command('add', () => actions.add(only)),
+        change,
+        pause(true),
+        off,
+      ],
+    };
+  }
+
+  // Nothing is open that the owner could repair at a Task: automation has to look again.
+  if (standing?.kind === 'stopped' && standing.source === undefined) {
+    return { leads: true, commands: [resume, pause(true), change, off] };
+  }
+
+  const goesOn =
+    standing === undefined || standing.kind === 'running' || standing.kind === 'finished';
+  const passes = standing?.cause !== undefined && CAUSE_TITLES[standing.cause] === 'on';
+
+  return { leads: false, commands: [pause(!goesOn && !passes), change, off] };
+}

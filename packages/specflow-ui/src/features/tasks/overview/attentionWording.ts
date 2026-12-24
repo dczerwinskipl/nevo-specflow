@@ -158,15 +158,18 @@ const unreadableNotes = (item: AttentionItem): number =>
 type FindingSignal = NonNullable<AttentionItem['findingSignals']>[number];
 
 /** How often the work was sent back, and what the reviews still say about it. */
-function returnedReason(item: AttentionItem, { findings, rounds }: FindingSignal): Message {
+export function returnedReason(
+  { kind, action }: Pick<AttentionItem, 'kind' | 'action'>,
+  { findings, rounds }: Pick<FindingSignal, 'findings' | 'rounds'>,
+): Message {
   const returned = message(
-    item.kind === 'task'
+    kind === 'task'
       ? 'taskOverview.attention.reason.taskReturned'
       : 'taskOverview.attention.reason.workReturned',
     { count: rounds },
   );
 
-  return item.action === 'view-result'
+  return action === 'view-result'
     ? message('taskOverview.attention.reason.returnedNoFindings', { returned })
     : findings.length > 0
       ? message('taskOverview.attention.reason.returnedUnresolved', {

@@ -8,6 +8,7 @@ import type { WorkflowExecutionApi } from '../api';
 import { SPEC, TASK, taskWorkflowProjection } from '../projections.stories-support';
 import {
   disputed,
+  disputedThenNotFixed,
   elsewhereHolds,
   endedWithFindings,
   fifteenFindings,
@@ -68,6 +69,23 @@ describe('the Review findings screen', () => {
     expect(document.querySelector('[data-findings-intro]')!.textContent).toContain(
       'Your turn in Review: check the findings, then finish the step.',
     );
+  });
+
+  it('shows the newest word and the dispute it answered without the details', async () => {
+    show('screen', reviewWithFindings(runFindings([disputedThenNotFixed])));
+
+    const row = (await screen.findByRole('button', { name: 'Details of F10' })).closest('li')!;
+    expect(row.textContent).toMatch(
+      /Not fixed yet: A tab that sends no request.*sign-in page\.Disputed by the agentF10/,
+    );
+    // Its first paragraph only; the reason of the dispute and the first round are history.
+    expect(row.textContent).not.toContain('Requirement R7');
+    expect(row.textContent).not.toContain('at their next request');
+
+    expect((await toggle('F10')).textContent).toMatch(
+      /Requirement R7.*Disputed by the agent · Dec 21, .*next request\..*Still not fixed: The cookie.*Fixed by the agent .*clears the cookie\./,
+    );
+    expect(within(row).getAllByText('Disputed by the agent')).toHaveLength(1);
   });
 
   it('says a person disputed it when a person answered, and never credits the agent', async () => {
@@ -301,7 +319,8 @@ describe('the details of a finding', () => {
     const row = button.closest('li')!;
     expect(button.getAttribute('aria-expanded')).toBe('false');
     expect(row.textContent).not.toContain('Found while reading');
-    expect(row.textContent).not.toContain('still refresh twice');
+    // The newest word is short enough for the closed row.
+    expect(row.textContent).toContain('still refresh twice');
 
     button.focus();
     fireEvent.click(button);
@@ -865,9 +884,11 @@ describe('finishing with a result that waits for findings', () => {
     fireEvent.click(within(dialog).getByRole('radio', { name: /^Approved/ }));
 
     expect(await within(dialog).findByText('F2 · Review · src/session/refresh.ts:48')).toBeTruthy();
-    expect(dialog.textContent).not.toContain('The first request keeps it');
+    // With the newest word, as on the findings screen; what was said before is in the details.
+    expect(dialog.textContent).toContain('Not fixed yet: The first request keeps it');
+    expect(dialog.textContent).not.toContain('Kept in the state parameter.');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Details of F2' }));
-    expect(dialog.textContent).toContain('The first request keeps it');
+    expect(dialog.textContent).toContain('Kept in the state parameter.');
   });
 
   describe('while the data of one is missing', () => {

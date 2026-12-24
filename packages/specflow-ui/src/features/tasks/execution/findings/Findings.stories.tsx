@@ -11,6 +11,7 @@ import {
 import { taskWorkflowProjection } from '../projections.stories-support';
 import {
   disputed,
+  disputedThenNotFixed,
   elsewhereHolds,
   endedWithFindings,
   findingList,
@@ -51,6 +52,7 @@ type Variant =
   | 'confirmation'
   | 'ended'
   | 'long'
+  | 'disputed-then-not-fixed'
   | 'closed-only'
   | 'ended-closed'
   | 'pending-only'
@@ -73,6 +75,10 @@ function projectionOf(variant: Variant): WorkflowActionProjection {
       return reviewWithFindings();
     case 'long':
       return reviewWithFindings(runFindings([longFinding, reportedFixed]));
+    case 'disputed-then-not-fixed':
+      return reviewWithFindings(
+        runFindings([disputedThenNotFixed, notFixed, disputed, reportedFixed]),
+      );
     case 'not-started':
       return { ...taskWorkflowProjection('ready-agent'), findings: runFindings() };
     case 'confirmation':
@@ -192,9 +198,15 @@ function FindingsFixture({
   }, [variant]);
   const scenario: WorkflowStoryScenario = onSpecification(variant)
     ? 'attempt-confirmation'
-    : ['your-review', 'long', 'closed-only', 'many-yours', 'many-finish', 'finish-unread'].includes(
-          variant,
-        )
+    : [
+          'your-review',
+          'long',
+          'disputed-then-not-fixed',
+          'closed-only',
+          'many-yours',
+          'many-finish',
+          'finish-unread',
+        ].includes(variant)
       ? 'review'
       : 'attempt-working';
 
@@ -481,6 +493,20 @@ export const LongText: Story = {
     const view = await openFindings(canvasElement);
     await expect(view.scrollWidth).toBeLessThanOrEqual(view.clientWidth);
   },
+};
+
+/** The newest word on each closed row; the agent's dispute stays visible after the review answered it. */
+export const DisputedThenNotFixed: Story = {
+  tags: ['visual'],
+  args: { variant: 'disputed-then-not-fixed' },
+  play: async ({ canvasElement }) => {
+    await openFindings(canvasElement);
+  },
+};
+export const PolishDisputedThenNotFixed: Story = {
+  tags: ['visual'],
+  args: { variant: 'disputed-then-not-fixed', locale: 'pl' },
+  play: PL_OPEN,
 };
 
 /** Only closed findings: Now counts them and keeps the way to them. */

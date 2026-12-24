@@ -30,6 +30,18 @@ export function findingStandingOf(finding: Finding): FindingStanding {
   return { kind: answer.kind === 'disputed' ? 'disputed' : 'reported-fixed', answer };
 }
 
+/**
+ * The dispute a check has answered since: the finding stands as not fixed, but whoever answered it last
+ * does not agree. A dispute that is still the newest word is the standing itself.
+ */
+export function answeredDisputeOf(finding: Finding): FindingAnswer | undefined {
+  const answer = finding.answers.at(-1);
+
+  return answer?.kind === 'disputed' && findingStandingOf(finding).kind === 'not-fixed'
+    ? answer
+    : undefined;
+}
+
 export type RaisedFinding = Extract<FindingChange, { change: 'raised' }>;
 export type PendingChange = Exclude<FindingChange, { change: 'raised' }>;
 

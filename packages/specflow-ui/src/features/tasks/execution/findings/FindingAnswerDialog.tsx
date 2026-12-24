@@ -22,7 +22,7 @@ import {
   type AnswerKind,
   type RefusedAnswer,
 } from './FindingAnswerActions';
-import { answerOfAttempt, type OwnAttempt } from './answersModel';
+import { answerOfAttempt, saysTheSame, type OwnAttempt } from './answersModel';
 import { FindingStanding, FindingText } from './FindingStanding';
 
 /**
@@ -67,22 +67,25 @@ export function FindingAnswerDialog({
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
   const [refused, setRefused] = useState<RefusedAnswer>();
+  /** The answer whose response was lost: it may have been saved all the same. */
+  const [unconfirmed, setUnconfirmed] = useState<AnswerInput>();
   const seenAt = answerOfAttempt(finding, own)?.at ?? null;
-  const at = live ? (answerOfAttempt(live, own)?.at ?? null) : seenAt;
+  const now = live && answerOfAttempt(live, own);
+  const at = live ? (now?.at ?? null) : seenAt;
   const told = (problem: RefusedAnswer['problem']): RefusedAnswer => ({
     problem,
     error: undefined,
     step: own.title,
   });
   // What the projection shows meanwhile counts before a save is even tried. A save whose response was
-  // lost may itself be the newer answer; repeating it is safe.
+  // lost may itself be the newer answer: only then is repeating it safe without showing that one.
   const problem = saving
     ? undefined
     : !current
       ? told('ended')
       : !live
         ? told('closed')
-        : at !== seenAt && refused?.problem !== 'unknown'
+        : at !== seenAt && !(unconfirmed && now && saysTheSame(now, unconfirmed))
           ? told('elsewhere')
           : refused?.problem === 'elsewhere'
             ? { ...refused, problem: 'failed' as const }
@@ -113,11 +116,11 @@ export function FindingAnswerDialog({
 
     setSaving(true);
     const said = text.trim();
-    const refusal = await onSave(
-      kind === 'disputed' ? { kind, text: said } : { kind, ...(said ? { text: said } : {}) },
-      at,
-    );
+    const answer: AnswerInput =
+      kind === 'disputed' ? { kind, text: said } : { kind, ...(said ? { text: said } : {}) };
+    const refusal = await onSave(answer, at);
     setSaving(false);
+    setUnconfirmed(refusal?.problem === 'unknown' ? answer : undefined);
     setRefused(refusal);
   };
 

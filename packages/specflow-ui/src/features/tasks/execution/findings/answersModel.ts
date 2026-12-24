@@ -1,4 +1,5 @@
 import type {
+  AnswerFindingRequest,
   Finding,
   FindingAnswer,
   WorkflowActionProjection,
@@ -103,6 +104,10 @@ export const answerOfAttempt = (
   own: Pick<OwnAttempt, 'step' | 'attempt'>,
 ): FindingAnswer | undefined =>
   finding.answers.findLast(({ step, attempt }) => step === own.step && attempt === own.attempt);
+
+/** Whether a stored answer says what was sent: a save whose response was lost may be that answer. */
+export const saysTheSame = (stored: FindingAnswer, sent: AnswerFindingRequest['answer']): boolean =>
+  stored.kind === sent?.kind && stored.text === sent.text;
 
 /** The answer in force, when it is the viewer's: what "Change answer" changes. */
 export function ownAnswerOf(

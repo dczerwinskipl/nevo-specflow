@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AnswerFindingRequest, Finding } from '@nevo/specflow-contracts/workflow';
+import { ApiError } from '../../../../api';
 import { refusal } from '../../authoring/authoring.test-support';
 import { agentActor, agentAttemptProjection } from '../agent/agentAttempt.stories-support';
 import type { WorkflowExecutionApi } from '../api';
@@ -17,6 +18,13 @@ import { Screen, onOpenFindings, openMenu, show } from './findings.test-support'
 
 afterEach(cleanup);
 
+const lostResponse = () =>
+  new ApiError({
+    operation: 'workflow.findings-answer',
+    kind: 'network',
+    outcome: 'unknown',
+    retryable: true,
+  });
 const at = (minute: number) => `2026-12-22T09:${String(minute).padStart(2, '0')}:00.000Z`;
 const subject = { kind: 'task' as const, specId: SPEC, taskId: TASK };
 /** The Runtime's side: it saves answers of the attempt, unless a test makes it refuse. */
@@ -250,6 +258,48 @@ describe('an answer that is not saved', () => {
       kind: 'disputed',
       text: 'Allowed by D3.',
     });
+  });
+
+  it('shows a newer answer of another device after a lost response, before it can be replaced', async () => {
+    const { set, answerFinding, read } = runtime();
+    answerFinding.mockImplementationOnce(() => {
+      set(withAnswers(fifteenFindings, { F1: { at: at(31), fixed: 'Done on the phone.' } }));
+
+      return Promise.reject(lostResponse());
+    });
+    const { client } = show('screen', read, { answerFinding });
+    fireEvent.click(await action('Dispute: F1'));
+    const dialog = await screen.findByRole('dialog');
+    type(dialog, /Reason/, 'Allowed by D3.');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Dispute' }));
+    await within(dialog).findByRole('alert');
+    await client.invalidateQueries({ queryKey: ['specifications'] });
+
+    await waitFor(() => expect(dialog.textContent).toContain('Done on the phone.'));
+    expect(within(dialog).getByRole('alert').textContent).toContain(
+      'Save again to replace it with yours.',
+    );
+  });
+
+  it('says a repeated save is safe while the newer answer is the one whose response was lost', async () => {
+    const { set, answerFinding, read } = runtime();
+    answerFinding.mockImplementationOnce(() => {
+      set(withAnswers(fifteenFindings, { F1: { at: at(31), disputed: 'Allowed by D3.' } }));
+
+      return Promise.reject(lostResponse());
+    });
+    const { client } = show('screen', read, { answerFinding });
+    fireEvent.click(await action('Dispute: F1'));
+    const dialog = await screen.findByRole('dialog');
+    type(dialog, /Reason/, 'Allowed by D3.');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Dispute' }));
+    await within(dialog).findByRole('alert');
+    await client.invalidateQueries({ queryKey: ['specifications'] });
+
+    expect(within(dialog).getByRole('alert').textContent).toContain('may not be saved');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Dispute' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(answerFinding.mock.calls.map(([, input]) => input.expectedAt)).toEqual([null, at(31)]);
   });
 
   it('keeps the typed text to copy once the step ended meanwhile, also when nothing was sent', async () => {

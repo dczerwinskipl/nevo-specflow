@@ -966,7 +966,7 @@ export function AgentStartDialog({
             data-start-scroll-content=""
             aria-busy={switching ? interruptCheck.isFetching : check.isPending}
           >
-            {given && given.fixed + given.disputed > 0 ? (
+            {!launching && given && given.fixed + given.disputed > 0 ? (
               <Typography
                 as="p"
                 variant="body-sm"

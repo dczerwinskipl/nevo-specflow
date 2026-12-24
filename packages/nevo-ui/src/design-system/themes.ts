@@ -42,8 +42,6 @@ export const colorRoles = [
   'content-muted',
   'content-placeholder',
   'content-on-primary',
-  'content-link',
-  'content-link-hover',
   'action-danger',
   'action-danger-subtle',
   'status-info',
@@ -89,8 +87,6 @@ export const themePalettes: Record<ThemeName, Record<ColorRole, string>> = {
     'content-muted': '#a0a3ab',
     'content-placeholder': 'var(--color-content-secondary)',
     'content-on-primary': '#ffffff',
-    'content-link': '#9abfff',
-    'content-link-hover': '#c0d6ff',
     'action-danger': '#f36262',
     'action-danger-subtle': 'rgba(243, 98, 98, 0.05)',
     'status-info': '#60a5fa',
@@ -130,8 +126,6 @@ export const themePalettes: Record<ThemeName, Record<ColorRole, string>> = {
     'content-muted': '#636973',
     'content-placeholder': 'var(--color-content-secondary)',
     'content-on-primary': '#ffffff',
-    'content-link': '#275cae',
-    'content-link-hover': '#1d4a91',
     'action-danger': '#d42222',
     'action-danger-subtle': 'rgba(212, 34, 34, 0.03)',
     'status-info': '#2563eb',
@@ -155,20 +149,35 @@ export const themePalettes: Record<ThemeName, Record<ColorRole, string>> = {
  *   more white where the theme needs it (`deriveBrandActions`);
  * - `surfacePrimaryBrand` over `surfacePrimaryBase`: the share of the action fill in
  *   `surface-primary`, a quiet "this one is mine" surface (a user's own chat bubble), never an
- *   action fill itself. Starting from the action fill keeps a light brand's tint dark enough.
+ *   action fill itself. Starting from the action fill keeps a light brand's tint dark enough;
+ * - `link` and `linkHover`: the links of the default brand. Links of any other brand are that
+ *   brand mixed with `linkTarget` until they are as clear as these (`deriveBrandActions`).
  */
 export interface BrandDerivation {
   focusRingWhite: number;
   surfacePrimaryBrand: number;
   surfacePrimaryBase: string;
+  link: string;
+  linkHover: string;
+  linkTarget: string;
 }
 
 export const brandDerivations: Record<ThemeName, BrandDerivation> = {
-  dark: { focusRingWhite: 0.34, surfacePrimaryBrand: 0.45, surfacePrimaryBase: '#000000' },
+  dark: {
+    focusRingWhite: 0.34,
+    surfacePrimaryBrand: 0.45,
+    surfacePrimaryBase: '#000000',
+    link: '#9abfff',
+    linkHover: '#c0d6ff',
+    linkTarget: '#ffffff',
+  },
   light: {
     focusRingWhite: 0,
     surfacePrimaryBrand: 0.055,
     surfacePrimaryBase: themePalettes.light.canvas,
+    link: '#275cae',
+    linkHover: '#1d4a91',
+    linkTarget: '#000000',
   },
 };
 

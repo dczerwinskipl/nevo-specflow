@@ -10,7 +10,7 @@ const variants = nevoMarkResourceVariants;
 const defaultPalette = deriveNevoMarkPalette(defaultNevoBrand);
 
 const meta = {
-  title: 'SpecFlow/Brand/Nevo Mark',
+  title: 'Nevo UI/Brand/Nevo Mark',
   component: NevoMark,
   tags: ['autodocs'],
   args: { palette: defaultPalette, size: 'md', variant: 'brand' },

@@ -2,7 +2,7 @@ import { useId, type SVGAttributes } from 'react';
 import { tv, type VariantProps } from 'tailwind-variants/lite';
 import { designSlot, useDesignMetadata } from '@nevo/figma-capture/metadata';
 import { nevoMarkAssetRef, type NevoMarkVariant } from './resources';
-import { cn } from '@nevo/ui';
+import { cn } from '../lib';
 import { nevoMarkPaletteVariables, type NevoMarkPalette } from './palette';
 
 export const nevoMarkDefaults = { size: 'md', variant: 'monochrome' } as const;

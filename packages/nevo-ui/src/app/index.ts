@@ -4,7 +4,15 @@ export {
   type AppNavigationMode,
   type AppShellProps,
 } from './shell/AppShell';
+export { AppNavigationFrame, type AppNavigationFrameProps } from './shell/AppNavigationFrame';
 export { StandaloneShell, type StandaloneShellProps } from './shell/StandaloneShell';
+export {
+  StandaloneScreen,
+  StandaloneScreenHeader,
+  type StandaloneScreenHeaderProps,
+  type StandaloneScreenProps,
+} from './shell/StandaloneScreen';
+export { useAppNavigationFocus, type AppNavigationCommit } from './shell/useAppNavigationFocus';
 export {
   AppContent,
   AppContentContainer,

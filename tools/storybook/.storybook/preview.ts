@@ -68,6 +68,7 @@ const preview: Preview = {
         order: [
           'Nevo UI',
           [
+            'Brand',
             'Foundations',
             'Layout',
             'Actions',
@@ -82,7 +83,7 @@ const preview: Preview = {
             '*',
           ],
           'SpecFlow',
-          ['Brand', 'Components', 'Features', 'Screens', '*'],
+          ['Components', 'Features', 'Screens', '*'],
           'Examples',
           ['CRM', '*'],
           '*',

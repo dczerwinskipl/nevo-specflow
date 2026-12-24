@@ -16,12 +16,21 @@ export const portalBrandInputs: readonly `--${string}`[] = [
   '--color-action-primary',
   '--color-action-primary-hover',
   '--color-content-on-primary',
-  ...themeNames.map((theme) => `--brand-focus-ring-white-${theme}` as const),
+  ...themeNames.flatMap(
+    (theme) =>
+      [
+        `--brand-focus-ring-white-${theme}`,
+        `--brand-link-${theme}`,
+        `--brand-link-hover-${theme}`,
+      ] as const,
+  ),
 ];
 
 const derivedBrandVariables = new Set<`--${string}`>([
   '--color-focus-ring',
   '--color-surface-primary',
+  '--color-content-link',
+  '--color-content-link-hover',
   '--color-progress-fill',
   '--drop-shadow-action-glow',
 ]);

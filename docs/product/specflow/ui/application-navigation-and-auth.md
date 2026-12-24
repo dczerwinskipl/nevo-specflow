@@ -49,13 +49,13 @@ the Full Task; there is no Task preview in the Secondary.
 Local Secondary navigation and selection remain in local workspace state.
 
 The login and Runtime-recovery screens are product-owned compositions on Nevo UI's
-`StandaloneShell`. That shared shell owns the navigation-free application frame: AppBackground,
-responsive header placement, the compact centered desktop WorkspaceSurface, the single mobile
-header plus full-height workspace sheet, safe-area spacing, and scroll ownership. SpecFlow owns the
-Nevo brand lockup, locale action, screen copy, authentication/recovery semantics, and form/actions.
-It deliberately does not use `AppShell` or add a login-specific Card. OIDC instance names come
-from the Runtime session contract; password login remains one capability regardless of the number
-of configured password accounts.
+`StandaloneScreen` and its `StandaloneShell`. That shared shell owns the navigation-free application
+frame: AppBackground, responsive header placement, the compact centered desktop WorkspaceSurface,
+the single mobile header plus full-height workspace sheet, safe-area spacing, and scroll ownership.
+SpecFlow supplies the logo with its product name and the locale action, and owns the screen copy,
+authentication/recovery semantics, and form/actions. It deliberately does not use `AppShell` or add
+a login-specific Card. OIDC instance names come from the Runtime session contract; password login
+remains one capability regardless of the number of configured password accounts.
 
 Product screens compose `AppWorkspace`, `WorkspaceHeader`, and `AppContent` from Nevo UI. The
 runtime workspace connects compact screens to AppShell's drawer navigation and owns responsive
@@ -81,7 +81,8 @@ Locale resolution, persistence, stable-key rules, and CLI/UI ownership are defin
 
 ## Product navigation and account footer
 
-`SpecFlowShell` owns the product navigation composition. Its layout has three structural regions:
+`SpecFlowShell` owns the product navigation composition. Nevo UI's `AppNavigationFrame` lays it out
+in three structural regions:
 
 Product navigation starts with the Specification switcher (`SpecificationSwitcher`, with **Browse
 all specifications** leading to the list). Within a selected Specification it shows that
@@ -109,7 +110,8 @@ gesture areas.
 
 The account trigger uses the effective user supplied by the Runtime session contract. Trusted local
 mode shows the local identity but has no meaningless sign-out action. Authenticated sessions expose
-sign out. Locale selection is available in both modes.
+sign out. Locale selection is available in both modes. The menu itself is Nevo UI's `AccountMenu`;
+SpecFlow supplies the session's user, its translations and the sign-out action.
 
 The account menu also holds the theme: after the locale items, a separator and a radio group with
 Light, Dark and System. Dark is the default, also for users who never chose a theme. The choice is
@@ -165,9 +167,9 @@ is not the normal installed-product topology or the address users should open af
 
 ## Brand and tokens
 
-The Nevo product-brand adapter lives under `src/brand/nevo/`. Shared semantic tokens remain owned
-by Nevo UI; the application owns only the SpecFlow lockup, palette mapping, and product-specific
-Figma resources.
+The Nevo logo, mark and palette come from `@nevo/ui/brand`, shared by every product of the family, and
+the semantic tokens from Nevo UI. The application owns only its product name in the logo and the
+brand colour it passes to the shell.
 
 ## Interaction and accessibility
 

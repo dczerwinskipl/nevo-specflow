@@ -2,10 +2,10 @@ import { useSessionDisclosurePreferences } from './navigation/useSessionDisclosu
 import { type PropsWithChildren } from 'react';
 import { designSlot, useDesignMetadata } from '@nevo/figma-capture/metadata';
 import { AppShell } from '@nevo/ui';
+import { defaultNevoBrand } from '@nevo/ui/brand';
 import { useMatch, useRouter } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import type { AuthStore } from '../auth/store';
-import { defaultNevoBrand } from '../brand';
 import { ProductNavigation } from './navigation/ProductNavigation';
 import { NavigationTransitionProvider } from './navigation/NavigationTransition';
 import { useSpecificationDocsWorkspace } from '../features/docs';

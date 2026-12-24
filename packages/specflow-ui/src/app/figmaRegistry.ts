@@ -7,14 +7,10 @@ import {
 
 import { loginScreenDesignSpec } from '../auth/LoginScreen.figma';
 import { designSpec } from './SpecFlowShell.figma';
-import { nevoBrandDesignSystem } from '../brand/nevo/figmaDesignSystem';
 
 export const specFlowDesignSystem = [designSpec, loginScreenDesignSpec] as const;
 
-const specFlowOwnedDesign = defineDesignSystem([
-  ...nevoBrandDesignSystem,
-  ...specFlowDesignSystem,
-] as const);
+const specFlowOwnedDesign = defineDesignSystem(specFlowDesignSystem);
 
 export const specFlowFigmaExportProfile = defineFigmaExportProfile(specFlowOwnedDesign, {
   id: 'specflow-ui',

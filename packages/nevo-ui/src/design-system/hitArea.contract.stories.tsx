@@ -156,11 +156,11 @@ export const PositionedCloseActions: Story = {
   ),
   play: async ({ canvas, userEvent }) => {
     const body = within(document.body);
-    const verifyClose = async (control: HTMLElement) =>
+    const verifyClose = async (control: HTMLElement, position = 'absolute') =>
       waitFor(() => {
         assert(
-          getComputedStyle(control).position === 'absolute',
-          'The close action stays absolute.',
+          getComputedStyle(control).position === position,
+          `The close action stays ${position}.`,
         );
         const area = getComputedStyle(control, '::after');
         assert(
@@ -201,7 +201,8 @@ export const PositionedCloseActions: Story = {
       ),
     );
     const toastClose = await body.findByRole('button', { name: 'Dismiss notification' });
-    await verifyClose(toastClose);
+    // In the row of the title, and still the containing block of its touch target.
+    await verifyClose(toastClose, 'relative');
     await userEvent.click(toastClose);
   },
 };

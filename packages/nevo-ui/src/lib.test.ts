@@ -65,7 +65,7 @@ describe('cn', () => {
   });
 
   it('recognizes every named geometry and typography token declared by Nevo', () => {
-    const css = readFileSync(new URL('./design-system.css', import.meta.url), 'utf8');
+    const css = readFileSync(new URL('./design-system/foundations.css', import.meta.url), 'utf8');
     for (const [, namespace, name] of css.matchAll(/--(text|spacing|radius)-([a-z0-9-]+)\s*:/g)) {
       if (name!.includes('--')) {
         continue;

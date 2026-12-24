@@ -127,6 +127,13 @@ closed. Each switcher passes only the facts of its kind (see
 [Documentation reader](../../../product/specflow/ui/documentation-reader-navigation.md#workspace-picker-and-specification-switcher)).
 The screens differ only in what they add around the list (the switcher's search, states and footer).
 
+## Dialog bodies
+
+`DialogBody` is the only part of a Dialog that scrolls. It reaches both side edges of the panel and
+keeps the 20 px panel padding inside, like `DrawerBody`, so the scrollbar runs along the edge of the
+panel. Keep the default side padding of `DialogContent` when it holds a `DialogBody`, and do not put
+the body into a wrapper with its own side padding.
+
 ## Dialog footers
 
 `DialogContent stabilizeSize` retains the actual measured height of its first usable content.
@@ -157,6 +164,13 @@ popovers, Select content, toasts and floating windows use `material-frosted` (th
 `material-dense`, `Drawer` panels use `material-inspector`, and every modal overlay adds
 `material-scrim` to its `bg-overlay` backdrop. Do not add `bg-*` or `shadow-*` to these panels;
 the recipe owns them. The panel keeps its own border colour, so a semantic border stays visible. See [Themes, appearance and brand](../theming.md#material-recipes).
+
+## Toasts
+
+A Toast is one row: an optional `ToastIcon`, the `ToastTitle` and the `ToastClose`, centred on one
+line. A `ToastDescription` starts under the title. The viewport takes the whole width below `sm` and
+`24rem` from there. `ToastIcon` is decorative; use a `success` tone only where every message shown
+through that Toast is a success.
 
 ## Drawer sides and sheets
 
@@ -199,10 +213,11 @@ the owner displays a persistent visible error. This keeps `aria-invalid` and err
 uses a neutral resting border and the normal single focus border, and avoids stacking a red
 border with a blue focus outline. The default `"border"` appearance is unchanged.
 
-| Use        | When                                                                                                                         |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `Select`   | at most 8 options, no lookup by typing                                                                                       |
-| `Combobox` | more than 8 options, OR growing/async data (workspaces, branches, repositories, folders), OR the user knows the name to type |
+| Use           | When                                                                                                                         |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `Select`      | at most 8 options, no lookup by typing                                                                                       |
+| `Combobox`    | more than 8 options, OR growing/async data (workspaces, branches, repositories, folders), OR the user knows the name to type |
+| `MultiSelect` | several options at once; the chosen ones stay visible in the field                                                           |
 
 Nothing converts automatically; existing `Select` consumers stay as they are. API:
 
@@ -256,6 +271,30 @@ Nothing converts automatically; existing `Select` consumers stay as they are. AP
   cannot focus a disabled option); put persistent explanation outside the list too.
 - Not done in v1: iOS focus-zoom (16px input) rule, virtualization (revisit above ~500 options), Figma
   projection.
+
+### MultiSelect
+
+`MultiSelect` is a `Combobox` for several options. It takes the same `ComboboxItem` and `ComboboxGroup`
+children, filter, `loading` and `labels` (plus `labels.remove(name)`), and `value: string[]` with
+`onValueChange`.
+
+```tsx
+<MultiSelect value={ids} onValueChange={setIds} placeholder="Choose permissions…">
+  <ComboboxItem value="invoices.read">View invoices</ComboboxItem>
+</MultiSelect>
+```
+
+- Chosen options are shown in the field, wrap to more lines and have a remove button. In the list they have
+  a check mark in place of the left accent, and choosing one again removes it. The list stays open.
+- The `placeholder` is the same with and without chosen options, so the field still reads as a field. Name what
+  is chosen ("Choose permissions…"), not an action ("Add…"), and leave it out when nothing is left to choose.
+- Keyboard: as `Combobox`; Enter also takes the only match of the typed text, and
+  Backspace in an empty input removes the last chosen option. The remove buttons
+  are no tab stops.
+- A value that is not an option yet: read the typed text with `onInputChange` and render it as one more
+  `ComboboxItem` with that text as its `key`, `value` and `textValue` (story `NewValues`). Keep the chosen
+  values among the options.
+- For a user who may only read, show the names as text; `disabled` is for a field that is not available now.
 
 ## Menu notes and labels
 

@@ -25,6 +25,7 @@
     "definitions:check": "node tools/definitions-check.mjs",
     "check:quality": "pnpm quality:build-prerequisites && pnpm format:check && pnpm lint && node tools/docs/dist/bin.js check && node packages/specflow/.tsbuild/agents-cli.mjs check && pnpm definitions:check && pnpm version:check-transition",
     "check": "pnpm check:quality && turbo run typecheck && turbo run build && turbo run test",
+    "ui:pack": "node tools/ui-pack.mjs",
     "product:pack": "pnpm --filter @nevo/specflow artifact:pack",
     "dogfood:install": "pnpm --filter @nevo/specflow dogfood",
     "agents:build": "pnpm docs:check && turbo run build --filter=@nevo/specflow-engine && pnpm --filter @nevo/specflow build:agents-cli && node packages/specflow/.tsbuild/agents-cli.mjs build",

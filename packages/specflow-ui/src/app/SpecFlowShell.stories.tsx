@@ -526,7 +526,7 @@ export const SpecsSessionExpired: Story = {
       throw new Error('401 must enter authentication, not generic unavailability.');
     }
 
-    if (canvasElement.querySelector('[data-product-navigation-header]')) {
+    if (canvasElement.querySelector('[data-app-navigation-region="brand"]')) {
       throw new Error('Authentication must be outside AppShell.');
     }
   },
@@ -543,7 +543,7 @@ export const SpecsForbidden: Story = {
       throw new Error('403 must be a distinct forbidden state.');
     }
 
-    if (canvasElement.querySelector('[data-product-navigation-header]')) {
+    if (canvasElement.querySelector('[data-app-navigation-region="brand"]')) {
       throw new Error('Forbidden state must be outside AppShell.');
     }
   },
@@ -1479,9 +1479,7 @@ export const FigmaCaptureContract: Story = {
       () => canvasElement.querySelector<HTMLElement>('[data-design-layer="account-trigger"]'),
       'Application shell capture should include the account trigger design layer.',
     );
-    const header = canvasElement.querySelector<HTMLElement>(
-      '[data-product-navigation-header="true"]',
-    );
+    const header = canvasElement.querySelector<HTMLElement>('[data-app-navigation-region="brand"]');
     if (!header) {
       throw new Error('Desktop product navigation header must be present.');
     }
@@ -1491,7 +1489,7 @@ export const FigmaCaptureContract: Story = {
     }
 
     const footer = canvasElement.querySelector<HTMLElement>(
-      '[data-product-navigation-footer="true"]',
+      '[data-app-navigation-region="footer"]',
     );
     if (!footer) {
       throw new Error('Desktop account footer must be present.');

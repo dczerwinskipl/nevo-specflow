@@ -7,6 +7,7 @@ import type { ErrorCodeTable } from './codes/common';
 const codes: ErrorCodeTable = {
   CREATE_CONFLICT: { kind: 'conflict', outcome: 'not-applied' },
   CREATE_RECOVERY_REQUIRED: { kind: 'recovery-required', outcome: 'unknown' },
+  AGENT_DOWN: { kind: 'unavailable', refusedReasons: ['not-started'] },
   CONTROL_LOCK_BUSY: { kind: 'unavailable', outcome: 'not-applied', retryable: true },
 };
 
@@ -273,6 +274,22 @@ describe('classifyHttpError', () => {
 
   it('classifies a transient 503 without a code as retryable unavailability', () => {
     expect(classify(http(503), 'GET')).toMatchObject({ kind: 'unavailable', retryable: true });
+  });
+
+  it.each([
+    ['the reason its code names as a refusal', 503, 'not-started', 'not-applied'],
+    ['another reason', 503, 'other', 'unknown'],
+    ['no reason', 503, undefined, 'unknown'],
+  ])('reads a 5xx with %s', (_what, status, reason, outcome) => {
+    const data = { error: 'e', code: 'AGENT_DOWN', ...(reason ? { details: { reason } } : {}) };
+
+    expect(classify(http(status, data))).toMatchObject({ kind: 'unavailable', outcome });
+  });
+
+  it('does not read a refusal from the reason alone', () => {
+    const data = { error: 'e', code: 'OTHER', details: { reason: 'not-started' } };
+
+    expect(classify(http(503, data)).outcome).toBe('unknown');
   });
 
   it('treats a non-JSON answer as a protocol error whose mutation outcome is unknown', () => {

@@ -8,7 +8,7 @@ import type {
 } from '@nevo/specflow-contracts/sessions';
 import { utf8Bytes, SessionLimits } from '@nevo/specflow-contracts/sessions';
 import { isHttpClientError } from '@nevo/http-client';
-import { isApiError, type ApiErrorKind } from '../../../api';
+import { isApiError, readServerReason, type ApiErrorKind } from '../../../api';
 import { writeOutcomeUnknown } from '../../../shared/http/apiErrorCode';
 import { sendRetained, type RequestAttempt } from '../../../shared/operations/retainedRequest';
 import { sessionErrorCode, type ManagedSessionsApi } from './api';
@@ -112,13 +112,8 @@ interface BrowserStorage {
 /** The `details.reason` of a refused call, when its body names one. */
 function refusalReason(error: unknown): string | undefined {
   const source = isApiError(error) ? error.cause : error;
-  if (!isHttpClientError(source) || typeof source.data !== 'object' || source.data === null) {
-    return undefined;
-  }
 
-  const details = (source.data as { details?: { reason?: unknown } }).details;
-
-  return typeof details?.reason === 'string' ? details.reason : undefined;
+  return isHttpClientError(source) ? readServerReason(source.data) : undefined;
 }
 
 /** Where a Session's unsent Composer message is kept in the browser's storage, per signed-in owner. */

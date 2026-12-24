@@ -8,7 +8,13 @@ export {
   type ApiErrorReason,
   type MutationOutcome,
 } from './ApiError';
-export { asApiError, classifyHttpError, readServerCode, type ClassifyContext } from './classify';
+export {
+  asApiError,
+  classifyHttpError,
+  readServerCode,
+  readServerReason,
+  type ClassifyContext,
+} from './classify';
 export { commonErrorCodes, type ErrorCodeRule, type ErrorCodeTable } from './codes/common';
 export {
   createApiTransport,

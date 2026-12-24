@@ -137,6 +137,9 @@ export interface ManagedSessionsApi {
  */
 export const sessionErrorCodes: ErrorCodeTable = {
   SESSION_RECOVERY_REQUIRED: { kind: 'recovery-required', outcome: 'unknown' },
+  // A provider that starts no agent now refuses before anything is written. The same code without
+  // that reason may also come from a provider that failed later: it stays unknown.
+  PROVIDER_UNAVAILABLE: { kind: 'unavailable', refusedReasons: ['agent-unavailable'] },
 };
 /**
  * The Session error code of a failed call: from the classified `ApiError`, or from the body of a

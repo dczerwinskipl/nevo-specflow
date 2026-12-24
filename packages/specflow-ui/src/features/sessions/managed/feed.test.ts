@@ -691,6 +691,34 @@ describe('Session feed operation lifetime', () => {
       createSessionFeed(api, 'session', 'actor', storage).getSnapshot().pending,
     ).toBeUndefined();
   });
+  it.each([
+    ['refused because the agent is unavailable', { reason: 'agent-unavailable' }, true],
+    ['answered with a provider failure of another cause', undefined, false],
+  ])('keeps the text of a message %s', async (_what, details, refused) => {
+    const { storage, api } = setup();
+    const post = vi.fn().mockRejectedValue(
+      new HttpClientError('unavailable', {
+        kind: 'http',
+        status: 503,
+        data: { error: 'session_error', code: 'PROVIDER_UNAVAILABLE', message: 'm', details },
+      }),
+    );
+    const transport = createManagedSessionsApi({ post } as unknown as HttpRequestClient);
+    const feed = createSessionFeed(
+      { ...api, start: (id, input) => transport.start(id, input) },
+      'session',
+      'actor',
+      storage,
+    );
+    feed.setDraft('Refused');
+    await feed.send();
+    expect(feed.getSnapshot()).toMatchObject({
+      commandError: true,
+      sendFailure: refused ? 'PROVIDER_UNAVAILABLE' : 'unconfirmed',
+      draft: 'Refused',
+    });
+    expect(feed.getSnapshot().pending === undefined).toBe(refused);
+  });
   it('keeps the command when the start acknowledgement has the wrong shape (outcome unknown)', async () => {
     const { storage, api } = setup();
     const post = vi.fn().mockResolvedValue({ accepted: true });

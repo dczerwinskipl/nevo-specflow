@@ -199,6 +199,17 @@ function documentAdvice(gate: DocumentGateStatus, advice: DraftsAdvice | undefin
 }
 
 /**
+ * How to meet a gate whose scope registers no document of its type. It names the type, which a
+ * declared label may not, and works as well for a type the project no longer defines: the run keeps
+ * its gates (ADR 0041), and a document is registered by its type id alone.
+ */
+function missingDocumentAdvice(gate: DocumentGateStatus): string {
+  const task = gate.scope.kind === 'task' ? ` --task ${gate.scope.taskId}` : '';
+
+  return `no document of the type "${gate.documentType}" is registered; add it (\`specs documents add ${gate.scope.specId}${task} --type ${gate.documentType} --path <path> --content-file <file>\`)`;
+}
+
+/**
  * How one unsatisfied gate reads in a refusal. A `drafts` gate names each failing Task and its
  * document, and says how to fix it for whoever finishes (`advice`): for the Task scope, write the
  * content or accept the initial content as it is; for another document type, add or write that
@@ -211,7 +222,9 @@ function refusalText(gate: GateStatus, advice?: DraftsAdvice): string {
   }
 
   if (gate.drafts === undefined) {
-    return `${gate.label} (${gate.reason ?? 'unsatisfied'})`;
+    const refused = `${gate.label} (${gate.reason ?? 'unsatisfied'})`;
+
+    return gate.reason === 'no-document' ? `${refused}: ${missingDocumentAdvice(gate)}` : refused;
   }
 
   const tasks = gate.drafts

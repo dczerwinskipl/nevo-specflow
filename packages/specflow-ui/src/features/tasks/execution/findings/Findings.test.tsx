@@ -87,17 +87,17 @@ describe('the Review findings screen', () => {
     // The reason and who closed it are in the details, for a verified one too.
     expect(screen.queryByText('Checked with a changed state.')).toBeNull();
     const verified = await toggle('F1');
-    expect(verified.textContent).toMatch(/Verified · Nov 13, .*: Checked with a changed state\./);
+    expect(verified.textContent).toMatch(/Verified · Dec 21, .*: Checked with a changed state\./);
     expect(verified.textContent).toContain(
       'Raised in Review, attempt 1 · Closed in Review, attempt 2',
     );
     // Every round stays readable, the newest first.
     expect((await toggle('F4')).textContent).toMatch(
-      /Closed by the owner · Nov 13, .*Disputed by you .*every night\..*Still not fixed: Entries of people.*Fixed by the agent .*removed at sign-in\./,
+      /Closed by the owner · Dec 21, .*Disputed by you .*every night\..*Still not fixed: Entries of people.*Fixed by the agent .*removed at sign-in\./,
     );
     // What the review rejected had an answer: it stays readable.
     expect((await toggle('F3')).textContent).toMatch(
-      /Unfounded · Nov 13, .*: The logged value is the public client id\..*Disputed by the agent/,
+      /Unfounded · Dec 21, .*: The logged value is the public client id\..*Disputed by the agent/,
     );
   });
 

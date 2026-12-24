@@ -118,7 +118,7 @@ export const closedFindings: readonly Finding[] = [
     state: 'verified',
     closed: {
       reason: 'Checked with a changed state.',
-      at: '2026-11-13T12:40:00Z',
+      at: '2026-12-21T12:40:00Z',
       by: { kind: 'attempt', ...reviewed },
     },
   },
@@ -129,12 +129,13 @@ export const closedFindings: readonly Finding[] = [
     state: 'rejected',
     closed: {
       reason: 'The logged value is the public client id.',
-      at: '2026-11-13T12:40:00Z',
+      at: '2026-12-21T12:40:00Z',
       by: { kind: 'attempt', ...reviewed },
     },
   },
   {
     ...unanswered,
+    ...raised,
     id: 'F4',
     text: 'The session store keeps expired entries until a restart.',
     answers: [
@@ -153,7 +154,7 @@ export const closedFindings: readonly Finding[] = [
     state: 'risk-accepted',
     closed: {
       reason: 'Internal preview only. The store is replaced before release.',
-      at: '2026-11-13T13:05:00Z',
+      at: '2026-12-21T13:05:00Z',
       by: { kind: 'owner', after: 5 },
     },
   },

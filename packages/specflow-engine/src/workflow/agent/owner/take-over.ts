@@ -1,3 +1,4 @@
+import { findingDecisionsOf } from '../../findings/fold';
 import { ANY_TASK_TYPE } from '@nevo/specflow-contracts/documents';
 import { activeAttempt, decide, findStep } from '@nevo/workflow';
 
@@ -137,6 +138,7 @@ export function takeOverAgentAttempt(
         definition: loaded.definition,
         step,
         attempt: intent.attempt,
+        findingDecisions: findingDecisionsOf(snapshot, subject),
         catalogue: workflow.catalogue,
         ...(loaded.task ? { task: loaded.task } : {}),
         allowedTaskTypes: snapshot.specification?.value.taskTypes ?? [ANY_TASK_TYPE],

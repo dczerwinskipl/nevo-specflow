@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -8,6 +8,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import goldenFixtures from '../specs/archetypes/fixtures/overview-golden.json';
 import { toArchetypeCatalogue } from '../specs/archetypes/projection';
 import { renderTemplate, templateValues } from '../specs/archetypes/template-renderer';
+import type { WorkflowDefinition } from '../workflow/definitions/model';
+import { validateDefinitionsFolder } from './inspect';
 import { createDefaultDefinitionRegistry } from './shipped-registry';
 import { loadDefinitions, type LoadResult } from '../specs/definitions/loader';
 import {
@@ -40,6 +42,50 @@ beforeAll(async () => {
 });
 
 describe('seed files', () => {
+  it('declare the verdicts of every step with a choice of ordinary results', () => {
+    const workflows = [...(loaded.definitions.get('workflow')?.values() ?? [])].map(
+      ({ entity }) => entity as WorkflowDefinition,
+    );
+    const choices = workflows.flatMap((workflow) =>
+      workflow.steps.flatMap((step) => {
+        const ordinary = step.transitions.filter(({ annotations }) => !annotations.escalate);
+
+        return step.kind === 'work' && ordinary.length > 1
+          ? [[workflow.id, step.id, ordinary.map(({ annotations }) => annotations.verdict)]]
+          : [];
+      }),
+    );
+
+    expect(choices).toEqual([
+      ['specification-standard', 'breakdown-review', ['passes', 'returns']],
+      ['task-standard', 'review', ['passes', 'returns']],
+      ['task-ui', 'review', ['passes', 'returns']],
+    ]);
+  });
+
+  it('keep a workflow with an unclear verdict loaded, with a warning', async () => {
+    const root = await realpath(await mkdtemp(join(tmpdir(), 'verdict-warning-')));
+    try {
+      await cp(seedDirectory, root, { recursive: true });
+      const file = join(root, 'workflow', 'task-standard.yaml');
+      const text = await readFile(file, 'utf8');
+      await writeFile(file, text.replace(/ +verdict: passes\r?\n/u, ''), 'utf8');
+      const report = await validateDefinitionsFolder(root);
+
+      expect(report.hasErrors).toBe(false);
+      expect(report.problems).toEqual([
+        expect.objectContaining({
+          source: 'workflow/task-standard.yaml',
+          code: 'verdict-unclear',
+          severity: 'warning',
+          location: '/steps/1/transitions',
+        }),
+      ]);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it('give the shipped document types their product icon dictionary names, and the API catalogue carries them', () => {
     const icons = Object.fromEntries(
       toArchetypeCatalogue(project).documentTypes.map((type) => [type.id, type.icon]),

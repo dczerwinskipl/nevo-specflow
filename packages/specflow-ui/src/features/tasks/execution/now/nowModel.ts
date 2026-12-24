@@ -4,7 +4,7 @@ import type {
   TaskListResponse,
   TaskListRow,
 } from '@nevo/specflow-contracts/specs/workspace';
-import { isFailResult } from '../presentation';
+import { returnsWork } from '../presentation';
 
 /**
  * The NOW grammar of the Specification Overview and the Task screen, as pure presentation rules:
@@ -31,7 +31,7 @@ export function activeWorkGroup(work: Pick<ActiveWork, 'needsOwner'>): NowGroupI
  *
  * - `fresh`: the Task has not started ("Ready to start");
  * - `continuation` with `step`: its newest result handed it to that step ("Ready for review");
- * - `continuation` with `changesRequested`: its newest result was a `fail` result or a rejection
+ * - `continuation` with `changesRequested`: its newest result was a result that returns the work or a rejection
  *   ("Changes requested", View feedback when the result has feedback);
  * - `continuation` alone: no recent result names it (older than the newest results the workspace
  *   holds), or its newest result handed it to another step than the one now ready (an owner's
@@ -76,9 +76,9 @@ function newestResultOf(taskId: string, recent: readonly RecentResult[]): Recent
   return recent.find((item) => item.subject.kind === 'task' && item.subject.taskId === taskId);
 }
 
-/** Whether a result asks for changes: the definition's `fail` result, or the owner's rejection. */
+/** Whether a result asks for changes: a result that returns the work, or the owner's rejection. */
 export function requestsChanges(result: RecentResult): boolean {
-  return result.confirmation?.state === 'rejected' || isFailResult(result.transition.result);
+  return result.confirmation?.state === 'rejected' || returnsWork(result.transition.verdict);
 }
 
 /** The step a result handed the work to (a rejected result: its own step, where the run went back). */

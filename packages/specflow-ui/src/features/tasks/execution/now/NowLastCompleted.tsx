@@ -7,7 +7,7 @@ import { agentNameParts } from '../../../../shared/agents/agentDisplayName';
 import { formatRelativeTime, useNow } from '../../../../shared/operations/panel/relativeTime';
 import { useAgentTitles } from '../agent/modelTitles';
 import { useOpenSession } from '../agent/useOpenSession';
-import { isFailResult, personLabel, transitionLabel } from '../presentation';
+import { personLabel, returnsWork, transitionLabel } from '../presentation';
 import { useViewer } from '../useViewer';
 import { ViewChangesAction, useChangesViewerOffered } from '../../../git';
 import type { CommitChangesTarget, OpenCommitChanges } from '../changes/commitChanges';
@@ -17,7 +17,7 @@ import { NowFacts, NowRow, nowToneText } from './NowRows';
  * Last completed (B1): the newest completed result, its outcome and "subject · step · actor · time",
  * with View changes (a committed result), View feedback and Session only when they exist; "N earlier results" on the label line
  * expands the others in place. A rejection reads "Rejected by ‹person›" (SD1), never as done; a
- * `fail` result in the attention tone. Not rendered without a result. Results pending confirmation
+ * result that returns the work in the attention tone. Not rendered without a result. Results pending confirmation
  * never reach it (the record rule).
  */
 export function NowLastCompleted({
@@ -65,7 +65,7 @@ export function NowLastCompleted({
 
   const row = (item: RecentResult) => {
     const rejected = item.confirmation?.state === 'rejected' ? item.confirmation : undefined;
-    const fail = !rejected && isFailResult(item.transition.result);
+    const fail = !rejected && returnsWork(item.transition.verdict);
     const outcome = rejected
       ? t('workflowExecution.nowGrammar.rejectedBy', { actor: actorName(rejected.actor) })
       : transitionLabel(item.transition);

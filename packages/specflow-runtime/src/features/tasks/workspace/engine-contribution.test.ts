@@ -83,6 +83,36 @@ describe('workspaceAttentionOf', () => {
   });
 });
 
+describe('workspaceAttentionOf for findings that repeat', () => {
+  const item = (subject: AttentionItem['subject']): AttentionItem => ({
+    subject,
+    step: 'review',
+    stepTitle: 'Review',
+    reason: 'findings-repeat',
+    actor: 'owner',
+    action: 'review-findings',
+    findingSignals: [
+      { kind: 'same-place', step: 'review', findings: ['F1', 'F4'], rounds: 3, place: 'src/a.ts' },
+    ],
+    message: 'They repeat.',
+  });
+
+  it.each([
+    [{ kind: 'task', specId: 'spec', taskId: 'api' }, 'task-findings.api'],
+    [{ kind: 'specification', specId: 'spec' }, 'specification-findings'],
+  ] as const)('gives them a row beside the workflow item', (subject, id) => {
+    const record = workspaceAttentionOf(item(subject), new Map());
+
+    expect(record).toMatchObject({
+      id,
+      code: 'findings-repeat',
+      action: 'review-findings',
+      findingSignals: item(subject).findingSignals,
+    });
+    expect(Value.Check(WorkspaceAttentionSchema, record)).toBe(true);
+  });
+});
+
 describe('overviewWorkflowOf', () => {
   const listing = (standing: SpecificationListing['standing']): SpecificationListing => ({
     standing,

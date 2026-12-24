@@ -17,6 +17,7 @@ import {
   transitionLabel,
   type DoneWhen,
 } from './presentation';
+import { FindingsRow } from './findings/FindingsRow';
 import { LastHandoff } from './progress/LastHandoff';
 import { StepProgress } from './progress/StepProgress';
 import { handoffView, type HandoffCommit } from './progress/handoffView';
@@ -737,6 +738,7 @@ export function NowBlock({
         {note}
         {compact ? null : actionRow}
         {lastCompleted}
+        <FindingsRow projection={projection} onOpen={links.findings} />
       </div>
     </AccentBlock>
   );

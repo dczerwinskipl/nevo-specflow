@@ -4,7 +4,7 @@ import type { AttemptCommitView } from '../agent/AttemptCommitNote';
 import {
   actorLabel,
   formatWhen,
-  isFailResult,
+  returnsWork,
   transitionLabel,
   type AgentTitles,
   type Viewer,
@@ -27,7 +27,7 @@ export interface HandoffView {
 /**
  * A hand-off as the Last hand-off row reads it: the result taken ("Breakdown approved"), then the
  * step, who took it and when, one line each ("Review the breakdown", "Claude Code · Opus 5.5",
- * "Today, 1:12 AM"). A review that requested changes (`fail`) and a return are what the next attempt
+ * "Today, 1:12 AM"). A review that requested changes (its verdict returns the work) and a return are what the next attempt
  * must act on (`blocking`); any other result is `done`.
  */
 export function handoffView(
@@ -58,7 +58,7 @@ export function handoffView(
   return {
     outcome: transitionLabel({ ...handoff, id: handoff.transition }),
     lines,
-    tone: isFailResult(handoff.result) ? 'blocking' : 'done',
+    tone: returnsWork(handoff.verdict) ? 'blocking' : 'done',
     hasFeedback,
   };
 }

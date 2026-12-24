@@ -149,7 +149,7 @@ const HINTS: Readonly<Record<string, string>> = {
   WORKFLOW_TASK_REVISION_CONFLICT:
     'The Task changed. Read it again with "nevo-specflow tasks inspect" and repeat with its current revision.',
   WORKFLOW_DEFINITION_CHANGED:
-    'The workflow definition changed. Read the actions again with "nevo-specflow workflow actions" and repeat.',
+    'A started run is pinned to the definition it started with: restore that definition to continue or finish the run. When nothing was started yet, read the actions again with "nevo-specflow workflow actions" and repeat.',
   WORKFLOW_ATTEMPT_MISMATCH:
     'The attempt is not the one you finished. Read the actions again with "nevo-specflow workflow actions".',
   WORKFLOW_TASK_BUSY:
@@ -168,6 +168,10 @@ const HINTS: Readonly<Record<string, string>> = {
     'Finish or cancel the open Tasks (see "nevo-specflow tasks list"), or abandon the Specification, then repeat.',
   WORKFLOW_TASKS_UNDECIDED:
     'The owner decides each named Task ("nevo-specflow tasks status <spec-id> <task-id> approve, resume or cancel"), or the finish carries the decisions with --task-decisions-file; then repeat.',
+  WORKFLOW_FINDINGS_OPEN:
+    'See the findings with "nevo-specflow workflow findings list <spec-id> [--task <task-id>]". Settle each one in --findings-file of the finish, or finish with the result that sends the work back; the owner may also use "nevo-specflow workflow findings accept-risk" or "reject".',
+  WORKFLOW_FINDING_STATE_INVALID:
+    'Read the findings again with "nevo-specflow workflow findings list <spec-id> [--task <task-id>]".',
   WORKFLOW_DECISIONS_OPEN:
     'Decide each open decision request ("nevo-specflow notes list <spec-id> --decision any", "nevo-specflow notes decide"), let an agent carry it out and resolve it (or resolve or reject it yourself), then repeat.',
 };

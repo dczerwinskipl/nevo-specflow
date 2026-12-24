@@ -123,7 +123,7 @@ describe('nextWorkOf', () => {
         result('a'),
         result('b', {
           step: { id: 'review', title: 'Review' },
-          transition: { id: 'changes', result: 'fail' },
+          transition: { id: 'changes', result: 'rework', verdict: 'returns' },
           target: { kind: 'step', step: { id: 'implement', title: 'Implement' } },
           hasFeedback: true,
         }),

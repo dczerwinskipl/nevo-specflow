@@ -69,6 +69,25 @@ export function runRecordOfEntry(directory: string, path: string): string | unde
 }
 
 /**
+ * The end of the file name of an owner's decision about a finding (`F3.decision.yaml`, ADR 0040) in a
+ * run's history folder: written once by one operation that writes nothing else.
+ */
+export const FINDING_DECISION_SUFFIX = '.decision.yaml';
+
+/** Whether a checkout-relative path is an owner's decision about a finding of some run. */
+export function isFindingDecisionPath(path: string): boolean {
+  return HISTORY_ENTRY.test(path) && path.endsWith(FINDING_DECISION_SUFFIX);
+}
+
+/**
+ * Whether a checkout-relative path is a create-only record of its own: an agent note, a change of
+ * one, or an owner's decision about a finding. No later write touches it, so nothing is mixed into it.
+ */
+export function isStandaloneRecordPath(path: string): boolean {
+  return isAgentNotePath(path) || isFindingDecisionPath(path);
+}
+
+/**
  * Whether a checkout-relative path of the Specification in `directory` is an entry of its history: an
  * agent note or a change of one, or an ended attempt or return of a run. History has no total limit,
  * so the file limits of Close do not count these.

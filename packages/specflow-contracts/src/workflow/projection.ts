@@ -10,7 +10,10 @@ import {
   TaskContextEntrySchema,
   type TaskStatus,
 } from '../documents';
+import { FindingIdSchema } from '../documents/review-findings';
+import { TransitionVerdictSchema } from '../documents/workflow-definition-files';
 import { ProviderLimitSchema } from '../sessions/model';
+import { FindingChangeSchema, FindingSignalSchema, RunFindingsSchema } from './findings';
 
 /**
  * The workflow action projection (`GET .../workflow/actions`): where a Specification or a Task
@@ -113,6 +116,11 @@ export const WorkflowTransitionSchema = Type.Object({
    * more ordinary results, or only escalating ones: then a finish names its result.
    */
   withoutResult: Type.Optional(Type.Literal(true)),
+  /**
+   * What this result says about the work the step judged, as the Engine reads the definition: it
+   * passes it, or returns it to be corrected. Absent when it says nothing about it.
+   */
+  verdict: TransitionVerdictSchema,
   /**
    * An escalating Task result: the finish suspends the Task and escalates to its Specification
    * instead of moving on. It is taken only when its result is named.
@@ -1154,6 +1162,11 @@ export const ATTENTION_ITEM_REASONS = [
    * comes to carry it out (`decisions.executor` is `none`): `notes`, oldest first.
    */
   'decision-unexecuted',
+  /**
+   * The findings of the run repeat (`findingSignals`, ADR 0040). At most one per run, beside its
+   * workflow item; non-blocking.
+   */
+  'findings-repeat',
 ] as const;
 /** The one action an item offers; a client maps it to its command or page. */
 export const ATTENTION_ACTIONS = [
@@ -1178,6 +1191,8 @@ export const ATTENTION_ACTIONS = [
   'open-decision',
   /** Carry the decision out in a Session of the Specification (no step will). */
   'carry-out-decision',
+  /** Read the findings that repeat and decide how to go on. */
+  'review-findings',
 ] as const;
 
 /**
@@ -1234,6 +1249,8 @@ export const WorkflowAttentionItemSchema = Type.Object({
       Type.Object({ noteId: Type.String({ minLength: 1, maxLength: 64 }), title: text(200) }),
     ),
   ),
+  /** `findings-repeat`: the patterns that repeat. */
+  findingSignals: Type.Optional(Type.Array(FindingSignalSchema)),
   archetype: Type.Optional(Type.String()),
   provider: Type.Optional(Type.String()),
   blocker: Type.Optional(literals(LAUNCH_BLOCKERS)),
@@ -1365,6 +1382,8 @@ export const HandoffSchema = Type.Union([
     /** The display label of the transition taken, when the definition gives one. */
     label: Type.Optional(Type.String()),
     result: Type.Optional(Type.String()),
+    /** What the result said about the work the step judged; absent when it said nothing. */
+    verdict: TransitionVerdictSchema,
     feedback: Type.Optional(text()),
     artifacts: array(Type.String()),
   }),
@@ -1448,6 +1467,12 @@ export const HeldSuspensionSchema = Type.Object(
     proposedWork: Type.Optional(
       Type.Union([Type.Literal('commit'), Type.Literal('set-aside'), Type.Literal('discard')]),
     ),
+    /**
+     * What Confirm also changes in the findings of the run (ADR 0040), in the shape of
+     * `findings.pending`: new findings with the id they get, and changes of findings still open. Until
+     * then none of it is in effect, and Reject drops it. Absent: Confirm changes no finding.
+     */
+    findings: Type.Optional(Type.Array(FindingChangeSchema, { minItems: 1 })),
   },
   { additionalProperties: false },
 );
@@ -1523,7 +1548,9 @@ export const WorkflowActionsSchema = Type.Object({
              * Refused now: a Task document change is pending, Tasks are open (`tasks-open`: a
              * Specification transition to `terminal completed`, `openTasks` names them), Tasks are
              * undecided (`tasks-undecided`: a Specification transition into a wait step,
-             * `undecidedTasks` names them), or an exit gate does not hold.
+             * `undecidedTasks` names them), an exit gate does not hold, or the transition passes the
+             * judged work while blocking findings the step raised are open (`findings-open`,
+             * `openFindings` names them).
              */
             unavailable: Type.Optional(
               Type.Union([
@@ -1532,6 +1559,7 @@ export const WorkflowActionsSchema = Type.Object({
                 Type.Literal('decisions-open'),
                 Type.Literal('tasks-undecided'),
                 Type.Literal('gate-unsatisfied'),
+                Type.Literal('findings-open'),
               ]),
             ),
             /** For `tasks-open`: every open Task and why it is open, in id order. */
@@ -1557,6 +1585,11 @@ export const WorkflowActionsSchema = Type.Object({
              * id order. No finish closes or decides them until the change is saved (`WORKFLOW_TASK_BUSY`).
              */
             documentChangePending: Type.Optional(array(TaskIdSchema)),
+            /**
+             * A transition that passes the judged work: the open blocking findings the step raised,
+             * by id. The finish's own `findings` may settle them (ADR 0040).
+             */
+            openFindings: Type.Optional(Type.Array(FindingIdSchema)),
             /** The exit gates that apply to the transition; absent when none do. */
             gates: Type.Optional(array(GateStatusSchema)),
           }),
@@ -1865,6 +1898,8 @@ export const WorkflowActionProjectionSchema = Type.Object(
     workflow: Type.Optional(WorkflowSummarySchema),
     position: WorkflowPositionSchema,
     handoff: Type.Optional(HandoffSchema),
+    /** The findings of the subject's run ({@link RunFindingsSchema}); absent while it has none. */
+    findings: Type.Optional(RunFindingsSchema),
     actions: WorkflowActionsSchema,
     /** For a Task subject. */
     task: Type.Optional(TaskLifecycleActionsSchema),

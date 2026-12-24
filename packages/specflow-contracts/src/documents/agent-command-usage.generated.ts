@@ -224,6 +224,36 @@ export const AGENT_COMMAND_USAGE: Readonly<Record<string, AgentCommandUsage>> = 
       }
     ]
   },
+  "workflow findings list": {
+    "arguments": [
+      {
+        "name": "spec-id",
+        "required": true,
+        "variadic": false,
+        "description": "Specification UUID"
+      }
+    ],
+    "options": [
+      {
+        "flags": "--task <task-id>",
+        "long": "--task",
+        "required": false,
+        "description": "Act on this Task of the Specification instead of the Specification"
+      },
+      {
+        "flags": "--project-root <path>",
+        "long": "--project-root",
+        "required": false,
+        "description": "Require this verified Project Home root"
+      },
+      {
+        "flags": "--json",
+        "long": "--json",
+        "required": false,
+        "description": "Print the result as JSON"
+      }
+    ]
+  },
   "workflow brief": {
     "arguments": [
       {
@@ -1421,6 +1451,12 @@ export const AGENT_COMMAND_USAGE: Readonly<Record<string, AgentCommandUsage>> = 
         "long": "--feedback-file",
         "required": false,
         "description": "The feedback, read from this file (for a long one); the same limits as --feedback"
+      },
+      {
+        "flags": "--findings-file <path>",
+        "long": "--findings-file",
+        "required": false,
+        "description": "Findings of this finish: a YAML/JSON list. A new finding has place (one line), severity (blocking or minor) and text. A change names the id of a finding and exactly one of verified, rejected, still-open (the step that raised it), addressed, disputed (any other step) or risk-accepted (the owner only) with its reason, for example [{\"id\": \"F2\", \"addressed\": \"The guard covers it now.\"}]. One bad entry refuses the finish"
       },
       {
         "flags": "--artifact <ref>",

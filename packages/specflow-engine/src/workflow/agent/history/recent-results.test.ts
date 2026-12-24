@@ -9,9 +9,10 @@ const to = (id: string, step: string, label?: string) => ({
   id,
   ...(label !== undefined ? { label } : {}),
   target: { kind: 'step', step },
+  annotations: id === 'changes' ? { verdict: 'returns' } : {},
 });
 
-/** Only what the rule reads: step ids, titles, kinds and transitions. */
+/** Only what the rule reads: step ids, titles, kinds and transitions with their verdicts. */
 const definition = {
   entryStep: 'implement',
   steps: [
@@ -26,7 +27,12 @@ const definition = {
       title: 'Review',
       kind: 'work',
       transitions: [
-        { id: 'approved', label: 'Approved', target: { kind: 'terminal', outcome: 'completed' } },
+        {
+          id: 'approved',
+          label: 'Approved',
+          target: { kind: 'terminal', outcome: 'completed' },
+          annotations: { verdict: 'passes' },
+        },
         to('changes', 'implement', 'Changes requested'),
       ],
     },
@@ -96,6 +102,7 @@ describe('recentResultsOf', () => {
       transition: 'changes',
       transitionLabel: 'Changes requested',
       result: 'fail',
+      transitionVerdict: 'returns',
       target: { kind: 'step', step: 'implement', stepTitle: 'Implement' },
       confirmation: { state: 'confirmed', at: '2026-12-01T14:00:00.000Z', actor: person },
       hasFeedback: true,
@@ -108,6 +115,7 @@ describe('recentResultsOf', () => {
       hasFeedback: false,
     });
     expect(manual).not.toHaveProperty('confirmation');
+    expect(manual).not.toHaveProperty('transitionVerdict');
     // Rejected: back to its own step, with the rejection's feedback.
     expect(rejected).toMatchObject({
       at: '2026-12-01T11:00:00.000Z',
@@ -221,6 +229,7 @@ describe('recentResultsOf', () => {
       target: { kind: 'step', step: 'review', stepTitle: 'review' },
     });
     expect(first).not.toHaveProperty('transitionLabel');
+    expect(last).not.toHaveProperty('transitionVerdict');
     expect(last).toMatchObject({
       stepTitle: 'review',
       target: { kind: 'terminal', outcome: 'completed' },

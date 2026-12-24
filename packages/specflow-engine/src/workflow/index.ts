@@ -4,6 +4,7 @@ export {
   openArchetypeEditing,
   inspectActionsForRead,
   listAgentNotesForRead,
+  listFindingsForRead,
   loadExecutionCatalogue,
   openWorkflow,
   readExecutionForRead,
@@ -150,6 +151,16 @@ export {
   type AbandonSpecificationResult,
 } from './operations/abandon';
 export { readSpecificationExitState } from './operations/specification-exit';
+export * from './findings';
+export {
+  decideFinding,
+  listFindings,
+  type DecideFindingInput,
+  type DecideFindingResult,
+  type FindingList,
+} from './operations/decide-finding';
+export type { FindingDecision, FindingDecisionState } from './state/finding-decision';
+export { judgingResults, transitionVerdict } from './definitions/finish-result';
 export { finishStep, type FinishStepInput, type FinishStepResult } from './operations/finish';
 export {
   NO_POST_ACTIONS,
@@ -366,6 +377,7 @@ export type {
   InterruptedChain,
   PriorWork,
   StepDependency,
+  UnconfirmedFindings,
 } from './operations/prior-work';
 export { INTERRUPTED_CHAIN_MAX } from './operations/prior-work';
 export {

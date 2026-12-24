@@ -1863,6 +1863,33 @@
       ]
     },
     {
+      "id": "architecture.workflow.workflow-findings",
+      "type": "architecture",
+      "title": "Findings of a workflow run",
+      "status": "current",
+      "file": "docs/architecture/workflow/workflow-findings.md",
+      "read_when": [
+        "changing how a finish raises, answers or closes findings",
+        "changing which results open findings hold back",
+        "changing the signals about findings that repeat"
+      ],
+      "summary": "Findings a judging step raises with its finish: entries, states computed from the history, who may change them, the owner's decisions, the refusal of a passing result and the repetition signals.",
+      "related": [
+        "adr.0040-findings-of-a-workflow-run",
+        "architecture.workflow.workflow-runs-and-handoffs",
+        "architecture.workflow.workflow-definitions-and-gates",
+        "architecture.workflow.workflow-continuation-and-attention",
+        "architecture.workflow.workflow-storage-and-recovery",
+        "architecture.runtime.agent-step-execution"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "workflow",
+        "runtime",
+        "cli"
+      ]
+    },
+    {
       "id": "architecture.workflow.workflow-kernel",
       "type": "architecture",
       "title": "Workflow kernel: Specification and Task execution",
@@ -3487,6 +3514,36 @@
         "changes-viewer",
         "provenance",
         "branch"
+      ]
+    },
+    {
+      "id": "adr.0040-findings-of-a-workflow-run",
+      "type": "adr",
+      "title": "Findings of a workflow run keep their state until they are settled",
+      "status": "current",
+      "file": "docs/architecture/decisions/0040-findings-of-a-workflow-run.md",
+      "read_when": [],
+      "summary": "A step that judges work reports findings with its finish. A finding stays open over later attempts until the step that raised it verifies or rejects it, or the owner rejects it or accepts its risk. States are computed from the recorded results. A passing result is refused while a blocking finding of the step is open; having no open finding never passes the work by itself.",
+      "related": [
+        "adr.0026-agent-step-execution",
+        "adr.0034-decision-requests-are-escalated-agent-notes",
+        "architecture.workflow.workflow-findings",
+        "architecture.workflow.workflow-definitions-and-gates",
+        "architecture.workflow.workflow-storage-and-recovery"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "workflow",
+        "runtime",
+        "cli"
+      ],
+      "tags": [
+        "findings",
+        "review",
+        "finish",
+        "attention",
+        "owner-decision",
+        "agent-brief"
       ]
     },
     {

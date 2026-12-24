@@ -6,7 +6,7 @@ import {
   formatRange,
   formatWhen,
   humanizeId,
-  isFailResult,
+  returnsWork,
   personLabel,
   transitionLabel,
   type Viewer,
@@ -224,7 +224,7 @@ export function attemptOutcome(
     : t('workflowExecution.attemptHistory.outcome.completed');
 
   // A review that requested changes is what the next attempt acts on, as in the Last hand-off.
-  return isFailResult(outcome?.result)
+  return returnsWork(item.transitionVerdict)
     ? { label, icon: 'circle-alert', tone: 'attention', toned: true }
     : { label, icon: 'circle-check', tone: 'success', toned: true };
 }

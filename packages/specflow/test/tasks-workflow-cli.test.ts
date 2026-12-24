@@ -2,7 +2,7 @@
 // Runtime and no Specification run. Run through tools/dev/linux-test.sh.
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -249,6 +249,69 @@ describe('tasks and workflow against a real project', () => {
     // The Task's text is read and saved through the documents command with the Task scope.
     const read = await cli(root, ['specs', 'documents', 'read', specId, 'task', '--task', 'build']);
     expect(read.out.join('\n')).toContain('Implement it.');
+  });
+
+  it('holds a passing result back over an open finding when both results need feedback', async () => {
+    const root = await project();
+    const file = join(root, '.nevo/definitions/workflow/task-standard.yaml');
+    const text = await readFile(file, 'utf8');
+    const required = text.replace(
+      /( +)verdict: passes\r?\n/u,
+      (line, indent: string) => `${line}${indent}feedback: required\n`,
+    );
+    expect(required).not.toBe(text);
+    await writeFile(file, required);
+    expect((await cli(root, ['definitions', 'validate'])).out.join('\n')).not.toContain(
+      'verdict-unclear',
+    );
+
+    const { specId } = json<{ specId: string }>(
+      await cli(root, ['specs', 'create', '--archetype', 'minimal', '--title', 'Gate', '--json']),
+    );
+    const of = ['--task', 'build'];
+    const ok = async (...args: string[]) => {
+      const outcome = await cli(root, args);
+      expect(outcome.err).toEqual([]);
+      expect(outcome.exit).toBe(0);
+
+      return outcome;
+    };
+
+    const finish = (step: string, attempt: number, ...rest: string[]) => [
+      ...['workflow', 'finish', specId, ...of, '--step', step, '--attempt', String(attempt)],
+      ...rest,
+    ];
+    await ok(
+      ...['tasks', 'create', specId, '--id', 'build', '--title', 'Build it'],
+      ...['--type', 'implementation', '--stdin'],
+    );
+    await ok('tasks', 'status', specId, 'build', 'approve');
+    await ok('workflow', 'start', specId, ...of);
+    await ok(...finish('implement', 1));
+    await ok('workflow', 'start', specId, ...of);
+
+    const findings = join(root, '.nevo/local/findings.yaml');
+    await writeFile(findings, '- { place: src/a.ts, severity: blocking, text: It fails. }\n');
+    await ok(
+      ...finish('review', 1, '--result', 'fail', '--feedback', 'See F1.'),
+      ...['--findings-file', findings],
+    );
+    await ok('workflow', 'start', specId, ...of);
+    await ok(...finish('implement', 2));
+    await ok('workflow', 'start', specId, ...of);
+
+    const refused = await cli(
+      root,
+      finish('review', 2, '--result', 'pass', '--feedback', 'Looks good.'),
+    );
+    expect(refused.exit).toBe(1);
+    expect(refused.err.join('\n')).toContain('WORKFLOW_FINDINGS_OPEN');
+
+    await writeFile(findings, '- { id: F1, verified: It works now. }\n');
+    await ok(
+      ...finish('review', 2, '--result', 'pass', '--feedback', 'Looks good.'),
+      ...['--findings-file', findings],
+    );
   });
 
   // F05: the offline owner CLI (`local:<os-user>`) is a writer like any other while an agent Turn

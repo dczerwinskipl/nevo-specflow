@@ -86,6 +86,7 @@ export const workflowFixtures = {
       transition: 'changes',
       label: 'Changes requested',
       result: 'fail',
+      verdict: 'returns',
       artifacts: [],
     },
   },

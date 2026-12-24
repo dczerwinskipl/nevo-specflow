@@ -57,7 +57,7 @@ Specification's history. A journal that does not parse fails closed (`WORKFLOW_S
 
 **Proposal** (`proposal/propose.ts`). The agent's `workflow finish` is not a finish:
 `proposeAgentFinish` validates the input completely with `planFinish` (legal transition, feedback,
-exit gates, open Tasks, draft conflicts) plus the attribution checks, and records it as the
+exit gates, open Tasks, draft conflicts, [findings](workflow-findings.md)) plus the attribution checks, and records it as the
 journal's `proposal` (`pending`), with its changed files (`changes.paths`) and the finish digest.
 The changed files are the agent's explicit list, validated against the dirty set (an empty list
 declares none and is refused while a file changed), or, with no `changes` in the request, the dirty
@@ -251,7 +251,9 @@ owner's drafts another operation wrote). Any other uncommitted workflow state
 (`ownerWorkflowState`: another Task's take-over or edit, a held or failed commit) refuses the start
 `WORKFLOW_OWNER_STATE_UNCOMMITTED`, naming the files: before action in the start form (Runtime
 reason `owner-state-uncommitted`, "commit them from Repository"), in the start's probe before
-anything is committed, and again after the start's commit for what that commit held. A Take over
+anything is committed, and again after the start's commit for what that commit held. An agent note and
+an owner's [decision about a finding](workflow-findings.md#the-owners-decision-outside-a-finish) never
+refuse it. A Take over
 commits nothing: the owner's attempt it starts is committed by its finish, and no agent can start
 meanwhile. So no agent entry ever shares a ledger entry with another author through SpecFlow's
 actions.
@@ -327,7 +329,8 @@ owner}`), which runs after the section. `recoverAgentAttempts` completes a `conf
   queued as an owner message for the next Turn. The result names `continues` instead of a
   `continuation`. Continue is the owner's next request.
 - **Projection and history.** `heldSuspension` on the held subject's projection (paths at most 50,
-  `count`, `confirmsDigest`), `actions.confirm`/`reject` naming the attempt, and an
+  `count`, `confirmsDigest`, and `findings`: what Confirm also changes in the run's findings, in the
+  shape of `findings.pending`), `actions.confirm`/`reject` naming the attempt, and an
   `awaiting-confirmation` attention item for the active attempt. The history adds the events
   `suspension-held`, `suspension-confirmed`, `suspension-rejected` and `commit.suspended`.
 

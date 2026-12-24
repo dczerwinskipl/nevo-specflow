@@ -160,6 +160,7 @@ export const handoffStates: readonly HandoffCase[] = [
           endedAt: '2026-12-16T10:00:00Z',
           outcome: { kind: 'transition', transition: 'changes', result: 'fail', artifacts: [] },
           transitionLabel: 'Changes required',
+          transitionVerdict: 'returns',
           transitionTarget: { kind: 'step', step: 'implement', stepTitle: 'Implementation' },
           agent: { ...implementation().agent!, attemptId: 'a-review-1', sessionId: 's-review-1' },
         },

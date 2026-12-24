@@ -717,8 +717,13 @@ describe('host data of an attempt', () => {
     });
     expect(resumed.nextRun).toBe(started);
 
-    const finished = decide(DEFINITION, started, finish('draft', 1, agent)).nextRun;
+    const finished = decide(
+      DEFINITION,
+      started,
+      finish('draft', 1, agent, { hostData: { found: 1 } }),
+    ).nextRun;
     expect(finished.attempts[0]?.hostData).toEqual({ binding: 'b1' });
+    expect(finished.attempts[0]?.outcome).toMatchObject({ hostData: { found: 1 } });
     expect(isPositionJustified(finished, DEFINITION)).toBe(true);
   });
 });
@@ -727,6 +732,7 @@ describe('a finish held for a confirmation', () => {
   const held = finish('draft', 1, agent, {
     feedback: 'Drafted.',
     requestDigest: 'f1',
+    hostData: { found: 2 },
     confirmation: { hostData: { decisions: 1 } },
   });
   const confirm = (digest?: string): WorkflowCommand => ({
@@ -764,7 +770,12 @@ describe('a finish held for a confirmation', () => {
     expect(decision.nextRun.attempts[0]).toMatchObject({
       endedAt: AT,
       finishedBy: agent,
-      outcome: { kind: 'transition', transition: 'drafted', feedback: 'Drafted.' },
+      outcome: {
+        kind: 'transition',
+        transition: 'drafted',
+        feedback: 'Drafted.',
+        hostData: { found: 2 },
+      },
       confirmation: { state: 'pending', hostData: { decisions: 1 } },
     });
     expect(handoffOf(decision.nextRun)).toBeUndefined();

@@ -405,6 +405,7 @@ function taskFixture(
           transition: 'changes-requested',
           label: 'Changes requested',
           result: 'fail',
+          verdict: 'returns',
           feedback:
             'The refresh path drops the original return URL when the cookie expires mid-request. Keep it in the state parameter and add a test for the expiry case.',
           artifacts: [],
@@ -448,6 +449,7 @@ function taskFixture(
               {
                 id: 'changes-requested',
                 result: 'fail',
+                verdict: 'returns',
                 label: 'Changes requested',
                 target: { kind: 'step', step: 'implement' },
                 targetTitle: 'Implementation',
@@ -514,6 +516,7 @@ function readyForAgent(agent: AgentOption): FixtureProjection {
           transition: 'changes-requested',
           label: 'Changes requested',
           result: 'fail',
+          verdict: 'returns',
           feedback:
             'The refresh path drops the original return URL when the cookie expires mid-request. Keep it in the state parameter and add a test for the expiry case.',
           artifacts: [],
@@ -572,6 +575,7 @@ function reviewByAgent(): WorkflowActionProjection {
         {
           id: 'changes-requested',
           result: 'fail',
+          verdict: 'returns',
           label: 'Changes requested',
           target: { kind: 'step', step: 'implement' },
           targetTitle: 'Implementation',

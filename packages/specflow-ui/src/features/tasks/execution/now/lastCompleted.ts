@@ -88,6 +88,7 @@ export function historyResultsOf(
           id: outcome.transition,
           ...(item.transitionLabel !== undefined ? { label: item.transitionLabel } : {}),
           ...(outcome.result !== undefined ? { result: outcome.result } : {}),
+          ...(item.transitionVerdict !== undefined ? { verdict: item.transitionVerdict } : {}),
         },
         target,
         ...(confirmation

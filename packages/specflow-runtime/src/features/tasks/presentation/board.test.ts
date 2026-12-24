@@ -667,19 +667,36 @@ describe('changesRequested projection', () => {
         id: 'implement',
         title: 'Implement',
         kind: 'work',
-        transitions: [{ id: 'done', label: 'Ready', target: { kind: 'step', step: 'review' } }],
+        transitions: [
+          {
+            id: 'done',
+            label: 'Ready',
+            target: { kind: 'step', step: 'review' },
+            feedback: 'optional',
+            annotations: { escalate: false },
+          },
+        ],
       },
       {
         id: 'review',
         title: 'Review',
         kind: 'work',
         transitions: [
-          { id: 'pass', label: 'Pass', result: 'pass', target: { kind: 'done' } },
+          {
+            id: 'pass',
+            label: 'Pass',
+            result: 'pass',
+            target: { kind: 'done' },
+            feedback: 'optional',
+            annotations: { escalate: false },
+          },
           {
             id: 'fail',
             label: 'Fail',
             result: 'fail',
             target: { kind: 'step', step: 'implement' },
+            feedback: 'required',
+            annotations: { escalate: false },
           },
         ],
       },
@@ -692,6 +709,7 @@ describe('changesRequested projection', () => {
       facts: TaskFacts;
       attempts: unknown[];
     }[],
+    definition: object = workflowDefinition,
   ) {
     const all: Record<string, TaskFacts> = {};
     const tasks = entries.map(({ taskId, facts: taskFacts, attempts }) => {
@@ -710,7 +728,7 @@ describe('changesRequested projection', () => {
             returns: [],
           },
         },
-        definition: workflowDefinition,
+        definition,
       };
     });
     const inspection = {
@@ -732,7 +750,7 @@ describe('changesRequested projection', () => {
 
     const workflowCatalogue = {
       taskType: (id: string) => catalogue.taskType(id),
-      workflow: (id: string) => (id === 'flow' ? workflowDefinition : undefined),
+      workflow: (id: string) => (id === 'flow' ? definition : undefined),
     } as unknown as ExecutionCatalogue;
 
     return {
@@ -764,7 +782,7 @@ describe('changesRequested projection', () => {
     ...extra,
   });
 
-  it('marks changesRequested for rejected or fail results even beyond a 10-task recent window', () => {
+  it('marks changesRequested for rejected and returning results even beyond a 10-task recent window', () => {
     const extraTasks = Array.from({ length: 12 }, (_, index) => ({
       taskId: `other-${String(index).padStart(2, '0')}`,
       facts: facts({ position: { state: 'ready', step: 'review' } }),
@@ -799,6 +817,61 @@ describe('changesRequested projection', () => {
     const byId = new Map(rows.map((row) => [row.id, row]));
     expect(byId.get('t-rejected')).toMatchObject({ changesRequested: true });
     expect(byId.get('t-failed')).toMatchObject({ changesRequested: true });
+  });
+
+  type Returned = readonly [result: string, feedback: 'optional' | 'required', verdict?: string];
+
+  it.each<[string, Returned, Returned, true | undefined]>([
+    [
+      'a declared verdict returns the work, whatever the result is called',
+      ['send-back', 'optional', 'returns'],
+      ['good', 'optional', 'passes'],
+      true,
+    ],
+    [
+      'no verdict is declared and only this result needs feedback',
+      ['rework', 'required'],
+      ['good', 'optional'],
+      true,
+    ],
+    [
+      'a result called `fail` is declared to pass the work',
+      ['fail', 'required', 'passes'],
+      ['good', 'optional', 'returns'],
+      undefined,
+    ],
+  ])('reads changesRequested from the verdict: %s', (_name, taken, other, expected) => {
+    const transition = ([result, feedback, verdict]: Returned) => ({
+      id: result,
+      result,
+      target: { kind: 'step', step: 'implement' },
+      feedback,
+      annotations: { escalate: false, ...(verdict ? { verdict } : {}) },
+    });
+    const [implement, review] = workflowDefinition.steps;
+    const basis = basisWithRuns(
+      [
+        {
+          taskId: 't-review',
+          facts: facts({ position: { state: 'ready', step: 'implement' } }),
+          attempts: [
+            attempt(1, 'review', taken[0], '2026-12-01T08:00:00.000Z', {
+              outcome: {
+                kind: 'transition',
+                transition: taken[0],
+                result: taken[0],
+                artifacts: [],
+              },
+            }),
+          ],
+        },
+      ],
+      { steps: [implement, { ...review, transitions: [transition(taken), transition(other)] }] },
+    );
+
+    const row = taskListOf(basis, {}).groups.flatMap((group) => group.tasks)[0];
+    expect(row).toBeDefined();
+    expect(row && 'changesRequested' in row ? row.changesRequested : undefined).toBe(expected);
   });
 
   it('clears changesRequested after a subsequent confirmed/pass result', () => {

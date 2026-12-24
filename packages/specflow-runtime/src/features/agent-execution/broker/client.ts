@@ -60,7 +60,9 @@ export async function sendAgentBrokerRequest(options: {
       operation: options.operation,
     }) + '\n';
   if (Buffer.byteLength(frame) > AGENT_BROKER_LIMITS.requestBytes) {
-    throw new AgentBrokerClientError('The request is larger than the broker accepts.');
+    throw new AgentBrokerClientError(
+      `The request is larger than the broker accepts (${String(AGENT_BROKER_LIMITS.requestBytes / 1024 / 1024)} MiB). Shorten the texts you pass and send it again.`,
+    );
   }
 
   const socket = connect({ path: options.endpoint });

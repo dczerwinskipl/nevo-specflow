@@ -14,8 +14,8 @@ import type {
 import type { WorkflowStore } from '../state/store';
 import type { AttributionFacts } from './boundary/attribution';
 import type { AgentContextSource } from './context/gather';
-import { attemptCommitOf } from './context/attempt-commits';
-import type { PriorAttemptCommit } from '../operations/prior-work';
+import { attemptCommitOf, refusedFindingsOf } from './context/attempt-commits';
+import type { PriorAttemptCommit, RefusedFindings } from '../operations/prior-work';
 import type { AgentAttemptDependencies } from './dependencies';
 import type { FinalizeBoundary } from './finalize/finalize';
 import { memoryAgentAttemptJournal } from './journal/memory.test-support';
@@ -124,6 +124,18 @@ export function memoryAgentDependencies(catalogue: ExecutionCatalogue, attemptId
       }
 
       return commits;
+    },
+    refusedFindings: async (_specId, attemptIds) => {
+      const found = new Map<string, RefusedFindings>();
+      for (const attemptId of attemptIds) {
+        const recorded = await journal.read(attemptId);
+        const refused = recorded ? refusedFindingsOf(recorded) : undefined;
+        if (refused) {
+          found.set(attemptId, refused);
+        }
+      }
+
+      return found;
     },
   };
   const serialize = workflow.serialize;

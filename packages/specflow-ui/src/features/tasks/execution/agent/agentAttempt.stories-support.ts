@@ -687,6 +687,7 @@ interface SpecAttempt {
   readonly endedAt?: string;
   readonly outcome?: Record<string, unknown>;
   readonly transitionLabel?: string;
+  readonly transitionVerdict?: 'passes' | 'returns';
   readonly ended: 'active' | 'finished' | 'returned' | 'taken-over' | 'abandoned';
   readonly events?: readonly {
     readonly kind: string;
@@ -733,6 +734,7 @@ function specAttempt(a: SpecAttempt) {
     },
     ...(a.outcome ? { outcome: a.outcome } : {}),
     ...(a.transitionLabel ? { transitionLabel: a.transitionLabel } : {}),
+    ...(a.transitionVerdict ? { transitionVerdict: a.transitionVerdict } : {}),
     agent: {
       attemptId: `${a.step}-${String(a.attempt)}`,
       provider: 'claude',
@@ -816,6 +818,7 @@ export function specificationAttemptsHistory() {
         artifacts: [],
       },
       transitionLabel: 'Changes requested',
+      transitionVerdict: 'returns',
       ended: 'finished',
       commit: { state: 'committed', runs: 1, sha: 'a41b7c2' + '0'.repeat(33), documents: 1 },
       changes: { documents: ['decisions.md'] },
@@ -1031,6 +1034,7 @@ export function nevo2AttemptsHistory() {
         'fail',
       ),
       transitionLabel: 'Changes requested',
+      transitionVerdict: 'returns',
       ended: 'finished',
       sessionId: 'n2-review-1',
       commit: { state: 'committed', runs: 1, sha: sha('77864dc'), documents: 0, files: 0 },

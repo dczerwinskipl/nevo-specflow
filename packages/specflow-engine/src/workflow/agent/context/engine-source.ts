@@ -13,9 +13,13 @@ import type { ContextDocument } from '../../operations/agent-step-context';
 import { checkoutSpelling, fileFact } from './file-fact';
 import type { AgentContextSource } from './gather';
 import { readJournal, readSettledJournal } from '../../../specs/durable';
-import { AGENT_ATTEMPT_JOURNAL_KIND } from '../journal/model';
-import type { PriorAttemptCommit, PriorInterruption } from '../../operations/prior-work';
-import { attemptCommitOf, priorInterruptionOf } from './attempt-commits';
+import { AGENT_ATTEMPT_JOURNAL_KIND, type AgentAttemptJournal } from '../journal/model';
+import type {
+  PriorAttemptCommit,
+  PriorInterruption,
+  RefusedFindings,
+} from '../../operations/prior-work';
+import { attemptCommitOf, priorInterruptionOf, refusedFindingsOf } from './attempt-commits';
 import { SPECIFICATION_ROOT } from '../../../specs/repository';
 
 /** The production {@link AgentContextSource}: the Specification's checkout and the project catalogue. */
@@ -30,6 +34,23 @@ export function engineAgentContextSource(engine: SpecFlowEngine): AgentContextSo
     }
 
     return found;
+  }
+
+  /**
+   * The journal of an earlier attempt, for what prior work tells beyond the run; `undefined` when this
+   * Project Home has none or cannot read it: an old local file never refuses a start or a read. A
+   * finished attempt's journal is settled unless something of it still waits: look there first, so
+   * most attempts cost one read.
+   */
+  async function earlierJournal(attemptId: string): Promise<AgentAttemptJournal | undefined> {
+    try {
+      return (
+        (await readSettledJournal(engine.context, AGENT_ATTEMPT_JOURNAL_KIND, attemptId)) ??
+        (await readJournal(engine.context, AGENT_ATTEMPT_JOURNAL_KIND, attemptId))
+      );
+    } catch {
+      return undefined;
+    }
   }
 
   /** The workspace-relative folder of the Specification (the registered paths are below it). */
@@ -151,11 +172,7 @@ export function engineAgentContextSource(engine: SpecFlowEngine): AgentContextSo
       const { folder } = await specificationFolder(specId);
       const commits = new Map<string, PriorAttemptCommit>();
       for (const attemptId of attemptIds) {
-        // A finished attempt's journal is settled unless something of it still waits: look there
-        // first, so most attempts cost one read.
-        const journal =
-          (await readSettledJournal(engine.context, AGENT_ATTEMPT_JOURNAL_KIND, attemptId)) ??
-          (await readJournal(engine.context, AGENT_ATTEMPT_JOURNAL_KIND, attemptId));
+        const journal = await earlierJournal(attemptId);
         commits.set(attemptId, journal ? attemptCommitOf(journal, folder) : { state: 'unknown' });
       }
 
@@ -164,12 +181,22 @@ export function engineAgentContextSource(engine: SpecFlowEngine): AgentContextSo
     async interruptions(_specId, attemptIds) {
       const found = new Map<string, PriorInterruption>();
       for (const attemptId of attemptIds) {
-        const journal =
-          (await readSettledJournal(engine.context, AGENT_ATTEMPT_JOURNAL_KIND, attemptId)) ??
-          (await readJournal(engine.context, AGENT_ATTEMPT_JOURNAL_KIND, attemptId));
+        const journal = await earlierJournal(attemptId);
         const interruption = journal ? priorInterruptionOf(journal) : undefined;
         if (interruption) {
           found.set(attemptId, interruption);
+        }
+      }
+
+      return found;
+    },
+    async refusedFindings(_specId, attemptIds) {
+      const found = new Map<string, RefusedFindings>();
+      for (const attemptId of attemptIds) {
+        const journal = await earlierJournal(attemptId);
+        const refused = journal ? refusedFindingsOf(journal) : undefined;
+        if (refused) {
+          found.set(attemptId, refused);
         }
       }
 

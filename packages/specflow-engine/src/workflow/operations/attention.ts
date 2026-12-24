@@ -11,6 +11,9 @@ import type {
 import type { ContinuationDecision } from '../continuation/resolve';
 import type { ExecutionCatalogue } from '../definitions/catalogue';
 import type { WorkflowDefinition } from '../definitions/model';
+import { findingDecisionsOf } from '../findings/fold';
+import { runFindings } from '../findings/read';
+import { describeFindingSignal } from '../findings/signals';
 import {
   isTaskClosed,
   pendingTaskDecisions,
@@ -63,7 +66,9 @@ import type { StartBlocker } from './start-blockers';
  *   `decision-required` while a request waits for the owner, else `decision-unexecuted` while a
  *   decision is not carried out and no agent step comes to carry it out (`decisionExecutorOf` is
  *   `none`); a wait that would settle to `completed` is then held, so `wait-ready-to-settle` gives
- *   way to it.
+ *   way to it;
+ * - one item per run that has not ended whose findings repeat (`findings-repeat`, ADR 0040), beside
+ *   any other item and whatever the run is doing, since the next round may start on its own.
  *
  * The start blockers of a Task that has not started need the action projection (context and gates
  * are read from the documents): {@link startBlockerAttention} adds them where the projection is
@@ -110,6 +115,7 @@ export function deriveAttention(
   let decidingStep: HeldTaskInput['decidingStep'];
   let decidedByResult: HeldTaskInput['decidedByResult'];
   let decisionItem: AttentionItem | undefined;
+  let findingsItem: AttentionItem | undefined;
   if (specification) {
     const subject: WorkflowSubject = { kind: 'specification', specId: specification.specId };
     const run = specification.run;
@@ -118,6 +124,7 @@ export function deriveAttention(
     const open =
       decisions !== undefined && position.state !== 'terminal' ? openDecisionsOf(decisions) : [];
     decisionItem = decisionAttention(subject, open, definition, run);
+    findingsItem = findingsAttention(snapshot, subject, definition, run);
     const step =
       definition && position.state === 'active' ? findStep(definition, position.step) : undefined;
     // A work step the Specification is at (ready or active) lists every Task in its context
@@ -185,6 +192,10 @@ export function deriveAttention(
     items.push(decisionItem);
   }
 
+  if (findingsItem !== undefined) {
+    items.push(findingsItem);
+  }
+
   const named = new Set(
     items.flatMap((entry) => (entry.subject.kind === 'specification' ? (entry.taskIds ?? []) : [])),
   );
@@ -201,7 +212,20 @@ export function deriveAttention(
   );
 
   for (const task of tasks) {
-    // A held Task is never `ready`, so it has no other item.
+    const repeating =
+      task.run && !isTaskClosed(task)
+        ? findingsAttention(
+            snapshot,
+            { kind: 'task', specId: task.specId, taskId: task.taskId },
+            pinnedDefinitionIfUnchanged(catalogue, task.run),
+            task.run,
+          )
+        : undefined;
+    if (repeating) {
+      items.push(repeating);
+    }
+
+    // A held Task is never `ready`, so it has no other workflow item.
     const hold = held.get(task.taskId);
     if (hold) {
       items.push(hold);
@@ -286,6 +310,39 @@ function decisionAttention(
   return item(subject, 'decision-unexecuted', {
     notes: notesOf(decided),
     message: `${count(decided.length, 'decision is', 'decisions are')} not carried out and no step of the workflow will: ${titles(decided)}. Carry ${decided.length === 1 ? 'it' : 'them'} out in a session of the specification.`,
+  });
+}
+
+/**
+ * The run's one item about findings that repeat (ADR 0040): it says what repeats and offers a return
+ * when the run may return. It holds nothing back. None for an ended run or a changed definition.
+ */
+function findingsAttention(
+  snapshot: ExecutionSnapshot,
+  subject: WorkflowSubject,
+  definition: WorkflowDefinition | undefined,
+  run: WorkflowRun,
+): AttentionItem | undefined {
+  const signals =
+    definition !== undefined
+      ? runFindings(definition, run, findingDecisionsOf(snapshot, subject))?.signals
+      : undefined;
+  if (definition === undefined || signals === undefined) {
+    return undefined;
+  }
+
+  const { step } = signals[0]!;
+  const title = findStep(definition, step)?.title;
+
+  return item(subject, 'findings-repeat', {
+    step,
+    ...(title !== undefined ? { stepTitle: title } : {}),
+    findingSignals: signals,
+    action: 'review-findings',
+    ...(decisionReturnsOf(definition, run).length > 0
+      ? { secondaryAction: 'return-to-step' as const }
+      : {}),
+    message: `${signals.map(describeFindingSignal).join(' ')} Decide how to go on: reject a finding, accept its risk, return to an earlier step, or let the work continue.`,
   });
 }
 
@@ -547,6 +604,7 @@ const ACTIONS_OF: Readonly<
   'awaiting-confirmation': ['confirm-result', 'reject-result'],
   'decision-required': ['open-decision'],
   'decision-unexecuted': ['carry-out-decision'],
+  'findings-repeat': ['review-findings'],
 };
 
 type ItemFields = Partial<Omit<AttentionItem, 'subject' | 'reason' | 'actor'>>;

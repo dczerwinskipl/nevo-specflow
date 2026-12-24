@@ -154,6 +154,8 @@ export interface AgentTurnOptions {
   readonly propose?: false;
   /** The attempt the Turn works on (the step's first by default). */
   readonly attempt?: number;
+  /** A further Turn (Continue) of the active attempt this Session works on; a new attempt by default. */
+  readonly continues?: { readonly sessionId: string };
   /** The checkout the Turn runs in (the Engine's own by default). */
   readonly workspaceId?: string;
   /** The subject the attempt works on (the Specification run by default), e.g. one of its Tasks. */
@@ -165,7 +167,7 @@ export async function agentAttempt(spec: Spec, options: AgentTurnOptions) {
   const agent = await openAgentAttempts(engine);
   const invocationId = randomUUID();
   // Each attempt in a new Session of its own (a new Session is one no attempt of the run used).
-  const sessionId = `session-${invocationId}`;
+  const sessionId = options.continues?.sessionId ?? `session-${invocationId}`;
   const actor: AgentActor = {
     class: 'agent',
     details: { archetype: options.archetype, provider: 'claude', sessionId },
@@ -176,7 +178,10 @@ export async function agentAttempt(spec: Spec, options: AgentTurnOptions) {
     subject,
     archetype: spec.archetype,
     actor,
-    expected: { step: options.step },
+    expected: {
+      step: options.step,
+      ...(options.continues ? { attempt: options.attempt ?? 1 } : {}),
+    },
     workspaceId,
     turn: { invocationId, turnId: 'turn-1' },
   });
@@ -216,7 +221,7 @@ export async function agentAttempt(spec: Spec, options: AgentTurnOptions) {
     ? { ...agent, finalize: { ...agent.finalize, faults: options.faults } }
     : agent;
 
-  return { agent, attemptId: binding.attemptId, finalize, faulty };
+  return { agent, attemptId: binding.attemptId, sessionId, finalize, faulty };
 }
 
 /** The Turn's save of a document of the Specification through the document writer. */

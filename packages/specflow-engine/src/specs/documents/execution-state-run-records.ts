@@ -1,5 +1,5 @@
 import { ledgerAuthorsOf, type LedgerEntry } from '../durable/ledger/model';
-import { runRecordOfEntry } from '../execution-paths';
+import { isFindingDecisionPath, runRecordOfEntry } from '../execution-paths';
 
 /**
  * A run is stored in its state file and its history entries (`workflow/state/run-history.ts`), and a
@@ -7,6 +7,11 @@ import { runRecordOfEntry } from '../execution-paths';
  * commit is planned on runs, not on their files: {@link foldRunRecords} replaces the ledger entries of
  * a run's files by one entry at the state file's path, and `expand` turns planned paths back into the
  * paths the ledger holds.
+ *
+ * An owner's decision about a finding (ADR 0040) is an entry of its own once HEAD holds the history it
+ * refers to: it leaves the state file as it is, so it is committed while an agent's attempt is open. It
+ * joins its run only while another history entry of that run is uncommitted, since the entry may be
+ * the one that raised the finding.
  */
 export interface FoldedRunRecords {
   /** One entry per path outside the run records and one per run, at its state file's path. */
@@ -19,9 +24,15 @@ export function foldRunRecords(
   entries: readonly LedgerEntry[],
   directory: string,
 ): FoldedRunRecords {
+  const recordOf = (path: string) => runRecordOfEntry(directory, path);
+  const withEntries = new Set(
+    entries.flatMap(({ path }) => (isFindingDecisionPath(path) ? [] : (recordOf(path) ?? []))),
+  );
   const files = new Map<string, LedgerEntry[]>();
   for (const entry of entries) {
-    const record = runRecordOfEntry(directory, entry.path) ?? entry.path;
+    const run = recordOf(entry.path);
+    const alone = run !== undefined && isFindingDecisionPath(entry.path) && !withEntries.has(run);
+    const record = run === undefined || alone ? entry.path : run;
     const group = files.get(record) ?? [];
     // The state file first: it holds every operation of the run in their order.
     files.set(record, entry.path === record ? [entry, ...group] : [...group, entry]);

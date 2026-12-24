@@ -91,6 +91,7 @@ function wireOf(
       id: item.transition,
       ...(item.transitionLabel !== undefined ? { label: item.transitionLabel } : {}),
       ...(item.result !== undefined ? { result: item.result } : {}),
+      ...(item.transitionVerdict !== undefined ? { verdict: item.transitionVerdict } : {}),
     },
     target:
       target.kind === 'step'

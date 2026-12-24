@@ -67,7 +67,7 @@ function isChangesRequested(
 
   return (
     handedTo === facts.position.step &&
-    (newest.confirmation?.state === 'rejected' || newest.result?.toLowerCase() === 'fail')
+    (newest.confirmation?.state === 'rejected' || newest.transitionVerdict === 'returns')
   );
 }
 

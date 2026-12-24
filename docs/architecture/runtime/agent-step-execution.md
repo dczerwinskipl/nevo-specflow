@@ -344,7 +344,7 @@ set, every command is placed before its action runs:
 
 - `READS` (from `AGENT_READ_COMMANDS`): stay local and never open the Engine for writing
   (`specs list`, `specs documents list|read|validate|status`, `tasks list|inspect`,
-  `workflow actions|context`, `project inspect`, `definitions list|show|validate`, `commit status`,
+  `workflow actions|context|findings list`, `project inspect`, `definitions list|show|validate`, `commit status`,
   `docs list|get|find|context|search`; `docs search` starts no index catch-up);
 - `READ_ONLY_FORMS`: a command that is a local read only in its read-only form, with the options it
   may be given: `docs check` with none. Any other option given refuses it with `AGENT_SCOPE_REFUSED`,
@@ -388,7 +388,7 @@ for a `content: non-baseline` gate, that a Task only the `--tasks-file` creates 
 
 **Sections.** The brief is an ordered list of sections with stable ids (`BRIEF_SECTION_IDS`:
 `header`, `purpose`, `step-instructions`, `archetype`, `role`, `task`, `dependencies`, `handoff`,
-`previous-attempt`, `continuation`, `task-context`,
+`previous-attempt`, `findings`, `unconfirmed-findings`, `findings-handling`, `continuation`, `task-context`,
 `documents`, `document-registration`, `task-types`, `tasks`, `notes`, `notes-handling`,
 `decision-requests`,
 `repository-instructions`,
@@ -418,7 +418,8 @@ read).
 
 **Where each message belongs.** `routing` is one table ("You have", "Do this", "Then") generated from
 the step's own results, gates and subject; it names no step or result the workflow does not declare.
-A blocking finding about the work the step judges goes into the feedback of the failing result. The
+A finding about the work the step judges is an entry of `--findings-file`; the feedback holds the summary
+and does not repeat it. When a finding is blocking, the row says to finish with the failing result. The
 failing results are those that require feedback, in a step that also has a result that does not; an
 escalating result is never one of them. Where every one of several results requires feedback, the row
 says "the result that sends the work back" without naming one. A mistake in the approved scope, design, requirements or
@@ -426,6 +427,36 @@ Tasks is a decision request; when the step cannot finish without the decision, t
 step's escalating result, or asks in the Session where there is none. The note row says to continue,
 and that a `notes` gate counts the note where the step declares one. The owner's note handling text
 (`notes-handling`) stands beside the table unchanged.
+
+**Findings.** Two sections (`brief/findings.ts`, ADR 0040). `findings` lists the open
+[findings](../workflow/workflow-findings.md), blocking first, each with its last answer and latest
+remarks, and counts the closed ones. Its first line names the attempt that last changed an open one, so
+that a change of a finding that is not shown sends the list again. A text over its budget is cut and says so, and findings that do not
+fit are counted; `workflow findings list` prints everything. The list is left out of a Turn whose
+conversation holds it unchanged ([incremental brief](#incremental-brief)). `findings-handling` says what
+the attempt does about findings and how it writes its entries. It is sent every Turn of an attempt
+whose step judges work, whose run has open findings, whose previous result the owner rejected with
+findings in it, or that has unconfirmed findings of earlier attempts, and names at most 20 findings by id. The guidance depends on the step's results and on
+who raised the findings, never on a name. The results cannot tell a step that reviews from an author
+step that may send work back, so the text states the condition where the two differ:
+
+- **Another step raised them:** a step whose results do not judge fixes each one or disputes it with a
+  reason. A step that may send work back fixes them and answers `addressed` if it changes that work;
+  otherwise it leaves them or disputes one with a reason. Neither can close them.
+- **The owner rejected the step's previous result:** its entries are in `previous-attempt`, fenced, at
+  most 4 000 characters, as not in effect. The step passes again what still holds.
+- **An earlier attempt ended without a result after its finish was refused:** its entries are in
+  `unconfirmed-findings`, fenced, at most 4 000 characters, each with its attempt and why the finish never
+  took effect. The step checks each one and passes what it confirms itself. An independent archetype gets
+  them too.
+- **No finding of this step yet:** if the step judges work another step did, review all of it, report all
+  findings in one finish and say what was not covered.
+- **The step raised findings before:** by default concentrate on the open ones and on what the corrections
+  could have broken. Report every real problem as a new finding, inside or outside the corrected area and
+  of either severity. Review everything again when that is justified, for example for security, public
+  contracts or architecture, and say so and why in the feedback.
+- **Every judging attempt:** that no finding is open does not mean the work passes. The step gives its own
+  verdict on the whole result and may send the work back with no earlier finding open.
 
 **Tasks on hold and Task decisions.** `tasks` lists the Specification's Tasks and, apart from them,
 those on hold (at most 10) with who held them, when and the reason (fenced, 500 characters). Where
@@ -526,16 +557,16 @@ A Turn's request carries only what the native conversation it resumes does not h
 Session's brief delivery registry (`briefDeliveries`: the last delivered sha256 of each section of
 `sha256(id + text)`, see [session storage](../ai/session-storage-and-lifecycle.md#durable-model-and-indexed-access)) and compares section by section:
 
-| Section state                                                                                                  | In the request                                                   |
-| -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| always sent: `header`, `purpose`, `step-instructions`, `handoff`, `operations-allowed`, `routing`, `finishing` | sent every Turn, whatever was delivered                          |
-| `previous-attempt`, when this conversation wrote that attempt                                                  | left out, named in the `delivery` notice as the agent's own work |
-| new (not in the registry)                                                                                      | sent                                                             |
-| unchanged                                                                                                      | left out, named by its title in the `delivery` notice            |
-| changed (A, then B, then A again is a change)                                                                  | sent whole, marked updated under its heading                     |
-| delivered earlier, not in this Turn's brief                                                                    | withdrawn by name in the `delivery` notice ("No longer applies") |
-| uncertain (sent by a Turn the model never answered), in this Turn's brief                                      | sent whole, marked updated under its heading                     |
-| uncertain, not in this Turn's brief                                                                            | withdrawn again by name in the `delivery` notice                 |
+| Section state                                                                                                                       | In the request                                                   |
+| ----------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| always sent: `header`, `purpose`, `step-instructions`, `handoff`, `findings-handling`, `operations-allowed`, `routing`, `finishing` | sent every Turn, whatever was delivered                          |
+| `previous-attempt`, when this conversation wrote that attempt                                                                       | left out, named in the `delivery` notice as the agent's own work |
+| new (not in the registry)                                                                                                           | sent                                                             |
+| unchanged                                                                                                                           | left out, named by its title in the `delivery` notice            |
+| changed (A, then B, then A again is a change)                                                                                       | sent whole, marked updated under its heading                     |
+| delivered earlier, not in this Turn's brief                                                                                         | withdrawn by name in the `delivery` notice ("No longer applies") |
+| uncertain (sent by a Turn the model never answered), in this Turn's brief                                                           | sent whole, marked updated under its heading                     |
+| uncertain, not in this Turn's brief                                                                                                 | withdrawn again by name in the `delivery` notice                 |
 
 A change of `task.md` (a new revision) changes `task` (its revision), `task-context` (the file's
 digest, and with it the context digest) and `documents`, so the next Turn sends the three again

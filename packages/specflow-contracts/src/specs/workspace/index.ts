@@ -5,6 +5,8 @@ import {
   BlockingTaskSchema,
   HeldTaskBlocksSchema,
 } from '../../workflow/projection';
+import { TransitionVerdictSchema } from '../../documents/workflow-definition-files';
+import { FindingSignalSchema } from '../../workflow/findings';
 import { AgentStepOriginSchema, SessionIdSchema } from '../../sessions/model';
 import { SpecIdSchema, TaskIdSchema, WorkspaceIdSchema } from '../../identifiers';
 import { DocumentContentStateSchema } from '../../documents/vocabulary';
@@ -172,6 +174,8 @@ export const WorkspaceAttentionSchema = Type.Object({
       ),
     ),
   ),
+  /** `findings-repeat` (ADR 0040): what repeats in the findings of the run. */
+  findingSignals: Type.Optional(Type.Array(FindingSignalSchema)),
 });
 const ActivitySchema = Type.Object({
   id: IdSchema,
@@ -367,7 +371,9 @@ const RecentResultActorSchema = Type.Union([ActiveWorkAgentSchema, ActiveWorkPer
  * - `step`: the attempt's step (its title is the step id when the pinned definition is missing);
  * - `at`: the confirmation's time when one was decided, otherwise when the attempt ended;
  * - `transition`: the transition taken, its label (absent when the pinned definition is missing)
- *   and the definition's `result` as recorded (`pass`, `fail`); no tone: presentation is the client's;
+ *   and the definition's `result` as recorded; `verdict`: what it says about the work the step
+ *   judged, absent when nothing or when the pinned definition is missing; no tone: presentation is
+ *   the client's;
  * - `target`: where the result handed the work: the step (with its title) or the end its
  *   transition leads to; for a rejected result, the attempt's own step, where the run went back;
  * - `actor`: the agent (provider, model, their titles, effort) or the person (`actorId`);
@@ -396,6 +402,7 @@ export const RecentResultSchema = Type.Object(
         id: Type.String({ minLength: 1 }),
         label: Type.Optional(Type.String()),
         result: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
+        verdict: TransitionVerdictSchema,
       },
       { additionalProperties: false },
     ),

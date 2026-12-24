@@ -36,7 +36,7 @@ import {
   type WorkflowTransition,
   sessionPolicyOf,
 } from './model';
-import { checkWorkflow, sessionGroupIssues, stepGates } from './workflow-rules';
+import { checkWorkflow, sessionGroupIssues, stepGates, verdictWarnings } from './workflow-rules';
 
 /** Definitions of one kind that load per project. */
 const WORKFLOWS_MAX = 50;
@@ -79,6 +79,8 @@ function parseTransition(file: WorkflowTransitionFile): WorkflowTransition {
     annotations: {
       effects: file.effects ?? [],
       escalate: file.escalate ?? false,
+      // Omitted when absent: a workflow that does not declare it keeps its revision.
+      ...(file.verdict !== undefined ? { verdict: file.verdict } : {}),
       ...(file.confirmation !== undefined ? { confirmation: file.confirmation } : {}),
       ...(file.work !== undefined ? { work: { delegated: [...file.work.delegated] } } : {}),
     },
@@ -198,7 +200,11 @@ export function parseWorkflowFile(file: WorkflowDefinitionFile): WorkflowDefinit
       feedback: entry.feedback ?? 'required',
       annotations: { effects: entry.effects ?? [] },
     })),
-    annotations: { subject: file.subject },
+    annotations: {
+      subject: file.subject,
+      // Omitted when absent: a workflow that does not declare it keeps its revision.
+      ...(file.findingSignals !== undefined ? { findingSignals: file.findingSignals } : {}),
+    },
   };
 }
 
@@ -223,6 +229,7 @@ export const workflowKind = defineDefinitionKind<WorkflowDefinitionFile, Workflo
   parse: parseWorkflowFile,
   check: (workflow, context) => [
     ...checkWorkflow(workflow),
+    ...verdictWarnings(workflow),
     ...gateDocumentTypeIssues(workflow, context),
     ...sessionGroupIssues(workflow, (id) => {
       const found = context.lookup(AGENT_ARCHETYPE_KIND, id);

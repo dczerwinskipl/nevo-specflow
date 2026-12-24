@@ -1,4 +1,4 @@
-import type { AgentNoteEntry } from '@nevo/specflow-contracts/documents';
+import type { AgentNoteEntry, FindingEntry } from '@nevo/specflow-contracts/documents';
 import {
   activeAttempt,
   awaitingAttempt,
@@ -20,7 +20,13 @@ import type { SessionChoices, SessionSelection } from '../continuation/sessions'
 import type { SpecificationLifecycleActions } from '../close/blockers';
 import { resolveSpecificationExecution, type ExecutionCatalogue } from '../definitions/catalogue';
 import type { TaskTypes, WorkflowDefinition, WorkflowStep } from '../definitions/model';
+import { transitionVerdict } from '../definitions/finish-result';
+import type { TransitionVerdict } from '@nevo/specflow-contracts/documents';
 import { WorkflowError } from '../errors';
+import { blockingOf, proposedFindingChanges } from '../findings/apply';
+import type { FindingChange } from '../findings/model';
+import { findingDecisionsOf, foldFindings } from '../findings/fold';
+import { runFindings, type RunFindings } from '../findings/read';
 import type { TaskProposal } from '../tasks/tasks';
 import type { TaskResourceIssue } from '../../tasks/resource/validate';
 import type {
@@ -59,6 +65,7 @@ import { deriveAttention, startBlockerAttention } from './attention';
 import type { AttentionItem } from '../attention/model';
 import type { BlockingTask } from '../tasks/tasks';
 import {
+  loadSubject,
   executionTasks,
   loadTask,
   pinnedDefinitionIfUnchanged,
@@ -644,6 +651,8 @@ export type PresentedHandoff =
   | (Extract<Handoff, { kind: 'transition' }> & {
       /** The display label of the transition taken, when the definition gives one. */
       readonly label?: string;
+      /** What the result said about the work the step judged; absent when it said nothing. */
+      readonly verdict?: TransitionVerdict;
       readonly from: {
         readonly step: string;
         readonly attempt: number;
@@ -696,15 +705,22 @@ export interface WorkflowActions {
        * transition to `terminal completed` while Tasks are open (`tasks-open`, `WORKFLOW_TASKS_OPEN`)
        * or decision requests are (`decisions-open`, `WORKFLOW_DECISIONS_OPEN`, #328 S2), a
        * Specification transition into a wait step while a Task is a draft or escalated
-       * (`tasks-undecided`, `WORKFLOW_TASKS_UNDECIDED`), or one of its exit gates does not hold
-       * (`WORKFLOW_GATE_UNSATISFIED`). In that order of precedence.
+       * (`tasks-undecided`, `WORKFLOW_TASKS_UNDECIDED`), one of its exit gates does not hold
+       * (`WORKFLOW_GATE_UNSATISFIED`), or it passes the judged work while blocking findings of the
+       * step are open (`findings-open`, `WORKFLOW_FINDINGS_OPEN`). In that order of precedence.
        */
       readonly unavailable?:
         | 'task-document-change'
         | 'tasks-open'
         | 'decisions-open'
         | 'tasks-undecided'
-        | 'gate-unsatisfied';
+        | 'gate-unsatisfied'
+        | 'findings-open';
+      /**
+       * A transition that passes the judged work: the ids of the open blocking findings of the step,
+       * which the finish's own `findings` may settle. Absent when there are none.
+       */
+      readonly openFindings?: readonly string[];
       /**
        * For `tasks-undecided`: the Tasks that stay undecided after the transition's own effects,
        * with what decides each, in id order. With `resolvableByFinish` the finish's own Task list
@@ -897,6 +913,12 @@ export interface ActionProjection {
    * ended. A read of several Tasks never computes it.
    */
   readonly documentRelations?: readonly DocumentRelation[];
+  /**
+   * The findings of the subject's run (ADR 0040): the open ones, the closed ones counted, and what a
+   * result waiting for confirmation says about them. Absent while the run has none, and while its
+   * pinned workflow changed.
+   */
+  readonly findings?: RunFindings;
   /** The agent attempt of the active step; only the Runtime adds it (agent step execution). */
   readonly agentAttempt?: AgentAttemptView;
   /**
@@ -965,6 +987,8 @@ export interface HeldSuspensionView {
   readonly confirmsDigest: string;
   /** What the agent proposed for its work; the owner's Confirm starts from it. */
   readonly proposedWork?: 'commit' | 'set-aside' | 'discard';
+  /** What Confirm also changes in the run's findings; absent when nothing. */
+  readonly findings?: readonly FindingChange[];
 }
 
 /** Most paths a {@link HeldSuspensionView} names (`count` is their total); the same as the contract's. */
@@ -980,6 +1004,7 @@ export const HELD_SUSPENSION_PATHS_MAX = 50;
 export function withHeldSuspensions<P extends ActionProjection>(
   projection: P,
   held: readonly AttemptCommitPathHold[],
+  changesOf: (entries: readonly FindingEntry[]) => readonly FindingChange[],
 ): P {
   if (held.length === 0) {
     return projection;
@@ -1017,6 +1042,7 @@ export function withHeldSuspensions<P extends ActionProjection>(
     own && position.kind === 'active'
       ? position.exits.find((exit) => exit.id === own.wait.suspension?.transition)
       : undefined;
+  const findings = changesOf(own?.wait.suspension?.findings ?? []);
 
   return {
     ...projection,
@@ -1062,6 +1088,7 @@ export function withHeldSuspensions<P extends ActionProjection>(
             ...(own.wait.suspension.work !== undefined
               ? { proposedWork: own.wait.suspension.work }
               : {}),
+            ...(findings.length > 0 ? { findings } : {}),
           },
         }
       : {}),
@@ -1179,7 +1206,15 @@ export function inspectActions(
       held.map((hold) => hold.wait),
     );
     const settled = <P extends ActionProjection>(projection: P): P =>
-      withHeldSuspensions(withAttemptCommitWait(projection, wait), held);
+      withHeldSuspensions(withAttemptCommitWait(projection, wait), held, (entries) =>
+        entries.length === 0
+          ? []
+          : proposedFindingChanges(
+              loadSubject(dependencies.catalogue, snapshot, subject).run,
+              findingDecisionsOf(snapshot, subject),
+              entries,
+            ),
+      );
     if (subject.kind === 'specification') {
       return settled(await specificationProjection(dependencies, snapshot, subject, derived));
     }
@@ -1263,10 +1298,12 @@ export function presentHandoff(
     step?.kind === 'work'
       ? step.transitions.find((transition) => transition.id === handoff.transition)?.label
       : undefined;
+  const verdict = step ? transitionVerdict(step, { id: handoff.transition }) : undefined;
 
   return {
     ...handoff,
     ...(label !== undefined ? { label } : {}),
+    ...(verdict !== undefined ? { verdict } : {}),
     from: {
       ...handoff.from,
       title: step?.title ?? handoff.from.step,
@@ -1627,8 +1664,14 @@ async function finishTransitions(
     ? openDecisionsOf(await input.gates.notes.entries())
     : [];
 
+  const blocking = blockingOf(
+    foldFindings(input.run, findingDecisionsOf(input.snapshot, input.gates.subject)),
+    step.id,
+  ).map((finding) => finding.id);
+
   return exits.map((transition, index) => {
     const declared = step.transitions[index];
+    const openFindings = transitionVerdict(step, transition) === 'passes' ? blocking : [];
     const gates = transition.gates ?? [];
     const openDecisions = completing(transition.target) ? decisions : [];
     // The finish asks the same rule (`advance`) on the state after its own input, so a finish
@@ -1675,13 +1718,16 @@ async function finishTransitions(
               ? ('tasks-undecided' as const)
               : gates.some((gate) => gate.status === 'unsatisfied')
                 ? ('gate-unsatisfied' as const)
-                : undefined;
+                : openFindings.length > 0
+                  ? ('findings-open' as const)
+                  : undefined;
 
     return {
       ...transition,
       ...(unavailable ? { unavailable } : {}),
       ...(open.length > 0 ? { openTasks: open } : {}),
       ...(openDecisions.length > 0 ? { openDecisions } : {}),
+      ...(openFindings.length > 0 ? { openFindings } : {}),
       ...(undecided.length > 0 ? { undecidedTasks: undecided } : {}),
       ...(resolvable ? { resolvableByFinish: true as const } : {}),
       ...(closable ? { closableTasks: closable } : {}),
@@ -1737,10 +1783,19 @@ async function undecidedAtConfirm(
 /** The position and the workflow actions of a run whose pinned definition is loaded. */
 async function runProjection(
   input: RunInput,
-): Promise<Pick<ActionProjection, 'workflow' | 'position' | 'actions' | 'handoff'>> {
+): Promise<Pick<ActionProjection, 'workflow' | 'position' | 'actions' | 'handoff' | 'findings'>> {
   const { definition, run } = input;
+  const findings = runFindings(
+    definition,
+    run,
+    findingDecisionsOf(input.snapshot, input.gates.subject),
+  );
   const handoff = presentHandoff(definition, run, handoffOf(run));
-  const common = { workflow: summaryOf(definition), ...(handoff ? { handoff } : {}) };
+  const common = {
+    workflow: summaryOf(definition),
+    ...(handoff ? { handoff } : {}),
+    ...(findings ? { findings } : {}),
+  };
   const position = run.position;
   if (position.state === 'terminal') {
     const abandonment = run.abandonment;
@@ -2021,9 +2076,11 @@ function taskTypeOptions(catalogue: ExecutionCatalogue, allowedTypes: TaskTypes)
   });
 }
 
-const DECISION_REASONS: ReadonlySet<AttentionItem['reason']> = new Set([
+/** The items that stand beside a subject's workflow item and are never its `attention`. */
+const BESIDE_REASONS: ReadonlySet<AttentionItem['reason']> = new Set([
   'decision-required',
   'decision-unexecuted',
+  'findings-repeat',
 ]);
 
 /** A projection with the Specification's decision facts (`decisions`), where they resolve. */
@@ -2042,10 +2099,11 @@ function ownAttention(
   derived: readonly AttentionItem[],
   subject: WorkflowSubject,
 ): Pick<ActionProjection, 'attention'> {
-  // The Specification's decision item (#328 S2) is not its workflow item: the workspace reads it.
+  // A decision item (#328 S2) or a findings item (ADR 0040) is not its workflow item: the workspace
+  // reads them (`findings.signals` has the latter in the projection).
   const own = derived.find(
     (item) =>
-      !DECISION_REASONS.has(item.reason) &&
+      !BESIDE_REASONS.has(item.reason) &&
       (subject.kind === 'specification'
         ? item.subject.kind === 'specification'
         : item.subject.kind === 'task' && item.subject.taskId === subject.taskId),

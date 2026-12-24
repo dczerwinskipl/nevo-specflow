@@ -75,11 +75,13 @@ steps:
       - id: approved
         label: Breakdown approved
         result: pass
+        verdict: passes
         to: { step: implementation }
         effects: [approve-draft-tasks]
       - id: changes-requested
         label: Changes requested
         result: fail
+        verdict: returns
         to: { step: breakdown }
         feedback: required
         continuation: auto

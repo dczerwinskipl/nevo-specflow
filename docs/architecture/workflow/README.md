@@ -15,6 +15,7 @@ summary: >
   - [Definitions, executors and gates](workflow-definitions-and-gates.md)
   - [Runs, handoffs, returns and wait](workflow-runs-and-handoffs.md)
   - [Task resources and preparation](workflow-tasks.md)
+  - [Findings of a run](workflow-findings.md)
   - [Continuation and attention](workflow-continuation-and-attention.md)
   - [Storage and recovery](workflow-storage-and-recovery.md)
   - [Agent attempts, owner confirmation and the attempt commit](workflow-agent-attempts.md)

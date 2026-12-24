@@ -1,3 +1,4 @@
+import type { FindingEntry } from '@nevo/specflow-contracts/documents';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import type { WorkspaceExecutionIntent } from '../../../execution/model';
@@ -7,6 +8,7 @@ import { MemoryDefinitionSource } from '../../../specs/definitions/test-support'
 import { resolveExecutionCatalogue, type ExecutionCatalogue } from '../../definitions/catalogue';
 import { WorkflowError } from '../../errors';
 import { inspectActions } from '../../operations/actions';
+import { listFindings } from '../../operations/decide-finding';
 import { finishStep } from '../../operations/finish';
 import {
   claude,
@@ -25,6 +27,7 @@ import { setTaskStatus } from '../../operations/task-status';
 import type { AgentActor } from '../../state/model';
 import { heldSuspensionsOf, specificationWaitOf } from '../../attempt-commit-admission';
 import { confirmAgentResult, rejectAgentResult } from '../confirmation/confirmation';
+import { readStepContext } from '../context/read';
 import { attemptCommitHoldsOf } from '../finalize/attempt-commit/holds';
 import { finalizeAgentAttempt } from '../finalize/finalize';
 import { recoverAgentAttempts } from '../recovery';
@@ -107,7 +110,12 @@ type Fixture = ReturnType<typeof memoryAgentDependencies>;
  * an escalation) and its Turn ended; `work`: it changed `src/a.ts` (declared, Git on).
  */
 async function suspendedTurn(
-  options: { work?: boolean; oversize?: boolean; catalogue?: ExecutionCatalogue } = {},
+  options: {
+    work?: boolean;
+    oversize?: boolean;
+    catalogue?: ExecutionCatalogue;
+    findings?: readonly FindingEntry[];
+  } = {},
 ): Promise<Fixture> {
   const fixture = memoryAgentDependencies(options.catalogue ?? catalogue, ATTEMPT_ID);
   const { dependencies, claims, state } = fixture;
@@ -143,7 +151,7 @@ async function suspendedTurn(
 
   await proposeAgentFinish(dependencies, {
     turn: turn(),
-    input: SUSPEND,
+    input: { ...SUSPEND, ...(options.findings ? { findings: options.findings } : {}) },
     ...(options.work !== false ? { changes: { paths: ['src/a.ts'] } } : {}),
   });
   state.claimDispatched = false;
@@ -256,6 +264,47 @@ describe('a suspension with uncommitted work (#328 S3a)', () => {
       parseAgentAttemptJournal(JSON.parse(JSON.stringify(withoutSuspension)), ATTEMPT_ID),
     ).toThrow(WorkflowError);
   });
+
+  it.each(['owner-rejected', 'attempt-ended'] as const)(
+    'gives the next attempt its findings as unconfirmed, never in effect: %s',
+    async (refused) => {
+      const fixture = await suspendedTurn({
+        findings: [{ place: 'src/a.ts', severity: 'minor', text: 'The name misleads.' }],
+      });
+      await finalizeAgentAttempt(fixture.dependencies, finalizeInput());
+      if (refused === 'owner-rejected') {
+        await reject(fixture);
+      }
+
+      await takeOverAgentAttempt(fixture.dependencies, {
+        subject: API,
+        step: 'implement',
+        attempt: 1,
+        actor: owner,
+      });
+
+      const { workflow, context } = fixture.dependencies;
+      const next = await readStepContext(workflow, context, API);
+      expect(next.attempt).toBe(2);
+      expect(next.unconfirmedFindings).toMatchObject([
+        {
+          attempt: 1,
+          ended: 'taken-over',
+          refused,
+          findings: [{ change: 'raised', place: 'src/a.ts', text: 'The name misleads.' }],
+        },
+      ]);
+      expect(next.findings).toBeUndefined();
+      expect((await listFindings(fixture.workflow, API)).findings).toEqual([]);
+
+      // Without the journal (another clone) the context is read all the same.
+      fixture.journal.journals.clear();
+      fixture.journal.settled.clear();
+      expect(await readStepContext(workflow, context, API)).not.toHaveProperty(
+        'unconfirmedFindings',
+      );
+    },
+  );
 
   it('refuses Continue, Return and a second Confirm request while held; take over ends it', async () => {
     const fixture = await suspendedTurn();
@@ -470,6 +519,41 @@ describe('a suspension with uncommitted work (#328 S3a)', () => {
     await continueAttempt(fixture);
     expect(journalOf(fixture)?.turns).toHaveLength(2);
   });
+
+  it.each(['confirm', 'reject'] as const)(
+    'its findings take effect with Confirm; after Reject the agent is told they do not: %s',
+    async (decision) => {
+      const fixture = await suspendedTurn({
+        findings: [{ place: 'src/a.ts', severity: 'minor', text: 'The name misleads.' }],
+      });
+      await finalizeAgentAttempt(fixture.dependencies, finalizeInput());
+      const findings = async () => (await listFindings(fixture.workflow, API)).findings;
+      expect(await findings()).toEqual([]);
+      // The owner sees what Confirm also applies, with the id it gets.
+      expect(
+        (await inspectActions(withHeldSuspensions(fixture), API)).heldSuspension?.findings,
+      ).toEqual([
+        {
+          id: 'F1',
+          change: 'raised',
+          place: 'src/a.ts',
+          severity: 'minor',
+          text: 'The name misleads.',
+        },
+      ]);
+
+      if (decision === 'confirm') {
+        await confirm(fixture);
+        expect(await findings()).toMatchObject([{ id: 'F1', state: 'open' }]);
+      } else {
+        await reject(fixture);
+        expect(await findings()).toEqual([]);
+        expect(journalOf(fixture)?.ownerMessages?.[0]?.text).toContain(
+          'The finding entry of that finish is not in effect: pass again, with your next finish',
+        );
+      }
+    },
+  );
 
   it('a retried Reject never rejects the suspension the attempt proposed after it', async () => {
     const fixture = await suspendedTurn();

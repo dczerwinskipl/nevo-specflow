@@ -108,6 +108,27 @@ function fakePort(overrides: Partial<WorkflowPort> = {}): { port: WorkflowPort; 
       context: { step: { id: 'draft', title: 'Draft', kind: 'work', purpose: 'p' }, attempt: 1 },
     } as never),
     finish: record('finish', finished),
+    findings: record('findings', { subject: subjectSpec, findings: [], pending: [] }),
+    decideFinding: record('decideFinding', {
+      subject: subjectSpec,
+      finding: {
+        id: 'F1',
+        place: 'src/a.ts:12',
+        severity: 'blocking' as const,
+        text: 'It loses the last row.',
+        step: 'review',
+        attempt: 1,
+        sequence: 2,
+        state: 'risk-accepted' as const,
+        answers: [],
+        remarks: [],
+        closed: {
+          reason: 'Rare.',
+          at: '2026-12-20T10:00:00.000Z',
+          by: { kind: 'owner' as const, after: 2 },
+        },
+      },
+    }),
     return: record('return', {
       kind: 'returned' as const,
       subject: subjectSpec,
@@ -295,6 +316,26 @@ describe('workflow action routes', () => {
     await app.close();
   });
 
+  it('takes the findings of a finish up to their own bound, beyond the other commands', async () => {
+    const { port, calls } = fakePort();
+    const app = appWith(port);
+    const findings = Array.from({ length: 130 }, (_, index) => ({
+      id: `F${String(index + 1)}`,
+      verified: 'x'.repeat(3900),
+    }));
+    expect(Buffer.byteLength(JSON.stringify(findings))).toBeGreaterThan(490 * 1024);
+
+    const response = await app.inject({
+      method: 'POST',
+      url: `/api/specs/${SPEC}/workflow/finish`,
+      payload: { step: 'review', attempt: 1, result: 'pass', findings },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect((calls.last as { input: { findings: unknown[] } }).input.findings).toHaveLength(130);
+    await app.close();
+  });
+
   it('hands the finish input to the Engine', async () => {
     const { port, calls } = fakePort();
     const app = appWith(port);
@@ -308,6 +349,7 @@ describe('workflow action routes', () => {
         result: 'done',
         feedback: 'ok',
         artifacts: ['a.md'],
+        findings: [{ id: 'F1', addressed: 'Fixed.' }],
         tasks: [{ id: 'api', title: 'API', type: 'implementation', dependsOn: [] }],
       },
     });
@@ -320,9 +362,83 @@ describe('workflow action routes', () => {
         result: 'done',
         feedback: 'ok',
         artifacts: ['a.md'],
+        findings: [{ id: 'F1', addressed: 'Fixed.' }],
         tasks: [{ id: 'api', title: 'API', type: 'implementation', dependsOn: [] }],
       },
     });
+    await app.close();
+  });
+
+  it('lists every finding of a run, the closed ones included', async () => {
+    const list: Awaited<ReturnType<WorkflowPort['findings']>> = {
+      subject: { kind: 'task', specId: SPEC, taskId: 't1' },
+      findings: [
+        {
+          id: 'F1',
+          place: 'src/a.ts:12',
+          severity: 'blocking',
+          text: 'It loses the last row.',
+          step: 'review',
+          attempt: 1,
+          sequence: 2,
+          state: 'verified',
+          answers: [
+            { step: 'implement', attempt: 2, sequence: 3, kind: 'addressed', text: 'Fixed.' },
+          ],
+          remarks: [{ step: 'review', attempt: 2, sequence: 4, text: 'Still loses it.' }],
+          closed: {
+            reason: 'Read the test.',
+            at: '2026-12-20T10:00:00.000Z',
+            by: { kind: 'attempt', step: 'review', attempt: 3, sequence: 6 },
+          },
+        },
+      ],
+      pending: [{ id: 'F2', change: 'raised', place: 'b.ts', severity: 'minor', text: 'Rename.' }],
+    };
+    const asked: unknown[] = [];
+    const { port } = fakePort({
+      findings: (subject) => {
+        asked.push(subject);
+
+        return Promise.resolve(list);
+      },
+    });
+    const app = appWith(port);
+    const read = (base: string) =>
+      app.inject({ method: 'GET', url: `/api/specs/${SPEC}${base}/workflow/findings` });
+
+    const response = await read('/tasks/t1');
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual(list);
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect((await read('')).statusCode).toBe(200);
+    expect(asked).toEqual([{ kind: 'task', specId: SPEC, taskId: 't1' }, subjectSpec]);
+    await app.close();
+  });
+
+  it("hands the owner's decision about a finding to the Engine, and refuses any other state", async () => {
+    const { port, calls } = fakePort();
+    const app = appWith(port);
+    const decide = (state: string) =>
+      app.inject({
+        method: 'POST',
+        url: `/api/specs/${SPEC}/tasks/t1/workflow/findings/decision`,
+        payload: { finding: 'F1', state, reason: 'Rare.' },
+      });
+
+    const decided = await decide('risk-accepted');
+    expect(decided.statusCode).toBe(200);
+    expect(decided.json()).toMatchObject({ finding: { id: 'F1', state: 'risk-accepted' } });
+    expect(calls.last).toMatchObject({
+      subject: { kind: 'task', specId: SPEC, taskId: 't1' },
+      finding: 'F1',
+      state: 'risk-accepted',
+      reason: 'Rare.',
+      actor: { class: 'human' },
+    });
+
+    expect((await decide('verified')).statusCode).toBe(400);
+    expect(calls.names).toEqual(['decideFinding']);
     await app.close();
   });
 

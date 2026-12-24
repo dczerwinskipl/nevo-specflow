@@ -109,6 +109,7 @@ export const DEFINITION_PROBLEM_CODES = [
   'unexpected-entry',
   'unknown-kind-directory',
   'unsupported-schema-version',
+  'verdict-unclear',
 ] as const;
 export const DefinitionProblemCodeSchema = closedUnion(DEFINITION_PROBLEM_CODES);
 export type DefinitionProblemCode = (typeof DEFINITION_PROBLEM_CODES)[number];
@@ -128,7 +129,10 @@ export const DefinitionProblemSchema = Type.Object(
     /** The definition kind when known. */
     kind: Type.Optional(Type.String({ minLength: 1 })),
     code: DefinitionProblemCodeSchema,
-    /** `warning`: the file is ignored but nothing depends on it. */
+    /**
+     * `warning`: nothing is refused for it. The entry is ignored and nothing depends on it, or
+     * (`verdict-unclear`) the definition is loaded and used as it is.
+     */
     severity: DefinitionProblemSeveritySchema,
     message: Type.String({ maxLength: DEFINITION_PROBLEM_MESSAGE_MAX_LENGTH }),
     /** JSON pointer inside the file, for example `/templates/1/documentType`. */
@@ -145,7 +149,7 @@ export const ArchetypeCatalogueSchema = Type.Object(
     /** Absent in the real backend (the UI chooses); optional in the demo. */
     defaultArchetypeId: Type.Optional(CatalogueIdSchema),
     documentTypes: Type.Array(DocumentTypeInfoSchema),
-    /** Invalid definition files (real backend only); absent when there are none. */
+    /** The problems of the definition files, warnings included (real backend only); absent when there are none. */
     problems: Type.Optional(
       Type.Array(DefinitionProblemSchema, { maxItems: DEFINITION_PROBLEMS_MAX }),
     ),

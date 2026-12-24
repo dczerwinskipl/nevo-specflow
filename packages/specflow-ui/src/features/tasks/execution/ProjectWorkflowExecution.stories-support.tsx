@@ -897,6 +897,7 @@ function services(
     stopAgentExecution: never,
     findings: never,
     decideFinding: never,
+    answerFinding: never,
     retryAttemptCommit: never,
     confirmResult: never,
     takeOverAgentExecution: never,

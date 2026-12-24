@@ -121,8 +121,10 @@ extends decision 8: the owner's commit of checkout files takes chosen paths, not
      `definitions` (the Project Home) or `all` (every ledger owner in one checkout). `paths` is an optional subset of the
      ledger paths of the scope; because an operation's file and registry change MUST NOT be split, the subset MUST be
      closed under shared operation ids, otherwise the request is refused `MANUAL_COMMIT_SUBSET_INVALID` naming the
-     required closure. An entry keeps only its newest 50 operation ids; when any entry of the scope has forgotten
-     some (`operationCount` above its ids) closure cannot be proven, so every subset short of the whole scope is
+     required closure. An entry keeps at most 50 operation ids. An operation that wrote only this file ties no
+     files together, so a later one of the same author stands for it and it goes first, without counting
+     as forgotten (amended 2026-12-23). When any entry of the scope has forgotten others
+     (`operationCount` above its ids) closure cannot be proven, so every subset short of the whole scope is
      refused `MANUAL_COMMIT_SUBSET_INVALID`, cause `closure-unprovable`, naming the truncated entries and saying that
      nothing was committed and that all of the scope's files commit together (or with Git). No commit widens itself to
      the whole scope instead (amended for issue #259: an automatic owner commit of workflow state used to take every

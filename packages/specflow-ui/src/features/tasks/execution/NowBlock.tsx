@@ -739,7 +739,10 @@ export function NowBlock({
         {note}
         {compact ? null : actionRow}
         {lastCompleted}
-        <FindingsRow projection={projection} onOpen={links.findings} />
+        <FindingsRow
+          projection={projection}
+          onOpen={links.findings && (() => links.findings?.())}
+        />
       </div>
     </AccentBlock>
   );

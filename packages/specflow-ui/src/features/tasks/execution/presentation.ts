@@ -28,17 +28,19 @@ export interface Viewer {
   readonly localActorId?: string;
 }
 
+/** Whether a recorded person is the one who looks. */
+export const isViewer = (actorId: string, viewer: Viewer): boolean =>
+  actorId === TRUSTED_LOCAL_ACTOR ||
+  (viewer.userId !== undefined && actorId === `user:${viewer.userId}`) ||
+  (viewer.localActorId !== undefined && actorId === viewer.localActorId);
+
 /**
  * A person as recorded (`user:ann`, `local:ann`): "you" for the viewer (their user id, or, without
  * required authentication, the CLI's `local:<os-user>` of this machine) or the trusted local person,
  * else the id without its identity-source prefix (the id itself is shown as it is).
  */
 export function personLabel(t: TFunction, actorId: string, viewer: Viewer = {}): string {
-  if (
-    actorId === TRUSTED_LOCAL_ACTOR ||
-    (viewer.userId !== undefined && actorId === `user:${viewer.userId}`) ||
-    (viewer.localActorId !== undefined && actorId === viewer.localActorId)
-  ) {
+  if (isViewer(actorId, viewer)) {
     return t('workflowExecution.actor.you');
   }
 

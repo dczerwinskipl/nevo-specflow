@@ -156,6 +156,11 @@ export {
 export { readSpecificationExitState } from './operations/specification-exit';
 export * from './findings';
 export {
+  answerFinding,
+  type AnswerFindingInput,
+  type AnswerFindingResult,
+} from './operations/answer-finding';
+export {
   decideFinding,
   listFindings,
   type DecideFindingInput,

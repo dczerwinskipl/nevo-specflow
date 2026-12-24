@@ -20,6 +20,7 @@ import {
   type FinishTransition,
 } from './FinishStepDialog';
 import { closableInFinishDialog } from './FinishTasksOpen';
+import { answerSummaryOf } from './findings/answersModel';
 import { findingAnswersOf, outcomeEntries } from './findings/findingsModel';
 import type { GateAction, GateTaskLink } from './GateList';
 import { NowBlock, type NowBlockProps } from './NowBlock';
@@ -930,7 +931,10 @@ export function WorkflowNow({
           subject={subject}
           step={{ id: step.id, title: step.title }}
           archetype={hand.agent.launch?.archetype}
-          handOver={{ attempt: hand.attempt }}
+          handOver={{
+            attempt: hand.attempt,
+            answers: answerSummaryOf(projection.findings?.open ?? [], hand),
+          }}
           open
           intent={startIntent}
           onOpenChange={(open) => !open && setDialog(undefined)}
@@ -971,6 +975,14 @@ export function WorkflowNow({
             setDialog(undefined);
             setCommitting(true);
           }}
+          {...(links.findings
+            ? {
+                onOpenFindings: (ids: readonly string[]) => {
+                  setDialog(undefined);
+                  links.findings?.(ids.length > 0 ? [ids] : undefined);
+                },
+              }
+            : {})}
         />
       ) : null}
       <CommitPanel

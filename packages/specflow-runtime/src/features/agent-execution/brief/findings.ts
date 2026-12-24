@@ -1,5 +1,6 @@
 import type {
   Finding,
+  FindingAnswer,
   PriorAttempt,
   StepContext,
   UnconfirmedFindings,
@@ -54,6 +55,19 @@ function openByOwner(context: StepContext): {
   };
 }
 
+/**
+ * The owner's answer where the finding stands now: nobody answered after them, and the step that raised
+ * it has not looked at it since.
+ */
+function ownersAnswer(finding: Finding): FindingAnswer | undefined {
+  const answer = finding.answers.at(-1);
+
+  return answer?.actor.class === 'human' &&
+    answer.sequence > (finding.remarks.at(-1)?.sequence ?? 0)
+    ? answer
+    : undefined;
+}
+
 /** The routing table's rows about findings; `failing`: the results that send the work back, named. */
 export function findingRows(
   context: StepContext,
@@ -96,9 +110,26 @@ export function findingRows(
 const attemptOf = (entry: { readonly step: string; readonly attempt: number }): string =>
   `${oneLine(entry.step)}, attempt ${String(entry.attempt)}`;
 
+/** Who gave the answer, where and when. */
+function answerSource(answer: FindingAnswer): string {
+  const { actor } = answer;
+  const author =
+    actor.class === 'human'
+      ? 'the owner'
+      : `an agent, ${oneLine(actor.details.providerTitle ?? actor.details.provider)}`;
+
+  return `by ${author} (${attemptOf(answer)}, ${answer.at})`;
+}
+
 /** One open finding whole, or with its long texts cut: never left out without being counted. */
 function findingEntry(finding: Finding, fullRead: string): string {
   const answer = finding.answers.at(-1);
+  // What the owner said stays visible when an agent answered after them.
+  const earlier = finding.answers.findLast(({ actor }) => actor.class === 'human');
+  const answers = [
+    ...(earlier && earlier !== answer ? [{ answer: earlier, label: 'Earlier answer' }] : []),
+    ...(answer ? [{ answer, label: 'Last answer' }] : []),
+  ];
   const remarks = finding.remarks.slice(-BRIEF_FINDING_REMARKS_SHOWN);
   const more = finding.remarks.length - remarks.length;
   const reply = (text: string) => boundedText(text, BRIEF_FINDING_REPLY_BUDGET, fullRead);
@@ -109,12 +140,25 @@ function findingEntry(finding: Finding, fullRead: string): string {
     ...(more > 0 ? [`  ${String(more)} earlier remarks, not shown here: ${fullRead}`] : []),
     ...(answer ? [] : ['  Last answer: no answer']),
     ...[
-      ...(answer ? [{ ...answer, label: `Last answer, ${answer.kind}` }] : []),
-      ...remarks.map((remark) => ({ ...remark, label: 'Still open' })),
+      ...answers.map(({ answer: said, label }) => ({
+        sequence: said.sequence,
+        line: `  ${label}, ${said.kind} ${answerSource(said)}${said.text !== undefined ? `: ${reply(said.text)}` : ', without a note'}`,
+      })),
+      ...remarks.map((remark) => ({
+        sequence: remark.sequence,
+        line: `  Still open (${attemptOf(remark)}): ${reply(remark.text)}`,
+      })),
     ]
       .sort((left, right) => left.sequence - right.sequence)
-      .map((entry) => `  ${entry.label} (${attemptOf(entry)}): ${reply(entry.text)}`),
+      .map(({ line }) => line),
   ].join('\n');
+}
+
+/** The finding of another step the example answers: one still to answer, else a fix of the owner's. */
+function example(toAnswer: Finding | undefined, fixedByOwner: Finding | undefined) {
+  return toAnswer
+    ? ({ id: toAnswer.id, change: 'addressed' } as const)
+    : fixedByOwner && ({ id: fixedByOwner.id, change: 'disputed' } as const);
 }
 
 /** The ids of at most {@link BRIEF_FINDING_IDS_SHOWN} findings, then how many more there are. */
@@ -129,7 +173,7 @@ function idsOf(findings: readonly { readonly id: string }[], fullRead: string): 
 function fileFormat(
   mayRaise: boolean,
   own: Finding | undefined,
-  others: Finding | undefined,
+  others: { readonly id: string; readonly change: 'addressed' | 'disputed' } | undefined,
 ): string[] {
   return [
     'Pass your entries with `--findings-file <file>`: one YAML (or JSON) list, one entry per finding. A finding you have nothing to say about stays as it is. For example:',
@@ -148,16 +192,21 @@ function fileFormat(
         ]
       : []),
     ...(others
-      ? [`- id: ${others.id}`, '  addressed: What you changed.   # or disputed, with the reason']
+      ? [
+          `- id: ${others.id}`,
+          others.change === 'addressed'
+            ? '  addressed: What you changed.   # or disputed, with the reason'
+            : '  disputed: Why the fix does not hold any more.',
+        ]
       : []),
     '```',
   ];
 }
 
 /**
- * The latest change of any open finding, shown or not. An attempt finishes once, so its step and
- * number name everything it said: the text of the section differs after each change, also of a finding
- * that did not fit in the list.
+ * The latest change of any open finding, shown or not. An agent starts only after the attempts before it
+ * ended, so a step and number name everything that attempt said: the text of the section differs after
+ * each change, also of a finding that did not fit in the list.
  */
 function lastChange(open: readonly Finding[]): string {
   const [latest] = open
@@ -212,6 +261,9 @@ export function renderFindingsHandling(context: StepContext, command: string): s
   const { findings } = context;
   const { judges, passing } = judgementOf(context);
   const { own, others } = openByOwner(context);
+  const fixedByOwner = others.filter((finding) => ownersAnswer(finding)?.kind === 'addressed');
+  const disputedByOwner = others.filter((finding) => ownersAnswer(finding)?.kind === 'disputed');
+  const toAnswer = others.filter((finding) => ownersAnswer(finding) === undefined);
   const rejected = context.previousAttempt?.rejectedFindings ?? [];
   const unconfirmed = (context.unconfirmedFindings ?? []).reduce(
     (count, attempt) => count + attempt.findings.length,
@@ -236,9 +288,19 @@ export function renderFindingsHandling(context: StepContext, command: string): s
           `Earlier attempts of this step left ${String(unconfirmed)} ${unconfirmed === 1 ? 'entry' : 'entries'} about findings that never took effect ("${UNCONFIRMED_FINDINGS_TITLE}"). Check each one against the work as it is now. Pass, with this finish, what you confirm yourself; leave out the rest.`,
         ]
       : []),
-    ...(others.length > 0
+    ...(fixedByOwner.length > 0
       ? [
-          `Raised by another step: ${idsOf(others, fullRead)}. ${
+          `Already reported fixed by the owner: ${idsOf(fixedByOwner, fullRead)}. Do not fix them again and keep the owner's changes; the step that raised them verifies them. Only when a fix does not hold, for example because a later change brought the problem back, answer \`disputed\` with the reason. You cannot change or remove the owner's answer.`,
+        ]
+      : []),
+    ...(disputedByOwner.length > 0
+      ? [
+          `Disputed by the owner: ${idsOf(disputedByOwner, fullRead)}. Do not change the work because of them; the step that raised them, or the owner, settles them.`,
+        ]
+      : []),
+    ...(toAnswer.length > 0
+      ? [
+          `Raised by another step: ${idsOf(toAnswer, fullRead)}. ${
             judges
               ? 'If this step changes that work, fix each one and answer `addressed`; otherwise leave it, or answer `disputed` with the reason when it is wrong.'
               : 'Fix each one and answer `addressed`, or answer `disputed` with the reason when it is wrong or should not be fixed here.'
@@ -273,7 +335,11 @@ export function renderFindingsHandling(context: StepContext, command: string): s
           `A finish with ${passing.map((transition) => (transition.result !== undefined ? `\`--result ${oneLine(transition.result)}\`` : 'no `--result`')).join(' or ')} is refused while a blocking finding this step raised is open. Only the owner accepts the risk of a finding.`,
         ]
       : []),
-    ...fileFormat(judges || rejected.length + unconfirmed > 0, own[0], others[0]),
+    ...fileFormat(
+      judges || rejected.length + unconfirmed > 0,
+      own[0],
+      example(toAnswer[0], fixedByOwner[0]),
+    ),
   ];
 }
 

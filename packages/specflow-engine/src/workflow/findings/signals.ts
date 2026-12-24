@@ -1,7 +1,7 @@
 import type { FindingSignalThresholds, WorkflowDefinition } from '../definitions/model';
 import type { AttemptRecord, WorkflowRun } from '../state/model';
 import { isResultInEffect, type Finding } from './fold';
-import { recordedFindingsOf } from './model';
+import { findingMarksOf, recordedFindingsOf } from './model';
 
 /** Applied for a threshold the workflow definition does not set (`findingSignals`). */
 export const FINDING_SIGNAL_DEFAULTS: Required<FindingSignalThresholds> = {
@@ -16,7 +16,7 @@ export const FINDING_SIGNAL_DEFAULTS: Required<FindingSignalThresholds> = {
  * start.
  *
  * - `still-open-after-fixes`: the finding is open although it was answered `addressed` before this
- *   many rounds of the step that raised it;
+ *   many rounds of the step that raised it, also when a later answer disputed that fix;
  * - `same-place`: the step raised blocking findings at one place in this many rounds, and one of
  *   them is open;
  * - `no-progress`: the latest rounds of the step closed none of its blocking findings that were open
@@ -139,10 +139,10 @@ function samePlace(step: string, raised: readonly Finding[], threshold: number):
  * `addressed` since the round before. A dispute alone, and anything said about a minor finding, is not
  * progress. A finding the round raised itself is not judged by it: nobody could answer it yet.
  *
- * A person's finished attempt of another step that says nothing about findings ends the count: the
- * app offers no answers there, so what they corrected is unknown, never "nothing". Not when a blocking
- * finding of the step was disputed in the same interval: then somebody did say where it stands, and
- * the person may have worked on something else. The same events after the latest round end the signal.
+ * A person's finished attempt of another step that says nothing about findings, neither in its result
+ * nor in an answer saved before, ends the count: what they corrected is unknown, never "nothing". Not
+ * when a blocking finding of the step was disputed in the same interval: then somebody did say where it
+ * stands, and the person may have worked on something else. The same events after the latest round end the signal.
  */
 function withoutProgress(
   step: string,
@@ -169,7 +169,8 @@ function withoutProgress(
         record.step !== step &&
         record.actor?.class === 'human' &&
         isResultInEffect(record) &&
-        recordedFindingsOf(record).length === 0,
+        recordedFindingsOf(record).length === 0 &&
+        findingMarksOf(record).length === 0,
     );
   /** A blocking finding open before was closed or reported fixed after round `from`, up to `until`. */
   const progressed = (from: number, until: number): boolean =>

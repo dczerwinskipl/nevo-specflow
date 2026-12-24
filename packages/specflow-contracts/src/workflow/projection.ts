@@ -13,6 +13,7 @@ import {
 import { FindingIdSchema } from '../documents/review-findings';
 import { TransitionVerdictSchema } from '../documents/workflow-definition-files';
 import { ProviderLimitSchema } from '../sessions/model';
+import { WorkflowActorSchema } from './actor';
 import { FindingChangeSchema, FindingSignalSchema, RunFindingsSchema } from './findings';
 
 /**
@@ -29,30 +30,6 @@ const literals = <const T extends readonly string[]>(values: T) =>
 const array = <T extends TSchema>(item: T) => Type.Array(item, { maxItems: 1000 });
 
 const StepIdSchema = Type.String({ minLength: 1, maxLength: 200 });
-
-export const WorkflowActorSchema = Type.Union([
-  Type.Object({
-    class: Type.Literal('human'),
-    details: Type.Object({
-      actorId: Type.String(),
-      trust: Type.Union([Type.Literal('local'), Type.Literal('authenticated')]),
-    }),
-  }),
-  Type.Object({
-    class: Type.Literal('agent'),
-    details: Type.Object({
-      archetype: Type.Optional(Type.String()),
-      provider: Type.String(),
-      /** The provider's title (the tool, "Claude Code") in the catalogue when the attempt started. */
-      providerTitle: Type.Optional(Type.String()),
-      model: Type.Optional(Type.String()),
-      /** The model's title in the provider's catalogue when the attempt started. */
-      modelTitle: Type.Optional(Type.String()),
-      sessionId: Type.Optional(Type.String()),
-    }),
-  }),
-]);
-export type WorkflowActor = Static<typeof WorkflowActorSchema>;
 
 export const WorkflowSubjectSchema = Type.Union([
   Type.Object({ kind: Type.Literal('specification'), specId: SpecIdSchema }),

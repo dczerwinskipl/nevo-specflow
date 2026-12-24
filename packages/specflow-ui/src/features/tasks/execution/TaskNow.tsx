@@ -11,6 +11,7 @@ import { documentGateFix, notesGateFix } from './presentation';
 import { taskStepPositionOf, useTaskStepTitles } from '../read-model';
 import { WorkflowNow } from './WorkflowNow';
 import type { FeedbackRef } from './feedback/feedbackRef';
+import type { NamedFindings } from './findings/findingsModel';
 import { useRefreshFailed } from '../../specs/read-model';
 import { useTaskActions } from '../authoring/useTaskAuthoring';
 import { taskAuthoringKeys } from '../authoring/queries';
@@ -47,7 +48,7 @@ export interface TaskNowProps {
   /** Opens a hand-off's feedback in the shared Feedback view ("View feedback"). */
   readonly onOpenFeedback?: (ref: FeedbackRef) => void;
   /** Opens the Task's review findings ("View findings"). */
-  readonly onOpenFindings?: () => void;
+  readonly onOpenFindings?: (named?: NamedFindings) => void;
   /** Opens the Specification's Notes page on its open notes (an unmet `notes` gate's fix). */
   readonly onOpenNotes?: () => void;
   /** Opens a committed attempt's changes ("View changes" of Last completed and the hand-off). */

@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 
 import type { ExecutionCatalogue } from '../definitions/catalogue';
 import { inspectActions } from '../operations/actions';
+import { answerFinding } from '../operations/answer-finding';
 import {
   SPEC,
   owner,
@@ -9,7 +10,9 @@ import {
   seedExecutionCatalogue,
   specification,
   startSpecification,
+  work,
 } from '../operations/operations.test-support';
+import { returnToStep } from '../operations/return';
 import type { AgentActor } from '../state/model';
 import type { AttributionFacts } from './boundary/attribution';
 import { readWorkflowHistory } from './history/workflow';
@@ -144,6 +147,62 @@ describe('Hand to agent', () => {
       },
       { attempt: 1, actor: owner, outcome: { kind: 'taken-over' } },
     ]);
+  });
+
+  it('gives the agent the answers the owner saved in the attempt they handed over', async () => {
+    const fixture = memoryAgentDependencies(catalogue, ATTEMPT_ID);
+    const { workflow } = fixture;
+    await work(workflow, specification, {}, owner);
+    await work(
+      workflow,
+      specification,
+      {
+        findings: [{ place: 'a.md', severity: 'blocking', text: 'The limit is missing.' }],
+      },
+      owner,
+    );
+    await returnToStep(workflow, {
+      subject: specification,
+      step: 'requirements',
+      feedback: 'Once more.',
+      actor: owner,
+    });
+    await startSpecification(workflow, owner);
+    await answerFinding(workflow, {
+      subject: specification,
+      finding: 'F1',
+      answer: { kind: 'addressed', text: 'Added by hand.' },
+      actor: owner,
+    });
+
+    const started = await startAgentAttempt(fixture.dependencies, {
+      subject: specification,
+      archetype: 'feature',
+      actor: writer,
+      expected: { step: 'requirements', attempt: 2, handOver: true },
+      workspaceId: WORKSPACE,
+      turn: { invocationId: INVOCATION, turnId: 'turn-1' },
+      launch: { session: { kind: 'fresh' } },
+    });
+
+    expect(started).toMatchObject({
+      context: {
+        attempt: 3,
+        findings: {
+          open: [
+            {
+              id: 'F1',
+              answers: [{ kind: 'addressed', text: 'Added by hand.', attempt: 2, actor: owner }],
+            },
+          ],
+        },
+      },
+    });
+    const [, , ended] = (await workflow.store.read(SPEC)).specification!.value.run.attempts;
+    expect(ended).toMatchObject({
+      outcome: { kind: 'taken-over' },
+      hostData: { kind: 'finding-progress' },
+    });
   });
 
   it('refuses while the owner has uncommitted work, before anything is written or committed', async () => {

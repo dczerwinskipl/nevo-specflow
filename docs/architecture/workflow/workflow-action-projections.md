@@ -158,6 +158,10 @@ A completed transition reports `unavailable:tasks-open` while Tasks remain. `ope
   blocking findings of the step are open; the finish is refused `WORKFLOW_FINDINGS_OPEN`.
 - `POST .../workflow/findings/decision` (`{finding, state: rejected | risk-accepted, reason}`) is the
   owner's decision outside a finish.
+- `POST .../workflow/findings/answer` (`{step, attempt, finding, answer: {kind: addressed | disputed, text?} | null, expectedAt}`)
+  saves or removes a person's
+  [answer](workflow-findings.md#answers-a-person-saves-while-they-work) in the attempt they work on.
+- Every answer has `actor` and `at`. `text` is absent when a person reported a fix without a note.
 - `GET .../workflow/findings` lists every finding of the run, the closed ones with why, when and by
   whom, and `pending`. It is what `workflow findings list` prints; the projection has only the
   counts of the closed ones.

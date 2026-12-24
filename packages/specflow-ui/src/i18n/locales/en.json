@@ -6190,7 +6190,7 @@
     "othersLeft_many": "{{count}} other tasks are left",
     "othersLeft_other": "{{count}} other tasks are left",
     "queued": "Queued for automation",
-    "conflict": "Automation was changed meanwhile. Check it, then try again.",
+    "conflict": "Automation was changed meanwhile. Saving again replaces that change with your choice.",
     "title": {
       "on": "Automation is on",
       "answer": "Automation waits for your answer",
@@ -6199,7 +6199,7 @@
       "waits": "Automation is waiting",
       "limit": "Usage limit stopped automation",
       "unavailable": "An unavailable agent stopped automation",
-      "unreadable": "Automation stopped: the specification could not be read",
+      "unreadable": "Automation is waiting: the specification could not be read",
       "stopped": "Automation has stopped",
       "pausedByOwner": "You paused automation",
       "paused": "Automation is paused",
@@ -6224,14 +6224,16 @@
       "tasksNeedYou_few": "{{count}} tasks need you",
       "tasksNeedYou_many": "{{count}} tasks need you",
       "tasksNeedYou_other": "{{count}} tasks need you",
-      "othersGoOn_one": "{{count}} needs you, the others go on",
-      "othersGoOn_few": "{{count}} need you, the others go on",
-      "othersGoOn_many": "{{count}} need you, the others go on",
-      "othersGoOn_other": "{{count}} need you, the others go on"
+      "othersGoOn_one": "{{count}} chosen task needs you, the others go on",
+      "othersGoOn_few": "{{count}} chosen tasks need you, the others go on",
+      "othersGoOn_many": "{{count}} chosen tasks need you, the others go on",
+      "othersGoOn_other": "{{count}} chosen tasks need you, the others go on",
+      "unknownCause": "the cause is not known; continuing makes SpecFlow check again",
+      "mayWaitForDecision": "after the agent finishes, next steps may wait for your decision"
     },
     "cause": {
       "agent-asks": "continues once you answer",
-      "decision-request": "nothing starts until the request is resolved",
+      "decision-request": "nothing starts until you decide",
       "awaiting-confirmation": "continues once you confirm or reject the result",
       "held-suspension": "an agent asks to suspend its step",
       "attempt-commit-pending": "the finished step is being committed",
@@ -6249,7 +6251,7 @@
       "uncommitted-changes": "the checkout has uncommitted changes",
       "not-allowed": "the person who switched it on may not run agents",
       "start-refused": "the next step could not be started",
-      "look-failed": "SpecFlow tries again about once a minute and goes on by itself once it can read it"
+      "look-failed": "SpecFlow tries again in about a minute"
     },
     "action": {
       "pause": "Pause automation",
@@ -6270,15 +6272,16 @@
       "stopped": "Automation has stopped…",
       "paused": "Automation is paused…",
       "finished": "Automation has finished…",
-      "cannot-go-on": "Automation cannot go on…"
+      "cannot-go-on": "Automation cannot go on…",
+      "pending": "Automation is waiting…"
     },
     "panel": {
       "title": "Automation",
-      "introduction": "SpecFlow runs the recommended agent for each step of the chosen tasks, one at a time. A task sent back too many times is left to you.",
-      "introductionLimit_one": "SpecFlow runs the recommended agent for each step of the chosen tasks, one at a time. A task sent back {{count}} time is left to you.",
-      "introductionLimit_few": "SpecFlow runs the recommended agent for each step of the chosen tasks, one at a time. A task sent back {{count}} times is left to you.",
-      "introductionLimit_many": "SpecFlow runs the recommended agent for each step of the chosen tasks, one at a time. A task sent back {{count}} times is left to you.",
-      "introductionLimit_other": "SpecFlow runs the recommended agent for each step of the chosen tasks, one at a time. A task sent back {{count}} times is left to you.",
+      "introduction": "SpecFlow runs the next steps of the chosen tasks with the recommended agent, one at a time. A task sent back too many times is left to you.",
+      "introductionLimit_one": "SpecFlow runs the next steps of the chosen tasks with the recommended agent, one at a time. A task sent back {{count}} time is left to you.",
+      "introductionLimit_few": "SpecFlow runs the next steps of the chosen tasks with the recommended agent, one at a time. A task sent back {{count}} times is left to you.",
+      "introductionLimit_many": "SpecFlow runs the next steps of the chosen tasks with the recommended agent, one at a time. A task sent back {{count}} times is left to you.",
+      "introductionLimit_other": "SpecFlow runs the next steps of the chosen tasks with the recommended agent, one at a time. A task sent back {{count}} times is left to you.",
       "back": "Back",
       "cancel": "Cancel",
       "save": "Save",
@@ -6304,8 +6307,10 @@
         "closed": "Already closed"
       },
       "noneChosen": "Choose at least one task.",
-      "request": "Some steps may wait for this request: {{title}}",
-      "openRequest": "Open the request"
-    }
+      "request": "This request may hold some steps: {{title}}",
+      "openRequest": "Open the request",
+      "cannotStart": "Will not start until you fix it"
+    },
+    "conflictInRow": "Automation was changed meanwhile. Check it, then try again."
   }
 }

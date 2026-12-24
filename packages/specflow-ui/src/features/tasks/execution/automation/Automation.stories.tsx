@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { userEvent, waitFor, within } from 'storybook/test';
-import { pinStoryClock, stoppedAttemptGit } from '../agent/agentAttempt.stories-support';
+import { pinStoryClock } from '../agent/agentAttempt.stories-support';
 import { findingList, findingsHistory, runFindings } from '../findings/findings.stories-support';
 import { openFindings, wait } from '../findings/openFindings.stories-support';
 import { taskWorkflowProjection } from '../projections.stories-support';
@@ -40,6 +40,20 @@ const openPanel = async (canvasElement: HTMLElement) => {
 
 const tick = async (panel: HTMLElement, name: RegExp) =>
   userEvent.click(await within(panel).findByRole('checkbox', { name }, wait));
+
+const cleanCheckout: ControlCenterSource['git'] = {
+  state: () =>
+    Promise.resolve({
+      git: 'on',
+      branch: 'feature/nevo-3-single-sign-on',
+      revision: 'revision-clean',
+      files: [],
+      incomplete: false,
+      attempts: [],
+      waits: { runWithAgent: false, close: false, confirm: false },
+    }),
+  commit: () => new Promise(() => undefined),
+};
 
 export const OffOverview: Story = { args: { scenario: 'automationOff', automation: OFF } };
 export const OffTasks: Story = { args: { ...OffOverview.args, page: 'tasks' } };
@@ -112,10 +126,13 @@ const sentBackSource: Partial<ControlCenterSource> = {
 export const SentBack: Story = {
   args: { scenario: 'automationReturned', automation: sentBack, extend: sentBackSource },
 };
+export const SentBackTasks: Story = { args: { ...SentBack.args, page: 'tasks' } };
+/** Every finding as its row: the one the sentence leads to is closed again. */
 export const SentBackFindings: Story = {
   ...SentBack,
   play: async ({ canvasElement }) => {
-    await openFindings(canvasElement, /^(View findings|Pokaż uwagi z review)/);
+    const view = await openFindings(canvasElement, /^(View findings|Pokaż uwagi z review)/);
+    await press(view, /^(Hide details|Ukryj szczegóły)/);
   },
 };
 /** Three returns without a recorded finding: the row opens the last result of the review. */
@@ -166,7 +183,7 @@ export const UnknownCause: Story = {
 export const Unreadable: Story = {
   args: {
     scenario: 'automationIdle',
-    automation: { standing: { kind: 'stopped', cause: 'look-failed' as 'start-refused' } },
+    automation: { standing: { kind: 'stopped', cause: 'look-failed' } },
   },
 };
 export const Paused: Story = { args: { automation: { state: 'paused', pausedBy: 'owner' } } };
@@ -219,7 +236,7 @@ export const Finished: Story = {
   args: {
     scenario: 'automationDone',
     automation: { state: 'off', standing: { kind: 'finished' } },
-    extend: { git: stoppedAttemptGit },
+    extend: { git: cleanCheckout },
   },
 };
 export const OneMissing: Story = {

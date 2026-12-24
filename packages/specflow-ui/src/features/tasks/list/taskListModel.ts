@@ -31,7 +31,8 @@ export interface TaskListRowView {
    * A person has to act on it: the row's Engine item (its own, or the Specification's
    * `task-escalated` that names it), as the Runtime delivers it.
    */
-  readonly attention?: TaskAttentionFacts;
+  readonly attention?: TaskAttentionFacts &
+    Partial<Pick<NonNullable<TaskListEntry['attention']>, 'action' | 'findingSignals'>>;
   /** The Specification's `tasks-stuck` names it. */
   readonly blocksSpecification?: boolean;
   readonly broken?: boolean;
@@ -64,12 +65,15 @@ export interface TaskListView {
  * Task, which the Runtime resolves), never rebuilt from the response's attention list.
  */
 export function taskRowViewOf(task: TaskListEntry): TaskListRowView {
-  const attention: TaskAttentionFacts | undefined = task.attention
+  const attention: TaskListRowView['attention'] = task.attention
     ? {
         reason: task.attention.reason,
         message: task.attention.message,
         ...(task.attention.stepTitle !== undefined ? { stepTitle: task.attention.stepTitle } : {}),
         ...(task.attention.blocks ? { blocks: task.attention.blocks } : {}),
+        ...(task.attention.findingSignals
+          ? { action: task.attention.action, findingSignals: task.attention.findingSignals }
+          : {}),
       }
     : undefined;
   const common = {

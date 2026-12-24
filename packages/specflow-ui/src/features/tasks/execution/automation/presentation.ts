@@ -2,10 +2,14 @@ import type { TFunction } from 'i18next';
 import type { Automation, AutomationTaskOption } from '@nevo/specflow-contracts/automation';
 import { productIcons } from '../../../../shared/product-icons';
 import type { RowCommand } from '../now/TaskWorkRow';
-import { hasFinished, needingMissing } from './automationModel';
+import { hasFinished, needingMissing, stoppedForUnknownCause } from './automationModel';
 
-/** How the row looks and what the Tasks page's button says. */
-export type AutomationLook = 'on' | 'waits' | 'stopped' | 'paused' | 'finished' | 'cannot-go-on';
+/**
+ * How the row looks and what the Tasks page's button says. `waits`: for the owner; `pending`: for
+ * something else.
+ */
+export type AutomationLook =
+  'on' | 'waits' | 'pending' | 'stopped' | 'paused' | 'finished' | 'cannot-go-on';
 
 /** What the page around the row knows. */
 export interface AutomationSituation {
@@ -14,6 +18,8 @@ export interface AutomationSituation {
   readonly options?: readonly AutomationTaskOption[] | undefined;
   /** An agent works on one of the chosen Tasks. */
   readonly agentWorks: boolean;
+  /** A decision request is open: it may hold the next steps. */
+  readonly requestOpen: boolean;
   /** The Specification waits for its Tasks again; else the step it stands at. */
   readonly waiting: boolean;
   readonly step?: string | undefined;
@@ -91,7 +97,7 @@ const hasFact = (cause: string): cause is CauseFact =>
 /** The state in words; undefined when automation is off and has nothing to say. */
 export function automationRowView(
   t: TFunction,
-  { automation, options, agentWorks, waiting, step }: AutomationSituation,
+  { automation, options, agentWorks, requestOpen, waiting, step }: AutomationSituation,
 ): AutomationRowView | undefined {
   const { state, pausedBy, standing, progress, needsYou, missing } = automation;
   const done = t('automation.progress', { completed: progress.completed, count: progress.total });
@@ -166,14 +172,22 @@ export function automationRowView(
         (standing.kind === 'stopped' ? 'stopped' : 'waits');
 
       return row(
-        title === 'on' ? 'on' : standing.kind === 'stopped' ? 'stopped' : 'waits',
+        title === 'on'
+          ? 'on'
+          : title === 'unreadable' || title === 'waits'
+            ? 'pending'
+            : standing.kind === 'stopped'
+              ? 'stopped'
+              : 'waits',
         title,
         done,
         cause === 'tasks-need-you'
           ? t('automation.fact.tasksNeedYou', { count: needsYou.length })
           : cause && hasFact(cause)
             ? t(`automation.cause.${cause}`)
-            : undefined,
+            : stoppedForUnknownCause(standing)
+              ? t('automation.fact.unknownCause')
+              : undefined,
       );
     }
 
@@ -182,9 +196,13 @@ export function automationRowView(
         'on',
         'on',
         done,
-        needsYou.length > 0
-          ? t('automation.fact.othersGoOn', { count: needsYou.length })
-          : undefined,
+        requestOpen
+          ? agentWorks
+            ? t('automation.fact.mayWaitForDecision')
+            : undefined
+          : needsYou.length > 0
+            ? t('automation.fact.othersGoOn', { count: needsYou.length })
+            : undefined,
       );
   }
 }
@@ -295,8 +313,16 @@ export function automationRowCommands(
     };
   }
 
+  // The Runtime looks again by itself: Continue only makes it do so now.
+  if (standing?.cause === 'look-failed') {
+    return { leads: false, commands: [pause(false), { ...resume, inMenu: true }, change, off] };
+  }
+
   // Nothing is open that the owner could repair at a Task: automation has to look again.
-  if (standing?.kind === 'stopped' && standing.source === undefined) {
+  if (
+    standing?.kind === 'stopped' &&
+    (standing.source === undefined || stoppedForUnknownCause(standing))
+  ) {
     return { leads: true, commands: [resume, pause(true), change, off] };
   }
 

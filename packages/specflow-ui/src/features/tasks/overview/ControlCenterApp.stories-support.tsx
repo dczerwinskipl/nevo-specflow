@@ -89,7 +89,6 @@ const noAutomation: AutomationApi = {
   state: never,
   options: never,
   set: never,
-  mayChange: never,
 };
 
 function scenarioSource(scenario: ControlCenterScenario): ControlCenterSource {

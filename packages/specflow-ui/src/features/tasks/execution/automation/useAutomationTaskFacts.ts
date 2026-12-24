@@ -14,6 +14,8 @@ export interface AutomationTaskFacts {
   readonly step?: string | undefined;
   readonly state?: string | undefined;
   readonly agentWorks: boolean;
+  /** Something about it has to be repaired before any of its steps can start. */
+  readonly cannotStart: boolean;
 }
 
 /** The panel's lines, from the Tasks list the pages around it already read. */
@@ -61,6 +63,7 @@ export function useAutomationTaskFacts(
 
     return {
       agentWorks,
+      cannotStart: row.statusId === 'blocked',
       step: next ?? (row.stepId ? steps.title(row.typeId, row.stepId) : undefined),
       state: agentWorks
         ? t('automation.panel.agentWorks')

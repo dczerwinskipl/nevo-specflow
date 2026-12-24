@@ -379,7 +379,7 @@ dashboard configuration). The Overview renders what the reads deliver.
 The Runtime can start the recommended agent for the next step of the Tasks the owner chose, one at a
 time. The Overview and the [Tasks page](specification-tasks.md) show its state; both open the same
 panel. Where the Runtime has no automation (the demo) nothing about it is shown, and without
-`spec.manage` its state shows without any switch.
+`spec.manage` (`capabilities.manage` of its state) it shows without any switch.
 
 - **The way in.** While it is off and the Specification waits for its Tasks, **Automate tasks…** ends
   the line of the Task progress (narrow: the counts go under it).
@@ -388,21 +388,29 @@ panel. Where the Runtime has no automation (the demo) nothing about it is shown,
   What stopped it keeps its own row (a question, a decision request, a usage limit with its reset
   time), so the automation row neither repeats it nor holds a second button for it. A cause without
   such a row has Continue automation, which looks again. A cause the client does not know reads
-  "Automation has stopped" or "Automation is waiting".
+  "Automation has stopped", that the cause is not known and what Continue does, or "Automation is
+  waiting". When the Specification could not be read the Runtime tries again by itself, so the row
+  says that it waits and Continue is in the `⋯`.
+- **With an open decision request** the row does not say that the other Tasks go on: after the
+  working agent finishes, the next steps may wait for the decision.
 - **The owner is next.** "Automation has finished" (Review changes with Git, Choose more tasks… while
   Tasks are left) and "Automation cannot go on" are the last row of Needs you. When one Task that was
   not chosen is missing, Add and start this task adds it; for several, Choose tasks… opens the panel with
   them ticked and marked. The choice never grows without the owner's command.
 - **Queued for automation** is the state of the Tasks it starts itself, in Next and on the Tasks page.
-  Their Next rows have no start button; paused or off, the buttons are back.
+  Their Next rows have no start button; paused or off, the buttons are back. They are also back when
+  automation stopped because no agent is available, at a usage limit no Task shows, or for a cause
+  the client does not know: the owner continues it or starts a Task, also with another agent. The
+  time a limit resets is then only in the start dialog, since the Tasks list knows no limits.
 - **After a return of the Specification** to an earlier step automation is paused. The row says so at
   that step, and once the Tasks can start again Choose tasks… asks to check the choice.
 - **The panel** has the layout of the Commit panel. Its introduction says what automation does and
   after how many returns a Task is left to the owner (the number of the workflow, or "too many times"
   when the Tasks differ). A Task whose dependency is not chosen says that it will not start and
-  offers to choose it too; Tasks that cannot be chosen yet are listed with the reason. Nothing is sent
+  offers to choose it too. A chosen Task that cannot start until something about it is repaired says
+  so and links to it; Tasks that cannot be chosen yet are listed with the reason. Nothing is sent
   before Save or Switch automation on. When somebody changed it meanwhile the choice stays and the
-  panel says so.
+  panel says that saving again replaces that change.
 
 While it is on, its state is read every 4 s in a visible tab, and a change in it reads the workspace
 and the Tasks again.

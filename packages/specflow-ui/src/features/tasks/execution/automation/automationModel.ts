@@ -1,4 +1,9 @@
-import type { Automation, AutomationTaskOption } from '@nevo/specflow-contracts/automation';
+import {
+  AUTOMATION_CAUSES,
+  type Automation,
+  type AutomationStanding,
+  type AutomationTaskOption,
+} from '@nevo/specflow-contracts/automation';
 import type { ActiveWork, ActiveWorkState } from '@nevo/specflow-contracts/specs/workspace';
 import type { AttentionItem } from '../../../specs/read-model';
 
@@ -40,9 +45,29 @@ export const openRequestOf = (
 ): { readonly noteId: string; readonly title: string } | undefined =>
   attention.find(({ code }) => code === 'decision-required')?.notes?.[0];
 
-/** The Tasks automation starts itself: their start buttons give way, only while it is on. */
+const KNOWN_CAUSES: ReadonlySet<string> = new Set(AUTOMATION_CAUSES);
+
+/** A stop without a cause this client knows, for example of a newer Runtime. */
+export const stoppedForUnknownCause = ({ kind, cause }: AutomationStanding): boolean =>
+  kind === 'stopped' && (cause === undefined || !KNOWN_CAUSES.has(cause));
+
+/**
+ * No Task shows what stopped automation, and it goes on only once the owner acts: they continue it, or
+ * start a Task themselves, also with another agent. The Runtime takes such a start while it is on.
+ */
+const leavesStartsToOwner = (standing: AutomationStanding): boolean =>
+  stoppedForUnknownCause(standing) ||
+  (standing.kind === 'stopped' &&
+    standing.source === undefined &&
+    (standing.cause === 'agent-unavailable' || standing.cause === 'provider-limit'));
+
+/** The Tasks automation starts itself: their start buttons give way, only while it can start them. */
 export const queuedOf = (automation: Automation | undefined): ReadonlySet<string> =>
-  new Set(automation?.state === 'on' ? automation.queued : []);
+  new Set(
+    automation?.state === 'on' && !(automation.standing && leavesStartsToOwner(automation.standing))
+      ? automation.queued
+      : [],
+  );
 
 /**
  * The Tasks whose row in Needs you is their only one: their work was sent back too often, or

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Automation, AutomationTaskOption } from '@nevo/specflow-contracts/automation';
 import { createSpecFlowI18n } from '../../../../i18n';
 import { automationRowCommands, automationRowView, type AutomationSituation } from './presentation';
-import { choiceToSave, leftToOwnerOf, withoutChosenMissing } from './automationModel';
+import { choiceToSave, leftToOwnerOf, queuedOf, withoutChosenMissing } from './automationModel';
 
 const { t } = createSpecFlowI18n('en');
 const polish = createSpecFlowI18n('pl').t;
@@ -16,6 +16,7 @@ const automation = (fields: Partial<Automation> = {}): Automation => ({
   queued: [],
   missing: [],
   progress: { completed: 2, total: 6 },
+  capabilities: { manage: true },
   ...fields,
 });
 const standing = (kind: string, cause?: string, source?: string) =>
@@ -25,6 +26,7 @@ const standing = (kind: string, cause?: string, source?: string) =>
 const situation = (fields: Partial<Automation>, more: Partial<AutomationSituation> = {}) => ({
   automation: automation(fields),
   agentWorks: false,
+  requestOpen: false,
   waiting: true,
   ...more,
 });
@@ -76,19 +78,37 @@ describe('the row of automation', () => {
 
   it('says that it goes on by itself after the specification could not be read', () => {
     const unread = situation({ standing: standing('stopped', 'look-failed') });
-    expect(text(unread)).toMatch(
-      /^Automation stopped: the specification could not be read · .*once a minute/,
+    expect(text(unread)).toBe(
+      'Automation is waiting: the specification could not be read · 2 of 6 chosen tasks done · SpecFlow tries again in about a minute',
     );
-    expect(buttons(unread)).toEqual(['Continue automation']);
+    expect(buttons(unread)).toEqual(['Pause automation']);
+    expect(
+      automationRowCommands(t, unread, actions, false).commands.map(({ label }) => label),
+    ).toContain('Continue automation');
   });
 
   it('is never empty for a cause it does not know', () => {
-    expect(text(situation({ standing: standing('stopped', 'newer') }))).toMatch(
-      /^Automation has stopped · /,
+    const unknown = situation({ standing: standing('stopped', 'newer', 'T-1') });
+    expect(text(unknown)).toBe(
+      'Automation has stopped · 2 of 6 chosen tasks done · the cause is not known; continuing makes SpecFlow check again',
     );
+    expect(buttons(unknown)).toEqual(['Continue automation']);
     expect(text(situation({ standing: standing('waiting', 'newer') }))).toMatch(
       /^Automation is waiting · /,
     );
+  });
+
+  it('says what needs the owner, and with an open request not that the others go on', () => {
+    const needsYou = [{ taskId: 'T-1', cause: 'findings-repeat' as const }];
+    const running = { needsYou, standing: standing('running') };
+    expect(text(situation(running))).toMatch(/ · 1 chosen task needs you, the others go on$/);
+    expect(text(situation({ ...running, needsYou: [...needsYou, ...needsYou] }), polish)).toMatch(
+      / · 2 wybrane zadania czekają na ciebie, reszta idzie dalej$/,
+    );
+    expect(text(situation(running, { requestOpen: true, agentWorks: true }))).toMatch(
+      / done · after the agent finishes, next steps may wait for your decision$/,
+    );
+    expect(text(situation(running, { requestOpen: true }))).toMatch(/ done$/);
   });
 
   it('does not show an unknown outcome as an ordinary wait', () => {
@@ -134,6 +154,23 @@ describe('the row of automation', () => {
     );
     expect(buttons(situation(returned, { waiting: false }))).toEqual([]);
     expect(buttons(situation(returned))).toEqual(['Choose tasks…']);
+  });
+});
+
+describe('the Tasks automation starts itself', () => {
+  const queued = (kind: string, cause?: string, source?: string) => [
+    ...queuedOf(automation({ queued: ['T-1'], standing: standing(kind, cause, source) })),
+  ];
+
+  it('gives their start back where only the owner can go on, and no Task says why', () => {
+    expect(queued('running')).toEqual(['T-1']);
+    expect(queued('stopped', 'agent-unavailable')).toEqual([]);
+    expect(queued('stopped', 'provider-limit')).toEqual([]);
+    expect(queued('stopped', 'newer')).toEqual([]);
+    // The Task of the stopped agent has the way on; the unread Specification is read again.
+    expect(queued('stopped', 'provider-limit', 'T-3')).toEqual(['T-1']);
+    expect(queued('stopped', 'look-failed')).toEqual(['T-1']);
+    expect(queued('waiting', 'newer')).toEqual(['T-1']);
   });
 });
 

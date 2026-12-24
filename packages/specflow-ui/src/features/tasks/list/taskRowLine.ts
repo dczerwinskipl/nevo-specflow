@@ -1,4 +1,5 @@
 import type { TFunction } from 'i18next';
+import { translateMessage } from '../../../i18n/message';
 import type { SemanticSupporting } from '../../../shared/operational-list';
 import {
   taskAttentionOverlay,
@@ -6,6 +7,7 @@ import {
   type TaskAttentionOverlay,
   type TaskAttentionSource,
 } from '../read-model';
+import { findingsRepeatReason } from '../overview/attentionWording';
 import type { TaskListRowView } from './taskListModel';
 
 /** Statuses whose row names the dependencies (`after T-02, T-03`): the Task has not run yet. */
@@ -55,9 +57,18 @@ export function taskRowLines(
   titleOf?: (taskId: string) => string | undefined,
   queued = false,
 ): TaskRowLines {
+  const source = taskRowAttention(row, specificationTitle);
+  // The Overview's words for findings that repeat; the Engine's message is English.
+  const repeats =
+    row.attention?.reason === 'findings-repeat'
+      ? findingsRepeatReason({ kind: 'task', ...row.attention })
+      : undefined;
   const overlay = taskAttentionOverlay(
     {
-      ...taskRowAttention(row, specificationTitle),
+      ...source,
+      ...(source.item && repeats
+        ? { item: { ...source.item, message: translateMessage(t, repeats) } }
+        : {}),
       ...(titleOf ? { titleOf } : {}),
     },
     t,

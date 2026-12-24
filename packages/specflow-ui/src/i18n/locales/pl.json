@@ -6190,7 +6190,7 @@
     "othersLeft_many": "zostało {{count}} innych zadań",
     "othersLeft_other": "zostało {{count}} innego zadania",
     "queued": "W kolejce automatyzacji",
-    "conflict": "Automatyzacja zmieniła się w międzyczasie. Sprawdź ją i spróbuj ponownie.",
+    "conflict": "Ktoś w międzyczasie zmienił automatyzację. Ponowny zapis zastąpi tę zmianę twoim wyborem.",
     "title": {
       "on": "Automatyzacja działa",
       "answer": "Automatyzacja czeka na twoją odpowiedź",
@@ -6199,7 +6199,7 @@
       "waits": "Automatyzacja czeka",
       "limit": "Limit użycia zatrzymał automatyzację",
       "unavailable": "Niedostępny agent zatrzymał automatyzację",
-      "unreadable": "Automatyzacja zatrzymana: nie udało się odczytać specyfikacji",
+      "unreadable": "Automatyzacja czeka: nie udało się odczytać specyfikacji",
       "stopped": "Automatyzacja zatrzymana",
       "pausedByOwner": "Automatyzacja wstrzymana przez ciebie",
       "paused": "Automatyzacja wstrzymana",
@@ -6224,17 +6224,19 @@
       "tasksNeedYou_few": "{{count}} zadania czekają na ciebie",
       "tasksNeedYou_many": "{{count}} zadań czeka na ciebie",
       "tasksNeedYou_other": "{{count}} zadania czeka na ciebie",
-      "othersGoOn_one": "{{count}} czeka na ciebie, reszta idzie dalej",
-      "othersGoOn_few": "{{count}} czekają na ciebie, reszta idzie dalej",
-      "othersGoOn_many": "{{count}} czeka na ciebie, reszta idzie dalej",
-      "othersGoOn_other": "{{count}} czeka na ciebie, reszta idzie dalej"
+      "othersGoOn_one": "{{count}} wybrane zadanie czeka na ciebie, reszta idzie dalej",
+      "othersGoOn_few": "{{count}} wybrane zadania czekają na ciebie, reszta idzie dalej",
+      "othersGoOn_many": "{{count}} wybranych zadań czeka na ciebie, reszta idzie dalej",
+      "othersGoOn_other": "{{count}} wybranego zadania czeka na ciebie, reszta idzie dalej",
+      "unknownCause": "przyczyna nieznana; po wznowieniu SpecFlow sprawdzi ponownie",
+      "mayWaitForDecision": "po zakończeniu pracy agenta kolejne kroki mogą czekać na twoją decyzję"
     },
     "cause": {
       "agent-asks": "ruszy dalej, gdy odpowiesz",
-      "decision-request": "nic się nie zacznie przed rozstrzygnięciem prośby",
+      "decision-request": "nic się nie zacznie, dopóki nie podejmiesz decyzji",
       "awaiting-confirmation": "ruszy dalej, gdy potwierdzisz lub odrzucisz wynik",
       "held-suspension": "agent prosi o zawieszenie swojego kroku",
-      "attempt-commit-pending": "trwa zapisywanie commita ukończonego kroku",
+      "attempt-commit-pending": "trwa commit ukończonego kroku",
       "checkout-busy": "czeka, aż checkout będzie wolny",
       "agent-limit": "czeka na wolne miejsce: pracuje tylu agentów, ilu pozwala projekt",
       "provider-checking": "trwa sprawdzanie dostawcy agenta",
@@ -6246,10 +6248,10 @@
       "agent-outcome-unknown": "nie wiadomo, czy agent nadal pracuje: sprawdź jego wynik",
       "attempt-commit-failed": "commit ukończonego kroku się nie udał",
       "notes-unreadable": "nie udało się odczytać notatek specyfikacji",
-      "uncommitted-changes": "w checkoucie są niezacommitowane zmiany",
+      "uncommitted-changes": "w checkoucie są zmiany bez commitu",
       "not-allowed": "osoba, która ją włączyła, nie może uruchamiać agentów",
       "start-refused": "nie udało się uruchomić kolejnego kroku",
-      "look-failed": "SpecFlow próbuje ponownie mniej więcej co minutę i ruszy dalej, gdy odczyt się uda"
+      "look-failed": "SpecFlow spróbuje ponownie za około minutę"
     },
     "action": {
       "pause": "Wstrzymaj automatyzację",
@@ -6270,15 +6272,16 @@
       "stopped": "Automatyzacja zatrzymana…",
       "paused": "Automatyzacja wstrzymana…",
       "finished": "Automatyzacja zakończona…",
-      "cannot-go-on": "Automatyzacja nie może ruszyć dalej…"
+      "cannot-go-on": "Automatyzacja nie może ruszyć dalej…",
+      "pending": "Automatyzacja czeka…"
     },
     "panel": {
       "title": "Automatyzacja",
-      "introduction": "SpecFlow uruchamia rekomendowanego agenta do każdego kroku wybranych zadań, po jednym naraz. Zadanie zwrócone zbyt wiele razy zostawia tobie.",
-      "introductionLimit_one": "SpecFlow uruchamia rekomendowanego agenta do każdego kroku wybranych zadań, po jednym naraz. Zadanie zwrócone {{count}} raz zostawia tobie.",
-      "introductionLimit_few": "SpecFlow uruchamia rekomendowanego agenta do każdego kroku wybranych zadań, po jednym naraz. Zadanie zwrócone {{count}} razy zostawia tobie.",
-      "introductionLimit_many": "SpecFlow uruchamia rekomendowanego agenta do każdego kroku wybranych zadań, po jednym naraz. Zadanie zwrócone {{count}} razy zostawia tobie.",
-      "introductionLimit_other": "SpecFlow uruchamia rekomendowanego agenta do każdego kroku wybranych zadań, po jednym naraz. Zadanie zwrócone {{count}} razy zostawia tobie.",
+      "introduction": "SpecFlow uruchamia kolejne kroki wybranych zadań z rekomendowanym agentem, jeden naraz. Zadanie zwrócone zbyt wiele razy zostawi tobie.",
+      "introductionLimit_one": "SpecFlow uruchamia kolejne kroki wybranych zadań z rekomendowanym agentem, jeden naraz. Zadanie zwrócone {{count}} raz zostawi tobie.",
+      "introductionLimit_few": "SpecFlow uruchamia kolejne kroki wybranych zadań z rekomendowanym agentem, jeden naraz. Zadanie zwrócone {{count}} razy zostawi tobie.",
+      "introductionLimit_many": "SpecFlow uruchamia kolejne kroki wybranych zadań z rekomendowanym agentem, jeden naraz. Zadanie zwrócone {{count}} razy zostawi tobie.",
+      "introductionLimit_other": "SpecFlow uruchamia kolejne kroki wybranych zadań z rekomendowanym agentem, jeden naraz. Zadanie zwrócone {{count}} razy zostawi tobie.",
       "back": "Wstecz",
       "cancel": "Anuluj",
       "save": "Zapisz",
@@ -6304,8 +6307,10 @@
         "closed": "Już zamknięte"
       },
       "noneChosen": "Wybierz co najmniej jedno zadanie.",
-      "request": "Część kroków może czekać na tę prośbę: {{title}}",
-      "openRequest": "Otwórz prośbę o decyzję"
-    }
+      "request": "Ta prośba o decyzję może wstrzymać część kroków: {{title}}",
+      "openRequest": "Otwórz prośbę o decyzję",
+      "cannotStart": "Nie wystartuje, dopóki tego nie naprawisz"
+    },
+    "conflictInRow": "Ktoś w międzyczasie zmienił automatyzację. Sprawdź ją i spróbuj ponownie."
   }
 }

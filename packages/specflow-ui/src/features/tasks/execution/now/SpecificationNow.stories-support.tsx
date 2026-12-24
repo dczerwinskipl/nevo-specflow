@@ -417,6 +417,8 @@ interface ScenarioTask {
   readonly changesRequested?: boolean;
   /** Its next step has no agent executor (`human-step`). */
   readonly humanOnly?: boolean;
+  /** What the Engine says about it, on its row. */
+  readonly attention?: NonNullable<TaskListEntry['attention']>;
 }
 
 const EXTRA = {
@@ -671,11 +673,31 @@ const returnedAttention = (findings: readonly string[]): WorkspaceAttention => (
   action: findings.length > 0 ? 'review-findings' : 'view-result',
   secondaryAction: 'return-to-step',
 });
-const RETURNED_TASKS = automationTasks({
-  'T-04': DONE,
-  'T-07': DONE,
-  'T-05': { group: 'in-progress', readyStep: 'implement', changesRequested: true },
-});
+const returnedTasks = (findings: readonly string[]) => {
+  const { reason, findingSignals, stepTitle, action, secondaryAction } =
+    returnedAttention(findings);
+
+  return automationTasks({
+    'T-04': DONE,
+    'T-07': DONE,
+    'T-05': {
+      group: 'in-progress',
+      readyStep: 'implement',
+      changesRequested: true,
+      attention: {
+        subject: { kind: 'task', specId: SPEC, taskId: 'T-05' },
+        reason: 'findings-repeat',
+        actor: 'owner',
+        message: reason,
+        findingSignals,
+        stepTitle,
+        action,
+        secondaryAction,
+      } as NonNullable<TaskListEntry['attention']>,
+    },
+  });
+};
+
 const AUTOMATION_SCENARIOS = {
   automationOff: {
     works: () => [T03('working')],
@@ -720,13 +742,13 @@ const AUTOMATION_SCENARIOS = {
   },
   automationReturned: {
     works: () => [T03('working')],
-    tasks: RETURNED_TASKS,
+    tasks: returnedTasks(['F1', 'F2']),
     results: 'automationSentBack',
     attention: [returnedAttention(['F1', 'F2'])],
   },
   automationBare: {
     works: () => [T03('working')],
-    tasks: RETURNED_TASKS,
+    tasks: returnedTasks([]),
     results: 'automationBare',
     attention: [returnedAttention([])],
   },
@@ -741,7 +763,7 @@ const AUTOMATION_SCENARIOS = {
       ),
     ],
     tasks: [
-      ...RETURNED_TASKS.map((task) =>
+      ...returnedTasks(['F1', 'F2']).map((task) =>
         task.id === 'T-03'
           ? {
               ...task,
@@ -1198,6 +1220,7 @@ function listEntryOf(task: ScenarioTask, done: ReadonlySet<string>): TaskListEnt
     type: { id: task.type.toLowerCase(), title: task.type },
     dependsOn: [...(task.dependsOn ?? [])],
     status: GROUPS[task.group].status,
+    ...(task.attention ? { attention: task.attention } : {}),
     facts: {
       preparation: task.group === 'needs-approval' ? 'draft' : 'ready',
       escalated: false,

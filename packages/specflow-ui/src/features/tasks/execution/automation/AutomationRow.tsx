@@ -7,6 +7,7 @@ import type { AutomationLook, AutomationRowCommands, AutomationRowView } from '.
 const MARKS: Readonly<Record<AutomationLook, NowMark>> = {
   on: { icon: Zap, className: nowToneText.info },
   waits: { icon: Zap, className: nowToneText.neutral },
+  pending: { icon: Zap, className: nowToneText.neutral },
   stopped: { icon: Zap, className: nowToneText.neutral },
   paused: { icon: 'circle-pause', className: nowToneText.neutral },
   finished: { icon: 'circle-check', className: nowToneText.success },

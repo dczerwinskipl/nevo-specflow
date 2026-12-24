@@ -9,7 +9,10 @@ import { useAutomationControls } from './useAutomationControls';
 
 const services = vi.hoisted((): { current: unknown } => ({ current: undefined }));
 vi.mock('../../../../app/useAppServices', () => ({ useAppServices: () => services.current }));
-vi.mock('./useAutomationTaskFacts', () => ({ useAutomationTaskFacts: () => () => undefined }));
+const facts = vi.hoisted(() => ({ cannotStart: false }));
+vi.mock('./useAutomationTaskFacts', () => ({
+  useAutomationTaskFacts: () => () => ({ agentWorks: false, ...facts }),
+}));
 
 // jsdom has no layout: the panel's body measures itself.
 vi.stubGlobal(
@@ -20,7 +23,10 @@ vi.stubGlobal(
     disconnect = vi.fn();
   },
 );
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  facts.cannotStart = false;
+});
 
 function Page() {
   const controls = useAutomationControls({
@@ -134,9 +140,21 @@ describe('automation on a page', () => {
     fireEvent.click(within(panel).getByRole('button', { name: 'Save' }));
 
     expect((await within(panel).findByRole('alert')).textContent).toBe(
-      'Automation was changed meanwhile. Check it, then try again.',
+      'Automation was changed meanwhile. Saving again replaces that change with your choice.',
     );
     expect(box(panel, /^Remember the last/)).toBe('false');
+  });
+
+  it('leads to a chosen Task that cannot start, which stays chosen', async () => {
+    facts.cannotStart = true;
+    renderPage('automationOffIdle', { state: 'off', tasks: [] });
+    fireEvent.click(await button('open'));
+    const panel = await screen.findByRole('dialog');
+    fireEvent.click(await within(panel).findByRole('checkbox', { name: /^Sign-in button/ }));
+
+    const line = within(panel).getByText('Will not start until you fix it').parentElement!;
+    expect(within(line).getByRole('button', { name: 'Open task' })).not.toBeNull();
+    expect(box(panel, /^Sign-in button/)).toBe('true');
   });
 
   it('saves on top of its own pause', async () => {

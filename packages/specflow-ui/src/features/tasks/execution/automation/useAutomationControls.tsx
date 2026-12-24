@@ -57,7 +57,7 @@ export function useAutomationControls({
   onReviewChanges,
 }: AutomationContext): AutomationControls {
   const { t } = useTranslation();
-  const { automation, mayChange, change } = useAutomation(specId, enabled);
+  const { automation, change } = useAutomation(specId, enabled);
   // `opened` counts the openings: each starts from the choice as it is then.
   const [panel, setPanel] = useState<{
     readonly open: boolean;
@@ -75,12 +75,14 @@ export function useAutomationControls({
     return { automation, queued: queuedOf(undefined), panel: null };
   }
 
+  const mayChange = automation.capabilities.manage;
   const situation: AutomationSituation = {
     automation,
     options: options.data?.tasks,
     agentWorks: activeWorks.some(
       (work) => automation.tasks.includes(work.taskId) && agentWorksOn(work),
     ),
+    requestOpen: request !== undefined,
     waiting,
     step,
   };
@@ -98,7 +100,7 @@ export function useAutomationControls({
   const failure = !refusal
     ? undefined
     : refusal.code === 'WORKFLOW_STATE_CONFLICT'
-      ? t('automation.conflict')
+      ? t(panel.open ? 'automation.conflict' : 'automation.conflictInRow')
       : t(workflowRefusalKey(refusal), { tasks: openTasksText(t, refusedTasks(refusal)) });
   const { tasks } = automation;
   const commands = mayChange

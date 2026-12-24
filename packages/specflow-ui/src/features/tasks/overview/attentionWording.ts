@@ -132,19 +132,8 @@ export function attentionReason(
       return message('taskOverview.attention.reason.decisionUnexecuted');
     // Findings that repeat (ADR 0040): the first pattern and how many more there are; its action
     // opens their list, where each finding has its own reason.
-    case 'findings-repeat': {
-      const [signal, ...more] = item.findingSignals ?? [];
-      if (!signal) {
-        return undefined;
-      }
-
-      const reason = findingSignalReason(signal, item);
-
-      // How often the work was sent back is the whole message; the list has the rest.
-      return more.length > 0 && signal.kind !== 'returned-repeatedly'
-        ? message('taskOverview.attention.reason.findingsMore', { reason, count: more.length })
-        : reason;
-    }
+    case 'findings-repeat':
+      return findingsRepeatReason(item);
 
     default:
       return undefined;
@@ -179,8 +168,25 @@ export function returnedReason(
       : returned;
 }
 
+type RepeatingFindings = Pick<AttentionItem, 'kind' | 'action' | 'findingSignals'>;
+
+/** The first pattern of a `findings-repeat` item; undefined without one. */
+export function findingsRepeatReason(item: RepeatingFindings): Message | undefined {
+  const [signal, ...more] = item.findingSignals ?? [];
+  if (!signal) {
+    return undefined;
+  }
+
+  const reason = findingSignalReason(signal, item);
+
+  // How often the work was sent back is the whole message; the list has the rest.
+  return more.length > 0 && signal.kind !== 'returned-repeatedly'
+    ? message('taskOverview.attention.reason.findingsMore', { reason, count: more.length })
+    : reason;
+}
+
 /** What repeats in the findings of a run. */
-function findingSignalReason(signal: FindingSignal, item: AttentionItem): Message {
+function findingSignalReason(signal: FindingSignal, item: RepeatingFindings): Message {
   const { kind, findings, rounds, place } = signal;
   switch (kind) {
     case 'still-open-after-fixes':

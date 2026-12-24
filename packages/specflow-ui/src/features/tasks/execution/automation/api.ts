@@ -1,8 +1,3 @@
-import type { SpecCapabilities } from '@nevo/specflow-contracts/specs';
-import type {
-  CapabilityDiscoveryRequest,
-  CapabilityDiscoveryResponseFor,
-} from '@nevo/specflow-contracts/authorization/capability-discovery';
 import type {
   Automation,
   AutomationOptions,
@@ -18,11 +13,6 @@ export interface AutomationApi {
   options(specId: string, signal?: AbortSignal): Promise<AutomationOptions>;
   /** Switch on, continue, change the Tasks, pause or switch off. */
   set(specId: string, input: SetAutomationRequest): Promise<Automation>;
-  /**
-   * Whether the caller may change it (`spec.manage`). The UI does not know the project's id, so a
-   * right granted for the project only reads as none here; the change itself judges the full scope.
-   */
-  mayChange(specId: string, signal?: AbortSignal): Promise<boolean>;
 }
 
 const isAutomation = (data: unknown) =>
@@ -37,13 +27,5 @@ export function createRuntimeAutomationApi(transport: ApiTransport): AutomationA
     options: (specId, signal) =>
       transport.get(`${base(specId)}/options`, { signal, operation: 'automation.options' }),
     set: (specId, input) => transport.put(base(specId), input, { operation: 'automation.set' }),
-    mayChange: async (specId, signal) => {
-      const request: CapabilityDiscoveryRequest = { resource: { name: 'spec', scope: { specId } } };
-      const { capabilities } = await transport.post<
-        CapabilityDiscoveryResponseFor<typeof SpecCapabilities>
-      >('/api/authorization/capabilities', request, { signal, operation: 'automation.rights' });
-
-      return capabilities.manage;
-    },
   };
 }

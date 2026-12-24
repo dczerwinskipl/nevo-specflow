@@ -260,6 +260,18 @@ function AutomationChoice({
       return t('automation.panel.workingLeft');
     }
 
+    if (chosen.has(taskId) && facts?.cannotStart) {
+      return (
+        <>
+          <span className={nowToneText.attention}>{t('automation.panel.cannotStart')}</span>
+          {' · '}
+          <TextAction onClick={() => onOpenTask(taskId)}>
+            {t('automation.action.openTask')}
+          </TextAction>
+        </>
+      );
+    }
+
     return [
       missing.includes(taskId) ? t('automation.panel.needed') : undefined,
       ...(task.unavailable

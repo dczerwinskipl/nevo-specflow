@@ -57,6 +57,7 @@ export function automationApiOf(
   const all = scenarioTasksOf(scenario);
   const completed = new Set(all.filter(({ group }) => group === 'done').map(({ id }) => id));
   const left = new Set(fixture.needsYou?.map(({ taskId }) => taskId));
+  const capabilities = { manage: mayChange };
   const answer = (
     revision: number,
     choice: readonly string[],
@@ -75,6 +76,7 @@ export function automationApiOf(
       completed: choice.filter((id) => completed.has(id)).length,
       total: choice.length,
     },
+    capabilities,
     ...rest,
   });
   let current = answer(state === 'off' && !standing ? 0 : 4, tasks, {
@@ -88,7 +90,6 @@ export function automationApiOf(
     sent,
     state: () => Promise.resolve(current),
     options: () => Promise.resolve({ specId: SPEC, tasks: optionsOf(scenario) }),
-    mayChange: () => Promise.resolve(mayChange),
     set: (_specId, input) => {
       sent.push(input);
       if (refuse) {

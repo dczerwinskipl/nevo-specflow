@@ -9,7 +9,6 @@ import { withoutChosenMissing } from './automationModel';
 const automationKeys = {
   state: (specId: string) => ['specifications', specId, 'automation', 'state'] as const,
   options: (specId: string) => ['specifications', specId, 'automation', 'options'] as const,
-  rights: (specId: string) => ['automation-rights', specId] as const,
 };
 
 /** What a change is made of; the revision it is based on is the last one read unless given. */
@@ -37,11 +36,6 @@ export function useAutomation(specId: string, enabled = true) {
     refetchOnWindowFocus: 'always',
   });
   const automation = query.data;
-  const rights = useQuery({
-    queryKey: automationKeys.rights(specId),
-    queryFn: ({ signal }) => automationApi.mayChange(specId, signal),
-    enabled: enabled && automation !== undefined,
-  });
   usePolling(enabled && automation?.state === 'on', () => query.refetch({ cancelRefetch: false }));
 
   const digest = automation && digestOf(automation);
@@ -66,7 +60,7 @@ export function useAutomation(specId: string, enabled = true) {
     onError: () => query.refetch(),
   });
 
-  return { automation, mayChange: rights.data === true, change };
+  return { automation, change };
 }
 
 export function useAutomationOptions(specId: string, enabled: boolean) {

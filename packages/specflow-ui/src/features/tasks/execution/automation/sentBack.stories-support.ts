@@ -80,7 +80,6 @@ export const sentBackFindings: readonly Finding[] = [
 
 export const sentBackSignals: readonly FindingSignal[] = [
   { kind: 'still-open-after-fixes', step: 'review', findings: ['F1'], rounds: 2 },
-  { kind: 'still-open-after-fixes', step: 'review', findings: ['F2'], rounds: 2 },
   { kind: 'returned-repeatedly', step: 'review', findings: ['F1', 'F2'], rounds: 3 },
 ];
 
